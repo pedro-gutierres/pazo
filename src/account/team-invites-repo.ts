@@ -1,5 +1,5 @@
 import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
-import { type UserRecord, getUserByEmail } from '../db';
+import { type UserRecord, getUserByEmail } from './users-repo';
 import { getTeamByOwner, validateWorkspaceScope, listOwnerWorkspaces } from './team-repo';
 import { TeamError, teamRoleLabel } from './team-common';
 import type { TeamInviteAcceptInput, TeamInviteInput } from './team-contract';

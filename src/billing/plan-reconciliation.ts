@@ -14,7 +14,7 @@ import {
   finishRenewalCancellation,
   undoChange,
 } from './plan-changes';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import { isPaidPlan } from './plans';
 import { logWarn } from '../shared/log';
 

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { accountOverview } from '../../account/overview-repo';
+import type { Overview, OverviewWorkspace } from '../../account/overview-contract';
 import type { SupportedChannel } from '../../channels/core/channels';
 import { channelNames, connectionTab } from '../../shared/dashboard-navigation';
 import {
@@ -15,8 +15,7 @@ import {
   WhatsAppIcon,
 } from '../components';
 
-export type Overview = Awaited<ReturnType<typeof accountOverview>>;
-export type OverviewWorkspace = Overview['workspaces'][number];
+export type { Overview, OverviewWorkspace };
 
 /** Limite mensal de respostas sendo editado; `null` com a janela fechada. */
 export type OverviewQuota = {

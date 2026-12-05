@@ -33,6 +33,7 @@ export {
   getInboundMessageByWaId,
   updateInboundMessageMediaAndBody,
   getMessageMediaForTenant,
+  getInstagramAttachmentForTenant,
   loadHistory,
   saveOutbound,
   markAnswered,

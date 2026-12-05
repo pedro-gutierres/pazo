@@ -2,7 +2,7 @@ import type { Env } from '../../shared/types';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
-import { getTenantById, isConfiguredPhoneNumberId } from '../../db';
+import { getTenantById, isConfiguredPhoneNumberId } from '../../account';
 import { resolveTenantAccessToken } from '../../account/auth';
 
 import {

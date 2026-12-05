@@ -2,7 +2,7 @@ import { handleAttendanceActivation } from '../attendance/activation';
 import { AppError } from '../shared/errors';
 import type { Env, Tenant, WorkspaceRole, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
-import { getUserById } from '../db';
+import { getUserById } from './users-repo';
 import { authenticateAccount, requireSession } from './api-auth';
 import { isSuperAdminAuthorized } from './auth';
 import { jsonResponse, readJsonBody } from '../shared/http';

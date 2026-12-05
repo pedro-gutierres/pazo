@@ -5,7 +5,8 @@ import {
   isSuperAdminAuthorized,
   type SessionUser,
 } from './auth';
-import { getTenantById, getUserById, type UserRecord } from '../db';
+import { getTenantById } from './business-repo';
+import { getUserById, type UserRecord } from './users-repo';
 import { htmlResponse, jsonResponse } from '../shared/http';
 import { resolvePortalHost, type RequestPortalContext } from './portal-host';
 import { resolveUserTeamRole, resolveWorkspaceRole } from './team-access';

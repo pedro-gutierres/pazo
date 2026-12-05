@@ -1,7 +1,7 @@
 import type { Env } from '../shared/types';
 import { authenticateAccount, requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
-import { getInstagramAttachmentForTenant, getMessageMediaForTenant } from '../db';
+import { getInstagramAttachmentForTenant, getMessageMediaForTenant } from '../channels';
 import { mimeToExtension } from '../shared/media';
 import { jsonResponse } from '../shared/http';
 

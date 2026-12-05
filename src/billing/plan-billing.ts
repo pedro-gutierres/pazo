@@ -27,7 +27,7 @@ import {
   confirmPaymentMethod,
   previewOrStartCheckout,
 } from './stripe-sessions';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 
 export { stripeCheckoutAvailable };
 

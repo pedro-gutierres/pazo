@@ -1,5 +1,5 @@
 import type { Env } from '../shared/types';
-import { getUserByEmail } from '../db';
+import { getUserByEmail } from './users-repo';
 import { sendVerificationEmail } from './email';
 import { hasAuthSecret } from './auth';
 import type { RegistrationVerificationInput } from './auth-contract';

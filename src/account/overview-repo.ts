@@ -2,15 +2,16 @@ import { pendingAttendanceCountSql } from '../agenda/attendance-sql';
 import { agendaLocalMinute } from '../agenda/availability';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import { catalogItems } from '../catalog/catalog';
-import { isConfiguredPhoneNumberId } from '../db';
+import { isConfiguredPhoneNumberId } from './business-repo';
 import { workspaceSettingsMissing } from '../shared/business-rules';
 import { tenantConfig } from './access';
 import type { Tenant } from '../shared/types';
 import { parseWorkspaceModules } from './workspace-modules';
 import type { RequestPortalContext } from './portal-host';
+import type { Overview, OverviewMetrics, OverviewPeriod } from './overview-contract';
 import { teamMemberHasWorkspaceSql } from './team-access';
 
-export type Period = { start: string; end: string };
+export type Period = OverviewPeriod;
 const saoPaulo = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
@@ -67,19 +68,7 @@ function managedScope(
   };
 }
 
-type Metrics = {
-  leads: number;
-  paid: number;
-  organic: number;
-  rule: number;
-  unattributed: number;
-  appointments: number;
-  confirmed: number;
-  sales: number;
-  revenue_cents: number;
-  converted_leads: number;
-  responses: number;
-};
+type Metrics = OverviewMetrics;
 const emptyMetrics = (): Metrics => ({
   leads: 0,
   paid: 0,
@@ -203,7 +192,7 @@ export async function accountOverview(
   period: Period,
   now: number,
   portal?: RequestPortalContext,
-) {
+): Promise<Overview> {
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
@@ -260,7 +249,7 @@ export async function accountOverview(
       tenant.wa_health_error === 'manual_disconnect' ||
       !tenant.phone_number_id.startsWith('unconfigured:')
         ? tenant.wa_health_status
-        : 'unconfigured';
+        : ('unconfigured' as const);
     const rowMetrics = metrics.get(tenant.id) ?? emptyMetrics();
     for (const key of Object.keys(totals) as (keyof Metrics)[]) totals[key] += rowMetrics[key];
     return {
@@ -275,7 +264,7 @@ export async function accountOverview(
       pending_claims: parseWorkspaceModules(tenant).crm ? Number(tenant.pending_claims) : 0,
       whatsapp: health,
       health_updated_at: tenant.wa_health_updated_at,
-      instagram: tenant.instagram_status ?? 'unconfigured',
+      instagram: tenant.instagram_status ?? ('unconfigured' as const),
       instagram_updated_at: tenant.instagram_updated_at,
       ai_paused: tenant.whatsapp_ai_enabled !== 1 && tenant.instagram_ai_enabled !== 1,
       setup: firstSteps(tenant, health),
@@ -285,12 +274,12 @@ export async function accountOverview(
         reset_at: (usageWindows[index] ?? responseWindow(tenant, now)).reset_at,
         state:
           limit === null
-            ? 'ok'
+            ? ('ok' as const)
             : used >= limit
-              ? 'exhausted'
+              ? ('exhausted' as const)
               : used >= limit * 0.8
-                ? 'warning'
-                : 'ok',
+                ? ('warning' as const)
+                : ('ok' as const),
       },
     };
   });
@@ -315,10 +304,10 @@ export async function accountOverview(
     ),
     ...rows
       .filter((row) => row.quota.state === 'exhausted')
-      .map((row) => ({ slug: row.slug, kind: 'exhausted' })),
+      .map((row) => ({ slug: row.slug, kind: 'exhausted' as const })),
     ...rows
       .filter((row) => row.quota.state === 'warning')
-      .map((row) => ({ slug: row.slug, kind: 'warning' })),
+      .map((row) => ({ slug: row.slug, kind: 'warning' as const })),
   ];
   return { period, totals, pool, workspaces: rows, alerts };
 }

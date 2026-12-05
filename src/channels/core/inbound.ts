@@ -1,7 +1,7 @@
 import { commercialAccess, tenantConfig } from '../../account/access';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account/auth';
 import { finishPlanUsage, reservePlanUsage } from '../../billing/plans';
-import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../../db';
+import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../../account';
 import { loadChannelRule } from '../../rules/repository';
 import { audioSeconds } from '../../shared/audio-duration';
 import { mimeToExtension } from '../../shared/media';

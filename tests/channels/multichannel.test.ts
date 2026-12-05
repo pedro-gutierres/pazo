@@ -11,11 +11,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
-import {
-  patchTenantConfig,
-  isCrucialConfigComplete,
-  createAppointmentFromConversation,
-} from '../../src/db';
+import { patchTenantConfig } from '../../src/account';
+import { createAppointmentFromConversation } from '../../src/agenda';
+import { isCrucialConfigComplete } from '../../src/shared/business-rules';
 import { channelConfig, instagramLinkedPage } from '../../src/channels';
 import { loadChannelRule } from '../../src/rules/repository';
 import {

@@ -1,6 +1,7 @@
 import type { Env } from '../shared/types';
-import type { AppointmentRecord } from '../db';
-import { isConfiguredPhoneNumberId, saveOutbound } from '../db';
+import type { AppointmentRecord } from './appointments-repo';
+import { isConfiguredPhoneNumberId } from '../account';
+import { saveOutbound } from '../channels';
 import { canStillOperate } from '../account/access';
 import { resolveTenantAccessToken } from '../account/auth';
 import { observeWhatsAppSend } from '../channels';

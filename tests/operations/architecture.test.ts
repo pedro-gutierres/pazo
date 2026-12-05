@@ -8,10 +8,10 @@ import test from 'node:test';
 // commit; o teste também falha quando a contagem fica abaixo do máximo, para a folga não
 // ser reaproveitada depois.
 const MAX = {
-  domainDeepImports: 301,
-  sharedImportsDomain: 24,
+  domainDeepImports: 297,
+  sharedImportsDomain: 23,
   sqlOutsideRepos: 48,
-  clientImportsWorker: 38,
+  clientImportsWorker: 37,
   routesImportRepos: 7,
   clinicVocabulary: 0,
   portugueseIdentifiers: 0,
@@ -845,4 +845,17 @@ test('Catraca de arquitetura: todo gatilho do schema está registrado (ADR 0003)
     );
     assert.ok(meta.reason.trim().length >= 10, `Gatilho ${name}: motivo curto demais.`);
   }
+});
+
+test('Catraca de arquitetura: raiz de src/ contém apenas index.ts', () => {
+  const rootFiles = fs
+    .readdirSync('src', { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
+  assert.deepEqual(
+    rootFiles,
+    ['index.ts'],
+    `AGENTS.md (Mapa dos domínios): a raiz de src/ só pode conter index.ts. Encontrado: ${rootFiles.join(', ')}`,
+  );
 });

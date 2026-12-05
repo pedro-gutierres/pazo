@@ -24,7 +24,7 @@ import {
   consumePasswordReset,
   revokeUserSessions,
   ensureUserSlug,
-} from '../db';
+} from '../account';
 import { sendPasswordResetEmail } from '../account/email';
 import {
   createSessionToken,

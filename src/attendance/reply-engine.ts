@@ -26,7 +26,7 @@ import {
   findNextMeetingSlot,
   getAppointmentById,
   listProfessionals,
-} from '../db';
+} from '../agenda';
 import {
   ruleMeeting,
   meetingAllowsProfessional,

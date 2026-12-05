@@ -1,7 +1,7 @@
 import { accountOverviewPath, connectionTab } from '../shared/dashboard-navigation';
 import { publishedOffers } from '../billing/plans';
 import type { Env, PortalContextSummary, Tenant, WorkspaceRole } from '../shared/types';
-import { ensureUserSlug, getUserById, type UserRecord } from '../db';
+import { ensureUserSlug, getUserById, type UserRecord } from '../account';
 import {
   getSessionFromRequest,
   createSessionToken,

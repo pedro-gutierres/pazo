@@ -10,7 +10,8 @@ import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { loadCommercialAccess } from '../../src/account/access';
 import { resolveAttendance, type RuleBehavior } from '../../src/rules/contract';
-import { getTenantById, checkAppointmentConflict, createAppointment } from '../../src/db';
+import { getTenantById } from '../../src/account';
+import { checkAppointmentConflict, createAppointment } from '../../src/agenda';
 import { createSessionToken, encryptTenantToken, hashPassword } from '../../src/account/auth';
 import type { Env, QueueJob, WhatsAppReplyJob } from '../../src/shared/types';
 import {

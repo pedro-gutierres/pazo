@@ -1,7 +1,7 @@
 import { validLocalDate } from '../shared/dates';
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from '../account/access';
-import { getProfessionalById } from '../db';
+import { getProfessionalById } from './professionals-repo';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { agendaBlockBody, agendaDeleteBody } from './agenda-contract';
 import { ensureSoloProfessionalId } from './solo';

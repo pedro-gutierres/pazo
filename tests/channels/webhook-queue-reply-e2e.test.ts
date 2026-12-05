@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
 import { reservePlanUsage, finishPlanUsage } from '../../src/billing/plans';
-import { getTenantById } from '../../src/db';
+import { getTenantById } from '../../src/account';
 import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';

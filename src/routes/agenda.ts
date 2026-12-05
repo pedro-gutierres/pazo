@@ -21,8 +21,8 @@ import {
 } from '../catalog/catalog';
 import { tenantConfig } from '../account/access';
 import type { Env, ProfessionalRecord } from '../shared/types';
+import { getUserById } from '../account';
 import {
-  getUserById,
   listAppointmentsBetween,
   getAppointmentById,
   checkAppointmentConflict,
@@ -35,7 +35,7 @@ import {
   createProfessional,
   updateProfessional,
   deleteProfessional,
-} from '../db';
+} from '../agenda';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { runDayBeforeConfirmations } from '../agenda/confirmations';

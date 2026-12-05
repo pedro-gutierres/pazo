@@ -26,7 +26,7 @@ import {
   updateBusinessProfile,
   resetUserPassword,
   updateUserEmailAndBumpSession,
-} from '../db';
+} from '../account';
 import {
   requireActiveWorkspaceUser,
   serializeWorkspaceSummary,

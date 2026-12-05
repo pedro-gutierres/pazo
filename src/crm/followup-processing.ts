@@ -1,6 +1,6 @@
 import { loadCommercialAccess } from '../account/access';
 import { askClaude } from '../shared/claude';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import {
   freeTextWindow,
   metaDay,

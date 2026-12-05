@@ -4,7 +4,7 @@ import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { whatsappSignupEnabled } from '../channels';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account/auth';
-import { isConfiguredPhoneNumberId, type UserRecord } from '../db';
+import { isConfiguredPhoneNumberId, type UserRecord } from '../account';
 
 export interface ActiveWorkspaceAuth {
   dbUser: UserRecord;

@@ -11,7 +11,7 @@ import {
   StripeApiError,
 } from './stripe-client';
 import { syncCheckoutSession } from './stripe-session-sync';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import { effectivePlan, publishedOffers, storedTier, type BillingCycle } from './plans';
 import { type Selection, preview } from './plan-preview';
 import { openChange, type PlanChange, saveChange, applyPlanChange } from './plan-changes';

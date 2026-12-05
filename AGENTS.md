@@ -10,7 +10,7 @@ Até esse aviso, priorize código e schema limpos: substitua formatos antigos em
 
 ## Mapa dos domínios (`src/`)
 
-Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` e `db.ts` permanecem lá). Cada módulo pertence a um domínio claro:
+Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` permanece lá). Cada módulo pertence a um domínio claro:
 
 | Pasta | Responsabilidade |
 |---|---|

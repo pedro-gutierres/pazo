@@ -6,7 +6,7 @@ import {
   registrationPinBody,
   whatsappSignupBody,
 } from '../channels/whatsapp/whatsapp-signup-contract';
-import { disconnectTenantWhatsApp, getTenantById } from '../db';
+import { disconnectTenantWhatsApp, getTenantById } from '../account';
 import {
   finishWhatsAppSignup,
   pendingWhatsAppSignup,

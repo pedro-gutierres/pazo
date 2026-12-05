@@ -1,5 +1,5 @@
 import type { SupportedChannel } from '../channels';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { attendanceActivationBody } from './activation-contract';
 import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account/onboarding';

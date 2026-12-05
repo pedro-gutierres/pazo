@@ -1,5 +1,5 @@
 import { tenantConfig } from '../account/access';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import { loadChannelRule } from '../rules/repository';
 import type { SupportedChannel } from '../channels/core/channels';
 import type { ResolvedRule } from '../rules/contract';

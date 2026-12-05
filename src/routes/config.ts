@@ -7,7 +7,7 @@ import {
   patchTenantConfig,
   type BusinessWorkspacePatch,
   type ChannelConfigGuard,
-} from '../db';
+} from '../account';
 import { channelConfig, channelConfigPatchBody, validateConfigPatch } from '../channels';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';

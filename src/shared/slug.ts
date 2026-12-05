@@ -1,6 +1,5 @@
 // Módulo de geração e resolução de slugs únicos para usuários e workspaces
-import type { Tenant } from './types';
-import type { UserRecord } from '../db';
+import type { Tenant, UserRecord } from './types';
 
 const SLUG_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
 

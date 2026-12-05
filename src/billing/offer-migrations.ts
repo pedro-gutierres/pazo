@@ -1,5 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { adminBillingBody } from './billing-contract';
 import {

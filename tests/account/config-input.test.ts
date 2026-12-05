@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
-import { patchTenantConfig } from '../../src/db';
+import { patchTenantConfig } from '../../src/account';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 

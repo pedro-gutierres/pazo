@@ -18,7 +18,7 @@ import {
   refreshUserRevocation,
 } from './stripe-risk';
 import { eventMetadata, type CheckoutIntentRow } from './stripe-event-contract';
-import { getTenantById } from '../db';
+import { getTenantById } from '../account';
 import { offerForPrice, storedTier } from './plans';
 import { verifyPaidInvoice } from './stripe-invoice';
 import { notifySubscriptionConfirmation } from './subscription-notifications';
