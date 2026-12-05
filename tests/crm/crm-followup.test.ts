@@ -470,7 +470,12 @@ test('A listagem de envios de Follow-up traz apenas os envios do negócio autent
     const before = changes.get()?.total;
     const response = await other(route);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { upcoming: [], recent: [] });
+    assert.deepEqual(await response.json(), {
+      upcoming: [],
+      upcoming_total: 0,
+      recent: [],
+      recent_total: 0,
+    });
     assert.equal(changes.get()?.total, before);
   };
   await checkOtherBusiness();

@@ -266,7 +266,9 @@ test('Para confirmar pede o que aconteceu, já com o preço do catálogo, e A re
             pending(),
             pending({ id: 4, free: true, service: 'Avaliação', value_cents: null }),
           ],
+          to_confirm_total: 2,
           to_receive: [pending({ id: 5 })],
+          to_receive_total: 1,
         },
         onAnswer: (item, outcome, value) => answers.push([item.id, outcome, value]),
       }),
@@ -296,7 +298,10 @@ test('Para confirmar pede o que aconteceu, já com o preço do catálogo, e A re
       [4, 'no_show', undefined],
     ]);
     render(
-      h(AttendancePanel, { data: { to_confirm: [], to_receive: [] }, onAnswer() {} }),
+      h(AttendancePanel, {
+        data: { to_confirm: [], to_confirm_total: 0, to_receive: [], to_receive_total: 0 },
+        onAnswer() {},
+      }),
       dom.container,
     );
     assert.equal(dom.container.textContent, '');
@@ -590,6 +595,35 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
     dom.container.querySelector<HTMLButtonElement>('#btnSaveAppointmentDetails')!.click();
     dom.container.querySelector<HTMLButtonElement>('#btnDeleteAppointmentDetails')!.click();
     assert.deepEqual(events.slice(-3), [['detChat'], ['detSave'], ['detDelete']]);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Para confirmar conta o total no título e avisa quando mostra só os mais antigos', () => {
+  const dom = preactDom();
+  try {
+    render(
+      h(AttendancePanel, {
+        data: {
+          to_confirm: [pending()],
+          to_confirm_total: 101,
+          to_receive: [pending({ id: 5 })],
+          to_receive_total: 1,
+        },
+        onAnswer() {},
+      }),
+      dom.container,
+    );
+    const section = (kind: string) =>
+      dom.container.querySelector<HTMLElement>(`[data-attendance-section="${kind}"]`)!;
+    assert.match(section('confirm').textContent!, /Para confirmar \(101\)/);
+    assert.equal(
+      section('confirm').querySelector('[data-partial-list]')?.textContent,
+      'Mostrando 1 de 101. Os próximos aparecem conforme você responde.',
+    );
+    assert.match(section('receive').textContent!, /A receber \(1\)/);
+    assert.equal(section('receive').querySelector('[data-partial-list]'), null);
   } finally {
     dom.cleanup();
   }

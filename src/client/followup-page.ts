@@ -64,10 +64,20 @@ function update(changes: Partial<FollowupScreenState>) {
 
 async function loadAudit() {
   try {
-    const data = await workspaceApi<{ upcoming: AuditEntry[]; recent: AuditEntry[] }>(
-      base + '/jobs',
-    );
-    update({ audit: { upcoming: data.upcoming, recent: data.recent } });
+    const data = await workspaceApi<{
+      upcoming: AuditEntry[];
+      upcoming_total: number;
+      recent: AuditEntry[];
+      recent_total: number;
+    }>(base + '/jobs');
+    update({
+      audit: {
+        upcoming: data.upcoming,
+        upcomingTotal: data.upcoming_total,
+        recent: data.recent,
+        recentTotal: data.recent_total,
+      },
+    });
   } catch (error) {
     update({
       audit: {

@@ -1,4 +1,5 @@
 import type { Tenant } from '../shared/types';
+import { splitTotal, totalColumn } from '../shared/list-total';
 import {
   freeTextWindow,
   metaDay,
@@ -214,25 +215,27 @@ export async function replaceFollowupRules(
   await db.batch(statements);
 }
 
+/** Os 30 próximos disparos e as 30 últimas execuções, cada lista com o total. */
 export async function followupAudit(db: D1Database, tenantId: string) {
-  const query = `SELECT j.id,j.conversation_id,j.step_position,j.scheduled_for,j.next_attempt_at,j.status,j.cancel_reason,j.attempts,j.last_error,
-    j.sent_message_id,j.updated_at,c.contact_name FROM followup_jobs j JOIN conversations c ON c.id=j.conversation_id AND c.tenant_id=j.tenant_id
-    WHERE j.tenant_id=?1`;
+  const list = (condition: string, order: string) =>
+    db
+      .prepare(
+        `SELECT j.id,j.conversation_id,j.step_position,j.scheduled_for,j.next_attempt_at,j.status,
+        j.cancel_reason,j.attempts,j.last_error,j.sent_message_id,j.updated_at,c.contact_name,${totalColumn}
+        FROM followup_jobs j JOIN conversations c ON c.id=j.conversation_id AND c.tenant_id=j.tenant_id
+        WHERE j.tenant_id=?1 AND ${condition} ORDER BY ${order} LIMIT 30`,
+      )
+      .bind(tenantId)
+      .all<Record<string, unknown> & { total: number }>()
+      .then(({ results }) => splitTotal(results));
   const [upcoming, recent] = await Promise.all([
-    db
-      .prepare(
-        query +
-          " AND j.status IN ('pending','processing') ORDER BY j.next_attempt_at,j.id LIMIT 30",
-      )
-      .bind(tenantId)
-      .all(),
-    db
-      .prepare(
-        query +
-          " AND j.status IN ('sent','failed','canceled') ORDER BY j.updated_at DESC,j.id LIMIT 30",
-      )
-      .bind(tenantId)
-      .all(),
+    list("j.status IN ('pending','processing')", 'j.next_attempt_at,j.id'),
+    list("j.status IN ('sent','failed','canceled')", 'j.updated_at DESC,j.id'),
   ]);
-  return { upcoming: upcoming.results, recent: recent.results };
+  return {
+    upcoming: upcoming.items,
+    upcoming_total: upcoming.total,
+    recent: recent.items,
+    recent_total: recent.total,
+  };
 }

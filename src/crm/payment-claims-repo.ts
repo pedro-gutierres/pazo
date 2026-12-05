@@ -1,5 +1,6 @@
 // Pagamento informado pelo cliente na conversa ("paguei", comprovante). A IA só registra o aviso;
 // a venda entra quando alguém do negócio confirma no Funil.
+import { splitTotal, totalColumn } from '../shared/list-total';
 import { CrmInputError } from './crm-repo';
 import { insertSale } from './tracking-repo';
 
@@ -45,13 +46,15 @@ const claimColumns = `p.id,p.conversation_id,c.channel,c.contact_name,c.external
 const claimTables = `FROM payment_claims p
   JOIN conversations c ON c.id=p.conversation_id AND c.tenant_id=p.tenant_id`;
 
+/** Os 100 avisos pendentes mais antigos e o total pendente. */
 export async function pendingPaymentClaims(db: D1Database, tenantId: string) {
   const { results } = await db
-    .prepare(`SELECT ${claimColumns} ${claimTables} WHERE p.tenant_id=?1 AND p.status='pending'
-      ORDER BY p.created_at LIMIT 100`)
+    .prepare(`SELECT ${claimColumns},${totalColumn} ${claimTables}
+      WHERE p.tenant_id=?1 AND p.status='pending' ORDER BY p.created_at,p.id LIMIT 100`)
     .bind(tenantId)
-    .all<PaymentClaim>();
-  return results;
+    .all<PaymentClaim & { total: number }>();
+  const { items, total } = splitTotal(results);
+  return { claims: items, total };
 }
 
 /** Confirma (registra a venda e fecha o lead) ou descarta o aviso. Devolve se entrou venda. */

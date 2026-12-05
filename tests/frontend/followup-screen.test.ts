@@ -201,6 +201,41 @@ test('Histórico do follow-up mostra o resultado e o motivo de cada envio', () =
   }
 });
 
+test('Histórico do follow-up avisa quando cada lista mostra só uma parte', () => {
+  const dom = preactDom();
+  try {
+    const entry = {
+      contact_name: 'Ana',
+      conversation_id: 'c1',
+      step_position: 0,
+      next_attempt_at: Date.UTC(2026, 0, 5, 15),
+      scheduled_for: 0,
+      updated_at: Date.UTC(2026, 0, 5, 15),
+      attempts: 1,
+      last_error: null,
+      cancel_reason: null,
+    };
+    render(
+      h(FollowupAudit, {
+        upcoming: [{ ...entry, status: 'pending' }],
+        upcomingTotal: 31,
+        recent: [{ ...entry, status: 'sent' }],
+        recentTotal: 45,
+      }),
+      dom.container,
+    );
+    assert.deepEqual(
+      [...dom.container.querySelectorAll('[data-partial-list]')].map((note) => note.textContent),
+      [
+        'Mostrando 1 de 31. Os demais saem depois destes.',
+        'Mostrando 1 de 45. As mais antigas não aparecem aqui.',
+      ],
+    );
+  } finally {
+    dom.cleanup();
+  }
+});
+
 test('FollowupScreen controla ativação, adição, modelos, salvamento e histórico', () => {
   const dom = preactDom();
   const events: unknown[][] = [];

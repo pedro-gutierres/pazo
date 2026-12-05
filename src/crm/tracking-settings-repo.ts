@@ -1,3 +1,4 @@
+import { splitTotal, totalColumn } from '../shared/list-total';
 import type { WorkspaceTrackingConfig, WorkspaceWebhook } from './tracking-contract';
 
 /** Colunas de `workspace_tracking_configs` que o painel pode alterar. */
@@ -142,16 +143,17 @@ export async function deleteWorkspaceWebhook(db: D1Database, tenantId: string, i
     .run();
 }
 
+/** As 30 entregas mais recentes e o total do histórico. */
 export async function recentIntegrationDeliveries(db: D1Database, tenantId: string) {
   const { results } = await db
     .prepare(
-      'SELECT ' +
-        deliveryFields +
-        ' FROM integration_deliveries WHERE tenant_id=?1 ORDER BY created_at DESC,id DESC LIMIT 30',
+      `SELECT ${deliveryFields},${totalColumn} FROM integration_deliveries
+      WHERE tenant_id=?1 ORDER BY created_at DESC,id DESC LIMIT 30`,
     )
     .bind(tenantId)
-    .all();
-  return results;
+    .all<Record<string, unknown> & { total: number }>();
+  const { items, total } = splitTotal(results);
+  return { deliveries: items, total };
 }
 
 export function integrationDelivery(db: D1Database, tenantId: string, id: string) {

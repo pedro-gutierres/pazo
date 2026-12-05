@@ -2,7 +2,7 @@ import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
-import { Button } from '../components';
+import { Button, PartialListNote } from '../components';
 import { agendaHooks } from '../core/agenda-hooks';
 
 export type PendingAttendance = {
@@ -16,7 +16,18 @@ export type PendingAttendance = {
   has_conversation: boolean;
 };
 
-export type AttendanceLists = { to_confirm: PendingAttendance[]; to_receive: PendingAttendance[] };
+export type AttendanceLists = {
+  to_confirm: PendingAttendance[];
+  to_confirm_total: number;
+  to_receive: PendingAttendance[];
+  to_receive_total: number;
+};
+const noAttendance: AttendanceLists = {
+  to_confirm: [],
+  to_confirm_total: 0,
+  to_receive: [],
+  to_receive_total: 0,
+};
 export type AttendanceOutcome = 'paid' | 'unpaid' | 'done' | 'no_show' | 'received';
 type Answer = (item: PendingAttendance, outcome: AttendanceOutcome, value?: number) => void;
 
@@ -137,6 +148,7 @@ function Section(props: {
   title: string;
   hint: string;
   items: PendingAttendance[];
+  total: number;
   receiving: boolean;
   busy: number | null;
   onAnswer: Answer;
@@ -150,9 +162,14 @@ function Section(props: {
     >
       <div>
         <h2 class="m-0 text-[15px] font-semibold text-pz-ink">
-          {props.title} <span class="tabular-nums text-pz-muted">({props.items.length})</span>
+          {props.title} <span class="tabular-nums text-pz-muted">({props.total})</span>
         </h2>
         <p class="m-0 text-[13px] text-pz-muted">{props.hint}</p>
+        <PartialListNote
+          shown={props.items.length}
+          total={props.total}
+          rest="Os próximos aparecem conforme você responde."
+        />
       </div>
       <ul class="m-0 flex list-none flex-col p-0">
         {props.items.map((item) => (
@@ -193,6 +210,7 @@ export function AttendancePanel({
         title="Para confirmar"
         hint="Esses horários já passaram. Conte o que aconteceu e o Pazo registra a venda e atualiza o funil."
         items={data.to_confirm}
+        total={data.to_confirm_total}
         receiving={false}
         busy={busy}
         onAnswer={onAnswer}
@@ -201,6 +219,7 @@ export function AttendancePanel({
         title="A receber"
         hint="Atendimentos feitos que ainda não foram pagos."
         items={data.to_receive}
+        total={data.to_receive_total}
         receiving={true}
         busy={busy}
         onAnswer={onAnswer}
@@ -209,12 +228,12 @@ export function AttendancePanel({
   );
 }
 
-let lists: AttendanceLists = { to_confirm: [], to_receive: [] };
+let lists = noAttendance;
 let loadedTenant: string | undefined;
 let request = 0;
 
 function paint(busy: number | null = null, error = '') {
-  const count = lists.to_confirm.length + lists.to_receive.length;
+  const count = lists.to_confirm_total + lists.to_receive_total;
   const badge = document.getElementById('agendaPendingCount');
   if (badge) {
     badge.hidden = count === 0;
@@ -251,7 +270,7 @@ export async function refreshAttendance(force = false) {
   const tenantId = currentUser.value?.tenantId;
   const enabled = Boolean(tenantId) && currentAccess.value?.modules?.agenda === true;
   if (!enabled) {
-    lists = { to_confirm: [], to_receive: [] };
+    lists = noAttendance;
     loadedTenant = undefined;
     return paint();
   }

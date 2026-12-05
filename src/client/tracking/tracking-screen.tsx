@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trackingWebhookEvents } from '../../crm/tracking-contract';
 import { pz } from '../../views/inbox/pz-classes';
-import { Button } from '../components';
+import { Button, PartialListNote } from '../components';
 import { TrackingHooks, DeliveryRows } from './tracking-lists';
 import type { TrackingModel } from './tracking-model';
 const card = pz.panel + ' flex flex-col gap-4 p-5';
@@ -426,6 +426,11 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               Atualizar histórico
             </button>
           </div>
+          <PartialListNote
+            shown={state.logs.length}
+            total={state.logsTotal}
+            rest="As mais antigas não aparecem aqui."
+          />
           <p id="trackingNoDeliveries" hidden={Boolean(state.logs.length)} class={pz.hint}>
             Nenhuma entrega registrada.
           </p>

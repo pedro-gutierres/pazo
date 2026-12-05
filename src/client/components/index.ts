@@ -28,5 +28,6 @@ export {
   TextAreaField,
 } from './form';
 export { mountScreen } from './mount';
+export { PartialListNote } from './partial-list';
 export { SelectControl, type SelectOption, selectSyncEvent, syncSelects } from './select';
 export { Switch } from './switch';

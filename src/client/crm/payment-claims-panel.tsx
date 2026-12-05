@@ -2,7 +2,7 @@ import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
-import { Button } from '../components';
+import { Button, PartialListNote } from '../components';
 import { hasScreen, loadScreen } from '../core/screens';
 
 export type PaymentClaim = {
@@ -87,11 +87,14 @@ function Row({
 /** Pagamentos que os contatos disseram ter feito, no topo do Funil, à espera de conferência. */
 export function PaymentClaimsPanel({
   claims,
+  total = claims.length,
   busy = null,
   error = '',
   onResolve,
 }: {
   claims: PaymentClaim[];
+  /** Total pendente; a lista traz só os mais antigos. */
+  total?: number;
   busy?: string | null;
   error?: string;
   onResolve: Resolve;
@@ -104,12 +107,17 @@ export function PaymentClaimsPanel({
     >
       <div>
         <h2 class="m-0 text-[15px] font-semibold text-pz-ink">
-          Pagamentos informados <span class="tabular-nums text-pz-muted">({claims.length})</span>
+          Pagamentos informados <span class="tabular-nums text-pz-muted">({total})</span>
         </h2>
         <p class="m-0 text-[13px] text-pz-muted">
           Confira se o dinheiro entrou. Ao confirmar, o Pazo registra a venda e leva o lead para
           Fechado.
         </p>
+        <PartialListNote
+          shown={claims.length}
+          total={total}
+          rest="Os próximos aparecem conforme você resolve."
+        />
       </div>
       {error && (
         <p role="alert" class="m-0 text-[13px] text-pz-danger">
@@ -126,21 +134,19 @@ export function PaymentClaimsPanel({
 }
 
 let claims: PaymentClaim[] = [];
+let total = 0;
 let loadedTenant: string | undefined;
 let request = 0;
 
 function paint(busy: string | null = null, error = '') {
   const badge = document.getElementById('crmPendingCount');
   if (badge) {
-    badge.hidden = claims.length === 0;
-    badge.textContent = String(claims.length);
-    badge.setAttribute(
-      'aria-label',
-      `${claims.length} pagamento${claims.length === 1 ? '' : 's'} para confirmar`,
-    );
+    badge.hidden = total === 0;
+    badge.textContent = String(total);
+    badge.setAttribute('aria-label', `${total} pagamento${total === 1 ? '' : 's'} para confirmar`);
   }
   const root = document.getElementById('paymentClaimsRoot');
-  if (root) render(h(PaymentClaimsPanel, { claims, busy, error, onResolve: resolve }), root);
+  if (root) render(h(PaymentClaimsPanel, { claims, total, busy, error, onResolve: resolve }), root);
 }
 
 async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
@@ -170,6 +176,7 @@ export async function refreshPaymentClaims(force = false) {
   const enabled = Boolean(tenantId) && currentAccess.value?.modules?.crm === true;
   if (!enabled) {
     claims = [];
+    total = 0;
     loadedTenant = undefined;
     return paint();
   }
@@ -179,7 +186,9 @@ export async function refreshPaymentClaims(force = false) {
   try {
     const response = await apiFetch('/api/workspace/crm/payment-claims');
     if (!response.ok || current !== request || tenantId !== currentUser.value?.tenantId) return;
-    claims = (await response.json()).claims ?? [];
+    const data = (await response.json()) as { claims?: PaymentClaim[]; total?: number };
+    claims = data.claims ?? [];
+    total = data.total ?? claims.length;
     paint();
   } catch {
     // A faixa e o número voltam na próxima abertura do Funil.

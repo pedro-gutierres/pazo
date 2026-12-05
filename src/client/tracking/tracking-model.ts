@@ -43,6 +43,8 @@ interface TrackingState {
   text_rules: TextTrackingRule[];
   webhooks: Hook[];
   deliveries: DeliverySummary[];
+  /** Total do histórico; `deliveries` traz só as 30 mais recentes. */
+  deliveries_total: number;
 }
 
 const base = '/api/workspace/tracking';
@@ -128,6 +130,7 @@ export function createTrackingModel(render: () => void) {
     hooks: [] as Hook[],
     editor: undefined as ReturnType<typeof hookDraft> | undefined,
     logs: [] as DeliveryRow[],
+    logsTotal: 0,
     status: 'Carregando integrações…',
     busy: new Set<string>(),
     testOpen: false,
@@ -148,6 +151,7 @@ export function createTrackingModel(render: () => void) {
       data.meta_instagram_test_event_code && data.meta_instagram_dataset_id,
     );
     state.logs = deliveryRows(data);
+    state.logsTotal = data.deliveries_total;
   }
   async function run(
     key: string,
@@ -170,6 +174,7 @@ export function createTrackingModel(render: () => void) {
   async function refresh(hooks = false) {
     const data = await api<TrackingState>(base);
     state.logs = deliveryRows(data);
+    state.logsTotal = data.deliveries_total;
     if (hooks) state.hooks = data.webhooks;
   }
   async function loadConversations(channel: SupportedChannel) {

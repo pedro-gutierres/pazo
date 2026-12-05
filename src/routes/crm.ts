@@ -357,7 +357,7 @@ async function paymentClaimRoutes(
   if (!parseWorkspaceModules(tenant).crm) return disabled();
   try {
     if (request.method === 'GET')
-      return jsonResponse({ claims: await pendingPaymentClaims(env.DB, tenant.id) });
+      return jsonResponse(await pendingPaymentClaims(env.DB, tenant.id));
     if (request.method !== 'POST') return jsonResponse({ error: 'Método inválido.' }, 405);
     const body = await readJsonBody(request, paymentClaimBody, crmBodyLimit);
     const id = requiredText(body.id, 100, 'Pagamento');

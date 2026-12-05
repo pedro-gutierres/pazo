@@ -4,6 +4,7 @@ import { catalogItems } from '../catalog/catalog';
 import { catalogPriceCents } from '../catalog/price';
 import { insertSale } from '../crm/tracking-repo';
 import { AppError } from '../shared/errors';
+import { splitTotal, totalColumn } from '../shared/list-total';
 import type { BotConfig } from '../shared/types';
 import { agendaLocalMinute } from './availability';
 import { appointmentEndSql, openAppointmentStatuses } from './attendance-sql';
@@ -59,30 +60,41 @@ function pending(config: BotConfig, row: PendingRow): PendingAttendance {
   };
 }
 
-/** Atendimentos que já terminaram e esperam confirmação, e os concluídos ainda a receber. */
+/** Quantos itens cada lista de pendências traz; o total vem junto para a tela avisar o corte. */
+export const pendingListLimit = 100;
+
+/**
+ * Atendimentos que já terminaram e esperam confirmação, e os concluídos ainda a receber: os mais
+ * antigos primeiro, cada lista com o próprio corte e o próprio total.
+ */
 export async function pendingAttendance(
   db: D1Database,
   tenantId: string,
   config: BotConfig,
   now = Date.now(),
 ) {
-  const { results } = await db
-    .prepare(
-      `SELECT a.id,a.patient_name,a.procedure,a.scheduled_at,a.professional_name,a.service_id,
-      a.origin_conversation_id,a.status,a.payment_status FROM appointments a
-      WHERE a.tenant_id=?1 AND ((a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?2)
-        OR (a.status='concluido' AND a.payment_status='pending'))
-      ORDER BY a.scheduled_at LIMIT 100`,
-    )
-    .bind(tenantId, agendaLocalMinute(now))
-    .all<PendingRow>();
+  const list = (condition: string, ...binds: string[]) =>
+    db
+      .prepare(
+        `SELECT a.id,a.patient_name,a.procedure,a.scheduled_at,a.professional_name,a.service_id,
+        a.origin_conversation_id,a.status,a.payment_status,${totalColumn} FROM appointments a
+        WHERE a.tenant_id=?1 AND ${condition} ORDER BY a.scheduled_at,a.id LIMIT ${pendingListLimit}`,
+      )
+      .bind(tenantId, ...binds)
+      .all<PendingRow & { total: number }>()
+      .then(({ results }) => splitTotal(results));
+  const [toConfirm, toReceive] = await Promise.all([
+    list(
+      `a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?2`,
+      agendaLocalMinute(now),
+    ),
+    list(`a.status='concluido' AND a.payment_status='pending'`),
+  ]);
   return {
-    to_confirm: results
-      .filter((row) => row.status !== 'concluido')
-      .map((row) => pending(config, row)),
-    to_receive: results
-      .filter((row) => row.status === 'concluido')
-      .map((row) => pending(config, row)),
+    to_confirm: toConfirm.items.map((row) => pending(config, row)),
+    to_confirm_total: toConfirm.total,
+    to_receive: toReceive.items.map((row) => pending(config, row)),
+    to_receive_total: toReceive.total,
   };
 }
 

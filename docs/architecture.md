@@ -44,6 +44,12 @@ para leitura no histórico.
   lead aberto para Perdido com esse motivo. Quem confirma primeiro vence: cada gravação
   repete no SQL o status lido, a venda exige o agendamento concluído como pago, e quem
   chega depois (outra pessoa ou a rotina de 14 dias) recebe 409.
+- Listas de trabalho e históricos com corte fixo trazem o total junto
+  (`count(*) OVER ()`, em `src/shared/list-total.ts`): "Para confirmar" e "A receber"
+  (`to_confirm_total`, `to_receive_total`, 100 cada, os mais antigos primeiro),
+  pagamentos informados (`total`, 100), auditoria do follow-up (`upcoming_total`,
+  `recent_total`, 30) e histórico de disparos (`deliveries_total`, 30). O painel conta o
+  total no título e avisa "Mostrando X de Y" quando corta (`PartialListNote`).
 - A edição do agendamento (`PATCH /api/appointments`) só grava as situações `agendado`,
   `confirmado` e `cancelado`; a criação aceita `pre_agendado`, `agendado` e `confirmado`.
   "Concluído" e "Não compareceu" entram só pelo "Para confirmar". Depois do resultado

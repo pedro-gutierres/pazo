@@ -320,3 +320,33 @@ test('Confirmação manual não sobrescreve o atendimento que a rotina de 14 dia
   assert.deepEqual(s.status(old.id), { status: 'concluido', payment_status: null });
   assert.deepEqual(s.sales(old.conversationId), []);
 });
+
+test('Para confirmar e A receber trazem o total, os mais antigos primeiro, e uma lista não esconde a outra', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  // 101 horários passados para confirmar, entre 25 e 30/11, de meia em meia hora.
+  for (let index = 0; index < 101; index++) {
+    const day = 25 + Math.floor(index / 20);
+    const hour = 8 + Math.floor((index % 20) / 2);
+    await s.appointment('corte', `2026-11-${day} ${pad(hour)}:${pad((index % 2) * 30)}`, false);
+  }
+  // Três atendimentos feitos e ainda não pagos, mais novos que todos os de cima.
+  for (const time of ['09:00', '10:00', '11:00']) {
+    const { id } = await s.appointment('corte', `2026-12-02 ${time}`, false);
+    s.db.sqlite
+      .prepare(`UPDATE appointments SET status='concluido',payment_status='pending' WHERE id=?`)
+      .run(id);
+  }
+
+  const list = await (await s.call('GET')).json();
+  assert.equal(list.to_confirm.length, 100);
+  assert.equal(list.to_confirm_total, 101);
+  assert.equal(list.to_confirm[0].scheduled_at, '2026-11-25 08:00');
+  assert.equal(list.to_confirm.at(-1).scheduled_at, '2026-11-29 17:30');
+  assert.deepEqual(
+    list.to_receive.map((item: { scheduled_at: string }) => item.scheduled_at),
+    ['2026-12-02 09:00', '2026-12-02 10:00', '2026-12-02 11:00'],
+  );
+  assert.equal(list.to_receive_total, 3);
+});

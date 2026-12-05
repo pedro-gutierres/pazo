@@ -275,6 +275,32 @@ test('Pagamentos informados pedem a conferência com o preço do catálogo e som
   }
 });
 
+test('Pagamentos informados contam o total pendente e avisam quando mostram só os mais antigos', () => {
+  const dom = preactDom();
+  const claim = {
+    id: 'c1',
+    conversation_id: 'conv',
+    channel: 'whatsapp',
+    contact_name: 'Carlos',
+    external_contact_id: '5511',
+    product_name: 'Guia Digital',
+    value_cents: 2900,
+    created_at: '2026-12-03 10:00:00',
+  };
+  try {
+    render(h(PaymentClaimsPanel, { claims: [claim], total: 101, onResolve() {} }), dom.container);
+    assert.match(dom.container.textContent!, /Pagamentos informados \(101\)/);
+    assert.equal(
+      dom.container.querySelector('[data-partial-list]')?.textContent,
+      'Mostrando 1 de 101. Os próximos aparecem conforme você resolve.',
+    );
+    render(h(PaymentClaimsPanel, { claims: [claim], total: 1, onResolve() {} }), dom.container);
+    assert.equal(dom.container.querySelector('[data-partial-list]'), null);
+  } finally {
+    dom.cleanup();
+  }
+});
+
 test('Histórico de compras anteriores aparece só para quem já comprou em outro ciclo', () => {
   assert.equal(purchaseHistory({ previous_sale_count: 0, previous_sales_cents: 0 }), '');
   assert.equal(purchaseHistory({}), '');

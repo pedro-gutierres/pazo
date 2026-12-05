@@ -9,6 +9,7 @@ import {
   controlClass,
   cx,
   FieldShell,
+  PartialListNote,
   SelectControl,
 } from '../components';
 import { localDate, type Stage } from './crm-shared';
@@ -482,10 +483,21 @@ export const auditReasons: Record<string, string> = {
   account_changed: 'Conta WhatsApp alterada',
 };
 
-function AuditList({ title, entries }: { title: string; entries: AuditEntry[] }) {
+function AuditList({
+  title,
+  entries,
+  total = entries.length,
+  rest,
+}: {
+  title: string;
+  entries: AuditEntry[];
+  total?: number;
+  rest: string;
+}) {
   return (
     <section class="flex flex-col gap-2">
       <h3 class="m-0 text-[13px] font-semibold text-pz-ink">{title}</h3>
+      <PartialListNote shown={entries.length} total={total} rest={rest} />
       {!entries.length ? (
         <p class={hint}>Nenhum registro.</p>
       ) : (
@@ -524,17 +536,25 @@ function AuditList({ title, entries }: { title: string; entries: AuditEntry[] })
 export function FollowupAudit({
   upcoming,
   recent,
+  upcomingTotal,
+  recentTotal,
   error,
-}: {
-  upcoming: AuditEntry[];
-  recent: AuditEntry[];
-  error?: string;
-}) {
+}: FollowupAuditState) {
   if (error) return <p class="m-0 text-[13px] text-pz-danger">{error}</p>;
   return (
     <div class="grid gap-5 md:grid-cols-2">
-      <AuditList title="Próximos disparos" entries={upcoming} />
-      <AuditList title="Últimas execuções" entries={recent} />
+      <AuditList
+        title="Próximos disparos"
+        entries={upcoming}
+        total={upcomingTotal}
+        rest="Os demais saem depois destes."
+      />
+      <AuditList
+        title="Últimas execuções"
+        entries={recent}
+        total={recentTotal}
+        rest="As mais antigas não aparecem aqui."
+      />
     </div>
   );
 }
@@ -542,6 +562,9 @@ export function FollowupAudit({
 export type FollowupAuditState = {
   upcoming: AuditEntry[];
   recent: AuditEntry[];
+  /** Totais de cada lista; a tela traz só os 30 primeiros de cada. */
+  upcomingTotal?: number;
+  recentTotal?: number;
   error?: string;
 };
 
@@ -673,15 +696,7 @@ export function FollowupScreen({
               Atualizar histórico
             </Button>
           </div>
-          <div id="followupAudit">
-            {state.audit && (
-              <FollowupAudit
-                upcoming={state.audit.upcoming}
-                recent={state.audit.recent}
-                error={state.audit.error}
-              />
-            )}
-          </div>
+          <div id="followupAudit">{state.audit && <FollowupAudit {...state.audit} />}</div>
         </section>
       </div>
     </>

@@ -121,7 +121,8 @@ async function trackingState(db: D1Database, tenantId: string) {
   return {
     ...publicConfig(config),
     webhooks: hooks.map(publicWebhook),
-    deliveries,
+    deliveries: deliveries.deliveries,
+    deliveries_total: deliveries.total,
   };
 }
 

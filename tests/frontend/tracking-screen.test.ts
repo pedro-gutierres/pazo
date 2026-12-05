@@ -56,3 +56,31 @@ test('Rastreamento limita a trinta regras e libera uma vaga ao remover uma delas
     dom.cleanup();
   }
 });
+
+test('Histórico de disparos avisa quando mostra só as entregas mais recentes', () => {
+  const dom = preactDom();
+  try {
+    const model = createTrackingModel(() => render(h(TrackingScreen, { model }), dom.container));
+    model.state.logs = [
+      {
+        key: '0',
+        when: '01/12/2026, 08:00',
+        target: 'Webhook',
+        channel: 'WhatsApp',
+        event: 'lead.created',
+        status: 'sent',
+        http: '200',
+        details: '—',
+      },
+    ];
+    model.state.logsTotal = 31;
+    model.render();
+    const note = () => dom.document.querySelector('[data-partial-list]');
+    assert.equal(note()?.textContent, 'Mostrando 1 de 31. As mais antigas não aparecem aqui.');
+    model.state.logsTotal = 1;
+    model.render();
+    assert.equal(note(), null);
+  } finally {
+    dom.cleanup();
+  }
+});
