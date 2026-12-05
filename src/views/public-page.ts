@@ -5,14 +5,13 @@ import { pz } from './inbox/pz-classes';
 
 export const PUBLIC_HEAD_LINKS = `
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
-  <link rel="stylesheet" href="/css/pazo.css?v=96">
-  <link rel="stylesheet" href="/css/tailwind.css?v=16">
+  <link rel="stylesheet" href="/css/tailwind.css?v=17">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&display=swap">`;
 
 export const publicHead = (title: string, extra = '') =>
-  `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${extra}<script src="/js/theme-init.js?v=1"></script>${PUBLIC_HEAD_LINKS}</head>`;
+  `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${extra}<script src="/js/theme-init.js?v=2"></script>${PUBLIC_HEAD_LINKS}</head>`;
 
 const textButton =
   'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';

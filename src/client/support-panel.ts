@@ -99,7 +99,7 @@ let rendered: {
 } | null = null;
 
 function isOpen() {
-  return document.body.classList.contains('pazo-support-open');
+  return document.body.classList.contains('pz-support-open');
 }
 
 function rememberSelection() {
@@ -137,7 +137,7 @@ function getConversation(id: string) {
 }
 
 function setOpen(open: boolean, fromButton = false) {
-  document.body.classList.toggle('pazo-support-open', open);
+  document.body.classList.toggle('pz-support-open', open);
   launcher.setAttribute('aria-expanded', String(open));
   if (!open && (fromButton || panel.contains(document.activeElement)))
     launcher.focus({ preventScroll: true });
@@ -288,9 +288,9 @@ function renderConversation() {
     const messages = data?.messages ?? [];
     for (const message of optimistic ? [...messages, optimistic] : messages) {
       const bubble = document.createElement('div');
-      bubble.className = 'pazo-support-bubble' + (message.role === 'user' ? ' is-user' : '');
+      bubble.className = 'pz-support-bubble' + (message.role === 'user' ? ' is-user' : '');
       const author = document.createElement('span');
-      author.className = 'pazo-support-author';
+      author.className = 'pz-support-author';
       author.textContent = message.role === 'user' ? 'Você' : 'Assistente do Pazo';
       const text = document.createElement('p');
       text.textContent = message.content;
@@ -662,8 +662,8 @@ function initSupportPanel() {
     const syncHeight = () => {
       const keyboardViewport = viewport.scale === 1 && viewport.height < window.innerHeight;
       if (keyboardViewport)
-        document.body.style.setProperty('--pazo-dashboard-height', viewport.height + 'px');
-      else document.body.style.removeProperty('--pazo-dashboard-height');
+        document.body.style.setProperty('--pz-dashboard-height', viewport.height + 'px');
+      else document.body.style.removeProperty('--pz-dashboard-height');
     };
     viewport.addEventListener('resize', syncHeight);
     syncHeight();

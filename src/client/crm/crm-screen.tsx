@@ -162,7 +162,7 @@ export function CrmScreen({
       <dialog
         ref={dialogRef}
         id="crmDialog"
-        class="pazo-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-5"
+        class="pz-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-5"
         aria-labelledby="crmDialogTitle"
         onClose={() => {
           if (open) actions.onCloseDialog();

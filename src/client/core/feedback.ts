@@ -10,13 +10,13 @@ export function showToast(msg, color = 'emerald') {
   toastMsg.textContent = msg;
   if (color === 'amber') {
     toast.dataset.toastTone = 'warning';
-    toastIcon.className = 'fa-solid fa-triangle-exclamation pazo-toast-icon is-warning';
+    toastIcon.className = 'fa-solid fa-triangle-exclamation pz-toast-icon is-warning';
   } else if (color === 'rose') {
     toast.dataset.toastTone = 'error';
-    toastIcon.className = 'fa-solid fa-circle-exclamation pazo-toast-icon is-error';
+    toastIcon.className = 'fa-solid fa-circle-exclamation pz-toast-icon is-error';
   } else {
     toast.dataset.toastTone = 'success';
-    toastIcon.className = 'fa-solid fa-circle-check pazo-toast-icon is-success';
+    toastIcon.className = 'fa-solid fa-circle-check pz-toast-icon is-success';
   }
 
   toast.classList.remove('translate-y-20', 'opacity-0');

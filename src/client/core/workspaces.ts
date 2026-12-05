@@ -65,10 +65,10 @@ function renderSidebarWorkspaces() {
   if (labelEl) {
     if (currentActiveWorkspace) {
       labelEl.textContent = currentActiveWorkspace.name || 'Meu negócio';
-      renderHtml(iconEl, raw(icon('workspace-active', 'pazo-nav-icon')));
+      renderHtml(iconEl, raw(icon('workspace-active', 'pz-nav-icon')));
     } else {
       labelEl.textContent = 'Selecione um negócio';
-      renderHtml(iconEl, raw(icon('workspace', 'pazo-nav-icon')));
+      renderHtml(iconEl, raw(icon('workspace', 'pz-nav-icon')));
     }
   }
 
@@ -85,14 +85,14 @@ function renderSidebarWorkspaces() {
           const isCurrent = currentActiveWorkspace === ws;
           return html`<button
             type="button"
-            class="pazo-ws-option${isCurrent ? ' is-selected' : ''}"
+            class="pz-ws-option${isCurrent ? ' is-selected' : ''}"
             data-workspace-slug="${ws.slug || ws.id}"
           >
             <span class="min-w-0 flex-1 truncate">${ws.name}</span>
             ${isCurrent ? raw(icon('check')) : ''}
           </button>`;
         })}`
-      : html`<p class="pazo-ws-empty">Nenhum negócio encontrado.</p>`,
+      : html`<p class="pz-ws-empty">Nenhum negócio encontrado.</p>`,
   );
 }
 

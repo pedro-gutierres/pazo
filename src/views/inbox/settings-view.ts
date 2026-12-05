@@ -11,7 +11,7 @@ const strong = 'font-semibold text-pz-ink';
 
 export const INBOX_SETTINGS_VIEW_HTML = `
 <main id="viewSettings" class="hidden flex-1 overflow-y-auto relative">
-  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+  <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
   <section class="${card}" id="settingsWhatsappCard" aria-labelledby="settingsWhatsappTitle">
     ${title('settingsWhatsappTitle', 'whatsapp', 'Número do WhatsApp')}
     <div class="flex flex-col gap-1">
@@ -25,7 +25,7 @@ export const INBOX_SETTINGS_VIEW_HTML = `
     </div>
     <p id="settingsWhatsappHint" class="${pz.hint}">Use um número novo ou conecte o número que você já usa no WhatsApp Business.</p>
     <p id="settingsWhatsappSync" class="${pz.hint}" role="status" hidden></p>
-    <dialog id="whatsappPinDialog" class="pazo-tracking-dialog pz-root font-pz text-pz-ink w-full max-w-sm rounded-xl border border-pz-line bg-pz-panel p-5" aria-labelledby="whatsappPinTitle">
+    <dialog id="whatsappPinDialog" class="pz-tracking-dialog pz-root font-pz text-pz-ink w-full max-w-sm rounded-xl border border-pz-line bg-pz-panel p-5" aria-labelledby="whatsappPinTitle">
       <div class="flex flex-col gap-4">
         <h3 id="whatsappPinTitle" class="m-0 text-base font-semibold text-pz-ink">PIN de registro do WhatsApp</h3>
         <form id="whatsappPinForm" class="flex flex-col gap-3">
@@ -51,7 +51,7 @@ export const INBOX_SETTINGS_VIEW_HTML = `
 
 export const INBOX_INSTAGRAM_SETTINGS_VIEW_HTML = `
 <main id="viewInstagramSettings" class="hidden flex-1 overflow-y-auto relative">
-  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+  <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
   <section class="${card}" id="settingsInstagramCard" aria-labelledby="settingsInstagramTitle">
     ${title('settingsInstagramTitle', 'instagram', 'Conta profissional do Instagram')}
     <div class="flex flex-col gap-1">

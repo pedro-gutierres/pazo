@@ -106,7 +106,7 @@ export function PlaybookGroup({
           <div
             key={row.uid}
             data-playbook-row={row.uid}
-            class="pazo-rule-playbook-row flex flex-col gap-3 rounded-lg bg-pz-soft p-4"
+            class="pz-rule-playbook-row flex flex-col gap-3 rounded-lg bg-pz-soft p-4"
             onInput={() => actions.onRowInput(row.uid)}
           >
             {withTargets && (

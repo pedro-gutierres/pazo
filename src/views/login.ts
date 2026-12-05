@@ -68,4 +68,4 @@ ${publicHeader({ home: '/', link: { href: '/cadastro', label: 'Criar conta gratu
 ${loginForms()}
 <p id="authFooter" class="${pub.footer}">Ainda não tem conta? <a href="/cadastro">Crie sua conta grátis</a>.</p>
 </section></main>
-${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=3"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=4"></script></body></html>`;

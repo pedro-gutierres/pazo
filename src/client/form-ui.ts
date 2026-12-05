@@ -44,15 +44,15 @@ function fieldTarget(field: FormField): HTMLElement {
   if (custom) return custom as unknown as HTMLElement;
   return (
     (field
-      .closest('.pazo-control')
-      ?.querySelector('.pazo-control-trigger') as unknown as HTMLButtonElement | null) ??
+      .closest('.pz-control')
+      ?.querySelector('.pz-control-trigger') as unknown as HTMLButtonElement | null) ??
     (field as unknown as HTMLElement)
   );
 }
 
 function fieldAnchor(field: FormField): HTMLElement {
-  return (field.closest('[data-pazo-field-group], .pazo-password-field') ??
-    field.closest('.pazo-control, [data-pz-select]') ??
+  return (field.closest('[data-pazo-field-group], .pz-password-field') ??
+    field.closest('.pz-control, [data-pz-select]') ??
     field) as unknown as HTMLElement;
 }
 
@@ -83,7 +83,7 @@ function showFieldError({ field, message, resolved = () => field.validity.valid 
   if (!error) {
     const element = document.createElement('p');
     element.id = 'pazo-field-error-' + ++nextErrorId;
-    element.className = 'pazo-error pazo-field-error';
+    element.className = 'pz-error pz-field-error';
     element.setAttribute('aria-live', 'polite');
     const anchor = fieldAnchor(field);
     anchor.parentNode?.insertBefore(element, anchor.nextSibling);
@@ -178,7 +178,7 @@ export function formError(scope: HTMLElement | null, text = '') {
     status = document.createElement('p');
     status.setAttribute('role', 'alert');
     status.dataset.pazoFormError = '';
-    status.className = 'pazo-error pazo-note';
+    status.className = 'pz-error pz-note';
     scope.append(status);
   }
   if (status) {

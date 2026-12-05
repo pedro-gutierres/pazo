@@ -197,7 +197,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     closeWorkspaceDropdown();
     document
       .querySelectorAll(
-        ':is(main, .pazo-view-content, .pazo-dashboard) details:not([data-collapsible])',
+        ':is(main, .pz-view-content, .pz-dashboard) details:not([data-collapsible])',
       )
       .forEach((details) => {
         if (details instanceof HTMLDetailsElement) details.open = true;
@@ -250,8 +250,8 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       const control = target.matches('input, button, select, textarea')
         ? target
         : target.querySelector('input:not([type=hidden]), button, select, textarea') || target;
-      const trigger = control.classList.contains('pazo-native-control')
-        ? control.parentElement?.querySelector('.pazo-control-trigger')
+      const trigger = control.classList.contains('pz-native-control')
+        ? control.parentElement?.querySelector('.pz-control-trigger')
         : null;
       (trigger || target).scrollIntoView({ block: 'center' });
       (trigger || control).focus?.({ preventScroll: true });

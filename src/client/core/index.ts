@@ -85,7 +85,7 @@ document.getElementById('accountQuickMenu')?.addEventListener('click', (event) =
   }
 });
 document
-  .querySelector('.pazo-header-account [data-account-action="logout"]')
+  .querySelector('.pz-header-account [data-account-action="logout"]')
   ?.addEventListener('click', () => {
     void handleLogout();
   });

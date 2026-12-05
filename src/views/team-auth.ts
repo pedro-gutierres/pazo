@@ -38,7 +38,7 @@ ${publicHeader({ teamName: safeTeamName })}
 ${loginForms()}
 </section></main>
 <script id="pazo-auth-context" type="application/json">${authContext}</script>
-${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=3"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=4"></script></body></html>`;
 }
 
 export function teamInviteHtml(team: AccountTeamRecord, token: string): string {
@@ -86,5 +86,5 @@ ${publicHeader({ teamName: safeTeamName, link: { href: '/login', label: 'Já ten
   </section>
 </main>
 <script id="pazo-auth-context" type="application/json">${authContext}</script>
-${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=3"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=4"></script></body></html>`;
 }

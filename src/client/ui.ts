@@ -77,7 +77,7 @@ function labelFor(input: ManagedControlInput): string {
   if (label) {
     const copy = label.cloneNode(true) as HTMLElement;
     copy
-      .querySelectorAll('input,select,textarea,button,.pazo-control,.pazo-field-error,small')
+      .querySelectorAll('input,select,textarea,button,.pz-control,.pz-field-error,small')
       .forEach((element) => {
         element.remove();
       });
@@ -109,7 +109,7 @@ function position() {
   }
   const rect = trigger.getBoundingClientRect();
   let preferredWidth = Math.max(rect.width, 200);
-  if (popup.classList.contains('pazo-picker')) preferredWidth = 306;
+  if (popup.classList.contains('pz-picker')) preferredWidth = 306;
   if (trigger.hasAttribute('data-pazo-help-hover')) preferredWidth = 310;
   const width = Math.min(preferredWidth, window.innerWidth - 24);
   popup.style.width = width + 'px';
@@ -125,8 +125,6 @@ function position() {
 function mount(trigger: HTMLElement, popup: HTMLDivElement, role: string, label?: string) {
   close();
   popup.id = 'pazo-popup-' + ++serial;
-  // Aberta a partir de uma tela nova, a janela segue a identidade nova (src/styles/tailwind.css).
-  if (trigger.closest('.pz-root')) popup.classList.add('pz-popover');
   popup.setAttribute('role', role);
   if (label) popup.setAttribute('aria-label', label);
   trigger.setAttribute('aria-expanded', 'true');
@@ -173,8 +171,8 @@ function optionKeys(event: KeyboardEvent, container: HTMLElement) {
 
 function openSelect(input: HTMLSelectElement, trigger: HTMLButtonElement, query = '') {
   if (input.disabled) return;
-  const popup = node('div', 'pazo-popover');
-  const list = node('div', 'pazo-option-list');
+  const popup = node('div', 'pz-popover');
+  const list = node('div', 'pz-option-list');
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', labelFor(input));
   const searchable = input.options.length > 7;
@@ -190,11 +188,11 @@ function openSelect(input: HTMLSelectElement, trigger: HTMLButtonElement, query 
       )
         continue;
       if (option.hasAttribute('data-divider-before') && list.children.length) {
-        const divider = node('hr', 'pazo-option-divider');
+        const divider = node('hr', 'pz-option-divider');
         divider.setAttribute('role', 'presentation');
         list.append(divider);
       }
-      const item = button('', 'pazo-option', () => commit(input, option.value));
+      const item = button('', 'pz-option', () => commit(input, option.value));
       item.append(
         node('span', '', option.textContent || ''),
         node('span', '', option.selected ? '✓' : ''),
@@ -207,12 +205,12 @@ function openSelect(input: HTMLSelectElement, trigger: HTMLButtonElement, query 
       list.append(item);
       count++;
     }
-    if (!count) list.append(node('p', 'pazo-empty-options', 'Nenhuma opção encontrada.'));
+    if (!count) list.append(node('p', 'pz-empty-options', 'Nenhuma opção encontrada.'));
     position();
   }
 
   if (searchable) {
-    search = node('input', 'pazo-popover-search');
+    search = node('input', 'pz-popover-search');
     search.type = 'search';
     search.placeholder = 'Buscar opção';
     search.setAttribute('aria-label', 'Buscar opção');
@@ -240,22 +238,22 @@ function openCalendar(input: HTMLInputElement, trigger: HTMLButtonElement) {
   let focusDay = selected;
   let month = fromDay(selected);
   month.setDate(1);
-  const popup = node('div', 'pazo-popover pazo-picker');
+  const popup = node('div', 'pz-popover pz-picker');
   function allowed(value: string) {
     return (!input.min || value >= input.min) && (!input.max || value <= input.max);
   }
 
   function render(focus = false) {
     popup.replaceChildren();
-    const head = node('div', 'pazo-picker-head');
+    const head = node('div', 'pz-picker-head');
     head.append(
       node(
         'span',
-        'pazo-picker-title',
+        'pz-picker-title',
         month.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }),
       ),
     );
-    const nav = node('div', 'pazo-picker-nav');
+    const nav = node('div', 'pz-picker-nav');
     const monthSteps: Array<[number, string, string]> = [
       [-1, '‹', 'Mês anterior'],
       [1, '›', 'Próximo mês'],
@@ -271,17 +269,17 @@ function openCalendar(input: HTMLInputElement, trigger: HTMLButtonElement) {
     }
     head.append(nav);
     popup.append(head);
-    const grid = node('div', 'pazo-calendar-grid');
+    const grid = node('div', 'pz-calendar-grid');
     grid.setAttribute('role', 'group');
     grid.setAttribute('aria-label', 'Dias do mês');
     for (const day of ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'])
-      grid.append(node('span', 'pazo-weekday', day));
+      grid.append(node('span', 'pz-weekday', day));
     for (let index = 0; index < month.getDay(); index++) grid.append(node('span'));
     const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     for (let day = 1; day <= last; day++) {
       const date = new Date(month.getFullYear(), month.getMonth(), day, 12);
       const value = dayValue(date);
-      const control = button(day, 'pazo-day', () => commit(input, value));
+      const control = button(day, 'pz-day', () => commit(input, value));
       control.dataset.date = value;
       control.dataset.today = String(value === today());
       control.tabIndex = value === focusDay ? 0 : -1;
@@ -322,12 +320,11 @@ function openCalendar(input: HTMLInputElement, trigger: HTMLButtonElement) {
       grid.append(control);
     }
     popup.append(grid);
-    const footer = node('div', 'pazo-picker-footer');
-    const todayButton = button('Hoje', 'pazo-text-button', () => commit(input, today()));
+    const footer = node('div', 'pz-picker-footer');
+    const todayButton = button('Hoje', 'pz-text-button', () => commit(input, today()));
     todayButton.disabled = !allowed(today());
     footer.append(todayButton);
-    if (!input.required)
-      footer.append(button('Limpar', 'pazo-text-button', () => commit(input, '')));
+    if (!input.required) footer.append(button('Limpar', 'pz-text-button', () => commit(input, '')));
     popup.append(footer);
     position();
     if (focus)
@@ -345,16 +342,16 @@ function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
   const [initialHour, initialMinute] = (input.value || '09:00').split(':').map(Number);
   let hour = initialHour,
     minute = initialMinute;
-  const popup = node('div', 'pazo-popover pazo-picker');
-  const head = node('div', 'pazo-picker-head');
-  const exact = node('input', 'pazo-time-exact');
+  const popup = node('div', 'pz-popover pz-picker');
+  const head = node('div', 'pz-picker-head');
+  const exact = node('input', 'pz-time-exact');
   exact.type = 'text';
   exact.inputMode = 'numeric';
   exact.maxLength = 5;
   exact.setAttribute('aria-label', 'Horário no formato horas e minutos');
-  head.append(node('span', 'pazo-picker-title', 'Escolher horário'), exact);
+  head.append(node('span', 'pz-picker-title', 'Escolher horário'), exact);
   popup.append(head);
-  const columns = node('div', 'pazo-time-columns');
+  const columns = node('div', 'pz-time-columns');
   const lists: HTMLDivElement[] = [];
 
   function sync() {
@@ -375,12 +372,12 @@ function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
   ];
   for (const [title, limit] of timeColumns) {
     const column = node('div');
-    column.append(node('p', 'pazo-time-column-title', title));
-    const list = node('div', 'pazo-time-list');
+    column.append(node('p', 'pz-time-column-title', title));
+    const list = node('div', 'pz-time-list');
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', title);
     for (let value = 0; value < limit; value++) {
-      const item = button(two(value), 'pazo-time-option', () => {
+      const item = button(two(value), 'pz-time-option', () => {
         if (limit === 24) hour = value;
         else minute = value;
         sync();
@@ -395,7 +392,7 @@ function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
     columns.append(column);
   }
   popup.append(columns);
-  const error = node('p', 'pazo-error');
+  const error = node('p', 'pz-error');
   error.setAttribute('aria-live', 'polite');
   popup.append(error);
 
@@ -418,11 +415,11 @@ function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
       apply();
     }
   });
-  const footer = node('div', 'pazo-picker-footer');
+  const footer = node('div', 'pz-picker-footer');
   footer.append(
-    !input.required ? button('Limpar', 'pazo-text-button', () => commit(input, '')) : node('span'),
+    !input.required ? button('Limpar', 'pz-text-button', () => commit(input, '')) : node('span'),
   );
-  footer.append(button('Usar horário', 'pazo-primary', apply));
+  footer.append(button('Usar horário', 'pz-primary', apply));
   popup.append(footer);
   mount(trigger, popup, 'dialog', 'Escolher horário');
   sync();
@@ -436,9 +433,9 @@ function upgrade(input: ManagedControlInput) {
   if (controls.has(input) || input.multiple || input.hasAttribute('data-native')) return;
   const kind = input instanceof HTMLSelectElement ? 'select' : input.type;
   const label = labelFor(input),
-    wrapper = node('span', 'pazo-control');
+    wrapper = node('span', 'pz-control');
   wrapper.dataset.for = input.id || '';
-  const trigger = button('', 'pazo-control-trigger');
+  const trigger = button('', 'pz-control-trigger');
   const text = node('span');
   trigger.append(text);
   appendHtml(trigger, raw(kind === 'date' ? calendarIcon : kind === 'time' ? clockIcon : chevron));
@@ -447,7 +444,7 @@ function upgrade(input: ManagedControlInput) {
   trigger.setAttribute('aria-expanded', 'false');
   input.parentNode?.insertBefore(wrapper, input);
   wrapper.append(input, trigger);
-  input.classList.add('pazo-native-control');
+  input.classList.add('pz-native-control');
   input.tabIndex = -1;
   input.setAttribute('aria-hidden', 'true');
   const control: CustomControl = { input, wrapper, trigger, text, kind, label };
@@ -539,7 +536,7 @@ function bindDocumentEvents() {
   });
 
   function openHelp(help: HTMLElement, hoverHelp = false) {
-    mount(help, node('div', 'pazo-popover pazo-help-content', help.dataset.pazoHelp), 'tooltip');
+    mount(help, node('div', 'pz-popover pz-help-content', help.dataset.pazoHelp), 'tooltip');
     if (active) active.hoverHelp = hoverHelp;
   }
 

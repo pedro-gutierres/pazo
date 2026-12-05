@@ -1,4 +1,4 @@
-import { PAZO_STYLE_LINKS, PAZO_UI_SCRIPT } from './brand';
+import { PAZO_UI_SCRIPT } from './brand';
 import { safeJsonForScript } from '../shared/http';
 import { inboxPlanView } from './inbox/plan-view';
 import type { PlanOffer } from '../billing/plans';
@@ -24,7 +24,7 @@ import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from './inbox/crm-view';
 
 import { inboxOverviewViewHtml } from './inbox/overview-view';
 
-const ASSET_VERSION = '119';
+const ASSET_VERSION = '120';
 
 export function inboxHtml(
   offers?: Record<string, PlanOffer>,
@@ -55,19 +55,19 @@ export function inboxHtml(
   <title>${initialTitle} | Pazo</title>
   <script id="pazo-context" type="application/json">${contextPayload}</script>
   <script src="/js/theme-init.js?v=${ASSET_VERSION}"></script>
-  <link rel="stylesheet" href="/css/tailwind.css?v=16">
+  <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
+  <link rel="stylesheet" href="/css/tailwind.css?v=17">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&family=Plus+Jakarta+Sans:wght@400..800&display=swap" rel="stylesheet">
-  ${PAZO_STYLE_LINKS}
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&display=swap" rel="stylesheet">
 </head>
-<body class="pazo-dashboard h-dvh flex flex-col overflow-hidden">
+<body class="pz-dashboard h-dvh flex flex-col overflow-hidden">
   <script src="/js/inbox/boot-body.js?v=${ASSET_VERSION}"></script>
 ${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle, effectivePortal)}
-<div class="pazo-dashboard-layout">
-<div class="pazo-dashboard-content">
-  <header class="pazo-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName, hasWorkspace)}</header>
+<div class="pz-dashboard-layout">
+<div class="pz-dashboard-content">
+  <header class="pz-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName, hasWorkspace)}</header>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
 ${INBOX_TEAM_VIEW_HTML}
@@ -81,15 +81,15 @@ ${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
 ${INBOX_OFFERS_VIEW_HTML}
 ${INBOX_RULES_VIEW_HTML}
 <main id="viewActivation" class="hidden flex-1 overflow-y-auto">
-  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">${ACTIVATION_CHANNELS_HTML}</div>
+  <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">${ACTIVATION_CHANNELS_HTML}</div>
 </main>
 ${INBOX_TRACKING_VIEW_HTML}
 ${CRM_VIEW_HTML}
 ${FOLLOWUP_VIEW_HTML}
 ${inboxOverviewViewHtml(hasWorkspace)}
 <main id="viewUnavailable" class="hidden flex-1 overflow-y-auto p-4 lg:p-8" aria-labelledby="dashboardPageHeader">
-  <div class="max-w-3xl mx-auto pazo-card">
-    <p id="unavailableMessage" class="pazo-description" tabindex="-1">A página de Parâmetros foi removida.</p>
+  <div class="max-w-3xl mx-auto pz-card">
+    <p id="unavailableMessage" class="pz-description" tabindex="-1">A página de Parâmetros foi removida.</p>
   </div>
 </main>
 </div>

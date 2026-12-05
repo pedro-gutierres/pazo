@@ -10,8 +10,8 @@ const sidebar = document.getElementById('verticalMenuContainer');
 const desktopSidebar = window.matchMedia('(min-width:861px)');
 const sidebarModeStorageKey = 'pazo_sidebar_mode';
 function setSidebarMode(collapsed: boolean) {
-  document.body.classList.toggle('pazo-sidebar-collapsed', collapsed);
-  sidebar?.classList.remove('pazo-sidebar-peek');
+  document.body.classList.toggle('pz-sidebar-collapsed', collapsed);
+  sidebar?.classList.remove('pz-sidebar-peek');
   const trigger = document.getElementById('sidebarCollapseTrigger');
   const label = collapsed ? 'Expandir menu' : 'Recolher menu';
   if (trigger) {
@@ -24,7 +24,7 @@ function setSidebarMode(collapsed: boolean) {
 }
 
 function restoreSidebarMode() {
-  let collapsed = document.body.classList.contains('pazo-sidebar-collapsed');
+  let collapsed = document.body.classList.contains('pz-sidebar-collapsed');
   try {
     collapsed = localStorage.getItem(sidebarModeStorageKey) === 'dynamic';
   } catch {}
@@ -32,7 +32,7 @@ function restoreSidebarMode() {
 }
 
 export function toggleSidebarCollapse() {
-  const collapsed = !document.body.classList.contains('pazo-sidebar-collapsed');
+  const collapsed = !document.body.classList.contains('pz-sidebar-collapsed');
   setSidebarMode(collapsed);
   try {
     localStorage.setItem(sidebarModeStorageKey, collapsed ? 'dynamic' : 'fixed');
@@ -45,19 +45,19 @@ window.addEventListener('pageshow', (event) => {
 });
 
 function isDynamicSidebarEnabled() {
-  return desktopSidebar.matches && document.body.classList.contains('pazo-sidebar-collapsed');
+  return desktopSidebar.matches && document.body.classList.contains('pz-sidebar-collapsed');
 }
 sidebar?.addEventListener('pointerover', (event) => {
   if (event.pointerType === 'mouse' && isDynamicSidebarEnabled()) {
     const expanded = !event.target.closest('#sidebarCollapseTrigger');
     if (!expanded) closeWorkspaceDropdown();
-    sidebar.classList.toggle('pazo-sidebar-peek', expanded);
+    sidebar.classList.toggle('pz-sidebar-peek', expanded);
   }
 });
 sidebar?.addEventListener('pointerleave', (event) => {
   if (event.pointerType !== 'mouse') return;
   if (isDynamicSidebarEnabled()) closeWorkspaceDropdown();
-  sidebar.classList.remove('pazo-sidebar-peek');
+  sidebar.classList.remove('pz-sidebar-peek');
 });
 // Um só destaque desliza até o item sob o mouse, movido por uma mola: acelera e freia
 // suavemente e, se o alvo mudar no meio do caminho, segue sem tranco.
@@ -68,7 +68,7 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function setupNavHoverIndicator(root: HTMLElement) {
   const indicator = document.createElement('span');
-  indicator.className = 'pazo-nav-hover';
+  indicator.className = 'pz-nav-hover';
   indicator.setAttribute('aria-hidden', 'true');
   root.prepend(indicator);
 
@@ -146,7 +146,7 @@ function setupNavHoverIndicator(root: HTMLElement) {
 
   root.addEventListener('pointerover', (event) => {
     if (event.pointerType !== 'mouse') return;
-    const item = (event.target as Element).closest<HTMLElement>('.pazo-nav-item');
+    const item = (event.target as Element).closest<HTMLElement>('.pz-nav-item');
     if (item && root.contains(item)) {
       if (item !== current) show(item);
       else clearTimeout(hideTimer);
@@ -165,16 +165,16 @@ if (sidebar) setupNavHoverIndicator(sidebar);
 
 export function toggleVerticalMenu(event) {
   event.stopPropagation();
-  const open = document.body.classList.toggle('pazo-nav-open');
+  const open = document.body.classList.toggle('pz-nav-open');
   document.getElementById('verticalMenuTrigger').setAttribute('aria-expanded', String(open));
 }
 export function closeVerticalMenu() {
-  document.body.classList.remove('pazo-nav-open');
+  document.body.classList.remove('pz-nav-open');
   document.getElementById('verticalMenuTrigger')?.setAttribute('aria-expanded', 'false');
 }
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    if (document.body.classList.contains('pazo-nav-open')) {
+    if (document.body.classList.contains('pz-nav-open')) {
       closeVerticalMenu();
       document.getElementById('verticalMenuTrigger')?.focus();
     }
@@ -186,13 +186,13 @@ document.addEventListener('keydown', (event) => {
 export function revealAccountEntry() {
   const root = document.documentElement;
   const finish = () => {
-    root.classList.remove('pazo-entry-pending', 'pazo-entry-revealing');
+    root.classList.remove('pz-entry-pending', 'pz-entry-revealing');
     try {
       sessionStorage.removeItem('pazo_entry_reveal');
     } catch {}
   };
   if (
-    !root.classList.contains('pazo-entry-pending') ||
+    !root.classList.contains('pz-entry-pending') ||
     (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
   ) {
     finish();
@@ -200,8 +200,8 @@ export function revealAccountEntry() {
   }
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      root.classList.remove('pazo-entry-pending');
-      root.classList.add('pazo-entry-revealing');
+      root.classList.remove('pz-entry-pending');
+      root.classList.add('pz-entry-revealing');
       setTimeout(finish, 550);
     }),
   );
@@ -265,7 +265,7 @@ document.addEventListener(
   'click',
   (event: MouseEvent) => {
     const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
-    if (summary?.closest('.pazo-dashboard, .pazo-view-content, main')) {
+    if (summary?.closest('.pz-dashboard, .pz-view-content, main')) {
       event.preventDefault();
     }
   },
@@ -277,7 +277,7 @@ document.addEventListener(
   (event: KeyboardEvent) => {
     if (event.key === ' ' || event.key === 'Enter') {
       const summary = event.target?.closest?.('details:not([data-collapsible]) > summary');
-      if (summary?.closest('.pazo-dashboard, .pazo-view-content, main')) {
+      if (summary?.closest('.pz-dashboard, .pz-view-content, main')) {
         event.preventDefault();
       }
     }
@@ -291,7 +291,7 @@ document.addEventListener(
     const details = event.target instanceof HTMLDetailsElement ? event.target : null;
     if (
       details?.matches('details:not([data-collapsible])') &&
-      details.closest('.pazo-dashboard, .pazo-view-content, main')
+      details.closest('.pz-dashboard, .pz-view-content, main')
     ) {
       if (!details.open) details.open = true;
     }
@@ -362,7 +362,7 @@ export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, 
   for (const row of connectionRows) {
     row.disabled = !canManage;
     const connected = status?.[row.dataset.connectionChannel]?.connected;
-    const state = row.querySelector<HTMLElement>('.pazo-connection-state');
+    const state = row.querySelector<HTMLElement>('.pz-connection-state');
     const next =
       connected === true ? 'connected' : connected === false ? 'disconnected' : 'unknown';
     if (state && state.dataset.state !== next) {

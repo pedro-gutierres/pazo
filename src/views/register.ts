@@ -18,4 +18,4 @@ ${publicHeader({ home: '/', link: { href: '/login', label: 'Já tenho conta' } }
 <section data-quiz-step="3" class="${step}" hidden><h1 tabindex="-1">Defina sua senha</h1><p>Use pelo menos 8 caracteres para proteger sua conta.</p><label class="${pub.field}" for="password">Senha</label>${passwordField('password', 'togglePassword', 'required minlength="8" maxlength="256"')}</section>
 <div id="quizNavigation" class="mt-auto flex items-center justify-between gap-3 pt-2"><button id="quizBackBtn" type="button" class="${pub.textButton}" hidden>Voltar</button><span class="flex-1"></span><button id="quizNextBtn" type="button" class="${pub.action}">Enviar código</button><button id="submitBtn" type="submit" class="${pub.action}" hidden>Criar conta</button></div>
 </form></section><p class="${pub.footer}">Sua conta começa vazia. Você configura seus negócios, catálogo e canais depois.</p></main>
-${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=3"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=4"></script></body></html>`;

@@ -385,7 +385,7 @@ export function SimulationPanel({
       <dialog
         ref={previewDialog}
         aria-label="Imagem da simulação"
-        class="pazo-native-modal"
+        class="pz-native-modal"
         onCancel={onClosePreview}
       >
         {preview && (

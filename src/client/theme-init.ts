@@ -9,10 +9,10 @@
       );
       if (sessionStorage.getItem('pazo_entry_reveal') === '1') {
         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          document.documentElement.classList.add('pazo-entry-pending');
+          document.documentElement.classList.add('pz-entry-pending');
         }
         window.setTimeout(() => {
-          document.documentElement.classList.remove('pazo-entry-pending', 'pazo-entry-revealing');
+          document.documentElement.classList.remove('pz-entry-pending', 'pz-entry-revealing');
           sessionStorage.removeItem('pazo_entry_reveal');
         }, 12000);
       }

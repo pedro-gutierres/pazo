@@ -75,7 +75,7 @@ test('Seletor de objetivo marca o objetivo atual e adapta os botões à edição
       radios.filter((radio) => radio.checked).map((radio) => radio.value),
       ['sell_link'],
     );
-    const row = radios[2].closest('.pazo-rule-objective')!;
+    const row = radios[2].closest('.pz-rule-objective')!;
     assert.equal(row.querySelector('strong')!.textContent, 'Vender produto');
     assert.match(
       row.querySelector('[data-rule-objective-help="sell_link"]')!.getAttribute('data-pazo-help')!,
@@ -133,7 +133,7 @@ test('Seletor de objetivo destaca o que combina com o que o negócio oferece', (
   try {
     const marked = Array.from(
       dom.container.querySelectorAll('[data-rule-objective-recommended]'),
-      (badge) => badge.closest('.pazo-rule-objective')!.querySelector('input')!.value,
+      (badge) => badge.closest('.pz-rule-objective')!.querySelector('input')!.value,
     );
     assert.deepEqual(marked, ['schedule_service', 'sell_link']);
     assert.match(

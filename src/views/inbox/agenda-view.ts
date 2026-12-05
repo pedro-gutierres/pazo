@@ -7,7 +7,7 @@ const { secondary } = pz;
 // (src/client/agenda/agenda-screen.tsx).
 export const INBOX_AGENDA_VIEW_HTML = `
 <main id="viewAgenda" class="hidden flex-1 overflow-y-auto relative">
-  <div class="pazo-view-content mx-auto flex max-w-7xl flex-col gap-4">
+  <div class="pz-view-content mx-auto flex max-w-7xl flex-col gap-4">
   <div class="pz-root font-pz text-pz-ink flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div id="newAppointmentButtonRoot"></div>

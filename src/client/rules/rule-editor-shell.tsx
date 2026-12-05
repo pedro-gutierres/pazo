@@ -113,7 +113,7 @@ export function ObjectivePicker({
           return (
             <div
               key={key}
-              class="pazo-rule-objective relative flex items-center gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-primary has-[:checked]:bg-pz-soft"
+              class="pz-rule-objective relative flex items-center gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 has-[:checked]:border-pz-primary has-[:checked]:bg-pz-soft"
             >
               <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                 <input

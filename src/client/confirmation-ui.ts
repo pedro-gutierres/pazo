@@ -17,16 +17,16 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
   if (!dialog) {
     dialog = document.createElement('dialog');
     dialog.id = 'pazoConfirmDialog';
-    dialog.className = 'pazo-card pazo-confirm-dialog';
+    dialog.className = 'pz-card pz-confirm-dialog';
     dialog.setAttribute('aria-labelledby', 'pazoConfirmTitle');
     renderHtml(
       dialog,
       html`
       <h2 id="pazoConfirmTitle"></h2>
-      <p id="pazoConfirmMessage" class="pazo-description" hidden></p>
-      <div class="pazo-confirm-actions">
-        <button type="button" class="pazo-secondary" data-confirm-cancel>Cancelar</button>
-        <button type="button" class="pazo-primary" data-confirm-accept></button>
+      <p id="pazoConfirmMessage" class="pz-description" hidden></p>
+      <div class="pz-confirm-actions">
+        <button type="button" class="pz-secondary" data-confirm-cancel>Cancelar</button>
+        <button type="button" class="pz-primary" data-confirm-accept></button>
       </div>`,
     );
     const modal = dialog;
@@ -53,7 +53,7 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
   if (message.hidden) modal.removeAttribute('aria-describedby');
   else modal.setAttribute('aria-describedby', message.id);
   accept.textContent = options.action;
-  accept.classList.toggle('pazo-danger-action', options.danger === true);
+  accept.classList.toggle('pz-danger-action', options.danger === true);
   modal.returnValue = '';
 
   if (typeof modal.showModal !== 'function') return Promise.resolve(false);

@@ -288,7 +288,7 @@ export function ChatScreen({
 
   return (
     <>
-      <aside class="pazo-chat-contacts flex shrink-0 flex-col border-r border-pz-line bg-pz-panel">
+      <aside class="pz-chat-contacts flex shrink-0 flex-col border-r border-pz-line bg-pz-panel">
         <div class="flex flex-col gap-2.5 border-b border-pz-line p-3">
           <fieldset class="pz-segmented m-0 border-0" aria-label="Canal">
             <button
@@ -550,7 +550,7 @@ export function ChatScreen({
         </div>
       </section>
 
-      <aside class="pazo-chat-details shrink-0 flex-col border-l border-pz-line bg-pz-panel p-4">
+      <aside class="pz-chat-details shrink-0 flex-col border-l border-pz-line bg-pz-panel p-4">
         <div class="flex flex-col items-center gap-2 border-b border-pz-line pb-4 text-center">
           <span id="sideAvatar" class="pz-chat-avatar pz-chat-avatar-lg" aria-hidden="true">
             <span>{avatarText}</span>
@@ -612,7 +612,7 @@ export function ChatScreen({
       <dialog
         ref={dialogRef}
         id="chatTrackingDialog"
-        class="pazo-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-4"
+        class="pz-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-4"
         aria-label="Detalhes da conversa"
         onClose={() => {
           if (mobileOpen) actions.onCloseMobileDetails();

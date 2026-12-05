@@ -405,7 +405,7 @@ export function AppointmentModal({
       ref={dialogRef}
       id="appointmentModal"
       aria-labelledby="appointmentModalTitle"
-      class="pazo-native-modal"
+      class="pz-native-modal"
       onCancel={(event) => {
         event.preventDefault();
         actions.onClose();
@@ -713,7 +713,7 @@ export function AppointmentDetailsModal({
       ref={dialogRef}
       id="appointmentDetailsModal"
       aria-labelledby="appointmentDetailsTitle"
-      class="pazo-native-modal"
+      class="pz-native-modal"
       onCancel={(event) => {
         event.preventDefault();
         actions.onClose();

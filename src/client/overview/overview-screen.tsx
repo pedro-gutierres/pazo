@@ -642,7 +642,7 @@ function QuotaDialog({
     <dialog
       ref={dialog}
       id="overviewQuotaDialog"
-      class="pazo-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-5"
+      class="pz-tracking-dialog pz-root font-pz text-pz-ink rounded-xl border border-pz-line bg-pz-panel p-5"
       aria-labelledby="overviewQuotaTitle"
       onClose={() => {
         if (open) actions.onQuotaClose();

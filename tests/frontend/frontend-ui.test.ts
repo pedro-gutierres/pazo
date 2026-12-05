@@ -53,7 +53,7 @@ async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
 }
 const source = 'public/js/ui.js';
 function trigger(window: Window, id: string) {
-  return window.document.querySelector(`[data-for="${id}"] .pazo-control-trigger`) as any;
+  return window.document.querySelector(`[data-for="${id}"] .pz-control-trigger`) as any;
 }
 
 /**
@@ -138,7 +138,7 @@ test('Desativa preenchimento automático em formulários e campos avulsos ou ins
 test('Valida somente campos ativos e associa cada aviso ao controle visível', async () => {
   const window = await dom(`<form id="sample">
     <div><label for="email">E-mail</label><input id="email" type="email" required aria-describedby="emailHint"><small id="emailHint">Use o e-mail de acesso.</small></div>
-    <label class="pazo-field">Data<input id="day" type="date" required></label>
+    <label class="pz-field">Data<input id="day" type="date" required></label>
     <fieldset data-pazo-field-group><legend>Objetivo</legend>
       <label><input id="goal" name="goal" type="radio" value="a" required>Opção A</label>
       <label><input name="goal" type="radio" value="b" required>Opção B</label>
@@ -160,13 +160,13 @@ test('Valida somente campos ativos e associa cada aviso ao controle visível', a
     email.value = 'inválido';
     const edit = (input: any) => input.dispatchEvent(new window.Event('input', { bubbles: true }));
     edit(email);
-    assert.equal(document.querySelector('.pazo-field-error'), null);
+    assert.equal(document.querySelector('.pz-field-error'), null);
     assert.equal(form.noValidate, true);
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(validSubmissions, 0);
     assert.equal(document.activeElement, email);
     assert.deepEqual(
-      [...form.querySelectorAll('.pazo-field-error')].map((node) => node.textContent),
+      [...form.querySelectorAll('.pz-field-error')].map((node) => node.textContent),
       ['Informe um e-mail válido.', 'Selecione uma data.', 'Selecione uma opção.'],
     );
     assert.equal(dateTrigger.getAttribute('aria-invalid'), 'true');
@@ -188,7 +188,7 @@ test('Valida somente campos ativos e associa cada aviso ao controle visível', a
     edit(goal);
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     assert.equal(validSubmissions, 1);
-    assert.equal(form.querySelector('.pazo-field-error'), null);
+    assert.equal(form.querySelector('.pz-field-error'), null);
   } finally {
     await window.happyDOM.close();
   }
@@ -239,14 +239,14 @@ test('Dropdown changes the native value and emits the existing change event once
     const select = window.document.getElementById('choice') as any;
     select.addEventListener('change', () => changes++);
     trigger(window, 'choice').click();
-    const items = window.document.querySelectorAll('.pazo-option') as any;
+    const items = window.document.querySelectorAll('.pz-option') as any;
     assert.equal(items.length, 3);
     assert.equal(items[2].disabled, true);
     items[1].click();
     assert.equal(select.value, 'b');
     assert.equal(changes, 1);
     assert.equal(trigger(window, 'choice').textContent, 'Bia');
-    assert.equal(window.document.querySelector('.pazo-popover'), null);
+    assert.equal(window.document.querySelector('.pz-popover'), null);
   } finally {
     await window.happyDOM.close();
   }
@@ -281,12 +281,12 @@ test('Long option lists can be searched without changing the saved value', async
   );
   try {
     trigger(window, 'choice').click();
-    const search = window.document.querySelector('.pazo-popover-search') as any;
+    const search = window.document.querySelector('.pz-popover-search') as any;
     search.value = 'servico 8';
     search.dispatchEvent(new window.Event('input', { bubbles: true }));
-    assert.equal(window.document.querySelectorAll('.pazo-option').length, 1);
+    assert.equal(window.document.querySelectorAll('.pz-option').length, 1);
     assert.equal((window.document.getElementById('choice') as any).value, '0');
-    (window.document.querySelector('.pazo-option') as any).click();
+    (window.document.querySelector('.pz-option') as any).click();
     assert.equal((window.document.getElementById('choice') as any).value, '8');
   } finally {
     await window.happyDOM.close();
@@ -301,7 +301,7 @@ test('Escape closes the selector and restores focus; required input focuses its 
     window.document.dispatchEvent(
       new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
-    assert.equal(window.document.querySelector('.pazo-popover'), null);
+    assert.equal(window.document.querySelector('.pz-popover'), null);
     assert.equal(window.document.activeElement, trigger(window, 'choice'));
     (window.document.getElementById('choice') as any).dispatchEvent(
       new window.Event('invalid', { cancelable: true }),
@@ -344,14 +344,14 @@ test('Time picker accepts exact minutes without rounding and rejects invalid hou
   );
   try {
     trigger(window, 'hour').click();
-    const exact = window.document.querySelector('.pazo-time-exact') as any;
+    const exact = window.document.querySelector('.pz-time-exact') as any;
     exact.value = '25:00';
     const apply = [...window.document.querySelectorAll('button')].find(
       (button) => button.textContent === 'Usar horário',
     ) as any;
     apply.click();
     assert.equal((window.document.getElementById('hour') as any).value, '09:07');
-    assert.ok(window.document.querySelector('.pazo-error')!.textContent);
+    assert.ok(window.document.querySelector('.pz-error')!.textContent);
     exact.value = '14:37';
     apply.click();
     assert.equal((window.document.getElementById('hour') as any).value, '14:37');
@@ -893,7 +893,7 @@ test('Admin mostra as métricas das DLQs e mantém as ocorrências como texto', 
           stats: { dlq_24h: 2, dlq_7d: 7 },
           dead_letters: [
             {
-              queue_name: 'pazo-inbox-dlq',
+              queue_name: 'pz-inbox-dlq',
               channel: 'instagram',
               job_kind: 'reply',
               created_at: Date.UTC(2026, 10, 28, 22),
@@ -912,7 +912,7 @@ test('Admin mostra as métricas das DLQs e mantém as ocorrências como texto', 
     const occurrence = window.document.querySelector('#adminDeadLetters li');
     assert.match(
       occurrence?.textContent ?? '',
-      /19:00 · Instagram · Resposta automática · pazo-inbox-dlq/,
+      /19:00 · Instagram · Resposta automática · pz-inbox-dlq/,
     );
     assert.equal(occurrence?.children.length, 0);
   } finally {
@@ -1248,8 +1248,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       /Atendimento no chat|Mensagens do Instagram Direct/,
     );
     assert.doesNotMatch(whatsappCard.textContent!, /Mensagens do WhatsApp|O funil orienta a IA/);
-    assert.equal(doc.getElementById('saveRuleBinding')!.closest('.pazo-save-bar'), null);
-    assert.equal(doc.getElementById('saveRuleBinding-instagram')!.closest('.pazo-save-bar'), null);
+    assert.equal(doc.getElementById('saveRuleBinding')!.closest('.pz-save-bar'), null);
+    assert.equal(doc.getElementById('saveRuleBinding-instagram')!.closest('.pz-save-bar'), null);
     for (const [channel, suffix] of [
       ['whatsapp', ''],
       ['instagram', '-instagram'],
@@ -1372,12 +1372,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         expectedTab(page),
       );
     }
-    assert.ok(doc.body.classList.contains('pazo-support-open'));
+    assert.ok(doc.body.classList.contains('pz-support-open'));
     assert.equal(draft.value, 'Rascunho');
     doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.ok(doc.body.classList.contains('pazo-support-open'));
+    assert.ok(doc.body.classList.contains('pz-support-open'));
     doc.getElementById('supportCloseButton')!.click();
-    assert.ok(!doc.body.classList.contains('pazo-support-open'));
+    assert.ok(!doc.body.classList.contains('pz-support-open'));
     assert.ok(doc.getElementById('supportPanel')!.hasAttribute('inert'));
     assert.equal(doc.activeElement, launcher);
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'), null);
@@ -1748,7 +1748,7 @@ test('Suporte preserva histórico, rascunho e identidade da retentativa', async 
     assert.equal(field('supportConversationView').hasAttribute('inert'), true);
     assert.match(field('supportConversationList').textContent, /Hoje.*Agenda externa/);
     field('supportCloseButton').click();
-    assert.ok(window.document.body.classList.contains('pazo-support-open'));
+    assert.ok(window.document.body.classList.contains('pz-support-open'));
     field('supportBackButton').click();
     await wait();
     assert.equal(field('supportMessageInput').value, 'Rascunho');
@@ -2033,8 +2033,8 @@ test('Client sidebar separates operation and account controls without an adminis
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), []);
   try {
     assert.equal(window.document.getElementById('superAdminNavBtn'), null);
-    assert.equal(window.document.querySelector('.pazo-topbar'), null);
-    const footer = window.document.querySelector('.pazo-sidebar-footer')!;
+    assert.equal(window.document.querySelector('.pz-topbar'), null);
+    const footer = window.document.querySelector('.pz-sidebar-footer')!;
     assert.deepEqual(
       [...footer.querySelectorAll('button')].map((button) => button.id),
       ['sidebarCollapseTrigger'],
@@ -2042,16 +2042,16 @@ test('Client sidebar separates operation and account controls without an adminis
     const support = window.document.getElementById('supportOpenButton')!;
     assert.equal(support.textContent.trim(), '');
     assert.equal(support.getAttribute('aria-label'), 'Abrir suporte');
-    assert.ok(support.querySelector('.pazo-support-mark[aria-hidden="true"]'));
+    assert.ok(support.querySelector('.pz-support-mark[aria-hidden="true"]'));
     assert.equal(support.closest('#verticalMenuContainer'), null);
     assert.equal(window.document.querySelector('[data-nav-tab="support"], #viewSupport'), null);
-    const header = window.document.querySelector('.pazo-dashboard-page-header')!;
+    const header = window.document.querySelector('.pz-dashboard-page-header')!;
     for (const id of ['accountMenuTrigger', 'headerAccountName', 'topUserName', 'topUserEmail'])
       assert.ok(header.querySelector('#' + id), id);
     assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
     loadScripts(window, ['inbox/core']);
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
-    assert.equal(sidebar.querySelector('.pazo-nav-submenu'), null);
+    assert.equal(sidebar.querySelector('.pz-nav-submenu'), null);
     for (const channel of ['whatsapp', 'instagram']) {
       assert.ok(
         sidebar.querySelector('#verticalMenuDropdown > [data-nav-tab="' + channel + '-conexao"]'),
@@ -2064,14 +2064,14 @@ test('Client sidebar separates operation and account controls without an adminis
       .dispatchEvent(
         new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
       );
-    assert.ok(sidebar.classList.contains('pazo-sidebar-peek'));
+    assert.ok(sidebar.classList.contains('pz-sidebar-peek'));
     toggle.firstElementChild!.dispatchEvent(
       new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
     );
-    assert.ok(!sidebar.classList.contains('pazo-sidebar-peek'));
-    assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
+    assert.ok(!sidebar.classList.contains('pz-sidebar-peek'));
+    assert.ok(window.document.body.classList.contains('pz-sidebar-collapsed'));
     panelModule(window, 'core/navigation').toggleSidebarCollapse();
-    assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
+    assert.ok(!window.document.body.classList.contains('pz-sidebar-collapsed'));
     assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 15);
   } finally {
     await window.happyDOM.close();
@@ -2113,7 +2113,7 @@ test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async 
     assertOpen(true);
     leave('mouse');
     assertOpen(false);
-    assert.ok(!sidebar.classList.contains('pazo-sidebar-peek'));
+    assert.ok(!sidebar.classList.contains('pz-sidebar-peek'));
 
     enter(selector);
     assertOpen(false);
@@ -2121,7 +2121,7 @@ test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async 
     assertOpen(true);
     enter(collapse);
     assertOpen(false);
-    assert.ok(!sidebar.classList.contains('pazo-sidebar-peek'));
+    assert.ok(!sidebar.classList.contains('pz-sidebar-peek'));
 
     await window.happyDOM.setViewport({ width: 390, height: 760 });
     selector.click();
@@ -2148,7 +2148,7 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
     try {
       workspace.localStorage.setItem(sidebarModeStorageKey, savedMode);
       loadScripts(workspace, ['inbox/boot-body']);
-      assert.ok(workspace.document.body.classList.contains('pazo-sidebar-collapsed'));
+      assert.ok(workspace.document.body.classList.contains('pz-sidebar-collapsed'));
       loadScripts(workspace, ['inbox/core']);
       assert.equal(modeButton(workspace).getAttribute('aria-expanded'), 'false');
       assert.equal(modeButton(workspace).getAttribute('aria-label'), 'Expandir menu');
@@ -2159,7 +2159,7 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
       overview.localStorage.setItem(sidebarModeStorageKey, fixedMode);
       const restored = Object.assign(new overview.Event('pageshow'), { persisted: true });
       overview.dispatchEvent(restored);
-      assert.ok(!overview.document.body.classList.contains('pazo-sidebar-collapsed'));
+      assert.ok(!overview.document.body.classList.contains('pz-sidebar-collapsed'));
       assert.equal(modeButton(overview).getAttribute('aria-expanded'), 'true');
       assert.equal(modeButton(overview).getAttribute('aria-label'), 'Recolher menu');
     } finally {
@@ -2186,7 +2186,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
       JSON.stringify({ threadId: 'existing', history: true }),
     );
     loadScripts(window, ['inbox/boot-body']);
-    assert.ok(window.document.body.classList.contains('pazo-support-open'));
+    assert.ok(window.document.body.classList.contains('pz-support-open'));
 
     const requests: string[] = [];
     window.fetch = (async (input: string, options: RequestInit) => {
@@ -2213,7 +2213,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
 
     window.sessionStorage.removeItem(key);
     window.dispatchEvent(Object.assign(new window.Event('pageshow'), { persisted: true }));
-    assert.ok(!window.document.body.classList.contains('pazo-support-open'));
+    assert.ok(!window.document.body.classList.contains('pz-support-open'));
     assert.ok(panel.hasAttribute('inert'));
   } finally {
     await window.happyDOM.close();
@@ -2226,7 +2226,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [
       ...sidebar.querySelectorAll(
-        '.pazo-brand, .pazo-nav-divider, .pazo-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pazo-nav-subitem)',
+        '.pz-brand, .pz-nav-divider, .pz-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pz-nav-subitem)',
       ),
     ];
     assert.deepEqual(
@@ -2239,7 +2239,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
           item.className,
       ),
       [
-        'pazo-brand',
+        'pz-brand',
         'overview',
         'equipe',
         'separator',
@@ -2522,18 +2522,18 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
     }) as any;
     loadScripts(window, ['inbox/core']);
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
-    window.document.documentElement.classList.add('pazo-entry-pending');
+    window.document.documentElement.classList.add('pz-entry-pending');
     panelModule(window, 'core/navigation').revealAccountEntry();
-    assert.ok(window.document.documentElement.classList.contains('pazo-entry-revealing'));
+    assert.ok(window.document.documentElement.classList.contains('pz-entry-revealing'));
     assert.equal(timers[0].delay, 550);
     timers[0].callback();
     assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'), null);
-    assert.ok(!window.document.documentElement.classList.contains('pazo-entry-revealing'));
+    assert.ok(!window.document.documentElement.classList.contains('pz-entry-revealing'));
     window.matchMedia = (() => ({ matches: true })) as any;
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
     assert.ok(INBOX_HTML.includes('/js/theme-init.js'));
     loadScripts(window, ['theme-init']);
-    assert.ok(!window.document.documentElement.classList.contains('pazo-entry-pending'));
+    assert.ok(!window.document.documentElement.classList.contains('pz-entry-pending'));
     panelModule(window, 'core/navigation').revealAccountEntry();
     assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'), null);
   } finally {
@@ -3117,7 +3117,7 @@ test('Account popover opens below the header button and contains the theme contr
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
     assert.ok(menu.querySelector('[data-account-action="toggle-theme"]'));
     assert.ok(
-      !window.document.querySelector('.pazo-sidebar-footer [data-account-action="toggle-theme"]'),
+      !window.document.querySelector('.pz-sidebar-footer [data-account-action="toggle-theme"]'),
     );
     window.document.documentElement.classList.remove('dark');
     panelModule(window, 'core/theme').updateAccountThemeLabel();
@@ -4254,9 +4254,9 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.match(field('ruleConfig').textContent!, /Nenhum serviço desse tipo no catálogo/);
       }
       if (objective === 'support_triage') {
-        const optionRow = option.closest('.pazo-rule-objective')!;
+        const optionRow = option.closest('.pz-rule-objective')!;
         assert.equal(optionRow.querySelector('strong')!.textContent, 'Prestar suporte geral');
-        assert.equal(optionRow.querySelector('.pazo-description'), null);
+        assert.equal(optionRow.querySelector('.pz-description'), null);
         assert.match(
           optionRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!,
           /com base nas Configurações e no Catálogo do negócio/,
@@ -4265,7 +4265,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         const faq = config.querySelector('[data-playbook-group="faq_items"]')!;
         assert.ok(faq.classList.contains('border'));
         faq.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
-        const faqRows = faq.querySelectorAll('.pazo-rule-playbook-row');
+        const faqRows = faq.querySelectorAll('.pz-rule-playbook-row');
         assert.equal(faqRows.length, 2);
         for (const [index, row] of Array.from(faqRows).entries()) {
           row.querySelector<HTMLTextAreaElement>('[data-playbook-field="question"]')!.value =
@@ -4349,9 +4349,9 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
       'input[value="sell_link"]',
     )!;
-    const objectiveRow = objective.closest('.pazo-rule-objective')!;
+    const objectiveRow = objective.closest('.pz-rule-objective')!;
     assert.equal(objectiveRow.querySelector('strong')?.textContent, 'Vender produto');
-    assert.equal(objectiveRow.querySelector('.pazo-description'), null);
+    assert.equal(objectiveRow.querySelector('.pz-description'), null);
     const help = objectiveRow.querySelector<HTMLButtonElement>(
       '[aria-label="Ajuda sobre vender produto"]',
     )!;
@@ -5868,7 +5868,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     assert.equal(field('profBreakFields').hidden, false);
     assert.equal(input('profBreakStart').value, '');
     form.requestSubmit();
-    assert.ok(form.querySelector('.pazo-field-error'));
+    assert.ok(form.querySelector('.pz-field-error'));
     input('profBreakStart').value = '12:00';
     input('profBreakEnd').value = '13:00';
     form.requestSubmit();
@@ -6089,8 +6089,8 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
       'input[value="qualify_handoff"]',
     )!;
-    const objectiveRow = objective.closest('.pazo-rule-objective')!;
-    assert.equal(objectiveRow.querySelector('.pazo-description'), null);
+    const objectiveRow = objective.closest('.pz-rule-objective')!;
+    assert.equal(objectiveRow.querySelector('.pz-description'), null);
     assert.match(
       objectiveRow.querySelector('[data-pazo-help-hover]')!.getAttribute('data-pazo-help')!,
       /Se o contato tiver o perfil/,
@@ -6415,41 +6415,27 @@ test('escapeHtml é única, segura contra null/undefined/números e não duplica
   }
 });
 
-test('Proteção contra zoom iOS Safari cobre inputs, textareas, selects, popover search e dispositivos touch, e /admin carrega fonte variável', () => {
-  const css = fs.readFileSync('public/css/pazo.css', 'utf8');
+test('Proteção contra zoom iOS Safari cobre inputs, textareas, selects, popover search e páginas públicas, e /admin carrega a fonte Onest', () => {
+  const css = fs.readFileSync('src/styles/panel.css', 'utf8');
   assert.match(
     css,
-    /@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.pazo-dashboard select:not\(\.pazo-native-control\)[\s\S]*?\.pazo-public select:not\(\.pazo-native-control\)[\s\S]*?\.pazo-popover-search[\s\S]*?font-size: 16px;/,
+    /@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.pz-dashboard select:not\(\.pz-native-control\)[\s\S]*?body\.pz-root :is\(input[\s\S]*?\.pz-popover-search[\s\S]*?font-size: 16px;/,
   );
   assert.ok(ADMIN_HTML.includes('family=Onest:wght@400..700'));
 });
 
-test('Adaptação de canal mantém o shell do dashboard neutro e preserva contornos e item ativo do menu', () => {
-  const css = fs.readFileSync('public/css/pazo.css', 'utf8');
+test('O CSS antigo saiu: a moldura do painel usa só tokens --pz-* e não tinge a casca por canal', () => {
+  assert.equal(fs.existsSync('public/css/pazo.css'), false);
+  const css = fs.readFileSync('src/styles/panel.css', 'utf8');
+  assert.doesNotMatch(css, /--pazo-|\.pazo-|data-channel\]/);
   assert.match(
     css,
-    /:where\(body\[data-channel\]\) :where\([\s\S]*?\.pazo-sidebar,[\s\S]*?\.pazo-dashboard-page-header,[\s\S]*?\.pazo-account-menu,[\s\S]*?\.pazo-support-panel,[\s\S]*?\.pazo-support-launcher,[\s\S]*?#modalCreateWorkspace,[\s\S]*?--pazo-panel:var\(--pazo-neutral-panel\)/,
+    /\.pz-sidebar \.pz-nav-item\[aria-current=page\] \{\s*color: var\(--pz-ink\);\s*background: var\(--pz-soft\);/,
   );
-  assert.match(
-    css,
-    /body\[data-channel\] \.pazo-sidebar \{ border-right-color:var\(--pazo-channel-line\); \}/,
-  );
-  assert.match(
-    css,
-    /body\[data-channel\] \.pazo-sidebar \.pazo-nav-item\[aria-current=page\] \{[\s\S]*?color:var\(--pazo-channel-accent\);[\s\S]*?background:var\(--pazo-channel-accent-soft\);/,
-  );
-  assert.match(
-    css,
-    /body\[data-channel\] \.pazo-dashboard-page-header \{ border-bottom-color:var\(--pazo-channel-line\); \}/,
-  );
-  assert.match(
-    css,
-    /body\[data-channel\] \.pazo-support-chat \{ border-top-color:var\(--pazo-channel-line\); \}/,
-  );
-  assert.match(
-    css,
-    /body\[data-channel\] \.pazo-support-chat \{ border-left-color:var\(--pazo-channel-line\); \}/,
-  );
+  for (const html of [INBOX_HTML, LANDING_HTML, ADMIN_HTML, REGISTER_HTML]) {
+    assert.doesNotMatch(html, /pazo\.css|Plus\+Jakarta/);
+    assert.match(html, /\/css\/tailwind\.css\?v=17/);
+  }
 });
 
 test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferece', () => {
@@ -6720,11 +6706,11 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     );
 
     // CSS mantém indicador amarelo visível mesmo no menu recolhido
-    const css = fs.readFileSync('public/css/pazo.css', 'utf8');
-    assert.match(css, /\.pazo-nav-warning-icon\{[^}]*color:#d97706/);
+    const css = fs.readFileSync('src/styles/panel.css', 'utf8');
+    assert.match(css, /\.pz-nav-warning-icon \{[^}]*color: #d97706/);
     assert.match(
       css,
-      /\.pazo-sidebar-collapsed[\s\S]*?\.pazo-nav-warning-icon\{position:absolute;/,
+      /\.pz-sidebar-collapsed[\s\S]*?\.pz-nav-warning-icon \{\s*position: absolute;/,
     );
   } finally {
     await window.happyDOM.close();
@@ -6832,10 +6818,10 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     assert.match(icon.className, /is-success/);
     assert.equal(doc.getElementById('toastMsg')!.textContent, 'Configurações salvas.');
 
-    const css = fs.readFileSync('public/css/pazo.css', 'utf8');
-    assert.match(css, /\.pazo-toast-icon\.is-success\{color:#34d399\}/);
-    assert.match(css, /\.pazo-toast-icon\.is-warning\{color:#fbbf24\}/);
-    assert.match(css, /\.pazo-toast-icon\.is-error\{color:#f87171\}/);
+    const css = fs.readFileSync('src/styles/panel.css', 'utf8');
+    assert.match(css, /\.pz-toast-icon\.is-success \{\s*color: #34d399;/);
+    assert.match(css, /\.pz-toast-icon\.is-warning \{\s*color: #fbbf24;/);
+    assert.match(css, /\.pz-toast-icon\.is-error \{\s*color: #f87171;/);
   } finally {
     await window.happyDOM.close();
   }

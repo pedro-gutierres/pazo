@@ -1,6 +1,9 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* A moldura do painel (panel.css) vem depois das utilidades: veja o comentário dela. */
+@import 'tailwindcss/base';
+@import 'tailwindcss/components';
+@import 'tailwindcss/utilities';
+@import 'tailwindcss/variants';
+@import './panel.css';
 
 /* Nas telas Preact, o atributo hidden sempre esconde, mesmo com classes de display. */
 @layer base {
@@ -37,6 +40,8 @@
     --pz-success-soft: #e6f4ec;
     --pz-danger: #b42334;
     --pz-danger-soft: #fbe4e7;
+    --pz-shadow: 0 12px 36px rgb(0 0 0 / 0.09);
+    color-scheme: light;
   }
   :root.dark {
     --pz-bg: #0a0a0b;
@@ -62,6 +67,8 @@
     --pz-success-soft: #1b3328;
     --pz-danger: #f5949c;
     --pz-danger-soft: #3a1a20;
+    --pz-shadow: 0 18px 48px rgb(0 0 0 / 0.45);
+    color-scheme: dark;
   }
 }
 
@@ -134,104 +141,6 @@
   .pz-logo-name {
     --pz-logo: url('/brand/pazo-wordmark.svg');
     @apply h-[18px] w-[74px];
-  }
-}
-
-/*
- * Seletores de data, hora e lista de src/client/ui.ts dentro das telas novas.
- * O campo nativo continua guardando o valor; só a aparência segue a identidade nova.
- * As janelas abrem no <body> e recebem `pz-popover` quando o campo está num `.pz-root`.
- */
-@layer components {
-  .pz-root .pazo-control-trigger {
-    @apply min-h-11 rounded-lg border-pz-control bg-pz-panel px-3 py-2 font-pz text-[15px] font-normal text-pz-ink;
-  }
-  .pz-root .pazo-control-trigger:hover:not(:disabled) {
-    @apply border-pz-muted;
-  }
-  .pz-root .pazo-control-trigger[aria-expanded='true'],
-  .pz-root .pazo-control-trigger:focus-visible {
-    @apply border-pz-accent outline-none ring-[3px] ring-pz-accent-soft;
-  }
-  .pz-root .pazo-control-trigger[data-empty='true'],
-  .pz-root .pazo-control-trigger svg {
-    @apply text-pz-muted;
-  }
-  .pz-root .pazo-control-trigger:disabled {
-    @apply cursor-not-allowed bg-pz-panel opacity-60;
-  }
-  .pz-root .pazo-control-trigger[aria-invalid='true'] {
-    @apply border-pz-danger;
-  }
-  .pz-root .pazo-field-error {
-    @apply text-[13px] text-pz-danger;
-  }
-  .pazo-popover.pz-popover {
-    @apply rounded-xl border-pz-line bg-pz-panel font-pz text-pz-ink shadow-[0_8px_24px_rgba(11,11,15,0.12)];
-  }
-  .pz-popover .pazo-option {
-    @apply min-h-11 rounded-md text-[15px] text-pz-ink;
-  }
-  .pz-popover .pazo-option:hover,
-  .pz-popover .pazo-option:focus-visible {
-    @apply bg-pz-soft;
-  }
-  .pz-popover .pazo-option[aria-selected='true'] {
-    @apply bg-transparent font-semibold text-pz-ink;
-  }
-  .pz-popover .pazo-option-divider {
-    @apply border-pz-line;
-  }
-  .pz-popover .pazo-popover-search,
-  .pz-popover .pazo-time-exact {
-    @apply rounded-lg border-pz-control bg-pz-panel text-pz-ink;
-  }
-  .pz-popover .pazo-picker-title {
-    @apply text-sm font-semibold text-pz-ink;
-  }
-  .pz-popover .pazo-picker-nav button {
-    @apply h-8 w-8 rounded-lg border-pz-control text-pz-ink hover:bg-pz-soft;
-  }
-  .pz-popover .pazo-weekday,
-  .pz-popover .pazo-time-column-title {
-    @apply text-pz-muted;
-  }
-  .pz-popover .pazo-day {
-    @apply rounded-lg text-[13px] text-pz-ink;
-  }
-  .pz-popover .pazo-day:hover:not(:disabled) {
-    @apply bg-pz-soft;
-  }
-  .pz-popover .pazo-day[data-today='true'] {
-    @apply border-pz-ink;
-  }
-  .pz-popover .pazo-day[aria-pressed='true'],
-  .pz-popover .pazo-time-option[aria-pressed='true'] {
-    @apply border-pz-primary bg-pz-primary font-semibold text-pz-on-primary;
-  }
-  .pz-popover .pazo-day:disabled {
-    @apply opacity-40;
-  }
-  .pz-popover .pazo-time-list {
-    @apply rounded-lg border-pz-line;
-  }
-  .pz-popover .pazo-time-option {
-    @apply rounded-md text-[13px] text-pz-ink hover:bg-pz-soft;
-  }
-  .pz-popover .pazo-picker-footer {
-    @apply border-pz-line;
-  }
-  .pz-popover .pazo-picker-footer .pazo-primary {
-    @apply rounded-lg border-pz-primary bg-pz-primary px-3 font-semibold text-pz-on-primary hover:bg-pz-primary-hover;
-  }
-  .pz-popover .pazo-picker-footer .pazo-text-button {
-    @apply font-medium text-pz-ink underline-offset-2 hover:underline;
-  }
-  .pz-popover .pazo-error {
-    @apply text-pz-danger;
-  }
-  .pz-popover.pazo-help-content {
-    @apply text-[13px] text-pz-muted;
   }
 }
 

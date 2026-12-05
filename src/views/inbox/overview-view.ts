@@ -6,7 +6,7 @@ const primary =
 export function inboxOverviewViewHtml(isHidden: boolean) {
   return `
 <main id="viewOverview" class="${isHidden ? 'hidden ' : ''}flex-1 overflow-y-auto">
-  <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto w-full">
+  <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto w-full">
     <section id="overviewEmptyState" class="mx-auto flex max-w-2xl flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5 sm:p-6" aria-labelledby="overviewEmptyTitle" hidden>
       <div class="flex flex-col gap-1.5">
         <h2 id="overviewEmptyTitle" class="m-0 text-lg font-semibold text-pz-ink">Boas-vindas ao Pazo</h2>

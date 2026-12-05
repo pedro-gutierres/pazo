@@ -57,7 +57,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
   }, [editor]);
   return (
     <>
-      <div class="pazo-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
+      <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
         <p id="trackingStatus" role="status" class={pz.hint + ' empty:hidden'}>
           {state.status}
         </p>
@@ -458,7 +458,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
         ref={dialog}
         onCancel={model.closeTest}
         aria-labelledby="trackingTestHeading"
-        class="pazo-tracking-dialog pz-root font-pz text-pz-ink w-full max-w-md rounded-xl border border-pz-line bg-pz-panel p-5"
+        class="pz-tracking-dialog pz-root font-pz text-pz-ink w-full max-w-md rounded-xl border border-pz-line bg-pz-panel p-5"
       >
         <form
           id="trackingMetaTestForm"

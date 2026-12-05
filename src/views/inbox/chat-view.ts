@@ -7,6 +7,6 @@ export const INBOX_CHAT_VIEW_HTML = `
       <option value="whatsapp">WhatsApp</option>
       <option value="instagram">Instagram</option>
     </select>
-    <div id="chatRoot" class="pazo-view-content pz-root font-pz text-pz-ink flex-1 flex overflow-hidden w-full"></div>
+    <div id="chatRoot" class="pz-view-content pz-root font-pz text-pz-ink flex-1 flex overflow-hidden w-full"></div>
   </main>
 `;
