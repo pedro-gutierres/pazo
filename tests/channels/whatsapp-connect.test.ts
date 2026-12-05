@@ -598,7 +598,8 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     owner = '5511987654321',
     phoneId = '123456',
     waba = '543210';
-  const timestamp = Math.floor(Date.now() / 1000);
+  // Anotado logo depois da conexão, mais abaixo.
+  let timestamp = 0;
   const api = (path: string, body?: unknown, session = cookie) =>
     worker.fetch(
       new Request('https://pazo.test' + path, {
@@ -715,6 +716,10 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     assert.deepEqual(requestKinds, ['smb_app_state_sync', 'history']);
     await processWhatsAppSyncRequests(env);
     assert.equal(requestKinds.length, 2);
+    // A Meta só entrega eventos depois da conexão, então o horário deles é anotado agora.
+    // Anotado antes, uma virada de segundo durante a conexão fazia o webhook descartar os
+    // eventos como anteriores a ela, e o teste falhava de vez em quando.
+    timestamp = Math.floor(Date.now() / 1000);
     const metadata = { phone_number_id: phoneId, display_phone_number: '+55 11 98765-4321' };
     await deliver('smb_app_state_sync', {
       metadata,
