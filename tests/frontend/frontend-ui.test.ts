@@ -1441,6 +1441,26 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       blockers: ['business_info'],
     });
     await panelModule(window, 'onboarding-page').loadOnboarding();
+    // A tela de Regras, baixada ao abrir a aba, repassa ao simulador a lista de /api/rules:
+    // a resposta passa a trazer as mesmas regras.
+    fixtures['/api/rules'] = {
+      rules: [
+        {
+          id: 'wa',
+          name: 'Qualificar',
+          objective_type: 'qualify_handoff',
+          updated_at: '1',
+          channels: [],
+        },
+        {
+          id: 'ig',
+          name: 'Enviar link',
+          objective_type: 'sell_link',
+          updated_at: '1',
+          channels: [],
+        },
+      ],
+    };
     panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([
       { id: 'wa', name: 'Qualificar', updated_at: '1' },
       { id: 'ig', name: 'Enviar link', updated_at: '1' },
@@ -2309,6 +2329,8 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
         });
       }
       if (url === '/api/time') return window.Response.json({});
+      // A Visão geral é baixada ao abrir a aba e busca os próprios números.
+      if (url.startsWith('/api/overview')) return new window.Response('{}', { status: 503 });
       assert.equal(url, '/api/workspaces');
       return window.Response.json({
         workspaces: [
@@ -2364,7 +2386,12 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
     }
     panelModule(window, 'core/router').selectNavigationTab('agenda');
     assert.equal(window.location.hash, '');
-    assert.deepEqual(requests, ['/api/auth/me', '/api/time', '/api/workspaces']);
+    assert.deepEqual(
+      requests.filter((url) => !url.startsWith('/api/overview')),
+      ['/api/auth/me', '/api/time', '/api/workspaces'],
+    );
+    // A Visão geral não tinha <script> neste teste: foi baixada ao abrir a aba.
+    assert.ok(requests.includes('/api/overview?period=30d'));
 
     window.history.replaceState(null, '', '#account');
     await panelModule(window, 'core/session').init();
@@ -6436,6 +6463,28 @@ test('O CSS antigo saiu: a moldura do painel usa só tokens --pz-* e não tinge 
     assert.doesNotMatch(html, /pazo\.css|Plus\+Jakarta/);
     assert.match(html, /\/css\/tailwind\.css\?v=17/);
   }
+});
+
+test('Telas sob demanda não têm <script> no painel e são baixadas pelo import() da aba', () => {
+  const chunks = fs
+    .readdirSync('public/js/inbox/chunks')
+    .map((name) => fs.readFileSync(`public/js/inbox/chunks/${name}`, 'utf8'))
+    .join('\n');
+  for (const name of [
+    'overview',
+    'rules',
+    'catalog',
+    'crm',
+    'followup',
+    'tracking',
+    'team',
+    'settings',
+  ]) {
+    assert.doesNotMatch(INBOX_HTML, new RegExp(`/js/inbox/${name}\\.js`), name);
+    assert.ok(chunks.includes(`import("../${name}.js")`), name);
+  }
+  for (const name of ['core', 'chat', 'agenda', 'professionals', 'billing', 'onboarding'])
+    assert.match(INBOX_HTML, new RegExp(`/js/inbox/${name}\\.js`), name);
 });
 
 test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferece', () => {

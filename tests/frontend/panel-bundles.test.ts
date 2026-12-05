@@ -5,6 +5,7 @@ import path from 'node:path';
 import { INBOX_HTML } from '../../src/views/inbox';
 import {
   CLASSIC_ENTRIES,
+  LAZY_PANEL_ENTRIES,
   PANEL_ENTRIES,
   PUBLIC_MODULE_ENTRIES,
 } from '../../scripts/client-entries.mjs';
@@ -57,10 +58,15 @@ test('Painel carrega os clássicos antes e as telas como módulos, na ordem do b
   );
   const classic = new Set(CLASSIC_ENTRIES.map(([name]) => name));
   const modules = tags.filter((tag) => tag.module).map((tag) => tag.name);
+  const lazy = new Set(LAZY_PANEL_ENTRIES);
   assert.deepEqual(
     modules,
-    PANEL_ENTRIES.map(([name]) => name),
+    PANEL_ENTRIES.map(([name]) => name).filter((name) => !lazy.has(name)),
   );
+  // Cada tela sob demanda é baixada pelo import() da aba, em src/client/core/screens.ts.
+  const screens = fs.readFileSync('src/client/core/screens.ts', 'utf8');
+  for (const [name, file] of PANEL_ENTRIES.filter(([name]) => lazy.has(name)))
+    assert.ok(screens.includes(`import('../${file.replace(/\.tsx?$/, '')}')`), name);
   const firstModule = tags.findIndex((tag) => tag.module);
   for (const [index, tag] of tags.entries()) {
     if (tag.module) continue;
