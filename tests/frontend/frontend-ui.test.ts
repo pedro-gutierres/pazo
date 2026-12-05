@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Window } from 'happy-dom';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
-import { INBOX_BLOCKS_VIEW_HTML } from '../../src/views/inbox/blocks-view';
 import { REGISTER_HTML } from '../../src/views/register';
 import { LOGIN_HTML } from '../../src/views/login';
 import { LANDING_HTML } from '../../src/views/landing';
@@ -382,10 +381,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'viewFollowup',
       'viewOverview',
       'viewOffers',
-      'whatsappAttendanceStatus',
-      'instagramAttendanceStatus',
-      'whatsappOperationalButton',
-      'instagramOperationalButton',
+      'activationRoot',
       'conversationChannel',
       'billingRoot',
       'businessSettingsRoot',
@@ -479,7 +475,6 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     const business = window.document.getElementById('viewWorkspaceSettings')!;
     const offers = window.document.getElementById('viewOffers')!;
     const funnels = window.document.getElementById('viewRules')!;
-    const whatsapp = window.document.getElementById('whatsappRuleCard')!;
     // A página nasce só com o ponto de montagem; o formulário é desenhado pelo Preact.
     assert.ok(business.querySelector('#businessSettingsRoot'));
     assert.equal(business.querySelector('form'), null);
@@ -488,15 +483,12 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
     assert.equal(business.querySelector('#addBusinessOffer'), null);
     assert.equal(business.querySelector('#cfgInitEvalDuration'), null);
     assert.ok(funnels.querySelector('#ruleEditorRoot'));
-    assert.ok(whatsapp.querySelector('#channelRule'));
+    // A Ativação também nasce só com o ponto de montagem; os cartões são conferidos em
+    // activation-screen.test.ts.
+    assert.ok(window.document.getElementById('activationRoot'));
+    assert.equal(window.document.getElementById('channelRule'), null);
     assert.equal(business.querySelector('[data-playbook-list]'), null);
     assert.ok(funnels.querySelector('#ruleDirectory[aria-labelledby="ruleDirectoryHeading"]'));
-    for (const card of [whatsapp, window.document.getElementById('instagramRuleCard')!]) {
-      assert.equal(card.querySelector('[data-studio-funnel="create"]'), null);
-      assert.doesNotMatch(card.textContent, /Criar regra|Ajustes do canal/);
-      assert.ok(card.querySelector('[data-edit-linked-rule]'));
-    }
-    assert.equal(whatsapp.querySelector('#cfgAddress'), null);
     assert.equal(business.querySelector('#cfgTone'), null);
   } finally {
     await window.happyDOM.close();
@@ -5052,7 +5044,10 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       can_read_history: true,
       can_operate: true,
       modules: { agenda: true },
-      channels: { whatsapp: { can_operate: true }, instagram: { can_operate: true } },
+      channels: {
+        whatsapp: { ...workspaceAccess().channels.whatsapp, can_operate: true },
+        instagram: { ...workspaceAccess().channels.instagram, can_operate: true },
+      },
     };
     const requests: string[] = [];
     let completeOldPoll!: (response: unknown) => void;
@@ -5462,7 +5457,10 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
       canManageWorkspace: true,
     };
     panelModule(window, 'core/state').currentAccess.value = {
-      channels: { whatsapp: { connected: false }, instagram: { connected: true } },
+      channels: {
+        whatsapp: { ...workspaceAccess().channels.whatsapp, connected: false },
+        instagram: { ...workspaceAccess().channels.instagram, connected: true },
+      },
     };
     panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     const doc = window.document;
@@ -6847,8 +6845,9 @@ test('Todos os data-pazo-help em INBOX_HTML têm texto completo sem truncamento 
   const window = await dom(INBOX_HTML, []);
   try {
     const doc = window.document;
+    // As ajudas da Ativação e dos bloqueios nascem nos componentes (conferidas em
+    // activation-screen.test.ts); as que vierem do servidor continuam conferidas aqui.
     const helps = Array.from(doc.querySelectorAll('[data-pazo-help]'));
-    assert.ok(helps.length > 0);
     for (const el of helps) {
       const text = (el.getAttribute('data-pazo-help') || '').trim();
       assert.ok(

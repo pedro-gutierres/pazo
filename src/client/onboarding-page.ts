@@ -4,14 +4,30 @@ import { showToast } from './core/feedback';
 import { startPolling } from './core/polling';
 import { selectNavigationTab } from './core/router';
 import { syncWorkspaceGatingUI } from './core/workspace-permissions';
-import { hasPendingRule, loadRuleChannels } from './activation-channel-form';
+import {
+  channelFormActions,
+  channelFormView,
+  hasChannelRules,
+  hasPendingRule,
+  loadRuleChannels,
+  savedRuleLabel,
+} from './activation-channel-form';
 import { confirmAction } from './confirmation-ui';
 import { refreshAttendanceSimulation } from './simulation/simulation-hooks';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
-import { h, render } from 'preact';
-import { ReadinessRows } from './activation/readiness-rows';
+import { h } from 'preact';
+import { effect } from '@preact/signals';
+import { mountScreen } from './components';
+import type { ReadinessRow } from './activation/readiness-rows';
+import {
+  type ActivationActions,
+  ActivationScreen,
+  attendanceChannels,
+  type ChannelView,
+  formId,
+} from './activation/activation-screen';
 import { renderAgendaBlocks } from './agenda/blocks';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
@@ -95,7 +111,6 @@ function setOnboardingRefreshNotice(message: string) {
   }
 }
 type ReadinessAction = { label: string; tab: string; focus: string };
-const attendanceChannels = ['whatsapp', 'instagram'] as const;
 function readinessAction(
   blocker: Exclude<ReadinessBlocker, 'rule'>,
   channel: SupportedChannel,
@@ -143,39 +158,31 @@ function readinessAction(
   return actions[blocker];
 }
 
+let selectedChannel: SupportedChannel = 'whatsapp';
+const operationalMessages: Record<SupportedChannel, string> = { whatsapp: '', instagram: '' };
+
 export function selectAttendanceChannel(selected: SupportedChannel, focus = false) {
-  for (const channel of attendanceChannels) {
-    const active = channel === selected;
-    const tab = document.getElementById(channel + 'AttendanceTab');
-    tab.setAttribute('aria-selected', String(active));
-    tab.tabIndex = active ? 0 : -1;
-    document.getElementById(channel + 'RuleCard').hidden = !active;
-    if (active && focus) tab.focus();
-  }
+  selectedChannel = selected;
+  refreshAttendanceControls();
+  if (focus) document.getElementById(selected + 'AttendanceTab')?.focus();
   if (document.body.dataset.view === 'ativacao') {
     document.body.dataset.channel = selected;
   }
 }
-for (const channel of attendanceChannels) {
-  const tab = document.getElementById(channel + 'AttendanceTab');
-  tab?.addEventListener('click', () => selectAttendanceChannel(channel));
-  tab?.addEventListener('keydown', (event) => {
-    const key = (event as KeyboardEvent).key;
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
-    event.preventDefault();
-    const next =
-      key === 'Home'
-        ? 'whatsapp'
-        : key === 'End'
-          ? 'instagram'
-          : channel === 'whatsapp'
-            ? 'instagram'
-            : 'whatsapp';
-    selectAttendanceChannel(next, true);
-  });
+
+/** Leva o foco ao controle que resolve a pendência (o seletor desenhado pelo `ui.ts` ou o campo). */
+function focusControl(id: string) {
+  const control =
+    document.querySelector<HTMLElement>(`[data-for="${id}"] button`) || document.getElementById(id);
+  control?.scrollIntoView({ block: 'center' });
+  control?.focus?.({ preventScroll: true });
 }
 
-function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agendaEnabled: boolean) {
+function readinessRows(
+  channel: SupportedChannel,
+  state: ChannelAccess,
+  agendaEnabled: boolean,
+): ReadinessRow[] {
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
   const solo = currentAccess.value?.team_structure === 'solo';
   const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
@@ -212,14 +219,6 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
       });
     }
   }
-  const rows = items.map((item) => ({
-    ...item,
-    pending: state.blockers.includes(item.key) || (item.key === connection && !state.connected),
-  }));
-  const table = document.getElementById(channel + 'ReadinessActions');
-  const signature = JSON.stringify(rows);
-  if (table.dataset.rows === signature) return;
-  table.dataset.rows = signature;
   const open = (key: Exclude<ReadinessBlocker, 'rule'>) => {
     const action = readinessAction(key, channel);
     return {
@@ -229,13 +228,7 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
           const ruleId = currentAccess.value?.channels[channel].rule?.id;
           if ((key === 'catalog_items' || key === 'closer_professional') && ruleId) {
             selectNavigationTab('regras', { ruleId, returnChannel: channel });
-          } else {
-            const control =
-              document.querySelector(`[data-for="${action.focus}"] button`) ||
-              document.getElementById(action.focus);
-            control?.scrollIntoView({ block: 'center' });
-            control?.focus?.({ preventScroll: true });
-          }
+          } else focusControl(action.focus);
           return;
         }
         selectNavigationTab(action.tab, action);
@@ -243,70 +236,101 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
     };
   };
   const chooseRule = () => {
-    const id = 'channelRule' + (channel === 'instagram' ? '-instagram' : '');
-    const select = document.getElementById(id) as HTMLSelectElement | null;
-    const hasRules = Boolean(select && [...select.options].some((option) => option.value));
+    const hasRules = hasChannelRules(channel);
     return {
       label: hasRules ? 'Escolher a regra abaixo' : 'Criar uma regra',
       onClick: () => {
         if (!hasRules) return selectNavigationTab('regras');
-        const control = document.querySelector(`[data-for="${id}"] button`) || select;
-        control?.scrollIntoView({ block: 'center' });
-        (control as HTMLElement | null)?.focus?.({ preventScroll: true });
+        focusControl(formId(channel, 'channelRule'));
       },
     };
   };
-  render(
-    h(ReadinessRows, {
-      rows: rows.map((row) => ({
-        ...row,
-        action: !row.pending ? undefined : row.key === 'rule' ? chooseRule() : open(row.key),
-      })),
-    }),
-    table,
-  );
+  return items.map((item) => {
+    const pending =
+      state.blockers.includes(item.key) || (item.key === connection && !state.connected);
+    return {
+      ...item,
+      pending,
+      action: !pending ? undefined : item.key === 'rule' ? chooseRule() : open(item.key),
+    };
+  });
 }
 
 let attendanceVersion = 0;
 
-function renderChannelStatus(access: WorkspaceAccess, canManage: boolean) {
-  const card = document.getElementById('automaticServiceCard');
-  if (!card) return;
-  card.hidden = !canManage;
-  const active = attendanceChannels.filter((channel) => access.channels[channel].can_operate);
-  const statusEl = document.getElementById('onboardingStatus');
-  if (statusEl) {
-    statusEl.textContent = active.length
-      ? 'Atendimento automático ativo em ' +
-        active.map((channel) => channelNames[channel]).join(' e ') +
-        '.'
-      : '';
-  }
-  for (const channel of attendanceChannels) {
-    const state = access.channels[channel];
-    const status = document.getElementById(channel + 'AttendanceStatus');
-    status.textContent = state.can_operate
-      ? 'IA ativa'
-      : state.enabled
-        ? 'IA interrompida'
-        : state.ready
-          ? 'IA pausada'
-          : 'Com pendências';
-    status.classList.toggle('is-ready', state.can_operate);
-    status.classList.toggle('is-pending', !state.ready);
-    renderReadiness(channel, state, access.modules?.agenda === true);
-    const button = document.getElementById(channel + 'OperationalButton');
-    button.textContent = state.enabled ? 'Pausar IA' : 'Ativar IA';
-    button.disabled =
-      onboardingBusy ||
-      (!state.enabled && (!state.ready || !access.can_prepare || hasPendingRule(channel)));
-    button.onclick = () => void operateChannel(channel, button);
-  }
+function channelView(channel: SupportedChannel, access: WorkspaceAccess | null): ChannelView {
+  const form = channelFormView(channel);
+  const savedRule = savedRuleLabel(channel);
+  const message = operationalMessages[channel];
+  const state = access?.channels?.[channel];
+  if (!access || !state)
+    return {
+      status: { label: '', ready: false, pending: false },
+      operational: { label: 'Ativar IA', disabled: true, message },
+      rows: [],
+      savedRule,
+      form,
+    };
+  return {
+    status: {
+      label: state.can_operate
+        ? 'IA ativa'
+        : state.enabled
+          ? 'IA interrompida'
+          : state.ready
+            ? 'IA pausada'
+            : 'Com pendências',
+      ready: state.can_operate,
+      pending: !state.ready,
+    },
+    operational: {
+      label: state.enabled ? 'Pausar IA' : 'Ativar IA',
+      disabled:
+        onboardingBusy ||
+        (!state.enabled && (!state.ready || !access.can_prepare || hasPendingRule(channel))),
+      message,
+    },
+    rows: readinessRows(channel, state, access.modules?.agenda === true),
+    savedRule,
+    form,
+  };
 }
 
+const activationActions: ActivationActions = {
+  onSelect: selectAttendanceChannel,
+  onOperate: (channel) => void operateChannel(channel),
+  onRule: channelFormActions.rule,
+  onAllowCatalog: channelFormActions.allowCatalog,
+  onTyping: channelFormActions.typing,
+  onSave: channelFormActions.save,
+  onEditRule: channelFormActions.editRule,
+};
+
+/** Desenha a Ativação inteira a partir do acesso do negócio e do formulário de cada canal. */
 export function refreshAttendanceControls() {
-  if (currentAccess.value)
-    renderChannelStatus(currentAccess.value, currentUser.value?.canManageWorkspace === true);
+  const root = document.getElementById('activationRoot');
+  if (!root) return;
+  const access = currentAccess.value;
+  const active = attendanceChannels.filter((channel) => access?.channels?.[channel]?.can_operate);
+  mountScreen(
+    root,
+    h(ActivationScreen, {
+      state: {
+        visible: Boolean(access) && currentUser.value?.canManageWorkspace === true,
+        statusText: active.length
+          ? 'Atendimento automático ativo em ' +
+            active.map((channel) => channelNames[channel]).join(' e ') +
+            '.'
+          : '',
+        selected: selectedChannel,
+        channels: {
+          whatsapp: channelView('whatsapp', access),
+          instagram: channelView('instagram', access),
+        },
+      },
+      actions: activationActions,
+    }),
+  );
 }
 
 export function renderOnboarding() {
@@ -314,13 +338,12 @@ export function renderOnboarding() {
   refreshAttendanceSimulation();
   if (!access) return;
   const profileLabel = access.modules?.health ? 'Saúde' : 'Negócio';
-  const canManage = currentUser.value?.canManageWorkspace === true;
   const agenda = access.modules?.agenda === true;
   const lbl = document.getElementById('businessProfileLabel');
   if (lbl) lbl.textContent = profileLabel;
   const sub = document.getElementById('businessSubtitle');
   if (sub) sub.textContent = profileLabel;
-  renderChannelStatus(access, canManage);
+  refreshAttendanceControls();
   for (const element of document.querySelectorAll('[data-module="health"]')) {
     element.classList.toggle('hidden', access.modules?.health !== true);
   }
@@ -342,9 +365,18 @@ export function leaveAttendancePage() {
   attendanceVersion++;
 }
 
-async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
+async function operateChannel(channel: SupportedChannel) {
   const access = currentAccess.value;
-  if (trigger.disabled || onboardingBusy || !access || !currentUser.value?.canManageWorkspace)
+  const trigger = document.getElementById(
+    channel + 'OperationalButton',
+  ) as HTMLButtonElement | null;
+  if (
+    !trigger ||
+    trigger.disabled ||
+    onboardingBusy ||
+    !access ||
+    !currentUser.value?.canManageWorkspace
+  )
     return;
   const enabled = !access.channels[channel].enabled;
   const workspace = ruleWorkspace();
@@ -352,10 +384,9 @@ async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
   const inWorkspace = () => workspace === ruleWorkspace();
   const isCurrent = () =>
     inWorkspace() && version === attendanceVersion && document.body.dataset.view === 'ativacao';
-  const message = document.getElementById(channel + 'OperationalMessage');
   const announce = (text: string) => {
-    message.textContent = text;
-    message.hidden = !text;
+    operationalMessages[channel] = text;
+    refreshAttendanceControls();
   };
   const endpoint = '/api/workspace/operational';
   const headers = { 'X-Workspace-Slug': workspace };
@@ -426,7 +457,7 @@ async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
   } finally {
     onboardingBusy = false;
     renderOnboarding();
-    if (isCurrent() && !trigger.disabled && !document.getElementById(channel + 'RuleCard').hidden)
+    if (isCurrent() && !trigger.disabled && selectedChannel === channel)
       trigger.focus({ preventScroll: true });
   }
 }
@@ -439,3 +470,11 @@ export function applyCommercialLocks() {
   chatHooks.refresh();
   renderAgendaBlocks();
 }
+
+// Redesenha quando o acesso ou a conta mudam (e já desenha ao carregar).
+if (typeof document !== 'undefined')
+  effect(() => {
+    void currentAccess.value;
+    void currentUser.value;
+    refreshAttendanceControls();
+  });

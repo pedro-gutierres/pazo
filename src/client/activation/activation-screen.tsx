@@ -1,0 +1,310 @@
+import type { SupportedChannel } from '../../channels/core/channels';
+import { channelNames } from '../../shared/dashboard-navigation';
+import { pz } from '../../views/inbox/pz-classes';
+import { cx, InstagramIcon, WhatsAppIcon } from '../components';
+import { type ReadinessRow, ReadinessRows } from './readiness-rows';
+
+export const attendanceChannels = ['whatsapp', 'instagram'] as const;
+
+/** Formulário de regra do canal (`activation-channel-form.ts`). */
+export type ChannelFormView = {
+  /** "Carregando ativação…" ou o erro da leitura; vazio quando o formulário já abriu. */
+  status: string;
+  loaded: boolean;
+  rules: { id: string; name: string }[];
+  selected: string;
+  hint: string;
+  allowCatalog: boolean;
+  /** Só o WhatsApp tem a opção de "digitando"; `null` no Instagram. */
+  typing: boolean | null;
+  canSave: boolean;
+};
+
+export type ChannelView = {
+  status: { label: string; ready: boolean; pending: boolean };
+  operational: { label: string; disabled: boolean; message: string };
+  rows: ReadinessRow[];
+  savedRule: string;
+  form: ChannelFormView;
+};
+
+export type ActivationState = {
+  /** Só quem gere o negócio vê a ativação. */
+  visible: boolean;
+  statusText: string;
+  selected: SupportedChannel;
+  channels: Record<SupportedChannel, ChannelView>;
+};
+
+export type ActivationActions = {
+  onSelect: (channel: SupportedChannel, focus?: boolean) => void;
+  onOperate: (channel: SupportedChannel) => void;
+  onRule: (channel: SupportedChannel, ruleId: string) => void;
+  onAllowCatalog: (channel: SupportedChannel, allow: boolean) => void;
+  onTyping: (enabled: boolean) => void;
+  onSave: (channel: SupportedChannel) => void;
+  onEditRule: (channel: SupportedChannel) => void;
+};
+
+const checkLine = 'inline-flex cursor-pointer items-start gap-2.5 text-sm text-pz-ink';
+const statusClass =
+  'ml-auto inline-flex h-[22px] shrink-0 items-center rounded bg-pz-soft px-2 text-xs font-medium text-pz-muted empty:hidden [&.is-pending]:bg-pz-attention-soft [&.is-pending]:text-pz-attention [&.is-ready]:bg-pz-success-soft [&.is-ready]:text-pz-success';
+const catalogHelp =
+  'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe.';
+
+/** Ids do formulário: o WhatsApp mantém os nomes originais e o Instagram ganha `-instagram`. */
+export const formId = (channel: SupportedChannel, id: string) =>
+  id + (channel === 'instagram' ? '-instagram' : '');
+
+const nextTab: Record<string, (channel: SupportedChannel) => SupportedChannel> = {
+  Home: () => 'whatsapp',
+  End: () => 'instagram',
+  ArrowLeft: (channel) => (channel === 'whatsapp' ? 'instagram' : 'whatsapp'),
+  ArrowRight: (channel) => (channel === 'whatsapp' ? 'instagram' : 'whatsapp'),
+};
+
+function ChannelForm({
+  channel,
+  form,
+  actions,
+}: {
+  channel: SupportedChannel;
+  form: ChannelFormView;
+  actions: ActivationActions;
+}) {
+  const id = (name: string) => formId(channel, name);
+  return (
+    <>
+      <p id={id('ruleBindingStatus')} class={pz.hint} role="status" hidden={!form.status}>
+        {form.status}
+      </p>
+      <form
+        id={id('ruleBindingForm')}
+        class="flex flex-col gap-4 border-t border-pz-line pt-4"
+        hidden={!form.loaded}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (form.canSave) actions.onSave(channel);
+        }}
+      >
+        <div class="flex flex-col gap-2">
+          <div class={`${pz.field} max-w-md`}>
+            <label for={id('channelRule')}>Regra do canal</label>
+            <select
+              id={id('channelRule')}
+              aria-describedby={id('ruleBindingHint')}
+              value={form.selected}
+              onChange={(event) => actions.onRule(channel, event.currentTarget.value)}
+            >
+              {[{ id: '', name: 'Sem regra selecionada' }, ...form.rules].map((rule) => (
+                <option key={rule.id} value={rule.id}>
+                  {rule.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p id={id('ruleBindingHint')} class={pz.hint} aria-live="polite" hidden={!form.hint}>
+            {form.hint}
+          </p>
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              data-edit-linked-rule
+              class={cx(pz.secondary, !form.selected && 'hidden')}
+              hidden={!form.selected}
+              onClick={() => actions.onEditRule(channel)}
+            >
+              Editar regra
+            </button>
+          </div>
+        </div>
+        <div class="flex items-start gap-1.5">
+          <label class={checkLine}>
+            <input
+              id={id('allowCatalogActions')}
+              type="checkbox"
+              class={`${pz.checkbox} mt-0.5`}
+              checked={form.allowCatalog}
+              onChange={(event) => actions.onAllowCatalog(channel, event.currentTarget.checked)}
+            />{' '}
+            Permitir que a IA também venda ou agende itens do catálogo que não estão nesta regra
+          </label>
+          <button
+            type="button"
+            class={`${pz.help} mt-0.5`}
+            data-allow-catalog-help
+            aria-label="Ajuda sobre vendas e agendamentos fora da regra"
+            data-pazo-help={catalogHelp}
+            data-pazo-help-hover
+          >
+            ?
+          </button>
+        </div>
+        {form.typing !== null && (
+          <label class={checkLine}>
+            <input
+              id="whatsAppTypingIndicator"
+              type="checkbox"
+              class={`${pz.checkbox} mt-0.5`}
+              checked={form.typing}
+              onChange={(event) => actions.onTyping(event.currentTarget.checked)}
+            />{' '}
+            Marcar mensagens como lidas e mostrar que a IA está digitando
+          </label>
+        )}
+        <div class="flex justify-end">
+          <button
+            type="submit"
+            id={id('saveRuleBinding')}
+            disabled={!form.canSave}
+            class={pz.primary}
+          >
+            Salvar configurações do canal
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+/** Ativação por canal: abas, requisitos, botão da IA e a regra de cada canal. */
+export function ActivationScreen({
+  state,
+  actions,
+}: {
+  state: ActivationState;
+  actions: ActivationActions;
+}) {
+  return (
+    <>
+      <p id="onboardingStatus" class="sr-only" aria-live="polite">
+        {state.statusText}
+      </p>
+      <section
+        id="automaticServiceCard"
+        class="flex flex-col gap-4"
+        aria-label="Ativação por canal"
+        hidden={!state.visible}
+      >
+        <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Canais de ativação">
+          {attendanceChannels.map((channel) => {
+            const active = channel === state.selected;
+            const { status } = state.channels[channel];
+            const Icon = channel === 'whatsapp' ? WhatsAppIcon : InstagramIcon;
+            return (
+              <button
+                key={channel}
+                id={channel + 'AttendanceTab'}
+                class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-pz-line bg-pz-panel px-4 py-3 text-left text-sm font-semibold text-pz-ink transition-colors hover:border-pz-control aria-selected:border-pz-primary aria-selected:ring-1 aria-selected:ring-pz-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+                type="button"
+                role="tab"
+                data-attendance-tab={channel}
+                data-channel-theme={channel}
+                aria-controls={channel + 'RuleCard'}
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onClick={() => actions.onSelect(channel)}
+                onKeyDown={(event) => {
+                  const next = nextTab[event.key];
+                  if (!next) return;
+                  event.preventDefault();
+                  actions.onSelect(next(channel), true);
+                }}
+              >
+                <Icon
+                  size={16}
+                  class={cx(
+                    'h-4 w-4 shrink-0',
+                    channel === 'whatsapp' ? 'text-pz-whatsapp' : 'text-pz-instagram',
+                  )}
+                />
+                <span>{channelNames[channel]}</span>
+                <span
+                  id={channel + 'AttendanceStatus'}
+                  class={cx(
+                    statusClass,
+                    status.ready && 'is-ready',
+                    status.pending && 'is-pending',
+                  )}
+                >
+                  {status.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {attendanceChannels.map((channel) => {
+          const view = state.channels[channel];
+          return (
+            <div
+              key={channel}
+              id={channel + 'RuleCard'}
+              class="flex flex-col gap-4"
+              role="tabpanel"
+              aria-labelledby={channel + 'AttendanceTab'}
+              hidden={channel !== state.selected}
+            >
+              <section
+                class={`${pz.panel} flex flex-col gap-4 p-5`}
+                aria-labelledby={channel + 'ChatHeading'}
+              >
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <h3 id={channel + 'ChatHeading'} class="m-0 text-base font-semibold text-pz-ink">
+                    {channel === 'whatsapp'
+                      ? 'Atendimento no WhatsApp'
+                      : 'Atendimento no Instagram Direct'}
+                  </h3>
+                  <button
+                    id={channel + 'OperationalButton'}
+                    type="button"
+                    class={pz.primary}
+                    disabled={view.operational.disabled}
+                    onClick={() => actions.onOperate(channel)}
+                  >
+                    {view.operational.label}
+                  </button>
+                </div>
+                <p
+                  id={channel + 'OperationalMessage'}
+                  class={pz.hint}
+                  role="status"
+                  hidden={!view.operational.message}
+                >
+                  {view.operational.message}
+                </p>
+                <div class="overflow-x-auto rounded-lg border border-pz-line">
+                  <table class="w-full table-fixed border-collapse text-[13px] [&_td]:break-words [&_th]:break-words">
+                    <caption class="sr-only">
+                      Requisitos de ativação do {channelNames[channel]}
+                    </caption>
+                    <thead class="border-b border-pz-line bg-pz-soft text-[12px] text-pz-muted">
+                      <tr>
+                        <th scope="col" class="px-4 py-2.5 text-left font-medium">
+                          Requisito
+                        </th>
+                        <th scope="col" class="px-4 py-2.5 text-left font-medium">
+                          Situação
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody id={channel + 'ReadinessActions'} class="divide-y divide-pz-line">
+                      <ReadinessRows rows={view.rows} />
+                    </tbody>
+                  </table>
+                </div>
+                <p
+                  id={channel + 'SavedRule'}
+                  class="m-0 text-sm font-semibold text-pz-ink"
+                  hidden={!view.savedRule}
+                >
+                  {view.savedRule}
+                </p>
+                <ChannelForm channel={channel} form={view.form} actions={actions} />
+              </section>
+            </div>
+          );
+        })}
+      </section>
+    </>
+  );
+}
