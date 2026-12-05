@@ -793,7 +793,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
       });
     }
     if (url === '/api/agenda/blocks') return okJson({ blocks: [] });
-    if (url === '/api/appointments') return okJson({ appointments: [] });
+    if (url.startsWith('/api/appointments?')) return okJson({ appointments: [] });
     if (url === '/api/rules') return okJson({ rules: [] });
     if (url === '/api/onboarding')
       return okJson({ access: panelModule(window, 'core/state').currentAccess.value });
@@ -851,6 +851,41 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     await window.happyDOM.close();
   }
 });
+test('Agenda pede ao servidor o período visível e busca de novo ao trocar de mês', async () => {
+  const window = await dom(INBOX_HTML, [
+    'public/js/ui.js',
+    'public/js/inbox/core.js',
+    'public/js/inbox/onboarding.js',
+    'public/js/inbox/professionals.js',
+    'public/js/inbox/agenda.js',
+  ]);
+  const requested: string[] = [];
+  panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
+  window.fetch = (async (url: string) => {
+    if (url.startsWith('/api/appointments?')) requested.push(url);
+    return { ok: true, status: 200, json: async () => ({ appointments: [] }) } as any;
+  }) as any;
+  try {
+    const clock = panelModule(window, 'core/clock');
+    const [year, month] = clock.getBrasiliaDateKey(clock.getNowBrasilia()).split('-').map(Number);
+    const start = (offset: number) => {
+      const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+      return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-01`;
+    };
+    const agenda = panelModule(window, 'agenda-page');
+    await agenda.loadAppointments();
+    assert.equal(requested.at(-1), `/api/appointments?from=${start(0)}&to=${start(1)}`);
+
+    const doc = window.document;
+    (doc.querySelector('button[aria-label="Próximo mês"]') as HTMLButtonElement).click();
+    await window.happyDOM.whenAsyncComplete();
+    // O dia selecionado continua no mês atual, então o período cobre os dois meses.
+    assert.equal(requested.at(-1), `/api/appointments?from=${start(0)}&to=${start(2)}`);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Pages no longer publish demo credentials or imply signup starts the trial', () => {
   assert.ok(!LOGIN_HTML.includes('admin123'));
   assert.ok(!LOGIN_HTML.includes('admin@clinica.com'));

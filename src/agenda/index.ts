@@ -1,7 +1,8 @@
 export {
   type AppointmentRecord,
   getAppointmentById,
-  listAppointments,
+  listAppointmentsBetween,
+  appointmentListLimit,
   type CreateAppointmentResult,
   type AiAgendaAction,
   type AppointmentService,

@@ -6,6 +6,7 @@ import {
   createProfessionalBody,
   updateAppointmentBody,
   updateProfessionalBody,
+  parseAppointmentRange,
 } from '../agenda/agenda-contract';
 import {
   bookableCatalogServices,
@@ -17,7 +18,7 @@ import { tenantConfig } from '../account/access';
 import type { Env, ProfessionalRecord } from '../shared/types';
 import {
   getUserById,
-  listAppointments,
+  listAppointmentsBetween,
   getAppointmentById,
   checkAppointmentConflict,
   createAppointment,
@@ -325,8 +326,8 @@ export async function handleAgendaRoutes(
     const tenantId = auth.session.tenantId;
 
     if (request.method === 'GET') {
-      const appointments = await listAppointments(env.DB, tenantId);
-      return jsonResponse({ appointments });
+      const range = parseAppointmentRange(url.searchParams);
+      return jsonResponse(await listAppointmentsBetween(env.DB, tenantId, range));
     }
 
     if (request.method === 'POST') {

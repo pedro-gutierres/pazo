@@ -555,7 +555,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(
     (
       await worker.fetch(
-        new Request('https://grupo-alpha.pazo.dev/api/appointments', {
+        new Request('https://grupo-alpha.pazo.dev/api/appointments?from=2030-01-01&to=2030-02-01', {
           headers: {
             'X-Requested-With': 'Pazo',
             cookie: atendenteCookie,

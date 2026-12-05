@@ -214,9 +214,11 @@ export function AgendaTableSection({
       <div class="flex flex-col justify-between gap-3 border-b border-pz-line p-4 sm:flex-row sm:items-end">
         <div>
           <h3 id="appointmentTableHeading" class="m-0 text-base font-semibold text-pz-ink">
-            Todos os agendamentos
+            Agendamentos do período
           </h3>
-          <p class="m-0 text-[12px] text-pz-muted">Busque por contato ou serviço.</p>
+          <p class="m-0 text-[12px] text-pz-muted">
+            Os agendamentos do mês aberto no calendário. Busque por contato ou serviço.
+          </p>
         </div>
         <div id="appointmentFiltersRoot" class="w-full sm:w-auto">
           <AppointmentFilters

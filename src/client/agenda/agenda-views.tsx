@@ -264,7 +264,7 @@ export function DailySchedule({
   );
 }
 
-/** Linhas da tabela "Todos os agendamentos". */
+/** Linhas da tabela "Agendamentos do período". */
 export function AppointmentRows({
   items,
   onDetails,

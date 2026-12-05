@@ -34,19 +34,31 @@ export async function getAppointmentById(
     .first<AppointmentRecord>();
 }
 
-export async function listAppointments(
+/** Quantos agendamentos a Agenda do painel recebe por período antes de avisar que cortou. */
+export const appointmentListLimit = 1000;
+
+/**
+ * Agendamentos do período visível na Agenda, do mais cedo para o mais tarde. Datas no formato
+ * AAAA-MM-DD; `from` entra e `to` não entra. `truncated` avisa quando o período passou do limite.
+ */
+export async function listAppointmentsBetween(
   db: D1Database,
   tenantId: string,
-): Promise<AppointmentRecord[]> {
+  range: { from: string; to: string },
+): Promise<{ appointments: AppointmentRecord[]; truncated: boolean }> {
   const { results } = await db
     .prepare(
       `SELECT * FROM appointments
-       WHERE tenant_id = ?1
-       ORDER BY scheduled_at ASC, id DESC LIMIT 200`,
+       WHERE tenant_id = ?1 AND scheduled_at >= ?2 AND scheduled_at < ?3
+       ORDER BY scheduled_at ASC, id ASC LIMIT ?4`,
     )
-    .bind(tenantId)
+    .bind(tenantId, range.from, range.to, appointmentListLimit + 1)
     .all<AppointmentRecord>();
-  return results || [];
+  const rows = results || [];
+  return {
+    appointments: rows.slice(0, appointmentListLimit),
+    truncated: rows.length > appointmentListLimit,
+  };
 }
 
 export interface CreateAppointmentResult {

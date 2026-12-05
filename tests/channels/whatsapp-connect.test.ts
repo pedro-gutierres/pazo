@@ -377,7 +377,7 @@ test('Staff access is restricted and appointments retain their creator', async (
   assert.equal(created.status, 200);
   const data = (await (
     await worker.fetch(
-      new Request('https://pazo.test/api/appointments', {
+      new Request('https://pazo.test/api/appointments?from=2031-05-01&to=2031-06-01', {
         headers: { 'X-Requested-With': 'Pazo', cookie: admin },
       }),
       env,

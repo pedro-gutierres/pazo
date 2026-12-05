@@ -29,6 +29,10 @@ para leitura no histórico.
 - A agenda pertence ao negócio. Um agendamento criado a partir de conversa guarda
   o canal e o ID da conversa de origem. A confirmação automática só é enviada pelo
   WhatsApp quando a origem e a conta conectada correspondem.
+- A Agenda do painel lê `GET /api/appointments?from=AAAA-MM-DD&to=AAAA-MM-DD` (`to` não
+  entra; no máximo 400 dias). O painel pede o mês visível e o mês do dia selecionado e
+  busca de novo ao trocar de mês. A resposta traz até 1.000 agendamentos e
+  `truncated: true` quando o período tem mais.
 - Depois do término, um agendamento aberto aparece em `/api/appointments/attendance`
   para o negócio confirmar o atendimento (`src/agenda/attendance-outcome.ts`). "Pago"
   e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço

@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { AppError } from '../shared/errors';
 
 const optionalText = v.optional(v.string());
 const optionalNullableText = v.optional(v.nullable(v.string()));
@@ -80,3 +81,33 @@ export const agendaModeBody = v.object({
   mode: optionalText,
   maintenanceAcknowledged: v.optional(v.boolean()),
 });
+
+/** Dia no formato AAAA-MM-DD, como a Agenda guarda as datas. */
+const isoDay = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/));
+
+/** Período pedido pela Agenda do painel: `from` entra, `to` não entra. */
+export const appointmentRangeQuery = v.object({ from: isoDay, to: isoDay });
+export type AppointmentRange = v.InferOutput<typeof appointmentRangeQuery>;
+
+/** Maior período que a Agenda pede de uma vez (o painel pede um ou dois meses). */
+export const maxAppointmentRangeDays = 400;
+
+export class AppointmentRangeError extends AppError {
+  constructor() {
+    super(400, 'INVALID_APPOINTMENT_RANGE', 'Escolha um período válido da Agenda.');
+  }
+}
+
+/** Lê o período da Agenda (`?from=AAAA-MM-DD&to=AAAA-MM-DD`) e recusa datas inválidas ou longas. */
+export function parseAppointmentRange(params: URLSearchParams): AppointmentRange {
+  const parsed = v.safeParse(appointmentRangeQuery, {
+    from: params.get('from'),
+    to: params.get('to'),
+  });
+  if (!parsed.success) throw new AppointmentRangeError();
+  const { from, to } = parsed.output;
+  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+  if (!Number.isFinite(days) || days < 1 || days > maxAppointmentRangeDays)
+    throw new AppointmentRangeError();
+  return { from, to };
+}

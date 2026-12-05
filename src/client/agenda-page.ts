@@ -62,6 +62,28 @@ const ui = {
 };
 
 let appointmentRefresh = 0;
+
+/** Primeiro dia do mês (`month` de 0 a 11, pode passar de 11) no formato AAAA-MM-DD. */
+function monthStart(year: number, month: number) {
+  const date = new Date(Date.UTC(year, month, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-01`;
+}
+
+/** Período que a Agenda precisa: o mês visível e o mês do dia selecionado. */
+export function visibleAgendaRange(view: {
+  calYear: number;
+  calMonth: number;
+  calSelectedDate: string;
+}) {
+  const [year, month] = view.calSelectedDate.split('-').map(Number);
+  const months = [
+    [view.calYear, view.calMonth],
+    [year || view.calYear, (month || view.calMonth + 1) - 1],
+  ] as const;
+  const starts = months.map(([y, m]) => monthStart(y, m)).sort();
+  const ends = months.map(([y, m]) => monthStart(y, m + 1)).sort();
+  return { from: starts[0], to: ends[ends.length - 1] };
+}
 let newModalSeq = 0;
 let appointmentConversationId: string | undefined;
 
@@ -299,6 +321,7 @@ function navigateMonth(offset: number) {
     ui.calYear++;
   }
   drawCalendarAndDaily();
+  void loadAppointments();
 }
 
 function goToToday() {
@@ -307,6 +330,7 @@ function goToToday() {
   ui.calMonth = today.month;
   ui.calSelectedDate = today.selectedDate;
   drawCalendarAndDaily();
+  void loadAppointments();
 }
 
 export function openAppointmentModal(
@@ -546,11 +570,14 @@ export async function loadAppointments() {
   const request = ++appointmentRefresh;
   const tenantId = currentUser.value?.tenantId;
   try {
-    const response = await apiFetch('/api/appointments');
+    const range = visibleAgendaRange(ui);
+    const response = await apiFetch(`/api/appointments?from=${range.from}&to=${range.to}`);
     if (!response.ok) return;
     const data = await response.json();
     if (request !== appointmentRefresh || tenantId !== currentUser.value?.tenantId) return;
     appointments.value = data.appointments || [];
+    if (data.truncated)
+      showToast('Este período tem agendamentos demais para mostrar todos de uma vez.', 'amber');
     drawAll();
     void refreshAttendance(true);
     if (currentUser.value?.canManageWorkspace && document.body.dataset.view === 'agenda')

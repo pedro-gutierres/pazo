@@ -169,3 +169,72 @@ test('Exclusão pela URL aceita o corpo vazio que o navegador envia no DELETE', 
     200,
   );
 });
+
+function insertDailyAppointments(
+  db: Awaited<ReturnType<typeof agendaFixture>>['db'],
+  owner: { id: string; professionalId: number },
+  firstDay: string,
+  count: number,
+  perDay = 1,
+) {
+  const insert = db.sqlite.prepare(
+    `INSERT INTO appointments(tenant_id,patient_name,procedure,scheduled_at,ends_at,status,professional_id)
+     VALUES (?,?,'Consulta',?,?,'agendado',?)`,
+  );
+  const start = Date.parse(`${firstDay}T00:00:00Z`);
+  for (let index = 0; index < count; index++) {
+    const day = new Date(start + Math.floor(index / perDay) * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const hour = String(8 + (index % perDay)).padStart(2, '0');
+    insert.run(
+      owner.id,
+      `Pessoa ${index + 1}`,
+      `${day} ${hour}:00`,
+      `${day} ${hour}:30`,
+      owner.professionalId,
+    );
+  }
+}
+
+test('Agenda mostra o mês pedido mesmo depois do 200º agendamento do negócio', async (t) => {
+  const { db, owner } = await agendaFixture(t);
+  // Um agendamento por dia a partir de 1º de janeiro: o 201º cai em 20 de julho.
+  insertDailyAppointments(db, owner, '2030-01-01', 210);
+
+  const response = await owner.call('GET', '/api/appointments?from=2030-07-01&to=2030-08-01');
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as {
+    appointments: Array<{ scheduled_at: string }>;
+    truncated: boolean;
+  };
+  const days = body.appointments.map((item) => item.scheduled_at.slice(0, 10));
+  assert.equal(days.length, 29, 'de 1º a 29 de julho');
+  assert.equal(days[0], '2030-07-01');
+  assert.equal(days.at(-1), '2030-07-29');
+  assert.ok(days.includes('2030-07-20'), 'o 201º agendamento aparece');
+  assert.equal(body.truncated, false);
+});
+
+test('Agenda avisa quando o período passa do limite e recusa períodos inválidos', async (t) => {
+  const { db, owner } = await agendaFixture(t);
+  insertDailyAppointments(db, owner, '2031-01-01', 1001, 4);
+
+  const full = await owner.call('GET', '/api/appointments?from=2031-01-01&to=2032-01-01');
+  const body = (await full.json()) as { appointments: unknown[]; truncated: boolean };
+  assert.equal(body.appointments.length, 1000);
+  assert.equal(body.truncated, true);
+
+  for (const query of [
+    '',
+    '?from=2031-01-01',
+    '?from=2031-02-01&to=2031-01-01',
+    '?from=2031-01-01&to=2031-01-01',
+    '?from=2030-01-01&to=2032-01-01',
+    '?from=01/01/2031&to=2031-02-01',
+  ]) {
+    const response = await owner.call('GET', '/api/appointments' + query);
+    assert.equal(response.status, 400, query || 'sem período');
+    assert.equal(((await response.json()) as { code: string }).code, 'INVALID_APPOINTMENT_RANGE');
+  }
+});
