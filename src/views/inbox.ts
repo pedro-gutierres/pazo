@@ -1,27 +1,9 @@
-import { assetPath } from './assets';
-import { PAZO_UI_SCRIPT } from './brand';
-import { safeJsonForScript } from '../shared/http';
-import { inboxPlanView } from './inbox/plan-view';
 import type { PlanOffer } from '../billing';
+import { PLANS } from '../billing';
+import { safeJsonForScript } from '../shared/http';
 import type { PortalContextSummary } from '../shared/types';
-import { INBOX_ACCOUNT_VIEW_HTML } from './inbox/account-view';
-import { INBOX_TEAM_VIEW_HTML } from './inbox/team-view';
-import { INBOX_CHAT_VIEW_HTML } from './inbox/chat-view';
-import { INBOX_AGENDA_VIEW_HTML } from './inbox/agenda-view';
-import { INBOX_PROFESSIONALS_VIEW_HTML } from './inbox/professionals-view';
-import {
-  INBOX_INSTAGRAM_SETTINGS_VIEW_HTML,
-  INBOX_SETTINGS_VIEW_HTML,
-} from './inbox/settings-view';
-import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from './inbox/workspace-settings-view';
-import { INBOX_OFFERS_VIEW_HTML } from './inbox/offers-view';
-import { ACTIVATION_CHANNELS_HTML } from './inbox/activation-view';
-import { INBOX_RULES_VIEW_HTML } from './inbox/rules-view';
-import { INBOX_MODALS_HTML } from './inbox/modals';
-import { INBOX_TRACKING_VIEW_HTML } from './inbox/tracking-view';
-import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from './inbox/crm-view';
-
-import { inboxOverviewViewHtml } from './inbox/overview-view';
+import { assetPath } from './assets';
+import { planFeatures } from './plan-cards';
 
 export function inboxHtml(
   offers?: Record<string, PlanOffer>,
@@ -31,18 +13,25 @@ export function inboxHtml(
   portal?: PortalContextSummary,
 ) {
   const effectivePortal: PortalContextSummary = portal ?? { kind: 'main' };
-  const hasWorkspace = Boolean(workspaceSlug);
   const initialTitle =
     effectivePortal.kind === 'team' && effectivePortal.teamRole === 'member'
       ? 'Conversas'
-      : hasWorkspace
+      : workspaceSlug
         ? 'Regras'
         : 'Visão geral';
+  const billingOffers = Object.entries(offers ?? PLANS).map(([tier, plan]) => ({
+    tier,
+    name: plan.name,
+    yearly: Number((plan.yearly / 1200).toFixed(2)),
+    monthly: plan.monthly / 100,
+    features: planFeatures(tier, plan),
+  }));
   const contextPayload = safeJsonForScript({
     userSlug: userSlug || '',
     workspaceSlug: workspaceSlug || '',
     userName: userName || '',
     portal: effectivePortal,
+    billingOffers,
   });
   return `<!DOCTYPE html>
 <html lang="pt-BR" class="dark">
@@ -56,54 +45,10 @@ export function inboxHtml(
   <link rel="stylesheet" href="${assetPath('css/tailwind.css')}">
 </head>
 <body class="pz-dashboard h-dvh flex flex-col overflow-hidden">
-  <script src="${assetPath('js/inbox/boot-body.js')}"></script>
-<div id="sidebarRoot" class="contents"></div>
-<div class="pz-dashboard-layout">
-<div class="pz-dashboard-content">
-  <div id="dashboardHeaderRoot" class="contents"></div>
-
-${INBOX_ACCOUNT_VIEW_HTML}
-${INBOX_TEAM_VIEW_HTML}
-${inboxPlanView(offers)}
-${INBOX_CHAT_VIEW_HTML}
-${INBOX_AGENDA_VIEW_HTML}
-${INBOX_PROFESSIONALS_VIEW_HTML}
-${INBOX_SETTINGS_VIEW_HTML}
-${INBOX_INSTAGRAM_SETTINGS_VIEW_HTML}
-${INBOX_WORKSPACE_SETTINGS_VIEW_HTML}
-${INBOX_OFFERS_VIEW_HTML}
-${INBOX_RULES_VIEW_HTML}
-<main id="viewActivation" class="hidden flex-1 overflow-y-auto">
-  <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">${ACTIVATION_CHANNELS_HTML}</div>
-</main>
-${INBOX_TRACKING_VIEW_HTML}
-${CRM_VIEW_HTML}
-${FOLLOWUP_VIEW_HTML}
-${inboxOverviewViewHtml(hasWorkspace)}
-<main id="viewUnavailable" class="hidden flex-1 overflow-y-auto p-4 lg:p-8" aria-labelledby="dashboardPageHeader">
-  <div class="max-w-3xl mx-auto pz-card">
-    <p id="unavailableMessage" class="pz-description" tabindex="-1">A página de Parâmetros foi removida.</p>
-  </div>
-</main>
-</div>
-<div id="supportRoot" class="contents"></div>
-</div>
-${INBOX_MODALS_HTML}
-  ${PAZO_UI_SCRIPT}
-  <!-- Painel: módulos ES na ordem de execução; os pedaços compartilhados ficam em /js/inbox/chunks/.
-       Visão geral, Regras, Catálogo, Funil, Follow-up, Rastreamento, Equipe e Conta são baixadas ao
-       abrir a aba (src/client/core/screens.ts). -->
-  <script type="module" src="${assetPath('js/inbox/billing.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/onboarding.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/core.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/chat.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/professionals.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/agenda.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/business.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/support.js')}"></script>
-  <script type="module" src="${assetPath('js/inbox/simulation.js')}"></script>
+  <div id="dashboardRoot" class="contents"></div>
+  <script type="module" src="${assetPath('js/inbox/dashboard.js')}"></script>
 </body>
-</html>
-`;
+</html>`;
 }
+
 export const INBOX_HTML = inboxHtml();

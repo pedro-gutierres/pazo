@@ -562,8 +562,11 @@ test('WhatsApp v5 registers new numbers, recovers failures, and protects the gen
       env,
     )
   ).text();
-  assert.ok(html.includes('id="viewSettings"'));
-  assert.ok(html.includes('id="whatsappPinDialog"'));
+  assert.ok(html.includes('id="dashboardRoot"'));
+  assert.match(
+    html,
+    /<script type="module" src="\/js\/inbox\/dashboard-[A-Z0-9]{8}\.js"><\/script>/,
+  );
 });
 
 test('WhatsApp Coexistence imports contacts and chronological history, and mirrors mobile replies once', async () => {

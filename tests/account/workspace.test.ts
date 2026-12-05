@@ -202,7 +202,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   );
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
-  assert.ok(homeHtml.includes('Negócios') || homeHtml.includes('negócio'));
+  assert.match(homeHtml, /<title>Visão geral \| Pazo<\/title>/);
   assert.ok(!homeHtml.includes('Dona Alpha'));
   assert.equal(
     (
@@ -213,7 +213,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
     )?.name,
     '',
   );
-  assert.ok(homeHtml.includes('Criar novo negócio') || homeHtml.includes('Criar primeiro negócio'));
+  assert.match(homeHtml, /"workspaceSlug":""/);
 
   // Visiting /login while authenticated redirects to /:userSlug/dashboard
   const loginVisit = await worker.fetch(
@@ -330,8 +330,8 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(ws1Access.status, 200);
   const ws1Cookie = ws1Access.headers.get('set-cookie') || ownerCookie;
   const ws1Html = await ws1Access.text();
-  assert.ok(ws1Html.includes('id="viewChat"'));
-  assert.ok(ws1Html.includes('id="sidebarRoot"'));
+  assert.ok(ws1Html.includes(`"workspaceSlug":"${ws1Slug}"`));
+  assert.ok(ws1Html.includes('id="dashboardRoot"'));
 
   // 6. Check /api/business/profile for Workspace 1
   const profileWs1 = await worker.fetch(
@@ -959,16 +959,12 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
 
-  const sidebarRoot = /<div id="sidebarRoot"[^>]*><\/div>/;
-  assert.match(homeHtml, sidebarRoot);
-
-  assert.ok(homeHtml.includes('id="workspaceDialogRoot"'));
+  const dashboardRoot = /<div id="dashboardRoot"[^>]*><\/div>/;
+  assert.match(homeHtml, dashboardRoot);
 
   assert.match(homeHtml, /<title>Visão geral \| Pazo<\/title>/);
-  assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);
-  assert.match(homeHtml, /<main id="viewRules" class="hidden /);
-  assert.ok(homeHtml.includes('id="overviewEmptyState"'));
-  assert.ok(homeHtml.includes('Criar primeiro negócio'));
+  assert.match(homeHtml, /"workspaceSlug":""/);
+  assert.doesNotMatch(homeHtml, /<main(?:\s|>)/);
   assert.doesNotMatch(homeHtml, /id="viewWorkspaceRequired"/);
 
   // 2. Create a workspace
@@ -996,12 +992,9 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
   assert.match(wsHtml, /<title>Regras \| Pazo<\/title>/);
-  assert.ok(wsHtml.includes('id="dashboardHeaderRoot"'));
-  assert.match(wsHtml, /<main id="viewRules" class="hidden /);
-  assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
-  assert.doesNotMatch(wsHtml, /data-nav-tab="reports"/);
-  assert.ok(wsHtml.includes('id="ruleOverview"'));
-  assert.ok(wsHtml.includes('id="sidebarRoot"'));
+  assert.match(wsHtml, dashboardRoot);
+  assert.ok(wsHtml.includes(`"workspaceSlug":"${wsSlug}"`));
+  assert.doesNotMatch(wsHtml, /<main(?:\s|>)/);
 
   const workspaceCookie = wsRes.headers.get('set-cookie')!;
   const accountStatus = async (slug: string) => {

@@ -1,25 +1,11 @@
 // Entradas e opções do build do frontend, compartilhadas por scripts/build-client.mjs e pelo
 // carregador dos testes do painel (tests/helpers/panel-scripts.ts).
 
-/**
- * Scripts do painel, na ordem em que src/views/inbox.ts os carrega. As telas sob demanda
- * (dashboardScreens em src/client/core/router.ts) continuam como entrada com nome lógico,
- * sem <script> no HTML: o `import()` da aba as baixa.
- */
-export const PANEL_ENTRIES = [
-  ['ui', 'ui.ts'],
-  ['inbox/billing', 'billing-page.ts'],
-  ['inbox/onboarding', 'onboarding-page.ts'],
-  ['inbox/core', 'core/index.ts'],
-  ['inbox/chat', 'chat-page.ts'],
-  ['inbox/professionals', 'professionals-page.ts'],
-  ['inbox/agenda', 'agenda-page.ts'],
-  ['inbox/business', 'business-page.ts'],
+// Módulos carregados pelo roteador na primeira visita à tela.
+const lazyPanels = [
   ['inbox/catalog', 'catalog-page.ts'],
   ['inbox/rules', 'rules-page.ts'],
   ['inbox/settings', 'settings-page.ts'],
-  ['inbox/support', 'support-panel.ts'],
-  ['inbox/simulation', 'simulation-page.ts'],
   ['inbox/tracking', 'tracking-page.ts'],
   ['inbox/crm', 'crm-page.ts'],
   ['inbox/followup', 'followup-page.ts'],
@@ -27,30 +13,31 @@ export const PANEL_ENTRIES = [
   ['inbox/team', 'team-page.ts'],
 ];
 
-/**
- * Telas do painel baixadas só ao abrir a aba (`lazyScreens` em src/client/core/screens.ts):
- * continuam como entrada do build, mas o HTML não tem <script> para elas.
- */
-export const LAZY_PANEL_ENTRIES = [
-  'inbox/catalog',
-  'inbox/rules',
-  'inbox/settings',
-  'inbox/tracking',
-  'inbox/crm',
-  'inbox/followup',
-  'inbox/overview',
-  'inbox/team',
+export const PANEL_ENTRIES = [['inbox/dashboard', 'dashboard-entry.ts'], ...lazyPanels];
+export const LAZY_PANEL_ENTRIES = lazyPanels.map(([name]) => name);
+
+// Os testes de integração também abrem módulos isoladamente para exercitar cada fluxo.
+export const PANEL_TEST_MODULES = [
+  ...lazyPanels,
+  ['inbox/boot-body', 'inbox-boot-body.ts'],
+  ['inbox/billing', 'billing-page.ts'],
+  ['inbox/onboarding', 'onboarding-page.ts'],
+  ['inbox/core', 'core/index.ts'],
+  ['inbox/chat', 'chat-page.ts'],
+  ['inbox/professionals', 'professionals-page.ts'],
+  ['inbox/agenda', 'agenda-page.ts'],
+  ['inbox/business', 'business-page.ts'],
+  ['inbox/support', 'support-panel.ts'],
+  ['inbox/simulation', 'simulation-page.ts'],
 ];
 
-/**
- * Páginas públicas em módulo ES, no mesmo grafo do painel: dividem com o módulo `ui` os módulos de
- * estado compartilhado, como os avisos de campo de `form-ui.ts`.
- */
-export const PUBLIC_MODULE_ENTRIES = [['auth-pages', 'auth-pages.ts']];
+export const PUBLIC_MODULE_ENTRIES = [
+  ['ui', 'ui.ts'],
+  ['auth-pages', 'auth-pages.ts'],
+];
 
-/** Scripts clássicos: rodam antes da pintura da tela ou fora do painel. */
+// O tema roda antes da primeira pintura. Administração e página inicial têm scripts próprios.
 export const CLASSIC_ENTRIES = [
-  ['inbox/boot-body', 'inbox-boot-body.ts'],
   ['theme-init', 'theme-init.ts'],
   ['admin', 'admin-page.ts'],
   ['landing', 'landing-page.ts'],

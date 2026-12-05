@@ -1,6 +1,6 @@
 // Carrega os scripts do frontend numa janela do happy-dom.
 //
-// Os scripts do painel (PANEL_ENTRIES) formam um único grafo de módulos, como no navegador com
+// Os scripts do painel (PANEL_TEST_MODULES) formam um único grafo de módulos, como no navegador com
 // <script type="module">: cada módulo compartilhado (Preact, componentes, estado) roda uma vez
 // por janela, e cada tela roda quando o teste a pede, na ordem pedida. O pacote usa as mesmas
 // opções do build de produção, com modo estrito, como todo módulo ES.
@@ -11,20 +11,22 @@ import { buildSync } from 'esbuild';
 import {
   CLASSIC_ENTRIES,
   CLIENT_BUILD_OPTIONS,
-  PANEL_ENTRIES,
+  PANEL_TEST_MODULES,
   PUBLIC_MODULE_ENTRIES,
 } from '../../scripts/client-entries.mjs';
 
 type ScriptWindow = { eval(code: string): unknown } & Record<string, any>;
 
 // Telas do painel e páginas públicas em módulo: rodam uma vez cada, na ordem pedida pelo teste.
-const moduleEntries = new Map<string, string>([...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES]);
+const moduleEntries = new Map<string, string>([...PANEL_TEST_MODULES, ...PUBLIC_MODULE_ENTRIES]);
 const classicEntries = new Set(CLASSIC_ENTRIES.map(([name]: [string, string]) => name));
 // Módulos que os testes leem diretamente com `panelModule`, pelo caminho em src/client sem
 // extensão. Ler um módulo roda o código dele (uma vez por janela), como um `import`.
 const readableModules = [
   ...[...moduleEntries.values()].map((file) => file.replace(/\.tsx?$/, '')),
   'core/context',
+  'chat/messages',
+  'dashboard/shell',
   'core/state',
   'core/navigation',
   'core/session',
@@ -97,6 +99,9 @@ export function isPanelScript(script: string) {
 }
 
 export function loadScripts(window: ScriptWindow, scripts: readonly string[]) {
+  const dashboard = window.document.getElementById('dashboardRoot');
+  if (dashboard && !dashboard.firstElementChild)
+    panelModule(window, 'dashboard/shell').mountDashboardShell();
   for (const script of scripts) {
     const name = scriptName(script);
     if (moduleEntries.has(name)) {

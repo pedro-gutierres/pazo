@@ -373,6 +373,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'viewChat',
       'viewAgenda',
       'viewSettings',
+      'whatsappPinDialog',
       'supportPanel',
       'viewPlan',
       'viewAccount',
@@ -1203,6 +1204,30 @@ test('Login page supports forgot password and reset password transitions and val
     await window.happyDOM.close();
   }
 });
+test('O painel abre a foto e baixa o mesmo anexo pela janela', async () => {
+  const window = await dom(inboxHtml(undefined, 'ana', 'loja'), []);
+  try {
+    const dialog = window.document.querySelector<HTMLDialogElement>('#imageLightboxModal')!;
+    assert.equal(dialog.open, false);
+    panelModule(window, 'chat/messages').openImageLightbox(15, 2);
+    assert.equal(dialog.open, true);
+    assert.equal(
+      dialog.querySelector('#lightboxImg')?.getAttribute('src'),
+      '/api/media?msg_id=15&w=loja&attachment=2',
+    );
+    assert.equal(
+      dialog.querySelector('#lightboxDownloadBtn')?.getAttribute('href'),
+      '/api/media?msg_id=15&w=loja&attachment=2&download=1',
+    );
+    assert.equal(window.document.activeElement?.getAttribute('aria-label'), 'Fechar imagem');
+    dialog.querySelector<HTMLButtonElement>('[data-close-image-lightbox]')?.click();
+    assert.equal(dialog.open, false);
+    assert.equal(dialog.querySelector('img'), null);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('The actual dashboard initializes and navigates all eight pages with offline API fixtures', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), []);
   const errors: string[] = [];
@@ -2291,7 +2316,7 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
     assert.equal(savedMode, 'dynamic');
 
     const html = inboxHtml(undefined, 'u_test', 'loja');
-    assert.ok(html.includes(assetPath('js/inbox/boot-body.js')));
+    assert.ok(html.includes(assetPath('js/inbox/dashboard.js')));
     const workspace = await dom(html, []);
     try {
       workspace.localStorage.setItem(sidebarModeStorageKey, savedMode);
@@ -2321,7 +2346,7 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
 test('Suporte restaura a abertura em outra página e respeita o estado atualizado ao voltar', async () => {
   const key = 'pazo_support_open:u_test';
   const html = inboxHtml(undefined, 'u_test', 'loja');
-  assert.ok(html.includes(assetPath('js/inbox/boot-body.js')));
+  assert.ok(html.includes(assetPath('js/inbox/dashboard.js')));
   const window = await dom(html, []);
   try {
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
@@ -5401,7 +5426,7 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
         );
         assert.equal(doc.getElementById('dashboardPageHeader')!.textContent, 'Página indisponível');
         assert.deepEqual(
-          [...doc.querySelectorAll('main:not(.hidden)')].map((view) => view.id),
+          [...doc.querySelectorAll('[data-dashboard-view]:not(.hidden)')].map((view) => view.id),
           ['viewUnavailable'],
         );
         assert.equal(doc.querySelector('[aria-current="page"]'), null);
@@ -5415,7 +5440,7 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(
-      [...doc.querySelectorAll('main:not(.hidden)')].map((view) => view.id),
+      [...doc.querySelectorAll('[data-dashboard-view]:not(.hidden)')].map((view) => view.id),
       ['viewRules'],
     );
     // A aba Regras lê a lista para a tela e para os formulários de canal da Ativação.
@@ -6625,8 +6650,7 @@ test('Telas sob demanda não têm <script> no painel e são baixadas pelo import
     assert.ok(!INBOX_HTML.includes(url), name);
     assert.ok(chunks.includes(`import("../${url.split('/').at(-1)}")`), name);
   }
-  for (const name of ['core', 'chat', 'agenda', 'professionals', 'billing', 'onboarding'])
-    assert.ok(INBOX_HTML.includes(assetPath(`js/inbox/${name}.js`)), name);
+  assert.ok(INBOX_HTML.includes(assetPath('js/inbox/dashboard.js')));
 });
 
 test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferece', () => {

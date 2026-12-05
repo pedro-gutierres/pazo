@@ -348,7 +348,7 @@ test('overview is served at the account home and clears the session workspace', 
   const html = await page.text();
   assert.match(html, /"workspaceSlug":""/);
   assert.match(html, /<title>Visão geral \| Pazo<\/title>/);
-  assert.match(html, /<main id="viewOverview" class="flex-1 /);
+  assert.match(html, /<div id="dashboardRoot"[^>]*><\/div>/);
   const account = (await (await api(env, '/api/auth/me', { cookie: accountCookie })).json()) as any;
   assert.equal(account.user.tenantId, '');
   assert.equal(account.user.canManageBilling, false);

@@ -19,7 +19,6 @@ import {
 } from './chat/chat-state-builder';
 import { activeChatChannel } from './chat/context';
 import {
-  bindImageLightbox,
   buildMessageLogItems,
   type ChatMessage,
   closeImageLightbox,
@@ -418,7 +417,6 @@ const actions: ChatScreenActions = {
   },
 };
 
-bindImageLightbox();
 registerChatHooks({
   openChannel: openChannelChat,
   loadConversations,

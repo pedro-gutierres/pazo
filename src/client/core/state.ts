@@ -48,7 +48,7 @@ export const sidebarWorkspaceOpen = signal(false);
 
 export const sidebarCollapsed = signal(false);
 export const sidebarMobileOpen = signal(false);
-export const sidebarPage = signal<{ title: string; tab: string } | null>(null);
+export const sidebarPage = signal<{ title: string; tab: string; view: string } | null>(null);
 export const sidebarVisibility = signal<{ canManage: boolean; hiddenTabs: Set<string> } | null>(
   null,
 );

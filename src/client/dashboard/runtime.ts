@@ -1,0 +1,10 @@
+import '../ui';
+import '../billing-page';
+import '../onboarding-page';
+import '../core/index';
+import '../chat-page';
+import '../professionals-page';
+import '../agenda-page';
+import '../business-page';
+import '../support-panel';
+import '../simulation-page';

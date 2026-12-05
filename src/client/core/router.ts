@@ -336,7 +336,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         if (details instanceof HTMLDetailsElement) details.open = true;
       });
     closeControls(previousView === tabId && tabId === 'chat');
-    sidebarPage.value = { title, tab: menuTab };
+    sidebarPage.value = { title, tab: menuTab, view: visibleView };
     document.title = title + ' | Pazo';
     if (previousView === 'regras' && tabId !== 'regras') {
       pauseAttendanceSimulation();
@@ -353,12 +353,6 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
           : 'whatsapp');
       document.body.dataset.channel = activeAttendanceChannel;
     } else delete document.body.dataset.channel;
-    for (const id of [
-      ...Object.values(dashboardScreens).map((item) => item.view),
-      'viewInstagramSettings',
-    ]) {
-      document.getElementById(id)?.classList.toggle('hidden', id !== visibleView);
-    }
     replaceNavigationHash(tabId === 'overview' ? '' : '#' + currentTab);
 
     function focusField() {

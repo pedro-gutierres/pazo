@@ -1,3 +1,4 @@
+import { lightboxPhoto } from './image-lightbox';
 import { dashboardContext } from '../core/context';
 import {
   formatMessageTime,
@@ -24,12 +25,6 @@ export type ChatMessage = MessagePageItem & {
   attachments?: { position: number | string; media_type: string }[];
 };
 
-const lightboxElements = () => ({
-  modal: document.getElementById('imageLightboxModal') as HTMLDialogElement | null,
-  img: document.getElementById('lightboxImg') as HTMLImageElement | null,
-  dl: document.getElementById('lightboxDownloadBtn') as HTMLAnchorElement | null,
-});
-
 export function combineMessages(...pages: ChatMessage[][]): ChatMessage[] {
   const messages = new Map<number, ChatMessage>();
   for (const page of pages) for (const message of page) messages.set(message.id, message);
@@ -50,38 +45,14 @@ export function mediaUrl(id: number, attachment?: number, download = false) {
 }
 
 export function openImageLightbox(msgId: number, attachment?: number) {
-  const { modal, img, dl } = lightboxElements();
-  if (!modal || !img || !dl) return;
-  delete modal.dataset.simulation;
-  img.src = mediaUrl(msgId, attachment);
-  dl.href = mediaUrl(msgId, attachment, true);
-  if (!modal.open) modal.showModal();
+  lightboxPhoto.value = {
+    image: mediaUrl(msgId, attachment),
+    download: mediaUrl(msgId, attachment, true),
+  };
 }
 
 export function closeImageLightbox() {
-  const { modal, img } = lightboxElements();
-  if (modal) {
-    modal.close();
-    delete modal.dataset.simulation;
-  }
-  if (img) img.src = '';
-}
-
-export function bindImageLightbox() {
-  const { modal } = lightboxElements();
-  if (!modal) return;
-  modal.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    closeImageLightbox();
-  });
-  modal.addEventListener('click', (event) => {
-    if (
-      event.target === modal ||
-      (event.target instanceof Element && event.target.closest('[data-close-image-lightbox]'))
-    ) {
-      closeImageLightbox();
-    }
-  });
+  lightboxPhoto.value = null;
 }
 
 // Textos que o Pazo grava para a IA quando a mídia chega sem legenda; a mídia já fala por si.

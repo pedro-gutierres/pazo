@@ -1,3 +1,4 @@
+import type { PlanCard } from '../billing/types';
 import type { PortalContextSummary } from '../../shared/types';
 
 interface DashboardContext {
@@ -5,6 +6,7 @@ interface DashboardContext {
   userSlug?: string;
   userName?: string;
   portal?: PortalContextSummary;
+  billingOffers?: PlanCard[];
 }
 
 function readDashboardContext(): DashboardContext {

@@ -60,10 +60,11 @@ test('Cada tela do painel é um módulo com hash e todo pedaço compartilhado é
   for (const target of imported) assert.ok(fs.existsSync(target), `import sem arquivo: ${target}`);
   for (const chunk of chunks)
     assert.ok(imported.has(path.resolve(chunk)), `pedaço que ninguém importa: ${chunk}`);
-  for (const chunk of chunks) assert.match(path.basename(chunk), /^chunk-[A-Z0-9]{8}\.js$/);
+  for (const chunk of chunks)
+    assert.match(path.basename(chunk), /^(?:chunk|runtime)-[A-Z0-9]{8}\.js$/);
 });
 
-test('Painel carrega os clássicos antes e as telas como módulos, na ordem do build', () => {
+test('Painel entrega uma raiz, a preparação do tema e uma entrada em módulo', () => {
   const names = new Map(Object.entries(manifest).map(([name, url]) => [url, name]));
   const tags = [...INBOX_HTML.matchAll(/<script\b([^>]*)\bsrc="([^"?]+)"/g)].map(
     ([, attrs, url]) => ({
@@ -74,10 +75,9 @@ test('Painel carrega os clássicos antes e as telas como módulos, na ordem do b
   const classic = new Set(CLASSIC_ENTRIES.map(([name]) => name));
   const modules = tags.filter((tag) => tag.module).map((tag) => tag.name);
   const lazy = new Set(LAZY_PANEL_ENTRIES);
-  assert.deepEqual(
-    modules,
-    PANEL_ENTRIES.map(([name]) => name).filter((name) => !lazy.has(name)),
-  );
+  assert.deepEqual(modules, ['inbox/dashboard']);
+  assert.match(INBOX_HTML, /<div id="dashboardRoot"[^>]*><\/div>/);
+  assert.doesNotMatch(INBOX_HTML, /<main(?:\s|>)/);
   // Cada tela sob demanda é baixada pelo import() da aba, em src/client/core/router.ts.
   const screens = fs.readFileSync('src/client/core/router.ts', 'utf8');
   for (const [name, file] of PANEL_ENTRIES.filter(([name]) => lazy.has(name)))
@@ -90,7 +90,7 @@ test('Painel carrega os clássicos antes e as telas como módulos, na ordem do b
   }
   assert.deepEqual(
     tags.filter((tag) => !tag.module).map((tag) => tag.name),
-    ['theme-init', 'inbox/boot-body'],
+    ['theme-init'],
   );
 });
 
