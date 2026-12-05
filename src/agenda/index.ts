@@ -23,6 +23,8 @@ export {
   parseAppointmentTimeInterval,
   checkAppointmentConflict,
   findNextMeetingSlot,
+  freeServiceSlots,
+  freeSlotsOnDay,
 } from './availability';
 export {
   updateAppointmentDetails,
