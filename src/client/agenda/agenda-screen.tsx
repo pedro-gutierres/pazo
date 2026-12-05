@@ -5,7 +5,6 @@ import type { ProfessionalRecord } from '../../shared/types';
 import { cx } from '../components';
 import {
   type AgendaService,
-  checkLocalConflict,
   eligibleProfessionalsForService,
   getServiceDuration,
   parseDurationMinutes,
@@ -20,7 +19,6 @@ import {
   DailySchedule,
   ProfessionalFilter,
 } from './agenda-views';
-import type { ClientAppointment } from '../types';
 
 const panel = 'rounded-xl border border-pz-line bg-pz-panel';
 const secondary =
@@ -250,6 +248,19 @@ export function AgendaTableSection({
   );
 }
 
+export type SlotCheckState =
+  | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'available' }
+  | {
+      state: 'conflict';
+      reason?: string;
+      patientName?: string;
+      startStr?: string;
+      endStr?: string;
+    }
+  | { state: 'error'; message: string };
+
 export type NewAppointmentModalState = {
   open: boolean;
   seq: number;
@@ -268,7 +279,7 @@ export type NewAppointmentModalState = {
   notes: string;
   services: AgendaService[];
   professionals: ProfessionalRecord[];
-  appointments: ClientAppointment[];
+  slotCheck: SlotCheckState;
 };
 
 export type NewAppointmentSubmitPayload = {
@@ -350,55 +361,67 @@ export function AppointmentModal({
           Selecione uma data para verificar conflitos.
         </span>
       );
-    } else {
-      const check = checkLocalConflict(
-        state.date,
-        startMin,
-        endMin,
-        null,
-        profId,
-        state.professionals,
-        state.appointments,
-        state.services,
+    } else if (state.slotCheck.state === 'conflict') {
+      const check = state.slotCheck;
+      slotTone = 'conflict';
+      slotBlocked = true;
+      slotContent = (
+        <div class="flex items-start gap-2">
+          <span
+            aria-hidden="true"
+            class="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current"
+          />
+          <div>
+            <span class="block font-semibold">Horário indisponível</span>
+            {check.reason ? (
+              <span>{check.reason}</span>
+            ) : (
+              <span>
+                Já existe consulta para <strong>{check.patientName}</strong> agendada das{' '}
+                <strong>
+                  {check.startStr} às {check.endStr}
+                </strong>
+                . Escolha outro horário, profissional ou data.
+              </span>
+            )}
+          </div>
+        </div>
       );
-      if (check.conflict) {
-        slotTone = 'conflict';
-        slotBlocked = true;
-        slotContent = (
-          <div class="flex items-start gap-2">
-            <span
-              aria-hidden="true"
-              class="mt-1.5 h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-current"
-            />
-            <div>
-              <span class="block font-semibold">Horário indisponível</span>
-              {check.reason ? (
-                <span>{check.reason}</span>
-              ) : (
-                <span>
-                  Já existe consulta para <strong>{check.patientName}</strong> agendada das{' '}
-                  <strong>
-                    {check.startStr} às {check.endStr}
-                  </strong>
-                  . Escolha outro horário, profissional ou data.
-                </span>
-              )}
-            </div>
-          </div>
-        );
-      } else {
-        slotContent = (
-          <div class="flex items-center justify-between gap-2">
-            <span>
-              Duração prevista: <strong class="font-semibold text-pz-ink">{timeSlotText}</strong>
-            </span>
-            <span class="inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded bg-pz-success-soft px-2 text-xs font-medium text-pz-success">
-              <span aria-hidden="true" class="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-current" />
-              Disponível
-            </span>
-          </div>
-        );
-      }
+    } else if (state.slotCheck.state === 'available') {
+      slotContent = (
+        <div class="flex items-center justify-between gap-2">
+          <span>
+            Duração prevista: <strong class="font-semibold text-pz-ink">{timeSlotText}</strong>
+          </span>
+          <span class="inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded bg-pz-success-soft px-2 text-xs font-medium text-pz-success">
+            <span aria-hidden="true" class="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-current" />
+            Disponível
+          </span>
+        </div>
+      );
+    } else if (state.slotCheck.state === 'checking') {
+      slotBlocked = true;
+      slotContent = (
+        <div class="flex items-center justify-between gap-2">
+          <span>
+            Duração prevista: <strong class="font-semibold text-pz-ink">{timeSlotText}</strong>
+          </span>
+          <span class="shrink-0 text-xs text-pz-muted">Verificando...</span>
+        </div>
+      );
+    } else if (state.slotCheck.state === 'error') {
+      slotContent = (
+        <span>
+          Duração prevista: <strong class="font-semibold text-pz-ink">{timeSlotText}</strong>.{' '}
+          {state.slotCheck.message}
+        </span>
+      );
+    } else {
+      slotContent = (
+        <span>
+          Duração prevista: <strong class="font-semibold text-pz-ink">{timeSlotText}</strong>.
+        </span>
+      );
     }
   }
 

@@ -1,3 +1,4 @@
+import type { AppointmentConflictResponse } from '../agenda/agenda-contract';
 import { applyCommercialLocks } from './onboarding-page';
 import { loadAgendaBlocks } from './agenda/blocks';
 import { runConfirmedAction } from './confirmation-ui';
@@ -86,11 +87,13 @@ export function visibleAgendaRange(view: {
   return { from: starts[0], to: ends[ends.length - 1] };
 }
 let newModalSeq = 0;
+let slotCheckSeq = 0;
+let slotCheckKey = '';
 let appointmentConversationId: string | undefined;
 
 const newModal: Omit<
   NewAppointmentModalState,
-  'canManage' | 'solo' | 'services' | 'professionals' | 'appointments'
+  'canManage' | 'solo' | 'services' | 'professionals'
 > = {
   open: false,
   seq: 0,
@@ -105,6 +108,7 @@ const newModal: Omit<
   minute: '00',
   status: 'agendado',
   notes: '',
+  slotCheck: { state: 'idle' },
 };
 
 const detailsModal: Omit<AppointmentDetailsState, 'solo' | 'professionals' | 'services'> = {
@@ -250,6 +254,78 @@ function pickProfessionalForService(serviceId: string, preferred: string): strin
   return '';
 }
 
+function resetSlotCheck() {
+  slotCheckKey = '';
+  slotCheckSeq += 1;
+  newModal.slotCheck = { state: 'idle' };
+}
+
+/** Consulta o servidor para saber se o horário escolhido está livre na agenda inteira. */
+function refreshSlotCheck(force = false) {
+  if (!newModal.open) {
+    resetSlotCheck();
+    return;
+  }
+  const durStr = getServiceDuration(newModal.serviceId, agendaServices.value);
+  const profId = newModal.professionalId ? Number(newModal.professionalId) : null;
+  if (!durStr || !profId || !newModal.date) {
+    resetSlotCheck();
+    return;
+  }
+  const time = `${newModal.hour}:${newModal.minute}`;
+  const key = `${newModal.date}|${time}|${newModal.serviceId}|${profId}`;
+  if (!force && key === slotCheckKey) return;
+  slotCheckKey = key;
+  const reqSeq = ++slotCheckSeq;
+  const tenantId = currentUser.value?.tenantId;
+  newModal.slotCheck = { state: 'checking' };
+  drawModals();
+
+  const params = new URLSearchParams({
+    date: newModal.date,
+    time,
+    serviceId: newModal.serviceId,
+    professionalId: String(profId),
+  });
+  void (async () => {
+    try {
+      const response = await apiFetch(`/api/appointments/conflict?${params.toString()}`);
+      if (reqSeq !== slotCheckSeq || !newModal.open || tenantId !== currentUser.value?.tenantId)
+        return;
+      if (!response.ok) {
+        newModal.slotCheck = {
+          state: 'error',
+          message:
+            'Não foi possível verificar disponibilidade agora. O horário será conferido ao salvar.',
+        };
+        drawModals();
+        return;
+      }
+      const data = (await response.json()) as AppointmentConflictResponse;
+      if (reqSeq !== slotCheckSeq || !newModal.open || tenantId !== currentUser.value?.tenantId)
+        return;
+      newModal.slotCheck = data.conflict
+        ? {
+            state: 'conflict',
+            reason: data.reason,
+            patientName: data.patientName,
+            startStr: data.startStr,
+            endStr: data.endStr,
+          }
+        : { state: 'available' };
+      drawModals();
+    } catch {
+      if (reqSeq !== slotCheckSeq || !newModal.open) return;
+      newModal.slotCheck = {
+        state: 'error',
+        message:
+          'Não foi possível verificar disponibilidade agora. O horário será conferido ao salvar.',
+      };
+      drawModals();
+    }
+  })();
+}
+
 function drawModals() {
   const root = document.getElementById('agendaModalsRoot');
   if (!root) return;
@@ -265,13 +341,21 @@ function drawModals() {
           solo,
           services: agendaServices.value,
           professionals: professionals.value,
-          appointments: appointments.value,
         },
         actions: {
           onClose: () => closeAppointmentModal(),
           onChange: (patch) => {
             Object.assign(newModal, patch);
             drawModals();
+            if (
+              'date' in patch ||
+              'hour' in patch ||
+              'minute' in patch ||
+              'professionalId' in patch ||
+              'serviceId' in patch
+            ) {
+              refreshSlotCheck();
+            }
           },
           onServiceChange: (serviceId) => {
             newModal.serviceId = serviceId;
@@ -280,6 +364,7 @@ function drawModals() {
               newModal.professionalId,
             );
             drawModals();
+            refreshSlotCheck();
           },
           onSubmit: (payload) => void handleSaveAppointment(payload),
         },
@@ -371,8 +456,10 @@ export function openAppointmentModal(
     minute: defaultMinute,
     status: 'agendado',
     notes: '',
+    slotCheck: { state: 'idle' },
   });
   drawModals();
+  refreshSlotCheck(true);
   if (conversationId) {
     void agendaHooks.loadProfessionals();
     void loadAppointments();
@@ -382,6 +469,7 @@ export function openAppointmentModal(
 function closeAppointmentModal() {
   appointmentConversationId = undefined;
   newModal.open = false;
+  resetSlotCheck();
   drawModals();
 }
 
@@ -636,6 +724,7 @@ registerAgendaHooks({
       newModal.professionalId,
     );
     drawModals();
+    refreshSlotCheck();
   },
 });
 

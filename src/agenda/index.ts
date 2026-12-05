@@ -21,6 +21,7 @@ export {
   parseDurationMinutes,
   parseAppointmentTimeInterval,
   checkAppointmentConflict,
+  describeAppointmentConflict,
   agendaLocalMinute,
   findNextMeetingSlot,
   freeServiceSlots,

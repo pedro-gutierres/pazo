@@ -32,7 +32,9 @@ para leitura no histórico.
 - A Agenda do painel lê `GET /api/appointments?from=AAAA-MM-DD&to=AAAA-MM-DD` (`to` não
   entra; no máximo 400 dias). O painel pede o mês visível e o mês do dia selecionado e
   busca de novo ao trocar de mês. A resposta traz até 1.000 agendamentos e
-  `truncated: true` quando o período tem mais.
+  `truncated: true` quando o período tem mais. O modal de novo agendamento confere
+  disponibilidade no servidor (`GET /api/appointments/conflict`) ao escolher data, hora,
+  serviço e profissional, sem depender dos meses carregados no calendário.
 - Um pagamento informado na conversa só vira venda se a confirmação dele entrar no banco:
   quem descarta ou confirma um aviso já resolvido por outra pessoa recebe 409, e a venda
   confirmada exige o aviso em `confirmed` (`src/crm/payment-claims-repo.ts`).

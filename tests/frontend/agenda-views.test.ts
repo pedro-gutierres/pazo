@@ -525,20 +525,12 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
             notes: '',
             services: serviceList,
             professionals: proList,
-            appointments: [
-              {
-                id: 99,
-                tenant_id: 't1',
-                patient_name: 'Carlos',
-                patient_phone: '5511888880000',
-                professional_id: 1,
-                start_time: '2030-01-02 10:00',
-                end_time: '2030-01-02 10:30',
-                scheduled_at: '2030-01-02 10:00',
-                duration: '30 min',
-                status: 'agendado',
-              },
-            ],
+            slotCheck: {
+              state: 'conflict',
+              patientName: 'Carlos',
+              startStr: '10:00',
+              endStr: '10:30',
+            },
           },
           actions: {
             onClose: () => {},

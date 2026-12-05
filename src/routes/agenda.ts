@@ -1,9 +1,14 @@
-import { type AppointmentService, settledAppointmentStatuses } from '../agenda';
+import {
+  type AppointmentService,
+  describeAppointmentConflict,
+  settledAppointmentStatuses,
+} from '../agenda';
 import {
   agendaDeleteBody,
   attendanceOutcomeBody,
   createAppointmentBody,
   createProfessionalBody,
+  parseAppointmentConflictQuery,
   updateAppointmentBody,
   updateProfessionalBody,
   parseAppointmentRange,
@@ -549,6 +554,22 @@ export async function handleAgendaRoutes(
     }
 
     return jsonResponse({ error: 'Método não permitido' }, 405);
+  }
+
+  // VERIFICAÇÃO DE DISPONIBILIDADE PARA O MODAL DE NOVO AGENDAMENTO
+  if (url.pathname === '/api/appointments/conflict') {
+    const auth = await requireSession(request, env, portal);
+    if ('response' in auth) return auth.response;
+    if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido' }, 405);
+    const query = parseAppointmentConflictQuery(url.searchParams);
+    return jsonResponse(
+      await describeAppointmentConflict(
+        env.DB,
+        auth.session.tenantId,
+        tenantConfig(auth.tenant),
+        query,
+      ),
+    );
   }
 
   // CONFIRMAÇÃO DE ATENDIMENTO: O QUE JÁ PASSOU ESPERA "ACONTECEU E FOI PAGO?"

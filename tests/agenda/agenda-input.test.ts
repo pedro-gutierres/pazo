@@ -238,3 +238,75 @@ test('Agenda avisa quando o período passa do limite e recusa períodos inválid
     assert.equal(((await response.json()) as { code: string }).code, 'INVALID_APPOINTMENT_RANGE');
   }
 });
+
+test('Consulta de conflito confere agendamentos, bloqueios e expediente no servidor', async (t) => {
+  const { db, owner } = await agendaFixture(t);
+  db.sqlite
+    .prepare(
+      `INSERT INTO appointments(tenant_id,patient_name,procedure,scheduled_at,ends_at,duration,status,professional_id)
+       VALUES (?,?,'Consulta','2030-11-12 10:00','2030-11-12 10:30','30 min','agendado',?)`,
+    )
+    .run(owner.id, 'Carlos', owner.professionalId);
+  db.sqlite
+    .prepare(
+      `INSERT INTO appointment_blocks(tenant_id,professional_id,starts_at,ends_at)
+       VALUES (?,?,'2030-11-12 14:00','2030-11-12 15:00')`,
+    )
+    .run(owner.id, owner.professionalId);
+
+  const check = (params: Record<string, string>) =>
+    owner.call('GET', `/api/appointments/conflict?${new URLSearchParams(params).toString()}`);
+
+  const free = await check({
+    date: '2030-11-12',
+    time: '09:00',
+    serviceId: owner.serviceId,
+    professionalId: String(owner.professionalId),
+  });
+  assert.equal(free.status, 200);
+  assert.deepEqual(await free.json(), { conflict: false });
+
+  const busy = await check({
+    date: '2030-11-12',
+    time: '10:10',
+    serviceId: owner.serviceId,
+    professionalId: String(owner.professionalId),
+  });
+  assert.equal(busy.status, 200);
+  assert.deepEqual(await busy.json(), {
+    conflict: true,
+    patientName: 'Carlos',
+    startStr: '10:00',
+    endStr: '10:30',
+  });
+
+  const blocked = await check({
+    date: '2030-11-12',
+    time: '14:30',
+    serviceId: owner.serviceId,
+    professionalId: String(owner.professionalId),
+  });
+  assert.equal(blocked.status, 200);
+  const blockedBody = (await blocked.json()) as { conflict: boolean; reason?: string };
+  assert.equal(blockedBody.conflict, true);
+  assert.match(blockedBody.reason ?? '', /bloqueio/i);
+
+  const sunday = await check({
+    date: '2030-11-10',
+    time: '10:00',
+    serviceId: owner.serviceId,
+    professionalId: String(owner.professionalId),
+  });
+  assert.equal(sunday.status, 200);
+  const sundayBody = (await sunday.json()) as { conflict: boolean; reason?: string };
+  assert.equal(sundayBody.conflict, true);
+  assert.match(sundayBody.reason ?? '', /não atende/i);
+
+  const bad = await check({
+    date: '12/11/2030',
+    time: '10:00',
+    serviceId: owner.serviceId,
+    professionalId: String(owner.professionalId),
+  });
+  assert.equal(bad.status, 400);
+});

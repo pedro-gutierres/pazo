@@ -119,3 +119,50 @@ export function parseAppointmentRange(params: URLSearchParams): AppointmentRange
     throw new AppointmentRangeError();
   return { from, to };
 }
+
+const hmTime = v.pipe(v.string(), v.regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/));
+const positiveIdParam = v.pipe(
+  v.string(),
+  v.regex(/^[1-9]\d*$/),
+  v.transform(Number),
+  v.safeInteger(),
+  v.minValue(1),
+);
+
+/** Consulta de conflito do modal de novo agendamento (`GET /api/appointments/conflict`). */
+export const appointmentConflictQuery = v.object({
+  date: isoDay,
+  time: hmTime,
+  serviceId: v.pipe(v.string(), v.trim(), v.minLength(1)),
+  professionalId: positiveIdParam,
+  excludeId: v.optional(positiveIdParam),
+});
+export type AppointmentConflictQuery = v.InferOutput<typeof appointmentConflictQuery>;
+
+export type AppointmentConflictResponse =
+  | { conflict: false }
+  | {
+      conflict: true;
+      reason?: string;
+      patientName?: string;
+      startStr?: string;
+      endStr?: string;
+    };
+
+export function parseAppointmentConflictQuery(params: URLSearchParams): AppointmentConflictQuery {
+  const exclude = params.get('excludeId');
+  const parsed = v.safeParse(appointmentConflictQuery, {
+    date: params.get('date'),
+    time: params.get('time'),
+    serviceId: params.get('serviceId'),
+    professionalId: params.get('professionalId'),
+    excludeId: exclude === null || exclude === '' ? undefined : exclude,
+  });
+  if (!parsed.success)
+    throw new AppError(
+      400,
+      'INVALID_APPOINTMENT_CONFLICT_QUERY',
+      'Informe data, horário, serviço e profissional válidos para verificar disponibilidade.',
+    );
+  return parsed.output;
+}

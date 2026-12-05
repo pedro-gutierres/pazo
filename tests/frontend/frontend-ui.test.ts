@@ -886,6 +886,99 @@ test('Agenda pede ao servidor o período visível e busca de novo ao trocar de m
   }
 });
 
+test('Modal de novo agendamento consulta o servidor e avisa conflito em mês fora do calendário', async () => {
+  const window = await dom(INBOX_HTML, [
+    'public/js/ui.js',
+    'public/js/inbox/core.js',
+    'public/js/inbox/onboarding.js',
+    'public/js/inbox/professionals.js',
+    'public/js/inbox/agenda.js',
+  ]);
+  const conflictQueries: string[] = [];
+  const state = panelModule(window, 'core/state');
+  state.currentUser.value = { canManageWorkspace: true, tenantId: 't1' };
+  state.currentConfig.value = { team_structure: 'team' };
+  state.appointments.value = [];
+  window.fetch = (async (url: string) => {
+    if (url === '/api/professionals') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          professionals: [
+            {
+              id: 1,
+              name: 'Dra. Marina',
+              active: 1,
+              working_days: '[1,2,3,4,5]',
+              start_hour: '08:00',
+              end_hour: '18:00',
+            },
+          ],
+          services: [{ id: 'srv-1', name: 'Consulta', duration: '30 min', professionalIds: [1] }],
+        }),
+      } as any;
+    }
+    if (url.startsWith('/api/appointments/conflict?')) {
+      conflictQueries.push(url);
+      const params = new URL(url, 'https://pazo.test').searchParams;
+      if (params.get('date') === '2030-11-12' && params.get('time') === '10:00') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            conflict: true,
+            patientName: 'Carlos',
+            startStr: '10:00',
+            endStr: '10:30',
+          }),
+        } as any;
+      }
+      return { ok: true, status: 200, json: async () => ({ conflict: false }) } as any;
+    }
+    return { ok: true, status: 200, json: async () => ({ appointments: [] }) } as any;
+  }) as any;
+  try {
+    await panelModule(window, 'professionals-page').loadProfessionals();
+    const agenda = panelModule(window, 'agenda-page');
+    // Abre o modal num mês futuro que não está carregado em `appointments` (lista local vazia).
+    agenda.openAppointmentModal('srv-1', '2030-11-12', '10:00');
+    const doc = window.document;
+    const profSelect = doc.getElementById('appProfessional') as HTMLSelectElement;
+    profSelect.value = '1';
+    profSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await window.happyDOM.whenAsyncComplete();
+
+    assert.equal(conflictQueries.length, 1);
+    assert.match(
+      conflictQueries[0],
+      /date=2030-11-12&time=10%3A00&serviceId=srv-1&professionalId=1/,
+    );
+    assert.match(
+      doc.getElementById('appTimeSlotFeedback')!.textContent!,
+      /Horário indisponível.*Carlos.*10:00 às 10:30/,
+    );
+    assert.equal(
+      (doc.getElementById('btnSaveAppointmentModal') as HTMLButtonElement).disabled,
+      true,
+    );
+
+    const hourSelect = doc.getElementById('appHourSelect') as HTMLSelectElement;
+    hourSelect.value = '11';
+    hourSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await window.happyDOM.whenAsyncComplete();
+
+    assert.equal(conflictQueries.length, 2);
+    assert.match(doc.getElementById('appTimeSlotFeedback')!.textContent!, /Disponível/);
+    assert.equal(
+      (doc.getElementById('btnSaveAppointmentModal') as HTMLButtonElement).disabled,
+      false,
+    );
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Pages no longer publish demo credentials or imply signup starts the trial', () => {
   assert.ok(!LOGIN_HTML.includes('admin123'));
   assert.ok(!LOGIN_HTML.includes('admin@clinica.com'));

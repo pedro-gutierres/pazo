@@ -71,7 +71,13 @@ export async function preflightApi(
       Boolean(conversations) ||
       path === '/api/media' ||
       path === '/api/appointments' ||
-      (readOnly && ['/api/onboarding', '/api/professionals', '/api/agenda/blocks'].includes(path));
+      (readOnly &&
+        [
+          '/api/onboarding',
+          '/api/professionals',
+          '/api/agenda/blocks',
+          '/api/appointments/conflict',
+        ].includes(path));
     if (!allowed) return adminOnly();
   }
 

@@ -1,6 +1,7 @@
-import { professionalOffersService } from '../catalog/catalog';
+import { bookableCatalogServices, professionalOffersService } from '../catalog/catalog';
 import { validLocalDate, durationMinutes } from '../shared/dates';
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
+import type { AppointmentConflictQuery, AppointmentConflictResponse } from './agenda-contract';
 import type { AppointmentRecord } from './appointments-repo';
 import { getProfessionalById, listProfessionals } from './professionals-repo';
 import { dayShiftForProfessional } from './solo';
@@ -349,4 +350,58 @@ export async function freeServiceSlots(
       (professionalId === undefined || professional.id === professionalId),
   );
   return freeSlotsOnDay(db, tenantId, professionals, service.duration ?? '', date);
+}
+
+const formatMinutesHm = (total: number) =>
+  `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+
+/**
+ * Confere disponibilidade real na agenda do servidor para o modal de novo agendamento:
+ * serviço do catálogo, habilitação do profissional, expediente, intervalo, bloqueios e consultas.
+ */
+export async function describeAppointmentConflict(
+  db: D1Database,
+  tenantId: string,
+  config: BotConfig,
+  query: AppointmentConflictQuery,
+): Promise<AppointmentConflictResponse> {
+  const service = bookableCatalogServices(config).find((item) => item.id === query.serviceId);
+  if (!service) return { conflict: true, reason: 'Selecione um serviço cadastrado com duração.' };
+
+  const professional = await getProfessionalById(db, tenantId, query.professionalId);
+  if (!professional) return { conflict: true, reason: 'Profissional inválido.' };
+  if (!professional.active)
+    return {
+      conflict: true,
+      reason: `O profissional ${professional.name} está pausado/inativo no momento.`,
+    };
+  if (!professionalOffersService(professional, config, service.id))
+    return {
+      conflict: true,
+      reason: `${professional.name} não está habilitado para este serviço.`,
+    };
+
+  const check = await checkAppointmentConflict(
+    db,
+    tenantId,
+    `${query.date} ${query.time}`,
+    service.duration,
+    query.excludeId,
+    professional.id,
+  );
+  if (!check.conflict) return { conflict: false };
+  if (check.reason) return { conflict: true, reason: check.reason };
+  if (check.conflictWith) {
+    const interval = parseAppointmentTimeInterval(
+      check.conflictWith.scheduled_at,
+      check.conflictWith.duration,
+    );
+    return {
+      conflict: true,
+      patientName: check.conflictWith.patient_name || 'Paciente',
+      startStr: interval ? formatMinutesHm(interval.startMin) : query.time,
+      endStr: interval ? formatMinutesHm(interval.endMin) : query.time,
+    };
+  }
+  return { conflict: true, reason: 'Horário indisponível.' };
 }
