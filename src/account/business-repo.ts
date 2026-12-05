@@ -8,6 +8,7 @@ import { summarizeDeadLetters } from '../channels/core/dead-letters';
 import { isCrucialConfigComplete } from '../shared/business-rules';
 import { parseWorkspaceModules } from './workspace-modules';
 import { healthAfterSave } from './business-profile-contract';
+import { parseTenantConfig } from './access';
 
 export async function getTenantByPhoneNumberId(
   db: D1Database,
@@ -37,11 +38,7 @@ export async function getTenantConfig(db: D1Database, tenantId: string): Promise
     .bind(tenantId)
     .first<{ bot_config: string }>();
   if (!row?.bot_config) return null;
-  try {
-    return JSON.parse(row.bot_config) as BotConfig;
-  } catch {
-    return null;
-  }
+  return parseTenantConfig(row.bot_config, tenantId);
 }
 
 export interface ChannelConfigGuard {
@@ -86,12 +83,7 @@ export async function patchTenantConfig(
       .bind(tenantId)
       .first<{ name: string; bot_config: string; modules_json: string; phone_number_id: string }>();
     if (!row) throw new Error('Negócio não encontrado.');
-    let old: BotConfig;
-    try {
-      old = JSON.parse(row.bot_config) as BotConfig;
-    } catch {
-      old = { business_name: row.name };
-    }
+    const old = parseTenantConfig(row.bot_config, tenantId, row.name);
     const next = { ...old };
     if (area === 'business') {
       for (const [key, value] of Object.entries(patch)) {
@@ -226,10 +218,7 @@ export async function listAdminOverview(db: D1Database) {
     summarizeDeadLetters(db),
   ]);
   const tenants = results.map(({ bot_config, phone_number_id, modules_json, ...row }) => {
-    let config: BotConfig | null = null;
-    try {
-      config = JSON.parse(bot_config) as BotConfig;
-    } catch {}
+    const config = parseTenantConfig(bot_config, row.id);
     const modules = parseWorkspaceModules({ modules_json });
     return {
       ...row,

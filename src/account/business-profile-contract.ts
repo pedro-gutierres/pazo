@@ -312,3 +312,110 @@ export function normalizeBusinessSchedule(patch: BusinessConfigPatch) {
     throw new Error('Dias ou horários inválidos.');
   patch.hours = scheduleHoursText(days);
 }
+
+const storedScheduleDaySchema = v.object({
+  day: v.number(),
+  enabled: v.boolean(),
+  startHour: v.string(),
+  startMinute: v.string(),
+  endHour: v.string(),
+  endMinute: v.string(),
+});
+
+const storedCatalogItemSchema = v.object({
+  id: v.optional(v.string()),
+  name: v.string(),
+  checked: v.optional(v.boolean(), true),
+  duration: v.optional(v.string()),
+  price: v.optional(v.string()),
+  currency: v.optional(v.picklist(['BRL', 'USD', 'EUR'])),
+  note: v.optional(v.string()),
+  category: v.optional(v.string()),
+  kind: v.optional(v.picklist(['physical', 'digital', 'service'])),
+  pricing: v.optional(v.picklist(['paid', 'free'])),
+  modality: v.optional(v.picklist(['presencial', 'online', 'ambos'])),
+  checkout_url: v.optional(v.string()),
+  no_checkout_url: v.optional(v.boolean()),
+  advance_payment: v.optional(v.boolean()),
+  payment_methods: v.optional(v.array(v.string())),
+  payment_instructions: v.optional(v.string()),
+  fulfillment: v.optional(v.string()),
+});
+
+const storedChannelConfigSchema = v.object({
+  rule_id: v.optional(v.string()),
+  allow_catalog_actions: v.optional(v.boolean()),
+  typing_indicator: v.optional(v.boolean()),
+  typing_indicator_phone_id: v.optional(v.string()),
+});
+
+/** Esquema Valibot de leitura do `tenants.bot_config` gravado no banco. */
+export const storedBotConfigSchema = v.looseObject({
+  business_name: v.optional(v.string()),
+  business_description: v.optional(v.string()),
+  team_structure: v.optional(v.picklist(['solo', 'team'])),
+  solo_identity_mode: v.optional(v.picklist(['personal', 'brand'])),
+  offerings: v.optional(v.array(v.picklist(businessOfferings))),
+  in_person_location: v.optional(v.picklist(inPersonLocations)),
+  product_delivery: v.optional(v.array(v.picklist(productDeliveryModes))),
+  delivery_details: v.optional(v.string()),
+  hours_mode: v.optional(v.picklist(['scheduled', 'always'])),
+  online_service_details: v.optional(v.string()),
+  solo_profile_name: v.optional(v.string()),
+  solo_break_enabled: v.optional(v.boolean()),
+  solo_break_start: v.optional(v.string()),
+  solo_break_end: v.optional(v.string()),
+  doctor_name: v.optional(v.string()),
+  doctor_cro: v.optional(v.string()),
+  schedule_days: v.optional(v.array(storedScheduleDaySchema)),
+  catalog_items: v.optional(v.array(storedCatalogItemSchema)),
+  catalog_revision: v.optional(v.string()),
+  insurance: v.optional(v.string()),
+  address: v.optional(v.string()),
+  parking: v.optional(v.string()),
+  hours: v.optional(v.string()),
+  holiday_service: v.optional(v.boolean()),
+  delay_tolerance: v.optional(v.string()),
+  clinical_rules: v.optional(v.string()),
+  channels: v.optional(v.record(v.string(), v.optional(storedChannelConfigSchema))),
+});
+
+export type BotConfigReadResult =
+  | { ok: true; config: BotConfig }
+  | { ok: false; reason: string; config: BotConfig };
+
+/**
+ * Valida o JSON de `tenants.bot_config` na leitura.
+ * Quando o JSON está quebrado, não é um objeto ou traz campos com tipo errado,
+ * devolve `ok: false` com o motivo e o padrão seguro `{ business_name: fallbackName }`
+ * para o sistema nunca seguir com campos de tipo inválido.
+ */
+export function validateStoredBotConfig(
+  raw: string | null | undefined,
+  fallbackName = '',
+): BotConfigReadResult {
+  const safeDefault: BotConfig = { business_name: fallbackName };
+  if (raw == null || !raw.trim()) return { ok: true, config: safeDefault };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: 'invalid_json', config: safeDefault };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, reason: 'not_an_object', config: safeDefault };
+  }
+  const checked = v.safeParse(storedBotConfigSchema, parsed);
+  if (!checked.success) {
+    const firstPath =
+      checked.issues[0]?.path?.map((segment) => String(segment.key)).join('.') || 'root';
+    return { ok: false, reason: `invalid_field:${firstPath}`, config: safeDefault };
+  }
+  return {
+    ok: true,
+    config: {
+      ...checked.output,
+      business_name: checked.output.business_name ?? fallbackName,
+    },
+  };
+}
