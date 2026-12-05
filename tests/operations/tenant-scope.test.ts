@@ -4,6 +4,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+const EXPR = '$' + '{...}';
+
 type ExceptionCategory =
   | 'rotina de manutenção ou fila sobre todos os negócios'
   | 'webhook da Stripe'
@@ -148,7 +150,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/agenda/professionals-repo.ts',
-    snippet: 'UPDATE professionals SET ${...} WHERE ${...}',
+    snippet: `UPDATE professionals SET ${EXPR} WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'updateProfessional monta where iniciando com id e tenant_id obrigatórios.',
   },
@@ -156,28 +158,25 @@ const EXCEPTIONS: TenantScopeException[] = [
   // src/attendance/
   {
     file: 'src/attendance/simulation.ts',
-    snippet:
-      'SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${...}',
+    snippet: `SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 AND user_id=?2 AND request_id=?3.',
   },
   {
     file: 'src/attendance/simulation.ts',
-    snippet:
-      "UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6 WHERE ${...}",
+    snippet: `UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 na retomada de simulação.',
   },
   {
     file: 'src/attendance/simulation.ts',
-    snippet:
-      "UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6 WHERE ${...}",
+    snippet: `UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 ao concluir simulação.',
   },
   {
     file: 'src/attendance/simulation.ts',
-    snippet: "UPDATE attendance_simulation_requests SET status='failed',updated_at=?5 WHERE ${...}",
+    snippet: `UPDATE attendance_simulation_requests SET status='failed',updated_at=?5 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 ao marcar falha na simulação.',
   },
@@ -361,7 +360,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/billing/plans.ts',
-    snippet: 'SELECT o.* FROM users u JOIN plan_offers o ON o.id=${...} WHERE u.id=?1',
+    snippet: `SELECT o.* FROM users u JOIN plan_offers o ON o.id=${EXPR} WHERE u.id=?1`,
     category: 'chave globalmente única no schema',
     reason: 'Carrega oferta do titular por users.id PRIMARY KEY.',
   },
@@ -501,7 +500,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/channels/core/ai-auto-resume.ts',
-    snippet: 'UPDATE conversations SET ai_resume_at=NULL WHERE ${...}',
+    snippet: `UPDATE conversations SET ai_resume_at=NULL WHERE ${EXPR}`,
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'resumeUnansweredHandoffs limpa ai_resume_at vencido quando a equipe já respondeu.',
   },
@@ -513,7 +512,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/channels/core/channel-conversations-repo.ts',
-    snippet: 'SELECT ${...} FROM conversations WHERE id=(${...})',
+    snippet: `SELECT ${EXPR} FROM conversations WHERE id=(${EXPR})`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'Subconsulta match filtra conversations por tenant_id=?1 AND channel_account_id=?2.',
   },
@@ -663,7 +662,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
-    snippet: 'SELECT ${...} FROM messages WHERE conversation_id=?1 AND external_message_id=?2',
+    snippet: `SELECT ${EXPR} FROM messages WHERE conversation_id=?1 AND external_message_id=?2`,
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Lê a mensagem recém-gravada na conversation já validada para tenantId.',
     occurrences: 2,
@@ -697,8 +696,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
-    snippet:
-      'UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${...}',
+    snippet: `UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${EXPR}`,
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Limpa agendamento da conversa validada exigindo ownsRun() com lease_token ativo.',
   },
@@ -757,14 +755,13 @@ const EXCEPTIONS: TenantScopeException[] = [
   // src/crm/
   {
     file: 'src/crm/crm-repo.ts',
-    snippet:
-      "UPDATE conversations SET crm_stage_id=?4,stage_updated_at=datetime('now') WHERE ${...}",
+    snippet: `UPDATE conversations SET crm_stage_id=?4,stage_updated_at=datetime('now') WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'occupants inicia com tenant_id=?1 ao realocar estágio removido.',
   },
   {
     file: 'src/crm/crm-repo.ts',
-    snippet: 'UPDATE conversations SET ${...} WHERE ${...}',
+    snippet: `UPDATE conversations SET ${EXPR} WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'guard inicia com tenant_id=?1, id=?2 e channel=?3.',
   },
@@ -973,7 +970,7 @@ function extractLiterals(source: string): SqlLiteral[] {
       }
       if (ch === '$' && source[i + 1] === '{') {
         i += 2;
-        val += '${...}';
+        val += EXPR;
         canRegex = true;
         scanTokens(true);
         continue;

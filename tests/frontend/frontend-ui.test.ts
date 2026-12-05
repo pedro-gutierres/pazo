@@ -5321,7 +5321,7 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     assert.equal(panelModule(window, 'core/state').activeChannel.value, 'instagram');
     assert.equal(panelModule(window, 'core/state').activeConversationId.value, 'ig-convo');
     assert.notEqual(panelModule(window, 'core/state').highestKnownMsgId.value, 999);
-    assert.equal(window.document.getElementById('activeContactPhone')!.innerText, '@pazo.ig');
+    assert.equal(window.document.getElementById('activeContactPhone')!.textContent, '@pazo.ig');
     assert.equal(window.document.getElementById('chatAttachButton')!.hidden, false);
     assert.ok(window.document.querySelector('#messagesArea audio[src*="attachment=1"]'));
     const area = window.document.getElementById('messagesArea')!.textContent!;

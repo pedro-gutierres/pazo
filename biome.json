@@ -68,8 +68,8 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "alert": "Use os componentes de aviso do Pazo (pazoUI) em vez de alert().",
-                  "confirm": "Use pazoUI.confirmAction em vez de confirm().",
+                  "alert": "Use os componentes de aviso do Pazo (core/feedback.ts) em vez de alert().",
+                  "confirm": "Use confirmAction ou runConfirmedAction (confirmation-ui.ts) em vez de confirm().",
                   "prompt": "Use diálogos do Pazo em vez de prompt()."
                 }
               }
