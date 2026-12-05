@@ -847,7 +847,7 @@ test('records only a successful handoff and the first appointment confirmation',
     .run();
   db.sqlite.prepare('UPDATE tenants SET bot_config=? WHERE id=?').run(
     JSON.stringify({
-      procedure_items: [
+      catalog_items: [
         {
           id: 'consulta',
           kind: 'service',

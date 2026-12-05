@@ -1275,7 +1275,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       config: {
         business_name: 'Negócio',
         hours: '',
-        procedure_items: [],
+        catalog_items: [],
         initial_consultation: {},
       },
     },
@@ -4705,14 +4705,14 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
       {
         id: 'pending',
         contact_name: 'Contato 1',
-        contact_wa_id: '5511999990000',
+        external_contact_id: '5511999990000',
         ai_paused: 0,
         reply_scheduled_for: 100,
       },
       {
         id: 'idle',
         contact_name: 'Contato 2',
-        contact_wa_id: '5511999990001',
+        external_contact_id: '5511999990001',
         ai_paused: 0,
         reply_scheduled_for: null,
       },
@@ -6002,7 +6002,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     assert.equal(document.activeElement?.id, 'profName');
     assert.equal(form.querySelector('label[for="profName"]')?.textContent, 'Nome *');
     assert.equal(field('profServicesLabel').textContent, 'Serviços');
-    assert.match(field('profProceduresCheckboxes').textContent!, /Não há serviços cadastrados/);
+    assert.match(field('profServicesCheckboxes').textContent!, /Não há serviços cadastrados/);
     assert.doesNotMatch(form.textContent!, /Incluir automaticamente novos serviços/);
     const help = form.querySelector('[data-pazo-help-hover]')!;
     help.dispatchEvent(
@@ -6056,13 +6056,13 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     assert.doesNotMatch(list.textContent!, /Almoço/);
 
     panelModule(window, 'core/state').currentConfig.value = {
-      procedure_items: [{ id: 'consulta', name: 'Consulta' }],
+      catalog_items: [{ id: 'consulta', name: 'Consulta' }],
     };
     click('editProfessional-1');
     const service = form.querySelector<HTMLInputElement>('input[data-service-id="consulta"]')!;
     assert.equal(service.checked, false);
     assert.doesNotMatch(
-      field('profProceduresCheckboxes').textContent!,
+      field('profServicesCheckboxes').textContent!,
       /Não há serviços cadastrados/,
     );
     service.click();

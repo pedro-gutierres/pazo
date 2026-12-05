@@ -7,7 +7,7 @@ import {
   normalizeCatalogText,
   selectedCatalogItems,
   serviceAdvancePayment,
-  type CatalogItem,
+  type StoredCatalogItem,
 } from '../catalog/catalog';
 import { catalogPriceCents, formatOfferPrice } from '../catalog/price';
 import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules/contract';
@@ -286,7 +286,7 @@ export function executeCatalogLookup(
   const allFree = allRuleServicesFree(config, rule);
   const priceNever = rule?.behavior?.price_strategy === 'nunca';
 
-  const active = catalogItems(config).filter((item): item is CatalogItem =>
+  const active = catalogItems(config).filter((item): item is StoredCatalogItem =>
     Boolean(
       item?.id &&
         item.name?.trim() &&
@@ -369,7 +369,7 @@ export function executeGetCheckoutLink(
   const query =
     typeof input.product_name === 'string' ? normalizeCatalogText(input.product_name) : '';
 
-  let item: CatalogItem | undefined;
+  let item: StoredCatalogItem | undefined;
   if (productId) {
     item = products.find((entry) => entry.id === productId);
   }

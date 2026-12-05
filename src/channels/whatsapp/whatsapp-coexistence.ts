@@ -252,8 +252,8 @@ async function archiveMessage(
   const occurred = new Date(message.timestamp).toISOString();
   const insert =
     env.DB.prepare(`INSERT OR IGNORE INTO messages(tenant_id,channel,channel_account_id,conversation_id,
-    external_contact_id,contact_wa_id,direction,external_message_id,wa_message_id,body,status,created_at,wa_origin,wa_reply_to_id)
-    SELECT ?1,'whatsapp',?2,?3,?4,?4,?5,?6,?6,?7,?8,?9,?10,?13 FROM tenants t
+    external_contact_id,direction,external_message_id,wa_message_id,body,status,created_at,wa_origin,wa_reply_to_id)
+    SELECT ?1,'whatsapp',?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?13 FROM tenants t
     WHERE t.id=?1 AND t.phone_number_id=?11 AND t.wa_connection_generation=?12 AND ${activeConnection}`).bind(
       tenant,
       conversation.channel_account_id,

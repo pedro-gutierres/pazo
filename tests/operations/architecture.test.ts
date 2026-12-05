@@ -13,8 +13,8 @@ const MAX = {
   sqlOutsideRepos: 48,
   clientImportsWorker: 38,
   routesImportRepos: 7,
-  clinicVocabulary: 79,
-  portugueseIdentifiers: 5,
+  clinicVocabulary: 2,
+  portugueseIdentifiers: 0,
   silentListLimits: 0,
   largeFiles: 0,
 };
@@ -433,10 +433,10 @@ function collectMetrics() {
 
   // 5. Vocabulário proibido pelo glossário (docs/architecture.md#vocabulário) e identificadores em PT-BR
   // Exclui termos legítimos do módulo de saúde (clinical_rules, "regras clínicas", "fotos clínicas",
-  // "estética clínica", "psicóloga clínica"), o exemplo multi-segmento "salão, clínica, estúdio"
-  // e o adjetivo "experiente e paciente" no prompt do suporte.
+  // "estética clínica", "psicóloga clínica"), o exemplo multi-segmento "salão, clínica, estúdio",
+  // o adjetivo "experiente e paciente" no suporte e o padrão de redação de PII em text.ts.
   const clinicRe =
-    /patient|procedure|\bcontact_wa_id\b|\bis_paused\b|\blast_message(?:_at)?\b|\bsender_type\b|\bidx_messages_conversa\b|\bworkspaceId\b|clinica-sorriso|dados da cl[ií]nica|(?<!experiente e )\bpacientes?\b/gi;
+    /patient|procedure|\bcontact_wa_id\b|\bis_paused\b|\blast_message(?:_at)?\b|\bsender_type\b|\bidx_messages_conversa\b|\bworkspaceId\b|clinica-sorriso|dados da cl[ií]nica|(?<!experiente e )\bpacientes?\b(?!\|contato\|cliente)/gi;
   const ptIdRe =
     /(?<![A-Za-z0-9_])['"](?:pre_agendado|agendado|confirmado|concluido|nao_compareceu|cancelado|novo|qualificando|fechado|perdido)['"]/g;
 

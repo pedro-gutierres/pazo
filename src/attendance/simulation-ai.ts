@@ -27,9 +27,7 @@ function shorten(text: unknown, max = 240): string | undefined {
 }
 
 function simulationConfig(config: BotConfig): BotConfig {
-  const procedures = Array.isArray(config.procedure_items)
-    ? config.procedure_items.slice(0, 100)
-    : [];
+  const items = Array.isArray(config.catalog_items) ? config.catalog_items.slice(0, 100) : [];
   return {
     business_name: shorten(config.business_name, 160) || 'nosso negócio',
     team_structure:
@@ -67,7 +65,7 @@ function simulationConfig(config: BotConfig): BotConfig {
     solo_break_end: shorten(config.solo_break_end, 10),
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
-    procedure_items: procedures.flatMap((item) => {
+    catalog_items: items.flatMap((item) => {
       const name = shorten(item?.name, 160);
       if (!name) return [];
       return {
@@ -117,7 +115,7 @@ function simulationRule(rule: RuleDefinition | null): RuleDefinition | null {
   } as RuleDefinition;
 }
 
-export async function askPatientSimulation(
+export async function askContactSimulation(
   env: Env,
   tenant: Tenant,
   history: ChatTurn[],

@@ -34,7 +34,7 @@ export async function tenantAccessFixture(t: TestContext) {
     const phoneNumberId = `unconfigured:${id}`;
     const config = {
       team_structure: 'team',
-      procedure_items: [
+      catalog_items: [
         {
           id: serviceId,
           kind: 'service',

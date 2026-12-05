@@ -115,7 +115,6 @@ const ui = {
 function normalizeConversation(row: ClientConversationSummary) {
   return {
     ...row,
-    contact_wa_id: row.external_contact_id,
     last_status: row.last_status || 'received',
   };
 }
@@ -299,7 +298,7 @@ function buildState(): ChatScreenState {
     (c) =>
       (c.contact_name || '').toLowerCase().includes(search) ||
       ('@' + (c.contact_username || '')).toLowerCase().includes(search) ||
-      (c.contact_wa_id || '').includes(search) ||
+      (c.external_contact_id || '').includes(search) ||
       (c.last_body || '').toLowerCase().includes(search),
   );
   const contacts =
@@ -311,7 +310,7 @@ function buildState(): ChatScreenState {
   const available = chatAiAvailable();
   const rows: ConversationRow[] = filtered.map((c) => ({
     id: c.id,
-    name: c.contact_name || c.contact_wa_id || c.external_contact_id || '',
+    name: c.contact_name || c.external_contact_id || '',
     time: formatConversationItemTime(c.last_created_at),
     preview: (c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: '),
     outgoing: c.last_direction === 'out',
@@ -323,7 +322,7 @@ function buildState(): ChatScreenState {
   const phone = target
     ? channel === 'instagram' && target.contact_username
       ? '@' + target.contact_username
-      : target.external_contact_id || target.contact_wa_id || activePhone.value || ''
+      : target.external_contact_id || activePhone.value || ''
     : '';
   const active = target ? { id: target.id, name: target.contact_name || phone || '', phone } : null;
 
@@ -522,7 +521,7 @@ async function selectChat(conversationId: string) {
   }
   resetMessageHistory();
   activeConversationId.value = conversationId;
-  activePhone.value = target.external_contact_id || target.contact_wa_id || null;
+  activePhone.value = target.external_contact_id || null;
   ui.attachment = null;
   ui.draft = '';
   highestActiveMsgId.value = 0;

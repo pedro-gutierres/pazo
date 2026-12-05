@@ -261,7 +261,7 @@ function mockExternal(handler: ClaudeMockHandler) {
   };
 }
 
-function baseCatalog(): NonNullable<BotConfig['procedure_items']> {
+function baseCatalog(): NonNullable<BotConfig['catalog_items']> {
   return [
     {
       id: 'avaliacao',
@@ -368,7 +368,7 @@ test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteir
     botConfig: {
       business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   const rule = await createRule(env, ws.cookie, 'Venda do kit', {
@@ -395,7 +395,7 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
     botConfig: {
       business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
 
@@ -445,7 +445,7 @@ test('Resposta vazia pede reformulação e só anuncia transferência quando a f
     botConfig: {
       business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   const funnel = await createRule(env, ws.cookie, 'Agendamento', {
@@ -498,7 +498,7 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
     botConfig: {
       business_name: 'Clínica Mista',
       hours: 'Segunda a sexta, 08h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
 
@@ -602,7 +602,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     botConfig: {
       business_name: 'Estúdio Foco',
       hours: 'Segunda a sexta, 08h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
 
@@ -704,7 +704,7 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
     botConfig: {
       business_name: 'Clínica Flexível',
       hours: 'Segunda a sexta, 08h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
     professionals: [
       { name: 'Pro Só Avaliação', scope: { mode: 'only', ids: ['avaliacao'] } },
@@ -838,7 +838,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   const cfg: BotConfig = {
     business_name: 'Clínica Preços',
     hours: 'Segunda a sexta, 08h às 18h',
-    procedure_items: baseCatalog(),
+    catalog_items: baseCatalog(),
   };
 
   // A) nunca: esconde valores monetários no prompt e no consultar_catalogo, preservando 'Gratuito' em serviço gratuito
@@ -928,7 +928,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
     botConfig: {
       business_name: 'Consultoria Alfa',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
     professionals: [
       {
@@ -1142,7 +1142,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
     botConfig: {
       business_name: 'Loja Confiança',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
 
@@ -1264,7 +1264,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
     botConfig: {
       business_name: 'Clínica Paridade',
       hours: 'Segunda a sexta, 08h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   const [proId] = ws.professionalIds;
@@ -1491,7 +1491,7 @@ test('9. Horários livres: produção e simulador consultam a mesma agenda real,
     botConfig: {
       business_name: 'Clínica Cheia',
       hours: 'Todos os dias, 08h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   const [proId] = ws.professionalIds;
@@ -1592,7 +1592,7 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
     parking: 'Estacionamento próprio gratuito',
     doctor_name: 'Dr. Oculto',
     clinical_rules: 'Regra clínica antiga',
-    procedure_items: [
+    catalog_items: [
       {
         id: 'srv-1',
         name: 'Mentoria',
@@ -1613,7 +1613,7 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
         team_structure: 'team',
         offerings: ['in_person_services'],
         in_person_location: 'own_place',
-        procedure_items: [
+        catalog_items: [
           {
             id: 'srv-1',
             name: 'Consulta',
@@ -1926,7 +1926,7 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
     botConfig: {
       business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   const rule = await createRule(env, ws.cookie, 'Suporte sem preço', {
@@ -2171,7 +2171,7 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
   const { db, env } = setup();
   env.CLAUDE_MODEL = 'claude-haiku-5-5';
   const ws = await createWorkspace(env, db, {
-    botConfig: { business_name: 'Atelier Aurora', procedure_items: baseCatalog() },
+    botConfig: { business_name: 'Atelier Aurora', catalog_items: baseCatalog() },
   });
   const rule = await createRule(env, ws.cookie, 'Regra salva', {
     objective_type: 'schedule_service',
@@ -2220,7 +2220,7 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
     botConfig: {
       business_name: 'Atelier Aurora',
       hours: 'Segunda a sexta, 09h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   db.sqlite
@@ -2423,7 +2423,7 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
     botConfig: {
       business_name: 'Loja Pagamento',
       hours: 'Segunda a sexta, 08h às 18h',
-      procedure_items: baseCatalog(),
+      catalog_items: baseCatalog(),
     },
   });
   const rule = await createRule(env, ws.cookie, 'Venda do Guia', {

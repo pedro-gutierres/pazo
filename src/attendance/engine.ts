@@ -8,7 +8,7 @@ import {
   itemBelongsToRule,
   normalizeCatalogText,
   selectedCatalogItems,
-  type CatalogItem,
+  type StoredCatalogItem,
 } from '../catalog/catalog';
 import type { SupportedChannel } from '../channels';
 import type { MeetingOffer } from '../channels';
@@ -78,7 +78,7 @@ export interface MeetingProposalOutcome {
 }
 
 export interface BookAppointmentInput {
-  offer: CatalogItem;
+  offer: StoredCatalogItem;
   inRule: boolean;
   isMeeting: boolean;
   scheduledAt: string;
@@ -168,7 +168,7 @@ function resolveServiceToBook(
   rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
-): { offer?: CatalogItem; inRule: boolean; isMeeting: boolean } {
+): { offer?: StoredCatalogItem; inRule: boolean; isMeeting: boolean } {
   const meeting = ruleMeeting(rule);
   const serviceId = cleanString(input.service_id, 80);
   const serviceName = cleanString(input.service_name, 160);
@@ -179,7 +179,7 @@ function resolveServiceToBook(
       ? (selectedCatalogItems(config, rule) ?? [])
       : [];
 
-  const findIn = (list: CatalogItem[]) =>
+  const findIn = (list: StoredCatalogItem[]) =>
     (serviceId ? list.find((item) => item.id === serviceId) : undefined) ??
     (serviceName
       ? list.find((item) => catalogName(item.name) === catalogName(serviceName))
@@ -309,7 +309,7 @@ export async function runAttendanceEngine(
   const serviceToBook = (
     args: Record<string, unknown>,
   ):
-    | { service: CatalogItem; inRule: boolean; isMeeting: boolean }
+    | { service: StoredCatalogItem; inRule: boolean; isMeeting: boolean }
     | { error: Record<string, unknown> } => {
     const { offer, inRule, isMeeting } = resolveServiceToBook(
       config,

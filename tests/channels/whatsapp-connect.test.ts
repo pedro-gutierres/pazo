@@ -118,7 +118,7 @@ test('Envio de análise da Meta exige o workspace e o titular configurados', asy
   await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db, {
     WA_REVIEW_DEMO: JSON.stringify({
-      workspaceId: 'clinica-a',
+      tenantId: 'clinica-a',
       phoneNumberId: '1459702903890342',
       recipient: '15555550123',
       token: 'demo-secret',
@@ -337,7 +337,7 @@ test('Staff access is restricted and appointments retain their creator', async (
     .first('id');
   await db
     .prepare(
-      "UPDATE tenants SET bot_config=json_set(bot_config,'$.procedure_items',json(?1)) WHERE id='clinica-a'",
+      "UPDATE tenants SET bot_config=json_set(bot_config,'$.catalog_items',json(?1)) WHERE id='clinica-a'",
     )
     .bind(
       JSON.stringify([

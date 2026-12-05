@@ -139,8 +139,8 @@ export async function saveOutbound(
   const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
   await db
     .prepare(
-      `INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,direction,wa_message_id,external_message_id,body,status)
-       VALUES (?1,'whatsapp',?2,?3,?4,?4,'out',?5,?5,?6,'sent')`,
+      `INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,wa_message_id,external_message_id,body,status)
+       VALUES (?1,'whatsapp',?2,?3,?4,'out',?5,?5,?6,'sent')`,
     )
     .bind(tenantId, identity.accountId, identity.conversationId, contact, waMessageId, body)
     .run();

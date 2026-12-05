@@ -6,7 +6,7 @@ import type {
   TeamMemberSummary,
   TeamInviteSummary,
   ProfessionalRecord,
-  ProcedureItem,
+  CatalogItem,
   ChannelAttendanceConfig,
 } from '../shared/types';
 
@@ -17,7 +17,7 @@ export type {
   TeamMemberSummary,
   TeamInviteSummary,
   ProfessionalRecord,
-  ProcedureItem,
+  CatalogItem,
   ChannelAttendanceConfig,
 };
 
@@ -36,21 +36,15 @@ export interface ClientCurrentUser {
 
 export interface ClientConversationSummary {
   id: string;
-  patient_phone?: string;
-  patient_name?: string | null;
   contact_name?: string | null;
   contact_username?: string | null;
   can_send?: boolean | number;
-  contact_wa_id?: string;
   external_contact_id?: string;
   last_body?: string | null;
   last_created_at?: string | null;
   last_direction?: string | null;
   last_status?: string | null;
-  last_message?: string | null;
-  last_message_at?: string | null;
   unread_count?: number;
-  is_paused?: number | boolean;
   ai_paused?: number | boolean;
   reply_scheduled_for?: number | null;
   handoff_reason?: string | null;
@@ -67,7 +61,6 @@ export interface ClientMessage {
   id: string | number;
   conversation_id: string;
   direction: 'inbound' | 'outbound';
-  sender_type?: 'patient' | 'bot' | 'human';
   content?: string;
   text?: string;
   created_at: string;

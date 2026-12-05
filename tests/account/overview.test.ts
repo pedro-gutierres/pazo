@@ -184,7 +184,7 @@ test('overview reports the first steps of each business from its saved setup', a
       team_structure: 'solo',
       offerings: ['online_services'],
       hours_mode: 'always',
-      procedure_items: [{ id: 'corte', name: 'Corte', kind: 'service' }],
+      catalog_items: [{ id: 'corte', name: 'Corte', kind: 'service' }],
     }),
     'clienta',
   );

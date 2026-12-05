@@ -45,11 +45,11 @@ async function setup(modules = { crm: true }) {
 test('Primeira resposta de qualificação leva o lead de Novo para Qualificando', async () => {
   const s = await setup();
   const id = await s.conversation('5511900000001');
-  assert.equal(s.stage(id), s.slug('novo'));
+  assert.equal(s.stage(id), s.slug('new'));
   s.answer(id);
-  assert.equal(s.stage(id), s.slug('qualificando'));
+  assert.equal(s.stage(id), s.slug('qualifying'));
   s.answer(id);
-  assert.equal(s.stage(id), s.slug('qualificando'));
+  assert.equal(s.stage(id), s.slug('qualifying'));
 });
 
 test('Qualificação não puxa de volta um lead que já avançou, nem age sem a etapa ou sem o Funil', async () => {
@@ -57,14 +57,14 @@ test('Qualificação não puxa de volta um lead que já avançou, nem age sem a 
   const ahead = await s.conversation('5511900000002');
   s.db.sqlite
     .prepare('UPDATE conversations SET crm_stage_id=? WHERE id=?')
-    .run(s.slug('agendado'), ahead);
+    .run(s.slug('booked'), ahead);
   s.answer(ahead);
-  assert.equal(s.stage(ahead), s.slug('agendado'));
+  assert.equal(s.stage(ahead), s.slug('booked'));
 
   s.db.sqlite.prepare('UPDATE crm_stages SET is_system_qualifying=0').run();
   const unmarked = await s.conversation('5511900000003');
   s.answer(unmarked);
-  assert.equal(s.stage(unmarked), s.slug('novo'));
+  assert.equal(s.stage(unmarked), s.slug('new'));
 
   const off = await setup({ crm: false });
   const id = await off.conversation('5511900000004');

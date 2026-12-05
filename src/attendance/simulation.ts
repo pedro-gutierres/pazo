@@ -24,7 +24,7 @@ import {
 } from '../rules/validation';
 import type { ResolvedRule } from '../rules/contract';
 import { findRule, ruleReference } from '../rules/repository';
-import { askPatientSimulation } from './simulation-ai';
+import { askContactSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
 import { teamMemberHasWorkspaceSql } from '../account/team-access';
@@ -244,7 +244,7 @@ async function simulateAttendance(
     const mediaLabel =
       file?.kind === 'image' ? '[Imagem anexada]' : file?.kind === 'pdf' ? '[PDF anexado]' : '';
     const userContext = [safeMessage, media.text, mediaLabel].filter(Boolean).join('\n\n');
-    const simulation = await askPatientSimulation(
+    const simulation = await askContactSimulation(
       env,
       tenant,
       [...history, { role: 'user', content: userContext }],

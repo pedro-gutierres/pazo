@@ -426,7 +426,7 @@ function ProfessionalFields({
           </button>
         </div>
         <fieldset
-          id="profProceduresCheckboxes"
+          id="profServicesCheckboxes"
           aria-labelledby="profServicesLabel"
           class="custom-scroll m-0 grid max-h-40 grid-cols-1 gap-1 overflow-y-auto rounded-lg border border-pz-line p-2 sm:grid-cols-2"
         >
@@ -441,7 +441,7 @@ function ProfessionalFields({
                     refs.serviceInputs.current[index] = el;
                   }}
                   type="checkbox"
-                  name="profProcedureItem"
+                  name="profServiceItem"
                   value={service.name}
                   data-service-id={service.id}
                   disabled={disabled}

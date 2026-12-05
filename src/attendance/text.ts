@@ -20,7 +20,7 @@ export function redactSecrets(value: string): string {
 
 // Identifica formatos comuns e campos explicitamente rotulados. Nomes ou informações
 // clínicas em texto livre podem não ser reconhecidos, por isso os recursos do painel
-// nunca oferecem cadastros, notas, conversas ou mídias de pacientes ao suporte.
+// nunca oferecem cadastros, notas, conversas ou mídias de contatos ao suporte.
 export function redactAssistantText(value: string): string {
   return redactSecrets(value)
     .replace(

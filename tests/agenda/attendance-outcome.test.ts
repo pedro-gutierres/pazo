@@ -11,7 +11,7 @@ import type { Env } from '../../src/shared/types';
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
 const config = {
   business_name: 'Studio Lumi',
-  procedure_items: [
+  catalog_items: [
     {
       id: 'corte',
       kind: 'service',
@@ -161,7 +161,7 @@ test('Atendimento que já passou pede confirmação; pago registra uma venda só
   const s = await setup();
   const past = await s.appointment('corte', '2026-12-03 10:00');
   await s.appointment('corte', '2026-12-03 16:00'); // ainda não aconteceu
-  assert.equal(s.stage(past.conversationId).slug, 'agendado');
+  assert.equal(s.stage(past.conversationId).slug, 'booked');
 
   const list = await (await s.call('GET')).json();
   assert.deepEqual(
@@ -191,7 +191,7 @@ test('Atendimento que já passou pede confirmação; pago registra uma venda só
     payment_status: 'paid',
   });
   assert.deepEqual(s.sales(past.conversationId), [{ value_cents: 9550, notes: 'Corte em 03/12' }]);
-  assert.equal(s.stage(past.conversationId).slug, 'fechado');
+  assert.equal(s.stage(past.conversationId).slug, 'won');
 
   const again = await s.call('POST', { id: past.id, outcome: 'paid' });
   assert.equal(again.status, 409);
@@ -235,7 +235,7 @@ test('Não compareceu marca a falta e leva o lead para Perdido com o motivo', as
     payment_status: null,
   });
   assert.deepEqual(s.stage(item.conversationId), {
-    slug: 'perdido',
+    slug: 'lost',
     lost_reason: 'Não compareceu',
   });
   assert.deepEqual(s.sales(item.conversationId), []);
@@ -260,7 +260,7 @@ test('Serviço gratuito e agendamento manual concluem sem venda', async (t) => {
     payment_status: null,
   });
   assert.deepEqual(s.sales(free.conversationId), []);
-  assert.equal(s.stage(free.conversationId).slug, 'agendado');
+  assert.equal(s.stage(free.conversationId).slug, 'booked');
 
   assert.equal((await s.call('POST', { id: manual.id, outcome: 'paid' })).status, 200);
   assert.deepEqual(s.status(manual.id), {
@@ -295,7 +295,7 @@ test('Pago e Não compareceu ao mesmo tempo chegam a um só resultado', async (t
   );
   assert.deepEqual(s.status(missed.id), { status: 'no_show', payment_status: null });
   assert.deepEqual(s.sales(missed.conversationId), [], 'falta não vira venda');
-  assert.equal(s.stage(missed.conversationId).slug, 'perdido');
+  assert.equal(s.stage(missed.conversationId).slug, 'lost');
 
   // Na ordem inversa, o pagamento vale e a falta atrasada não apaga a venda.
   const paid = await s.appointment('corte', '2026-12-03 10:00');
@@ -307,7 +307,7 @@ test('Pago e Não compareceu ao mesmo tempo chegam a um só resultado', async (t
   assert.equal(lateNoShow.status, 409);
   assert.deepEqual(s.status(paid.id), { status: 'completed', payment_status: 'paid' });
   assert.equal(s.sales(paid.conversationId).length, 1);
-  assert.equal(s.stage(paid.conversationId).slug, 'fechado');
+  assert.equal(s.stage(paid.conversationId).slug, 'won');
 });
 
 test('Confirmação manual não sobrescreve o atendimento que a rotina de 14 dias já concluiu', async (t) => {

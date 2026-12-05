@@ -66,7 +66,7 @@ async function tenant(
       },
     },
     initial_consultation: { duration: '30 min' },
-    procedure_items: [{ name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' }],
+    catalog_items: [{ name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' }],
   };
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,phone_number_id,waba_id,${activationColumn},modules_json,bot_config,whatsapp_diagnosed_at,access_token_enc)
@@ -227,7 +227,7 @@ test('seeds default CRM stages on new workspaces and keeps conversations without
   await tenant(db, env, 'a', true, 'whatsapp_ai_enabled');
   db.sqlite.exec(`INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id) VALUES(1,'a','whatsapp','10101');
     INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,last_inbound_at) VALUES('old','a','whatsapp',1,'5511910000000','2026-11-01 14:00:00');
-    INSERT INTO messages(tenant_id,channel,conversation_id,contact_wa_id,direction,created_at)
+    INSERT INTO messages(tenant_id,channel,conversation_id,external_contact_id,direction,created_at)
       VALUES('a','whatsapp','old','5511910000000','in','2026-11-01 14:00:00')`);
   await tenant(db, env, 'b', true, 'whatsapp_ai_enabled');
   assert.deepEqual(

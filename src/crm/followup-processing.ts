@@ -97,8 +97,8 @@ async function saveSent(env: Env, job: FollowupJob, msgId: string, body: string,
   );
   await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO messages
-      (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,direction,external_message_id,wa_message_id,body,status)
-      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,c.external_contact_id,'out',?3,?3,?4,'followup'
+      (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,wa_message_id,body,status)
+      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,'out',?3,?3,?4,'followup'
       FROM followup_jobs j JOIN conversations c ON c.id=j.conversation_id AND c.tenant_id=j.tenant_id
       WHERE j.id=?1 AND j.lease_token=?2 AND j.status='processing' AND j.sending_at IS NOT NULL`).bind(
       job.id,

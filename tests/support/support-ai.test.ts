@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { askClaude, ClaudeRequestError, type ChatTurn } from '../../src/shared/claude';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
-import { askPatientSimulation } from '../../src/attendance/simulation-ai';
+import { askContactSimulation } from '../../src/attendance/simulation-ai';
 import { executeCatalogLookup, executeGetCheckoutLink } from '../../src/attendance/tools';
 import { answerSupportWithTitle, askSupportAssistant } from '../../src/support/ai';
 import { platformGuide, screenForTab } from '../../src/support/platform-map';
@@ -32,7 +32,7 @@ const tenant: Tenant = {
     business_name: 'Clínica Fictícia',
     hours: 'Terça a sexta',
     channels: { whatsapp: {}, instagram: {} },
-    procedure_items: [
+    catalog_items: [
       {
         id: 'avaliacao',
         name: 'Avaliação',
@@ -110,7 +110,7 @@ test('support and simulation fail closed without the API key', async () => {
   const notConfigured = (error: Error) =>
     error instanceof ClaudeRequestError && error.code === 'CLAUDE_SUPPORT_NOT_CONFIGURED';
   await assert.rejects(askSupportAssistant(noKey, history), notConfigured);
-  await assert.rejects(askPatientSimulation(noKey, tenant, history), notConfigured);
+  await assert.rejects(askContactSimulation(noKey, tenant, history), notConfigured);
 });
 
 test('simulation shares unified engine with tools, fictional booking markers, and privacy redaction', async () => {
@@ -119,9 +119,9 @@ test('simulation shares unified engine with tools, fictional booking markers, an
     ...tenant,
     bot_config: JSON.stringify({
       ...config,
-      procedure_items: [
+      catalog_items: [
         {
-          ...config.procedure_items[0],
+          ...config.catalog_items[0],
           kind: 'service',
           pricing: 'paid',
           price: '100',
@@ -160,7 +160,7 @@ test('simulation shares unified engine with tools, fictional booking markers, an
   });
   try {
     assert.deepEqual(
-      await askPatientSimulation(
+      await askContactSimulation(
         env,
         business,
         [{ role: 'user', content: 'Quero agendar' }],
@@ -181,7 +181,7 @@ test('simulation shares unified engine with tools, fictional booking markers, an
 test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado e bloqueia link quando allowCatalogActions=false', () => {
   const config = {
     business_name: 'Loja',
-    procedure_items: [
+    catalog_items: [
       {
         id: 'revisao',
         name: 'Revisão',
@@ -277,7 +277,7 @@ test('simulação do Instagram usa o objetivo e o link do próprio canal', async
   });
   try {
     assert.deepEqual(
-      await askPatientSimulation(
+      await askContactSimulation(
         env,
         tenant,
         [{ role: 'user', content: 'Quero comprar' }],
@@ -305,7 +305,7 @@ test('A simulação trata suporte de cliente existente e novas compras no mesmo 
   });
   try {
     const history: ChatTurn[] = [{ role: 'user', content: 'O que aconteceu com meu pedido?' }];
-    const support = await askPatientSimulation(
+    const support = await askContactSimulation(
       env,
       tenant,
       history,
@@ -319,7 +319,7 @@ test('A simulação trata suporte de cliente existente e novas compras no mesmo 
       { role: 'user', content: 'Quero comprar mais um kit.' },
     );
     assert.deepEqual(
-      await askPatientSimulation(env, tenant, history, 'instagram', undefined, salesRule),
+      await askContactSimulation(env, tenant, history, 'instagram', undefined, salesRule),
       { reply: 'Vamos ver o que você quer comprar.' },
     );
     assert.equal(network.calls(), 2);
@@ -352,7 +352,7 @@ test('O suporte geral usa a FAQ, o catálogo e transfere via ferramenta transfer
       steps: { ...triageRule.steps, escalation_rule: 'Dúvidas de entrega' },
     };
     assert.deepEqual(
-      await askPatientSimulation(
+      await askContactSimulation(
         env,
         tenant,
         [{ role: 'user', content: 'Onde está meu pedido?' }],
@@ -376,7 +376,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
         instagram: { allow_catalog_actions: true },
         whatsapp: { allow_catalog_actions: false },
       },
-      procedure_items: [
+      catalog_items: [
         {
           id: 'avaliacao',
           kind: 'service',
@@ -410,7 +410,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
     return claudeText('Aqui está o link: ' + res!.checkout_url);
   });
   try {
-    const igReply = await askPatientSimulation(
+    const igReply = await askContactSimulation(
       env,
       business,
       [{ role: 'user', content: 'Quero o Kit Completo.' }],
@@ -429,7 +429,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
     return claudeText('Sem link.');
   });
   try {
-    const waReply = await askPatientSimulation(
+    const waReply = await askContactSimulation(
       env,
       business,
       [{ role: 'user', content: 'Quero o Kit Completo.' }],
@@ -535,7 +535,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     business_name: 'Loja {{horarios}}',
     address: 'Rua do Comércio',
     hours: 'Dias úteis',
-    procedure_items: [
+    catalog_items: [
       {
         id: 'avaliacao',
         name: 'Avaliação',

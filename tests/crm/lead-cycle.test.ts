@@ -81,13 +81,13 @@ test('Cliente que já comprou e agenda de novo abre um novo ciclo, com o histór
   const s = await setup();
   const id = await s.conversation();
   s.sale(id, 8000, '2026-01-10 10:00:00');
-  assert.deepEqual(s.lead(id), { slug: 'fechado', lost_reason: null, deal_value_cents: 8000 });
+  assert.deepEqual(s.lead(id), { slug: 'won', lost_reason: null, deal_value_cents: 8000 });
 
   s.appointment(id);
-  assert.deepEqual(s.lead(id), { slug: 'agendado', lost_reason: null, deal_value_cents: null });
+  assert.deepEqual(s.lead(id), { slug: 'booked', lost_reason: null, deal_value_cents: null });
 
   s.sale(id, 9500, '2099-01-01 10:00:00');
-  assert.deepEqual(s.lead(id), { slug: 'fechado', lost_reason: null, deal_value_cents: 9500 });
+  assert.deepEqual(s.lead(id), { slug: 'won', lost_reason: null, deal_value_cents: 9500 });
   const crm = (await conversationCrm(s.d1, 't', id, { crm: true, followup: false })).crm as any;
   assert.equal(crm.sale_count, 1);
   assert.equal(crm.sales_total_cents, 9500);
@@ -100,13 +100,13 @@ test('Perdido volta para Novo quando o contato escreve de novo, mas não com his
   const id = await s.conversation();
   s.sql(
     `UPDATE conversations SET crm_stage_id=?,lost_reason='Preço',stage_updated_at=datetime('now','-1 day') WHERE id=?`,
-    s.slug('perdido'),
+    s.slug('lost'),
     id,
   );
   s.inbound(id, 'history', '2020-01-01 10:00:00');
-  assert.equal(s.lead(id).slug, 'perdido');
+  assert.equal(s.lead(id).slug, 'lost');
   s.inbound(id);
-  assert.deepEqual(s.lead(id), { slug: 'novo', lost_reason: null, deal_value_cents: null });
+  assert.deepEqual(s.lead(id), { slug: 'new', lost_reason: null, deal_value_cents: null });
 });
 
 test('Pagamento informado e qualificação de um cliente que já comprou reabrem o lead', async () => {
@@ -120,7 +120,7 @@ test('Pagamento informado e qualificação de um cliente que já comprou reabrem
     productName: 'Guia',
     valueCents: 2900,
   });
-  assert.equal(s.lead(paid).slug, 'novo');
+  assert.equal(s.lead(paid).slug, 'new');
   const claim = s.row<{ id: string }>(
     'SELECT id FROM payment_claims WHERE conversation_id=?',
     paid,
@@ -138,7 +138,7 @@ test('Pagamento informado e qualificação de um cliente que já comprou reabrem
       name: 'Equipe',
     },
   });
-  assert.deepEqual(s.lead(paid), { slug: 'fechado', lost_reason: null, deal_value_cents: 2900 });
+  assert.deepEqual(s.lead(paid), { slug: 'won', lost_reason: null, deal_value_cents: 2900 });
 
   const asked = await s.conversation();
   s.sale(asked, 5000, '2026-01-10 10:00:00');
@@ -153,7 +153,7 @@ test('Pagamento informado e qualificação de um cliente que já comprou reabrem
     message,
   );
   assert.deepEqual(s.lead(asked), {
-    slug: 'qualificando',
+    slug: 'qualifying',
     lost_reason: null,
     deal_value_cents: null,
   });
@@ -185,7 +185,7 @@ test('Lead aberto sem resposta há 15 dias vai para Perdido; quem tem agenda, pa
   s.sql(
     `UPDATE conversations SET stage_updated_at=?,crm_stage_id=? WHERE id=?`,
     old,
-    s.slug('qualificando'),
+    s.slug('qualifying'),
     booked,
   );
   await recordPaymentClaim(s.d1, {
@@ -199,16 +199,16 @@ test('Lead aberto sem resposta há 15 dias vai para Perdido; quem tem agenda, pa
 
   assert.deepEqual(await expireStaleLeads(s.d1), { expired: 1 });
   assert.deepEqual(s.lead(stale), {
-    slug: 'perdido',
+    slug: 'lost',
     lost_reason: 'Sem resposta',
     deal_value_cents: null,
   });
-  assert.equal(s.lead(recent).slug, 'novo');
-  assert.equal(s.lead(booked).slug, 'qualificando');
-  assert.equal(s.lead(claimed).slug, 'novo');
+  assert.equal(s.lead(recent).slug, 'new');
+  assert.equal(s.lead(booked).slug, 'qualifying');
+  assert.equal(s.lead(claimed).slug, 'new');
 
   s.inbound(stale);
-  assert.deepEqual(s.lead(stale), { slug: 'novo', lost_reason: null, deal_value_cents: null });
+  assert.deepEqual(s.lead(stale), { slug: 'new', lost_reason: null, deal_value_cents: null });
 });
 
 test('Atendimento sem confirmação há 14 dias é concluído sem venda e com nota', async () => {
@@ -278,7 +278,7 @@ test('Descartar e confirmar o mesmo pagamento ao mesmo tempo chega a um só resu
     id,
   );
   assert.equal(sales.total, 0, 'pagamento descartado não vira venda');
-  assert.notEqual(s.lead(id).slug, 'fechado');
+  assert.notEqual(s.lead(id).slug, 'won');
 
   // Na ordem inversa, a confirmação vale e o descarte atrasado não apaga a venda.
   const other = await s.conversation();
@@ -302,5 +302,5 @@ test('Descartar e confirmar o mesmo pagamento ao mesmo tempo chega a um só resu
     ['fulfilled', 'rejected'],
   );
   assert.equal((reversed[1] as PromiseRejectedResult).reason.status, 409);
-  assert.equal(s.lead(other).slug, 'fechado');
+  assert.equal(s.lead(other).slug, 'won');
 });

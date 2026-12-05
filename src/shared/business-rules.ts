@@ -23,8 +23,8 @@ export function businessSetup(config: BotConfig) {
   const hasProfile = Boolean(config.team_structure && config.offerings?.length);
   return {
     has_offer:
-      Array.isArray(config.procedure_items) &&
-      config.procedure_items.some(
+      Array.isArray(config.catalog_items) &&
+      config.catalog_items.some(
         (offer) => offer && offer.checked !== false && hasText(offer.name) && hasText(offer.note),
       ),
     has_business_info:
@@ -50,8 +50,8 @@ export function businessDataBlockers(
       hasBusinessHours(cfg) ||
       hasText(cfg.online_service_details) ||
       hasText(cfg.business_description) ||
-      (Array.isArray(cfg.procedure_items) &&
-        cfg.procedure_items.some((item) => item && item.checked !== false && hasText(item.name)));
+      (Array.isArray(cfg.catalog_items) &&
+        cfg.catalog_items.some((item) => item && item.checked !== false && hasText(item.name)));
     return ready ? [] : ['business_data'];
   }
   const blockers: BusinessDataBlocker[] = [];
@@ -121,7 +121,7 @@ export function workspaceSettingsMissing(
 }
 
 export function bookableOffers(cfg: BotConfig | null | undefined) {
-  const offers = Array.isArray(cfg?.procedure_items) ? cfg.procedure_items : [];
+  const offers = Array.isArray(cfg?.catalog_items) ? cfg.catalog_items : [];
   return offers.filter(
     (offer) =>
       offer &&

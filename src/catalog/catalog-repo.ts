@@ -1,6 +1,6 @@
 import { refreshAgendaAfterProfessionalChange } from '../agenda/readiness';
 import { tenantConfig } from '../account/access';
-import type { ProcedureItem, ProfessionalRecord, Tenant } from '../shared/types';
+import type { CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
 
 const referencingRules = `SELECT r.name FROM rules r WHERE r.tenant_id=?1 AND (
   EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.service_ids') WHERE value=?2)
@@ -25,7 +25,7 @@ export async function writeCatalog(
   db: D1Database,
   tenant: Tenant,
   itemId: string,
-  items: ProcedureItem[],
+  items: CatalogItem[],
   professionals: ProfessionalRecord[],
   nextProfessionals: ProfessionalRecord[],
   rejectReferenced: boolean,
@@ -33,7 +33,7 @@ export async function writeCatalog(
   const serialized = JSON.stringify({
     ...tenantConfig(tenant),
     catalog_revision: crypto.randomUUID(),
-    procedure_items: items,
+    catalog_items: items,
   });
   const update = db
     .prepare(`UPDATE tenants SET bot_config=?3 WHERE id=?1 AND bot_config IS ?4

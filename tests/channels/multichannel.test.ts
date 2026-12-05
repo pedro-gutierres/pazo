@@ -57,7 +57,7 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     business_name: 'Uma clínica',
     hours: 'Segunda 09h',
     initial_consultation: { duration: '30 min' },
-    procedure_items: [{ name: 'Consulta', duration: '30 min' }],
+    catalog_items: [{ name: 'Consulta', duration: '30 min' }],
     future: { keep: true },
   };
   await db
@@ -257,7 +257,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     unknown: { value: 7 },
     hours: 'Segunda 09h',
     initial_consultation: { duration: '30 min' },
-    procedure_items: [{ name: 'Consulta', duration: '30 min' }],
+    catalog_items: [{ name: 'Consulta', duration: '30 min' }],
   };
   await db
     .prepare('INSERT INTO tenants(id,name,phone_number_id,bot_config) VALUES(?1,?2,?3,?4)')
@@ -790,7 +790,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     business_name: 'Pazo',
     hours: 'Todos os dias das 08:00 às 18:00.',
     initial_consultation: { duration: '30 min' },
-    procedure_items: [
+    catalog_items: [
       {
         id: 'consulta',
         kind: 'service',
@@ -1280,7 +1280,7 @@ test('3-screen independent configuration generates accurate prompt', async () =>
   const initialConfig = {
     business_name: 'Negócio 3 Telas',
     hours: 'Segunda a Sexta, das 09h às 18h',
-    procedure_items: [
+    catalog_items: [
       {
         id: 'consultoria-premium',
         name: 'Consultoria Premium',
@@ -1304,7 +1304,7 @@ test('3-screen independent configuration generates accurate prompt', async () =>
     parking: 'Serviço de Valet / Manobrista',
   });
   assert.equal(afterTela1.address, 'Av. Paulista, 1000');
-  assert.equal(afterTela1.procedure_items?.[0].category, 'Estratégia');
+  assert.equal(afterTela1.catalog_items?.[0].category, 'Estratégia');
 
   const funnel = {
     ...handoffRule,

@@ -7,13 +7,13 @@ import type { BusinessOffering } from '../account/business-profile-contract';
 import type {
   BotConfig,
   BusinessTeamStructure,
-  ProcedureItem,
+  CatalogItem,
   ProfessionalRecord,
 } from '../shared/types';
 
 export type ProfessionalScope = { mode: 'all' | 'only'; ids: string[] };
-export type CatalogItem = ProcedureItem & { id: string };
-export type CatalogEntry = CatalogItem & {
+export type StoredCatalogItem = CatalogItem & { id: string };
+export type CatalogEntry = StoredCatalogItem & {
   eligible: boolean;
   pending: string[];
   professional_ids: number[];
@@ -37,18 +37,18 @@ export function normalizeCatalogText(name: string) {
     .trim();
 }
 
-export function catalogItems(config: BotConfig): ProcedureItem[] {
-  return Array.isArray(config.procedure_items) ? config.procedure_items : [];
+export function catalogItems(config: BotConfig): CatalogItem[] {
+  return Array.isArray(config.catalog_items) ? config.catalog_items : [];
 }
 
-export function catalogServices(config: BotConfig): CatalogItem[] {
-  return catalogItems(config).filter((item): item is CatalogItem =>
+export function catalogServices(config: BotConfig): StoredCatalogItem[] {
+  return catalogItems(config).filter((item): item is StoredCatalogItem =>
     Boolean(item?.id && (!item.kind || item.kind === 'service')),
   );
 }
 
-export function catalogProducts(config: BotConfig): CatalogItem[] {
-  return catalogItems(config).filter((item): item is CatalogItem =>
+export function catalogProducts(config: BotConfig): StoredCatalogItem[] {
+  return catalogItems(config).filter((item): item is StoredCatalogItem =>
     Boolean(item?.id && (item.kind === 'physical' || item.kind === 'digital')),
   );
 }
@@ -104,7 +104,7 @@ export function professionalOffers(scope: ProfessionalScope, serviceId: string) 
   return scope.mode === 'all' ? !scope.ids.includes(serviceId) : scope.ids.includes(serviceId);
 }
 
-export function catalogPending(item: ProcedureItem): string[] {
+export function catalogPending(item: CatalogItem): string[] {
   if (item.kind && item.kind !== 'service') return catalogProductPending(item);
   const missing: string[] = [];
   if (durationMinutes(item.duration) === null) missing.push('Duração');
@@ -116,7 +116,7 @@ export function catalogPending(item: ProcedureItem): string[] {
   return missing;
 }
 
-export function productFulfillmentLabel(kind: ProcedureItem['kind']) {
+export function productFulfillmentLabel(kind: CatalogItem['kind']) {
   return kind === 'digital'
     ? 'Como o cliente recebe o acesso'
     : 'Condição de entrega deste produto';
@@ -126,11 +126,11 @@ export const productPaymentInstructionsLabel = 'Como funciona o pagamento desse 
 export const productFreeInstructionsLabel = 'Como o cliente solicita esse produto';
 
 /** Nome do link do produto: de pagamento, ou de entrega quando o produto é gratuito. */
-export function productLinkLabel(pricing?: ProcedureItem['pricing']) {
+export function productLinkLabel(pricing?: CatalogItem['pricing']) {
   return pricing === 'free' ? 'Link de entrega' : 'Link de pagamento';
 }
 
-export function productInstructionsLabel(pricing?: ProcedureItem['pricing']) {
+export function productInstructionsLabel(pricing?: CatalogItem['pricing']) {
   return pricing === 'free' ? productFreeInstructionsLabel : productPaymentInstructionsLabel;
 }
 export const productPaymentInstructionsLimit = 1000;
@@ -146,7 +146,7 @@ export const servicePaymentMethods = [
 ] as const;
 export const servicePaymentInstructionsLimit = 1000;
 
-export function serviceAdvancePayment(item: ProcedureItem) {
+export function serviceAdvancePayment(item: CatalogItem) {
   if (
     (item.kind && item.kind !== 'service') ||
     item.pricing !== 'paid' ||
@@ -166,7 +166,7 @@ export function serviceAdvancePayment(item: ProcedureItem) {
     .join(' ');
 }
 
-export function catalogProductPending(item: Partial<ProcedureItem>): string[] {
+export function catalogProductPending(item: Partial<CatalogItem>): string[] {
   const missing: string[] = [];
   const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
   if (!hasText(item.name)) missing.push('Nome');
@@ -204,13 +204,15 @@ export function itemBelongsToRule(rule: RuleDefinition | null | undefined, id: s
 export function selectedCatalogItems(
   config: BotConfig,
   rule?: RuleDefinition | null,
-): CatalogItem[] | undefined {
+): StoredCatalogItem[] | undefined {
   const ids = catalogSelection(rule);
   if (!ids) return;
   const items = catalogItems(config);
-  const selected = ids.map((id) => items.find((item): item is CatalogItem => item?.id === id));
+  const selected = ids.map((id) =>
+    items.find((item): item is StoredCatalogItem => item?.id === id),
+  );
   const isProduct = rule?.objective_type === 'sell_link';
-  return selected.filter((item): item is CatalogItem =>
+  return selected.filter((item): item is StoredCatalogItem =>
     Boolean(
       item &&
         item.checked !== false &&

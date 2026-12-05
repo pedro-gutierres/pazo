@@ -12,7 +12,7 @@ import {
   servicePaymentInstructionsLimit,
   servicePaymentMethods,
   type CatalogDirectory,
-  type CatalogItem,
+  type StoredCatalogItem,
 } from '../catalog/catalog';
 import { rulesUsingCatalogItem, writeCatalog } from '../catalog/catalog-repo';
 import { ruleConfirmation } from '../rules/changes';
@@ -25,12 +25,12 @@ import {
 } from '../catalog/catalog-contract';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { listProfessionals } from '../agenda';
-import type { BotConfig, Env, ProcedureItem, ProfessionalRecord } from '../shared/types';
+import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 
 const catalogBodyLimit = 32 * 1024;
 
-function parseItem(body: CatalogItemInput, id: string, before?: ProcedureItem): CatalogItem {
+function parseItem(body: CatalogItemInput, id: string, before?: CatalogItem): StoredCatalogItem {
   const { kind, pricing, modality } = body;
   if (kind !== 'service' && kind !== 'physical' && kind !== 'digital')
     throw new RuleInputError('Escolha o tipo do item.');
@@ -62,7 +62,7 @@ function parseItem(body: CatalogItemInput, id: string, before?: ProcedureItem): 
           'confirm_incomplete',
         ]),
   ]);
-  const item: CatalogItem = {
+  const item: StoredCatalogItem = {
     id,
     kind,
     checked: (body.checked ?? before?.checked) !== false,
@@ -150,7 +150,7 @@ function parseItem(body: CatalogItemInput, id: string, before?: ProcedureItem): 
 function validatedPrice(
   value: string | undefined,
   selectedCurrency: string | null | undefined,
-  before?: ProcedureItem,
+  before?: CatalogItem,
   required = false,
 ) {
   const currency = selectedCurrency === undefined ? (before?.currency ?? 'BRL') : selectedCurrency;
@@ -163,7 +163,7 @@ function validatedPrice(
 }
 
 function directory(
-  items: ProcedureItem[],
+  items: CatalogItem[],
   all: ProfessionalRecord[],
   agenda: boolean,
   teamStructure: 'solo' | 'team' = 'team',
@@ -207,7 +207,7 @@ function directory(
   };
 }
 
-const catalogRevision = (items: ProcedureItem[], professionals: ProfessionalRecord[]) =>
+const catalogRevision = (items: CatalogItem[], professionals: ProfessionalRecord[]) =>
   ruleConfirmation([items, professionals.map((p) => [p.id, p.active, p.catalog_scope_json])]);
 
 function removeProfessionalService(pro: ProfessionalRecord, serviceId: string): ProfessionalRecord {

@@ -1,11 +1,11 @@
 import type { Env } from '../../shared/types';
 import { whatsappGraphPost } from './whatsapp';
 
-export function whatsAppReviewDemo(env: Env, workspaceId: string) {
+export function whatsAppReviewDemo(env: Env, tenantId: string) {
   try {
     const value = JSON.parse(env.WA_REVIEW_DEMO ?? 'null');
     if (
-      value?.workspaceId === workspaceId &&
+      value?.tenantId === tenantId &&
       typeof value.phoneNumberId === 'string' &&
       /^\d{8,25}$/.test(value.phoneNumberId) &&
       typeof value.recipient === 'string' &&

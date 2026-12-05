@@ -367,7 +367,6 @@ CREATE TABLE messages (
   channel_account_id INTEGER REFERENCES channel_accounts(id),
   conversation_id TEXT REFERENCES conversations(id),
   external_contact_id TEXT,
-  contact_wa_id TEXT,
   contact_name TEXT,
   direction TEXT NOT NULL CHECK(direction IN ('in','out')),
   wa_message_id TEXT UNIQUE,
@@ -791,7 +790,6 @@ CREATE INDEX idx_instagram_recent_inbound ON messages(tenant_id, conversation_id
   WHERE channel='instagram' AND direction='in' AND provider_received_at IS NOT NULL;
 CREATE INDEX conversations_ai_resume ON conversations(ai_resume_at) WHERE ai_resume_at IS NOT NULL;
 CREATE INDEX idx_messages_channel_conversation ON messages(tenant_id,channel,conversation_id,id);
-CREATE INDEX idx_messages_conversa ON messages(tenant_id,contact_wa_id,id);
 CREATE UNIQUE INDEX idx_messages_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;
 CREATE INDEX idx_messages_tenant_id ON messages(tenant_id,id);
 CREATE INDEX whatsapp_health_alerts_due ON whatsapp_health_alerts(next_attempt_at,lease_until) WHERE finished_at IS NULL;
@@ -865,11 +863,11 @@ CREATE VIEW crm_effective_stages AS
 SELECT c.id AS conversation_id,s.id AS stage_id,s.kind,s.is_default_initial FROM conversations c
 JOIN crm_stages s ON s.tenant_id=c.tenant_id AND (s.id=c.crm_stage_id OR (c.crm_stage_id IS NULL AND s.is_default_initial=1));
 CREATE VIEW crm_seed_stages(position,name,slug,kind,color) AS
-SELECT 0,'Novo','novo','open','#64748b' UNION ALL
-SELECT 1,'Qualificando','qualificando','open','#2563eb' UNION ALL
-SELECT 2,'Agendado','agendado','open','#7c3aed' UNION ALL
-SELECT 3,'Fechado','fechado','won','#15803d' UNION ALL
-SELECT 4,'Perdido','perdido','lost','#b91c1c';
+SELECT 0,'Novo','new','open','#64748b' UNION ALL
+SELECT 1,'Qualificando','qualifying','open','#2563eb' UNION ALL
+SELECT 2,'Agendado','booked','open','#7c3aed' UNION ALL
+SELECT 3,'Fechado','won','won','#15803d' UNION ALL
+SELECT 4,'Perdido','lost','lost','#b91c1c';
 CREATE VIEW crm_workspaces AS SELECT id FROM tenants WHERE active=1
   AND coalesce(json_extract(CASE WHEN json_valid(modules_json) THEN modules_json END,'$.crm'),1)=1;
 CREATE VIEW tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,data_json,capi_event,capi_flag,requires_click)

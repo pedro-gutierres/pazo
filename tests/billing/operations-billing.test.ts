@@ -70,7 +70,7 @@ function catalogPrice(id: string) {
 const config = {
   business_name: 'Negócio real',
   hours: 'Segunda a sexta, 08h às 18h',
-  procedure_items: [
+  catalog_items: [
     {
       id: 'avaliacao',
       kind: 'service',
@@ -85,12 +85,12 @@ const config = {
     },
   ],
 };
-const { procedure_items: catalog, ...businessConfig } = config;
+const { catalog_items: catalog, ...businessConfig } = config;
 // O catálogo é gravado só por /api/catalog; aqui os testes o colocam direto no banco.
 const seedCatalog = (db: D1Database, tenantId: string, items: unknown[] = catalog) =>
   db
     .prepare(
-      "UPDATE tenants SET bot_config=json_set(bot_config,'$.procedure_items',json(?2)) WHERE id=?1",
+      "UPDATE tenants SET bot_config=json_set(bot_config,'$.catalog_items',json(?2)) WHERE id=?1",
     )
     .bind(tenantId, JSON.stringify(items))
     .run();
@@ -460,8 +460,8 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
       owner.id,
       JSON.stringify({
         ...data,
-        procedure_items: [
-          { ...data.procedure_items[0], kind: 'service', modality: 'presencial', pricing: 'free' },
+        catalog_items: [
+          { ...data.catalog_items[0], kind: 'service', modality: 'presencial', pricing: 'free' },
           {
             id: 'limpeza',
             kind: 'service',
@@ -705,7 +705,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   const configWithChannelFunnels = {
     business_name: 'Negócio real',
     address: 'Rua do cliente, 100',
-    procedure_items: [
+    catalog_items: [
       {
         id: 'kit',
         name: 'Kit',
@@ -5393,7 +5393,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     .first<number>('id');
   await db
     .prepare(
-      "UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1",
+      "UPDATE tenants SET bot_config=json_insert(bot_config,'$.catalog_items[#]',json(?2)) WHERE id=?1",
     )
     .bind(
       user.id,
@@ -5591,7 +5591,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   const second = await add('Closer B');
   await db
     .prepare(
-      "UPDATE tenants SET bot_config=json_insert(bot_config,'$.procedure_items[#]',json(?2)) WHERE id=?1",
+      "UPDATE tenants SET bot_config=json_insert(bot_config,'$.catalog_items[#]',json(?2)) WHERE id=?1",
     )
     .bind(
       user.id,

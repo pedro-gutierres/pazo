@@ -13,7 +13,7 @@ import { catalogProductPending, type CatalogEntry } from '../catalog/catalog';
 import { formatOfferPrice, readCatalogPrice } from '../catalog/price';
 import { durationMinutes } from '../shared/dates';
 import { confirmRuleAction, ruleWorkspace } from './rules-api';
-import type { ProcedureItem } from '../shared/types';
+import type { CatalogItem } from '../shared/types';
 import { mountScreen } from './components';
 import {
   CatalogScreen,
@@ -75,7 +75,7 @@ function showError(message = '') {
 function storeCatalog(result: CatalogData) {
   data = result;
   const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
-  currentConfig.value = { business_name: '', ...currentConfig.value, procedure_items: items };
+  currentConfig.value = { business_name: '', ...currentConfig.value, catalog_items: items };
 }
 
 const isService = (item: CatalogEntry) => !item.kind || item.kind === 'service';
@@ -317,7 +317,7 @@ async function submit() {
   setWriting(true);
   showError();
   try {
-    const pending = service ? [] : catalogProductPending(body as Partial<ProcedureItem>);
+    const pending = service ? [] : catalogProductPending(body as Partial<CatalogItem>);
     if (pending.length) {
       const confirmed = await confirmRuleAction(
         'Informações incompletas',

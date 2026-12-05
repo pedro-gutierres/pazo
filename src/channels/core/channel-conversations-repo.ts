@@ -213,15 +213,14 @@ export async function claimChannelInbound(
       .run();
   const r = await db
     .prepare(`INSERT OR IGNORE INTO messages
-    (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,contact_name,direction,external_message_id,wa_message_id,body)
-    VALUES(?1,?2,?3,?4,?5,?6,?7,'in',?8,?9,?10)`)
+    (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,external_message_id,wa_message_id,body)
+    VALUES(?1,?2,?3,?4,?5,?6,'in',?7,?8,?9)`)
     .bind(
       conversation.tenant_id,
       conversation.channel,
       conversation.channel_account_id,
       conversation.id,
       conversation.external_contact_id,
-      conversation.channel === 'whatsapp' ? conversation.external_contact_id : null,
       contactName ?? null,
       externalMessageId,
       conversation.channel === 'whatsapp' ? externalMessageId : null,
@@ -461,16 +460,15 @@ export async function saveHumanChannelOutbound(
   media?: StoredMedia,
 ): Promise<void> {
   await db
-    .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_wa_id,direction,
+    .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,
     wa_message_id,external_message_id,body,status,media_key,media_mime,media_type,media_prepared)
-    VALUES(?1,?2,?3,?4,?5,?6,'out',?7,?8,?9,'human',?10,?11,?12,1)`)
+    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,?8,'human',?9,?10,?11,1)`)
     .bind(
       conversation.tenant_id,
       conversation.channel,
       conversation.channel_account_id,
       conversation.id,
       conversation.external_contact_id,
-      conversation.channel === 'whatsapp' ? conversation.external_contact_id : null,
       conversation.channel === 'whatsapp' ? externalMessageId : null,
       externalMessageId,
       text,

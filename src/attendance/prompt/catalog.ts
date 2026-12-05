@@ -6,12 +6,12 @@ import {
 } from '../../catalog/catalog';
 import { formatOfferPrice } from '../../catalog/price';
 import type { RuleDefinition } from '../../rules/contract';
-import type { BotConfig, ProcedureItem } from '../../shared/types';
+import type { BotConfig, CatalogItem } from '../../shared/types';
 import type { PromptContext } from './types';
 
 function formatCatalogLine(
-  item: ProcedureItem,
-  bookable: Set<ProcedureItem>,
+  item: CatalogItem,
+  bookable: Set<CatalogItem>,
   options: {
     hidePrice: boolean;
     includeDetails: boolean;
@@ -79,7 +79,7 @@ export function buildCatalogSection(
   const allowCatalogActions = context?.allowCatalogActions === true;
   const priceNever = rule?.behavior?.price_strategy === 'nunca';
   const hidePrice = allFree || priceNever;
-  const bookable = new Set<ProcedureItem>(canBookAny ? bookableCatalogServices(cfg) : []);
+  const bookable = new Set<CatalogItem>(canBookAny ? bookableCatalogServices(cfg) : []);
   const selected = selectedCatalogItems(cfg, rule);
   const selectedIds = new Set(selected?.map((item) => item.id) ?? []);
   const otherItems = selected
