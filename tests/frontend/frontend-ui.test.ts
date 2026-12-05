@@ -6421,7 +6421,7 @@ test('Proteção contra zoom iOS Safari cobre inputs, textareas, selects, popove
     css,
     /@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.pazo-dashboard select:not\(\.pazo-native-control\)[\s\S]*?\.pazo-public select:not\(\.pazo-native-control\)[\s\S]*?\.pazo-popover-search[\s\S]*?font-size: 16px;/,
   );
-  assert.ok(ADMIN_HTML.includes('Plus+Jakarta+Sans:wght@400..800'));
+  assert.ok(ADMIN_HTML.includes('family=Onest:wght@400..700'));
 });
 
 test('Adaptação de canal mantém o shell do dashboard neutro e preserva contornos e item ativo do menu', () => {

@@ -67,7 +67,7 @@ interface AdminOverviewResponse {
   function cell(row: HTMLTableRowElement, text: string | number) {
     const td = document.createElement('td');
     td.textContent = String(text);
-    td.style.cssText = 'padding:16px;border-bottom:1px solid var(--pazo-line);vertical-align:top';
+    td.className = 'border-b border-pz-line px-4 py-3 align-top text-pz-ink';
     row.append(td);
     return td;
   }
@@ -92,7 +92,8 @@ interface AdminOverviewResponse {
       const operation = cell(row, t.name);
       if (t.is_test === 1) {
         const badge = document.createElement('p');
-        badge.className = 'pazo-price-badge';
+        badge.className =
+          'm-0 mt-1 inline-flex rounded bg-pz-attention-soft px-2 py-0.5 text-xs font-medium text-pz-attention';
         badge.textContent = t.test_label || 'Conta de Teste';
         operation.append(badge);
       }
@@ -146,7 +147,8 @@ interface AdminOverviewResponse {
           statsEl.replaceChildren();
           for (const [label, key] of entries) {
             const card = document.createElement('p');
-            card.className = 'pazo-card';
+            card.className =
+              'm-0 rounded-xl border border-pz-line bg-pz-panel p-4 text-sm font-medium';
             card.textContent = label + ': ' + (overview.stats[key] ?? 0);
             statsEl.append(card);
           }

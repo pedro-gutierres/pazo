@@ -3027,7 +3027,7 @@ test('Owner login is isolated to the read-only monitoring panel', async () => {
   assert.equal((await api(env, '/api/channels/whatsapp/conversations', cookie)).status, 403);
   const panel = await api(env, '/admin', cookie);
   assert.equal(panel.status, 200);
-  assert.match(await panel.text(), /<h1>Monitoramento da Plataforma<\/h1>/);
+  assert.match(await panel.text(), /<h1[^>]*>Monitoramento da Plataforma<\/h1>/);
   const overview = await api(env, '/api/admin/overview', cookie);
   assert.equal(overview.status, 200);
   const data = (await overview.json()) as any;

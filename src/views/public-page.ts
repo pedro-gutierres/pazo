@@ -1,6 +1,7 @@
 import { pz } from './inbox/pz-classes';
 
-// Peças das páginas públicas (login, cadastro, portal da equipe), com a identidade nova.
+// Peças das páginas públicas (login, cadastro, portal da equipe, admin, página inicial e
+// páginas legais), com a identidade nova.
 
 export const PUBLIC_HEAD_LINKS = `
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
@@ -10,8 +11,8 @@ export const PUBLIC_HEAD_LINKS = `
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&display=swap">`;
 
-export const publicHead = (title: string) =>
-  `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><script src="/js/theme-init.js?v=1"></script>${PUBLIC_HEAD_LINKS}</head>`;
+export const publicHead = (title: string, extra = '') =>
+  `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${extra}<script src="/js/theme-init.js?v=1"></script>${PUBLIC_HEAD_LINKS}</head>`;
 
 const textButton =
   'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
@@ -48,7 +49,7 @@ export const pub = {
     'm-0 text-center text-[13px] text-pz-muted [&_a]:font-medium [&_a]:text-pz-ink [&_a]:underline [&_a]:underline-offset-4',
 } as const;
 
-const themeButton =
+export const PUBLIC_THEME_BUTTON =
   `<button type="button" id="publicThemeToggle" class="${pz.iconButton} border-transparent" aria-label="Alternar tema claro e escuro" aria-pressed="false" title="Alternar tema">` +
   `<svg class="[display:none] dark:[display:block]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>` +
   `<svg class="block dark:[display:none]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>` +
@@ -73,5 +74,5 @@ export function publicHeader({
   const brand = home
     ? `<a href="${home}" class="flex items-center gap-2.5 text-pz-ink" aria-label="Pazo, início">${logo}</a>`
     : `<div class="flex min-w-0 items-center gap-2.5 text-pz-ink"><span class="sr-only">Pazo</span>${logo}${teamName ? `<span class="text-pz-muted" aria-hidden="true">·</span><span class="truncate text-sm font-semibold">${teamName}</span>` : ''}</div>`;
-  return `<div class="sticky top-0 z-30 border-b border-pz-line [background:color-mix(in_srgb,var(--pz-bg)_90%,transparent)] backdrop-blur"><header class="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 py-3 sm:px-8">${brand}<div class="flex shrink-0 items-center gap-1">${themeButton}${link ? `<a href="${link.href}" class="${textButton}">${link.label}</a>` : ''}</div></header></div>`;
+  return `<div class="sticky top-0 z-30 border-b border-pz-line [background:color-mix(in_srgb,var(--pz-bg)_90%,transparent)] backdrop-blur"><header class="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 py-3 sm:px-8">${brand}<div class="flex shrink-0 items-center gap-1">${PUBLIC_THEME_BUTTON}${link ? `<a href="${link.href}" class="${textButton}">${link.label}</a>` : ''}</div></header></div>`;
 }

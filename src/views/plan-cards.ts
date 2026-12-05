@@ -1,5 +1,6 @@
 import { PLANS, type PlanOffer } from '../billing/plans';
 import { escapeHtml } from '../shared/http';
+import { pz } from './inbox/pz-classes';
 
 /** Recursos de um plano, em frases curtas; compartilhado com os cartões do painel. */
 export function planFeatures(tier: string, plan: PlanOffer | (typeof PLANS)[keyof typeof PLANS]) {
@@ -25,24 +26,30 @@ export function planFeatures(tier: string, plan: PlanOffer | (typeof PLANS)[keyo
   ];
 }
 
+const card =
+  'flex flex-col gap-4 rounded-2xl border border-pz-line bg-pz-panel p-6 sm:p-7 data-[featured]:border-2 data-[featured]:border-pz-ink';
+const button = (featured: boolean) =>
+  `${featured ? pz.primary : pz.secondary} mt-auto min-h-11 w-full`;
+
 export function planCards(offers: Record<string, PlanOffer> | typeof PLANS = PLANS) {
-  return `<div class="pazo-pricing-grid pazo-plan-grid">${Object.entries(offers)
+  return `<div class="grid gap-4 md:grid-cols-3">${Object.entries(offers)
     .map(([tier, plan]) => {
       const name = escapeHtml(plan.name),
         id = escapeHtml(tier);
       const annual = Number((plan.yearly / 1200).toFixed(2));
       const features = planFeatures(tier, plan);
-      return `<article class="pazo-pricing-card${tier === 'pro' ? ' is-featured' : ''}" data-plan="${id}" aria-labelledby="plan-${id}">
-      <div class="pazo-pricing-heading"><h3 id="plan-${id}">Plano ${name}</h3><span id="plan-${id}-badge" class="pazo-price-badge hidden">Plano atual</span></div>
+      const featured = tier === 'pro';
+      return `<article class="${card}"${featured ? ' data-featured' : ''} data-plan="${id}" aria-labelledby="plan-${id}">
+      <div class="flex items-center justify-between gap-2"><h3 id="plan-${id}" class="m-0 text-base font-semibold">Plano ${name}</h3><span id="plan-${id}-badge" class="hidden rounded bg-pz-soft px-2 py-0.5 text-xs font-medium">Plano atual</span></div>
       ${
         tier === 'free'
-          ? '<p class="pazo-price-value">Grátis</p><p class="pazo-pricing-detail">Sem cobrança.</p>'
+          ? '<p class="m-0 text-[36px] font-semibold leading-none tracking-tight">Grátis</p><p class="m-0 text-[13px] text-pz-muted">Sem cobrança.</p>'
           : `
-        <p class="pazo-price-value">R$ ${annual.toLocaleString('pt-BR')} <span>/ mês no anual</span></p>
-        <p class="pazo-pricing-detail"><strong>R$ ${(plan.yearly / 100).toLocaleString('pt-BR')} por ano</strong><br>ou R$ ${plan.monthly / 100}/mês no mensal</p>`
+        <p class="m-0 text-[36px] font-semibold leading-none tracking-tight">R$ ${annual.toLocaleString('pt-BR')} <span class="text-[13px] font-normal tracking-normal text-pz-muted">/ mês no anual</span></p>
+        <p class="m-0 text-[13px] leading-relaxed text-pz-muted [&_strong]:text-pz-ink"><strong>R$ ${(plan.yearly / 100).toLocaleString('pt-BR')} por ano</strong><br>ou R$ ${plan.monthly / 100}/mês no mensal</p>`
       }
-      <ul class="pazo-pricing-list">${features.map((feature) => `<li>${feature}</li>`).join('')}</ul>
-      <a href="/register" class="${tier === 'pro' ? 'pazo-primary' : 'pazo-secondary'}">${tier === 'free' ? 'Começar com Free' : `Escolher plano ${name}`}</a>
+      <ul class="m-0 flex list-none flex-col gap-2.5 border-t border-pz-line p-0 pt-4 text-[13px] [&_li]:flex [&_li]:gap-2 [&_li]:before:content-['✓']">${features.map((feature) => `<li>${feature}</li>`).join('')}</ul>
+      <a href="/register" class="${button(featured)}">${tier === 'free' ? 'Começar com Free' : `Escolher plano ${name}`}</a>
     </article>`;
     })
     .join('')}</div>`;

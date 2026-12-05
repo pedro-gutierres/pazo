@@ -1,9 +1,4 @@
-import {
-  PAZO_FONT_LINK,
-  PAZO_PUBLIC_THEME_BUTTON,
-  PAZO_PUBLIC_THEME_INIT,
-  PAZO_STYLE_LINKS,
-} from './brand';
+import { pub, publicHead, publicHeader } from './public-page';
 
 export const PAZO_LEGAL_NAME = '70.031.884 PEDRO HENRIQUE BARBOSA GUTIERRES';
 
@@ -19,19 +14,22 @@ const termsPath = '/termos';
 const privacyPath = '/privacidade';
 const deletionPath = '/exclusao-de-dados';
 
-export const LEGAL_FOOTER = `<footer class="pazo-public-footer-wrap">
-  <div class="pazo-public-footer">
-    <section class="pazo-business-details" aria-labelledby="pazo-business-title">
-      <h2 id="pazo-business-title">Dados da empresa</h2>
+const footerLink =
+  'text-pz-ink underline decoration-pz-control underline-offset-4 hover:decoration-current';
+
+export const LEGAL_FOOTER = `<footer class="border-t border-pz-line bg-pz-bg">
+  <div class="mx-auto flex max-w-[1200px] flex-col justify-between gap-8 px-4 py-10 text-[13px] leading-relaxed text-pz-muted sm:flex-row sm:px-8">
+    <section class="flex flex-col gap-2 [&_p]:m-0 [&_a]:text-pz-ink [&_strong]:text-pz-ink" aria-labelledby="businessDetailsTitle">
+      <h2 id="businessDetailsTitle" class="m-0 text-sm font-semibold text-pz-ink">Dados da empresa</h2>
       <p><strong>Razão social</strong><br>${PAZO_LEGAL_NAME}</p>
       <p>CNPJ ${business.cnpj}</p>
       <p>${business.address}<br>${business.city}</p>
       <p>${contactLink}</p>
     </section>
-    <nav class="pazo-legal-nav" aria-label="Informações legais">
-      <a href="${termsPath}">Termos de Uso</a>
-      <a href="${privacyPath}">Política de Privacidade</a>
-      <a href="${deletionPath}">Exclusão de Dados</a>
+    <nav class="flex flex-col gap-2 sm:items-end" aria-label="Informações legais">
+      <a class="${footerLink}" href="${termsPath}">Termos de Uso</a>
+      <a class="${footerLink}" href="${privacyPath}">Política de Privacidade</a>
+      <a class="${footerLink}" href="${deletionPath}">Exclusão de Dados</a>
     </nav>
   </div>
 </footer>`;
@@ -113,26 +111,12 @@ export function legalPageHtml(path: string): string | null {
   const page = Object.hasOwn(legalPages, path) ? legalPages[path] : undefined;
   if (!page) return null;
 
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${page.title} | Pazo</title>
-  ${PAZO_PUBLIC_THEME_INIT}
-  ${PAZO_STYLE_LINKS}
-  ${PAZO_FONT_LINK}
-</head>
-<body class="pazo-public">
-  <div class="pazo-public-header-wrap">
-    <header class="pazo-public-header">
-      <a href="/" class="pazo-brand" aria-label="Pazo, início"><span class="pazo-brand-mark" aria-hidden="true"></span><span class="pazo-brand-name">pazo</span></a>
-      ${PAZO_PUBLIC_THEME_BUTTON}
-    </header>
-  </div>
-  <main class="pazo-public-main pazo-legal-main">
-    <article class="pazo-legal-document" aria-labelledby="legal-title">
-      <h1 id="legal-title">${page.title}</h1>
+  return `${publicHead(`${page.title} | Pazo`)}
+<body class="${pub.body}">
+  ${publicHeader({ home: '/' })}
+  <main class="mx-auto w-full max-w-[760px] px-5 pb-20 pt-10 sm:pt-14">
+    <article class="flex flex-col gap-4 text-[15px] leading-relaxed text-pz-ink [&_a]:underline [&_a]:underline-offset-4 [&_h2]:m-0 [&_h2]:mt-4 [&_h2]:text-lg [&_h2]:font-semibold [&_li]:my-1 [&_p]:m-0 [&_ul]:m-0 [&_ul]:pl-5" aria-labelledby="legal-title">
+      <h1 id="legal-title" class="${pub.title}">${page.title}</h1>
       ${page.content}
     </article>
   </main>
