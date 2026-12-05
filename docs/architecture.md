@@ -175,7 +175,7 @@ Contratos existentes:
 
 | Contrato | Rotas |
 |---|---|
-| `src/account/auth-contract.ts` | Login, cadastro, verificação de e-mail, recuperação e redefinição de senha. Login, recuperação e redefinição verificam as tentativas por IP antes da leitura. |
+| `src/account/auth-contract.ts` | Login, cadastro, verificação de e-mail, recuperação e redefinição de senha. Login, recuperação e redefinição verificam as tentativas por IP antes da leitura. Toda senha ou código só é conferido depois de reservar a tentativa (`consumeRateLimit` ou o contador do próprio código), para pedidos simultâneos não furarem o limite; quem acerta devolve a reserva (`releaseRateLimit`). |
 | `src/account/profile-contract.ts` | Dados cadastrais do negócio, e-mail e senha da conta. |
 | `src/account/business-profile-contract.ts` (`businessConfigPatchBody`) | Configurações do negócio, com `v.strictObject`. Limites de texto, opções e horários ficam em `validateBusinessPatch`. |
 | `src/channels/core/channel-config-contract.ts` | Vínculo de regra e opções do canal em Ativação, com `v.strictObject`. |

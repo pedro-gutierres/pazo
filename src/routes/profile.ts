@@ -15,9 +15,9 @@ import {
 } from '../account/profile-contract';
 import {
   AUTH_RATE_LIMITS,
-  checkRateLimit,
+  consumeRateLimit,
   clearRateLimit,
-  recordRateLimitHit,
+  peekRateLimit,
   tooManyRequestsResponse,
 } from '../account/rate-limit';
 import type { RequestPortalContext } from '../account/portal-host';
@@ -176,13 +176,16 @@ export async function handleProfileRoutes(
 
     try {
       const userKey = String(dbUser.id);
-      const limit = await checkRateLimit(env.DB, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
-      if (!limit.allowed) {
-        return tooManyRequestsResponse(
+      // 429 cedo para quem já está bloqueado; depois a tentativa é reservada de forma
+      // atômica antes de conferir a senha atual, e quem acerta zera a conta.
+      const policy = AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER;
+      const tooManyChanges = (retryAfterSeconds: number) =>
+        tooManyRequestsResponse(
           'Muitas tentativas incorretas de senha. Aguarde alguns minutos antes de tentar novamente.',
-          limit.retryAfterSeconds,
+          retryAfterSeconds,
         );
-      }
+      const status = await peekRateLimit(env.DB, policy, userKey);
+      if (!status.allowed) return tooManyChanges(status.retryAfterSeconds);
 
       const body = await readJsonBody(request, accountPasswordBody, profileBodyLimit);
       const currentPassword = body.currentPassword ?? '';
@@ -195,13 +198,15 @@ export async function handleProfileRoutes(
         return jsonResponse({ error: 'A nova senha deve ter entre 8 e 256 caracteres.' }, 400);
       }
 
+      const limit = await consumeRateLimit(env.DB, policy, userKey);
+      if (!limit.allowed) return tooManyChanges(limit.retryAfterSeconds);
+
       const validCurrent = await verifyPassword(currentPassword, dbUser.password_hash);
       if (!validCurrent) {
-        await recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
         return jsonResponse({ error: 'Senha atual incorreta.' }, 400);
       }
 
-      await clearRateLimit(env.DB, AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER, userKey);
+      await clearRateLimit(env.DB, policy, userKey);
 
       const newHash = await hashPassword(newPassword);
       const nextSessionVersion = await resetUserPassword(env.DB, dbUser.id, newHash);

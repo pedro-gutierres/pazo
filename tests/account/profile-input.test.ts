@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AUTH_RATE_LIMITS, recordRateLimitHit } from '../../src/account/rate-limit';
+import { AUTH_RATE_LIMITS, consumeRateLimit } from '../../src/account/rate-limit';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
 const businessProfile = '/api/business/profile';
@@ -102,7 +102,7 @@ test('Troca de senha preserva o bloqueio de tentativas antes de validar o corpo'
   assert.equal(typeof userId, 'number');
   const policy = AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER;
   for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
-    await recordRateLimitHit(env.DB, policy, String(userId));
+    await consumeRateLimit(env.DB, policy, String(userId));
   }
 
   const response = await owner.call('POST', accountPassword, {

@@ -14,12 +14,6 @@ export interface RateLimitCheckResult {
   remaining: number;
 }
 
-export interface RateLimitRecordResult {
-  locked: boolean;
-  retryAfterSeconds: number;
-  attempts: number;
-}
-
 interface RateLimitBucket {
   attempts: number;
   windowEndsAt: number;
@@ -47,6 +41,12 @@ export const AUTH_RATE_LIMITS = {
   },
   FORGOT_EMAIL_COOLDOWN: {
     scope: 'forgot_email',
+    maxAttempts: 1,
+    windowSeconds: 60,
+    lockoutSeconds: 60,
+  },
+  REGISTER_EMAIL_COOLDOWN: {
+    scope: 'register_email',
     maxAttempts: 1,
     windowSeconds: 60,
     lockoutSeconds: 60,
@@ -93,7 +93,11 @@ function bucketQuery(db: D1Database, key: string) {
     .bind(key);
 }
 
-export async function checkRateLimit(
+/**
+ * Só lê o estado, para responder 429 antes de ler o corpo de quem já está bloqueado.
+ * Quem decide se a tentativa entra é `consumeRateLimit`, que reserva de forma atômica.
+ */
+export async function peekRateLimit(
   db: D1Database,
   policy: RateLimitPolicy,
   rawKey: string,
@@ -139,13 +143,7 @@ function bucketStatus(
   };
 }
 
-async function incrementBucket(
-  db: D1Database,
-  policy: RateLimitPolicy,
-  rawKey: string,
-  now: number,
-  requireAvailable: boolean,
-) {
+async function reserveBucket(db: D1Database, policy: RateLimitPolicy, rawKey: string, now: number) {
   const key = await bucketStorageKey(policy.scope, rawKey);
   const nextAttempts = 'CASE WHEN window_ends_at>?2 THEN attempts+1 ELSE 1 END';
   const [written, selected] = await db.batch<RateLimitBucket>([
@@ -156,42 +154,31 @@ async function incrementBucket(
         attempts=${nextAttempts},
         window_ends_at=CASE WHEN window_ends_at>?2 THEN window_ends_at ELSE ?3 END,
         locked_until=CASE WHEN (${nextAttempts})>=?4 THEN MAX(locked_until,?5) ELSE locked_until END
-      WHERE ?6=0 OR (locked_until<=?2 AND (window_ends_at<=?2 OR attempts<?4))`)
+      WHERE locked_until<=?2 AND (window_ends_at<=?2 OR attempts<?4)`)
       .bind(
         key,
         now,
         now + policy.windowSeconds * 1000,
         policy.maxAttempts,
         now + policy.lockoutSeconds * 1000,
-        Number(requireAvailable),
       ),
     bucketQuery(db, key),
   ]);
   return { applied: written.meta.changes === 1, bucket: selected.results[0] };
 }
 
-export async function recordRateLimitHit(
-  db: D1Database,
-  policy: RateLimitPolicy,
-  rawKey: string,
-  now = Date.now(),
-): Promise<RateLimitRecordResult> {
-  const { bucket } = await incrementBucket(db, policy, rawKey, now, false);
-  const status = bucketStatus(bucket, policy, now);
-  return {
-    locked: !status.allowed,
-    retryAfterSeconds: status.retryAfterSeconds,
-    attempts: bucket.attempts,
-  };
-}
-
+/**
+ * Reserva uma tentativa antes de conferir a senha ou o código. Conferir primeiro e só
+ * registrar a falha depois deixa pedidos simultâneos passarem todos pelo limite.
+ * Quem acerta devolve a reserva com `releaseRateLimit` (ou zera a conta com `clearRateLimit`).
+ */
 export async function consumeRateLimit(
   db: D1Database,
   policy: RateLimitPolicy,
   rawKey: string,
   now = Date.now(),
 ): Promise<RateLimitCheckResult> {
-  const { applied, bucket } = await incrementBucket(db, policy, rawKey, now, true);
+  const { applied, bucket } = await reserveBucket(db, policy, rawKey, now);
   return applied
     ? {
         allowed: true,
@@ -199,6 +186,18 @@ export async function consumeRateLimit(
         remaining: Math.max(0, policy.maxAttempts - bucket.attempts),
       }
     : bucketStatus(bucket, policy, now);
+}
+
+/** Devolve uma tentativa reservada que deu certo, desfazendo o bloqueio que ela tenha criado. */
+export async function releaseRateLimit(db: D1Database, policy: RateLimitPolicy, rawKey: string) {
+  const key = await bucketStorageKey(policy.scope, rawKey);
+  await db.batch([
+    db
+      .prepare(`UPDATE auth_rate_limits SET attempts=MAX(attempts-1,0),
+        locked_until=CASE WHEN attempts-1<?2 THEN 0 ELSE locked_until END WHERE bucket_key=?1`)
+      .bind(key, policy.maxAttempts),
+    db.prepare('DELETE FROM auth_rate_limits WHERE bucket_key=?1 AND attempts=0').bind(key),
+  ]);
 }
 
 export async function clearRateLimit(db: D1Database, policy: RateLimitPolicy, rawKey: string) {

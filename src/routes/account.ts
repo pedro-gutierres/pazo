@@ -19,7 +19,7 @@ import {
   listAdminOverview,
   createPasswordReset,
   findLatestActivePasswordReset,
-  recordFailedPasswordResetAttempt,
+  reservePasswordResetAttempt,
   markPasswordResetUsed,
   consumePasswordReset,
   revokeUserSessions,
@@ -39,11 +39,11 @@ import {
 import {
   AUTH_RATE_LIMITS,
   MAX_PASSWORD_RESET_ATTEMPTS,
-  checkRateLimit,
   clearRateLimit,
   consumeRateLimit,
+  peekRateLimit,
   extractClientIp,
-  recordRateLimitHit,
+  releaseRateLimit,
   tooManyRequestsResponse,
 } from '../account/rate-limit';
 import { AppError } from '../shared/errors';
@@ -93,14 +93,17 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'Autenticação temporariamente indisponível.' }, 503);
       }
 
+      // O IP bloqueado recebe 429 antes de o corpo ser lido. Depois, cada tentativa é
+      // reservada antes de conferir a senha (pedidos simultâneos não furam o limite), e
+      // quem acerta devolve a reserva.
       const clientIp = extractClientIp(request);
-      const ipLimit = await checkRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
-      if (!ipLimit.allowed) {
-        return tooManyRequestsResponse(
+      const tooManyLogins = (retryAfterSeconds: number) =>
+        tooManyRequestsResponse(
           'Muitas tentativas de login. Aguarde alguns minutos antes de tentar novamente.',
-          ipLimit.retryAfterSeconds,
+          retryAfterSeconds,
         );
-      }
+      const ipStatus = await peekRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
+      if (!ipStatus.allowed) return tooManyLogins(ipStatus.retryAfterSeconds);
 
       const body = await readJsonBody(request, loginBody, authBodyLimit);
       const email = body.email?.trim().toLowerCase();
@@ -110,8 +113,10 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'E-mail e senha são obrigatórios.' }, 400);
       }
 
+      const ipLimit = await consumeRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
+      if (!ipLimit.allowed) return tooManyLogins(ipLimit.retryAfterSeconds);
       const accountLimitKey = `${clientIp}:${email}`;
-      const accountLimit = await checkRateLimit(
+      const accountLimit = await consumeRateLimit(
         env.DB,
         AUTH_RATE_LIMITS.LOGIN_ACCOUNT,
         accountLimitKey,
@@ -124,28 +129,18 @@ export async function handleAccountRoutes(
       }
 
       const user = await getUserByEmail(env.DB, email);
-      if (!user) {
-        await Promise.all([
-          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
-          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
-        ]);
+      if (!user || !(await verifyPassword(password, user.password_hash))) {
         return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
       }
 
-      const valid = await verifyPassword(password, user.password_hash);
-      if (!valid) {
-        await Promise.all([
-          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
-          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
-        ]);
-        return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
-      }
+      await Promise.all([
+        releaseRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp),
+        clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey),
+      ]);
 
       if (user.active === 0) {
         return jsonResponse({ error: 'Sua conta foi pausada pelo administrador.' }, 403);
       }
-
-      await clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, accountLimitKey);
 
       await ensureUserSlug(env.DB, user);
 
@@ -354,14 +349,16 @@ export async function handleAccountRoutes(
       }
       const authSecret = env.AUTH_SECRET!.trim();
 
+      // Mesmo desenho do login: 429 cedo para o IP bloqueado, reserva atômica antes de
+      // conferir o código e devolução da reserva no acerto.
       const clientIp = extractClientIp(request);
-      const ipLimit = await checkRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
-      if (!ipLimit.allowed) {
-        return tooManyRequestsResponse(
+      const tooManyResets = (retryAfterSeconds: number) =>
+        tooManyRequestsResponse(
           'Muitas tentativas de redefinição. Aguarde alguns minutos antes de tentar novamente.',
-          ipLimit.retryAfterSeconds,
+          retryAfterSeconds,
         );
-      }
+      const ipStatus = await peekRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
+      if (!ipStatus.allowed) return tooManyResets(ipStatus.retryAfterSeconds);
 
       const body = await readJsonBody(request, passwordResetBody, authBodyLimit);
       const email = body.email?.trim().toLowerCase();
@@ -377,13 +374,15 @@ export async function handleAccountRoutes(
         return jsonResponse({ error: 'A nova senha deve ter no mínimo 8 caracteres.' }, 400);
       }
 
+      const ipLimit = await consumeRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
+      if (!ipLimit.allowed) return tooManyResets(ipLimit.retryAfterSeconds);
+
       const invalidMessage = 'Código ou link de recuperação inválido ou já utilizado.';
       const user = await getUserByEmail(env.DB, email);
       const reset =
         user && user.active !== 0 ? await findLatestActivePasswordReset(env.DB, email) : null;
 
       if (!user || user.active === 0 || !reset) {
-        await recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
         return jsonResponse({ error: invalidMessage }, 400);
       }
 
@@ -395,7 +394,12 @@ export async function handleAccountRoutes(
         );
       }
 
-      if (reset.attempts >= MAX_PASSWORD_RESET_ATTEMPTS) {
+      const attempt = await reservePasswordResetAttempt(
+        env.DB,
+        reset.id,
+        MAX_PASSWORD_RESET_ATTEMPTS,
+      );
+      if (attempt === null) {
         await markPasswordResetUsed(env.DB, reset.id);
         return tooManyRequestsResponse(
           'Muitas tentativas inválidas. Solicite uma nova recuperação de senha.',
@@ -423,11 +427,8 @@ export async function handleAccountRoutes(
       }
 
       if (!matched) {
-        const [, attemptResult] = await Promise.all([
-          recordRateLimitHit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp),
-          recordFailedPasswordResetAttempt(env.DB, reset.id, MAX_PASSWORD_RESET_ATTEMPTS),
-        ]);
-        if (attemptResult.invalidated) {
+        if (attempt >= MAX_PASSWORD_RESET_ATTEMPTS) {
+          await markPasswordResetUsed(env.DB, reset.id);
           return tooManyRequestsResponse(
             'Muitas tentativas inválidas. Solicite uma nova recuperação de senha.',
             60,
@@ -437,7 +438,10 @@ export async function handleAccountRoutes(
       }
 
       const newHash = await hashPassword(newPassword);
-      await consumePasswordReset(env.DB, reset.id, email, newHash);
+      if (!(await consumePasswordReset(env.DB, reset.id, email, newHash))) {
+        return jsonResponse({ error: invalidMessage }, 400);
+      }
+      await releaseRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
       await clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, `${clientIp}:${email}`);
 
       return jsonResponse(

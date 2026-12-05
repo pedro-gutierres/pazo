@@ -11,11 +11,8 @@ import {
   resolveTenantAccessToken,
   verifySessionToken,
 } from '../../src/account/auth';
-import {
-  AUTH_RATE_LIMITS,
-  consumeRateLimit,
-  recordRateLimitHit,
-} from '../../src/account/rate-limit';
+import { AUTH_RATE_LIMITS, consumeRateLimit, releaseRateLimit } from '../../src/account/rate-limit';
+import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { MockD1Database } from '../helpers/d1-mock';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
@@ -150,7 +147,7 @@ test('Login, recuperação e redefinição preservam o bloqueio por IP antes de 
     ['/reset-password', AUTH_RATE_LIMITS.RESET_IP],
   ] as const) {
     for (let attempt = 0; attempt < policy.maxAttempts; attempt++) {
-      await recordRateLimitHit(env.DB, policy, ip);
+      await consumeRateLimit(env.DB, policy, ip);
     }
     const response = await postAuth(env, path, { email: 123 }, ip);
     assert.equal(response.status, 429, path);
@@ -198,10 +195,10 @@ test('Rate limit no D1 mantém incrementos e limita consumo concorrente', async 
     results.filter((result) => !result.allowed).every((result) => result.retryAfterSeconds === 60),
   );
 
-  const hits = await Promise.all(
-    Array.from({ length: 12 }, () => recordRateLimitHit(conn, policy, 'record', 1000)),
-  );
-  assert.equal(Math.max(...hits.map((hit) => hit.attempts)), 12);
+  // Devolver uma reserva desfaz o bloqueio que ela criou e libera uma tentativa.
+  await releaseRateLimit(conn, policy, 'consume');
+  assert.equal((await consumeRateLimit(conn, policy, 'consume', 1000)).allowed, true);
+  assert.equal((await consumeRateLimit(conn, policy, 'consume', 1000)).allowed, false);
 });
 
 test('Login aplica rate limit por conta em D1 (lockout na 5ª falha) e limpa após login válido', async () => {
@@ -522,4 +519,146 @@ test('Criptografia de tokens rejeita plaintext silencioso e exige TOKEN_ENCRYPTI
 
   // Quando access_token_enc é null, permite WA_LAB_TOKEN
   assert.equal(await resolveTenantAccessToken({ access_token_enc: null }, envWithLab), 'lab-token');
+});
+
+const statusCount = (responses: Response[]) =>
+  responses.reduce<Record<number, number>>((count, response) => {
+    count[response.status] = (count[response.status] ?? 0) + 1;
+    return count;
+  }, {});
+
+test('Tentativas simultâneas de login respeitam os limites por conta e por IP', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  await seedUser(db, 'paralelo@pazo.example', 'SenhaCerta123');
+
+  // Dez senhas erradas ao mesmo tempo para a mesma conta: só cinco são conferidas.
+  const sameAccount = await Promise.all(
+    Array.from({ length: 10 }, () =>
+      postAuth(
+        env,
+        '/login',
+        { email: 'paralelo@pazo.example', password: 'errada' },
+        '203.0.113.20',
+      ),
+    ),
+  );
+  assert.deepEqual(statusCount(sameAccount), { 401: 5, 429: 5 });
+
+  // Vinte e cinco contas diferentes do mesmo IP ao mesmo tempo: o limite do IP é 20.
+  const sameIp = await Promise.all(
+    Array.from({ length: 25 }, (_, index) =>
+      postAuth(
+        env,
+        '/login',
+        { email: `conta${index}@pazo.example`, password: 'x' },
+        '203.0.113.21',
+      ),
+    ),
+  );
+  assert.deepEqual(statusCount(sameIp), { 401: 20, 429: 5 });
+
+  // Um login certo devolve a reserva: não gasta a cota do IP.
+  for (let i = 0; i < 3; i++) {
+    const ok = await postAuth(
+      env,
+      '/login',
+      { email: 'paralelo@pazo.example', password: 'SenhaCerta123' },
+      '203.0.113.22',
+    );
+    assert.equal(ok.status, 200);
+  }
+  const ipBucket = db.sqlite
+    .prepare('SELECT max(attempts) AS attempts FROM auth_rate_limits')
+    .get();
+  assert.ok(Number(ipBucket?.attempts) <= 20);
+});
+
+test('Troca de senha e código do cadastro limitam tentativas simultâneas', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  await seedUser(db, 'troca@pazo.example', 'SenhaAtual123');
+  const cookie = cookieFrom(
+    await postAuth(env, '/login', { email: 'troca@pazo.example', password: 'SenhaAtual123' }),
+  );
+  const change = () =>
+    worker.fetch(
+      new Request('https://pazo.dev/api/account/password', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ currentPassword: 'errada', newPassword: 'NovaSenha123' }),
+      }),
+      env,
+    );
+  assert.deepEqual(statusCount(await Promise.all(Array.from({ length: 10 }, change))), {
+    400: 5,
+    429: 5,
+  });
+
+  await createRegistrationVerification(env.DB, 'novo@pazo.example', env.AUTH_SECRET!);
+  const guesses = await Promise.all(
+    Array.from({ length: 10 }, (_, index) =>
+      postAuth(env, '/register/verify', {
+        email: 'novo@pazo.example',
+        code: String(100000 + index),
+      }),
+    ),
+  );
+  assert.deepEqual(statusCount(guesses), { 400: 5, 429: 5 });
+});
+
+test('Recuperação de senha: limite por IP e código de uso único sob pedidos simultâneos', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createAuthEnv(db);
+  await seedUser(db, 'recupera@pazo.example', 'SenhaInicial123');
+
+  const unknown = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      postAuth(
+        env,
+        '/reset-password',
+        { email: 'ninguem@pazo.example', code: '123456', newPassword: 'NovaSenha123' },
+        '198.51.100.30',
+      ),
+    ),
+  );
+  assert.deepEqual(statusCount(unknown), { 400: 15, 429: 5 });
+
+  const originalFetch = globalThis.fetch;
+  let sentText = '';
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    sentText = String(JSON.parse(String(init?.body ?? '{}')).text ?? '');
+    return new Response(JSON.stringify({ id: 'email_1' }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const forgot = await postAuth(env, '/forgot-password', { email: 'recupera@pazo.example' });
+    assert.equal(forgot.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const code = sentText.match(/\b\d{6}\b/)?.[0];
+  assert.ok(code);
+
+  // O mesmo código enviado três vezes ao mesmo tempo troca a senha uma vez só.
+  const uses = await Promise.all(
+    ['Primeira123', 'Segunda123', 'Terceira123'].map((newPassword) =>
+      postAuth(
+        env,
+        '/reset-password',
+        { email: 'recupera@pazo.example', code, newPassword },
+        '198.51.100.31',
+      ),
+    ),
+  );
+  assert.equal(statusCount(uses)[200], 1);
+  const { session_version } = db.sqlite
+    .prepare('SELECT session_version FROM users WHERE email=?')
+    .get('recupera@pazo.example') as { session_version: number };
+  assert.equal(session_version, 2, 'a senha mudou uma vez só');
 });

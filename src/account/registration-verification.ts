@@ -3,7 +3,15 @@ import { getUserByEmail } from '../db';
 import { sendVerificationEmail } from './email';
 import { hasAuthSecret } from './auth';
 import type { RegistrationVerificationInput } from './auth-contract';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, timingSafeEqual } from '../shared/http';
+import {
+  AUTH_RATE_LIMITS,
+  clearRateLimit,
+  consumeRateLimit,
+  tooManyRequestsResponse,
+} from './rate-limit';
+
+const maxCodeAttempts = 5;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function validRegistrationEmail(email: string) {
@@ -54,7 +62,7 @@ export async function registrationTokenValid(
   return Boolean(
     row?.token_hash &&
       Date.parse(row.expires_at) > Date.now() &&
-      row.token_hash === (await digest(secret, token)),
+      (await timingSafeEqual(row.token_hash, await digest(secret, token))),
   );
 }
 
@@ -73,20 +81,24 @@ export async function handleRegistrationVerification(
   if (pathname === '/api/auth/register/code') {
     if (await getUserByEmail(env.DB, email))
       return jsonResponse({ error: 'Este e-mail já está cadastrado. Acesse sua conta.' }, 409);
-    const previous = await env.DB.prepare(
-      'SELECT sent_at FROM registration_verifications WHERE email = ?1',
-    )
-      .bind(email)
-      .first<{ sent_at: string }>();
-    if (previous && Date.now() - Date.parse(previous.sent_at) < 60_000) {
-      return jsonResponse({ error: 'Aguarde um minuto antes de solicitar outro código.' }, 429);
-    }
+    // A espera entre envios é reservada antes de enviar: pedidos simultâneos mandam um e-mail só.
+    const cooldown = await consumeRateLimit(
+      env.DB,
+      AUTH_RATE_LIMITS.REGISTER_EMAIL_COOLDOWN,
+      email,
+    );
+    if (!cooldown.allowed)
+      return tooManyRequestsResponse(
+        'Aguarde um minuto antes de solicitar outro código.',
+        cooldown.retryAfterSeconds,
+      );
     const code = await createRegistrationVerification(env.DB, email, authSecret);
     const delivery = await sendVerificationEmail(env, email, code);
     if (!delivery.success) {
-      await env.DB.prepare('DELETE FROM registration_verifications WHERE email = ?1')
-        .bind(email)
-        .run();
+      await Promise.all([
+        env.DB.prepare('DELETE FROM registration_verifications WHERE email = ?1').bind(email).run(),
+        clearRateLimit(env.DB, AUTH_RATE_LIMITS.REGISTER_EMAIL_COOLDOWN, email),
+      ]);
       return jsonResponse(
         { error: 'Não foi possível enviar o código agora. Tente novamente.' },
         503,
@@ -100,23 +112,25 @@ export async function handleRegistrationVerification(
 
   const code = (body.code ?? '').trim();
   if (!/^\d{6}$/.test(code)) return jsonResponse({ error: 'Informe o código de 6 dígitos.' }, 400);
+  // A tentativa é reservada antes de comparar o código, para o limite valer com pedidos simultâneos.
   const row = await env.DB.prepare(
-    'SELECT code_hash, expires_at, attempts FROM registration_verifications WHERE email = ?1',
+    `UPDATE registration_verifications SET attempts = attempts + 1
+    WHERE email = ?1 AND attempts < ?2 RETURNING code_hash, expires_at`,
   )
-    .bind(email)
-    .first<{ code_hash: string; expires_at: string; attempts: number }>();
-  if (!row || Date.parse(row.expires_at) <= Date.now())
-    return jsonResponse({ error: 'Código expirado. Solicite outro.' }, 400);
-  if (row.attempts >= 5)
-    return jsonResponse({ error: 'Muitas tentativas. Solicite outro código.' }, 429);
-  if (row.code_hash !== (await digest(authSecret, email + ':' + code))) {
-    await env.DB.prepare(
-      'UPDATE registration_verifications SET attempts = attempts + 1 WHERE email = ?1',
-    )
+    .bind(email, maxCodeAttempts)
+    .first<{ code_hash: string; expires_at: string }>();
+  if (!row) {
+    const exists = await env.DB.prepare('SELECT 1 FROM registration_verifications WHERE email = ?1')
       .bind(email)
-      .run();
-    return jsonResponse({ error: 'Código inválido.' }, 400);
+      .first();
+    return exists
+      ? jsonResponse({ error: 'Muitas tentativas. Solicite outro código.' }, 429)
+      : jsonResponse({ error: 'Código expirado. Solicite outro.' }, 400);
   }
+  if (Date.parse(row.expires_at) <= Date.now())
+    return jsonResponse({ error: 'Código expirado. Solicite outro.' }, 400);
+  if (!(await timingSafeEqual(row.code_hash, await digest(authSecret, email + ':' + code))))
+    return jsonResponse({ error: 'Código inválido.' }, 400);
   const token = crypto.randomUUID();
   await env.DB.prepare('UPDATE registration_verifications SET token_hash = ?1 WHERE email = ?2')
     .bind(await digest(authSecret, token), email)

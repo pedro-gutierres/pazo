@@ -135,25 +135,24 @@ export async function findLatestActivePasswordReset(
     .first<PasswordResetRecord>();
 }
 
-export async function recordFailedPasswordResetAttempt(
+/**
+ * Reserva uma das tentativas do código antes de compará-lo. Devolve o número da tentativa,
+ * ou `null` quando o código já foi usado ou esgotou as tentativas.
+ */
+export async function reservePasswordResetAttempt(
   db: D1Database,
   resetId: number,
   maxAttempts: number,
-): Promise<{ attempts: number; invalidated: boolean }> {
+): Promise<number | null> {
   const row = await db
     .prepare(
-      `UPDATE password_resets
-       SET attempts = attempts + 1,
-           used_at = CASE WHEN attempts + 1 >= ?2 THEN datetime('now') ELSE used_at END
-       WHERE id = ?1 AND used_at IS NULL
-       RETURNING attempts, used_at`,
+      `UPDATE password_resets SET attempts = attempts + 1
+       WHERE id = ?1 AND used_at IS NULL AND attempts < ?2
+       RETURNING attempts`,
     )
     .bind(resetId, maxAttempts)
-    .first<{ attempts: number; used_at: string | null }>();
-  return {
-    attempts: row?.attempts ?? maxAttempts,
-    invalidated: !row || row.used_at !== null || row.attempts >= maxAttempts,
-  };
+    .first<{ attempts: number }>();
+  return row?.attempts ?? null;
 }
 
 export async function markPasswordResetUsed(db: D1Database, resetId: number): Promise<void> {
@@ -163,21 +162,28 @@ export async function markPasswordResetUsed(db: D1Database, resetId: number): Pr
     .run();
 }
 
+/** Troca a senha e gasta o código numa gravação só. Devolve `false` se o código já tinha sido usado. */
 export async function consumePasswordReset(
   db: D1Database,
   resetId: number,
   email: string,
   newPasswordHash: string,
-): Promise<void> {
+): Promise<boolean> {
   const normEmail = email.toLowerCase().trim();
-  await db.batch([
+  const [changed] = await db.batch([
     db
       .prepare(
-        'UPDATE users SET password_hash = ?1, session_version = session_version + 1 WHERE email = ?2',
+        `UPDATE users SET password_hash = ?1, session_version = session_version + 1
+         WHERE email = ?2 AND EXISTS (SELECT 1 FROM password_resets WHERE id = ?3 AND used_at IS NULL)`,
       )
-      .bind(newPasswordHash, normEmail),
-    db.prepare("UPDATE password_resets SET used_at = datetime('now') WHERE id = ?1").bind(resetId),
+      .bind(newPasswordHash, normEmail, resetId),
+    db
+      .prepare(
+        "UPDATE password_resets SET used_at = datetime('now') WHERE id = ?1 AND used_at IS NULL",
+      )
+      .bind(resetId),
   ]);
+  return changed?.meta.changes === 1;
 }
 
 export async function purgeExpiredPasswordResets(db: D1Database): Promise<void> {
