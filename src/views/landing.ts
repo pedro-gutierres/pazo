@@ -1,3 +1,4 @@
+import { assetPath } from './assets';
 import type { PlanOffer } from '../billing';
 import { PUBLIC_THEME_BUTTON, pub, publicHead } from './public-page';
 import { LEGAL_FOOTER, PAZO_LEGAL_NAME } from './legal';
@@ -216,7 +217,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
 
 ${LEGAL_FOOTER}
 
-<script src="/js/landing.js?v=2"></script>
+<script src="${assetPath('js/landing.js')}"></script>
 </body>
 </html>`;
 }

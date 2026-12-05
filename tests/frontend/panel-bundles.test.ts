@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import manifest from '../../public/asset-manifest.json';
+import { ADMIN_HTML } from '../../src/views/admin';
+import { LANDING_HTML } from '../../src/views/landing';
+import { legalPageHtml } from '../../src/views/legal';
+import { htmlResponse } from '../../src/shared/http';
+import { LOGIN_HTML } from '../../src/views/login';
+import { REGISTER_HTML } from '../../src/views/register';
+import { teamInviteHtml, teamLoginHtml } from '../../src/views/team-auth';
 import { INBOX_HTML } from '../../src/views/inbox';
 import {
   CLASSIC_ENTRIES,
@@ -21,7 +30,7 @@ function collectJs(dir: string): string[] {
 
 function relativeImports(file: string) {
   const code = fs.readFileSync(file, 'utf8');
-  return [...code.matchAll(/(?:\bimport|\bfrom)\s*["'](\.[^"']+)["']/g)].map(([, specifier]) =>
+  return [...code.matchAll(/(?:\bimport\(?|\bfrom)\s*["'](\.[^"']+)["']/g)].map(([, specifier]) =>
     path.resolve(path.dirname(file), specifier),
   );
 }
@@ -36,10 +45,12 @@ test('Painel carrega o Preact uma vez só, num pedaço compartilhado', () => {
   assert.ok(withPreact[0].startsWith(path.join(chunksDir) + path.sep), withPreact[0]);
 });
 
-test('Cada tela do painel é um módulo com o nome de sempre e todo pedaço compartilhado é usado', () => {
+test('Cada tela do painel é um módulo com hash e todo pedaço compartilhado é usado', () => {
   const imported = new Set<string>();
   for (const [name] of [...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES]) {
-    const file = path.join('public/js', name + '.js');
+    const url = manifest[`js/${name}.js`];
+    assert.match(url, /-[A-Z0-9]{8}\.js$/);
+    const file = path.join('public', url);
     assert.ok(fs.existsSync(file), file);
     for (const target of relativeImports(file)) imported.add(target);
   }
@@ -53,8 +64,12 @@ test('Cada tela do painel é um módulo com o nome de sempre e todo pedaço comp
 });
 
 test('Painel carrega os clássicos antes e as telas como módulos, na ordem do build', () => {
-  const tags = [...INBOX_HTML.matchAll(/<script\b([^>]*)\bsrc="\/js\/([^"?]+)\.js\?v=[^"]+"/g)].map(
-    ([, attrs, name]) => ({ name, module: /\btype="module"/.test(attrs) }),
+  const names = new Map(Object.entries(manifest).map(([name, url]) => [url, name]));
+  const tags = [...INBOX_HTML.matchAll(/<script\b([^>]*)\bsrc="([^"?]+)"/g)].map(
+    ([, attrs, url]) => ({
+      name: names.get(url)?.slice(3, -3),
+      module: /\btype="module"/.test(attrs),
+    }),
   );
   const classic = new Set(CLASSIC_ENTRIES.map(([name]) => name));
   const modules = tags.filter((tag) => tag.module).map((tag) => tag.name);
@@ -77,4 +92,49 @@ test('Painel carrega os clássicos antes e as telas como módulos, na ordem do b
     tags.filter((tag) => !tag.module).map((tag) => tag.name),
     ['theme-init', 'inbox/boot-body'],
   );
+});
+
+test('HTML público e painel referenciam somente arquivos de build presentes no manifesto', () => {
+  const urls = new Set(Object.values(manifest));
+  const team = {
+    id: 'team',
+    slug: 'equipe',
+    name: 'Equipe',
+    owner_user_id: 1,
+    created_at: '',
+    updated_at: '',
+  };
+  for (const html of [
+    ADMIN_HTML,
+    LANDING_HTML,
+    LOGIN_HTML,
+    REGISTER_HTML,
+    INBOX_HTML,
+    legalPageHtml('/termos'),
+    teamLoginHtml(team),
+    teamInviteHtml(team, 'convite'),
+  ]) {
+    assert.ok(html);
+    assert.equal(htmlResponse(html).headers.get('cache-control'), 'no-store');
+    const references = [...html.matchAll(/(?:href|src)="(\/(?:js|css)\/[^"]+)"/g)];
+    assert.ok(references.length > 1);
+    for (const [, url] of references) {
+      assert.ok(urls.has(url), `Arquivo fora do manifesto: ${url}`);
+      assert.ok(fs.existsSync(path.join('public', url)), url);
+    }
+  }
+  for (const [name] of CLASSIC_ENTRIES) {
+    assert.match(manifest[`js/${name}.js`], /-[A-Z0-9]{8}\.js$/);
+  }
+  const css = manifest['css/tailwind.css'];
+  const cssHash = createHash('sha256')
+    .update(fs.readFileSync(path.join('public', css)))
+    .digest('hex');
+  assert.equal(css, `/css/tailwind-${cssHash.slice(0, 16)}.css`);
+  const headers = fs.readFileSync('public/_headers', 'utf8');
+  for (const directory of ['js', 'css']) {
+    assert.ok(
+      headers.includes(`/${directory}/*\n  Cache-Control: public, max-age=31536000, immutable`),
+    );
+  }
 });

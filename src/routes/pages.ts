@@ -23,7 +23,7 @@ import { REGISTER_HTML } from '../views/register';
 import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
 
 function renderInboxPage(context: InboxPageContext): Response {
-  const response = htmlResponse(
+  return htmlResponse(
     inboxHtml(
       context.offers,
       context.userSlug,
@@ -34,8 +34,6 @@ function renderInboxPage(context: InboxPageContext): Response {
     200,
     { 'Set-Cookie': context.sessionCookie },
   );
-  response.headers.set('Cache-Control', 'no-store');
-  return response;
 }
 
 export async function handleMainOnlyPageRoutes(

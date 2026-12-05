@@ -1,3 +1,4 @@
+import { assetPath } from './assets';
 import { pz } from './inbox/pz-classes';
 
 // Peças das páginas públicas (login, cadastro, portal da equipe, admin, página inicial e
@@ -5,10 +6,10 @@ import { pz } from './inbox/pz-classes';
 
 export const PUBLIC_HEAD_LINKS = `
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
-  <link rel="stylesheet" href="/css/tailwind.css?v=17">`;
+  <link rel="stylesheet" href="${assetPath('css/tailwind.css')}">`;
 
 export const publicHead = (title: string, extra = '') =>
-  `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${extra}<script src="/js/theme-init.js?v=2"></script>${PUBLIC_HEAD_LINKS}</head>`;
+  `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${extra}<script src="${assetPath('js/theme-init.js')}"></script>${PUBLIC_HEAD_LINKS}</head>`;
 
 const textButton =
   'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';

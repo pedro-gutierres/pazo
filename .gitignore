@@ -10,4 +10,5 @@ node_modules/
 repomix-output.xml
 # Artefatos gerados pelo build (src/client/* e src/styles/tailwind.css)
 public/js/
-public/css/tailwind.css
+public/css/
+public/asset-manifest.json

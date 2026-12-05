@@ -31,6 +31,7 @@ import {
 import { billingAdmin, reconcileOfferMigrations } from '../../src/billing/offer-migrations';
 import { audioSeconds } from '../../src/shared/audio-duration';
 import { prepareVoice } from '../../src/attendance';
+import { assetPath } from '../../src/views/assets';
 import { REGISTER_HTML } from '../../src/views/register';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { LOGIN_HTML } from '../../src/views/login';
@@ -2567,7 +2568,7 @@ test('Scripts públicos compilados são JS válido e páginas SSR não têm scri
   assert.ok(bundles.length >= 20);
   const panelModules = new Set(
     [...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES].map(([name]) =>
-      path.join('public/js', name + '.js'),
+      path.join('public', assetPath(`js/${name}.js`)),
     ),
   );
   for (const file of bundles) {

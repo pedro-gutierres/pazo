@@ -1,3 +1,4 @@
+import { assetPath } from './assets';
 import { PAZO_UI_SCRIPT } from './brand';
 import { safeJsonForScript } from '../shared/http';
 import { inboxPlanView } from './inbox/plan-view';
@@ -23,8 +24,6 @@ import { INBOX_TRACKING_VIEW_HTML } from './inbox/tracking-view';
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from './inbox/crm-view';
 
 import { inboxOverviewViewHtml } from './inbox/overview-view';
-
-const ASSET_VERSION = '121';
 
 export function inboxHtml(
   offers?: Record<string, PlanOffer>,
@@ -54,12 +53,12 @@ export function inboxHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <title>${initialTitle} | Pazo</title>
   <script id="pazo-context" type="application/json">${contextPayload}</script>
-  <script src="/js/theme-init.js?v=${ASSET_VERSION}"></script>
+  <script src="${assetPath('js/theme-init.js')}"></script>
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
-  <link rel="stylesheet" href="/css/tailwind.css?v=17">
+  <link rel="stylesheet" href="${assetPath('css/tailwind.css')}">
 </head>
 <body class="pz-dashboard h-dvh flex flex-col overflow-hidden">
-  <script src="/js/inbox/boot-body.js?v=${ASSET_VERSION}"></script>
+  <script src="${assetPath('js/inbox/boot-body.js')}"></script>
 ${inboxHeaderHtml(userSlug, hasWorkspace, initialTitle, effectivePortal)}
 <div class="pz-dashboard-layout">
 <div class="pz-dashboard-content">
@@ -96,15 +95,15 @@ ${INBOX_MODALS_HTML}
   <!-- Painel: módulos ES na ordem de execução; os pedaços compartilhados ficam em /js/inbox/chunks/.
        Visão geral, Regras, Catálogo, Funil, Follow-up, Rastreamento, Equipe e Conta são baixadas ao
        abrir a aba (src/client/core/screens.ts). -->
-  <script type="module" src="/js/inbox/billing.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/onboarding.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/core.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/chat.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/professionals.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/agenda.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/business.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/support.js?v=${ASSET_VERSION}"></script>
-  <script type="module" src="/js/inbox/simulation.js?v=${ASSET_VERSION}"></script>
+  <script type="module" src="${assetPath('js/inbox/billing.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/onboarding.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/core.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/chat.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/professionals.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/agenda.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/business.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/support.js')}"></script>
+  <script type="module" src="${assetPath('js/inbox/simulation.js')}"></script>
 </body>
 </html>
 `;

@@ -34,6 +34,7 @@ export function htmlResponse(
     status,
     headers: {
       'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
       ...SECURITY_HEADERS,
       ...extraHeaders,
     },

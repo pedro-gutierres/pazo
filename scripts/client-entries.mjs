@@ -3,8 +3,8 @@
 
 /**
  * Scripts do painel, na ordem em que src/views/inbox.ts os carrega. As telas sob demanda
- * (lazyScreens em src/client/core/screens.ts) continuam como entrada, para manter o nome do
- * arquivo, mas não têm <script> no HTML: o `import()` da aba as baixa.
+ * (lazyScreens em src/client/core/screens.ts) continuam como entrada com nome lógico,
+ * sem <script> no HTML: o `import()` da aba as baixa.
  */
 export const PANEL_ENTRIES = [
   ['ui', 'ui.ts'],
@@ -43,7 +43,7 @@ export const LAZY_PANEL_ENTRIES = [
 ];
 
 /**
- * Páginas públicas em módulo ES, no mesmo grafo do painel: dividem com o `ui.js` os módulos de
+ * Páginas públicas em módulo ES, no mesmo grafo do painel: dividem com o módulo `ui` os módulos de
  * estado compartilhado, como os avisos de campo de `form-ui.ts`.
  */
 export const PUBLIC_MODULE_ENTRIES = [['auth-pages', 'auth-pages.ts']];

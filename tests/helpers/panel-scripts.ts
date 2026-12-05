@@ -6,6 +6,7 @@
 // opções do build de produção, com modo estrito, como todo módulo ES.
 // Os scripts clássicos (CLASSIC_ENTRIES) são lidos já compilados de public/js/.
 import fs from 'node:fs';
+import { assetPath } from '../../src/views/assets';
 import { buildSync } from 'esbuild';
 import {
   CLASSIC_ENTRIES,
@@ -107,7 +108,7 @@ export function loadScripts(window: ScriptWindow, scripts: readonly string[]) {
       loaded.add(name);
       window.__pazoPanelModules[name]();
     } else if (classicEntries.has(name)) {
-      window.eval(fs.readFileSync(`public/js/${name}.js`, 'utf8'));
+      window.eval(fs.readFileSync(`public${assetPath(`js/${name}.js`)}`, 'utf8'));
     } else {
       throw new Error(`Script desconhecido: ${script}`);
     }

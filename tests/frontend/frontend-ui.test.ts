@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Window } from 'happy-dom';
+import { assetPath } from '../../src/views/assets';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
 import { REGISTER_HTML } from '../../src/views/register';
 import { LOGIN_HTML } from '../../src/views/login';
@@ -2291,7 +2292,7 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
     assert.equal(savedMode, 'dynamic');
 
     const html = inboxHtml(undefined, 'u_test', 'loja');
-    assert.ok(html.includes('/js/inbox/boot-body.js'));
+    assert.ok(html.includes(assetPath('js/inbox/boot-body.js')));
     const workspace = await dom(html, []);
     try {
       workspace.localStorage.setItem(sidebarModeStorageKey, savedMode);
@@ -2321,7 +2322,7 @@ test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Vis
 test('Suporte restaura a abertura em outra página e respeita o estado atualizado ao voltar', async () => {
   const key = 'pazo_support_open:u_test';
   const html = inboxHtml(undefined, 'u_test', 'loja');
-  assert.ok(html.includes('/js/inbox/boot-body.js'));
+  assert.ok(html.includes(assetPath('js/inbox/boot-body.js')));
   const window = await dom(html, []);
   try {
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
@@ -2686,7 +2687,7 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
     assert.ok(!window.document.documentElement.classList.contains('pz-entry-revealing'));
     window.matchMedia = (() => ({ matches: true })) as any;
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
-    assert.ok(INBOX_HTML.includes('/js/theme-init.js'));
+    assert.ok(INBOX_HTML.includes(assetPath('js/theme-init.js')));
     loadScripts(window, ['theme-init']);
     assert.ok(!window.document.documentElement.classList.contains('pz-entry-pending'));
     panelModule(window, 'core/navigation').revealAccountEntry();
@@ -6581,7 +6582,7 @@ test('Proteção contra zoom iOS Safari cobre inputs, textareas, selects, popove
     css,
     /@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.pz-dashboard select:not\(\.pz-native-control\)[\s\S]*?body\.pz-root :is\(input[\s\S]*?\.pz-popover-search[\s\S]*?font-size: 16px;/,
   );
-  assert.match(ADMIN_HTML, /href="\/css\/tailwind\.css/);
+  assert.ok(ADMIN_HTML.includes(`href="${assetPath('css/tailwind.css')}"`));
   const fontCss = fs.readFileSync('src/styles/onest.css', 'utf8');
   assert.match(fontCss, /font-family: ['"]?Onest/);
   assert.match(fontCss, /\/fonts\/onest-latin\.woff2/);
@@ -6598,7 +6599,7 @@ test('O CSS antigo saiu: a moldura do painel usa só tokens --pz-* e não tinge 
   );
   for (const html of [INBOX_HTML, LANDING_HTML, ADMIN_HTML, REGISTER_HTML]) {
     assert.doesNotMatch(html, /pazo\.css|Plus\+Jakarta/);
-    assert.match(html, /\/css\/tailwind\.css\?v=17/);
+    assert.ok(html.includes(assetPath('css/tailwind.css')));
   }
 });
 
@@ -6617,11 +6618,12 @@ test('Telas sob demanda não têm <script> no painel e são baixadas pelo import
     'team',
     'settings',
   ]) {
-    assert.doesNotMatch(INBOX_HTML, new RegExp(`/js/inbox/${name}\\.js`), name);
-    assert.ok(chunks.includes(`import("../${name}.js")`), name);
+    const url = assetPath(`js/inbox/${name}.js`);
+    assert.ok(!INBOX_HTML.includes(url), name);
+    assert.ok(chunks.includes(`import("../${url.split('/').at(-1)}")`), name);
   }
   for (const name of ['core', 'chat', 'agenda', 'professionals', 'billing', 'onboarding'])
-    assert.match(INBOX_HTML, new RegExp(`/js/inbox/${name}\\.js`), name);
+    assert.ok(INBOX_HTML.includes(assetPath(`js/inbox/${name}.js`)), name);
 });
 
 test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferece', () => {

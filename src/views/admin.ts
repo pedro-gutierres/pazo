@@ -1,3 +1,4 @@
+import { assetPath } from './assets';
 import { PAZO_UI_SCRIPT } from './brand';
 import { pub, publicHead } from './public-page';
 
@@ -11,4 +12,4 @@ export const ADMIN_HTML = `${publicHead('Monitoramento da Plataforma | Pazo')}<b
 <section aria-labelledby="adminDeadLettersHeading" class="${pub.card}"><h2 id="adminDeadLettersHeading" class="m-0 text-base font-semibold">Falhas recentes nas filas</h2><p class="${pub.hint}">Até 10 ocorrências, sem conteúdo das mensagens. Horário de Brasília.</p><ul id="adminDeadLetters" class="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] tabular-nums"></ul></section>
 <label class="${pub.field} max-w-md" for="search">Buscar titular, negócio ou etapa<input id="search" type="search" autocomplete="off" class="${pub.control}"></label>
 <div class="overflow-auto rounded-xl border border-pz-line bg-pz-panel"><table class="w-full border-collapse text-[13px]"><thead class="bg-pz-soft"><tr><th class="${th}">Titular da conta</th><th class="${th}">Operação</th><th class="${th}">Etapa</th><th class="${th}">Prontidão</th><th class="${th}">Agendamentos</th><th class="${th}">Cadastro</th></tr></thead><tbody id="registrations"></tbody></table></div>
-</main>${PAZO_UI_SCRIPT}<script src="/js/admin.js?v=3"></script></body></html>`;
+</main>${PAZO_UI_SCRIPT}<script src="${assetPath('js/admin.js')}"></script></body></html>`;

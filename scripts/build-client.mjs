@@ -1,4 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { build } from 'esbuild';
 import {
   CLASSIC_ENTRIES,
@@ -7,35 +10,66 @@ import {
   PUBLIC_MODULE_ENTRIES,
 } from './client-entries.mjs';
 
-// public/js é todo gerado aqui: começa vazio, para não publicar pedaços com hash de um build
-// anterior nem arquivos de entradas que deixaram de existir.
-fs.rmSync('public/js', { recursive: true, force: true });
+const moduleEntries = [...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES];
+const logicalNames = new Map(
+  [...moduleEntries, ...CLASSIC_ENTRIES].map(([name, source]) => [`src/client/${source}`, name]),
+);
+const entryPoints = (entries) =>
+  Object.fromEntries(entries.map(([name, source]) => [name, `src/client/${source}`]));
+const options = {
+  ...CLIENT_BUILD_OPTIONS,
+  outdir: 'public/js',
+  entryNames: '[dir]/[name]-[hash]',
+  metafile: true,
+  write: false,
+  logLevel: 'info',
+};
 
-await Promise.all([
-  // Painel: módulos ES com um só grafo. Preact, componentes e estado ficam em pedaços
-  // compartilhados, carregados uma vez, e cada tela mantém o nome do arquivo. As páginas
-  // públicas em módulo entram no mesmo grafo.
+const cssBuild = spawnSync(
+  process.execPath,
+  [
+    'node_modules/tailwindcss/lib/cli.js',
+    '-c',
+    'tailwind.config.cjs',
+    '-i',
+    'src/styles/tailwind.css',
+    '--minify',
+  ],
+  { stdio: ['ignore', 'pipe', 'inherit'] },
+);
+if (cssBuild.error) throw cssBuild.error;
+if (cssBuild.status !== 0) process.exit(cssBuild.status ?? 1);
+
+const css = cssBuild.stdout;
+const cssHash = createHash('sha256').update(css).digest('hex').slice(0, 16);
+const cssPath = `/css/tailwind-${cssHash}.css`;
+const manifest = { 'css/tailwind.css': cssPath };
+const js = await Promise.all([
   build({
-    ...CLIENT_BUILD_OPTIONS,
-    entryPoints: Object.fromEntries(
-      [...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES].map(([name, entry]) => [
-        name,
-        `src/client/${entry}`,
-      ]),
-    ),
-    outdir: 'public/js',
+    ...options,
+    entryPoints: entryPoints(moduleEntries),
     chunkNames: 'inbox/chunks/[name]-[hash]',
     format: 'esm',
     splitting: true,
-    logLevel: 'info',
   }),
-  ...CLASSIC_ENTRIES.map(([name, entry]) =>
-    build({
-      ...CLIENT_BUILD_OPTIONS,
-      entryPoints: [`src/client/${entry}`],
-      outfile: `public/js/${name}.js`,
-      format: 'iife',
-      logLevel: 'info',
-    }),
-  ),
+  build({ ...options, entryPoints: entryPoints(CLASSIC_ENTRIES), format: 'iife' }),
 ]);
+for (const result of js) {
+  for (const [file, output] of Object.entries(result.metafile.outputs)) {
+    const name = logicalNames.get(output.entryPoint);
+    if (name) {
+      const relative = path.relative('public', file).replaceAll(path.sep, '/');
+      manifest[`js/${name}.js`] = `/${relative}`;
+    }
+  }
+}
+
+// Publica somente depois de compilar o CSS e os dois grafos de JS com sucesso.
+for (const dir of ['public/js', 'public/css']) fs.rmSync(dir, { recursive: true, force: true });
+for (const { path: file, contents } of js.flatMap((result) => result.outputFiles)) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, contents);
+}
+fs.mkdirSync('public/css', { recursive: true });
+fs.writeFileSync(`public${cssPath}`, css);
+fs.writeFileSync('public/asset-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);

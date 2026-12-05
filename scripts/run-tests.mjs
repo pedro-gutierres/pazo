@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runner unificado de testes do Pazo: descobre tests/**/*.test.ts, garante Node 24+,
-// gera bundles do client quando necessário e executa cada suíte em processo isolado.
+// gera os recursos do frontend e executa cada suíte em processo isolado.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -45,7 +45,7 @@ function discoverTests(rootDir) {
   return found.sort();
 }
 
-function runClientBuild() {
+function buildFrontend() {
   const res = spawnSync(process.execPath, ['scripts/build-client.mjs'], {
     stdio: 'inherit',
   });
@@ -100,14 +100,7 @@ async function runAll({ filters, skipBuild }) {
     return false;
   }
 
-  const needsClientBuild = selected.some((file) =>
-    ['frontend-ui.test.ts', 'operations-billing.test.ts', 'panel-bundles.test.ts'].includes(
-      path.basename(file),
-    ),
-  );
-  if (!skipBuild && needsClientBuild) {
-    runClientBuild();
-  }
+  if (!skipBuild) buildFrontend();
 
   const results = [];
   for (const testFile of selected) {
