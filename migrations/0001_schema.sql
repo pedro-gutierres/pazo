@@ -60,12 +60,12 @@ CREATE TABLE plan_offers (
 );
 -- [1. Account & Workspaces]
 CREATE TABLE tenants (
-  id               TEXT PRIMARY KEY,                 -- ex: "clinica-sorriso"
+  id               TEXT PRIMARY KEY,                 -- ex: "estudio-aurora"
   name             TEXT NOT NULL,
   phone_number_id  TEXT NOT NULL UNIQUE,             -- chave de roteamento (vem em todo webhook)
   waba_id          TEXT,
   access_token_enc TEXT,                             -- token do cliente (fase Tech Provider, criptografado)
-  bot_config       TEXT NOT NULL DEFAULT '{}',       -- JSON: dados da clínica e regras do bot
+  bot_config       TEXT NOT NULL DEFAULT '{}',       -- JSON: perfil do negócio, catálogo e canais
   active           INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 , legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT, wa_display_phone TEXT, wa_verified_name TEXT, wa_connected_at TEXT, billing_cycle TEXT DEFAULT 'monthly', existing_system TEXT, agenda_ready_at TEXT, schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')), whatsapp_diagnosed_at TEXT, demo_messages_used INTEGER NOT NULL DEFAULT 0, demo_messages_limit INTEGER NOT NULL DEFAULT 30, subscription_ends_at TEXT, billing_event_at TEXT, billing_status TEXT, renewal_canceled_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT, plan_tier TEXT CHECK(plan_tier IN ('free','pro','ultra')), subscription_starts_at TEXT, plan_price_id TEXT, auto_renew INTEGER NOT NULL DEFAULT 1 CHECK(auto_renew IN (0,1)), billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, plan_offer_id TEXT REFERENCES plan_offers(id), quota_anchor_at TEXT, quota_bridge_at TEXT, paid_transaction_id TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, paid_access_revoked INTEGER NOT NULL DEFAULT 0, slug TEXT, owner_user_id INTEGER REFERENCES users(id), modules_json TEXT NOT NULL DEFAULT '{"agenda":true,"crm":true,"followup":false,"tracking":true}', monthly_responses_limit INTEGER

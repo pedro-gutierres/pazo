@@ -13,7 +13,7 @@ const MAX = {
   sqlOutsideRepos: 48,
   clientImportsWorker: 38,
   routesImportRepos: 7,
-  clinicVocabulary: 2,
+  clinicVocabulary: 0,
   portugueseIdentifiers: 0,
   silentListLimits: 0,
   largeFiles: 0,
