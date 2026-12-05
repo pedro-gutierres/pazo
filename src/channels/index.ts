@@ -37,6 +37,7 @@ export {
   loadHistory,
   saveOutbound,
   markAnswered,
+  outboundMessageStatement,
 } from './core/conversations-repo';
 
 export {

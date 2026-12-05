@@ -1,4 +1,13 @@
-import { enqueueFollowup, normalizedTag, planFollowup } from '../../crm';
+import { settlePlanUsageStatement } from '../../billing';
+import {
+  advanceStageAfterAiReplyStatement,
+  aiHandoffEventStatement,
+  applyAiTagsStatements,
+  enqueueFollowup,
+  followupOptOutStatement,
+  normalizedTag,
+  planFollowup,
+} from '../../crm';
 import type { ChannelReplyJob } from '../../shared/types';
 import { aiResumeAt } from '../core/ai-auto-resume';
 
@@ -57,12 +66,16 @@ export const replyKey = (job: ChannelReplyJob) =>
   `reply:${job.conversationId}:${job.triggerMessageId}`;
 
 export async function releaseCanceledReplyUsage(db: D1Database, job: ChannelReplyJob) {
-  await db
-    .prepare(`UPDATE plan_usage SET status='released' WHERE tenant_id=?1 AND status='reserved'
-    AND (request_id=?2 OR (metric='images' AND instr(request_id,?2||':image:')=1))
-    AND EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?3 AND trigger_message_id=?4 AND terminal=1)`)
-    .bind(job.tenantId, replyKey(job), job.conversationId, job.triggerMessageId)
-    .run();
+  await settlePlanUsageStatement(db, {
+    tenantId: job.tenantId,
+    requestId: replyKey(job),
+    status: 'released',
+    withImages: true,
+    guard: {
+      sql: 'EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2 AND terminal=1)',
+      binds: [job.conversationId, job.triggerMessageId],
+    },
+  }).run();
 }
 
 export type ReplyRun = {
@@ -104,6 +117,14 @@ export async function claimReply(
 function ownsRun() {
   return `EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2
     AND lease_token=?3 AND terminal=0)`;
+}
+
+/** A resposta ainda pertence a esta execução (mesma condição de `ownsRun`, com os parâmetros). */
+function runGuard(job: ChannelReplyJob, run: Pick<ReplyRun, 'lease_token'>) {
+  return {
+    sql: ownsRun(),
+    binds: [job.conversationId, job.triggerMessageId, run.lease_token],
+  };
 }
 
 export function saveReplyDelivery(
@@ -217,17 +238,13 @@ export async function confirmReplyPart(
   ];
   if (chargeUsage) {
     statements.push(
-      db
-        .prepare(`UPDATE plan_usage SET status='completed' WHERE tenant_id=?4 AND request_id=?5 AND status='reserved'
-      AND (metric='responses' OR (?6=1 AND metric='voice')) AND ${ownsRun()}`)
-        .bind(
-          job.conversationId,
-          job.triggerMessageId,
-          run.lease_token,
-          job.tenantId,
-          replyKey(job),
-          voiceKey ? 1 : 0,
-        ),
+      settlePlanUsageStatement(db, {
+        tenantId: job.tenantId,
+        requestId: replyKey(job),
+        status: 'completed',
+        metrics: voiceKey ? ['responses', 'voice'] : ['responses'],
+        guard: runGuard(job, run),
+      }),
     );
   }
   const [, result] = await db.batch(statements);
@@ -293,11 +310,11 @@ export async function finishReply(
     ] as const;
     if (options.handoff && !options.supportHandoff) {
       statements.push(
-        db
-          .prepare(`INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,capi_event,capi_flag)
-        SELECT tenant_id,id,'handoff:'||id||':'||?2,?6,'ai.handoff','QualifiedLead','qualified_on_handoff'
-        FROM conversations WHERE ${pauseGuard}`)
-          .bind(...pauseBindings),
+        aiHandoffEventStatement(db, {
+          triggerMessageId: job.triggerMessageId,
+          occurredAt,
+          conversations: { sql: pauseGuard, binds: pauseBindings },
+        }),
       );
     }
     statements.push(
@@ -336,24 +353,15 @@ export async function finishReply(
   }
   if (options.confirmed && !options.supportHandoff) {
     statements.push(
-      db
-        .prepare(`WITH next_stage AS MATERIALIZED (SELECT candidate.id FROM crm_stages candidate
-      JOIN crm_effective_stages current ON current.conversation_id=?1 AND current.is_default_initial=1
-      JOIN crm_stages initial ON initial.id=current.stage_id
-      WHERE candidate.tenant_id=?4 AND candidate.kind='open' AND candidate.position>initial.position
-        AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?4)
-      ORDER BY candidate.position,candidate.id LIMIT 1)
-      UPDATE conversations SET crm_stage_id=coalesce((SELECT id FROM next_stage),crm_stage_id),crm_ai_replied=1,
-        stage_updated_at=CASE WHEN EXISTS(SELECT 1 FROM next_stage) THEN datetime('now') ELSE stage_updated_at END
-      WHERE id=?1 AND tenant_id=?4 AND crm_ai_replied=0 AND reply_epoch=?5 AND ${ownsRun()}
-        AND EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2 AND confirmed_parts>0)`)
-        .bind(
-          job.conversationId,
-          job.triggerMessageId,
-          run.lease_token,
-          job.tenantId,
-          run.reply_epoch,
-        ),
+      advanceStageAfterAiReplyStatement(db, {
+        conversationId: job.conversationId,
+        tenantId: job.tenantId,
+        guard: {
+          sql: `reply_epoch=?4 AND ${ownsRun()}
+            AND EXISTS (SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2 AND confirmed_parts>0)`,
+          binds: [job.conversationId, job.triggerMessageId, run.lease_token, run.reply_epoch],
+        },
+      }),
     );
     const tags = [
       ...new Set(
@@ -362,30 +370,12 @@ export async function finishReply(
     ].slice(0, 3);
     if (tags.length)
       statements.push(
-        db
-          .prepare(`INSERT INTO crm_tags(id,tenant_id,name,source)
-        SELECT lower(hex(randomblob(16))),?4,value,'ai' FROM json_each(?5)
-        WHERE ${ownsRun()} AND EXISTS(SELECT 1 FROM crm_workspaces WHERE id=?4)
-        ON CONFLICT(tenant_id,name) DO NOTHING`)
-          .bind(
-            job.conversationId,
-            job.triggerMessageId,
-            run.lease_token,
-            job.tenantId,
-            JSON.stringify(tags),
-          ),
-        db
-          .prepare(`INSERT INTO conversation_tags(tenant_id,conversation_id,tag_id,applied_by)
-        SELECT ?4,?1,id,'ai' FROM crm_tags WHERE tenant_id=?4 AND name IN (SELECT value FROM json_each(?5))
-          AND ${ownsRun()} AND EXISTS(SELECT 1 FROM crm_workspaces WHERE id=?4)
-        ON CONFLICT(conversation_id,tag_id) DO NOTHING`)
-          .bind(
-            job.conversationId,
-            job.triggerMessageId,
-            run.lease_token,
-            job.tenantId,
-            JSON.stringify(tags),
-          ),
+        ...applyAiTagsStatements(db, {
+          conversationId: job.conversationId,
+          tenantId: job.tenantId,
+          tags,
+          guard: runGuard(job, run),
+        }),
       );
     if (planned.length)
       statements.push(
@@ -396,12 +386,13 @@ export async function finishReply(
       );
   }
   statements.push(
-    db
-      .prepare(
-        `UPDATE plan_usage SET status='released' WHERE tenant_id=?4 AND status='reserved' AND ${ownsRun()}
-        AND (request_id=?5 OR (metric='images' AND instr(request_id,?5||':image:')=1))`,
-      )
-      .bind(job.conversationId, job.triggerMessageId, run.lease_token, job.tenantId, replyKey(job)),
+    settlePlanUsageStatement(db, {
+      tenantId: job.tenantId,
+      requestId: replyKey(job),
+      status: 'released',
+      withImages: true,
+      guard: runGuard(job, run),
+    }),
     db
       .prepare(`UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,
       delivery_json=CASE WHEN confirmed_parts>0 AND json_type(delivery_json,'$.meetingOffer')='object'
@@ -413,9 +404,12 @@ export async function finishReply(
 }
 
 export async function recordReplyOptOut(db: D1Database, job: ChannelReplyJob, run: ReplyRun) {
-  await db
-    .prepare(`UPDATE conversations SET followup_opt_out=1
-    WHERE id=?1 AND tenant_id=?4 AND last_inbound_msg_id=?2 AND reply_epoch=?5 AND ${ownsRun()}`)
-    .bind(job.conversationId, job.triggerMessageId, run.lease_token, job.tenantId, run.reply_epoch)
-    .run();
+  await followupOptOutStatement(db, {
+    conversationId: job.conversationId,
+    tenantId: job.tenantId,
+    guard: {
+      sql: `last_inbound_msg_id=?2 AND reply_epoch=?4 AND ${ownsRun()}`,
+      binds: [job.conversationId, job.triggerMessageId, run.lease_token, run.reply_epoch],
+    },
+  }).run();
 }

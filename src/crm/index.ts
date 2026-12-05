@@ -122,3 +122,12 @@ export {
   type TrackingConfigColumn,
 } from './tracking-settings-repo';
 export { verifyWebhookDestination } from './webhook-destination';
+export {
+  advanceStageAfterAiReplyStatement,
+  aiHandoffEventStatement,
+  applyAiTagsStatements,
+  captureInboundTrackingStatement,
+  followupOptOutStatement,
+  markConversationLostStatement,
+  type TrackedConversation,
+} from './crm-writes-repo';

@@ -154,7 +154,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
 
 // Gravações fora do dono que ainda existem. Só desce: ao mover uma gravação para o dono,
 // baixe o número no mesmo commit.
-const MAX_FOREIGN_WRITES = 22;
+const MAX_FOREIGN_WRITES = 9;
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -233,7 +233,9 @@ export function foreignWrites() {
 
 test('Dados: toda tabela do schema tem dono declarado', () => {
   const schema = fs.readFileSync('migrations/0001_schema.sql', 'utf8');
-  const tables = [...schema.matchAll(/CREATE (?:TABLE|VIEW) (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]!);
+  const tables = [...schema.matchAll(/CREATE (?:TABLE|VIEW) (?:IF NOT EXISTS )?(\w+)/g)].map(
+    (m) => m[1]!,
+  );
   assert.deepEqual(
     tables.filter((table) => !TABLE_OWNERS[table]),
     [],

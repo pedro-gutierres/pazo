@@ -1,3 +1,4 @@
+import { markConversationLostStatement } from '../crm';
 import { splitTotal, totalColumn } from '../shared/list-total';
 import { appointmentEndSql, openAppointmentStatuses } from './attendance-sql';
 
@@ -76,15 +77,19 @@ export async function markAppointmentNoShow(
         WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
       )
       .bind(params.appointmentId, params.tenantId),
-    db
-      .prepare(
-        `UPDATE conversations SET lost_reason=?3,lost_notes=NULL,stage_updated_at=datetime('now'),
-        crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=?2 AND kind='lost' ORDER BY position,id LIMIT 1)
-        WHERE id=?1 AND tenant_id=?2 AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?2)
-          AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?1 AND kind='open')
-          AND EXISTS (SELECT 1 FROM appointments WHERE id=?4 AND tenant_id=?2 AND status='no_show')`,
-      )
-      .bind(params.conversationId, params.tenantId, params.reason, params.appointmentId),
+    ...(params.conversationId
+      ? [
+          markConversationLostStatement(db, {
+            conversationId: params.conversationId,
+            tenantId: params.tenantId,
+            reason: params.reason,
+            guard: {
+              sql: "EXISTS (SELECT 1 FROM appointments WHERE id=?1 AND tenant_id=?2 AND status='no_show')",
+              binds: [params.appointmentId, params.tenantId],
+            },
+          }),
+        ]
+      : []),
   ]);
   return Boolean(marked?.meta.changes);
 }

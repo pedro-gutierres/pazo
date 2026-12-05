@@ -1,3 +1,4 @@
+import { ALWAYS, paramAfter, type SqlGuard } from '../../shared/sql-guard';
 import type { ChatTurn } from '../../shared/claude';
 import { ensureConversation } from './channel-conversations-repo';
 
@@ -144,6 +145,38 @@ export async function saveOutbound(
     )
     .bind(tenantId, identity.accountId, identity.conversationId, contact, waMessageId, body)
     .run();
+}
+
+/**
+ * Peça de gravação: mensagem enviada fora do motor de resposta (ex.: follow-up), gravada na
+ * conversa com os dados do canal dela, enquanto a condição de quem chama valer.
+ */
+export function outboundMessageStatement(
+  db: D1Database,
+  input: {
+    conversationId: string;
+    tenantId: string;
+    externalMessageId: string;
+    body: string;
+    status: 'followup';
+    guard?: SqlGuard;
+  },
+) {
+  const guard = input.guard ?? ALWAYS;
+  const at = paramAfter(guard);
+  return db
+    .prepare(`INSERT OR IGNORE INTO messages
+      (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,wa_message_id,body,status)
+      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,'out',${at(3)},${at(3)},${at(4)},${at(5)}
+      FROM conversations c WHERE c.id=${at(1)} AND c.tenant_id=${at(2)} AND (${guard.sql})`)
+    .bind(
+      ...guard.binds,
+      input.conversationId,
+      input.tenantId,
+      input.externalMessageId,
+      input.body,
+      input.status,
+    );
 }
 
 export async function markAnswered(db: D1Database, waMessageId: string): Promise<void> {

@@ -1,4 +1,4 @@
-import { explicitFollowupOptOut, type TextTrackingRule } from '../../crm';
+import { captureInboundTrackingStatement, explicitFollowupOptOut } from '../../crm';
 import type { ChannelReplyJob, InboundJob, InstagramInboundJob } from '../../shared/types';
 import type { ChannelConversation, StoredMedia } from '../core/channel-conversations-repo';
 
@@ -21,50 +21,6 @@ export type InboundRow = {
 
 const inboundColumns =
   'id,body,status,media_key,media_mime,media_type,audio_unavailable,inbound_image_count,media_prepared,created_at,provider_received_at,ingested_at';
-
-async function captureInboundTracking(
-  db: D1Database,
-  conversation: ChannelConversation,
-  messageId: string,
-  occurredAt: string,
-  text?: string | null,
-  referral?: InboundJob['referral'],
-) {
-  const isText = Boolean(text?.trim());
-  let rulesVersion = '[]';
-  let rule: TextTrackingRule | undefined;
-  if (
-    text &&
-    isText &&
-    !referral &&
-    (conversation.tracking_text_seen === 0 ||
-      (conversation.channel === 'instagram' && conversation.attribution_source === null))
-  ) {
-    rulesVersion =
-      (await db
-        .prepare('SELECT text_rules_json FROM workspace_tracking_configs WHERE tenant_id=?1')
-        .bind(conversation.tenant_id)
-        .first<string>('text_rules_json')) ?? '[]';
-    const lower = text.toLowerCase();
-    rule = (JSON.parse(rulesVersion) as TextTrackingRule[]).find((item) =>
-      lower.includes(item.matchText.toLowerCase()),
-    );
-  }
-  return db
-    .prepare(`INSERT INTO tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
-      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE changes()=1`)
-    .bind(
-      crypto.randomUUID(),
-      conversation.tenant_id,
-      conversation.id,
-      messageId,
-      occurredAt,
-      Number(isText),
-      referral ? JSON.stringify(referral) : null,
-      rule ? JSON.stringify(rule) : null,
-      rulesVersion,
-    );
-}
 
 export async function recordWhatsAppInbound(
   db: D1Database,
@@ -114,7 +70,7 @@ export async function recordWhatsAppInbound(
         Number(job.type === 'image'),
         now,
       ),
-    await captureInboundTracking(
+    await captureInboundTrackingStatement(
       db,
       conversation,
       job.waMessageId,
@@ -173,7 +129,7 @@ export async function recordInstagramInbound(
         job.attachments.filter((item) => item.type === 'image').length,
         Date.now(),
       ),
-    await captureInboundTracking(
+    await captureInboundTrackingStatement(
       db,
       conversation,
       job.externalMessageId,

@@ -1,5 +1,6 @@
 import type { Tenant } from '../shared/types';
 import type { BillingCycle, PlanMetric, PlanOffer } from './plans';
+import { ALWAYS, paramAfter, type SqlGuard } from '../shared/sql-guard';
 
 export const offerColumns =
   'id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published,workspaces';
@@ -221,6 +222,38 @@ export async function reservePlanUsageRow(
       params.ownerUserId,
     )
     .run();
+}
+
+/**
+ * Peça de gravação: encerra (`completed`) ou devolve (`released`) uma reserva de uso, para o
+ * chamador pôr no mesmo `batch` da entrega. `withImages` inclui as reservas de imagem da mesma
+ * resposta (`<requestId>:image:<n>`); `guard` só deixa gravar enquanto a condição valer.
+ */
+export function settlePlanUsageStatement(
+  db: D1Database,
+  input: {
+    tenantId: string;
+    requestId: string;
+    status: 'released' | 'completed';
+    metrics?: readonly PlanMetric[];
+    withImages?: boolean;
+    guard?: SqlGuard;
+  },
+): D1PreparedStatement {
+  const guard = input.guard ?? ALWAYS;
+  const at = paramAfter(guard);
+  const images = input.withImages
+    ? ` OR (metric='images' AND instr(request_id,${at(3)}||':image:')=1)`
+    : '';
+  const metrics = input.metrics?.length
+    ? ` AND metric IN (${input.metrics.map((metric) => `'${metric}'`).join(',')})`
+    : '';
+  return db
+    .prepare(
+      `UPDATE plan_usage SET status=${at(1)} WHERE tenant_id=${at(2)} AND status='reserved'
+      AND (request_id=${at(3)}${images})${metrics} AND (${guard.sql})`,
+    )
+    .bind(...guard.binds, input.status, input.tenantId, input.requestId);
 }
 
 export async function updatePlanUsageStatus(

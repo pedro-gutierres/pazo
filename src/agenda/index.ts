@@ -82,7 +82,11 @@ export {
 } from './attendance-outcome';
 export { agendaBlocks } from './blocks';
 export { runDayBeforeConfirmations } from './confirmations';
-export { refreshAgendaAfterProfessionalChange, validAgendaAvailability } from './readiness';
+export {
+  refreshAgendaAfterProfessionalChange,
+  setScheduleModeIfAvailable,
+  validAgendaAvailability,
+} from './readiness';
 export {
   ensureSoloProfessionalId,
   formatProfessionalDailySchedule,

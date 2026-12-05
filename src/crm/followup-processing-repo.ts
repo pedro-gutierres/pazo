@@ -1,3 +1,5 @@
+import { outboundMessageStatement } from '../channels';
+import { settlePlanUsageStatement } from '../billing';
 import type { FollowupJob } from './followup-contract';
 import { enqueueFollowup, type planFollowup } from './followup-repo';
 
@@ -72,13 +74,18 @@ export async function recordSentFollowupAndEnqueueNext(
   now: number,
 ) {
   await db.batch([
-    db
-      .prepare(`INSERT OR IGNORE INTO messages
-      (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,wa_message_id,body,status)
-      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,'out',?3,?3,?4,'followup'
-      FROM followup_jobs j JOIN conversations c ON c.id=j.conversation_id AND c.tenant_id=j.tenant_id
-      WHERE j.id=?1 AND j.lease_token=?2 AND j.status='processing' AND j.sending_at IS NOT NULL`)
-      .bind(job.id, job.lease_token, msgId, body),
+    outboundMessageStatement(db, {
+      conversationId: job.conversation_id,
+      tenantId: job.tenant_id,
+      externalMessageId: msgId,
+      body,
+      status: 'followup',
+      guard: {
+        sql: `EXISTS (SELECT 1 FROM followup_jobs j WHERE j.id=?1 AND j.lease_token=?2
+          AND j.status='processing' AND j.sending_at IS NOT NULL)`,
+        binds: [job.id, job.lease_token],
+      },
+    }),
     db
       .prepare(`UPDATE followup_jobs SET status='sent',sent_message_id=?3,updated_at=?4,lease_token=NULL,lease_until=0
       WHERE id=?1 AND lease_token=?2 AND status='processing' AND sending_at IS NOT NULL`)
@@ -116,11 +123,12 @@ export async function saveContextualFollowupAndCompleteUsage(
         "UPDATE followup_jobs SET rendered_body=?3 WHERE id=?1 AND lease_token=?2 AND status='processing'",
       )
       .bind(job.id, job.lease_token, text),
-    db
-      .prepare(
-        "UPDATE plan_usage SET status='completed' WHERE tenant_id=?1 AND metric='responses' AND request_id=?2 AND status='reserved'",
-      )
-      .bind(tenantId, usageKey),
+    settlePlanUsageStatement(db, {
+      tenantId,
+      requestId: usageKey,
+      status: 'completed',
+      metrics: ['responses'],
+    }),
   ]);
 }
 

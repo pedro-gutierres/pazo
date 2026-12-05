@@ -1,4 +1,3 @@
-import { validAgendaAvailability } from '../agenda';
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
 import { teamMemberHasWorkspaceSql } from './team-access-repo';
@@ -26,20 +25,6 @@ export async function findWorkspaceStatusByIdentifier(
     .prepare('SELECT id,active FROM tenants WHERE slug=?1 OR id=?2 ORDER BY slug=?1 DESC LIMIT 1')
     .bind(identifier.toLowerCase(), identifier)
     .first<{ id: string; active: number }>();
-}
-
-export async function updateWorkspaceScheduleModeIfAvailable(
-  db: D1Database,
-  tenantId: string,
-  mode: string,
-  reviewedAt: string,
-): Promise<boolean> {
-  const result = await db
-    .prepare(`UPDATE tenants SET schedule_mode=?2,agenda_reviewed_at=?3,agenda_ready_at=?3
-      WHERE id=?1 AND (${validAgendaAvailability})`)
-    .bind(tenantId, mode, reviewedAt)
-    .run();
-  return Boolean(result.meta.changes);
 }
 
 export async function listOwnedWorkspaceRows(

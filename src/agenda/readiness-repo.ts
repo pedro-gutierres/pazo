@@ -16,6 +16,21 @@ export const validAgendaAvailability = `EXISTS (SELECT 1 ${activeProfessionals})
   ),0)
 )`;
 
+/** Grava o modo da agenda escolhido no cadastro, só se os profissionais ativos têm expediente válido. */
+export async function setScheduleModeIfAvailable(
+  db: D1Database,
+  tenantId: string,
+  mode: string,
+  reviewedAt: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(`UPDATE tenants SET schedule_mode=?2,agenda_reviewed_at=?3,agenda_ready_at=?3
+      WHERE id=?1 AND (${validAgendaAvailability})`)
+    .bind(tenantId, mode, reviewedAt)
+    .run();
+  return Boolean(result.meta.changes);
+}
+
 export function refreshAgendaAfterProfessionalChange(db: D1Database, tenantId: string) {
   return db
     .prepare(`UPDATE tenants SET agenda_ready_at=CASE WHEN (${validAgendaAvailability})

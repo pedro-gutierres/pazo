@@ -15,6 +15,7 @@ export {
   tenantOfferSelect,
   type PlanOffer,
 } from './plans';
+export { settlePlanUsageStatement } from './plans-repo';
 export {
   inspectStripeSignature,
   verifyStripeSignature,

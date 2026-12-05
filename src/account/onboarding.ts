@@ -1,3 +1,4 @@
+import { setScheduleModeIfAvailable } from '../agenda';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from './access';
@@ -13,7 +14,6 @@ import { registrationTokenValid, validRegistrationEmail } from './registration-v
 import { requireSession } from './api-auth';
 import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
-import { updateWorkspaceScheduleModeIfAvailable } from './workspaces-repo';
 import { ruleSummary, loadWorkspaceRules } from '../rules';
 import { logError } from '../shared/log';
 
@@ -108,7 +108,7 @@ export async function handleOnboarding(
         400,
       );
     }
-    const updatedScheduleMode = await updateWorkspaceScheduleModeIfAvailable(
+    const updatedScheduleMode = await setScheduleModeIfAvailable(
       env.DB,
       tenant.id,
       body.mode,

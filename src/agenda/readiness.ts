@@ -1,1 +1,5 @@
-export { refreshAgendaAfterProfessionalChange, validAgendaAvailability } from './readiness-repo';
+export {
+  refreshAgendaAfterProfessionalChange,
+  setScheduleModeIfAvailable,
+  validAgendaAvailability,
+} from './readiness-repo';
