@@ -124,7 +124,7 @@ export async function loadHistory(
     .map((m) => ({ role: m.direction === 'in' ? 'user' : 'assistant', content: m.body }));
 
   // O Claude exige que a conversa comece com uma fala do usuário.
-  while (turns.length && turns[0].role !== 'user') turns.shift();
+  while (turns[0] && turns[0].role !== 'user') turns.shift();
   return turns;
 }
 

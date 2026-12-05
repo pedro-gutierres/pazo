@@ -480,8 +480,9 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     }
     draw();
 
-    if (!activeConversationId.value && nextList.length > 0 && !isAutoRefresh && !more) {
-      void selectChat(nextList[0].id);
+    const firstConversation = nextList[0];
+    if (!activeConversationId.value && firstConversation && !isAutoRefresh && !more) {
+      void selectChat(firstConversation.id);
     }
   } catch (err) {
     if (request !== listRequest || revision !== channelRevision.value) return;

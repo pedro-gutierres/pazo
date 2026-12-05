@@ -106,7 +106,9 @@ export async function prepareInstagramMedia(
     graphLinks ??= accountToken().then((value) =>
       value ? getInstagramAttachments(value, job.externalMessageId) : [],
     );
-    const type = job.attachments[position].type;
+    const attachment = job.attachments[position];
+    if (!attachment) return undefined;
+    const type = attachment.type;
     const sameType = job.attachments.slice(0, position).filter((item) => item.type === type).length;
     return (await graphLinks).filter((item) => item.type === type)[sameType];
   };

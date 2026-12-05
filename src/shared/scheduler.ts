@@ -46,6 +46,7 @@ export async function runNamedTasks(tasks: NamedScheduledTask[]): Promise<TaskRu
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i];
     const outcome = settled[i];
+    if (!task || !outcome) continue;
     if (outcome.status === 'fulfilled') {
       summaries.push({ name: task.name, status: 'fulfilled', critical: Boolean(task.critical) });
       continue;

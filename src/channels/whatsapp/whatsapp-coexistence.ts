@@ -323,7 +323,7 @@ async function attachPendingMedia(env: Env, connection: Connection, id: string) 
   }
   const type =
     row.media_type === 'sticker' ? 'image' : row.media_type === 'voice' ? 'audio' : row.media_type;
-  const providedMime = media.mimeType.split(';', 1)[0].toLowerCase();
+  const providedMime = (media.mimeType.split(';', 1)[0] ?? '').toLowerCase();
   const mime =
     /^(image\/(jpeg|png|webp|gif)|audio\/[a-z0-9.+-]+|video\/(mp4|3gpp)|text\/plain|application\/(pdf|msword|vnd\.ms-[a-z]+|vnd\.openxmlformats-officedocument\.[a-z.]+))$/.test(
       providedMime,
@@ -582,7 +582,10 @@ export async function processWhatsAppImport(env: Env, objectKey: string) {
       if (field !== 'history' || (await acceptsWhatsAppHistory(env.DB, connection))) {
         const operations = importOperations(field, value, env, connection);
         const end = Math.min(operations.length, row.position + 12);
-        for (let index = row.position; index < end; index++) await operations[index]();
+        for (let index = row.position; index < end; index++) {
+          const operation = operations[index];
+          if (operation) await operation();
+        }
         if (end < operations.length) next = end;
       }
     }

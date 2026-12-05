@@ -93,7 +93,7 @@ async function validateFile(file: File): Promise<SimulationFile> {
       : format.mime.endsWith('ogg')
         ? prefix.startsWith('OggS')
         : format.mime === 'audio/mpeg'
-          ? prefix.startsWith('ID3') || (header[0] === 255 && (header[1] & 224) === 224)
+          ? prefix.startsWith('ID3') || (header[0] === 255 && ((header[1] ?? 0) & 224) === 224)
           : prefix.slice(4, 8) === 'ftyp';
     if (!validFormat || duration === null)
       throw new SimulationMediaError('Envie um áudio válido em WAV, MP3, M4A ou OGG/Opus.');

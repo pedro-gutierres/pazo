@@ -39,10 +39,11 @@ export async function handleOverviewRoutes(
       return jsonResponse(result, 200, noStore);
     }
     const quota = /^\/api\/overview\/workspaces\/([a-zA-Z0-9_-]+)\/quota$/.exec(path);
-    if (quota) {
+    const quotaSlug = quota?.[1];
+    if (quotaSlug) {
       if (request.method !== 'PATCH') return wrongMethod();
       if (auth.portal.kind === 'team') return denied();
-      const workspace = await authorizeWorkspace(env.DB, quota[1], user.id, auth.portal);
+      const workspace = await authorizeWorkspace(env.DB, quotaSlug, user.id, auth.portal);
       if ('response' in workspace) return workspace.response;
       if (workspace.tenant.owner_user_id !== user.id) return denied();
       const { monthly_responses_limit: limit } = await readJsonBody(

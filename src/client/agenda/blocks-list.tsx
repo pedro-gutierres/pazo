@@ -10,8 +10,8 @@ export type AgendaBlock = {
 /** "02/01/2030 às 09:00–10:00" no mesmo dia; "… até …" quando termina em outro dia. */
 export function formatBlockPeriod(start: string, end: string) {
   const format = (value: string) => {
-    const [date, time] = value.split(/[ T]/);
-    const [year, month, day] = date.split('-');
+    const [date = '', time = ''] = value.split(/[ T]/);
+    const [year = '', month = '', day = ''] = date.split('-');
     return day + '/' + month + '/' + year + ' às ' + time;
   };
   return start.slice(0, 10) === end.slice(0, 10)

@@ -48,8 +48,9 @@ import { isSoloWorkspace } from './core/workspace-permissions';
 import { reportError } from './core/report';
 
 function todayInBrasilia() {
-  const key = getBrasiliaDateKey(getNowBrasilia());
-  const [year, month] = key.split('-').map(Number);
+  const now = getNowBrasilia();
+  const key = getBrasiliaDateKey(now);
+  const [year = now.getFullYear(), month = now.getMonth() + 1] = key.split('-').map(Number);
   return { year, month: month - 1, selectedDate: key };
 }
 
@@ -84,7 +85,10 @@ export function visibleAgendaRange(view: {
   ] as const;
   const starts = months.map(([y, m]) => monthStart(y, m)).sort();
   const ends = months.map(([y, m]) => monthStart(y, m + 1)).sort();
-  return { from: starts[0], to: ends[ends.length - 1] };
+  return {
+    from: starts[0] ?? monthStart(view.calYear, view.calMonth),
+    to: ends[ends.length - 1] ?? monthStart(view.calYear, view.calMonth + 1),
+  };
 }
 let newModalSeq = 0;
 let slotCheckSeq = 0;
@@ -157,7 +161,7 @@ function drawCalendarAndDaily() {
     });
   }
 
-  const [y, m, d] = ui.calSelectedDate.split('-').map(Number);
+  const [y = ui.calYear, m = ui.calMonth + 1, d = 1] = ui.calSelectedDate.split('-').map(Number);
   const selectedDateObj = new Date(y, (m || 1) - 1, d || 1);
   const weekday = WEEKDAY_NAMES[selectedDateObj.getDay()] || '';
   const dailyTitle = `${weekday}, ${d} de ${MONTH_NAMES[(m || 1) - 1]} de ${y}`;
@@ -250,7 +254,8 @@ function drawTable() {
 function pickProfessionalForService(serviceId: string, preferred: string): string {
   const eligible = eligibleProfessionalsForService(serviceId, '', professionals.value);
   if (preferred && eligible.some((p) => String(p.id) === preferred)) return preferred;
-  if (isSoloWorkspace() && eligible.length) return String(eligible[0].id);
+  const first = eligible[0];
+  if (isSoloWorkspace() && first) return String(first.id);
   return '';
 }
 

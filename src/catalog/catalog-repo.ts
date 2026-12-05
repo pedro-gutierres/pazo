@@ -70,5 +70,5 @@ export async function writeCatalog(
   const statements = [update, ...scopeUpdates];
   if (scopeUpdates.length) statements.push(refreshAgendaAfterProfessionalChange(db, tenant.id));
   const [saved] = await db.batch(statements);
-  return saved.meta.changes > 0;
+  return (saved?.meta.changes ?? 0) > 0;
 }

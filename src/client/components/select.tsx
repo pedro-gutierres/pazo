@@ -159,8 +159,10 @@ export function SelectControl({
   };
 
   const move = (from: number, step: number) => {
-    for (let index = from + step; index >= 0 && index < items.length; index += step)
-      if (!items[index].disabled) return index;
+    for (let index = from + step; index >= 0 && index < items.length; index += step) {
+      const item = items[index];
+      if (item && !item.disabled) return index;
+    }
     return from;
   };
 

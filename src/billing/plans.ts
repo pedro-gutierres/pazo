@@ -256,13 +256,13 @@ function civilDate(instant: number) {
   );
   return new Date(
     Date.UTC(
-      parts.year,
-      parts.month - 1,
-      parts.day,
-      parts.hour,
-      parts.minute,
-      parts.second,
-      parts.fractionalSecond,
+      parts.year ?? 0,
+      (parts.month ?? 1) - 1,
+      parts.day ?? 1,
+      parts.hour ?? 0,
+      parts.minute ?? 0,
+      parts.second ?? 0,
+      parts.fractionalSecond ?? 0,
     ),
   );
 }

@@ -51,7 +51,7 @@ export async function handleTeamRoutes(
   try {
     // 1) Rotas públicas de aceite de convite (exclusivas do subdomínio da equipe)
     const inviteInspectMatch = /^\/api\/team\/invite\/([^/]+)$/.exec(path);
-    if (inviteInspectMatch) {
+    if (inviteInspectMatch?.[1]) {
       if (portal.kind !== 'team') {
         return jsonResponse(
           { error: 'Abra o link de convite pelo endereço exclusivo da equipe.' },
@@ -65,7 +65,7 @@ export async function handleTeamRoutes(
     }
 
     const inviteAcceptMatch = /^\/api\/team\/invite\/([^/]+)\/accept$/.exec(path);
-    if (inviteAcceptMatch) {
+    if (inviteAcceptMatch?.[1]) {
       if (portal.kind !== 'team') {
         return jsonResponse(
           { error: 'Abra o link de convite pelo endereço exclusivo da equipe.' },
@@ -149,7 +149,7 @@ export async function handleTeamRoutes(
     }
 
     const resendMatch = /^\/api\/team\/invites\/([^/]+)\/resend$/.exec(path);
-    if (resendMatch && request.method === 'POST') {
+    if (resendMatch?.[1] && request.method === 'POST') {
       const resent = await resendTeamInvite(
         env.DB,
         env,
@@ -161,13 +161,13 @@ export async function handleTeamRoutes(
     }
 
     const inviteDeleteMatch = /^\/api\/team\/invites\/([^/]+)$/.exec(path);
-    if (inviteDeleteMatch && request.method === 'DELETE') {
+    if (inviteDeleteMatch?.[1] && request.method === 'DELETE') {
       await cancelTeamInvite(env.DB, user.id, decodeURIComponent(inviteDeleteMatch[1]));
       return jsonResponse({ success: true }, 200, noStore);
     }
 
     const memberMatch = /^\/api\/team\/members\/([^/]+)$/.exec(path);
-    if (memberMatch) {
+    if (memberMatch?.[1]) {
       const memberId = decodeURIComponent(memberMatch[1]);
       if (request.method === 'PATCH') {
         const body = await readJsonBody(request, teamMemberBody, teamBodyLimit);

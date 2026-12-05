@@ -202,8 +202,11 @@ export const configActions: ConfigActions = {
     const order = [...state.order];
     const index = order.indexOf(id);
     const target = index + delta;
-    if (index < 0 || target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target], order[index]];
+    const current = order[index];
+    const swapped = order[target];
+    if (current === undefined || swapped === undefined) return;
+    order[index] = swapped;
+    order[target] = current;
     dirtyRef.value = true;
     captureGuidance();
     update({ order });

@@ -10,13 +10,13 @@ export function parseDurationMinutes(durationStr?: string | null): number {
   if (!durationStr) return 30;
   const s = String(durationStr).toLowerCase().trim();
   const hMatch = s.match(/(\d+)\s*h(?:oras?)?(?:\s*(\d+))?/);
-  if (hMatch) {
+  if (hMatch?.[1]) {
     const hours = parseInt(hMatch[1], 10);
     const mins = hMatch[2] ? parseInt(hMatch[2], 10) : 0;
     return hours * 60 + mins;
   }
   const mMatch = s.match(/(\d+)\s*m/);
-  if (mMatch) {
+  if (mMatch?.[1]) {
     return parseInt(mMatch[1], 10);
   }
   const num = parseInt(s, 10);
@@ -31,10 +31,12 @@ export function parseAppointmentTimeInterval(
   if (!validLocalDate(scheduledAt)) return null;
   const dateMatch = scheduledAt.match(/(\d{4}-\d{2}-\d{2})/);
   const timeMatch = scheduledAt.match(/(\d{2}):(\d{2})/);
-  if (!dateMatch || !timeMatch) return null;
+  const date = dateMatch?.[1];
+  const hourStr = timeMatch?.[1];
+  const minStr = timeMatch?.[2];
+  if (!date || !hourStr || !minStr) return null;
 
-  const date = dateMatch[1];
-  const startMin = parseInt(timeMatch[1], 10) * 60 + parseInt(timeMatch[2], 10);
+  const startMin = parseInt(hourStr, 10) * 60 + parseInt(minStr, 10);
   const durMin = parseDurationMinutes(durationStr);
   const endMin = startMin + durMin;
   if (durationMinutes(durationStr || '30 min') === null || endMin > 1440) return null;
@@ -47,9 +49,13 @@ function parseHmMinutes(hm?: string | null): number | null {
   const m = String(hm)
     .trim()
     .match(/^(\d{2}):(\d{2})$/);
-  if (!m) return null;
-  if (Number(m[1]) > 23 || Number(m[2]) > 59) return null;
-  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  const hourStr = m?.[1];
+  const minStr = m?.[2];
+  if (!hourStr || !minStr) return null;
+  const hours = parseInt(hourStr, 10);
+  const mins = parseInt(minStr, 10);
+  if (hours > 23 || mins > 59) return null;
+  return hours * 60 + mins;
 }
 
 const WEEKDAY_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -105,6 +111,9 @@ export async function checkAppointmentConflict(
       }
 
       const [yy, mm, dd] = targetInterval.date.split('-').map(Number);
+      if (yy === undefined || mm === undefined || dd === undefined) {
+        return { conflict: true, reason: 'Informe uma data e um horário válidos.' };
+      }
       const dayOfWeek = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
       const workingDays = professionalWorkingDays(prof);
 

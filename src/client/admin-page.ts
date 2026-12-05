@@ -24,10 +24,11 @@ interface AdminOverviewResponse {
 
 (() => {
   let overview: AdminOverviewResponse = { tenants: [], stats: {}, dead_letters: [] };
+  const defaultStage = 'Conta gratuita';
   const stages: Record<string, string> = {
     active: 'Assinante ativo',
     ended: 'Assinatura encerrada',
-    free: 'Conta gratuita',
+    free: defaultStage,
   };
   const queueJobs: Record<DeadLetterOccurrence['job_kind'], string> = {
     inbound: 'Mensagem recebida',
@@ -78,7 +79,7 @@ interface AdminOverviewResponse {
     body.replaceChildren();
     const query = (getInput('search')?.value || '').toLocaleLowerCase('pt-BR');
     for (const t of overview.tenants) {
-      const stage = stages[t.commercial_status || ''] || stages.free;
+      const stage = stages[t.commercial_status || ''] ?? defaultStage;
       if (
         ![t.owner_name, t.owner_email, t.name, stage, t.test_label]
           .join(' ')

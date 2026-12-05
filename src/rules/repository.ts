@@ -220,7 +220,7 @@ export async function deleteRuleAndUnlink(
         .bind(tenantId),
     );
   const [result] = await db.batch(statements);
-  return result.meta.changes > 0;
+  return (result?.meta.changes ?? 0) > 0;
 }
 
 /**
@@ -273,5 +273,5 @@ export async function updateRuleAndPause(
         .bind(tenantId, options.pauseInstagramAccountId),
     );
   const [result] = await db.batch(statements);
-  return result.meta.changes > 0;
+  return (result?.meta.changes ?? 0) > 0;
 }

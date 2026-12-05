@@ -61,8 +61,8 @@ const today = () =>
 const dayValue = (date: Date) =>
   date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate());
 const fromDay = (value: string) => {
-  const parts = value.split('-').map(Number);
-  return new Date(parts[0], parts[1] - 1, parts[2], 12);
+  const [year = 1970, month = 1, day = 1] = value.split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
 };
 const normalize = (text: string) =>
   String(text)
@@ -170,7 +170,7 @@ function optionKeys(event: KeyboardEvent, container: HTMLElement) {
   else if (event.key === 'End') index = options.length - 1;
   else return;
   event.preventDefault();
-  options[index].focus();
+  options[index]?.focus();
 }
 
 function openSelect(input: HTMLSelectElement, trigger: HTMLButtonElement, query = '') {
@@ -343,7 +343,7 @@ function openCalendar(input: HTMLInputElement, trigger: HTMLButtonElement) {
 
 function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
   if (input.disabled) return;
-  const [initialHour, initialMinute] = (input.value || '09:00').split(':').map(Number);
+  const [initialHour = 9, initialMinute = 0] = (input.value || '09:00').split(':').map(Number);
   let hour = initialHour,
     minute = initialMinute;
   const popup = node('div', 'pz-popover pz-picker');
@@ -360,8 +360,8 @@ function openTime(input: HTMLInputElement, trigger: HTMLButtonElement) {
 
   function sync() {
     exact.value = two(hour) + ':' + two(minute);
-    for (let column = 0; column < lists.length; column++) {
-      for (const item of Array.from(lists[column].querySelectorAll<HTMLButtonElement>('button'))) {
+    for (const [column, list] of lists.entries()) {
+      for (const item of Array.from(list.querySelectorAll<HTMLButtonElement>('button'))) {
         item.setAttribute(
           'aria-pressed',
           String(Number(item.dataset.value) === (column ? minute : hour)),

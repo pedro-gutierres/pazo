@@ -129,8 +129,9 @@ export async function askPatientSimulation(
 ) {
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
-  if (latest?.role === 'user' && recent.length) {
-    recent[recent.length - 1].content = redactAssistantText(latest.content).trim();
+  const lastRecent = recent.at(-1);
+  if (latest?.role === 'user' && lastRecent) {
+    lastRecent.content = redactAssistantText(latest.content).trim();
   }
 
   const modules = parseWorkspaceModules(tenant);

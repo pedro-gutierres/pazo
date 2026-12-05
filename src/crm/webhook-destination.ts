@@ -30,6 +30,7 @@ function unavailable(): never {
 
 function publicIpv4(ip: string) {
   const [a, b, c] = ip.split('.').map(Number);
+  if (a === undefined || b === undefined || c === undefined) return false;
   return (
     a > 0 &&
     a < 224 &&
@@ -50,6 +51,7 @@ function publicIpv6(ip: string) {
     .slice(1, -1)
     .split(':')
     .map((part) => Number.parseInt(part || '0', 16));
+  if (first === undefined || second === undefined) return false;
   return (
     first >= 0x2000 &&
     first < 0x4000 &&

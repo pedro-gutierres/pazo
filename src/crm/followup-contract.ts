@@ -58,8 +58,8 @@ function localParts(epoch: number) {
     saoPauloClock.formatToParts(epoch).map((part) => [part.type, Number(part.value)]),
   );
   return {
-    day: Date.UTC(fields.year, fields.month - 1, fields.day),
-    minutes: fields.hour * 60 + fields.minute,
+    day: Date.UTC(fields.year ?? 0, (fields.month ?? 1) - 1, fields.day ?? 1),
+    minutes: (fields.hour ?? 0) * 60 + (fields.minute ?? 0),
   };
 }
 

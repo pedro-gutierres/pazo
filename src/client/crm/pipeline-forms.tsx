@@ -142,8 +142,13 @@ export function StageManager({
     setDraft((list) => list.map((stage, at) => ({ ...stage, [prop]: at === index && on ? 1 : 0 })));
   const move = (index: number, offset: number) =>
     setDraft((list) => {
+      const targetIndex = index + offset;
+      const current = list[index];
+      const target = list[targetIndex];
+      if (!current || !target) return list;
       const next = [...list];
-      [next[index], next[index + offset]] = [next[index + offset], next[index]];
+      next[index] = target;
+      next[targetIndex] = current;
       return next;
     });
 

@@ -23,5 +23,5 @@ export async function resumeUnansweredHandoffs(db: D1Database, now = Date.now())
     // A equipe assumiu (ou a pausa já saiu): a conversa fica como está.
     db.prepare(`UPDATE conversations SET ai_resume_at=NULL WHERE ${due}`).bind(at),
   ]);
-  return { resumed: resumed.meta.changes ?? 0 };
+  return { resumed: resumed?.meta.changes ?? 0 };
 }

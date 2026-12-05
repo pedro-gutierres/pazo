@@ -31,7 +31,7 @@ export async function createRegistrationVerification(
 ) {
   const random = new Uint32Array(1);
   crypto.getRandomValues(random);
-  const code = String(100000 + (random[0] % 900000));
+  const code = String(100000 + ((random[0] ?? 0) % 900000));
   const now = new Date();
   await db
     .prepare(`INSERT INTO registration_verifications (email,code_hash,token_hash,expires_at,sent_at,attempts)

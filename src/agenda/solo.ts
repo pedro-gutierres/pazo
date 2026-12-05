@@ -165,8 +165,9 @@ export async function syncSoloProfessional(
 
   const all = await listProfessionals(db, tenantId, false);
   const active = all.filter((pro) => pro.active === 1);
-  if (active.length === 1) {
-    await updateProfessional(db, tenantId, active[0].id, {
+  const singleActive = active.length === 1 ? active[0] : undefined;
+  if (singleActive) {
+    await updateProfessional(db, tenantId, singleActive.id, {
       name,
       croCrm,
       workingDays,
@@ -178,7 +179,7 @@ export async function syncSoloProfessional(
       catalogScope: { mode: 'all', ids: [] },
       active: true,
     });
-    return active[0].id;
+    return singleActive.id;
   }
 
   return createProfessional(db, tenantId, {
@@ -201,6 +202,5 @@ export async function ensureSoloProfessionalId(
   tenantId: string,
 ): Promise<number | null> {
   const active = await listProfessionals(db, tenantId, true);
-  if (active.length === 1) return active[0].id;
   return active[0]?.id ?? null;
 }

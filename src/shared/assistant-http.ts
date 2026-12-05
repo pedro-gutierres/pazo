@@ -22,7 +22,7 @@ export async function readAssistantBody(
     return assistantResponse({ error: 'Origem da solicitação inválida.' }, 403);
   }
   if (
-    request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
+    request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
   ) {
     return assistantResponse({ error: 'Envie os dados em JSON.' }, 415);
   }

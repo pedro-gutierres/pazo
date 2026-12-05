@@ -161,7 +161,7 @@ export async function patchTenantConfig(
             .bind(guard.pauseInstagramId, tenantId),
         );
       const [result] = await db.batch(statements);
-      if (!result.meta.changes) throw new ConfigChangedError();
+      if (!result?.meta.changes) throw new ConfigChangedError();
       return next;
     }
     let modulesJson = row.modules_json;
@@ -407,5 +407,5 @@ export async function disconnectTenantWhatsApp(db: D1Database, tenantId: string)
       AND status IN ('pending','requesting','syncing')`)
       .bind(tenantId, Date.now()),
   ]);
-  return (result.meta?.changes ?? 0) > 0;
+  return (result?.meta?.changes ?? 0) > 0;
 }

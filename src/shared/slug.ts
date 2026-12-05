@@ -8,8 +8,8 @@ export function generateRandomSlug(prefix: string, length = 8): string {
   const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   let result = prefix;
-  for (let i = 0; i < length; i++) {
-    result += SLUG_CHARS[bytes[i] % SLUG_CHARS.length];
+  for (const byte of bytes) {
+    result += SLUG_CHARS[byte % SLUG_CHARS.length] ?? '';
   }
   return result;
 }

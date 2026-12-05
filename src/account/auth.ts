@@ -69,8 +69,8 @@ function hexToBytes(hex: string): Uint8Array | null {
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
   }
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -111,10 +111,11 @@ export async function verifyPassword(password: string, expectedHash: string): Pr
 
   const parts = expectedHash.split(':');
   if (parts.length !== 4) return false;
-  const iterations = Number(parts[1]);
-  const salt = hexToBytes(parts[2]);
-  const expectedHex = parts[3];
-  if (!Number.isSafeInteger(iterations) || iterations <= 0 || !salt || !expectedHex) return false;
+  const [, iterPart, saltPart, expectedHex] = parts;
+  if (!iterPart || !saltPart || !expectedHex) return false;
+  const iterations = Number(iterPart);
+  const salt = hexToBytes(saltPart);
+  if (!Number.isSafeInteger(iterations) || iterations <= 0 || !salt) return false;
 
   const key = await crypto.subtle.importKey(
     'raw',
@@ -185,6 +186,7 @@ export async function verifySessionToken(
     const parts = token.split('.');
     if (parts.length !== 2) return null;
     const [payloadB64, sigHex] = parts;
+    if (!payloadB64 || !sigHex) return null;
     const sigBytes = hexToBytes(sigHex);
     if (!sigBytes) return null;
 
@@ -304,9 +306,11 @@ export async function decryptTenantToken(
   const rest = stored.slice(ENCRYPTED_TOKEN_PREFIX.length);
   const parts = rest.split(':');
   if (parts.length !== 2) return null;
+  const [ivPart, cipherPart] = parts;
+  if (!ivPart || !cipherPart) return null;
 
-  const iv = base64UrlToBytes(parts[0]);
-  const ciphertext = base64UrlToBytes(parts[1]);
+  const iv = base64UrlToBytes(ivPart);
+  const ciphertext = base64UrlToBytes(cipherPart);
   if (!iv || !ciphertext) return null;
 
   try {

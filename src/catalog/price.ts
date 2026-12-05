@@ -22,7 +22,7 @@ export function formatCatalogPrice(
 ): string | undefined {
   const price = readCatalogPrice(item);
   if (!price) return;
-  const [whole, decimals = ''] = price.amount.split('.');
+  const [whole = '0', decimals = ''] = price.amount.split('.');
   return `${price.currency} ${BigInt(whole).toLocaleString('pt-BR')},${decimals.padEnd(2, '0')}`;
 }
 

@@ -855,7 +855,8 @@ export async function runAttendanceEngine(
 
   // While qualification is pending, keep the model's own wording only when it is still asking
   // (no attempted offer). Otherwise fall back to the rule's next question verbatim.
-  if (!canonicalReply && missing() >= 0) {
+  const missingIndex = missing();
+  if (!canonicalReply && missingIndex >= 0) {
     if (!supportHandoff) followUpLink = undefined;
     const naturalQuestion = !offerBlocked && !supportHandoff && reply.includes('?');
     if (!naturalQuestion) {
@@ -864,7 +865,7 @@ export async function runAttendanceEngine(
         channel,
         details: { mode },
       });
-      reply = supportHandoff ? WAIT_FOR_TEAM : questions[missing()];
+      reply = supportHandoff ? WAIT_FOR_TEAM : (questions[missingIndex] ?? WAIT_FOR_TEAM);
       if (simulation) reply = redactSecrets(reply);
     }
   }

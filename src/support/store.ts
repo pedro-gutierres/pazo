@@ -69,6 +69,7 @@ export function getSupportThread(
 export function parseSupportCursor(cursor: string) {
   const [date, id, extra] = cursor.split('|');
   if (
+    !date ||
     !id ||
     id.length > 100 ||
     extra !== undefined ||
@@ -144,7 +145,7 @@ export async function getSupportState(
       : attempt;
   const hasMore = messages.length > MESSAGE_PAGE_SIZE;
   if (hasMore) messages.shift();
-  return { threadId, messages, before: hasMore ? messages[0].id : null, turn };
+  return { threadId, messages, before: hasMore ? (messages[0]?.id ?? null) : null, turn };
 }
 
 export async function purgeExpiredSupportData(db: D1Database, now = Date.now()) {

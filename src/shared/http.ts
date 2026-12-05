@@ -91,7 +91,7 @@ export async function timingSafeEqual(a: string, b: string): Promise<boolean> {
   const bytesB = new Uint8Array(hashB);
   let diff = 0;
   for (let i = 0; i < bytesA.length; i++) {
-    diff |= bytesA[i] ^ bytesB[i];
+    diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0);
   }
   return diff === 0;
 }

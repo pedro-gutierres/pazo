@@ -91,7 +91,7 @@ export async function preflightApi(
   ) {
     return jsonResponse({ error: 'Ative o atendimento automático para enviar confirmações.' }, 403);
   }
-  if (conversations) {
+  if (conversations?.[1]) {
     return handleChannelConversationApi(
       request,
       env,

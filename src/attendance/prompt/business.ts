@@ -169,19 +169,21 @@ export function buildBusinessSection(
   if (professionals.length > 0) {
     if (isSolo) {
       const pro = professionals[0];
-      const scheduleLabel =
-        hoursMode === 'always' ? 'Todos os dias, 24 horas' : formatProfessionalDailySchedule(pro);
-      const procLabel = formatProfessionalServices(pro, cfg, rule, allowCatalogActions);
-      const breakText =
-        hoursMode !== 'always' && pro.break_start && pro.break_end
-          ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}`
-          : '';
-      lines.push(
-        '',
-        'ATENDIMENTO E AGENDA DO RESPONSÁVEL:',
-        `- [ID ${pro.id}] ${pro.name}${health && pro.cro_crm ? ` - ${pro.cro_crm}` : ''}: ` +
-          `Atende ${scheduleLabel}${breakText} | Serviços: ${procLabel}`,
-      );
+      if (pro) {
+        const scheduleLabel =
+          hoursMode === 'always' ? 'Todos os dias, 24 horas' : formatProfessionalDailySchedule(pro);
+        const procLabel = formatProfessionalServices(pro, cfg, rule, allowCatalogActions);
+        const breakText =
+          hoursMode !== 'always' && pro.break_start && pro.break_end
+            ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}`
+            : '';
+        lines.push(
+          '',
+          'ATENDIMENTO E AGENDA DO RESPONSÁVEL:',
+          `- [ID ${pro.id}] ${pro.name}${health && pro.cro_crm ? ` - ${pro.cro_crm}` : ''}: ` +
+            `Atende ${scheduleLabel}${breakText} | Serviços: ${procLabel}`,
+        );
+      }
     } else {
       lines.push('', 'EQUIPE DE PROFISSIONAIS & AGENDAS INDEPENDENTES:');
       for (const pro of professionals) {

@@ -39,7 +39,7 @@ function localDate(offsetDays = 0) {
 
 /** "hoje às 14:00", "ontem às 9:30" ou "12/03 às 16:00". */
 export function attendanceWhen(scheduledAt: string, today = localDate(), yesterday = localDate(1)) {
-  const [date, time = ''] = scheduledAt.split(' ');
+  const [date = '', time = ''] = scheduledAt.split(' ');
   const hour = time.slice(0, 5).replace(/^0/, '');
   if (date === today) return `hoje às ${hour}`;
   if (date === yesterday) return `ontem às ${hour}`;

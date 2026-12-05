@@ -206,8 +206,8 @@ async function instagramCallback(
       await instagramGraphFailure('missing_portfolio');
       return respond('failed');
     }
-    if (assigned.data?.length !== 1 || assigned.paging?.next) return respond('select_one');
-    const profile = assigned.data[0];
+    const profile = assigned.data?.length === 1 && !assigned.paging?.next ? assigned.data[0] : null;
+    if (!profile) return respond('select_one');
     const id = instagramId(profile.id);
     if (!id) return respond('failed');
     stage = 'check_account_ownership';

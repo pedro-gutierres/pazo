@@ -31,7 +31,8 @@ function activeProfessionals() {
 /** Mantém o profissional escolhido se ainda estiver ativo; senão, o primeiro da lista. */
 function pickProfessional(list: { id: number }[]) {
   if (list.some((professional) => String(professional.id) === draft.professionalId)) return;
-  draft = { ...draft, professionalId: list.length ? String(list[0].id) : '' };
+  const first = list[0];
+  draft = { ...draft, professionalId: first ? String(first.id) : '' };
 }
 
 function locked() {

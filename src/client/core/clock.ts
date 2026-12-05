@@ -34,7 +34,9 @@ export function getBrasiliaDateParts(d: Date) {
     day: '2-digit',
   });
   const ymd = formatter.format(d);
-  const [year, month, day] = ymd.split('-').map(Number);
+  const [year = d.getFullYear(), month = d.getMonth() + 1, day = d.getDate()] = ymd
+    .split('-')
+    .map(Number);
   return { key: ymd, dateObj: new Date(year, month - 1, day) };
 }
 

@@ -510,13 +510,22 @@ test('Catraca de arquitetura: toda exceção em LARGE_FILE_EXCEPTIONS ainda pass
 
 test('Catraca de arquitetura: Worker e painel compilam em TypeScript estrito', () => {
   const base = JSON.parse(fs.readFileSync('tsconfig.base.json', 'utf8')) as {
-    compilerOptions?: { strict?: boolean };
+    compilerOptions?: { strict?: boolean; noUncheckedIndexedAccess?: boolean };
   };
   assert.equal(base.compilerOptions?.strict, true, 'tsconfig.base.json deve manter strict: true');
+  assert.equal(
+    base.compilerOptions?.noUncheckedIndexedAccess,
+    true,
+    'tsconfig.base.json deve manter noUncheckedIndexedAccess: true',
+  );
   for (const file of ['tsconfig.json', 'tsconfig.client.json']) {
     const cfg = JSON.parse(fs.readFileSync(file, 'utf8')) as {
       extends?: string;
-      compilerOptions?: { strict?: boolean; noImplicitAny?: boolean };
+      compilerOptions?: {
+        strict?: boolean;
+        noImplicitAny?: boolean;
+        noUncheckedIndexedAccess?: boolean;
+      };
     };
     assert.equal(cfg.extends, './tsconfig.base.json', `${file} deve estender tsconfig.base.json`);
     assert.notEqual(cfg.compilerOptions?.strict, false, `${file} não pode desligar strict`);
@@ -524,6 +533,11 @@ test('Catraca de arquitetura: Worker e painel compilam em TypeScript estrito', (
       cfg.compilerOptions?.noImplicitAny,
       false,
       `${file} não pode desligar noImplicitAny`,
+    );
+    assert.notEqual(
+      cfg.compilerOptions?.noUncheckedIndexedAccess,
+      false,
+      `${file} não pode desligar noUncheckedIndexedAccess`,
     );
   }
 });

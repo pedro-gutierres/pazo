@@ -125,7 +125,7 @@ export async function ensureWhatsAppConversation(
       .bind(...args, contact.name ?? null, contact.username ?? null),
     db.prepare(`SELECT ${conversationFields} FROM conversations WHERE id=(${match})`).bind(...args),
   ]);
-  const row = selected.results[0];
+  const row = selected?.results[0];
   if (!row) throw new Error('Conversa indisponível.');
   return row;
 }
@@ -275,7 +275,7 @@ export async function channelMessages(
       conversation: publicConversation,
       messages,
       latest_id: latest ?? 0,
-      before: page.results.length > 100 ? messages[0].id : null,
+      before: page.results.length > 100 ? (messages[0]?.id ?? null) : null,
     };
   }
   const { results } = await db
@@ -423,7 +423,7 @@ export async function setChannelAiPaused(
     );
   }
   const [result] = await db.batch(statements);
-  return result.meta.changes === 1;
+  return result?.meta.changes === 1;
 }
 
 export async function setReturningCustomer(

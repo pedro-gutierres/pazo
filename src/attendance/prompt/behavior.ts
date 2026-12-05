@@ -8,7 +8,7 @@ type ResolvedAttendance = ReturnType<typeof resolveAttendance>;
 function interpolatePrompt(prompt: string, variables: Record<string, string>) {
   return prompt.replace(
     /\{\{(nome_negocio|horarios|endereco|link)\}\}/g,
-    (_match, key: string) => variables[key],
+    (match, key: string) => variables[key] ?? match,
   );
 }
 

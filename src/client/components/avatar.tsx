@@ -12,8 +12,9 @@ const tones: Record<AvatarTone, string> = {
 /** Até duas iniciais do nome, em maiúsculas. */
 export function initials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters =
-    words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? '').slice(0, 2);
+  const first = words[0] ?? '';
+  const last = words[words.length - 1] ?? '';
+  const letters = words.length > 1 ? first.slice(0, 1) + last.slice(0, 1) : first.slice(0, 2);
   return letters.toLocaleUpperCase('pt-BR') || '?';
 }
 

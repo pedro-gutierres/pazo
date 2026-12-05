@@ -269,7 +269,7 @@ export function subscriptionItem(
   sub: Pick<StripeSubscription, 'items'> | null | undefined,
 ): StripeSubscriptionItem | null {
   const items = sub?.items?.data;
-  return Array.isArray(items) && items.length === 1 ? items[0] : null;
+  return Array.isArray(items) && items.length === 1 ? (items[0] ?? null) : null;
 }
 
 export function subscriptionPeriod(

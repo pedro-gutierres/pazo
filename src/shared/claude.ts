@@ -96,7 +96,7 @@ export class ClaudeRequestError extends Error {
 }
 
 export function normalizeVisionMime(mimeType: string): VisionMime | null {
-  const base = mimeType.split(';')[0].trim().toLowerCase();
+  const base = (mimeType.split(';')[0] ?? '').trim().toLowerCase();
   if (base === 'image/jpg' || base === 'image/jpeg') return 'image/jpeg';
   if (base === 'image/png' || base === 'image/gif' || base === 'image/webp') return base;
   return null;

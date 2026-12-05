@@ -258,7 +258,9 @@ export async function generateReplyDelivery(
     const currentText = qualify
       ? rows.flatMap((row) => (row.body ? [`[Mensagem ${row.id}] ${row.body}`] : [])).join('\n\n')
       : usefulText;
-    const history = await replyHistory(env, job, rows[0].id, currentText, qualify);
+    const firstRow = rows[0];
+    if (!firstRow) return null;
+    const history = await replyHistory(env, job, firstRow.id, currentText, qualify);
     const progress = qualify
       ? await readQualification(env.DB, tenant.id, job.conversationId, rule)
       : null;
@@ -575,7 +577,7 @@ async function formatDelivery(
         if (
           format.voice_replies &&
           voice &&
-          (rows[0].media_type === 'audio' || rows[0].body?.startsWith('[Áudio transcrito]:')) &&
+          (rows[0]?.media_type === 'audio' || rows[0]?.body?.startsWith('[Áudio transcrito]:')) &&
           (await planUsage(env, tenant)).available.voice !== 0
         )
           return 'voice:' + voice;

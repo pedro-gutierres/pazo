@@ -373,7 +373,7 @@ export async function claimReply(
     .bind(job.conversationId, job.triggerMessageId)
     .first<ReplyRun & { terminal: number }>();
   if (current?.terminal) return 'done';
-  return result.meta.changes && current?.lease_token === lease ? current : null;
+  return result?.meta.changes && current?.lease_token === lease ? current : null;
 }
 
 function ownsRun() {
@@ -506,7 +506,7 @@ export async function confirmReplyPart(
     );
   }
   const [, result] = await db.batch(statements);
-  return result.meta.changes > 0;
+  return (result?.meta.changes ?? 0) > 0;
 }
 
 export async function retryReply(

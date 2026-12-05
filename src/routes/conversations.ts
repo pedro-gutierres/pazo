@@ -154,7 +154,7 @@ export async function handleChannelConversationApi(
     return jsonResponse({
       conversations: rows.slice(0, 50).map(({ sort_time, sort_id, ...row }) => row),
       next_cursor:
-        rows.length > 50
+        rows.length > 50 && boundary
           ? JSON.stringify([boundary.sort_time, boundary.sort_id, boundary.id])
           : null,
     });

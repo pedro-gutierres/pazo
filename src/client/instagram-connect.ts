@@ -2,14 +2,16 @@ import { loadOnboarding } from './onboarding-page';
 import { runConfirmedAction } from './confirmation-ui';
 import { apiFetch } from './core/fetch';
 const instagramBase = '/api/channels/instagram';
+const unavailableMessage = 'A conexão com Instagram está indisponível neste ambiente.';
+const failedMessage = 'Não foi possível conectar a conta. Tente novamente.';
 const connectionMessages: Record<string, string> = {
   connected: 'Instagram conectado.',
   canceled: 'Conexão cancelada.',
-  unavailable: 'A conexão com Instagram está indisponível neste ambiente.',
+  unavailable: unavailableMessage,
   select_one: 'Inicie novamente e compartilhe exatamente uma conta profissional do Instagram.',
   conflict: 'Este perfil já está vinculado ou o negócio já possui outra conta Instagram ativa.',
   webhook_failed: 'A Meta não confirmou o recebimento de mensagens. Tente conectar novamente.',
-  failed: 'Não foi possível conectar a conta. Tente novamente.',
+  failed: failedMessage,
 };
 
 type InstagramLogin = 'instagram' | 'facebook';
@@ -78,9 +80,9 @@ export async function loadInstagramStatus() {
     const url = new URL(window.location.href);
     const result = url.searchParams.get('instagram_connection');
     if (result) {
-      message.textContent = Object.hasOwn(connectionMessages, result)
-        ? connectionMessages[result]
-        : connectionMessages.failed;
+      message.textContent =
+        (Object.hasOwn(connectionMessages, result) ? connectionMessages[result] : undefined) ??
+        failedMessage;
       const warning = linkedPageWarnings[data.instagram.linked_page as InstagramLinkedPage];
       if (result === 'connected' && warning) message.textContent += ' ' + warning;
       url.searchParams.delete('instagram_connection');
@@ -88,7 +90,7 @@ export async function loadInstagramStatus() {
     } else if (!canConnectOAuth && data.instagram.status !== 'connected') {
       message.textContent =
         'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).';
-    } else if (!data.instagram.configured) message.textContent = connectionMessages.unavailable;
+    } else if (!data.instagram.configured) message.textContent = unavailableMessage;
     else if (data.instagram.status === 'error')
       message.textContent = 'Reconecte a conta para voltar a receber e enviar mensagens.';
     else if (data.instagram.status === 'connected')
@@ -112,10 +114,10 @@ async function startConnection(start: HTMLButtonElement) {
       instagramBase + '/connect/start?login=' + encodeURIComponent(login),
     );
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || connectionMessages.failed);
+    if (!response.ok) throw new Error(data.error || failedMessage);
     window.location.assign(data.url);
   } catch (error) {
-    message.textContent = error instanceof Error ? error.message : connectionMessages.failed;
+    message.textContent = error instanceof Error ? error.message : failedMessage;
     for (const button of connectButtons()) button.disabled = false;
     busy = false;
   }

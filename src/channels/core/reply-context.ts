@@ -157,7 +157,7 @@ export async function replyHistory(
   const history = cleanAssistantHistory(turns.slice(-10), 10, 1500, false);
   if (summary)
     history.unshift({ role: 'user', content: 'Histórico anterior (trechos):\n' + summary });
-  while (history.length && history[0].role !== 'user') history.shift();
+  while (history[0] && history[0].role !== 'user') history.shift();
   history.push({ role: 'user', content: text || '[Mídia recebida]' });
   return history;
 }

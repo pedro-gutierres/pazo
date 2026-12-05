@@ -21,8 +21,9 @@ const priceStrategyLabels: Record<string, string> = {
   valor_produto: 'Informa o preço e reforça o valor do produto',
 };
 
+const defaultFallbackLabel = 'Pede para o cliente aguardar um especialista no mesmo chat';
 const fallbackLabels: Record<string, string> = {
-  aguardar_especialista: 'Pede para o cliente aguardar um especialista no mesmo chat',
+  aguardar_especialista: defaultFallbackLabel,
   contato_suporte: 'Pede para o cliente entrar em contato com o suporte especializado',
 };
 
@@ -93,7 +94,7 @@ function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
   const items: KnowledgeFact[] = [
     {
       label: 'Tom de voz',
-      value: behavior.tone ? toneLabels[behavior.tone] : 'Adaptativo ao cliente',
+      value: behavior.tone ? (toneLabels[behavior.tone] ?? behavior.tone) : 'Adaptativo ao cliente',
     },
   ];
   if (behavior.price_strategy)
@@ -112,7 +113,7 @@ function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
     label: 'Quando não sabe responder',
     value: behavior.unfilled_fallback
       ? (fallbackLabels[behavior.unfilled_fallback] ?? behavior.unfilled_fallback)
-      : fallbackLabels.aguardar_especialista,
+      : defaultFallbackLabel,
   });
   if (behavior.voice_replies) items.push({ label: 'Respostas em áudio', value: 'Ativadas' });
   if (existing?.objective_type === 'schedule_service' && existing.steps.delay_tolerance)

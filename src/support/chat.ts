@@ -258,7 +258,7 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
             .bind(title ?? supportTitle(firstQuestion), threadId, userId, requestId, lease),
         ])
       : [await update.run()];
-    if (results[0].meta.changes) return await conversationResponse(db, userId, threadId);
+    if (results[0]?.meta.changes) return await conversationResponse(db, userId, threadId);
   } catch (error) {
     await failRequest(db, userId, requestId, lease);
     logWarn('SUPPORT_ASSISTANT_UNAVAILABLE', { error, details: { user_id: userId } });

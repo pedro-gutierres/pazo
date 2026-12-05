@@ -287,7 +287,7 @@ async function sendMeta(
     cfg.contact_phone,
     Math.floor(now / 1000),
   );
-  if (result.error) return failure(result.error, messages[result.error]);
+  if (result.error) return failure(result.error, messages[result.error] ?? result.error);
   const valid = await env.DB.prepare(
     'SELECT 1 AS valid FROM integration_deliveries WHERE id=?1 AND lease_token=?2',
   )
@@ -477,10 +477,11 @@ export async function processIntegrationDeliveries(env: Env, options: DrainOptio
       results.slice(index, index + 5).map((row) => processDelivery(env, row.id, request, options)),
     );
     const rejected = outcomes.filter((result) => result.status === 'rejected');
-    if (rejected.length)
+    const firstRejected = rejected[0];
+    if (firstRejected)
       logError('INTEGRATION_DELIVERIES_BATCH_FAILED', {
         tenant_id: options.tenantId,
-        error: rejected[0].reason,
+        error: firstRejected.reason,
         details: { failed: rejected.length },
       });
   }

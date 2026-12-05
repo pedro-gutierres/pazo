@@ -265,7 +265,7 @@ document.addEventListener('keydown', (event) => {
         : event.key === 'End'
           ? items.length - 1
           : (i + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-    items[i].focus();
+    items[i]?.focus();
   }
 });
 window.addEventListener('resize', closeAccountMenu);

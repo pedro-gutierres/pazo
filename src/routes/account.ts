@@ -295,7 +295,7 @@ export async function handleAccountRoutes(
       if (allowedForPortal && user) {
         const arr = new Uint32Array(1);
         crypto.getRandomValues(arr);
-        const code = String(100000 + (arr[0] % 900000));
+        const code = String(100000 + ((arr[0] ?? 0) % 900000));
         const token = crypto.randomUUID();
         const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 

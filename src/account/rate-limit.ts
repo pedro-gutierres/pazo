@@ -164,7 +164,7 @@ async function reserveBucket(db: D1Database, policy: RateLimitPolicy, rawKey: st
       ),
     bucketQuery(db, key),
   ]);
-  return { applied: written.meta.changes === 1, bucket: selected.results[0] };
+  return { applied: written?.meta.changes === 1, bucket: selected?.results[0] ?? null };
 }
 
 /**
@@ -179,7 +179,7 @@ export async function consumeRateLimit(
   now = Date.now(),
 ): Promise<RateLimitCheckResult> {
   const { applied, bucket } = await reserveBucket(db, policy, rawKey, now);
-  return applied
+  return applied && bucket
     ? {
         allowed: true,
         retryAfterSeconds: 0,

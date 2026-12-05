@@ -183,9 +183,10 @@ export function RuleTabs({
             : event.key === 'End'
               ? last
               : -1;
-    if (target < 0) return;
+    const nextSection = available[target];
+    if (target < 0 || !nextSection) return;
     event.preventDefault();
-    select(available[target].id, true);
+    select(nextSection.id, true);
   };
   return (
     <>

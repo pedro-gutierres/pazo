@@ -441,7 +441,11 @@ export function FollowupSteps({
           onChange={onChange}
           onMove={(offset) => {
             const next = index + offset;
-            [steps[index], steps[next]] = [steps[next], steps[index]];
+            const current = steps[index];
+            const target = steps[next];
+            if (!current || !target) return;
+            steps[index] = target;
+            steps[next] = current;
             onChange();
           }}
           onRemove={() => {

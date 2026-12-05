@@ -103,7 +103,7 @@ export async function handlePageRoutes(
 
   // Convite no subdomínio da equipe (/convite/:token)
   const inviteMatch = /^\/convite\/([^/]+)\/?$/.exec(url.pathname);
-  if (inviteMatch) {
+  if (inviteMatch?.[1]) {
     if (portal.kind !== 'team') {
       return htmlResponse(
         '<!DOCTYPE html><html lang="pt-BR"><body><h2>Link de convite inválido</h2></body></html>',
@@ -362,7 +362,7 @@ export async function handlePageRoutes(
   }
 
   const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);
-  if (wsMatch) {
+  if (wsMatch?.[1] && wsMatch[2]) {
     const routeUserSlug = wsMatch[1];
     const routeWsSlug = wsMatch[2];
     const reservedPrefixes = [

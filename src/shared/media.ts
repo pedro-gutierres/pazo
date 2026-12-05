@@ -1,5 +1,5 @@
 export function mimeToExtension(mimeType: string): string {
-  const base = mimeType.split(';')[0].trim().toLowerCase();
+  const base = (mimeType.split(';')[0] ?? '').trim().toLowerCase();
   const map: Record<string, string> = {
     'audio/ogg': 'ogg',
     'audio/opus': 'ogg',

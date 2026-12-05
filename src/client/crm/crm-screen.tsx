@@ -179,35 +179,33 @@ export function CrmScreen({
         <div id="crmDialogContent">
           {state.dialog && state.pipeline && (
             <div key={state.dialog.seq}>
-              {state.dialog.kind === 'opportunity' && (
-                <OpportunityForm
-                  card={state.dialog.card}
-                  stages={state.pipeline.stages}
-                  reasons={state.pipeline.lost_reasons}
-                  destination={state.dialog.destination}
-                  onSave={(data, key) =>
-                    actions.onSaveOpportunity(
-                      state.dialog!.kind === 'opportunity'
-                        ? state.dialog!.card
-                        : state.pipeline!.cards[0],
-                      data,
-                      key,
-                    )
-                  }
-                />
-              )}
-              {state.dialog.kind === 'stages' && (
-                <StageManager
-                  stages={state.dialog.stages}
-                  onSave={(draft, targets) =>
-                    actions.onSaveStages(
-                      state.dialog!.kind === 'stages' ? state.dialog!.revision : '',
-                      draft,
-                      targets,
-                    )
-                  }
-                />
-              )}
+              {state.dialog.kind === 'opportunity' &&
+                (() => {
+                  const opportunityDialog = state.dialog;
+                  return (
+                    <OpportunityForm
+                      card={opportunityDialog.card}
+                      stages={state.pipeline.stages}
+                      reasons={state.pipeline.lost_reasons}
+                      destination={opportunityDialog.destination}
+                      onSave={(data, key) =>
+                        actions.onSaveOpportunity(opportunityDialog.card, data, key)
+                      }
+                    />
+                  );
+                })()}
+              {state.dialog.kind === 'stages' &&
+                (() => {
+                  const stagesDialog = state.dialog;
+                  return (
+                    <StageManager
+                      stages={stagesDialog.stages}
+                      onSave={(draft, targets) =>
+                        actions.onSaveStages(stagesDialog.revision, draft, targets)
+                      }
+                    />
+                  );
+                })()}
               {state.dialog.kind === 'loss' && (
                 <LossReasons reasons={state.dialog.reasons} onSave={actions.onSaveLossReasons} />
               )}

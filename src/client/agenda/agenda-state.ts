@@ -91,9 +91,9 @@ export function parseDurationMinutes(durationStr?: string | null): number {
   const s = String(durationStr).toLowerCase().trim();
   let total = 0;
   const hMatch = s.match(/(\d+)\s*(?:h|hora)/);
-  if (hMatch) total += Number.parseInt(hMatch[1], 10) * 60;
+  if (hMatch?.[1]) total += Number.parseInt(hMatch[1], 10) * 60;
   const mMatch = s.match(/(\d+)\s*(?:m|min)/);
-  if (mMatch) total += Number.parseInt(mMatch[1], 10);
+  if (mMatch?.[1]) total += Number.parseInt(mMatch[1], 10);
   if (total === 0) {
     const num = Number.parseInt(s, 10);
     if (!Number.isNaN(num) && num > 0) return num;
@@ -136,7 +136,7 @@ export function buildAgendaItem(
     patient: a.patient_name,
     contact: String(a.contact_wa_id || ''),
     service: appointmentLabel(a, fallback),
-    time: scheduled.includes(' ') ? scheduled.split(' ')[1] : scheduled,
+    time: scheduled.includes(' ') ? (scheduled.split(' ')[1] ?? scheduled) : scheduled,
     when: formatScheduleDateTime(a.scheduled_at),
     status: a.status,
     notes: String(a.notes || ''),

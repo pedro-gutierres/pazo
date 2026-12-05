@@ -61,7 +61,7 @@ function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab:
     'instagram-conversas': instagramChat,
     settings: 'whatsapp-conexao',
   };
-  const canonical = Object.hasOwn(legacy, tabId) ? legacy[tabId] : tabId;
+  const canonical = (Object.hasOwn(legacy, tabId) ? legacy[tabId] : undefined) ?? tabId;
   if (canonical === whatsappChat || canonical === instagramChat) {
     return {
       channel: canonical === instagramChat ? 'instagram' : 'whatsapp',
@@ -193,6 +193,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
             ? 'offers'
             : currentTab;
     const page = pazoPages[tabId];
+    if (!page) return;
     const visibleView =
       tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
     const channelName = route && channelNames[route.channel];

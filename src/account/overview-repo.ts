@@ -39,9 +39,10 @@ export function periodRange(period: string, now = Date.now()): Period | null {
     this_month: month,
     last_month: lastMonth.getTime(),
   };
-  if (!Object.hasOwn(starts, period)) return null;
+  const start = Object.hasOwn(starts, period) ? starts[period] : undefined;
+  if (start === undefined) return null;
   return {
-    start: new Date(starts[period]).toISOString(),
+    start: new Date(start).toISOString(),
     end: new Date(period === 'last_month' ? month : today + 86_400_000).toISOString(),
   };
 }
@@ -281,7 +282,7 @@ export async function accountOverview(
       quota: {
         limit,
         used,
-        reset_at: usageWindows[index].reset_at,
+        reset_at: (usageWindows[index] ?? responseWindow(tenant, now)).reset_at,
         state:
           limit === null
             ? 'ok'

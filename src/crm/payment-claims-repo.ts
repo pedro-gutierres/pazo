@@ -103,6 +103,6 @@ export async function resolvePaymentClaim(
       claimId: claim.id,
     }),
   ]);
-  if (!resolved.meta.changes) throw alreadyResolved();
-  return { sale: Boolean(sale.meta.changes) };
+  if (!resolved?.meta.changes) throw alreadyResolved();
+  return { sale: Boolean(sale?.meta.changes) };
 }

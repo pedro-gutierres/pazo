@@ -279,6 +279,8 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       delivery.voiceKey && env.MEDIA_BUCKET ? await env.MEDIA_BUCKET.get(delivery.voiceKey) : null;
     const voiceBytes = voice ? new Uint8Array(await voice.arrayBuffer()) : null;
     for (let index = confirmed; index < parts.length; index++) {
+      const part = parts[index];
+      if (part === undefined) continue;
       const active = await currentReply(env, job, run, expected);
       if (
         !active ||
@@ -294,20 +296,21 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         return;
       }
       sendingPart = index;
-      const sent = await sendReplyPart(env, job, active, token, parts[index], voiceBytes);
+      const sent = await sendReplyPart(env, job, active, token, part, voiceBytes);
       if (
-        !(await confirmReplyPart(env.DB, job, run, index, sent, parts[index], {
+        !(await confirmReplyPart(env.DB, job, run, index, sent, part, {
           voiceKey: voiceBytes ? delivery.voiceKey : undefined,
           chargeUsage: delivery.staticFallback ? false : undefined,
         }))
       )
         return;
-      if (index === 0 && rows[0].ingested_at) {
+      const firstIngestedAt = rows[0]?.ingested_at;
+      if (index === 0 && firstIngestedAt) {
         logInfo('ATTENDANCE_FIRST_REPLY', {
           tenant_id: job.tenantId,
           conversation_id: job.conversationId,
           channel: job.channel ?? 'whatsapp',
-          duration_ms: Date.now() - rows[0].ingested_at,
+          duration_ms: Date.now() - firstIngestedAt,
           details: { format: voiceBytes ? 'audio' : 'text' },
         });
       }

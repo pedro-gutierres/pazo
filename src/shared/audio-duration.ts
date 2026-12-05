@@ -16,11 +16,16 @@ export function audioSeconds(buffer: ArrayBuffer, mime = ''): number | null {
         preSkip = 0,
         rate = 0;
       while (pos + 27 <= bytes.length && tag(pos, 4) === 'OggS') {
-        const count = bytes[pos + 26],
-          header = 27 + count;
+        const count = bytes[pos + 26];
+        if (count === undefined) return null;
+        const header = 27 + count;
         if (pos + header > bytes.length) return null;
         let length = 0;
-        for (let i = 0; i < count; i++) length += bytes[pos + 27 + i];
+        for (let i = 0; i < count; i++) {
+          const segment = bytes[pos + 27 + i];
+          if (segment === undefined) return null;
+          length += segment;
+        }
         if (pos + header + length > bytes.length) return null;
         const packet = pos + header;
         if (tag(packet, 8) === 'OpusHead') {
@@ -54,7 +59,9 @@ export function audioSeconds(buffer: ArrayBuffer, mime = ''): number | null {
       let pos = 6,
         frames = 0;
       while (pos < bytes.length) {
-        const length = lengths[(bytes[pos] >> 3) & 15];
+        const frameHeader = bytes[pos];
+        if (frameHeader === undefined) return null;
+        const length = lengths[(frameHeader >> 3) & 15];
         if (!length || pos + length > bytes.length) return null;
         pos += length;
         frames++;
@@ -97,14 +104,16 @@ export function audioSeconds(buffer: ArrayBuffer, mime = ''): number | null {
     let pos = 0,
       seconds = 0,
       frames = 0;
-    if (tag(0, 3) === 'ID3')
+    if (tag(0, 3) === 'ID3') {
+      if (bytes.length < 10) return null;
       pos =
         10 +
-        ((bytes[6] & 127) * 2097152 +
-          (bytes[7] & 127) * 16384 +
-          (bytes[8] & 127) * 128 +
-          (bytes[9] & 127)) +
-        (bytes[5] & 16 ? 10 : 0);
+        ((v.getUint8(6) & 127) * 2097152 +
+          (v.getUint8(7) & 127) * 16384 +
+          (v.getUint8(8) & 127) * 128 +
+          (v.getUint8(9) & 127)) +
+        (v.getUint8(5) & 16 ? 10 : 0);
+    }
     while (pos + 4 <= bytes.length) {
       if (tag(pos, 3) === 'TAG' && bytes.length - pos === 128) break;
       const header = v.getUint32(pos),
@@ -121,8 +130,11 @@ export function audioSeconds(buffer: ArrayBuffer, mime = ''): number | null {
         sampleIndex === 3
       )
         return null;
-      const bitrate = (version === 3 ? MPEG_BITRATES_1 : MPEG_BITRATES_2)[bitrateIndex] * 1000;
-      const rate = MPEG_SAMPLE_RATES[sampleIndex] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+      const bitrateKbps = (version === 3 ? MPEG_BITRATES_1 : MPEG_BITRATES_2)[bitrateIndex];
+      const baseRate = MPEG_SAMPLE_RATES[sampleIndex];
+      if (!bitrateKbps || !baseRate) return null;
+      const bitrate = bitrateKbps * 1000;
+      const rate = baseRate / (version === 3 ? 1 : version === 2 ? 2 : 4);
       const samples = version === 3 ? 1152 : 576,
         length = Math.floor(((version === 3 ? 144 : 72) * bitrate) / rate) + ((header >>> 9) & 1);
       if (pos + length > bytes.length) return null;

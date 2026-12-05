@@ -29,7 +29,7 @@ async function toWav(recorded: Blob) {
     decoded.getChannelData(index),
   );
   for (let i = 0; i < samples; i++) {
-    const average = channels.reduce((sum, channel) => sum + channel[i], 0) / channels.length;
+    const average = channels.reduce((sum, channel) => sum + (channel[i] ?? 0), 0) / channels.length;
     view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, average)) * 32767), true);
   }
   return new File([bytes], 'Gravação.wav', { type: 'audio/wav' });

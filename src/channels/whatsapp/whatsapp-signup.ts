@@ -124,10 +124,12 @@ function signupPayload(body: WhatsAppSignupInput) {
 
 function randomPin() {
   const random = new Uint32Array(1);
+  let value = 0;
   do {
     crypto.getRandomValues(random);
-  } while (random[0] >= 4_294_000_000);
-  return String(random[0] % 1_000_000).padStart(6, '0');
+    value = random[0] ?? 0;
+  } while (value >= 4_294_000_000);
+  return String(value % 1_000_000).padStart(6, '0');
 }
 
 export async function finishWhatsAppSignup(
@@ -232,7 +234,8 @@ export async function finishWhatsAppSignup(
       })),
     );
     const accounts = memberships.filter((item) => item.matches);
-    if (accounts.length !== 1) {
+    const singleAccount = accounts.length === 1 ? accounts[0] : undefined;
+    if (!singleAccount) {
       throw new WhatsAppSignupError(
         'A Meta não confirmou uma única conta autorizada para este número.',
         422,
@@ -240,7 +243,7 @@ export async function finishWhatsAppSignup(
       );
     }
 
-    const waba = accounts[0].id;
+    const waba = singleAccount.id;
     const info = await fetchMetaPhoneNumberInfo(apiEnv, token, phone, true);
     if (info.id !== phone || (!coexistence && info.is_on_biz_app === true)) {
       throw new WhatsAppSignupError(
@@ -382,7 +385,7 @@ export async function finishWhatsAppSignup(
       ),
     );
     const [result] = await env.DB.batch(ops);
-    if (!result.meta.changes) throw expired();
+    if (!result?.meta.changes) throw expired();
     return generation;
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {

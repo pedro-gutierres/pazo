@@ -106,7 +106,8 @@ export function showFieldErrors(issues: FieldIssue[]) {
     }
     showFieldError(issue);
   }
-  if (issues.length) fieldTarget(issues[0].field).focus();
+  const firstIssue = issues[0];
+  if (firstIssue) fieldTarget(firstIssue.field).focus();
   return issues.length === 0;
 }
 

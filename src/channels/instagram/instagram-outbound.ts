@@ -61,7 +61,7 @@ async function validateFile(file: File) {
         : file.type.includes('wav')
           ? format.startsWith('RIFF') && format.slice(8, 12) === 'WAVE'
           : file.type === 'audio/aac'
-            ? bytes[0] === 255 && (bytes[1] & 0xf6) === 0xf0
+            ? bytes[0] === 255 && ((bytes[1] ?? 0) & 0xf6) === 0xf0
             : format.slice(4, 8) === 'ftyp';
   if (!matches) throw new InstagramManualError('Formato do arquivo inválido.', 400);
   return type;

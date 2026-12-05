@@ -288,23 +288,17 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
     // place for safe recovery, rather than clearing it and risking a second POST.
     if (started && !(error instanceof FollowupProviderError)) throw error;
     const code = error instanceof FollowupProviderError ? error.code : 'preparation_failed';
-    const retry =
-      error instanceof FollowupProviderError &&
-      error.disposition === 'retry' &&
-      attempt <= retryDelays.length;
+    const retryDelay =
+      error instanceof FollowupProviderError && error.disposition === 'retry'
+        ? retryDelays[attempt - 1]
+        : undefined;
+    const retry = retryDelay !== undefined;
     const now = clock();
     await env.DB.batch([
       env.DB.prepare(
         "UPDATE followup_jobs SET attempts=attempts+1 WHERE id=?1 AND lease_token=?2 AND sending_at IS NULL AND status='processing'",
       ).bind(job.id, job.lease_token),
-      settle(
-        env.DB,
-        job,
-        now,
-        retry ? 'pending' : 'failed',
-        code,
-        retry ? now + retryDelays[attempt - 1] : now,
-      ),
+      settle(env.DB, job, now, retry ? 'pending' : 'failed', code, retry ? now + retryDelay : now),
     ]);
   }
 }
@@ -331,9 +325,10 @@ export async function processFollowups(
       results.slice(offset, offset + 5).map((row) => processOne(env, row.id, limiter, clock)),
     );
     const rejected = batch.filter((item) => item.status === 'rejected');
-    if (rejected.length)
+    const firstRejected = rejected[0];
+    if (firstRejected)
       logError('FOLLOWUP_BATCH_FAILED', {
-        error: rejected[0].reason,
+        error: firstRejected.reason,
         details: { failed: rejected.length },
       });
   }

@@ -160,7 +160,9 @@ export function buildCatalogSection(
 
 export function resolveSingleSalesLink(cfg: BotConfig, rule?: RuleDefinition | null): string {
   if (rule?.objective_type !== 'sell_link' || rule.steps.products.length !== 1) return '';
-  const item = catalogItems(cfg).find((entry) => entry.id === rule.steps.products[0].id);
+  const firstProduct = rule.steps.products[0];
+  if (!firstProduct) return '';
+  const item = catalogItems(cfg).find((entry) => entry.id === firstProduct.id);
   if (!item || item.no_checkout_url === true) return '';
   return item.checkout_url ?? '';
 }

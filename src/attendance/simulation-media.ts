@@ -37,7 +37,7 @@ export const SIMULATION_MEDIA_HINT =
   'Use JPEG, PNG ou PDF de até 5 MB, TXT de até 32 KB ou áudio WAV, MP3, M4A ou OGG/Opus de até 2 minutos e 10 MB.';
 
 export function simulationFileType(file: Pick<File, 'name' | 'type'>) {
-  const declared = file.type.split(';', 1)[0].trim().toLowerCase();
+  const declared = (file.type.split(';', 1)[0] ?? '').trim().toLowerCase();
   const mime =
     declared && declared !== 'application/octet-stream'
       ? declared

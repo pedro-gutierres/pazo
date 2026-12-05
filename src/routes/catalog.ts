@@ -172,16 +172,17 @@ function directory(
   const professionals = all.filter((item) => item.active === 1);
   const scopes = professionals.map((item) => ({
     id: item.id,
+    name: item.name,
     scope: professionalScope(item),
   }));
   return {
     agenda,
     team_structure: teamStructure,
     ...(offerings?.length ? { offerings } : {}),
-    professionals: professionals.map(({ id, name }, index) => ({
+    professionals: scopes.map(({ id, name, scope }) => ({
       id,
       name,
-      all_services: scopes[index].scope.mode === 'all',
+      all_services: scope.mode === 'all',
     })),
     items: items.flatMap((item) => {
       if (!item?.id) return [];

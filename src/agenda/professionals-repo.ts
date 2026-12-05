@@ -68,7 +68,7 @@ export async function createProfessional(
       input.catalogScope ? JSON.stringify(input.catalogScope) : null,
     );
   const [res] = await db.batch([insert, refreshAgendaAfterProfessionalChange(db, tenantId)]);
-  return res.meta?.last_row_id ?? 0;
+  return res?.meta?.last_row_id ?? 0;
 }
 
 export async function updateProfessional(
@@ -178,7 +178,7 @@ export async function updateProfessional(
     );
   }
   const [result] = await db.batch(statements);
-  return result.meta.changes > 0;
+  return (result?.meta.changes ?? 0) > 0;
 }
 
 export async function deleteProfessional(
@@ -200,7 +200,7 @@ export async function deleteProfessional(
       db.prepare('DELETE FROM professionals WHERE id = ?1 AND tenant_id = ?2').bind(id, tenantId),
       refreshAgendaAfterProfessionalChange(db, tenantId),
     ]);
-    return result.meta.changes > 0;
+    return (result?.meta.changes ?? 0) > 0;
   } catch (error) {
     if (String(error).includes('FOREIGN KEY constraint failed'))
       throw new Error('PROFESSIONAL_IN_USE');

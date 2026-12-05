@@ -31,7 +31,8 @@ export function groupSupportHistory(conversations: SupportSummary[], now = Date.
   for (const conversation of conversations) {
     const updated = calendarDay(Date.parse(conversation.updatedAt));
     const group = starts.findIndex((start) => updated >= start);
-    groups[group === -1 ? groups.length - 1 : group].conversations.push(conversation);
+    const bucket = groups[group === -1 ? groups.length - 1 : group];
+    bucket?.conversations.push(conversation);
   }
   return groups.filter((group) => group.conversations.length);
 }

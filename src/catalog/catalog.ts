@@ -82,7 +82,7 @@ export function futureCatalogSlot(at: string) {
 }
 
 export function formatBookingTime(at: string) {
-  const [date, time] = at.split(' ');
+  const [date = '', time = ''] = at.split(' ');
   return date.split('-').reverse().join('/') + ' às ' + time;
 }
 

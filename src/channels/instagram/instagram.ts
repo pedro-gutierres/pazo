@@ -414,7 +414,8 @@ export function sniffInstagramMime(bytes: ArrayBuffer): string | null {
   if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'audio/wav';
   if (ascii(4, 8) === 'ftyp') return 'audio/mp4';
   if (ascii(0, 4) === 'OggS') return 'audio/ogg';
-  if (ascii(0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  if (ascii(0, 3) === 'ID3' || (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0))
+    return 'audio/mpeg';
   return null;
 }
 
@@ -459,7 +460,8 @@ export async function downloadInstagramMedia(
       await response.body?.cancel();
       throw new Error(response.ok ? 'too_large' : `status_${response.status}`);
     }
-    const header = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const header =
+      (response.headers.get('content-type') || '').split(';')[0]?.trim().toLowerCase() ?? '';
     const bytes = await readBounded(response.body, limit);
     const mimeType = instagramMediaType(header) ? header : sniffInstagramMime(bytes);
     if (!mimeType || instagramMediaType(mimeType) !== attachment.type)

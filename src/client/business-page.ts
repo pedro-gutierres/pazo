@@ -92,10 +92,12 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
   if (!draft || saving) return;
   const blocker = soloBlocker(draft, meta);
   const missing = draftMissing(draft);
-  if (blocker || missing.length) {
+  const firstMissing = missing[0];
+  if (blocker || firstMissing) {
     error = blocker || `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
     draw();
-    focusField?.(blocker ? 'wsStepTeam' : missing[0].field);
+    if (blocker) focusField?.('wsStepTeam');
+    else if (firstMissing) focusField?.(firstMissing.field);
     return;
   }
   const sent = draft;
