@@ -13,17 +13,6 @@ export async function insertBillingReview(
     .run();
 }
 
-export function prepareRefreshTenantRevocation(db: D1Database, transactionId: string) {
-  return db
-    .prepare(`UPDATE tenants SET paid_access_revoked=EXISTS(
-    SELECT 1 FROM billing_adjustments a WHERE a.transaction_id=?1 AND a.status='approved'
-    AND ((a.action='refund' AND a.kind='full') OR (a.action='chargeback' AND NOT EXISTS(
-      SELECT 1 FROM billing_adjustments r WHERE r.transaction_id=a.transaction_id AND r.action='chargeback_reverse'
-        AND r.status='approved' AND r.occurred_at>=a.occurred_at)))
-  ) WHERE paid_transaction_id=?1`)
-    .bind(transactionId);
-}
-
 export function prepareRefreshUserRevocation(db: D1Database, transactionId: string) {
   return db
     .prepare(`UPDATE users SET paid_access_revoked=EXISTS(
@@ -64,7 +53,6 @@ export async function recordRefundAdjustmentAndRefreshRevocation(
         VALUES (?1,?2,'refund',?3,'approved',?4) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,status=excluded.status,occurred_at=excluded.occurred_at
         WHERE billing_adjustments.occurred_at<=excluded.occurred_at`)
       .bind(params.adjustmentId, params.transactionId, params.kind, params.occurredIso),
-    prepareRefreshTenantRevocation(db, params.transactionId),
     prepareRefreshUserRevocation(db, params.transactionId),
   ]);
 }
@@ -84,7 +72,6 @@ export async function recordDisputeAdjustmentAndRefreshRevocation(
       VALUES (?1,?2,?3,'full','approved',?4) ON CONFLICT(id) DO UPDATE SET action=excluded.action,status=excluded.status,occurred_at=excluded.occurred_at
       WHERE billing_adjustments.occurred_at<excluded.occurred_at`)
       .bind(params.disputeId, params.transactionId, params.action, params.occurredIso),
-    prepareRefreshTenantRevocation(db, params.transactionId),
     prepareRefreshUserRevocation(db, params.transactionId),
   ]);
 }
@@ -99,7 +86,9 @@ export async function resolveRiskWebhookTarget(
   return db
     .prepare(`SELECT tenant_id, user_id FROM billing_payments
         WHERE transaction_id IN (?1,?2,?3) OR (payment_intent_id IS NOT NULL AND payment_intent_id=?2)
-        UNION SELECT id AS tenant_id, owner_user_id AS user_id FROM tenants WHERE stripe_customer_id=?4
+        UNION SELECT t.id AS tenant_id, u.id AS user_id FROM users u
+          JOIN tenants t ON t.owner_user_id=u.id
+          WHERE u.stripe_customer_id=?4
         LIMIT 1`)
     .bind(invoiceId ?? '', paymentIntentId ?? '', chargeId ?? '', customerId ?? '')
     .first<{ tenant_id: string; user_id?: number | null }>();
@@ -118,9 +107,13 @@ export async function findTenantTargetBySubscriptionAndCustomer(
   customerId: string,
 ) {
   return db
-    .prepare(
-      'SELECT id AS tenant_id, owner_user_id AS user_id FROM tenants WHERE stripe_subscription_id=?1 AND stripe_customer_id=?2 LIMIT 1',
-    )
+    .prepare(`SELECT COALESCE(
+        (SELECT bp.tenant_id FROM billing_payments bp WHERE bp.subscription_id=u.stripe_subscription_id ORDER BY bp.starts_at DESC LIMIT 1),
+        (SELECT t.id FROM tenants t WHERE t.owner_user_id=u.id ORDER BY t.created_at,t.id LIMIT 1)
+      ) AS tenant_id, u.id AS user_id
+      FROM users u
+      WHERE u.stripe_subscription_id=?1 AND u.stripe_customer_id=?2
+        AND EXISTS(SELECT 1 FROM tenants t WHERE t.owner_user_id=u.id) LIMIT 1`)
     .bind(subscriptionId, customerId)
     .first<{ tenant_id: string; user_id?: number | null }>();
 }
@@ -232,9 +225,13 @@ export async function findTenantIdBySubscriptionAndCustomer(
   customerId: string,
 ) {
   return db
-    .prepare(
-      'SELECT id FROM tenants WHERE stripe_subscription_id=?1 AND stripe_customer_id=?2 LIMIT 1',
-    )
+    .prepare(`SELECT COALESCE(
+        (SELECT bp.tenant_id FROM billing_payments bp WHERE bp.subscription_id=u.stripe_subscription_id ORDER BY bp.starts_at DESC LIMIT 1),
+        (SELECT t.id FROM tenants t WHERE t.owner_user_id=u.id ORDER BY t.created_at,t.id LIMIT 1)
+      ) AS id
+      FROM users u
+      WHERE u.stripe_subscription_id=?1 AND u.stripe_customer_id=?2
+        AND EXISTS(SELECT 1 FROM tenants t WHERE t.owner_user_id=u.id) LIMIT 1`)
     .bind(subscriptionId, customerId)
     .first<{ id: string }>();
 }
@@ -255,7 +252,6 @@ export async function applyStripeSubscriptionEventBatch(
   params: {
     eventId: string;
     eventType: string;
-    isPaidEvent: boolean;
     tenantId: string;
     targetUserId: number | null | undefined;
     subscriptionId: string;
@@ -303,51 +299,39 @@ export async function applyStripeSubscriptionEventBatch(
     ...(params.transactionId
       ? [
           db
-            .prepare(`UPDATE tenants SET paid_transaction_id=?2
-          WHERE id=?1 AND stripe_subscription_id=?3 AND paid_transaction_id IS NULL
-            AND julianday(subscription_ends_at)=julianday(?4) AND plan_price_id=?5`)
-            .bind(
-              params.tenantId,
-              params.transactionId,
-              params.subscriptionId,
-              params.paidEnd,
-              params.paidPriceId,
-            ),
-        ]
-      : []),
-    ...(params.transactionId && params.targetUserId
-      ? [
-          db
             .prepare(`UPDATE users SET paid_transaction_id=?2
-          WHERE id=?1 AND stripe_subscription_id=?3 AND paid_transaction_id IS NULL
+          WHERE id=COALESCE(?1,(SELECT owner_user_id FROM tenants WHERE id=?6))
+            AND stripe_subscription_id=?3 AND paid_transaction_id IS NULL
             AND julianday(subscription_ends_at)=julianday(?4) AND plan_price_id=?5`)
             .bind(
-              params.targetUserId,
+              params.targetUserId ?? null,
               params.transactionId,
               params.subscriptionId,
               params.paidEnd,
               params.paidPriceId,
+              params.tenantId,
             ),
         ]
       : []),
     db
-      .prepare(`UPDATE tenants SET stripe_customer_id=?4,stripe_subscription_id=?5,
+      .prepare(`UPDATE users SET commercial_status=?2,plan_status=?3,stripe_customer_id=?4,stripe_subscription_id=?5,
         subscription_ends_at=?6,billing_cycle=?7,billing_status=?8,billing_event_at=?9,renewal_canceled_at=?10,
-        plan_tier=COALESCE(?12,plan_tier),subscription_starts_at=COALESCE(?13,subscription_starts_at),plan_price_id=COALESCE(?15,plan_price_id),
-        plan_offer_id=COALESCE(?16,plan_offer_id),paid_transaction_id=COALESCE(?17,paid_transaction_id),
-        quota_anchor_at=COALESCE(quota_anchor_at,CASE WHEN ?17 IS NOT NULL THEN ?13 END),
-        quota_bridge_at=COALESCE(quota_bridge_at,CASE WHEN ?17 IS NOT NULL AND quota_anchor_at IS NULL THEN ?13 END),
-        billing_next_at=CASE WHEN billing_event_at IS NULL OR billing_event_at<=?9 THEN ?18 ELSE billing_next_at END,
+        plan_tier=COALESCE(?11,plan_tier),subscription_starts_at=COALESCE(?12,subscription_starts_at),plan_price_id=COALESCE(?14,plan_price_id),
+        plan_offer_id=COALESCE(?15,plan_offer_id),paid_transaction_id=COALESCE(?16,paid_transaction_id),
+        quota_anchor_at=COALESCE(quota_anchor_at,CASE WHEN ?16 IS NOT NULL THEN ?12 END),
+        quota_bridge_at=COALESCE(quota_bridge_at,CASE WHEN ?16 IS NOT NULL AND quota_anchor_at IS NULL THEN ?12 END),
+        billing_next_at=CASE WHEN billing_event_at IS NULL OR billing_event_at<=?9 THEN ?17 ELSE billing_next_at END,
         auto_renew=CASE WHEN ?10 IS NOT NULL OR ?8='canceled' THEN 0
-          WHEN stripe_subscription_id IS NULL OR stripe_subscription_id!=?5 THEN ?14
+          WHEN stripe_subscription_id IS NULL OR stripe_subscription_id!=?5 THEN ?13
           WHEN renewal_canceled_at IS NOT NULL AND ?8='active' AND ?10 IS NULL THEN 1 ELSE auto_renew END
-        WHERE id=?1 AND (billing_event_at IS NULL OR billing_event_at<?9
-          OR (billing_event_at=?9 AND stripe_subscription_id=?5 AND ?17 IS NOT NULL
-            AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`)
+        WHERE id=COALESCE(?1,(SELECT owner_user_id FROM tenants WHERE id=?18))
+          AND (billing_event_at IS NULL OR billing_event_at<?9
+            OR (billing_event_at=?9 AND stripe_subscription_id=?5 AND ?16 IS NOT NULL
+              AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`)
       .bind(
-        params.tenantId,
-        null,
-        null,
+        params.targetUserId ?? null,
+        params.commercialStatus,
+        params.planStatusValue,
         params.customerId,
         params.subscriptionId,
         params.paidEnd,
@@ -355,7 +339,6 @@ export async function applyStripeSubscriptionEventBatch(
         params.storedBillingStatus,
         params.occurred,
         params.renewalCanceledAt,
-        params.isPaidEvent ? 1 : 0,
         params.paidPlanTier,
         params.paidStart,
         params.intentAutoRenew,
@@ -363,51 +346,9 @@ export async function applyStripeSubscriptionEventBatch(
         params.paidPlanId,
         params.transactionId,
         params.nextBilledAt,
+        params.tenantId,
       ),
-    ...(params.targetUserId
-      ? [
-          db
-            .prepare(`UPDATE users SET commercial_status=?2,plan_status=?3,stripe_customer_id=?4,stripe_subscription_id=?5,
-          subscription_ends_at=?6,billing_cycle=?7,billing_status=?8,billing_event_at=?9,renewal_canceled_at=?10,
-          plan_tier=COALESCE(?12,plan_tier),subscription_starts_at=COALESCE(?13,subscription_starts_at),plan_price_id=COALESCE(?15,plan_price_id),
-          plan_offer_id=COALESCE(?16,plan_offer_id),paid_transaction_id=COALESCE(?17,paid_transaction_id),
-          quota_anchor_at=COALESCE(quota_anchor_at,CASE WHEN ?17 IS NOT NULL THEN ?13 END),
-          quota_bridge_at=COALESCE(quota_bridge_at,CASE WHEN ?17 IS NOT NULL AND quota_anchor_at IS NULL THEN ?13 END),
-          billing_next_at=CASE WHEN billing_event_at IS NULL OR billing_event_at<=?9 THEN ?18 ELSE billing_next_at END,
-          auto_renew=CASE WHEN ?10 IS NOT NULL OR ?8='canceled' THEN 0
-            WHEN stripe_subscription_id IS NULL OR stripe_subscription_id!=?5 THEN ?14
-            WHEN renewal_canceled_at IS NOT NULL AND ?8='active' AND ?10 IS NULL THEN 1 ELSE auto_renew END
-          WHERE id=?1 AND (billing_event_at IS NULL OR billing_event_at<?9
-            OR (billing_event_at=?9 AND stripe_subscription_id=?5 AND ?17 IS NOT NULL
-              AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`)
-            .bind(
-              params.targetUserId,
-              params.commercialStatus,
-              params.planStatusValue,
-              params.customerId,
-              params.subscriptionId,
-              params.paidEnd,
-              params.cycle,
-              params.storedBillingStatus,
-              params.occurred,
-              params.renewalCanceledAt,
-              params.isPaidEvent ? 1 : 0,
-              params.paidPlanTier,
-              params.paidStart,
-              params.intentAutoRenew,
-              params.paidPriceId,
-              params.paidPlanId,
-              params.transactionId,
-              params.nextBilledAt,
-            ),
-        ]
-      : []),
-    ...(params.transactionId
-      ? [
-          prepareRefreshTenantRevocation(db, params.transactionId),
-          prepareRefreshUserRevocation(db, params.transactionId),
-        ]
-      : []),
+    ...(params.transactionId ? [prepareRefreshUserRevocation(db, params.transactionId)] : []),
     db
       .prepare(
         'INSERT INTO billing_events(event_id,tenant_id,occurred_at,event_type) VALUES (?1,?2,?3,?4)',
@@ -425,7 +366,8 @@ export async function applyStripeSubscriptionEventBatch(
     db
       .prepare(`UPDATE plan_changes SET status='completed' WHERE tenant_id=?1 AND status IN ('prepared','applied')
         AND plan_tier=?2 AND billing_cycle=?5 AND price_id=?6 AND subscription_id=?7 AND julianday(effective_at)<=julianday(?3)
-        AND EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND billing_event_at=?4 AND plan_tier=?2 AND subscription_starts_at=?3)`)
+        AND EXISTS(SELECT 1 FROM users WHERE id=COALESCE(?8,(SELECT owner_user_id FROM tenants WHERE id=?1))
+          AND billing_event_at=?4 AND plan_tier=?2 AND subscription_starts_at=?3)`)
       .bind(
         params.tenantId,
         params.paidPlanTier ?? '',
@@ -434,6 +376,7 @@ export async function applyStripeSubscriptionEventBatch(
         params.paidPlanCycle || '',
         params.paidPriceId,
         params.subscriptionId,
+        params.targetUserId ?? null,
       ),
     ...(params.targetUserId
       ? [
@@ -456,13 +399,16 @@ export async function applyStripeSubscriptionEventBatch(
           db
             .prepare(`UPDATE plan_offer_migrations SET status='completed'
           WHERE tenant_id=?1 AND subscription_id=?2 AND target_offer_id=?3 AND status='accepted'
-            AND julianday(effective_at)<=julianday(?4) AND EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND paid_transaction_id=?5)`)
+            AND julianday(effective_at)<=julianday(?4)
+            AND EXISTS(SELECT 1 FROM users WHERE id=COALESCE(?6,(SELECT owner_user_id FROM tenants WHERE id=?1))
+              AND paid_transaction_id=?5)`)
             .bind(
               params.tenantId,
               params.subscriptionId,
               params.paidPlanId,
               params.paidStart,
               params.transactionId,
+              params.targetUserId ?? null,
             ),
         ]
       : []),

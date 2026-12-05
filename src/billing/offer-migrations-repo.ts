@@ -228,13 +228,10 @@ export async function cancelOfferMigrationAndRenewal(
       .prepare("UPDATE plan_offer_migrations SET status='canceled' WHERE id=?1")
       .bind(params.migrationId),
     db
-      .prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
-      .bind(params.tenantId, params.effectiveAt),
-    db
-      .prepare(
-        'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1 AND stripe_subscription_id=?3',
-      )
-      .bind(params.ownerUserId, params.effectiveAt, params.subscriptionId),
+      .prepare(`UPDATE users SET auto_renew=0,renewal_canceled_at=?2
+        WHERE id=COALESCE(?1,(SELECT owner_user_id FROM tenants WHERE id=?4))
+          AND stripe_subscription_id=?3`)
+      .bind(params.ownerUserId, params.effectiveAt, params.subscriptionId, params.tenantId),
   ]);
 }
 
@@ -259,15 +256,16 @@ export async function flagOfferMigrationForReview(
 
 export async function listOfferMigrationsDueForReconciliation(db: D1Database) {
   const { results } = await db
-    .prepare(`SELECT m.* FROM plan_offer_migrations m JOIN tenants t ON t.id=m.tenant_id
+    .prepare(`SELECT m.* FROM plan_offer_migrations m
+    JOIN tenants t ON t.id=m.tenant_id JOIN users u ON u.id=t.owner_user_id
     WHERE m.status='notice_pending' OR (m.status='offered' AND julianday(m.accept_by)<=julianday('now'))
       OR (m.status='canceled' AND m.notice_delivered_at IS NOT NULL AND m.accepted_at IS NULL
-        AND t.stripe_subscription_id=m.subscription_id AND t.renewal_canceled_at IS NULL
-        AND t.billing_status='active' AND julianday(m.effective_at)>julianday('now')
+        AND u.stripe_subscription_id=m.subscription_id AND u.renewal_canceled_at IS NULL
+        AND u.billing_status='active' AND julianday(m.effective_at)>julianday('now')
         AND NOT EXISTS(SELECT 1 FROM plan_offer_migrations current WHERE current.tenant_id=m.tenant_id
           AND current.status IN ('notice_pending','offered','accepted','review','deferred')))
-      OR (m.status='deferred' AND julianday(t.subscription_ends_at)>julianday(m.effective_at)
-        AND julianday(t.subscription_ends_at)>julianday('now','+30 days','+2 hours')) ORDER BY m.effective_at LIMIT 10`)
+      OR (m.status='deferred' AND julianday(u.subscription_ends_at)>julianday(m.effective_at)
+        AND julianday(u.subscription_ends_at)>julianday('now','+30 days','+2 hours')) ORDER BY m.effective_at LIMIT 10`)
     .all<OfferMigrationRow>();
   return results;
 }

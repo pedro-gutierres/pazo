@@ -59,7 +59,11 @@ export async function reconcileRenewals(env: Env, now: number) {
           'GET',
           { timeoutMs: 1500 },
         );
-        if (sub.id !== row.stripe_subscription_id || sub.metadata?.tenant_id !== row.id) return;
+        if (
+          sub.id !== row.stripe_subscription_id ||
+          (sub.metadata?.tenant_id !== row.id && Number(sub.metadata?.user_id || 0) !== row.user_id)
+        )
+          return;
         const bucket = Math.floor(now / (15 * 60000));
         await processStripeEvent(
           {

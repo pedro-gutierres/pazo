@@ -8,9 +8,8 @@ export async function acquireTenantBillingLock(
   now: number,
 ) {
   const lock = await db
-    .prepare(
-      'UPDATE tenants SET billing_lock_token=?2,billing_lock_until=?3 WHERE id=?1 AND billing_lock_until<=?4',
-    )
+    .prepare(`UPDATE users SET billing_lock_token=?2,billing_lock_until=?3
+      WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND billing_lock_until<=?4`)
     .bind(tenantId, token, lockUntil, now)
     .run();
   return lock.meta.changes > 0;
@@ -18,9 +17,8 @@ export async function acquireTenantBillingLock(
 
 export async function releaseTenantBillingLock(db: D1Database, tenantId: string, token: string) {
   await db
-    .prepare(
-      'UPDATE tenants SET billing_lock_until=0,billing_lock_token=NULL WHERE id=?1 AND billing_lock_token=?2',
-    )
+    .prepare(`UPDATE users SET billing_lock_until=0,billing_lock_token=NULL
+      WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND billing_lock_token=?2`)
     .bind(tenantId, token)
     .run();
 }
@@ -53,13 +51,19 @@ export async function findOverlappingBillingPaymentTransactionId(
 
 export async function listTenantsDueForRenewalRecheck(db: D1Database, now: number, nowIso: string) {
   const { results } = await db
-    .prepare(`SELECT id,stripe_subscription_id FROM tenants
-    WHERE stripe_subscription_id IS NOT NULL AND subscription_ends_at IS NOT NULL
-      AND billing_recheck_at<=?1 AND billing_status IN ('active','past_due')
-      AND (paid_transaction_id IS NULL OR julianday(subscription_ends_at)<=julianday(?2))
-    ORDER BY billing_recheck_at LIMIT 5`)
+    .prepare(`SELECT COALESCE(
+      (SELECT bp.tenant_id FROM billing_payments bp WHERE bp.subscription_id=u.stripe_subscription_id ORDER BY bp.starts_at DESC LIMIT 1),
+      (SELECT ci.tenant_id FROM checkout_intents ci WHERE ci.user_id=u.id ORDER BY ci.created_at DESC LIMIT 1),
+      (SELECT t.id FROM tenants t WHERE t.owner_user_id=u.id ORDER BY t.created_at,t.id LIMIT 1)
+    ) AS id,u.id AS user_id,u.stripe_subscription_id
+    FROM users u
+    WHERE u.stripe_subscription_id IS NOT NULL AND u.subscription_ends_at IS NOT NULL
+      AND u.billing_recheck_at<=?1 AND u.billing_status IN ('active','past_due')
+      AND (u.paid_transaction_id IS NULL OR julianday(u.subscription_ends_at)<=julianday(?2))
+      AND EXISTS(SELECT 1 FROM tenants t WHERE t.owner_user_id=u.id)
+    ORDER BY u.billing_recheck_at LIMIT 5`)
     .bind(now, nowIso)
-    .all<{ id: string; stripe_subscription_id: string }>();
+    .all<{ id: string; user_id: number; stripe_subscription_id: string }>();
   return results;
 }
 
@@ -70,7 +74,8 @@ export async function claimTenantRenewalRecheck(
   now: number,
 ) {
   const claimed = await db
-    .prepare('UPDATE tenants SET billing_recheck_at=?2 WHERE id=?1 AND billing_recheck_at<=?3')
+    .prepare(`UPDATE users SET billing_recheck_at=?2
+      WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND billing_recheck_at<=?3`)
     .bind(tenantId, nextRecheckAt, now)
     .run();
   return claimed.meta.changes > 0;

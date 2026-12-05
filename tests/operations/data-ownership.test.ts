@@ -39,7 +39,6 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   tenants: {
     row: 'account',
     columns: {
-      billing: [...BILLING_ACCOUNT_COLUMNS, 'demo_messages_used', 'demo_messages_limit'],
       agenda: ['agenda_ready_at', 'schedule_mode', 'agenda_reviewed_at'],
     },
   },

@@ -3742,12 +3742,6 @@ async function paidBillingFixture(
     )
     .bind(user.id, tier, start, end, cycle, price)
     .run();
-  await db
-    .prepare(`UPDATE tenants SET plan_tier=?2,stripe_customer_id='cus_test',
-    stripe_subscription_id='sub_test',billing_status='active',subscription_starts_at=?3,
-    subscription_ends_at=?4,billing_cycle=?5,plan_price_id=?6 WHERE id=?1`)
-    .bind(user.id, tier, start, end, cycle, price)
-    .run();
   const state = {
     subscription: subscriptionObject(user.id, intent, {
       current_period_start: startSec,
@@ -4362,7 +4356,9 @@ test('A paid period blocks direct Free selection even when auto-renewal was canc
   const f = await paidBillingFixture();
   try {
     await f.db
-      .prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
+      .prepare(
+        'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1)',
+      )
       .bind(f.user.id, f.end)
       .run();
     const response = await api(f.env, '/api/billing/free', f.user.cookie, {});

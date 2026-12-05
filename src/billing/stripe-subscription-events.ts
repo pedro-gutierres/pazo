@@ -257,7 +257,6 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     await applyStripeSubscriptionEventBatch(env.DB, {
       eventId: event.id,
       eventType: type,
-      isPaidEvent: isCheckout || type === 'invoice.paid',
       tenantId: tenant.id,
       targetUserId,
       subscriptionId: sub.id,

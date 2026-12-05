@@ -10,8 +10,6 @@ import { jsonResponse } from '../shared/http';
 import {
   findKnownPaymentTransactionId,
   insertBillingReview,
-  prepareRefreshTenantRevocation,
-  prepareRefreshUserRevocation,
   recordDisputeAdjustmentAndRefreshRevocation,
   recordRefundAdjustmentAndRefreshRevocation,
 } from './stripe-events-repo';
@@ -26,14 +24,6 @@ export const riskEvents = new Set([
 
 export async function review(env: Env, tenantId: string, id: string, reason: string) {
   await insertBillingReview(env.DB, id, tenantId, reason);
-}
-
-export function refreshRevocation(env: Env, transactionId: string) {
-  return prepareRefreshTenantRevocation(env.DB, transactionId);
-}
-
-export function refreshUserRevocation(env: Env, transactionId: string) {
-  return prepareRefreshUserRevocation(env.DB, transactionId);
 }
 
 async function resolveAdjustmentTransactionId(

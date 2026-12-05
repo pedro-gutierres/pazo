@@ -246,9 +246,9 @@ const EXCEPTIONS: TenantScopeException[] = [
   {
     file: 'src/billing/offer-migrations-repo.ts',
     snippet:
-      'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1 AND stripe_subscription_id=?3',
+      'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=COALESCE(?1,(SELECT owner_user_id FROM tenants WHERE id=?4)) AND stripe_subscription_id=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
-    reason: 'reconcileOfferMigrations sincroniza renovação do titular owner_user_id da assinatura.',
+    reason: 'reconcileOfferMigrations atualiza renovação do titular owner_user_id da assinatura.',
   },
   {
     file: 'src/billing/offer-migrations-repo.ts',
@@ -267,10 +267,10 @@ const EXCEPTIONS: TenantScopeException[] = [
   {
     file: 'src/billing/plans-repo.ts',
     snippet:
-      "UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1",
+      "UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason:
-      'Sincroniza o titular owner_user_id já resolvido a partir de tenant.id sob lock de cobrança.',
+      'Rebaixa a conta do titular owner_user_id resolvido a partir de tenant.id sob lock de cobrança.',
   },
   {
     file: 'src/billing/plan-changes-repo.ts',
@@ -286,7 +286,8 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/billing/plan-changes-repo.ts',
-    snippet: 'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1',
+    snippet:
+      'UPDATE users SET auto_renew=0,renewal_canceled_at=?3 WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'finishRenewalCancellation atualiza owner_user_id resolvido do próprio tenant.',
   },
@@ -299,15 +300,24 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/billing/plan-changes-repo.ts',
-    snippet: 'UPDATE users SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1',
+    snippet:
+      'UPDATE users SET auto_renew=?3,renewal_canceled_at=?4 WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
-    reason: 'applyPlanChange sincroniza owner_user_id resolvido do próprio tenant.',
+    reason: 'applyPlanChange atualiza owner_user_id resolvido do próprio tenant.',
   },
   {
     file: 'src/billing/plan-changes-repo.ts',
-    snippet: 'UPDATE users SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1',
+    snippet:
+      'UPDATE users SET auto_renew=1,renewal_canceled_at=NULL WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
-    reason: 'changeRenewal sincroniza owner_user_id resolvido do próprio tenant.',
+    reason: 'changeRenewal atualiza owner_user_id resolvido do próprio tenant.',
+  },
+  {
+    file: 'src/billing/plan-changes-repo.ts',
+    snippet:
+      'UPDATE users SET renewal_canceled_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND auto_renew=0',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'reconcilePlanChanges marca renewal_canceled_at no titular owner_user_id do tenant.',
   },
   {
     file: 'src/billing/plan-changes-repo.ts',
@@ -346,6 +356,27 @@ const EXCEPTIONS: TenantScopeException[] = [
     snippet: `SELECT o.* FROM users u JOIN plan_offers o ON o.id=${EXPR} WHERE u.id=?1`,
     category: 'chave globalmente única no schema',
     reason: 'Carrega oferta do titular por users.id PRIMARY KEY.',
+  },
+  {
+    file: 'src/billing/stripe-checkout-repo.ts',
+    snippet:
+      'UPDATE users SET billing_lock_token=?2,billing_lock_until=?3 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND billing_lock_until<=?4',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'acquireTenantBillingLock adquire lock de cobrança na conta do titular do negócio.',
+  },
+  {
+    file: 'src/billing/stripe-checkout-repo.ts',
+    snippet:
+      'UPDATE users SET billing_lock_until=0,billing_lock_token=NULL WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND billing_lock_token=?2',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'releaseTenantBillingLock libera lock de cobrança conferindo billing_lock_token.',
+  },
+  {
+    file: 'src/billing/stripe-checkout-repo.ts',
+    snippet:
+      'UPDATE users SET billing_recheck_at=?2 WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND billing_recheck_at<=?3',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'claimTenantRenewalRecheck agenda nova verificação na conta do titular do negócio.',
   },
   {
     file: 'src/billing/stripe-checkout-repo.ts',
@@ -418,7 +449,8 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/billing/stripe-events-repo.ts',
-    snippet: 'UPDATE users SET paid_transaction_id=?2 WHERE id=?1 AND stripe_subscription_id=?3',
+    snippet:
+      'UPDATE users SET paid_transaction_id=?2 WHERE id=COALESCE(?1,(SELECT owner_user_id FROM tenants WHERE id=?6)) AND stripe_subscription_id=?3',
     category: 'webhook da Stripe',
     reason: 'Registra transação paga na conta do titular durante evento da Stripe.',
   },

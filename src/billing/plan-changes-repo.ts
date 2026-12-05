@@ -1,4 +1,3 @@
-import type { TenantRow } from '../shared/types';
 import type { PlanChange } from './plan-changes';
 
 export async function findOpenPlanChange(db: D1Database, tenantId: string, userId?: number | null) {
@@ -38,18 +37,11 @@ export async function markRenewalCanceledOnAccount(
   targetUserId: number | null,
   effectiveIso: string,
 ) {
-  await db.batch([
-    db
-      .prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
-      .bind(tenantId, effectiveIso),
-    ...(targetUserId
-      ? [
-          db
-            .prepare('UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1')
-            .bind(targetUserId, effectiveIso),
-        ]
-      : []),
-  ]);
+  await db
+    .prepare(`UPDATE users SET auto_renew=0,renewal_canceled_at=?3
+      WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))`)
+    .bind(tenantId, targetUserId, effectiveIso)
+    .run();
 }
 
 export async function supersedeOpenChangesForSubscription(
@@ -96,15 +88,9 @@ export async function markPlanChangeApplied(
       )
       .bind(params.changeId, params.scheduleId),
     db
-      .prepare('UPDATE tenants SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1')
-      .bind(params.tenantId, params.autoRenew, params.renewalCanceledAt),
-    ...(params.targetUserId
-      ? [
-          db
-            .prepare('UPDATE users SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1')
-            .bind(params.targetUserId, params.autoRenew, params.renewalCanceledAt),
-        ]
-      : []),
+      .prepare(`UPDATE users SET auto_renew=?3,renewal_canceled_at=?4
+        WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))`)
+      .bind(params.tenantId, params.targetUserId, params.autoRenew, params.renewalCanceledAt),
   ]);
 }
 
@@ -148,15 +134,9 @@ export async function reactivateRenewalOnAccount(
 ) {
   await db.batch([
     db
-      .prepare('UPDATE tenants SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1')
-      .bind(tenantId),
-    ...(targetUserId
-      ? [
-          db
-            .prepare('UPDATE users SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1')
-            .bind(targetUserId),
-        ]
-      : []),
+      .prepare(`UPDATE users SET auto_renew=1,renewal_canceled_at=NULL
+        WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))`)
+      .bind(tenantId, targetUserId),
     keepChange
       ? db
           .prepare(
@@ -237,9 +217,9 @@ export async function failPreparedPlanChangeWithReview(
 
 export async function listCanceledRenewalPaidChanges(db: D1Database) {
   const { results } = await db
-    .prepare(`SELECT t.id FROM tenants t JOIN plan_changes c
-    ON c.tenant_id=t.id AND c.subscription_id=t.stripe_subscription_id
-    WHERE t.billing_status='active' AND t.renewal_canceled_at IS NOT NULL AND julianday(t.subscription_ends_at)>julianday('now')
+    .prepare(`SELECT t.id FROM tenants t JOIN users u ON u.id=t.owner_user_id JOIN plan_changes c
+    ON c.tenant_id=t.id AND c.subscription_id=u.stripe_subscription_id
+    WHERE u.billing_status='active' AND u.renewal_canceled_at IS NOT NULL AND julianday(u.subscription_ends_at)>julianday('now')
       AND c.status IN ('prepared','applied') AND c.plan_tier IN ('pro','ultra') LIMIT 5`)
     .all<{ id: string }>();
   return results;
@@ -267,9 +247,11 @@ export async function recordPlanChangeUndoReview(
 
 export async function listTenantsPendingRenewalCancellation(db: D1Database) {
   const { results } = await db
-    .prepare(`SELECT * FROM tenants WHERE auto_renew=0 AND billing_status='active' AND renewal_canceled_at IS NULL
-    AND stripe_subscription_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM plan_changes c WHERE c.tenant_id=tenants.id AND c.status IN ('prepared','applied')) LIMIT 5`)
-    .all<TenantRow>();
+    .prepare(`SELECT t.id FROM tenants t JOIN users u ON u.id=t.owner_user_id
+    WHERE u.auto_renew=0 AND u.billing_status='active' AND u.renewal_canceled_at IS NULL
+      AND u.stripe_subscription_id IS NOT NULL
+      AND NOT EXISTS(SELECT 1 FROM plan_changes c WHERE (c.user_id=u.id OR c.tenant_id=t.id) AND c.status IN ('prepared','applied')) LIMIT 5`)
+    .all<{ id: string }>();
   return results;
 }
 
@@ -279,7 +261,8 @@ export async function markTenantRenewalCanceledAt(
   endsAt: string | null,
 ) {
   await db
-    .prepare('UPDATE tenants SET renewal_canceled_at=?2 WHERE id=?1 AND auto_renew=0')
+    .prepare(`UPDATE users SET renewal_canceled_at=?2
+      WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?1) AND auto_renew=0`)
     .bind(tenantId, endsAt)
     .run();
 }

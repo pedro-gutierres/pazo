@@ -28,6 +28,10 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   em `Tenant.catalog` junto com o negócio. As preferências de atendimento por canal (`rule_id`,
   `allow_catalog_actions` e `typing_indicator_phone_id`) vivem na tabela `channel_settings`
   (dono: `channels`), carregadas em `Tenant.channels`.
+- A assinatura, o plano, o ciclo, os bloqueios de cobrança e o estado da Stripe vivem apenas
+  em `users` (colunas de dono `billing`, com índice único `idx_stripe_subscription`), sem
+  espelho em `tenants`. `tenants.monthly_responses_limit` (dono: `account`) guarda apenas a
+  sub-cota opcional de respostas por negócio dentro da cota da conta.
 - `/api/rules` gerencia as regras de atendimento por negócio. Cada objetivo guarda suas
   respostas, objeções e FAQ em `rules.steps_json`.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também

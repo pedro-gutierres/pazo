@@ -304,19 +304,12 @@ export async function downgradeTenantToFreePlan(
   targetUserId: number | null,
 ) {
   const updated = await db
-    .prepare(`UPDATE tenants SET plan_tier='free',plan_offer_id=NULL,auto_renew=0 WHERE id=?1
-          AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
-          AND (stripe_subscription_id IS NULL OR billing_status='canceled')`)
-    .bind(tenantId)
+    .prepare(`UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0
+      WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))
+        AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
+        AND (stripe_subscription_id IS NULL OR billing_status='canceled')`)
+    .bind(tenantId, targetUserId)
     .run();
-  if (targetUserId) {
-    await db
-      .prepare(`UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1
-            AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
-            AND (stripe_subscription_id IS NULL OR billing_status='canceled')`)
-      .bind(targetUserId)
-      .run();
-  }
   return updated.meta.changes > 0;
 }
 
