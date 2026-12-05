@@ -127,9 +127,10 @@ test('HTML público e painel referenciam somente arquivos de build presentes no 
     assert.match(manifest[`js/${name}.js`], /-[A-Z0-9]{8}\.js$/);
   }
   const css = manifest['css/tailwind.css'];
-  const cssHash = createHash('sha256')
-    .update(fs.readFileSync(path.join('public', css)))
-    .digest('hex');
+  const cssContents = fs.readFileSync(path.join('public', css), 'utf8');
+  assert.match(cssContents, /@font-face\{font-family:Onest/);
+  assert.match(cssContents, /\.pz-dashboard\{/);
+  const cssHash = createHash('sha256').update(cssContents).digest('hex');
   assert.equal(css, `/css/tailwind-${cssHash.slice(0, 16)}.css`);
   const headers = fs.readFileSync('public/_headers', 'utf8');
   for (const directory of ['js', 'css']) {

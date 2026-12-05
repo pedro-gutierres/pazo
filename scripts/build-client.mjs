@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
 import {
@@ -25,22 +26,35 @@ const options = {
   logLevel: 'info',
 };
 
-const cssBuild = spawnSync(
-  process.execPath,
-  [
-    'node_modules/tailwindcss/lib/cli.js',
-    '-c',
-    'tailwind.config.cjs',
-    '-i',
-    'src/styles/tailwind.css',
-    '--minify',
-  ],
-  { stdio: ['ignore', 'pipe', 'inherit'] },
-);
-if (cssBuild.error) throw cssBuild.error;
-if (cssBuild.status !== 0) process.exit(cssBuild.status ?? 1);
+function buildCss() {
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'pazo-css-'));
+  const output = path.join(directory, 'tailwind.css');
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [
+        'node_modules/tailwindcss/lib/cli.js',
+        '-c',
+        'tailwind.config.cjs',
+        '-i',
+        'src/styles/tailwind.css',
+        '-o',
+        output,
+        '--minify',
+      ],
+      { stdio: 'inherit' },
+    );
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error('O Tailwind não concluiu a compilação do CSS.');
+    const contents = fs.readFileSync(output);
+    if (contents.length === 0) throw new Error('O Tailwind gerou um arquivo CSS vazio.');
+    return contents;
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
 
-const css = cssBuild.stdout;
+const css = buildCss();
 const cssHash = createHash('sha256').update(css).digest('hex').slice(0, 16);
 const cssPath = `/css/tailwind-${cssHash}.css`;
 const manifest = { 'css/tailwind.css': cssPath };
