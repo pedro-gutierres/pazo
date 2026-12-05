@@ -3646,7 +3646,8 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
       'Checkbox de saúde removido do modal de workspace',
     );
     name.value = 'Segundo negócio';
-    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit(null);
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit();
     assert.equal(name.value, 'Segundo negócio');
     assert.deepEqual(sent[0], {
       name: 'Segundo negócio',
@@ -3660,10 +3661,10 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     assert.equal(link.classList.contains('hidden'), false);
 
     panelModule(window, 'core/context').dashboardContext.workspaceSlug = invited.slug;
-    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit(null);
+    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit();
     assert.equal(link.getAttribute('href'), '/u_test/ws_other#plan');
     workspaces = [invited];
-    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit(null);
+    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit();
     assert.equal(link.classList.contains('hidden'), true);
     assert.equal(
       !window.document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!.open,

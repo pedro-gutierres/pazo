@@ -3,8 +3,6 @@ import { apiFetch } from './fetch';
 import { dashboardContext } from './context';
 import { currentUser, sidebarWorkspaceOpen } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
-import { renderHtml, html, raw } from '../html';
-import { icon } from '../../shared/icons';
 import { showToast } from './feedback';
 import { reportError } from './report';
 
@@ -83,55 +81,34 @@ function workspacePage(slug?: string | null, hash = '') {
     : '';
 }
 
+const closedDialog = { open: false, name: '', error: '', planUrl: '', pending: false };
+export const createWorkspaceDialog = signal(closedDialog);
+
 export function openCreateWorkspaceModal() {
-  const modal = document.querySelector<HTMLDialogElement>('#modalCreateWorkspace');
-  if (!modal) return;
-  const errorBox = document.getElementById('createWsErrorMessage');
-  if (errorBox) errorBox.classList.add('hidden');
-  document.getElementById('createWsPlanLink')?.classList.add('hidden');
-  const nameInput = document.getElementById('newWorkspaceName');
-  if (nameInput instanceof HTMLInputElement) {
-    nameInput.value = '';
-  }
-  if (!modal.open) modal.showModal();
+  if (createWorkspaceDialog.value.pending) return;
+  createWorkspaceDialog.value = { ...closedDialog, open: true };
 }
 
 export function closeCreateWorkspaceModal() {
-  document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')?.close();
+  if (createWorkspaceDialog.value.open)
+    createWorkspaceDialog.value = { ...createWorkspaceDialog.value, open: false };
 }
 
-export async function handleCreateWorkspaceSubmit(event?: Event) {
-  if (event) event.preventDefault();
-  const btnEl = document.getElementById('btnSubmitCreateWorkspace');
-  const btn = btnEl instanceof HTMLButtonElement ? btnEl : null;
-  const nameEl = document.getElementById('newWorkspaceName');
-  const nameInput = nameEl instanceof HTMLInputElement ? nameEl : null;
-  const planEl = document.getElementById('createWsPlanLink');
-  const planLink = planEl instanceof HTMLAnchorElement ? planEl : null;
-  const errorBox = document.getElementById('createWsErrorMessage');
-  const errorText = document.getElementById('createWsErrorText');
-
-  const name = (nameInput?.value || '').trim();
-  const modules = { agenda: true, tracking: true, crm: true, followup: false, health: false };
-  planLink?.classList.add('hidden');
-
+export async function handleCreateWorkspaceSubmit() {
+  const dialog = createWorkspaceDialog.value;
+  if (!dialog.open || dialog.pending) return;
+  const name = dialog.name.trim();
   if (name.length < 2 || name.length > 120) {
-    if (errorBox && errorText) {
-      errorText.textContent = 'O nome do negócio deve ter entre 2 e 120 caracteres.';
-      errorBox.classList.remove('hidden');
-    }
+    createWorkspaceDialog.value = {
+      ...dialog,
+      error: 'O nome do negócio deve ter entre 2 e 120 caracteres.',
+      planUrl: '',
+    };
     return;
   }
-
-  if (errorBox) errorBox.classList.add('hidden');
-  if (btn) {
-    btn.disabled = true;
-    renderHtml(
-      btn,
-      html`${raw(icon('spinner', 'h-4 w-4 motion-safe:animate-spin'))}<span>Criando...</span>`,
-    );
-  }
-
+  createWorkspaceDialog.value = { ...dialog, error: '', planUrl: '', pending: true };
+  const modules = { agenda: true, tracking: true, crm: true, followup: false, health: false };
+  let planUrl = '';
   try {
     const res = await apiFetch('/api/workspaces', {
       method: 'POST',
@@ -146,11 +123,7 @@ export async function handleCreateWorkspaceSubmit(event?: Event) {
         const ownWorkspace = active?.is_owner
           ? active
           : availableWorkspaces.value?.find((ws) => ws.is_owner);
-        const destination = workspacePage(ownWorkspace?.slug, '#plan');
-        if (planLink && destination) {
-          planLink.href = destination;
-          planLink.classList.remove('hidden');
-        }
+        planUrl = workspacePage(ownWorkspace?.slug, '#plan');
       }
       throw new Error(data.error || 'Não foi possível criar o negócio.');
     }
@@ -158,15 +131,13 @@ export async function handleCreateWorkspaceSubmit(event?: Event) {
     showToast('Negócio criado com sucesso!', 'emerald');
     await loadSidebarWorkspaces();
     if (data.workspace?.slug) navigateToWorkspace(data.workspace.slug, '#workspace-settings');
-  } catch (err) {
-    if (errorBox && errorText) {
-      errorText.textContent = err instanceof Error ? err.message : 'Erro ao criar negócio.';
-      errorBox.classList.remove('hidden');
-    }
+  } catch (error) {
+    createWorkspaceDialog.value = {
+      ...createWorkspaceDialog.value,
+      error: error instanceof Error ? error.message : 'Erro ao criar negócio.',
+      planUrl,
+    };
   } finally {
-    if (btn) {
-      btn.disabled = false;
-      renderHtml(btn, html`<span>Criar negócio</span>`);
-    }
+    createWorkspaceDialog.value = { ...createWorkspaceDialog.value, pending: false };
   }
 }

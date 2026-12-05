@@ -1,6 +1,6 @@
 import type { SupportedChannel } from '../../shared/types';
 import { channelNames } from '../../shared/dashboard-navigation';
-import { pz } from '../../views/inbox/pz-classes';
+import { pz } from '../../shared/pz-classes';
 import { cx, InstagramIcon, WhatsAppIcon } from '../components';
 import { type ReadinessRow, ReadinessRows } from './readiness-rows';
 

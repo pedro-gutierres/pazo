@@ -1,4 +1,4 @@
-import { pz } from './pz-classes';
+import { pz } from '../../shared/pz-classes';
 
 // A seção é desenhada pelo Preact (src/client/agenda/blocks-section.tsx).
 export const INBOX_BLOCKS_VIEW_HTML = `

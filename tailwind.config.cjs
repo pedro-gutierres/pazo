@@ -1,5 +1,5 @@
 module.exports = {
-  content: ['./src/views/**/*.ts', './src/client/**/*.{ts,tsx}', './public/js/**/*.js'],
+  content: ['./src/views/**/*.ts', './src/client/**/*.{ts,tsx}', './src/shared/pz-classes.ts'],
   darkMode: 'class',
   theme: {
     extend: {

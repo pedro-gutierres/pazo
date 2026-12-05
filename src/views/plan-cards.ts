@@ -1,6 +1,6 @@
 import { PLANS, type PlanOffer } from '../billing';
 import { escapeHtml } from '../shared/http';
-import { pz } from './inbox/pz-classes';
+import { pz } from '../shared/pz-classes';
 
 /** Recursos de um plano, em frases curtas; compartilhado com os cartões do painel. */
 export function planFeatures(tier: string, plan: PlanOffer | (typeof PLANS)[keyof typeof PLANS]) {

@@ -962,10 +962,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   const sidebarRoot = /<div id="sidebarRoot"[^>]*><\/div>/;
   assert.match(homeHtml, sidebarRoot);
 
-  // Floating create workspace modal exists
-  assert.ok(homeHtml.includes('id="modalCreateWorkspace"'));
-  assert.ok(homeHtml.includes('id="newWorkspaceName"'));
-  assert.ok(homeHtml.includes('id="btnSubmitCreateWorkspace"'));
+  assert.ok(homeHtml.includes('id="workspaceDialogRoot"'));
 
   assert.match(homeHtml, /<title>Visão geral \| Pazo<\/title>/);
   assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);

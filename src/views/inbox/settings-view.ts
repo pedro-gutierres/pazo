@@ -1,5 +1,5 @@
 import { icon } from '../../shared/icons';
-import { pz } from './pz-classes';
+import { pz } from '../../shared/pz-classes';
 
 // Páginas de conexão dos canais. src/client/whatsapp-connect.ts e instagram-connect.ts
 // preenchem os textos e mostram ou escondem os botões pelos ids.

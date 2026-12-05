@@ -1,5 +1,5 @@
 import { INBOX_BLOCKS_VIEW_HTML } from './blocks-view';
-import { pz } from './pz-classes';
+import { pz } from '../../shared/pz-classes';
 
 const { secondary } = pz;
 

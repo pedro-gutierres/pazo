@@ -1,5 +1,5 @@
 import { assetPath } from './assets';
-import { pz } from './inbox/pz-classes';
+import { pz } from '../shared/pz-classes';
 
 // Peças das páginas públicas (login, cadastro, portal da equipe, admin, página inicial e
 // páginas legais), com a identidade nova.

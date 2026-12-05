@@ -1,5 +1,4 @@
 import { icon } from '../../shared/icons';
-import { pz } from './pz-classes';
 
 export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
@@ -24,35 +23,7 @@ export const INBOX_MODALS_HTML = `
   <!-- Cadastrar ou editar profissional (Preact em professionals-screen.tsx) -->
   <div id="professionalsModalRoot"></div>
 
-  <!-- ======================================================================= -->
-  <!-- MODAL 5: CRIAR NOVO WORKSPACE                                           -->
-  <!-- ======================================================================= -->
-  <dialog id="modalCreateWorkspace" aria-labelledby="createWorkspaceTitle" class="pz-native-modal">
-    <div class="${pz.dialogCard} max-w-md">
-      <div class="${pz.dialogHead}">
-        <h3 id="createWorkspaceTitle" class="${pz.dialogTitle}">Criar novo negócio</h3>
-        <button type="button" data-close-create-workspace class="${pz.iconButton}" aria-label="Fechar">${icon('close', 'h-4 w-4')}</button>
-      </div>
-      <div class="${pz.dialogBody}">
-        <p class="${pz.hint}">Cada negócio possui sua própria IA, conversas, agenda e conexões independentes de WhatsApp e Instagram.</p>
-        <div id="createWsErrorMessage" class="hidden flex flex-wrap items-center gap-2 rounded-lg bg-pz-danger-soft p-3 text-[13px] text-pz-danger">
-          <span id="createWsErrorText" role="alert"></span>
-          <a id="createWsPlanLink" class="hidden font-semibold text-pz-danger underline" href="#plan">Ver meu plano</a>
-        </div>
-        <form id="formCreateWorkspace" class="flex flex-col gap-4">
-          <div class="${pz.field}">
-            <label for="newWorkspaceName">Nome do negócio *</label>
-            <input type="text" id="newWorkspaceName" autofocus required minlength="2" maxlength="120" placeholder="Ex: Studio Lumi" class="${pz.control}">
-            <p class="${pz.hint}">Use o nome que seus clientes conhecem. Você pode ajustar depois em Configurações.</p>
-          </div>
-          <div class="${pz.dialogFoot}">
-            <button type="button" data-close-create-workspace class="${pz.secondary}">Cancelar</button>
-            <button type="submit" id="btnSubmitCreateWorkspace" class="${pz.primary}">Criar negócio</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </dialog>
+  <div id="workspaceDialogRoot"></div>
 
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
   <div id="toastNotification" class="pz-toast font-pz fixed bottom-6 right-6 z-50 flex translate-y-20 transform items-center gap-3 px-4 py-3 text-[13px] font-medium opacity-0 transition-all duration-200">

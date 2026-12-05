@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Button, InputField, cx } from '../components';
-import { pz } from '../../views/inbox/pz-classes';
+import { pz } from '../../shared/pz-classes';
 import type { TeamRole, TeamMemberSummary } from '../../shared/types';
 import { TeamRows, WorkspaceChecks, type TeamPerson, type DirectoryAction } from './team-directory';
 

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trackingWebhookEvents } from '../../crm/tracking-contract';
-import { pz } from '../../views/inbox/pz-classes';
+import { pz } from '../../shared/pz-classes';
 import { Button, PartialListNote } from '../components';
 import { TrackingHooks, DeliveryRows } from './tracking-lists';
 import type { TrackingModel } from './tracking-model';

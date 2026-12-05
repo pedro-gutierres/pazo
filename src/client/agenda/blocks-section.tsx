@@ -1,4 +1,4 @@
-import { pz } from '../../views/inbox/pz-classes';
+import { pz } from '../../shared/pz-classes';
 import { ChevronIcon, PlusIcon } from '../components/icons';
 import { type AgendaBlock, BlockList } from './blocks-list';
 
