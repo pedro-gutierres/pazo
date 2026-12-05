@@ -76,6 +76,8 @@ type Sale = {
   appointmentId?: number;
 };
 
+// Gatilhos na gravação: `crm_sale_stage` soma `deal_value_cents` e leva conversa aberta a Fechado;
+// `tracking_conversion_recorded` enfileira o webhook `conversion.recorded` e o evento CAPI `Purchase`.
 export function insertSale(db: D1Database, sale: Sale) {
   return db
     .prepare(`INSERT INTO conversation_conversions

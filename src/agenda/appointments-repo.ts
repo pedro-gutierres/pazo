@@ -216,6 +216,8 @@ export async function createAppointment(
             .bind(tenantId, phone, phoneNumberId ?? null)
             .first<string>('id')
         : null;
+    // Gatilhos na gravação: `appointment_insert_guard` valida conflito/profissional;
+    // `crm_booking_stage` move a conversa de origem para Agendado; `tracking_appointment_created` emite eventos.
     const result = await db
       .prepare(
         `INSERT INTO appointments (tenant_id, contact_phone, contact_name, service_name, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision)
@@ -307,6 +309,8 @@ export async function createAppointmentFromConversation(
       message: conflict.reason || 'O horário ficou indisponível.',
     };
   try {
+    // Gatilhos na gravação: `appointment_insert_guard` valida conflito/profissional;
+    // `crm_booking_stage` move a conversa de origem para Agendado; `tracking_appointment_created` emite eventos.
     const result = await db
       .prepare(`INSERT INTO appointments(tenant_id,contact_phone,contact_name,service_name,scheduled_at,
       status,notes,duration,professional_id,professional_name,ends_at,created_by_name,origin_conversation_id,origin_channel,confirmed_at,confirmed_by,service_id)

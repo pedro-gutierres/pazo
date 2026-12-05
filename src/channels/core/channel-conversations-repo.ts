@@ -198,6 +198,8 @@ export async function conversationForTenant(
     .first<ChannelConversation>();
 }
 
+// Gatilhos na gravação da mensagem recebida: `crm_record_inbound` atualiza entrada no Funil e
+// cancela follow-ups pendentes; `crm_reopen_lost_on_inbound` reabre lead perdido em novo ciclo.
 export async function claimChannelInbound(
   db: D1Database,
   conversation: ChannelConversation,

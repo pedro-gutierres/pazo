@@ -104,7 +104,10 @@ export async function insertWorkspaceWebhook(
   return result.meta.changes > 0;
 }
 
-/** Atualiza só os campos marcados em `changed`. Retorna se gravou. */
+/**
+ * Atualiza só os campos marcados em `changed`. Retorna se gravou.
+ * O gatilho `tracking_webhook_destination_changed` falha entregas pendentes se URL ou ativo mudarem.
+ */
 export async function updateWorkspaceWebhook(
   db: D1Database,
   tenantId: string,

@@ -15,7 +15,10 @@ export type PaymentClaim = {
   created_at: string;
 };
 
-/** Grava o aviso uma vez por produto pendente; repetir "paguei" não duplica. */
+/**
+ * Grava o aviso uma vez por produto pendente; repetir "paguei" não duplica.
+ * O gatilho `crm_claim_new_cycle` abre um novo ciclo no Funil se a conversa já estiver ganha.
+ */
 export async function recordPaymentClaim(
   db: D1Database,
   input: {

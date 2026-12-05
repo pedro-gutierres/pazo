@@ -24,6 +24,8 @@ export function readQualification(
     .all<QualificationEvidence>();
 }
 
+// O gatilho `crm_qualifying_stage` leva conversas na etapa inicial (ou abre novo ciclo de ganhas)
+// para a etapa Qualificando na mesma gravação.
 export async function saveQualification(
   db: D1Database,
   job: ChannelReplyJob,

@@ -93,6 +93,8 @@ export async function handleAttendanceActivation(
     loadWorkspaceAccess(env.DB, (await getTenantById(env.DB, tenant.id)) ?? tenant);
 
   if (body?.enabled === false) {
+    // Gatilhos ao pausar: `whatsapp_cancel_paused_replies` / `instagram_cancel_paused_replies` cancelam
+    // respostas pendentes e liberam cotas; `followup_workspace_guard` cancela follow-ups pendentes.
     const result =
       channel === 'whatsapp'
         ? await env.DB.prepare(`UPDATE tenants AS t SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1

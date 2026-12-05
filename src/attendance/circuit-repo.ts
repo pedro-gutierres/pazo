@@ -43,6 +43,7 @@ export async function finishClaudeExecution(
       .bind(tenantId)
       .run();
   } else if (outcome === 'failure') {
+    // Na transição `incident_id` NULL -> preenchido, o gatilho `attendance_claude_alert` enfileira o alerta ao dono.
     const opened = await db
       .prepare(`INSERT INTO attendance_claude_circuits(tenant_id,failures) VALUES(?1,1)
       ON CONFLICT(tenant_id) DO UPDATE SET failures=failures+1,

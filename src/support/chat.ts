@@ -194,6 +194,8 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
           : threadChanged();
       }
     } else {
+      // Gatilhos na inserção: `support_chat_reserve` valida thread/rate-limit e `support_chat_inserted`
+      // grava a pergunta em `support_messages` (que aciona `support_message_activity`).
       const insert = db
         .prepare(`INSERT INTO support_chat_requests
         (user_id,request_id,thread_id,payload_hash,message,status,lease,lease_until,updated_at)
@@ -245,6 +247,7 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
       : { reply: await askSupportAssistant(env, history, screen), title: null };
     if (!reply) throw new Error('SUPPORT_EMPTY_REPLY');
     const completedAt = Date.now();
+    // Ao passar para `completed`, o gatilho `support_chat_answered` grava a resposta em `support_messages`.
     const update = db
       .prepare(`UPDATE support_chat_requests SET status='completed',updated_at=?4,reply=?5
       WHERE ${REQUEST_KEY} AND lease=?3 AND status='pending' AND ${OWNED_THREAD} AND ${LATEST_QUESTION}`)
