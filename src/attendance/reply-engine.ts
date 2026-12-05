@@ -304,6 +304,15 @@ async function formatDelivery(
   }
   const parts = groups.flatMap((part) => splitReplyText(part, instagram));
 
+  logInfo('ATTENDANCE_REPLY_GENERATED', {
+    trace_id: job.traceId,
+    tenant_id: tenant.id,
+    conversation_id: job.conversationId,
+    channel: instagram ? 'instagram' : 'whatsapp',
+    duration_ms: Date.now() - (rows[0]?.ingested_at ?? Date.now()),
+    details: { parts: parts.length, format: voiceKey ? 'audio' : 'text' },
+  });
+
   return {
     signature: expected,
     text: parts.join('\n\n'),

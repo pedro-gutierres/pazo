@@ -222,6 +222,7 @@ export async function ingestInbound(
   attempt: number,
   { skipReply = false }: { skipReply?: boolean } = {},
 ) {
+  const startedAt = Date.now();
   const instagram = job.channel === 'instagram';
   const channel = job.channel ?? 'whatsapp';
   const tenant = instagram
@@ -363,6 +364,7 @@ export async function ingestInbound(
       tenantId: tenant.id,
       conversationId: conversation.id,
       triggerMessageId: message.id,
+      ...(job.traceId ? { traceId: job.traceId } : {}),
     };
     const reply: ChannelReplyJob = instagram
       ? {
@@ -381,6 +383,14 @@ export async function ingestInbound(
           contactName: job.contactName,
         };
     const remaining = Math.max(0, Math.ceil((latest.reply_scheduled_for - Date.now()) / 1000));
+    logInfo('CHANNEL_INBOUND_PROCESSED', {
+      trace_id: job.traceId,
+      tenant_id: tenant.id,
+      conversation_id: conversation.id,
+      channel,
+      duration_ms: Date.now() - startedAt,
+      details: { delay_seconds: remaining },
+    });
     if (configuredDelay === 0 && remaining === 0) await processReply(env, reply, attempt);
     else await env.INBOX.send(reply, { delaySeconds: remaining });
   } finally {

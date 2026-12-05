@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AppError } from '../../src/shared/errors';
 import {
+  createTraceId,
   formatLog,
   LOG_CODE_LIMIT,
   LOG_ERROR_MESSAGE_LIMIT,
   log,
   normalizeLogError,
+  resolveRequestId,
+  withLogContext,
 } from '../../src/shared/log';
 
 test('Log estruturado escreve um único objeto JSON por linha com os campos tipados', () => {
@@ -109,4 +112,55 @@ test('Log estruturado usa o console do nível correspondente', () => {
       ['error', 'A_ERROR'],
     ],
   );
+});
+
+test('Log estruturado suporta trace_id, request_id, resolveRequestId e withLogContext', () => {
+  const traceId = createTraceId();
+  assert.match(traceId, /^[0-9a-f-]{36}$/i);
+
+  const fromCfRay = resolveRequestId(
+    new Request('https://pazo.test/webhook', { headers: { 'cf-ray': '8a1b2c3d4e5f-GRU' } }),
+  );
+  assert.equal(fromCfRay, '8a1b2c3d4e5f-GRU');
+
+  const fallback = resolveRequestId(
+    new Request('https://pazo.test/webhook', {
+      headers: { 'cf-ray': 'valor invalido com espaco' },
+    }),
+  );
+  assert.match(fallback, /^[0-9a-f-]{36}$/i);
+
+  const line = JSON.parse(
+    formatLog('info', 'TRACE_TEST', {
+      trace_id: traceId,
+      request_id: fromCfRay,
+      details: { trace_id: 'tentativa-override', request_id: 'tentativa-override', queued: 1 },
+    }),
+  );
+  assert.equal(line.trace_id, traceId);
+  assert.equal(line.request_id, fromCfRay);
+  assert.equal(line.queued, 1);
+
+  const entries: Array<Record<string, unknown>> = [];
+  const original = { log: console.log, warn: console.warn, error: console.error };
+  console.log = (raw: string) => entries.push(JSON.parse(raw));
+  console.warn = (raw: string) => entries.push(JSON.parse(raw));
+  console.error = (raw: string) => entries.push(JSON.parse(raw));
+  try {
+    const scoped = withLogContext({ trace_id: traceId, tenant_id: 'ws-1', channel: 'whatsapp' });
+    scoped.info('STEP_ONE', { duration_ms: 12, details: { ok: true } });
+    scoped.warn('STEP_TWO', { conversation_id: 'conv-9' });
+    scoped.error('STEP_FAIL', { error: new Error('falhou') });
+  } finally {
+    Object.assign(console, original);
+  }
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0]?.trace_id, traceId);
+  assert.equal(entries[0]?.tenant_id, 'ws-1');
+  assert.equal(entries[0]?.duration_ms, 12);
+  assert.equal(entries[0]?.ok, true);
+  assert.equal(entries[1]?.trace_id, traceId);
+  assert.equal(entries[1]?.conversation_id, 'conv-9');
+  assert.equal(entries[2]?.trace_id, traceId);
+  assert.deepEqual(entries[2]?.error, { name: 'Error', message: 'falhou' });
 });

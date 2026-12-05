@@ -3,7 +3,7 @@ import { instagramEchoDelaySeconds } from '../channels';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
 import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
-import { logInfo, logWarn } from '../shared/log';
+import { createTraceId, logInfo, logWarn, resolveRequestId } from '../shared/log';
 
 export async function handleInstagramWebhook(
   request: Request,
@@ -49,6 +49,9 @@ export async function handleInstagramWebhook(
   } catch {
     return reply('bad json', 400);
   }
+  const startedAt = Date.now();
+  const traceId = createTraceId();
+  const requestId = resolveRequestId(request);
   const jobs = instagramTransport.extractJobs(payload);
   const knownAccounts = new Map<
     string,
@@ -78,6 +81,7 @@ export async function handleInstagramWebhook(
         tenantId: account.tenant_id,
         channelAccountId: account.id,
         connectionVersion: account.connection_version,
+        traceId,
       };
       const size = encoder.encode(JSON.stringify(body)).byteLength + 200;
       if (batch.length === 100 || bytes + size > 250_000) {
@@ -92,14 +96,20 @@ export async function handleInstagramWebhook(
     if (batch.length) await env.INBOX.sendBatch(batch);
   } catch (error) {
     logWarn('INSTAGRAM_WEBHOOK_ENQUEUE_FAILED', {
+      trace_id: traceId,
+      request_id: requestId,
       channel: 'instagram',
       queue: 'pazo-inbox',
+      duration_ms: Date.now() - startedAt,
       error,
     });
     return reply('temporarily unavailable', 503);
   }
   logInfo('INSTAGRAM_WEBHOOK_RECEIVED', {
+    trace_id: traceId,
+    request_id: requestId,
     channel: 'instagram',
+    duration_ms: Date.now() - startedAt,
     details: {
       parsed: jobs.length,
       unknown_account: unknownAccount,

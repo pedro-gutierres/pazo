@@ -8,6 +8,8 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type LogValue = number | boolean | string | null | undefined;
 
 export interface LogFields {
+  trace_id?: string | null;
+  request_id?: string | null;
   tenant_id?: string | null;
   conversation_id?: string | null;
   channel?: string | null;
@@ -17,6 +19,21 @@ export interface LogFields {
   error?: unknown;
   /** Campos extras, achatados no objeto final. Não substituem os campos acima. */
   details?: Record<string, LogValue>;
+}
+
+export type LogContext = Pick<
+  LogFields,
+  'trace_id' | 'request_id' | 'tenant_id' | 'conversation_id' | 'channel'
+>;
+
+export function createTraceId(): string {
+  return crypto.randomUUID();
+}
+
+export function resolveRequestId(request: Request): string {
+  const cfRay = request.headers.get('cf-ray')?.trim();
+  if (cfRay && cfRay.length <= LOG_CODE_LIMIT && CODE_PATTERN.test(cfRay)) return cfRay;
+  return crypto.randomUUID();
 }
 
 export interface LoggedError {
@@ -59,6 +76,8 @@ export function normalizeLogError(error: unknown): LoggedError {
 const RESERVED_KEYS = new Set([
   'level',
   'event',
+  'trace_id',
+  'request_id',
   'tenant_id',
   'conversation_id',
   'channel',
@@ -94,3 +113,17 @@ export const logInfo = (event: Uppercase<string>, fields?: LogFields) => log('in
 export const logWarn = (event: Uppercase<string>, fields?: LogFields) => log('warn', event, fields);
 export const logError = (event: Uppercase<string>, fields?: LogFields) =>
   log('error', event, fields);
+
+/** Cria um logger com contexto fixo (`trace_id`, `request_id`, `tenant_id`, etc.). */
+export function withLogContext(base: LogContext) {
+  const merge = (fields?: LogFields): LogFields => ({
+    ...base,
+    ...fields,
+    details: fields?.details,
+  });
+  return {
+    info: (event: Uppercase<string>, fields?: LogFields) => logInfo(event, merge(fields)),
+    warn: (event: Uppercase<string>, fields?: LogFields) => logWarn(event, merge(fields)),
+    error: (event: Uppercase<string>, fields?: LogFields) => logError(event, merge(fields)),
+  };
+}

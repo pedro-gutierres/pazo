@@ -3,7 +3,7 @@ import { handleQueue } from './app/queue';
 import { handleScheduled } from './app/scheduler';
 import { dispatchRequest } from './routes/dispatcher';
 import { htmlResponse, jsonResponse } from './shared/http';
-import { logError } from './shared/log';
+import { logError, resolveRequestId } from './shared/log';
 import type { Env, QueueJob } from './shared/types';
 export { runDayBeforeConfirmations } from './agenda';
 
@@ -13,6 +13,7 @@ export default {
       return await dispatchRequest(request, env, ctx);
     } catch (err) {
       logError('UNHANDLED_WORKER_ERROR', {
+        request_id: resolveRequestId(request),
         error: err,
         details: { method: request.method, path: new URL(request.url).pathname },
       });

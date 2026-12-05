@@ -6,7 +6,7 @@ import { workspaceQuotaBody, type Overview, type WorkspaceQuotaResponse } from '
 import { accountOverview, periodRange, setMonthlyResponsesLimit } from '../account';
 import type { RequestPortalContext } from '../account';
 import type { Env } from '../shared/types';
-import { logError } from '../shared/log';
+import { logError, resolveRequestId } from '../shared/log';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
 const denied = () => jsonResponse({ error: 'Acesso não autorizado.' }, 403);
@@ -67,7 +67,7 @@ export async function handleOverviewRoutes(
     return invalid('Rota não encontrada.', 404);
   } catch (error) {
     if (error instanceof AppError) throw error;
-    logError('OVERVIEW_FAILED', { error });
+    logError('OVERVIEW_FAILED', { request_id: resolveRequestId(request), error });
     return invalid('Não foi possível completar a solicitação.', 500);
   }
 }

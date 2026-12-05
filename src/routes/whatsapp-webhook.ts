@@ -2,7 +2,7 @@ import type { Env } from '../shared/types';
 import { whatsappTransport } from '../channels';
 import { receiveWhatsAppCoexistence } from '../channels';
 import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
-import { logWarn } from '../shared/log';
+import { createTraceId, logInfo, logWarn, resolveRequestId } from '../shared/log';
 
 export async function handleWhatsAppWebhook(
   request: Request,
@@ -55,6 +55,9 @@ export async function handleWhatsAppWebhook(
       return new Response('bad json', { status: 400, headers: SECURITY_HEADERS });
     }
 
+    const startedAt = Date.now();
+    const traceId = createTraceId();
+    const requestId = resolveRequestId(request);
     try {
       await receiveWhatsAppCoexistence(env, payload);
       const jobs = whatsappTransport.extractJobs(payload);
@@ -62,11 +65,26 @@ export async function handleWhatsAppWebhook(
         await env.INBOX.sendBatch(
           jobs
             .slice(start, start + 20)
-            .map((job) => ({ body: { ...job, channel: 'whatsapp' as const } })),
+            .map((job) => ({ body: { ...job, channel: 'whatsapp' as const, traceId } })),
         );
       }
+      if (jobs.length > 0) {
+        logInfo('WA_WEBHOOK_RECEIVED', {
+          trace_id: traceId,
+          request_id: requestId,
+          channel: 'whatsapp',
+          duration_ms: Date.now() - startedAt,
+          details: { queued: jobs.length },
+        });
+      }
     } catch (error) {
-      logWarn('WA_WEBHOOK_PROCESSING_FAILED', { channel: 'whatsapp', error });
+      logWarn('WA_WEBHOOK_PROCESSING_FAILED', {
+        trace_id: traceId,
+        request_id: requestId,
+        channel: 'whatsapp',
+        duration_ms: Date.now() - startedAt,
+        error,
+      });
       return new Response('temporarily unavailable', { status: 503, headers: SECURITY_HEADERS });
     }
     return new Response('ok', { status: 200, headers: SECURITY_HEADERS });

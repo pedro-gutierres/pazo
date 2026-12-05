@@ -682,3 +682,139 @@ test('DLQ deduplica, retenta gravação por mensagem, omite payload do admin e a
     4,
   );
 });
+
+test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega da resposta', async (t) => {
+  const { db, env, pending } = setup();
+  t.after(() => db.sqlite.close());
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const tenantId = 'ws-trace';
+  const phoneNumberId = '409001';
+  const waToken = await encryptTenantTokenForEnv('wa-trace-token', env);
+  db.sqlite
+    .prepare(
+      `INSERT INTO tenants (
+        id, slug, name, phone_number_id, access_token_enc, whatsapp_ai_enabled,
+        wa_health_status, whatsapp_diagnosed_at, bot_config
+      ) VALUES (?, ?, 'Workspace Trace', ?, ?, 1, 'connected', datetime('now'), '{}')`,
+    )
+    .run(tenantId, tenantId, phoneNumberId, waToken);
+  const ruleId = await seedRule(
+    env.DB,
+    tenantId,
+    { ...triageRule, behavior: { response_delay_seconds: 2, custom_instructions: 'TRACE_RULE' } },
+    'whatsapp',
+  );
+  db.sqlite.prepare('UPDATE tenants SET bot_config = ? WHERE id = ?').run(
+    JSON.stringify({
+      business_name: 'Workspace Trace',
+      hours: 'Das 8h às 18h.',
+      channels: { whatsapp: { rule_id: ruleId } },
+    }),
+    tenantId,
+  );
+
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const url = new URL(input);
+    if (url.hostname === 'api.anthropic.com') {
+      now += 15;
+      return Response.json(claudeText('Resposta rastreada com sucesso.'));
+    }
+    now += 10;
+    return Response.json({ messages: [{ id: 'wamid.out-trace-1' }] });
+  });
+
+  const infoLogs: Array<Record<string, unknown>> = [];
+  t.mock.method(console, 'log', (raw: unknown) => {
+    try {
+      const parsed = JSON.parse(String(raw));
+      if (parsed && typeof parsed === 'object') infoLogs.push(parsed as Record<string, unknown>);
+    } catch {
+      // ignora linhas não-JSON
+    }
+  });
+
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '409002',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { phone_number_id: phoneNumberId },
+              contacts: [{ wa_id: '5511991112222', profile: { name: 'Cliente Trace' } }],
+              messages: [
+                {
+                  id: 'wamid.in-trace-1',
+                  from: '5511991112222',
+                  timestamp: String(Math.floor(now / 1000)),
+                  type: 'text',
+                  text: { body: 'Quero testar o rastreio.' },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const body = JSON.stringify(payload);
+  const signature = createHmac('sha256', env.META_APP_SECRETS).update(body).digest('hex');
+  const webhookRes = await worker.fetch(
+    new Request('https://pazo.test/webhook', {
+      method: 'POST',
+      headers: {
+        'x-hub-signature-256': `sha256=${signature}`,
+        'cf-ray': '7a6b5c4d3e2f-GRU',
+      },
+      body,
+    }),
+    env,
+  );
+  assert.equal(webhookRes.status, 200);
+  assert.equal(pending.length, 1);
+
+  const inboundJob = pending.shift()!.body;
+  now += 5;
+  assert.deepEqual(await deliver(env, inbox, message('trace-in', inboundJob)), {
+    acked: ['trace-in'],
+    retried: [],
+  });
+  assert.equal(pending.length, 1);
+
+  const replyJob = pending.shift()!.body;
+  now += 2500;
+  assert.deepEqual(await deliver(env, inbox, message('trace-reply', replyJob)), {
+    acked: ['trace-reply'],
+    retried: [],
+  });
+
+  const findEvent = (name: string) => infoLogs.find((entry) => entry.event === name);
+  const received = findEvent('WA_WEBHOOK_RECEIVED');
+  const ingested = findEvent('CHANNEL_INBOUND_PROCESSED');
+  const generated = findEvent('ATTENDANCE_REPLY_GENERATED');
+  const firstReply = findEvent('ATTENDANCE_FIRST_REPLY');
+  const delivered = findEvent('CHANNEL_REPLY_DELIVERED');
+
+  assert.ok(received, 'WA_WEBHOOK_RECEIVED deveria ser registrado');
+  assert.ok(ingested, 'CHANNEL_INBOUND_PROCESSED deveria ser registrado');
+  assert.ok(generated, 'ATTENDANCE_REPLY_GENERATED deveria ser registrado');
+  assert.ok(firstReply, 'ATTENDANCE_FIRST_REPLY deveria ser registrado');
+  assert.ok(delivered, 'CHANNEL_REPLY_DELIVERED deveria ser registrado');
+
+  const traceId = received.trace_id;
+  assert.equal(typeof traceId, 'string');
+  assert.match(String(traceId), /^[0-9a-f-]{36}$/i);
+  assert.equal(received.request_id, '7a6b5c4d3e2f-GRU');
+  for (const stage of [received, ingested, generated, firstReply, delivered]) {
+    assert.equal(stage.trace_id, traceId, `trace_id divergente em ${String(stage.event)}`);
+    assert.equal(
+      typeof stage.duration_ms,
+      'number',
+      `duration_ms ausente em ${String(stage.event)}`,
+    );
+  }
+});

@@ -93,6 +93,7 @@ export interface InboundJob {
   mimeType?: string; // mime type informado no webhook
   timestamp?: number;
   referral?: WhatsAppReferral;
+  traceId?: string;
 }
 
 export interface WhatsAppReferral {
@@ -114,6 +115,7 @@ export interface WhatsAppReplyJob {
   phoneNumberId: string;
   from: string;
   contactName?: string;
+  traceId?: string;
 }
 
 export interface InstagramAttachment {
@@ -140,7 +142,7 @@ export interface InstagramConnectionRef {
   connectionVersion: number;
 }
 
-export type InstagramInboundJob = InstagramMessage & InstagramConnectionRef;
+export type InstagramInboundJob = InstagramMessage & InstagramConnectionRef & { traceId?: string };
 
 export interface InstagramReplyJob extends InstagramConnectionRef {
   channel: 'instagram';
@@ -149,6 +151,7 @@ export interface InstagramReplyJob extends InstagramConnectionRef {
   triggerMessageId: number;
   externalAccountId: string;
   externalContactId: string;
+  traceId?: string;
 }
 
 export type ChannelInboundJob = InboundJob | InstagramInboundJob;

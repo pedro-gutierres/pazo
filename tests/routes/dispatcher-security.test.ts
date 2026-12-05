@@ -80,13 +80,19 @@ test('Dispatcher padroniza AppError e encaminha erros inesperados ao tratamento 
   });
   assert.equal(log.mock.callCount(), 0);
 
-  const failure = await worker.fetch(new Request(route), env);
+  const failure = await worker.fetch(
+    new Request(route, { headers: { 'cf-ray': '9f8e7d6c5b4a-GRU' } }),
+    env,
+  );
   assert.equal(failure.status, 500);
   assert.deepEqual(await failure.json(), {
     error: 'Erro interno temporário no servidor.',
     code: 'INTERNAL_ERROR',
   });
   assert.equal(log.mock.callCount(), 1);
+  const errorEntry = JSON.parse(String(log.mock.calls[0]?.arguments[0]));
+  assert.equal(errorEntry.event, 'UNHANDLED_WORKER_ERROR');
+  assert.equal(errorEntry.request_id, '9f8e7d6c5b4a-GRU');
 });
 
 test('CSRF bloqueia mutações cross-site, Origin divergente e cookie sem X-Requested-With, permitindo requisições legítimas e Bearer', async () => {

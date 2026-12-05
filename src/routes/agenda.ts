@@ -28,7 +28,7 @@ import {
 import { startIntegrationDeliveries } from '../crm';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
-import { logError } from '../shared/log';
+import { logError, resolveRequestId } from '../shared/log';
 import type { Env } from '../shared/types';
 
 const agendaBodyLimit = 32 * 1024;
@@ -53,6 +53,7 @@ async function guardRoute(
   } catch (err) {
     if (err instanceof AppError) throw err;
     logError('API_ROUTE_FAILED', {
+      request_id: resolveRequestId(request),
       tenant_id: tenantId,
       error: err,
       details: { method: request.method, route: url.pathname },

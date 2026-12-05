@@ -126,6 +126,7 @@ async function finishFailedReply(
         return;
       }
       logWarn('CHANNEL_FAILURE_NOTICE_FAILED', {
+        trace_id: job.traceId,
         tenant_id: job.tenantId,
         conversation_id: job.conversationId,
         channel: job.channel ?? 'whatsapp',
@@ -155,6 +156,7 @@ async function finishUncertainReply(
   delivery: Delivery | null,
 ) {
   logWarn('CHANNEL_SEND_UNCERTAIN', {
+    trace_id: job.traceId,
     tenant_id: job.tenantId,
     conversation_id: job.conversationId,
     channel: job.channel ?? 'whatsapp',
@@ -306,6 +308,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       const firstIngestedAt = rows[0]?.ingested_at;
       if (index === 0 && firstIngestedAt) {
         logInfo('ATTENDANCE_FIRST_REPLY', {
+          trace_id: job.traceId,
           tenant_id: job.tenantId,
           conversation_id: job.conversationId,
           channel: job.channel ?? 'whatsapp',
@@ -323,6 +326,14 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       tags: delivery.tags,
       confirmed: !delivery.staticFallback,
       followup: commercialAccess(context.tenant).modules.followup,
+    });
+    logInfo('CHANNEL_REPLY_DELIVERED', {
+      trace_id: job.traceId,
+      tenant_id: job.tenantId,
+      conversation_id: job.conversationId,
+      channel: job.channel ?? 'whatsapp',
+      duration_ms: Date.now() - (rows[0]?.ingested_at ?? Date.now()),
+      details: { parts: confirmed },
     });
   } catch (error) {
     const exhausted = attempt >= MAX_REPLY_ATTEMPTS;
@@ -342,6 +353,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
           : error instanceof WhatsAppSendError &&
             isWhatsAppAccountError(error.metaCode, error.metaStatus);
       logWarn('CHANNEL_SEND_REJECTED', {
+        trace_id: job.traceId,
         tenant_id: job.tenantId,
         conversation_id: job.conversationId,
         channel: job.channel ?? 'whatsapp',

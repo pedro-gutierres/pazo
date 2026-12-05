@@ -35,7 +35,7 @@ import {
   type TeamDetailsResponse,
   type TeamSlugAvailabilityResponse,
 } from '../account';
-import { logError } from '../shared/log';
+import { logError, resolveRequestId } from '../shared/log';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const teamBodyLimit = 32 * 1024;
@@ -200,7 +200,7 @@ export async function handleTeamRoutes(
     if (error instanceof TeamError && error.retryAfterSeconds !== undefined)
       return tooManyRequestsResponse(error.message, error.retryAfterSeconds);
     if (error instanceof AppError) throw error;
-    logError('TEAM_ROUTE_ERROR', { error });
+    logError('TEAM_ROUTE_ERROR', { request_id: resolveRequestId(request), error });
     return jsonResponse({ error: 'Não foi possível concluir a operação da equipe.' }, 500);
   }
 }

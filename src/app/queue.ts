@@ -48,6 +48,7 @@ export async function handleQueue(
         continue;
       }
       logError('CHANNEL_JOB_FAILED', {
+        trace_id: msg.body.traceId,
         tenant_id: 'tenantId' in msg.body ? msg.body.tenantId : undefined,
         channel: msg.body.channel ?? 'whatsapp',
         queue: batch.queue,
