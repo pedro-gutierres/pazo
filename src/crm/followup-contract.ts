@@ -7,6 +7,18 @@ export type TemplateVariable = {
   fallback: string;
 };
 
+type FollowupTemplateSlot = Pick<TemplateVariable, 'component' | 'position'>;
+
+export type FollowupTemplate = {
+  name: string;
+  language: string;
+  category?: string;
+  slots: FollowupTemplateSlot[];
+  compatible: boolean;
+  preview: string;
+  text: Partial<Record<FollowupTemplateSlot['component'], string>>;
+};
+
 export interface FollowupRule {
   id: string;
   position: number;

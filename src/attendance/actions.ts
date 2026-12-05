@@ -1,1 +1,1 @@
-export type SimulationAction = 'handoff' | 'schedule' | 'confirm';
+export type { SimulationAction } from './simulation-contract';

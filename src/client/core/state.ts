@@ -3,7 +3,7 @@ import { batch, type ReadonlySignal, signal } from '@preact/signals';
 import type { ClientAppointment, ClientBusinessConfig, ClientConversationSummary } from '../types';
 import type { ProfessionalRecord } from '../../shared/types';
 
-export type ChatChannel = import('../../channels/core/channels').SupportedChannel;
+export type ChatChannel = import('../../shared/types').SupportedChannel;
 
 /** Canal aberto em Conversas. Troque só por `setActiveChannel`, que avança `channelRevision`. */
 const channel = signal<ChatChannel>('whatsapp');
@@ -40,6 +40,6 @@ export const professionals = signal<ProfessionalRecord[]>([]);
 export const currentUser = signal<
   (import('../types').ClientCurrentUser & { slug?: string; activeWorkspaceSlug?: string }) | null
 >(null);
-export const currentAccess = signal<ReturnType<
-  typeof import('../../account/onboarding').publicWorkspaceAccess
-> | null>(null);
+export const currentAccess = signal<
+  import('../../account/workspace-contract').WorkspaceAccess | null
+>(null);

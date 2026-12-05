@@ -3,7 +3,7 @@ import { loadOnboarding } from './onboarding-page';
 import { apiFetch } from './core/fetch';
 import { currentAccess } from './core/state';
 import { h } from 'preact';
-import type { FollowupTemplate } from '../crm/followup-whatsapp';
+import type { FollowupTemplate } from '../crm/followup-contract';
 import { mountScreen } from './components';
 import { showToast } from './core/feedback';
 import { registerScreen } from './core/screens';

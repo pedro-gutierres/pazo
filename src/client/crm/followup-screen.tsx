@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { FollowupMode, TemplateVariable } from '../../crm/followup-contract';
-import type { FollowupTemplate } from '../../crm/followup-whatsapp';
+import type { FollowupTemplate } from '../../crm/followup-contract';
 import {
   Badge,
   type BadgeTone,

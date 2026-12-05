@@ -2,7 +2,7 @@ import { isSoloWorkspace, workspaceTeamStructure } from '../core/workspace-permi
 import { selectNavigationTab } from '../core/router';
 import { refresh as refreshControls } from '../ui';
 import type { AttendanceObjective } from '../../rules/contract';
-import { formatOfferPrice } from '../../catalog/price';
+import { formatOfferPrice } from '../../catalog/catalog-contract';
 import { catalogApi } from '../catalog-api';
 import { ruleWorkspace } from '../rules-api';
 import { syncSelects } from '../components';

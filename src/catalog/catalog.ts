@@ -1,29 +1,47 @@
 import { redactSecrets, withoutActionTags } from '../attendance/text';
 import { durationMinutes } from '../shared/dates';
-import { formatCatalogPrice, readCatalogPrice } from './price';
+import {
+  catalogItems,
+  catalogProductPending,
+  catalogServices,
+  formatCatalogPrice,
+  productFreeInstructionsLabel,
+  productFulfillmentLabel,
+  productInstructionsLabel,
+  productLinkLabel,
+  productPaymentInstructionsLabel,
+  productPaymentInstructionsLimit,
+  professionalOffers,
+  professionalScope,
+  servicePaymentInstructionsLimit,
+  servicePaymentMethods,
+  type CatalogDirectory,
+  type CatalogEntry,
+  type ProfessionalScope,
+  type StoredCatalogItem,
+} from './catalog-contract';
 import { ruleMeeting, type RuleDefinition } from '../rules/contract';
-import { ruleWebUrl } from '../rules/validation';
-import type { BusinessOffering } from '../account/business-profile-contract';
-import type {
-  BotConfig,
-  BusinessTeamStructure,
-  CatalogItem,
-  ProfessionalRecord,
-} from '../shared/types';
+import { ruleWebUrl } from '../rules/rule-validation-contract';
+import type { BotConfig, CatalogItem, ProfessionalRecord } from '../shared/types';
 
-export type ProfessionalScope = { mode: 'all' | 'only'; ids: string[] };
-export type StoredCatalogItem = CatalogItem & { id: string };
-export type CatalogEntry = StoredCatalogItem & {
-  eligible: boolean;
-  pending: string[];
-  professional_ids: number[];
-};
-export type CatalogDirectory = {
-  items: CatalogEntry[];
-  professionals: { id: number; name: string; all_services: boolean }[];
-  agenda: boolean;
-  team_structure?: BusinessTeamStructure;
-  offerings?: BusinessOffering[];
+export {
+  catalogItems,
+  catalogProductPending,
+  catalogServices,
+  productFreeInstructionsLabel,
+  productFulfillmentLabel,
+  productInstructionsLabel,
+  productLinkLabel,
+  productPaymentInstructionsLabel,
+  productPaymentInstructionsLimit,
+  professionalOffers,
+  professionalScope,
+  servicePaymentInstructionsLimit,
+  servicePaymentMethods,
+  type CatalogDirectory,
+  type CatalogEntry,
+  type ProfessionalScope,
+  type StoredCatalogItem,
 };
 
 export const catalogName = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
@@ -35,16 +53,6 @@ export function normalizeCatalogText(name: string) {
     .toLocaleLowerCase('pt-BR')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
-}
-
-export function catalogItems(config: BotConfig): CatalogItem[] {
-  return Array.isArray(config.catalog_items) ? config.catalog_items : [];
-}
-
-export function catalogServices(config: BotConfig): StoredCatalogItem[] {
-  return catalogItems(config).filter((item): item is StoredCatalogItem =>
-    Boolean(item?.id && (!item.kind || item.kind === 'service')),
-  );
 }
 
 export function catalogProducts(config: BotConfig): StoredCatalogItem[] {
@@ -94,16 +102,6 @@ export function professionalOffersService(
   return Boolean(config && professionalOffers(professionalScope(professional), serviceId));
 }
 
-export function professionalScope(professional: ProfessionalRecord): ProfessionalScope {
-  return professional.catalog_scope_json
-    ? (JSON.parse(professional.catalog_scope_json) as ProfessionalScope)
-    : { mode: 'all', ids: [] };
-}
-
-export function professionalOffers(scope: ProfessionalScope, serviceId: string) {
-  return scope.mode === 'all' ? !scope.ids.includes(serviceId) : scope.ids.includes(serviceId);
-}
-
 export function catalogPending(item: CatalogItem): string[] {
   if (item.kind && item.kind !== 'service') return catalogProductPending(item);
   const missing: string[] = [];
@@ -115,36 +113,6 @@ export function catalogPending(item: CatalogItem): string[] {
     missing.push('Preço');
   return missing;
 }
-
-export function productFulfillmentLabel(kind: CatalogItem['kind']) {
-  return kind === 'digital'
-    ? 'Como o cliente recebe o acesso'
-    : 'Condição de entrega deste produto';
-}
-
-export const productPaymentInstructionsLabel = 'Como funciona o pagamento desse produto';
-export const productFreeInstructionsLabel = 'Como o cliente solicita esse produto';
-
-/** Nome do link do produto: de pagamento, ou de entrega quando o produto é gratuito. */
-export function productLinkLabel(pricing?: CatalogItem['pricing']) {
-  return pricing === 'free' ? 'Link de entrega' : 'Link de pagamento';
-}
-
-export function productInstructionsLabel(pricing?: CatalogItem['pricing']) {
-  return pricing === 'free' ? productFreeInstructionsLabel : productPaymentInstructionsLabel;
-}
-export const productPaymentInstructionsLimit = 1000;
-export const servicePaymentMethods = [
-  'Pix',
-  'Boleto',
-  'Transferência bancária',
-  'Dinheiro',
-  'Cartão de débito',
-  'Cartão de crédito à vista',
-  'Cartão de crédito parcelado',
-  'Outro',
-] as const;
-export const servicePaymentInstructionsLimit = 1000;
 
 export function serviceAdvancePayment(item: CatalogItem) {
   if (
@@ -164,23 +132,6 @@ export function serviceAdvancePayment(item: CatalogItem) {
   ]
     .filter(Boolean)
     .join(' ');
-}
-
-export function catalogProductPending(item: Partial<CatalogItem>): string[] {
-  const missing: string[] = [];
-  const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
-  if (!hasText(item.name)) missing.push('Nome');
-  if (item.kind !== 'physical' && item.kind !== 'digital') missing.push('Tipo');
-  if (!hasText(item.note)) missing.push('Descrição');
-  if (item.pricing !== 'paid' && item.pricing !== 'free') missing.push('Condição de pagamento');
-  if (item.pricing !== 'free' && !readCatalogPrice(item)) missing.push('Preço');
-  if (item.no_checkout_url === true) {
-    if (!hasText(item.payment_instructions)) missing.push(productInstructionsLabel(item.pricing));
-  } else if (!ruleWebUrl(item.checkout_url)) missing.push(productLinkLabel(item.pricing));
-  // Produto físico segue a entrega das Configurações; só o digital precisa dizer como chega.
-  if (item.kind === 'digital' && !hasText(item.fulfillment))
-    missing.push(productFulfillmentLabel(item.kind));
-  return missing;
 }
 
 export function serviceIds(rule?: RuleDefinition | null) {

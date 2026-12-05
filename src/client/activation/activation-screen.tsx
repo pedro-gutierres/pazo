@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { pz } from '../../views/inbox/pz-classes';
 import { cx, InstagramIcon, WhatsAppIcon } from '../components';

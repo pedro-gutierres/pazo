@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 
 /**
  * Pontos de entrada de Conversas chamados pelo núcleo (roteador, sincronização, permissões)

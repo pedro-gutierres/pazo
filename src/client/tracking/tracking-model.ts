@@ -4,7 +4,7 @@ import {
   type TextTrackingRule,
   type TrackingWebhookEvent,
 } from '../../crm/tracking-contract';
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import type { DeliveryRow, HookAction } from './tracking-lists';
 import { confirmAction } from '../confirmation-ui';
 import { apiFetch } from '../core/fetch';

@@ -3,7 +3,7 @@ import { applyCommercialLocks } from './onboarding-page';
 import { dashboardContext } from './core/context';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 import type { ConversationAttribution, ConversationConversions } from '../crm/tracking-contract';
 import { chatApi } from './chat-api';
 import { aiResumeWhen } from './chat/ai-resume-when';

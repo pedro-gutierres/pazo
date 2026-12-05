@@ -4,14 +4,14 @@ import { dashboardContext } from './core/context';
 import { loadScreen } from './core/screens';
 import { apiFetch } from './core/fetch';
 import { createRef, h } from 'preact';
-import type { SimulationAction } from '../attendance/actions';
+import type { SimulationAction } from '../attendance/simulation-contract';
 import type { ListedRule, RuleDefinition } from '../rules/contract';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,
   simulationFileType,
-} from '../attendance/simulation-media';
+} from '../attendance/simulation-contract';
 import { mountScreen } from './components';
 import { startSimulationRecording } from './simulation-recording';
 import {

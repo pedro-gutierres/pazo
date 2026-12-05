@@ -5,7 +5,11 @@ import { runConfirmedAction } from './confirmation-ui';
 import { formError, showFieldErrors } from './form-ui';
 import { refresh as refreshControls, close as closeControls } from './ui';
 import { apiFetch } from './core/fetch';
-import { catalogServices, professionalOffers, professionalScope } from '../catalog/catalog';
+import {
+  catalogServices,
+  professionalOffers,
+  professionalScope,
+} from '../catalog/catalog-contract';
 import { h } from 'preact';
 import type { ProfessionalRecord } from '../shared/types';
 import {

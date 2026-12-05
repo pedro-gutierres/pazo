@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import {
   Button,
   ChatAudio,

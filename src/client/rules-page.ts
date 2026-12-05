@@ -8,7 +8,7 @@ import { loadOnboarding } from './onboarding-page';
 import { showToast } from './core/feedback';
 import { selectNavigationTab } from './core/router';
 import { showFieldErrors, validateField } from './form-ui';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 import {
   type RuleDetail,
   type AttendanceObjective,
@@ -16,7 +16,11 @@ import {
   ruleTextLimits,
   type RuleChannel,
 } from '../rules/contract';
-import { ruleWebUrl, validRuleName, validateRuleDefinition } from '../rules/validation';
+import {
+  ruleWebUrl,
+  validRuleName,
+  validateRuleDefinition,
+} from '../rules/rule-validation-contract';
 import { channelNames } from '../shared/dashboard-navigation';
 import { registerScreen } from './core/screens';
 import type { FormField } from './form-ui';

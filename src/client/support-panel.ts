@@ -5,7 +5,7 @@ import type {
   SupportHistory,
   SupportMessage,
   SupportSummary,
-} from '../support/store';
+} from '../support/support-contract';
 import { groupSupportHistory } from './support-history';
 
 interface SendAttempt {

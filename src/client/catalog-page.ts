@@ -9,8 +9,12 @@ import { currentConfig } from './core/state';
 import { h } from 'preact';
 import { defaultProductKind, defaultServiceModality } from '../account/business-profile-contract';
 import { catalogApi, type CatalogData } from './catalog-api';
-import { catalogProductPending, type CatalogEntry } from '../catalog/catalog';
-import { formatOfferPrice, readCatalogPrice } from '../catalog/price';
+import {
+  catalogProductPending,
+  formatOfferPrice,
+  readCatalogPrice,
+  type CatalogEntry,
+} from '../catalog/catalog-contract';
 import { durationMinutes } from '../shared/dates';
 import { confirmRuleAction, ruleWorkspace } from './rules-api';
 import type { CatalogItem } from '../shared/types';

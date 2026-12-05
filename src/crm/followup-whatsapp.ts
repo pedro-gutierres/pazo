@@ -2,7 +2,8 @@ import { decryptEncryptedTenantTokenForEnv } from '../account/auth';
 import type { Env, Tenant } from '../shared/types';
 import { isWhatsAppAccountError } from '../channels/whatsapp/whatsapp';
 import { whatsappRecipient } from '../channels/whatsapp/whatsapp-address';
-import type { TemplateVariable } from './followup-contract';
+import type { FollowupTemplate, TemplateVariable } from './followup-contract';
+export type { FollowupTemplate };
 
 export type MessageRequest = (url: string, init: RequestInit) => Promise<Response>;
 type MetaComponent = {
@@ -20,15 +21,6 @@ type MetaTemplate = {
   components?: MetaComponent[];
 };
 type Slot = Pick<TemplateVariable, 'component' | 'position'>;
-export type FollowupTemplate = {
-  name: string;
-  language: string;
-  category?: string;
-  slots: Slot[];
-  compatible: boolean;
-  preview: string;
-  text: Partial<Record<Slot['component'], string>>;
-};
 
 export class FollowupProviderError extends Error {
   constructor(

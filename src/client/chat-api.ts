@@ -1,5 +1,5 @@
 import { apiFetch } from './core/fetch';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 
 const base = (channel: SupportedChannel) => `/api/channels/${channel}/conversations`;
 const conversationPath = (channel: SupportedChannel, id: string) =>

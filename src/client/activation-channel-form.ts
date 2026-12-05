@@ -3,7 +3,7 @@ import { showToast } from './core/feedback';
 import { selectNavigationTab } from './core/router';
 import { loadOnboarding, refreshAttendanceControls } from './onboarding-page';
 import { refreshAttendanceSimulation } from './simulation/simulation-hooks';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 import { configApi } from './config-api';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
 import { ruleDescriptions, type ListedRule } from '../rules/contract';

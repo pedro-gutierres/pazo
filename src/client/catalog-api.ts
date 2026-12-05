@@ -1,6 +1,5 @@
 import { apiFetch } from './core/fetch';
-import type { CatalogDirectory, CatalogEntry } from '../catalog/catalog';
-import type { CatalogItemInput } from '../catalog/catalog-contract';
+import type { CatalogDirectory, CatalogEntry, CatalogItemInput } from '../catalog/catalog-contract';
 
 export type CatalogData = CatalogDirectory & { revision: string; item?: CatalogEntry };
 

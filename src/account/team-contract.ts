@@ -27,3 +27,14 @@ export type TeamInviteInput = v.InferOutput<typeof teamInviteBody>;
 
 export const teamInviteAcceptBody = v.object({ password: optionalText, name: optionalText });
 export type TeamInviteAcceptInput = v.InferOutput<typeof teamInviteAcceptBody>;
+
+export function slugifyTeamName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+}

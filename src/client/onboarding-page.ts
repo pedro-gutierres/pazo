@@ -17,7 +17,8 @@ import { confirmAction } from './confirmation-ui';
 import { refreshAttendanceSimulation } from './simulation/simulation-hooks';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { WorkspaceAccess } from '../account/workspace-contract';
+import type { SupportedChannel } from '../shared/types';
 import { h } from 'preact';
 import { effect } from '@preact/signals';
 import { mountScreen } from './components';
@@ -32,7 +33,6 @@ import {
 import { renderAgendaBlocks } from './agenda/blocks';
 import { reportError } from './core/report';
 
-type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
 type ReadinessBlocker = ChannelAccess['blockers'][number];
 let onboardingBusy = false;

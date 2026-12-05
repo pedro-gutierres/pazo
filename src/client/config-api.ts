@@ -1,5 +1,5 @@
 import { apiFetch } from './core/fetch';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 
 const business = '/api/business/config';
 const channelPath = (channel: SupportedChannel) => `/api/channels/${channel}/config`;

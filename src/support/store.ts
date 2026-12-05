@@ -1,33 +1,16 @@
-export interface SupportSummary {
-  id: string;
-  title: string;
-  updatedAt: string;
-}
-
-export interface SupportMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  createdAt: string;
-}
-
-export interface SupportTurn {
-  requestId: string;
-  status: 'pending' | 'failed';
-  leaseUntil: number;
-}
-
-export interface SupportConversation {
-  threadId: string;
-  messages: SupportMessage[];
-  before: string | null;
-  turn: SupportTurn | null;
-}
-
-export interface SupportHistory {
-  conversations: SupportSummary[];
-  before: string | null;
-}
+export type {
+  SupportConversation,
+  SupportHistory,
+  SupportMessage,
+  SupportSummary,
+  SupportTurn,
+} from './support-contract';
+import type {
+  SupportConversation,
+  SupportHistory,
+  SupportMessage,
+  SupportTurn,
+} from './support-contract';
 
 interface ThreadRow {
   id: string;

@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import type { ConversationAttribution } from '../../crm/tracking-contract';
 import {
   AlertIcon,

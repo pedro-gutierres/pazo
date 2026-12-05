@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Overview, OverviewWorkspace } from '../../account/overview-contract';
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import { channelNames, connectionTab } from '../../shared/dashboard-navigation';
 import {
   Badge,

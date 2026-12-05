@@ -106,16 +106,7 @@ export const RESERVED_TEAM_SLUGS = new Set([
 
 const TEAM_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
-export function slugifyTeamName(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/g, '');
-}
+export { slugifyTeamName } from './team-contract';
 
 export function validateTeamSlug(
   raw: string,

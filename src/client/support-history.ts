@@ -1,4 +1,4 @@
-import type { SupportSummary } from '../support/store';
+import type { SupportSummary } from '../support/support-contract';
 
 const LABELS = ['Hoje', 'Ontem', 'Esta semana', 'Últimos 30 dias', 'Últimos 6 meses', 'Último ano'];
 const DAY_MS = 86_400_000;

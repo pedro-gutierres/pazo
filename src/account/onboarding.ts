@@ -136,7 +136,7 @@ export function publicWorkspaceAccess(
   tenant: Tenant,
   instagramAccount: InstagramAccount | null,
   rules: Awaited<ReturnType<typeof loadWorkspaceRules>>,
-) {
+): import('./workspace-contract').WorkspaceAccess {
   const now = Date.now();
   const whatsapp = commercialAccess(tenant, now, 'whatsapp', null, rules.whatsapp);
   const instagram = commercialAccess(tenant, now, 'instagram', instagramAccount, rules.instagram);

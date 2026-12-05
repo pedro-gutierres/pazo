@@ -1,5 +1,5 @@
 import { apiFetch } from './core/fetch';
-import { slugifyTeamName } from '../account/team-slug';
+import { slugifyTeamName } from '../account/team-contract';
 import { h } from 'preact';
 import { mountScreen } from './components';
 import { TeamScreen, type Access, type InviteDraft } from './team/team-screen';

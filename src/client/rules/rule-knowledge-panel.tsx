@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import { Badge, Card, InstagramIcon, WhatsAppIcon } from '../components';
 
 export type KnowledgeFact = { label: string; value: string };

@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../../channels/core/channels';
+import type { SupportedChannel } from '../../shared/types';
 import type { BotConfig } from '../../shared/types';
 import { businessDataBlockers } from '../../account/business-rules-contract';
 import { selectNavigationTab } from '../core/router';

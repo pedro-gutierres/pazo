@@ -1,14 +1,14 @@
 import type { PartialInputHTMLAttributes } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import {
+  catalogCurrencies,
   productFulfillmentLabel,
   productInstructionsLabel,
   productLinkLabel,
   productPaymentInstructionsLimit,
   servicePaymentInstructionsLimit,
   servicePaymentMethods,
-} from '../../catalog/catalog';
-import { catalogCurrencies } from '../../catalog/price';
+} from '../../catalog/catalog-contract';
 import {
   Button,
   controlClass,
