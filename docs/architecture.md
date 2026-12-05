@@ -41,7 +41,9 @@ para leitura no histórico.
   e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço
   do catálogo, o que leva o lead a Fechado e dispara as integrações; "Ainda não pagou"
   guarda `payment_status='pending'`; "Não compareceu" grava `nao_compareceu` e move o
-  lead aberto para Perdido com esse motivo.
+  lead aberto para Perdido com esse motivo. Quem confirma primeiro vence: cada gravação
+  repete no SQL o status lido, a venda exige o agendamento concluído como pago, e quem
+  chega depois (outra pessoa ou a rotina de 14 dias) recebe 409.
 - O Funil move o lead sozinho por gatilhos do D1: a primeira evidência de qualificação
   leva o lead do estágio inicial ao estágio de qualificação (`is_system_qualifying`),
   um agendamento com conversa de origem leva ao estágio de agendamento

@@ -120,11 +120,20 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
   if (!receiving && row.ends > agendaLocalMinute(input.now ?? Date.now()))
     throw new AttendanceOutcomeError('Este atendimento ainda não terminou.', 409);
 
+  // Quem confirmou primeiro vence: cada gravação repete a condição lida acima, e a de quem
+  // chegou depois não muda nada e devolve 409.
+  const stillOpen = receiving
+    ? `status='concluido' AND payment_status='pending'`
+    : `status IN ${openAppointmentStatuses}`;
+  const alreadyResolved = () =>
+    new AttendanceOutcomeError('Este atendimento já foi confirmado. Atualize a página.', 409);
+
   if (input.outcome === 'no_show') {
-    await db.batch([
+    const [marked] = await db.batch([
       db
         .prepare(
-          `UPDATE appointments SET status='nao_compareceu',payment_status=NULL WHERE id=?1 AND tenant_id=?2`,
+          `UPDATE appointments SET status='nao_compareceu',payment_status=NULL
+          WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
         )
         .bind(row.id, input.tenantId),
       db
@@ -132,10 +141,12 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
           `UPDATE conversations SET lost_reason=?3,lost_notes=NULL,stage_updated_at=datetime('now'),
           crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=?2 AND kind='lost' ORDER BY position,id LIMIT 1)
           WHERE id=?1 AND tenant_id=?2 AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?2)
-            AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?1 AND kind='open')`,
+            AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?1 AND kind='open')
+            AND EXISTS (SELECT 1 FROM appointments WHERE id=?4 AND tenant_id=?2 AND status='nao_compareceu')`,
         )
-        .bind(row.origin_conversation_id, input.tenantId, noShowReason),
+        .bind(row.origin_conversation_id, input.tenantId, noShowReason, row.id),
     ]);
+    if (!marked?.meta.changes) throw alreadyResolved();
     return { sale: false };
   }
 
@@ -150,7 +161,8 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
   const statements = [
     db
       .prepare(
-        `UPDATE appointments SET status='concluido',payment_status=?3 WHERE id=?1 AND tenant_id=?2`,
+        `UPDATE appointments SET status='concluido',payment_status=?3
+        WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
       )
       .bind(row.id, input.tenantId, paymentStatus),
   ];
@@ -167,10 +179,12 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
         notes: `${row.procedure || 'Atendimento'} em ${row.scheduled_at.slice(8, 10)}/${row.scheduled_at.slice(5, 7)}`,
         // Uma venda por agendamento, mesmo com clique repetido.
         key: `appointment:${row.id}`,
+        appointmentId: row.id,
       }),
     );
   }
   const results = await db.batch(statements);
+  if (!results[0]?.meta.changes) throw alreadyResolved();
   return { sale: Boolean(sale && results[1]?.meta.changes) };
 }
 

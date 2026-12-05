@@ -3,6 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import worker from '../../src/index';
 import { createSessionToken } from '../../src/account/auth';
+import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome';
 import { ensureConversation } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import type { Env } from '../../src/shared/types';
@@ -127,7 +128,32 @@ async function setup() {
       status: string;
       payment_status: string | null;
     };
-  return { db, env, call, appointment, stage, sales, status };
+  /** Roda `action` logo depois de a confirmação ler o agendamento, antes de ela gravar. */
+  const betweenReadAndWrite = (action: () => Promise<unknown>) => {
+    const prepare = db.prepare.bind(db);
+    let fired = false;
+    db.prepare = (sql: string) => {
+      const statement = prepare(sql);
+      if (fired || !sql.includes('AS ends FROM appointments a WHERE a.id=?1')) return statement;
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values: unknown[]) => {
+        const bound = bind(...values);
+        const first = bound.first.bind(bound);
+        bound.first = (async (column?: string) => {
+          const row = await first(column);
+          if (!fired) {
+            fired = true;
+            db.prepare = prepare;
+            await action();
+          }
+          return row;
+        }) as typeof bound.first;
+        return bound;
+      };
+      return statement;
+    };
+  };
+  return { db, env, call, appointment, stage, sales, status, betweenReadAndWrite };
 }
 
 test('Atendimento que já passou pede confirmação; pago registra uma venda só e fecha o lead', async (t) => {
@@ -248,4 +274,49 @@ test('Serviço gratuito e agendamento manual concluem sem venda', async (t) => {
 
   const invalid = await s.call('POST', { id: free.id, outcome: 'maybe' });
   assert.equal(invalid.status, 400);
+});
+
+test('Pago e Não compareceu ao mesmo tempo chegam a um só resultado', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+
+  // Ana marca "Pago" e, entre a leitura e a gravação dela, Bia marca "Não compareceu".
+  const missed = await s.appointment('corte', '2026-12-03 09:00');
+  let other: Response | undefined;
+  s.betweenReadAndWrite(async () => {
+    other = await s.call('POST', { id: missed.id, outcome: 'no_show' });
+  });
+  const late = await s.call('POST', { id: missed.id, outcome: 'paid', value: 80 });
+  assert.equal(other?.status, 200);
+  assert.equal(
+    late.status,
+    409,
+    'quem chegou depois é avisado de que o atendimento já foi resolvido',
+  );
+  assert.deepEqual(s.status(missed.id), { status: 'nao_compareceu', payment_status: null });
+  assert.deepEqual(s.sales(missed.conversationId), [], 'falta não vira venda');
+  assert.equal(s.stage(missed.conversationId).slug, 'perdido');
+
+  // Na ordem inversa, o pagamento vale e a falta atrasada não apaga a venda.
+  const paid = await s.appointment('corte', '2026-12-03 10:00');
+  s.betweenReadAndWrite(async () => {
+    other = await s.call('POST', { id: paid.id, outcome: 'paid', value: 80 });
+  });
+  const lateNoShow = await s.call('POST', { id: paid.id, outcome: 'no_show' });
+  assert.equal(other?.status, 200);
+  assert.equal(lateNoShow.status, 409);
+  assert.deepEqual(s.status(paid.id), { status: 'concluido', payment_status: 'paid' });
+  assert.equal(s.sales(paid.conversationId).length, 1);
+  assert.equal(s.stage(paid.conversationId).slug, 'fechado');
+});
+
+test('Confirmação manual não sobrescreve o atendimento que a rotina de 14 dias já concluiu', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const s = await setup();
+  const old = await s.appointment('corte', '2026-11-10 09:00');
+  s.betweenReadAndWrite(() => concludeForgottenAttendance(s.env.DB, now));
+  const late = await s.call('POST', { id: old.id, outcome: 'paid', value: 80 });
+  assert.equal(late.status, 409);
+  assert.deepEqual(s.status(old.id), { status: 'concluido', payment_status: null });
+  assert.deepEqual(s.sales(old.conversationId), []);
 });
