@@ -32,26 +32,173 @@ import {
 import { showToast } from './feedback';
 import { closeAccountMenu, closeHeaderPopover, closeVerticalMenu } from './navigation';
 
-// 2. SELETOR DE MÓDULOS (MENU VERTICAL)
-const pazoPages: Record<string, { title: string; view: string }> = {
-  plan: { title: 'Plano', view: 'viewPlan' },
-  overview: { title: 'Visão geral', view: 'viewOverview' },
-  equipe: { title: 'Equipe', view: 'viewTeam' },
-  chat: { title: 'Conversas', view: 'viewChat' },
-  agenda: { title: 'Agenda', view: 'viewAgenda' },
-  'agenda/profissionais': { title: 'Profissionais', view: 'viewProfessionals' },
-  crm: { title: 'Funil', view: 'viewCrm' },
-  followup: { title: 'Follow-up', view: 'viewFollowup' },
-  tracking: { title: 'Tráfego & Integrações', view: 'viewTracking' },
-  settings: { title: 'Conexão do WhatsApp', view: 'viewSettings' },
-  account: { title: 'Conta', view: 'viewAccount' },
-  'workspace-settings': { title: 'Configurações', view: 'viewWorkspaceSettings' },
-  regras: { title: 'Regras', view: 'viewRules' },
-  ativacao: { title: 'Ativação', view: 'viewActivation' },
-  'catalogo/produtos': { title: 'Produtos', view: 'viewOffers' },
-  'catalogo/servicos': { title: 'Serviços', view: 'viewOffers' },
-  unavailable: { title: 'Página indisponível', view: 'viewUnavailable' },
+type NavigationOptions = {
+  conversationId?: string;
+  focus?: string;
+  ruleId?: string;
+  duplicateRuleId?: string;
+  createRule?: boolean;
+  returnChannel?: ChatChannel;
+  createCatalogItem?: boolean;
+  returnToRule?: boolean;
+  servicePricing?: 'paid' | 'free';
+  resumeCatalog?: boolean;
 };
+
+type ScreenEntry = {
+  channel: ChatChannel | undefined;
+  options: NavigationOptions | undefined;
+  previousView: string | undefined;
+  focusField: () => void;
+  load: (options?: NavigationOptions) => Promise<void>;
+};
+
+type DashboardScreen = {
+  title: string;
+  view: string;
+  managerOnly?: boolean;
+  requiredModule?: 'agenda' | 'crm' | 'tracking';
+  permitted?: () => boolean;
+  deniedMessage?: string;
+  loadModule?: () => Promise<unknown>;
+  enter?: (entry: ScreenEntry) => void | Promise<void>;
+};
+
+const enterAndFocus = ({ load, focusField }: ScreenEntry) => {
+  void load().then(focusField);
+};
+
+const enterCatalog = ({ load, options, focusField }: ScreenEntry) => {
+  void load(options).then(focusField);
+};
+
+const loadCatalog = () => import('../catalog-page');
+const loadSettings = () => import('../settings-page');
+const dashboardScreens: Record<string, DashboardScreen> = {
+  plan: {
+    title: 'Plano',
+    view: 'viewPlan',
+    managerOnly: true,
+    permitted: () => !isTeamPortal() && currentUser.value?.canManageBilling === true,
+  },
+  overview: {
+    title: 'Visão geral',
+    view: 'viewOverview',
+    loadModule: () => import('../overview-page'),
+  },
+  equipe: {
+    title: 'Equipe',
+    view: 'viewTeam',
+    managerOnly: true,
+    loadModule: () => import('../team-page'),
+  },
+  chat: {
+    title: 'Conversas',
+    view: 'viewChat',
+    enter: ({ channel, options }) => {
+      if (!channel) return;
+      if (conversationChannel) conversationChannel.value = channel;
+      return chatHooks.openChannel(channel, options?.conversationId);
+    },
+  },
+  agenda: {
+    title: 'Agenda',
+    view: 'viewAgenda',
+    requiredModule: 'agenda',
+    enter: ({ focusField }) => {
+      const config = currentUser.value?.canManageWorkspace ? loadBusinessConfig() : undefined;
+      void Promise.resolve(config).then(() => agendaHooks.loadProfessionals());
+      void agendaHooks.loadAppointments();
+      focusField();
+    },
+  },
+  'agenda/profissionais': {
+    title: 'Profissionais',
+    view: 'viewProfessionals',
+    requiredModule: 'agenda',
+    enter: enterAndFocus,
+  },
+  crm: {
+    title: 'Funil',
+    view: 'viewCrm',
+    requiredModule: 'crm',
+    loadModule: () => import('../crm-page'),
+  },
+  followup: {
+    title: 'Follow-up',
+    view: 'viewFollowup',
+    managerOnly: true,
+    permitted: followupAvailable,
+    deniedMessage: 'Você não tem acesso ao Follow-up deste negócio.',
+    loadModule: () => import('../followup-page'),
+  },
+  tracking: {
+    title: 'Tráfego & Integrações',
+    view: 'viewTracking',
+    managerOnly: true,
+    requiredModule: 'tracking',
+    loadModule: () => import('../tracking-page'),
+  },
+  settings: {
+    title: 'Conexão do WhatsApp',
+    view: 'viewSettings',
+    managerOnly: true,
+    enter: ({ channel, focusField }) => {
+      if (!channel) return;
+      const loaded = channel === 'instagram' ? loadInstagramStatus() : loadBusinessSettingsView();
+      void Promise.resolve(loaded).then(focusField);
+    },
+  },
+  account: { title: 'Conta', view: 'viewAccount', loadModule: loadSettings },
+  'workspace-settings': {
+    title: 'Configurações',
+    view: 'viewWorkspaceSettings',
+    managerOnly: true,
+    loadModule: loadSettings,
+    enter: enterAndFocus,
+  },
+  regras: {
+    title: 'Regras',
+    view: 'viewRules',
+    managerOnly: true,
+    loadModule: () => import('../rules-page'),
+    enter: ({ load, options, previousView, focusField }) => {
+      void Promise.all([
+        load(options),
+        previousView !== 'regras' ? loadRuleChannels() : undefined,
+      ]).then(focusField);
+    },
+  },
+  ativacao: {
+    title: 'Ativação',
+    view: 'viewActivation',
+    managerOnly: true,
+    enter: ({ options, focusField }) => {
+      if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
+      void Promise.all([loadRuleChannels(), loadOnboarding()]).then(focusField);
+    },
+  },
+  'catalogo/produtos': {
+    title: 'Produtos',
+    view: 'viewOffers',
+    managerOnly: true,
+    loadModule: loadCatalog,
+    enter: enterCatalog,
+  },
+  'catalogo/servicos': {
+    title: 'Serviços',
+    view: 'viewOffers',
+    managerOnly: true,
+    loadModule: loadCatalog,
+    enter: enterCatalog,
+  },
+  unavailable: {
+    title: 'Página indisponível',
+    view: 'viewUnavailable',
+    enter: () => document.getElementById('unavailableMessage')?.focus(),
+  },
+};
+
 function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
   const whatsappChat = conversationTab('whatsapp');
   const instagramChat = conversationTab('instagram');
@@ -110,7 +257,8 @@ export function navigationTabFromHash() {
     return 'overview';
   }
   if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
-  if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || isRetiredParameterTab(tab)) return tab;
+  if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
+    return tab;
   return currentUser.value?.canManageWorkspace ? 'regras' : 'conversas';
 }
 
@@ -133,20 +281,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (tabId === 'overview' && isTeamMember()) tabId = 'chat';
     const retiredTab = isRetiredParameterTab(tabId) ? tabId : null;
     if (retiredTab) tabId = 'unavailable';
-    const options = params[0] as
-      | {
-          conversationId?: string;
-          focus?: string;
-          ruleId?: string;
-          duplicateRuleId?: string;
-          createRule?: boolean;
-          returnChannel?: ChatChannel;
-          createCatalogItem?: boolean;
-          returnToRule?: boolean;
-          servicePricing?: 'paid' | 'free';
-          resumeCatalog?: boolean;
-        }
-      | undefined;
+    const options = params[0] as NavigationOptions | undefined;
     const previousView = document.body.dataset.view;
     let route = channelRoute(tabId);
     if (tabId === 'overview' && hasWorkspace) {
@@ -156,32 +291,23 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     }
 
     if (route) tabId = route.view;
-    if (!Object.hasOwn(pazoPages, tabId)) return;
-    function fallback() {
+    if (!Object.hasOwn(dashboardScreens, tabId)) return;
+    const requested = dashboardScreens[tabId];
+    if (!requested) return;
+    const canManage = currentUser.value?.canManageWorkspace === true;
+    const permitted = requested.permitted?.() ?? true;
+    if (!permitted && requested.deniedMessage) showToast(requested.deniedMessage, 'amber');
+    if (
+      !permitted ||
+      (hasWorkspace && requested.managerOnly && !canManage) ||
+      (hasWorkspace &&
+        requested.requiredModule &&
+        currentAccess.value?.modules?.[requested.requiredModule] !== true)
+    ) {
       tabId = 'chat';
       route = channelRoute(conversationTab(route?.channel || activeChannel.value));
-    }
-    if (tabId === 'plan' && (isTeamPortal() || !currentUser.value?.canManageBilling)) fallback();
-    if (tabId === 'followup' && !followupAvailable()) {
-      showToast('Você não tem acesso ao Follow-up deste negócio.', 'amber');
-      fallback();
-    }
-    if (hasWorkspace) {
-      const modules = currentAccess.value?.modules;
-      if (tabId === 'agenda/profissionais') {
-        if (modules?.agenda !== true) fallback();
-        else if (!currentUser.value?.canManageWorkspace || isSoloWorkspace()) tabId = 'agenda';
-      }
-      if (
-        !currentUser.value?.canManageWorkspace &&
-        !['chat', 'agenda', 'account', 'crm', 'unavailable'].includes(tabId)
-      )
-        fallback();
-      if (
-        (tabId === 'agenda' || tabId === 'tracking' || tabId === 'crm') &&
-        modules?.[tabId] !== true
-      )
-        fallback();
+    } else if (tabId === 'agenda/profissionais' && (!canManage || isSoloWorkspace())) {
+      tabId = 'agenda';
     }
     const currentTab = retiredTab || route?.tab || tabId;
     const menuTab =
@@ -192,7 +318,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
           : currentTab.startsWith('catalogo/')
             ? 'offers'
             : currentTab;
-    const page = pazoPages[tabId];
+    const page = dashboardScreens[tabId];
     if (!page) return;
     const visibleView =
       tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
@@ -231,7 +357,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       document.body.dataset.channel = activeAttendanceChannel;
     } else delete document.body.dataset.channel;
     for (const id of [
-      ...Object.values(pazoPages).map((item) => item.view),
+      ...Object.values(dashboardScreens).map((item) => item.view),
       'viewInstagramSettings',
     ]) {
       document.getElementById(id)?.classList.toggle('hidden', id !== visibleView);
@@ -267,53 +393,13 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       (trigger || target).scrollIntoView({ block: 'center' });
       (trigger || control).focus({ preventScroll: true });
     }
-    let chatLoad: Promise<void> | undefined;
-    if (tabId === 'plan') {
-      if (hasWorkspace) void loadScreen('plan');
-    } else if (tabId === 'equipe') {
-      void loadScreen('equipe');
-    } else if (tabId === 'account') {
-      void loadScreen('account');
-    } else if (tabId === 'agenda' && hasWorkspace) {
-      const config = currentUser.value?.canManageWorkspace ? loadBusinessConfig() : undefined;
-      void Promise.resolve(config).then(() => agendaHooks.loadProfessionals());
-      void agendaHooks.loadAppointments();
-      focusField();
-    } else if (tabId === 'agenda/profissionais' && hasWorkspace) {
-      void loadScreen('agenda/profissionais').then(() => focusField());
-    } else if (tabId === 'unavailable') {
-      document.getElementById('unavailableMessage')?.focus();
-    } else if (tabId === 'overview') {
-      void loadScreen('overview');
-    } else if (tabId === 'tracking') {
-      void loadScreen('tracking');
-    } else if (tabId === 'crm') {
-      void loadScreen('crm');
-    } else if (tabId === 'followup') {
-      void loadScreen('followup');
-    } else if (tabId === 'settings' && hasWorkspace && route) {
-      const loaded =
-        route.channel === 'instagram' ? loadInstagramStatus() : loadBusinessSettingsView();
-      void Promise.resolve(loaded).then(() => focusField());
-    } else if (tabId === 'workspace-settings' && hasWorkspace) {
-      void loadScreen('workspace-settings').then(() => focusField());
-    } else if (tabId === 'regras' && hasWorkspace) {
-      void Promise.all([
-        loadScreen('regras', options),
-        previousView !== 'regras' ? loadRuleChannels() : undefined,
-      ]).then(() => focusField());
-    } else if (tabId === 'ativacao' && hasWorkspace) {
-      if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
-      void Promise.all([loadRuleChannels(), loadOnboarding()]).then(() => focusField());
-    } else if ((tabId === 'catalogo/produtos' || tabId === 'catalogo/servicos') && hasWorkspace) {
-      void Promise.resolve(loadScreen(tabId, options)).then(() => focusField());
-    } else if (tabId === 'chat' && route) {
-      if (conversationChannel) conversationChannel.value = route.channel;
-      chatLoad = chatHooks.openChannel(route.channel, options?.conversationId);
-    }
+    const load = (screenOptions?: NavigationOptions) =>
+      loadScreen(tabId, screenOptions, page.loadModule);
+    const next = page.enter?.({ channel: route?.channel, options, previousView, focusField, load });
+    if (!page.enter) void load();
     syncWorkspaceGatingUI();
     refreshControls();
-    return chatLoad;
+    return next;
   } finally {
     isNavigating = false;
   }

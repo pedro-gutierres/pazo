@@ -3,7 +3,7 @@
 
 /**
  * Scripts do painel, na ordem em que src/views/inbox.ts os carrega. As telas sob demanda
- * (lazyScreens em src/client/core/screens.ts) continuam como entrada com nome lógico,
+ * (dashboardScreens em src/client/core/router.ts) continuam como entrada com nome lógico,
  * sem <script> no HTML: o `import()` da aba as baixa.
  */
 export const PANEL_ENTRIES = [

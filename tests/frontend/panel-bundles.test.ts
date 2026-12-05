@@ -78,8 +78,8 @@ test('Painel carrega os clássicos antes e as telas como módulos, na ordem do b
     modules,
     PANEL_ENTRIES.map(([name]) => name).filter((name) => !lazy.has(name)),
   );
-  // Cada tela sob demanda é baixada pelo import() da aba, em src/client/core/screens.ts.
-  const screens = fs.readFileSync('src/client/core/screens.ts', 'utf8');
+  // Cada tela sob demanda é baixada pelo import() da aba, em src/client/core/router.ts.
+  const screens = fs.readFileSync('src/client/core/router.ts', 'utf8');
   for (const [name, file] of PANEL_ENTRIES.filter(([name]) => lazy.has(name)))
     assert.ok(screens.includes(`import('../${file.replace(/\.tsx?$/, '')}')`), name);
   const firstModule = tags.findIndex((tag) => tag.module);
