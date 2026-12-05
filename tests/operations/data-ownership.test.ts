@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+// Dono de cada tabela (e, nas tabelas largas, de cada grupo de colunas). Só o dono grava:
+// INSERT e DELETE pertencem ao dono da linha; UPDATE pertence ao dono de cada coluna alterada.
+// Outro domínio que precisa gravar junto, no mesmo lote do D1, usa uma peça de gravação
+// (função que devolve o D1PreparedStatement) exportada pelo `index.ts` do dono.
+type Owner = { row: string; columns?: Record<string, readonly string[]> };
+
+const BILLING_ACCOUNT_COLUMNS = [
+  'plan_tier',
+  'plan_offer_id',
+  'subscription_starts_at',
+  'subscription_ends_at',
+  'billing_cycle',
+  'auto_renew',
+  'commercial_status',
+  'quota_anchor_at',
+  'quota_bridge_at',
+  'plan_price_id',
+  'billing_status',
+  'billing_event_at',
+  'billing_next_at',
+  'billing_recheck_at',
+  'billing_lock_until',
+  'billing_lock_token',
+  'renewal_canceled_at',
+  'paid_transaction_id',
+  'paid_access_revoked',
+  'plan_status',
+  'stripe_customer_id',
+  'stripe_subscription_id',
+] as const;
+
+export const TABLE_OWNERS: Record<string, Owner> = {
+  users: { row: 'account', columns: { billing: BILLING_ACCOUNT_COLUMNS } },
+  tenants: {
+    row: 'account',
+    columns: {
+      billing: [...BILLING_ACCOUNT_COLUMNS, 'demo_messages_used', 'demo_messages_limit'],
+      channels: [
+        'phone_number_id',
+        'waba_id',
+        'access_token_enc',
+        'wa_display_phone',
+        'wa_verified_name',
+        'wa_connected_at',
+        'whatsapp_diagnosed_at',
+        'wa_health_status',
+        'wa_health_error',
+        'wa_health_updated_at',
+        'wa_alert_sent_at',
+        'wa_health_failures',
+        'wa_connection_generation',
+        'wa_connection_mode',
+        'wa_registration_pin_enc',
+      ],
+      agenda: ['agenda_ready_at', 'schedule_mode', 'agenda_reviewed_at'],
+      attendance: ['whatsapp_ai_enabled', 'whatsapp_ai_version'],
+    },
+  },
+  auth_rate_limits: { row: 'account' },
+  password_resets: { row: 'account' },
+  registration_verifications: { row: 'account' },
+  account_teams: { row: 'account' },
+  team_members: { row: 'account' },
+  team_member_workspaces: { row: 'account' },
+  team_invites: { row: 'account' },
+  team_invite_password_limits: { row: 'account' },
+  oauth_states: { row: 'channels' },
+  plan_offers: { row: 'billing' },
+  plan_offer_prices: { row: 'billing' },
+  plan_usage: { row: 'billing' },
+  plan_changes: { row: 'billing' },
+  plan_offer_migrations: { row: 'billing' },
+  checkout_intents: { row: 'billing' },
+  billing_events: { row: 'billing' },
+  billing_payments: { row: 'billing' },
+  billing_adjustments: { row: 'billing' },
+  billing_reviews: { row: 'billing' },
+  stripe_webhook_inbox: { row: 'billing' },
+  channel_accounts: { row: 'channels', columns: { attendance: ['ai_enabled', 'ai_version'] } },
+  whatsapp_health_alerts: { row: 'channels' },
+  rules: { row: 'rules' },
+  attendance_simulation_requests: { row: 'attendance' },
+  attendance_simulation_attempts: { row: 'attendance' },
+  attendance_qualification_evidence: { row: 'attendance' },
+  attendance_claude_circuits: { row: 'attendance' },
+  professionals: { row: 'agenda', columns: { catalog: ['catalog_scope_json'] } },
+  appointments: { row: 'agenda' },
+  appointment_blocks: { row: 'agenda' },
+  crm_settings: { row: 'crm' },
+  crm_stages: { row: 'crm' },
+  crm_tags: { row: 'crm' },
+  conversation_tags: { row: 'crm' },
+  conversation_conversions: { row: 'crm' },
+  conversation_attributions: { row: 'crm' },
+  payment_claims: { row: 'crm' },
+  followup_rules: { row: 'crm' },
+  followup_jobs: { row: 'crm' },
+  workspace_tracking_configs: { row: 'crm' },
+  workspace_webhooks: { row: 'crm' },
+  integration_deliveries: { row: 'crm' },
+  conversations: {
+    row: 'channels',
+    columns: {
+      crm: [
+        'crm_stage_id',
+        'deal_value_cents',
+        'lost_reason',
+        'lost_notes',
+        'stage_updated_at',
+        'crm_entered_at',
+        'crm_ai_replied',
+        'crm_cycle_started_at',
+        'followup_anchor_msg_id',
+        'followup_paused',
+        'followup_opt_out',
+        'followup_consent_at',
+        'followup_consent_source',
+        'followup_consent_by',
+        'followup_consent_waba_id',
+      ],
+      attendance: ['attendance_voice'],
+    },
+  },
+  messages: { row: 'channels' },
+  message_attachments: { row: 'channels' },
+  whatsapp_reply_runs: { row: 'channels' },
+  whatsapp_signup_attempts: { row: 'channels' },
+  whatsapp_registration_pins: { row: 'channels' },
+  whatsapp_pin_limits: { row: 'channels' },
+  whatsapp_sync: { row: 'channels' },
+  whatsapp_contacts: { row: 'channels' },
+  whatsapp_import_batches: { row: 'channels' },
+  whatsapp_history_media: { row: 'channels' },
+  queue_dead_letters: { row: 'channels' },
+  support_threads: { row: 'support' },
+  support_messages: { row: 'support' },
+  support_chat_requests: { row: 'support' },
+  support_chat_attempts: { row: 'support' },
+  maintenance_checkpoints: { row: 'app' },
+  // Views com gatilhos INSTEAD OF: gravar nelas grava nas tabelas do dono.
+  crm_assert: { row: 'crm' },
+  crm_effective_stages: { row: 'crm' },
+  crm_seed_stages: { row: 'crm' },
+  crm_workspaces: { row: 'crm' },
+  tracking_events: { row: 'crm' },
+  tracking_inbound: { row: 'crm' },
+  tracking_workspaces: { row: 'crm' },
+};
+
+// Gravações fora do dono que ainda existem. Só desce: ao mover uma gravação para o dono,
+// baixe o número no mesmo commit.
+const MAX_FOREIGN_WRITES = 22;
+
+function walk(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'client' ? [] : walk(full);
+    return /\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
+/** Colunas do SET de um UPDATE, no nível de topo (ignora vírgulas e `=` dentro de parênteses). */
+function setColumns(sql: string): string[] | null {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!;
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (depth < 0) break;
+    if (depth === 0 && /^\s+WHERE\b/i.test(sql.slice(i))) break;
+    if (depth === 0 && /^\s+RETURNING\b/i.test(sql.slice(i))) break;
+    if (depth === 0 && ch === '`') break;
+    if (depth === 0 && ch === ',') {
+      parts.push(current);
+      current = '';
+    } else current += ch;
+  }
+  parts.push(current);
+  if (parts.some((part) => part.includes('${'))) return null;
+  return parts.map((part) => /^\s*(?:\w+\.)?(\w+)\s*=/.exec(part)?.[1] ?? '').filter(Boolean);
+}
+
+export function foreignWrites() {
+  const found: string[] = [];
+  const unknown: string[] = [];
+  for (const file of walk('src')) {
+    const domain = path.relative('src', file).split(path.sep)[0]!;
+    const source = fs.readFileSync(file, 'utf8');
+    const re = /\b(INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(\w+)(?:\s+AS\s+\w+)?/gi;
+    for (const match of source.matchAll(re)) {
+      const table = match[2]!;
+      const owner = TABLE_OWNERS[table];
+      const at = `${file.replaceAll(path.sep, '/')}:${source.slice(0, match.index).split('\n').length}`;
+      if (!owner) {
+        if (/^[a-z_]+$/.test(table) && !/^(?:set|of|or)$/i.test(table))
+          unknown.push(`${at} ${table}`);
+        continue;
+      }
+      const verb = match[1]!.split(/\s/)[0]!.toUpperCase();
+      if (verb !== 'UPDATE') {
+        if (owner.row !== domain) found.push(`${at} ${verb} ${table} (dono: ${owner.row})`);
+        continue;
+      }
+      const rest = source.slice(match.index + match[0].length);
+      const set = /^\s+SET\b/i.exec(rest);
+      if (!set) continue;
+      const columns = setColumns(rest.slice(set[0].length));
+      const ownerOf = (column: string) =>
+        Object.entries(owner.columns ?? {}).find(([, cols]) => cols.includes(column))?.[0] ??
+        owner.row;
+      if (columns === null) {
+        const domains = new Set([owner.row, ...Object.keys(owner.columns ?? {})]);
+        if (!domains.has(domain))
+          found.push(`${at} UPDATE ${table} (dinâmico; dono: ${owner.row})`);
+        continue;
+      }
+      const outside = columns.filter((column) => ownerOf(column) !== domain);
+      if (outside.length)
+        found.push(
+          `${at} UPDATE ${table} (${outside.map((c) => `${c} → ${ownerOf(c)}`).join(', ')})`,
+        );
+    }
+  }
+  return { found, unknown };
+}
+
+test('Dados: toda tabela do schema tem dono declarado', () => {
+  const schema = fs.readFileSync('migrations/0001_schema.sql', 'utf8');
+  const tables = [...schema.matchAll(/CREATE (?:TABLE|VIEW) (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]!);
+  assert.deepEqual(
+    tables.filter((table) => !TABLE_OWNERS[table]),
+    [],
+    'Declare o domínio dono da tabela nova em TABLE_OWNERS.',
+  );
+  assert.deepEqual(
+    Object.keys(TABLE_OWNERS).filter((table) => !tables.includes(table)),
+    [],
+    'Tire de TABLE_OWNERS a tabela que saiu do schema.',
+  );
+});
+
+test('Dados: toda gravação SQL cita uma tabela conhecida', () => {
+  assert.deepEqual(foreignWrites().unknown, []);
+});
+
+test(`Dados: gravações fora do dono não passam de ${MAX_FOREIGN_WRITES}`, () => {
+  const { found } = foreignWrites();
+  assert.ok(found.length <= MAX_FOREIGN_WRITES, found.join('\n'));
+  if (found.length < MAX_FOREIGN_WRITES)
+    assert.fail(`Melhorou: baixe MAX_FOREIGN_WRITES para ${found.length}.\n${found.join('\n')}`);
+});
