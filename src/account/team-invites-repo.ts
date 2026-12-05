@@ -375,6 +375,11 @@ export async function acceptTeamInvite(
 
   let user = await getUserByEmail(db, invite.email);
   const now = new Date().toISOString();
+  // Cada gravação do lote só vale se o convite ainda existir quando ele rodar: um convite
+  // revogado (ou aceito em outra aba) enquanto a senha é conferida não vira acesso.
+  const inviteStillOpen = (first: number) =>
+    `EXISTS (SELECT 1 FROM team_invites WHERE id = ?${first} AND token_hash = ?${first + 1})`;
+  const statements: D1PreparedStatement[] = [];
 
   if (user) {
     if (user.active === 0) {
@@ -397,60 +402,102 @@ export async function acceptTeamInvite(
     const customName = body.name?.trim() ?? '';
     const displayName =
       customName.length >= 2 && customName.length <= 80 ? customName : invite.name;
-    const userSlug = generateUserSlug();
-    const passwordHash = await hashPassword(password);
-    await db
-      .prepare(`
-      INSERT INTO users (slug, tenant_id, email, password_hash, name, role, account_kind, active, plan_tier, commercial_status, plan_status, created_at)
-      VALUES (?1, '', ?2, ?3, ?4, 'user', 'team_only', 1, 'free', 'free', 'active', ?5)
-    `)
-      .bind(userSlug, invite.email, passwordHash, displayName, now)
-      .run();
-    const created = await getUserByEmail(db, invite.email);
-    if (!created) throw new TeamError('Não foi possível criar seu acesso.', 500);
-    user = created;
+    statements.push(
+      db
+        .prepare(`
+        INSERT INTO users (slug, tenant_id, email, password_hash, name, role, account_kind, active, plan_tier, commercial_status, plan_status, created_at)
+        SELECT ?1, '', ?2, ?3, ?4, 'user', 'team_only', 1, 'free', 'free', 'active', ?5
+        WHERE ${inviteStillOpen(6)}
+      `)
+        .bind(
+          generateUserSlug(),
+          invite.email,
+          await hashPassword(password),
+          displayName,
+          now,
+          invite.id,
+          tokenHash,
+        ),
+    );
   }
 
-  const existingMember = await db
-    .prepare('SELECT id FROM team_members WHERE team_id = ?1 AND user_id = ?2')
-    .bind(team.id, user.id)
-    .first<{ id: string }>();
+  const accountEmail = user?.email ?? invite.email;
+  const existingMember = user
+    ? await db
+        .prepare('SELECT id FROM team_members WHERE team_id = ?1 AND user_id = ?2')
+        .bind(team.id, user.id)
+        .first<{ id: string }>()
+    : null;
 
   const memberId = existingMember?.id ?? `tm-${crypto.randomUUID()}`;
-  const statements: D1PreparedStatement[] = [];
   if (existingMember) {
     statements.push(
       db
         .prepare(
-          'UPDATE team_members SET role = ?1, all_workspaces = ?2, updated_at = ?3 WHERE id = ?4',
+          `UPDATE team_members SET role = ?1, all_workspaces = ?2, updated_at = ?3
+          WHERE id = ?4 AND ${inviteStillOpen(5)}`,
         )
-        .bind(invite.role, invite.all_workspaces, now, memberId),
-      db.prepare('DELETE FROM team_member_workspaces WHERE team_member_id = ?1').bind(memberId),
+        .bind(invite.role, invite.all_workspaces, now, memberId, invite.id, tokenHash),
+      db
+        .prepare(
+          `DELETE FROM team_member_workspaces WHERE team_member_id = ?1 AND ${inviteStillOpen(2)}`,
+        )
+        .bind(memberId, invite.id, tokenHash),
     );
   } else {
     statements.push(
       db
         .prepare(
-          'INSERT INTO team_members (id, team_id, user_id, role, all_workspaces, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)',
+          `INSERT INTO team_members (id, team_id, user_id, role, all_workspaces, created_at, updated_at)
+          SELECT ?1, ?2, u.id, ?4, ?5, ?6, ?6 FROM users u WHERE u.email = ?3 AND ${inviteStillOpen(7)}`,
         )
-        .bind(memberId, team.id, user.id, invite.role, invite.all_workspaces, now),
+        .bind(
+          memberId,
+          team.id,
+          accountEmail,
+          invite.role,
+          invite.all_workspaces,
+          now,
+          invite.id,
+          tokenHash,
+        ),
     );
   }
   for (const wsId of targetWorkspaceIds) {
     statements.push(
       db
         .prepare(
-          'INSERT OR IGNORE INTO team_member_workspaces (team_member_id, workspace_id) VALUES (?1, ?2)',
+          `INSERT OR IGNORE INTO team_member_workspaces (team_member_id, workspace_id)
+          SELECT ?1, ?2 WHERE ${inviteStillOpen(3)}`,
         )
-        .bind(memberId, wsId),
+        .bind(memberId, wsId, invite.id, tokenHash),
     );
   }
+  // Por último o convite é gasto. Se ele já não existia, nada acima gravou.
   statements.push(
     db
       .prepare('DELETE FROM team_invites WHERE id = ?1 AND token_hash = ?2')
       .bind(invite.id, tokenHash),
   );
-  await db.batch(statements);
+  let results: D1Result[];
+  try {
+    results = await db.batch(statements);
+  } catch (error) {
+    if (!user && /UNIQUE/i.test(String(error))) {
+      throw new TeamError(
+        'Este e-mail acabou de ganhar uma conta no Pazo. Abra o convite de novo e entre com a senha dela.',
+        409,
+      );
+    }
+    throw error;
+  }
+  if (!results.at(-1)?.meta.changes) {
+    throw new TeamError('Convite não encontrado ou já utilizado.', 404);
+  }
+  if (!user) {
+    user = await getUserByEmail(db, invite.email);
+    if (!user) throw new TeamError('Não foi possível criar seu acesso.', 500);
+  }
 
   return { user, role: invite.role };
 }

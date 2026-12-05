@@ -181,7 +181,7 @@ Contratos existentes:
 | `src/channels/core/channel-config-contract.ts` | Vínculo de regra e opções do canal em Ativação, com `v.strictObject`. |
 | `src/channels/core/conversation-contract.ts` | Abertura de contato no WhatsApp, situação do cliente, pausa da IA e envio de texto (64 KiB). A mídia do Instagram segue por `multipart/form-data`. |
 | `src/agenda/agenda-contract.ts` | Profissionais, agendamentos, confirmação de atendimento, bloqueios e modo da agenda no cadastro inicial. Na exclusão, o ID pode vir no JSON ou na URL sem corpo. |
-| `src/account/team-contract.ts` | Portal da equipe, convites, membros e aceite de convite. |
+| `src/account/team-contract.ts` | Portal da equipe, convites, membros e aceite de convite. O aceite só grava se o convite ainda existir no momento da gravação: um convite revogado durante o aceite, ou aceito em outra aba, responde 404. |
 | `src/account/overview-contract.ts` | Teto mensal de respostas na Visão geral. |
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos). |
 | `src/attendance/activation-contract.ts` | Ativação da IA por canal. |

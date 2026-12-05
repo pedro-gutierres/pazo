@@ -369,6 +369,94 @@ test('Aceite de convite limita verificações de senha por conta, mesmo entre eq
   );
 });
 
+test('Convite revogado durante o aceite não vira acesso, e dois aceites simultâneos não quebram', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(path.resolve('migrations'));
+  const env = createTestEnv(db);
+  const owner = await registerOwner(env, 'dona-convites@pazo.dev');
+  await createWorkspace(env, owner.cookie, 'Studio');
+  const headers = {
+    'X-Requested-With': 'Pazo',
+    'content-type': 'application/json',
+    cookie: owner.cookie,
+  };
+  const api = (route: string, method: string, body?: object) =>
+    worker.fetch(
+      new Request(`https://pazo.dev${route}`, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+      env,
+    );
+  assert.equal(
+    (await api('/api/team', 'PUT', { name: 'Convites', slug: 'convites-corrida' })).status,
+    201,
+  );
+  const invite = async (email: string) => {
+    const response = await api('/api/team/invites', 'POST', {
+      name: 'Convidada',
+      email,
+      role: 'member',
+      all_workspaces: true,
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()) as { inviteUrl: string; invite: { id: string } };
+  };
+  const accept = (inviteUrl: string) => {
+    const url = new URL(inviteUrl);
+    return worker.fetch(
+      new Request(`${url.origin}/api/team/invite/${url.pathname.split('/').at(-1)}/accept`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'password123' }),
+      }),
+      env,
+    );
+  };
+  const count = (sql: string) => Number(db.sqlite.prepare(sql).get()?.n);
+
+  // A dona revoga o convite enquanto o aceite calcula o hash da senha.
+  const revoked = await invite('revogada@pazo.dev');
+  const prepare = db.prepare.bind(db);
+  let fired = false;
+  db.prepare = (sql: string) => {
+    const statement = prepare(sql);
+    if (fired || !/FROM team_invites\s+WHERE team_id = \?1 AND token_hash = \?2/.test(sql))
+      return statement;
+    const bind = statement.bind.bind(statement);
+    statement.bind = (...values: unknown[]) => {
+      const bound = bind(...values);
+      const first = bound.first.bind(bound);
+      bound.first = (async (column?: string) => {
+        const row = await first(column);
+        fired = true;
+        db.prepare = prepare;
+        assert.equal((await api(`/api/team/invites/${revoked.invite.id}`, 'DELETE')).status, 200);
+        return row;
+      }) as typeof bound.first;
+      return bound;
+    };
+    return statement;
+  };
+  const late = await accept(revoked.inviteUrl);
+  assert.equal(late.status, 404, 'convite revogado não dá acesso');
+  assert.equal(count('SELECT count(*) AS n FROM team_members'), 0);
+  assert.equal(
+    count(`SELECT count(*) AS n FROM users WHERE email='revogada@pazo.dev'`),
+    0,
+    'não sobra conta criada pelo convite revogado',
+  );
+
+  // O mesmo link aberto duas vezes ao mesmo tempo: um aceite entra, o outro é avisado.
+  const twice = await invite('dupla@pazo.dev');
+  const results = await Promise.all([accept(twice.inviteUrl), accept(twice.inviteUrl)]);
+  assert.deepEqual(results.map((response) => response.status).sort(), [200, 404]);
+  assert.equal(count('SELECT count(*) AS n FROM team_members'), 1);
+  assert.equal(count(`SELECT count(*) AS n FROM users WHERE email='dupla@pazo.dev'`), 1);
+});
+
 test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gestor permissions, Opção A, all_workspaces, multi-team isolation & instant revocation', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
