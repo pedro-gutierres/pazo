@@ -139,11 +139,18 @@ export async function updateWorkspaceWebhook(
   return result.meta.changes > 0;
 }
 
+/** Exclui o webhook e falha no mesmo lote as entregas pendentes daquele destino. */
 export async function deleteWorkspaceWebhook(db: D1Database, tenantId: string, id: string) {
-  await db
-    .prepare('DELETE FROM workspace_webhooks WHERE tenant_id=?1 AND id=?2')
-    .bind(tenantId, id)
-    .run();
+  await db.batch([
+    db.prepare('DELETE FROM workspace_webhooks WHERE tenant_id=?1 AND id=?2').bind(tenantId, id),
+    db
+      .prepare(
+        `UPDATE integration_deliveries
+         SET status='failed',error_code='DESTINATION_REMOVED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
+         WHERE tenant_id=?1 AND kind='webhook' AND target_id=?2 AND status='pending'`,
+      )
+      .bind(tenantId, id),
+  ]);
 }
 
 /** As 30 entregas mais recentes e o total do histórico. */

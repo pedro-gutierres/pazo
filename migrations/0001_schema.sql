@@ -1261,11 +1261,6 @@ BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
   WHERE tenant_id=NEW.tenant_id AND kind='webhook' AND target_id=NEW.id AND status='pending';
 END;
-CREATE TRIGGER tracking_webhook_removed AFTER DELETE ON workspace_webhooks
-BEGIN
-  UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_REMOVED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
-  WHERE tenant_id=OLD.tenant_id AND kind='webhook' AND target_id=OLD.id AND status='pending';
-END;
 CREATE TRIGGER workspace_webhooks_limit BEFORE INSERT ON workspace_webhooks
 WHEN (SELECT count(*) FROM workspace_webhooks WHERE tenant_id=NEW.tenant_id)>=5
 BEGIN

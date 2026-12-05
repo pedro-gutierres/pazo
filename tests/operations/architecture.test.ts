@@ -262,7 +262,7 @@ const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
 
 const LARGE_FILE_LINE_LIMIT = 600;
 
-type TriggerCategory = 'guard' | 'atomic_behavior' | 'move_to_code';
+type TriggerCategory = 'guard' | 'atomic_behavior';
 
 /**
  * Registro obrigatório dos gatilhos de `migrations/0001_schema.sql` (ver docs/adr/0003-gatilhos-do-banco.md).
@@ -530,14 +530,6 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason:
       'Atualiza support_threads.updated_at para toda mensagem inserida pelos gatilhos do suporte.',
-  },
-
-  // Planejado para ir para o código na tarefa 2.6b (move_to_code)
-  tracking_webhook_removed: {
-    domain: 'crm',
-    category: 'move_to_code',
-    reason:
-      'A mover para db.batch em deleteWorkspaceWebhook (tracking-settings-repo.ts) na tarefa 2.6b.',
   },
 };
 

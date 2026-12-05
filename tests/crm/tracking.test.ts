@@ -1007,6 +1007,20 @@ test('rejects the sixth webhook and cancels old work when a configured target ch
       .get()?.n,
     4,
   );
+  const { id: secondId } = db.sqlite
+    .prepare("SELECT id FROM workspace_webhooks WHERE name='Webhook 2'")
+    .get()!;
+  assert.equal((await owner(hooks + '/' + secondId, 'DELETE')).status, 200);
+  const removedDelivery = db.sqlite
+    .prepare('SELECT status, error_code FROM integration_deliveries WHERE target_id=?')
+    .get(secondId);
+  assert.deepEqual({ ...removedDelivery }, { status: 'failed', error_code: 'DESTINATION_REMOVED' });
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT count(*) AS n FROM integration_deliveries WHERE status='pending'")
+      .get()?.n,
+    3,
+  );
   await owner('/api/workspace/settings', 'PATCH', { modules: { tracking: false } });
   assert.equal(
     db.sqlite
