@@ -1,7 +1,7 @@
 import { commercialAccess } from '../../account/access';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account/auth';
-import { generateReplyDelivery } from '../../attendance/reply-engine';
-import { finishPlanUsage, reservePlanUsage } from '../../billing/plans';
+import { generateReplyDelivery } from '../../attendance';
+import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import type { ChannelReplyJob, Env } from '../../shared/types';
 import { InstagramSendError } from '../instagram/instagram';
 import { invalidateInstagramCredential } from '../instagram/instagram-accounts-repo';

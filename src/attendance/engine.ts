@@ -9,7 +9,7 @@ import {
   normalizeCatalogText,
   selectedCatalogItems,
   type StoredCatalogItem,
-} from '../catalog/catalog';
+} from '../catalog';
 import type { SupportedChannel } from '../channels';
 import type { MeetingOffer } from '../channels';
 import {

@@ -7,7 +7,7 @@ import {
 } from './appointments-repo';
 import { appointmentEnd } from '../shared/dates';
 import { settledAppointmentStatusesSql } from './attendance-sql';
-import { whatsappConversation } from '../channels/core/conversations-repo';
+import { whatsappConversation } from '../channels';
 
 export async function updateAppointmentDetails(
   db: D1Database,

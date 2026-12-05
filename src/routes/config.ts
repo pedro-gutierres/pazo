@@ -20,7 +20,7 @@ import {
   splitWorkspaceFields,
   type BusinessConfigPatch,
 } from '../account/business-profile-contract';
-import { syncSoloProfessional, validateSoloTransition } from '../agenda/solo';
+import { syncSoloProfessional, validateSoloTransition } from '../agenda';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
 import { findRule, ruleReference } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';

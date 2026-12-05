@@ -1,7 +1,7 @@
 import { decryptEncryptedTenantTokenForEnv } from '../account/auth';
 import type { Env, Tenant } from '../shared/types';
-import { isWhatsAppAccountError } from '../channels/whatsapp/whatsapp';
-import { whatsappRecipient } from '../channels/whatsapp/whatsapp-address';
+import { isWhatsAppAccountError } from '../channels';
+import { whatsappRecipient } from '../channels';
 import type { FollowupTemplate, TemplateVariable } from './followup-contract';
 export type { FollowupTemplate };
 

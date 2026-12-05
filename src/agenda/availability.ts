@@ -1,4 +1,4 @@
-import { bookableCatalogServices, professionalOffersService } from '../catalog/catalog';
+import { bookableCatalogServices, professionalOffersService } from '../catalog';
 import { validLocalDate, durationMinutes } from '../shared/dates';
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
 import type { AppointmentConflictQuery, AppointmentConflictResponse } from './agenda-contract';

@@ -12,13 +12,13 @@ import {
   updateAppointmentBody,
   updateProfessionalBody,
   parseAppointmentRange,
-} from '../agenda/agenda-contract';
+} from '../agenda';
 import {
   bookableCatalogServices,
   professionalOffersService,
   catalogServices,
   type ProfessionalScope,
-} from '../catalog/catalog';
+} from '../catalog';
 import { tenantConfig } from '../account/access';
 import type { Env, ProfessionalRecord } from '../shared/types';
 import { getUserById } from '../account';
@@ -38,14 +38,10 @@ import {
 } from '../agenda';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
-import { runDayBeforeConfirmations } from '../agenda/confirmations';
-import {
-  attendanceOutcomes,
-  pendingAttendance,
-  recordAttendanceOutcome,
-} from '../agenda/attendance-outcome';
+import { runDayBeforeConfirmations } from '../agenda';
+import { attendanceOutcomes, pendingAttendance, recordAttendanceOutcome } from '../agenda';
 import { validReais } from '../crm/tracking-repo';
-import { ensureSoloProfessionalId } from '../agenda/solo';
+import { ensureSoloProfessionalId } from '../agenda';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
 import { startIntegrationDeliveries } from '../crm/integration-deliveries';

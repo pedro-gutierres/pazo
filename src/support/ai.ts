@@ -4,7 +4,7 @@ import {
   cleanAssistantHistory,
   redactAssistantText,
   withoutActionTags,
-} from '../attendance/text';
+} from '../attendance';
 import type { Env } from '../shared/types';
 import { platformGuide, screenForTab } from './platform-map';
 

@@ -1,4 +1,4 @@
-import { catalogItems, selectedCatalogItems } from '../../catalog/catalog';
+import { catalogItems, selectedCatalogItems } from '../../catalog';
 import { ruleMeeting, ruleWhatsAppLink, type resolveAttendance } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './types';

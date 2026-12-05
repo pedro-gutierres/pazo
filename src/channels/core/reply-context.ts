@@ -1,6 +1,6 @@
-import { cleanAssistantHistory } from '../../attendance/text';
+import { cleanAssistantHistory } from '../../attendance';
 import { commercialAccess, tenantConfig } from '../../account/access';
-import { effectivePlan, graceUntil } from '../../billing/plans';
+import { effectivePlan, graceUntil } from '../../billing';
 import type { ChatTurn } from '../../shared/claude';
 import { getTenantById } from '../../account';
 import { ruleReference, loadChannelRule } from '../../rules/repository';

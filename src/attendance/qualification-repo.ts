@@ -1,7 +1,7 @@
 import { tenantConfig } from '../account/access';
 import { getTenantById } from '../account';
 import { loadChannelRule } from '../rules/repository';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../channels';
 import type { ResolvedRule } from '../rules/contract';
 import type { ChannelReplyJob } from '../shared/types';
 

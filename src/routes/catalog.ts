@@ -1,7 +1,7 @@
 import { tenantConfig } from '../account/access';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
-import { catalogPriceAmount, isCatalogCurrency } from '../catalog/price';
+import { catalogPriceAmount, isCatalogCurrency } from '../catalog';
 import {
   catalogItems,
   catalogName,
@@ -13,16 +13,12 @@ import {
   servicePaymentMethods,
   type CatalogDirectory,
   type StoredCatalogItem,
-} from '../catalog/catalog';
-import { rulesUsingCatalogItem, writeCatalog } from '../catalog/catalog-repo';
+} from '../catalog';
+import { rulesUsingCatalogItem, writeCatalog } from '../catalog';
 import { ruleConfirmation } from '../rules/changes';
 import { durationMinutes } from '../shared/dates';
 import { catalogId, expectFields, RuleInputError, ruleWebUrl, text } from '../rules/validation';
-import {
-  catalogDeleteBody,
-  catalogItemBody,
-  type CatalogItemInput,
-} from '../catalog/catalog-contract';
+import { catalogDeleteBody, catalogItemBody, type CatalogItemInput } from '../catalog';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { listProfessionals } from '../agenda';
 import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';

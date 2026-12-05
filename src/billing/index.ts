@@ -1,5 +1,20 @@
+export { billingAdmin } from './offer-migrations';
 export { billingEnabled, handleBilling } from './plan-billing';
-export { finishPlanUsage, planUsage, reservePlanUsage } from './plans';
+export {
+  accountOffer,
+  effectiveAccountOfferId,
+  effectivePlan,
+  finishPlanUsage,
+  graceUntil,
+  PLANS,
+  planUsage,
+  publishedOffers,
+  quotaContext,
+  reservePlanUsage,
+  tenantOfferFrom,
+  tenantOfferSelect,
+  type PlanOffer,
+} from './plans';
 export {
   inspectStripeSignature,
   verifyStripeSignature,

@@ -1,10 +1,10 @@
-import { formatProfessionalDailySchedule } from '../../agenda/solo';
+import { formatProfessionalDailySchedule } from '../../agenda';
 import {
   bookableCatalogServices,
   professionalOffers,
   professionalScope,
   selectedCatalogItems,
-} from '../../catalog/catalog';
+} from '../../catalog';
 import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../../rules/contract';
 import type { BotConfig, ProfessionalRecord } from '../../shared/types';
 import {

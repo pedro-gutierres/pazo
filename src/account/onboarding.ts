@@ -1,7 +1,4 @@
-import {
-  instagramAccountForWorkspace,
-  type InstagramAccount,
-} from '../channels/instagram/instagram-accounts-repo';
+import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import type { Env, Tenant } from '../shared/types';
 import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
@@ -9,14 +6,14 @@ import type { RegistrationInput } from './auth-contract';
 import { getTenantById } from './business-repo';
 import { getUserByEmail } from './users-repo';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import { agendaModeBody } from '../agenda/agenda-contract';
+import { agendaModeBody } from '../agenda';
 import { generateUserSlug } from '../shared/slug';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
 import { requireSession } from './api-auth';
 import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
-import { validAgendaAvailability } from '../agenda/readiness';
+import { validAgendaAvailability } from '../agenda';
 import { ruleSummary, loadWorkspaceRules } from '../rules/repository';
 import { logError } from '../shared/log';
 

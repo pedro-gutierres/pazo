@@ -1,4 +1,4 @@
-import type { PlanOffer } from '../billing/plans';
+import type { PlanOffer } from '../billing';
 import { PUBLIC_THEME_BUTTON, pub, publicHead } from './public-page';
 import { LEGAL_FOOTER, PAZO_LEGAL_NAME } from './legal';
 import { planCards } from './plan-cards';

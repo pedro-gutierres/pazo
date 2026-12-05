@@ -52,8 +52,14 @@ export {
 } from './core/conversation-contract';
 export { channelConfigPatchBody } from './core/channel-config-contract';
 
+export { resumeUnansweredHandoffs } from './core/ai-auto-resume';
 export { processJob, DeferredWhatsAppReply } from './core/pipeline';
-export { consumeDeadLetters, isDeadLetterQueue, purgeDeadLetters } from './core/dead-letters';
+export {
+  consumeDeadLetters,
+  isDeadLetterQueue,
+  purgeDeadLetters,
+  summarizeDeadLetters,
+} from './core/dead-letters';
 export { processReply } from './core/delivery';
 export { ingestInbound } from './core/inbound';
 
@@ -125,6 +131,7 @@ export {
   finishWhatsAppSignup,
   revealWhatsAppPin,
 } from './whatsapp/whatsapp-signup';
+export { registrationPinBody, whatsappSignupBody } from './whatsapp/whatsapp-signup-contract';
 
 export type {
   InboundRow,
@@ -192,6 +199,7 @@ export {
   sendInstagramFromChat,
 } from './instagram/instagram-outbound';
 
+export { instagramEchoDelaySeconds } from './instagram/instagram-echo';
 export {
   instagramWebhookStatus,
   instagramConversationStatus,

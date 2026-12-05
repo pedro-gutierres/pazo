@@ -1,6 +1,6 @@
 import { commercialAccess, tenantConfig } from '../../account/access';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account/auth';
-import { finishPlanUsage, reservePlanUsage } from '../../billing/plans';
+import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../../account';
 import { loadChannelRule } from '../../rules/repository';
 import { audioSeconds } from '../../shared/audio-duration';

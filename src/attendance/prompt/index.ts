@@ -1,4 +1,4 @@
-import { allRuleServicesFree } from '../../catalog/catalog';
+import { allRuleServicesFree } from '../../catalog';
 import { ruleMeeting, resolveAttendance } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 import { buildBehaviorSection } from './behavior';

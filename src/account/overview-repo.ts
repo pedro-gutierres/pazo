@@ -1,7 +1,7 @@
-import { pendingAttendanceCountSql } from '../agenda/attendance-sql';
-import { agendaLocalMinute } from '../agenda/availability';
-import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
-import { catalogItems } from '../catalog/catalog';
+import { pendingAttendanceCountSql } from '../agenda';
+import { agendaLocalMinute } from '../agenda';
+import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
+import { catalogItems } from '../catalog';
 import { isConfiguredPhoneNumberId } from './business-repo';
 import { workspaceSettingsMissing } from './business-rules-contract';
 import { tenantConfig } from './access';

@@ -1,7 +1,7 @@
 import { PAZO_UI_SCRIPT } from './brand';
 import { safeJsonForScript } from '../shared/http';
 import { inboxPlanView } from './inbox/plan-view';
-import type { PlanOffer } from '../billing/plans';
+import type { PlanOffer } from '../billing';
 import type { PortalContextSummary } from '../shared/types';
 import { INBOX_ACCOUNT_VIEW_HTML } from './inbox/account-view';
 import { INBOX_TEAM_VIEW_HTML } from './inbox/team-view';

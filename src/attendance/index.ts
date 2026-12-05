@@ -1,5 +1,12 @@
 export { handleAttendanceActivation } from './activation';
-export { handleAttendanceSimulation, purgeExpiredSimulationData } from './simulation';
-export { prepareVoice } from './voice';
-
 export { conversationQualification } from './qualification-repo';
+export { generateReplyDelivery } from './reply-engine';
+export { handleAttendanceSimulation, purgeExpiredSimulationData } from './simulation';
+export {
+  chatFormatting,
+  cleanAssistantHistory,
+  redactAssistantText,
+  redactSecrets,
+  withoutActionTags,
+} from './text';
+export { prepareVoice } from './voice';

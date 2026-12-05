@@ -6,7 +6,7 @@ import {
 } from '../account/business-profile-contract';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { listProfessionals } from '../agenda';
-import { formatBookingTime, professionalOffersService } from '../catalog/catalog';
+import { formatBookingTime, professionalOffersService } from '../catalog';
 import type { SupportedChannel } from '../channels';
 import { channelConfig } from '../channels';
 import {

@@ -1,10 +1,10 @@
-import { catalogReady, catalogSelection, serviceIds } from '../catalog/catalog';
+import { catalogReady, catalogSelection, serviceIds } from '../catalog';
 import { listProfessionals } from '../agenda';
 import { getTenantConfig } from '../account/business-repo';
-import { channelConfig } from '../channels/core/config';
+import { channelConfig } from '../channels';
 import type { Rule, RuleSummary, ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../channels';
 import type { BotConfig } from '../shared/types';
 import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
 

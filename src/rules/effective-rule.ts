@@ -5,7 +5,7 @@ import {
   catalogSelection,
   professionalOffersService,
   serviceIds,
-} from '../catalog/catalog';
+} from '../catalog';
 import { listProfessionals } from '../agenda';
 import type { BotConfig, Tenant } from '../shared/types';
 import { ruleMeeting, type ResolvedRule } from './contract';

@@ -1,4 +1,4 @@
-import { catalogItems } from '../../catalog/catalog';
+import { catalogItems } from '../../catalog';
 import type { RuleDefinition } from '../../rules/contract';
 import type { BotConfig } from '../../shared/types';
 

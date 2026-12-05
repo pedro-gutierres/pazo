@@ -1,4 +1,4 @@
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../shared/types';
 import type { BusinessTeamStructure } from '../shared/types';
 
 export const ruleObjectives = [

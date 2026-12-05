@@ -2,10 +2,7 @@ import type { Env, Tenant } from '../shared/types';
 import { flushWhatsAppAlerts, sendWhatsAppReviewDemo, whatsAppReviewDemo } from '../channels';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
-import {
-  registrationPinBody,
-  whatsappSignupBody,
-} from '../channels/whatsapp/whatsapp-signup-contract';
+import { registrationPinBody, whatsappSignupBody } from '../channels';
 import { disconnectTenantWhatsApp, getTenantById } from '../account';
 import {
   finishWhatsAppSignup,

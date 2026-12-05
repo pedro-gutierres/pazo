@@ -1,7 +1,7 @@
 // Confirmação de atendimento: depois do horário, o negócio diz se o atendimento aconteceu e se foi
 // pago. O Pazo registra a venda com o preço do catálogo, conclui o agendamento e move o lead.
-import { catalogItems } from '../catalog/catalog';
-import { catalogPriceCents } from '../catalog/price';
+import { catalogItems } from '../catalog';
+import { catalogPriceCents } from '../catalog';
 import { insertSale } from '../crm/tracking-repo';
 import { AppError } from '../shared/errors';
 import { splitTotal, totalColumn } from '../shared/list-total';

@@ -14,7 +14,7 @@ import {
   readAssistantBody,
 } from '../shared/assistant-http';
 import { answerSupportWithTitle, askSupportAssistant } from './ai';
-import { redactAssistantText } from '../attendance/text';
+import { redactAssistantText } from '../attendance';
 import {
   getSupportMessages,
   getSupportState,

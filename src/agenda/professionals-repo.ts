@@ -1,5 +1,5 @@
 import type { ProfessionalRecord } from '../shared/types';
-import type { ProfessionalScope } from '../catalog/catalog';
+import type { ProfessionalScope } from '../catalog';
 import { refreshAgendaAfterProfessionalChange } from './readiness';
 
 export async function listProfessionals(

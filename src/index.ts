@@ -5,7 +5,7 @@ import { dispatchRequest } from './routes/dispatcher';
 import { htmlResponse, jsonResponse } from './shared/http';
 import { logError } from './shared/log';
 import type { Env, QueueJob } from './shared/types';
-export { runDayBeforeConfirmations } from './agenda/confirmations';
+export { runDayBeforeConfirmations } from './agenda';
 
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {

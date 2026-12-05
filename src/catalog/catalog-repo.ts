@@ -1,4 +1,4 @@
-import { refreshAgendaAfterProfessionalChange } from '../agenda/readiness';
+import { refreshAgendaAfterProfessionalChange } from '../agenda';
 import { tenantConfig } from '../account/access';
 import type { CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
 

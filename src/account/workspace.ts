@@ -1,4 +1,4 @@
-import { handleAttendanceActivation } from '../attendance/activation';
+import { handleAttendanceActivation } from '../attendance';
 import { AppError } from '../shared/errors';
 import type { Env, Tenant, WorkspaceRole, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
@@ -6,11 +6,11 @@ import { getUserById } from './users-repo';
 import { authenticateAccount, requireSession } from './api-auth';
 import { isSuperAdminAuthorized } from './auth';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import { accountOffer, effectiveAccountOfferId } from '../billing/plans';
+import { accountOffer, effectiveAccountOfferId } from '../billing';
 import { defaultWorkspaceModules, parseWorkspaceModules } from './workspace-modules';
 import { workspaceBody, type WorkspaceInput } from './workspace-contract';
 import { tenantConfig } from './access';
-import { syncSoloProfessional } from '../agenda/solo';
+import { syncSoloProfessional } from '../agenda';
 import type { RequestPortalContext } from './portal-host';
 import { teamMemberHasWorkspaceSql } from './team-access';
 

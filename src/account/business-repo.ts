@@ -2,9 +2,9 @@ import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules/change
 import { allRuleClosersActiveSql } from '../rules/repository';
 import { AppError } from '../shared/errors';
 import type { Tenant, BotConfig } from '../shared/types';
-import { tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
-import { channelConfig, validateConfigPatch } from '../channels/core/config';
-import { summarizeDeadLetters } from '../channels/core/dead-letters';
+import { tenantOfferSelect, tenantOfferFrom } from '../billing';
+import { channelConfig, validateConfigPatch } from '../channels';
+import { summarizeDeadLetters } from '../channels';
 import { isCrucialConfigComplete } from './business-rules-contract';
 import { parseWorkspaceModules } from './workspace-modules';
 import { healthAfterSave } from './business-profile-contract';

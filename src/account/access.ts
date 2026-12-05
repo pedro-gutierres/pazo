@@ -1,9 +1,9 @@
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import { getTenantById, isConfiguredPhoneNumberId } from './business-repo';
 import { businessSetup, workspaceSettingsMissing } from './business-rules-contract';
-import { bookableCatalogServices } from '../catalog/catalog';
-import { effectivePlan } from '../billing/plans';
-import type { SupportedChannel } from '../channels/core/channels';
+import { bookableCatalogServices } from '../catalog';
+import { effectivePlan } from '../billing';
+import type { SupportedChannel } from '../channels';
 import { parseWorkspaceModules } from './workspace-modules';
 import { validateStoredBotConfig } from './business-profile-contract';
 import { logError } from '../shared/log';
@@ -14,7 +14,7 @@ import {
   type ResolvedRule,
 } from '../rules/contract';
 import { loadChannelRule } from '../rules/repository';
-import type { InstagramAccount } from '../channels/instagram/instagram-accounts-repo';
+import type { InstagramAccount } from '../channels';
 
 type AttendanceBlocker =
   | 'business_info'

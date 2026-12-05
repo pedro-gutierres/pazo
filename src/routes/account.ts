@@ -48,13 +48,13 @@ import {
 } from '../account/rate-limit';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody, timingSafeEqual } from '../shared/http';
-import { billingAdmin } from '../billing/offer-migrations';
+import { billingAdmin } from '../billing';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
 import type { RequestPortalContext } from '../account/portal-host';
 import { resolvePortalLandingPath, resolveUserTeamRole } from '../account/team-access';
 import { logError } from '../shared/log';
 
-export { runDayBeforeConfirmations } from '../agenda/confirmations';
+export { runDayBeforeConfirmations } from '../agenda';
 
 const authBodyLimit = 32 * 1024;
 

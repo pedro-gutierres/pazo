@@ -1,9 +1,9 @@
 import type { Env } from '../shared/types';
 import { authenticatedBusiness, handleOnboarding } from './onboarding';
 import { handleAttendanceSimulation } from '../attendance';
-import { handleSupport } from '../support/chat';
+import { handleSupport } from '../support';
 import { handleBilling } from '../billing';
-import { agendaBlocks } from '../agenda/blocks';
+import { agendaBlocks } from '../agenda';
 import { handleChannelConversationApi } from '../channels';
 import { jsonResponse } from '../shared/http';
 import { loadCommercialAccess } from './access';

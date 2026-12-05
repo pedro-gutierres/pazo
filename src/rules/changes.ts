@@ -1,7 +1,7 @@
 import { commercialAccess } from '../account/access';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { SupportedChannel } from '../channels';
 import type { RuleImpact, ResolvedRule } from './contract';
-import type { InstagramAccount } from '../channels/instagram/instagram-accounts-repo';
+import type { InstagramAccount } from '../channels';
 import type { Tenant } from '../shared/types';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;

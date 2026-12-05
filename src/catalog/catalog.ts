@@ -1,4 +1,4 @@
-import { redactSecrets, withoutActionTags } from '../attendance/text';
+import { redactSecrets, withoutActionTags } from '../attendance';
 import { durationMinutes } from '../shared/dates';
 import {
   catalogItems,

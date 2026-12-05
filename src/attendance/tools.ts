@@ -8,8 +8,8 @@ import {
   selectedCatalogItems,
   serviceAdvancePayment,
   type StoredCatalogItem,
-} from '../catalog/catalog';
-import { catalogPriceCents, formatOfferPrice } from '../catalog/price';
+} from '../catalog';
+import { catalogPriceCents, formatOfferPrice } from '../catalog';
 import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules/contract';
 import { ruleWebUrl } from '../rules/validation';
 import type { WorkspaceModules } from '../account/workspace-modules';

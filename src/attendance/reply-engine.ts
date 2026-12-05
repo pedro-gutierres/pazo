@@ -1,12 +1,12 @@
 import { commercialAccess, tenantConfig } from '../account/access';
 import { recordPaymentClaim } from '../crm';
-import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing/plans';
+import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
 import {
   formatBookingTime,
   futureCatalogSlot,
   professionalOffersService,
   selectedCatalogItems,
-} from '../catalog/catalog';
+} from '../catalog';
 import { channelConfig } from '../channels';
 import { instagramMediaLimit } from '../channels';
 import { currentReply, replyHistory, type Delivery } from '../channels';

@@ -19,7 +19,7 @@ import {
 } from './followup-whatsapp';
 import { createRequestLimiter } from '../shared/limited-fetch';
 import { observeWhatsAppSend } from '../channels';
-import { finishPlanUsage, reservePlanUsage } from '../billing/plans';
+import { finishPlanUsage, reservePlanUsage } from '../billing';
 import {
   beginFollowupSend,
   enqueueFollowup,

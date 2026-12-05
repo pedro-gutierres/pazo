@@ -2,8 +2,8 @@
 // Camada de composição: única camada que orquestra tarefas periódicas entre domínios.
 import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
 import { purgeExpiredPasswordResets } from '../account';
-import { concludeForgottenAttendance } from '../agenda/attendance-outcome';
-import { runDayBeforeConfirmations } from '../agenda/confirmations';
+import { concludeForgottenAttendance } from '../agenda';
+import { runDayBeforeConfirmations } from '../agenda';
 import { purgeExpiredSimulationData } from '../attendance';
 import { processStripeInbox } from '../billing';
 import {
@@ -12,14 +12,14 @@ import {
   purgeDeadLetters,
   purgeWhatsAppSignupData,
 } from '../channels';
-import { resumeUnansweredHandoffs } from '../channels/core/ai-auto-resume';
+import { resumeUnansweredHandoffs } from '../channels';
 import { processFollowups, purgeFollowups } from '../crm/followup-processing';
 import {
   processIntegrationDeliveries,
   purgeIntegrationDeliveries,
 } from '../crm/integration-deliveries';
 import { expireStaleLeads } from '../crm/stale-leads';
-import { purgeExpiredSupportData } from '../support/store';
+import { purgeExpiredSupportData } from '../support';
 import { createRequestLimiter } from '../shared/limited-fetch';
 import { logError, logInfo, logWarn } from '../shared/log';
 import type { Env } from '../shared/types';

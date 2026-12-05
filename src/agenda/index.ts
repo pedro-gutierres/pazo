@@ -32,4 +32,30 @@ export {
   updateAppointmentStatus,
   confirmUpcomingAppointmentForContact,
 } from './appointment-updates-repo';
-export { settledAppointmentStatuses } from './attendance-sql';
+export { pendingAttendanceCountSql, settledAppointmentStatuses } from './attendance-sql';
+export {
+  agendaDeleteBody,
+  agendaModeBody,
+  attendanceOutcomeBody,
+  createAppointmentBody,
+  createProfessionalBody,
+  parseAppointmentConflictQuery,
+  parseAppointmentRange,
+  updateAppointmentBody,
+  updateProfessionalBody,
+} from './agenda-contract';
+export {
+  attendanceOutcomes,
+  concludeForgottenAttendance,
+  pendingAttendance,
+  recordAttendanceOutcome,
+} from './attendance-outcome';
+export { agendaBlocks } from './blocks';
+export { runDayBeforeConfirmations } from './confirmations';
+export { refreshAgendaAfterProfessionalChange, validAgendaAvailability } from './readiness';
+export {
+  ensureSoloProfessionalId,
+  formatProfessionalDailySchedule,
+  syncSoloProfessional,
+  validateSoloTransition,
+} from './solo';

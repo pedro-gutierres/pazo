@@ -1,4 +1,4 @@
-import { PLANS, type PlanOffer } from '../billing/plans';
+import { PLANS, type PlanOffer } from '../billing';
 import { escapeHtml } from '../shared/http';
 import { pz } from './inbox/pz-classes';
 

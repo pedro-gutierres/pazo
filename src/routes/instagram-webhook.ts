@@ -1,5 +1,5 @@
 import { instagramTransport } from '../channels';
-import { instagramEchoDelaySeconds } from '../channels/instagram/instagram-echo';
+import { instagramEchoDelaySeconds } from '../channels';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
 import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
