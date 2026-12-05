@@ -33,6 +33,9 @@ para leitura no histórico.
   entra; no máximo 400 dias). O painel pede o mês visível e o mês do dia selecionado e
   busca de novo ao trocar de mês. A resposta traz até 1.000 agendamentos e
   `truncated: true` quando o período tem mais.
+- Um pagamento informado na conversa só vira venda se a confirmação dele entrar no banco:
+  quem descarta ou confirma um aviso já resolvido por outra pessoa recebe 409, e a venda
+  confirmada exige o aviso em `confirmed` (`src/crm/payment-claims-repo.ts`).
 - Depois do término, um agendamento aberto aparece em `/api/appointments/attendance`
   para o negócio confirmar o atendimento (`src/agenda/attendance-outcome.ts`). "Pago"
   e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço

@@ -231,3 +231,76 @@ test('Atendimento sem confirmação há 14 dias é concluído sem venda e com no
   );
   assert.equal(s.row<{ n: number }>('SELECT count(*) AS n FROM conversation_conversions').n, 0);
 });
+
+test('Descartar e confirmar o mesmo pagamento ao mesmo tempo chega a um só resultado', async () => {
+  const s = await setup();
+  const actor = (email: string) => ({
+    id: Number(
+      s.sql(
+        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('t',?,'h','Equipe','user')`,
+        email,
+      ).lastInsertRowid,
+    ),
+    name: 'Equipe',
+  });
+  const ana = actor('ana@pazo.example');
+  const bia = actor('bia@pazo.example');
+  const id = await s.conversation();
+  await recordPaymentClaim(s.d1, {
+    tenantId: 't',
+    conversationId: id,
+    productId: 'guia',
+    productName: 'Guia',
+    valueCents: 2900,
+  });
+  const claim = s.row<{ id: string }>('SELECT id FROM payment_claims WHERE conversation_id=?', id);
+
+  // As duas pessoas abrem o aviso pendente; Ana descarta enquanto Bia confirma.
+  const results = await Promise.allSettled([
+    resolvePaymentClaim(s.d1, { tenantId: 't', id: claim.id, confirm: false, actor: ana }),
+    resolvePaymentClaim(s.d1, { tenantId: 't', id: claim.id, confirm: true, actor: bia }),
+  ]);
+  assert.deepEqual(
+    results.map((result) => result.status),
+    ['fulfilled', 'rejected'],
+    'quem chegou depois recebe o aviso de que o pagamento já foi resolvido',
+  );
+  const late = results[1] as PromiseRejectedResult;
+  assert.equal(late.reason.status, 409);
+
+  const status = s.row<{ status: string }>(
+    'SELECT status FROM payment_claims WHERE id=?',
+    claim.id,
+  );
+  assert.equal(status.status, 'rejected');
+  const sales = s.row<{ total: number }>(
+    'SELECT count(*) AS total FROM conversation_conversions WHERE conversation_id=?',
+    id,
+  );
+  assert.equal(sales.total, 0, 'pagamento descartado não vira venda');
+  assert.notEqual(s.lead(id).slug, 'fechado');
+
+  // Na ordem inversa, a confirmação vale e o descarte atrasado não apaga a venda.
+  const other = await s.conversation();
+  await recordPaymentClaim(s.d1, {
+    tenantId: 't',
+    conversationId: other,
+    productId: 'guia',
+    productName: 'Guia',
+    valueCents: 2900,
+  });
+  const second = s.row<{ id: string }>(
+    'SELECT id FROM payment_claims WHERE conversation_id=?',
+    other,
+  );
+  const reversed = await Promise.allSettled([
+    resolvePaymentClaim(s.d1, { tenantId: 't', id: second.id, confirm: true, actor: bia }),
+    resolvePaymentClaim(s.d1, { tenantId: 't', id: second.id, confirm: false, actor: ana }),
+  ]);
+  assert.deepEqual(
+    reversed.map((result) => result.status),
+    ['fulfilled', 'rejected'],
+  );
+  assert.equal((reversed[1] as PromiseRejectedResult).reason.status, 409);
+  assert.equal(s.lead(other).slug, 'fechado');
+});

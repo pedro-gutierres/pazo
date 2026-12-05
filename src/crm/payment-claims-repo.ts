@@ -76,13 +76,17 @@ export async function resolvePaymentClaim(
     .prepare(`UPDATE payment_claims SET status=?3,resolved_at=datetime('now'),resolved_by=?4
       WHERE tenant_id=?1 AND id=?2 AND status='pending'`)
     .bind(input.tenantId, input.id, input.confirm ? 'confirmed' : 'rejected', input.actor.id);
+  const alreadyResolved = () =>
+    new CrmInputError('Este pagamento já foi resolvido. Atualize a página.', 409);
   if (!input.confirm) {
-    await resolve.run();
+    if (!(await resolve.run()).meta.changes) throw alreadyResolved();
     return { sale: false };
   }
   const cents = input.valueCents ?? claim.value_cents;
   if (cents === null) throw new CrmInputError('Informe o valor recebido.');
-  const [, sale] = await db.batch([
+  // A venda depende de a confirmação ter entrado: se outra pessoa resolveu o aviso entre a
+  // leitura e a gravação, nada é gravado e quem chegou depois é avisado.
+  const [resolved, sale] = await db.batch([
     resolve,
     insertSale(db, {
       id: crypto.randomUUID(),
@@ -93,7 +97,9 @@ export async function resolvePaymentClaim(
       cents,
       notes: claim.product_name,
       key: `claim:${claim.id}`,
+      claimId: claim.id,
     }),
   ]);
+  if (!resolved.meta.changes) throw alreadyResolved();
   return { sale: Boolean(sale.meta.changes) };
 }

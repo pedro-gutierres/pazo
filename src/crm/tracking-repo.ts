@@ -70,6 +70,8 @@ type Sale = {
   key: string;
   firstOnly?: boolean;
   expectedCount?: number;
+  /** Venda de um pagamento informado: só entra se o aviso estiver confirmado. */
+  claimId?: string;
 };
 
 export function insertSale(db: D1Database, sale: Sale) {
@@ -81,6 +83,7 @@ export function insertSale(db: D1Database, sale: Sale) {
       AND (EXISTS (SELECT 1 FROM tracking_workspaces WHERE id=?2) OR EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?2))
       AND (?10 IS NULL OR ?10=(SELECT count(*) FROM conversation_conversions WHERE tenant_id=?2 AND conversation_id=?3))
       AND (?11=0 OR EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?3 AND kind='won'))
+      AND (?12 IS NULL OR EXISTS (SELECT 1 FROM payment_claims WHERE tenant_id=?2 AND id=?12 AND status='confirmed'))
     ON CONFLICT(tenant_id,conversation_id,idempotency_key) DO NOTHING`)
     .bind(
       sale.id,
@@ -94,6 +97,7 @@ export function insertSale(db: D1Database, sale: Sale) {
       sale.key,
       sale.firstOnly ? 0 : (sale.expectedCount ?? null),
       sale.firstOnly ? 1 : 0,
+      sale.claimId ?? null,
     );
 }
 
