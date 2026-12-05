@@ -1,31 +1,39 @@
-import { isSupportedChannel } from '../channels';
-import type { Env } from '../shared/types';
-import { requireSession } from '../account';
-import type { RequestPortalContext } from '../account';
 import {
-  getTenantConfig,
-  patchTenantConfig,
-  type BusinessWorkspacePatch,
+  channelConfig,
+  channelConfigPatchBody,
+  instagramAccountForWorkspace,
+  isSupportedChannel,
+  patchChannelConfig,
+  validateChannelPatch,
   type ChannelConfigGuard,
-} from '../account';
-import { channelConfig, channelConfigPatchBody, validateConfigPatch } from '../channels';
-import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import { tenantConfig } from '../account';
-import { parseWorkspaceModules } from '../account';
+} from '../channels';
+import type { Env } from '../shared/types';
 import {
   businessConfigPatchBody,
+  getTenantConfig,
   healthAfterSave,
   normalizeBusinessSchedule,
+  parseWorkspaceModules,
+  patchTenantConfig,
+  requireSession,
   splitWorkspaceFields,
+  tenantConfig,
   type BusinessConfigPatch,
   type BusinessConfigResponse,
+  type BusinessWorkspacePatch,
   type ChannelConfigResponse,
+  type RequestPortalContext,
 } from '../account';
+import { AppError } from '../shared/errors';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import { syncSoloProfessional, validateSoloTransition } from '../agenda';
-import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
-import { findRule, ruleReference } from '../rules';
-import { instagramAccountForWorkspace } from '../channels';
+import {
+  attendanceSnapshot,
+  findRule,
+  liveRuleImpact,
+  ruleConfirmation,
+  ruleReference,
+} from '../rules';
 
 const configBodyLimit = 32 * 1024;
 
@@ -49,12 +57,13 @@ export async function handleConfigRoutes(
     const channel = channelConfigMatch?.[1] || 'whatsapp';
     if (!isSupportedChannel(channel)) return jsonResponse({ error: 'Canal indisponível.' }, 404);
     if (request.method === 'GET') {
-      const cfg = (await getTenantConfig(env.DB, tenantId)) || { business_name: '' };
-      return area === 'business'
-        ? jsonResponse({ config: cfg } satisfies BusinessConfigResponse)
-        : jsonResponse({
-            config: channelConfig(cfg, channel, auth.tenant.whatsapp?.phone_number_id),
-          } satisfies ChannelConfigResponse);
+      if (area === 'business') {
+        const cfg = (await getTenantConfig(env.DB, tenantId)) || { business_name: '' };
+        return jsonResponse({ config: cfg } satisfies BusinessConfigResponse);
+      }
+      return jsonResponse({
+        config: channelConfig(auth.tenant.channels, channel, auth.tenant.whatsapp?.phone_number_id),
+      } satisfies ChannelConfigResponse);
     }
     if (request.method !== 'PATCH') return jsonResponse({ error: 'Método não permitido' }, 405);
     let business: { config: BusinessConfigPatch; workspace: BusinessWorkspacePatch } | undefined;
@@ -78,14 +87,13 @@ export async function handleConfigRoutes(
         const { confirmation, previous_rule_id: previousRuleId } = patch;
         delete patch.confirmation;
         delete patch.previous_rule_id;
-        validateConfigPatch(patch, area);
+        validateChannelPatch(patch);
         if (channel !== 'whatsapp' && Object.hasOwn(patch, 'typing_indicator'))
           return jsonResponse(
             { error: 'O indicador de digitação está disponível no WhatsApp.' },
             400,
           );
-        const cfg = tenantConfig(auth.tenant);
-        const selected = channelConfig(cfg, channel).rule_id ?? null;
+        const selected = channelConfig(auth.tenant.channels, channel).rule_id ?? null;
         if (previousRuleId !== undefined && previousRuleId !== selected) {
           return jsonResponse(
             { error: 'O vínculo mudou. Atualize a página Ativação antes de salvar.' },
@@ -145,36 +153,32 @@ export async function handleConfigRoutes(
           delete patch.rule_id;
         }
       }
-      const config = await patchTenantConfig(
-        env.DB,
-        tenantId,
-        area,
-        patch,
-        channel,
-        guard,
-        workspace,
-      );
-      let soloProfessionalId: number | undefined;
-      if (area === 'business' && config.team_structure === 'solo') {
-        const isHealth = healthAfterSave(
-          config,
-          workspace.health,
-          parseWorkspaceModules(auth.tenant).health === true,
-        );
-        soloProfessionalId = await syncSoloProfessional(env.DB, tenantId, config, isHealth);
-      }
-      return area === 'business'
-        ? jsonResponse({
-            success: true,
+      if (area === 'business') {
+        const config = await patchTenantConfig(env.DB, tenantId, patch, workspace);
+        let soloProfessionalId: number | undefined;
+        if (config.team_structure === 'solo') {
+          const isHealth = healthAfterSave(
             config,
-            ...(soloProfessionalId !== undefined
-              ? { solo_professional_id: soloProfessionalId }
-              : {}),
-          } satisfies BusinessConfigResponse)
-        : jsonResponse({
-            success: true,
-            config: channelConfig(config, channel, auth.tenant.whatsapp?.phone_number_id),
-          } satisfies ChannelConfigResponse);
+            workspace.health,
+            parseWorkspaceModules(auth.tenant).health === true,
+          );
+          soloProfessionalId = await syncSoloProfessional(env.DB, tenantId, config, isHealth);
+        }
+        return jsonResponse({
+          success: true,
+          config,
+          ...(soloProfessionalId !== undefined ? { solo_professional_id: soloProfessionalId } : {}),
+        } satisfies BusinessConfigResponse);
+      }
+      const settings = await patchChannelConfig(env.DB, tenantId, channel, patch, guard);
+      return jsonResponse({
+        success: true,
+        config: channelConfig(
+          { [channel]: settings },
+          channel,
+          auth.tenant.whatsapp?.phone_number_id,
+        ),
+      } satisfies ChannelConfigResponse);
     } catch (err) {
       if (err instanceof AppError) throw err;
       return jsonResponse(

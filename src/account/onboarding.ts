@@ -1,7 +1,7 @@
 import { setScheduleModeIfAvailable } from '../agenda';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import type { Env, Tenant } from '../shared/types';
-import { commercialAccess, tenantConfig } from './access';
+import { commercialAccess } from './access';
 import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
 import type { RegistrationInput } from './auth-contract';
 import { getTenantById } from './business-repo';
@@ -181,7 +181,7 @@ export function publicWorkspaceAccess(
 export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
   const [instagram, rules] = await Promise.all([
     instagramAccountForWorkspace(db, tenant.id),
-    loadWorkspaceRules(db, tenant.id, tenantConfig(tenant)),
+    loadWorkspaceRules(db, tenant.id, tenant.channels),
   ]);
   return publicWorkspaceAccess(tenant, instagram, rules);
 }

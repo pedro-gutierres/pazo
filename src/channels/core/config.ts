@@ -1,12 +1,12 @@
 import { validateBusinessPatch } from '../../account';
-import type { BotConfig, ChannelAttendanceConfig } from '../../shared/types';
+import type { ChannelAttendanceConfig, SupportedChannel } from '../../shared/types';
 
 export function channelConfig(
-  cfg: BotConfig,
-  channel: string,
+  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>> | undefined,
+  channel: SupportedChannel,
   phoneNumberId?: string | null,
 ): ChannelAttendanceConfig {
-  const selected = cfg.channels?.[channel];
+  const selected = channels?.[channel];
   return {
     ...(typeof selected?.rule_id === 'string' ? { rule_id: selected.rule_id } : {}),
     ...(channel === 'whatsapp' &&
@@ -18,8 +18,7 @@ export function channelConfig(
   };
 }
 
-export function validateConfigPatch(patch: Record<string, unknown>, area: 'business' | 'channel') {
-  if (area === 'business') return validateBusinessPatch(patch);
+export function validateChannelPatch(patch: Record<string, unknown>) {
   if (
     Object.keys(patch).some(
       (key) => !['rule_id', 'allow_catalog_actions', 'typing_indicator'].includes(key),
@@ -37,4 +36,9 @@ export function validateConfigPatch(patch: Record<string, unknown>, area: 'busin
   if (ruleId != null && (typeof ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(ruleId))) {
     throw new Error('Regra inválida.');
   }
+}
+
+export function validateConfigPatch(patch: Record<string, unknown>, area: 'business' | 'channel') {
+  if (area === 'business') return validateBusinessPatch(patch);
+  return validateChannelPatch(patch);
 }

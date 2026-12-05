@@ -14,6 +14,7 @@ import { ensureConversation } from '../../src/channels';
 import { recordWhatsAppInbound } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
+import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
@@ -337,22 +338,15 @@ test('Staff access is restricted and appointments retain their creator', async (
   const professionalId = await db
     .prepare("SELECT id FROM professionals WHERE tenant_id='clinica-a'")
     .first('id');
-  await db
-    .prepare(
-      "UPDATE tenants SET bot_config=json_set(bot_config,'$.catalog_items',json(?1)) WHERE id='clinica-a'",
-    )
-    .bind(
-      JSON.stringify([
-        {
-          id: 'consulta',
-          kind: 'service',
-          modality: 'presencial',
-          name: 'Consulta',
-          duration: '30 min',
-        },
-      ]),
-    )
-    .run();
+  seedCatalogFixture(db.sqlite, 'clinica-a', [
+    {
+      id: 'consulta',
+      kind: 'service',
+      modality: 'presencial',
+      name: 'Consulta',
+      duration: '30 min',
+    },
+  ]);
   const choices = await worker.fetch(
     new Request(`${staffOrigin}/api/professionals`, {
       headers: { 'X-Requested-With': 'Pazo', cookie: staff },

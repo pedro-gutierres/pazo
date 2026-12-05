@@ -12,7 +12,7 @@ import {
 import type { MeetingOffer, SupportedChannel } from '../channels';
 import { resolveAttendance, ruleMeeting, type RuleDefinition } from '../rules';
 import { buildClaudeMessages, type ChatTurn, type ImageAttachment } from '../shared/claude';
-import type { BotConfig, Env, ProfessionalRecord } from '../shared/types';
+import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
 import type { SimulationAction } from './actions';
 import { buildSystemPromptParts } from './prompt';
 import type { QualificationEvidence } from './qualification-repo';
@@ -104,6 +104,8 @@ export interface AttendanceEngineInput {
   channel: SupportedChannel;
   config: BotConfig;
   promptConfig?: BotConfig;
+  catalog: readonly CatalogItem[];
+  promptCatalog?: readonly CatalogItem[];
   rule: RuleDefinition | null;
   promptRule?: RuleDefinition | null;
   modules: WorkspaceModules;
@@ -162,7 +164,7 @@ export function cleanString(value: unknown, max = 160): string {
 }
 
 function resolveServiceToBook(
-  config: BotConfig,
+  catalog: readonly CatalogItem[],
   rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
@@ -171,10 +173,10 @@ function resolveServiceToBook(
   const serviceId = cleanString(input.service_id, 80);
   const serviceName = cleanString(input.service_name, 160);
   const normalizedName = normalizeCatalogText(serviceName);
-  const allBookable = bookableCatalogServices(config);
+  const allBookable = bookableCatalogServices(catalog);
   const ruleServices =
     rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
-      ? (selectedCatalogItems(config, rule) ?? [])
+      ? (selectedCatalogItems(catalog, rule) ?? [])
       : [];
 
   const findIn = (list: StoredCatalogItem[]) =>
@@ -244,6 +246,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     mode,
     channel,
     config,
+    catalog,
     rule,
     modules,
     allowCatalogActions,
@@ -265,6 +268,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
         : env.CLAUDE_EFFORT;
   const simulation = mode === 'simulation';
   const promptConfig = input.promptConfig ?? config;
+  const promptCatalog = input.promptCatalog ?? catalog;
   const promptRule = input.promptRule !== undefined ? input.promptRule : rule;
   const attendance = resolveAttendance(rule, modules.agenda);
   const meeting = ruleMeeting(rule);
@@ -274,6 +278,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     promptConfig,
     {
       simulation,
+      catalog: promptCatalog,
       rule: promptRule,
       allowCatalogActions,
       canBookCatalog,
@@ -288,7 +293,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
   );
 
   const tools = buildAttendanceTools({
-    config,
+    catalog,
     rule,
     modules,
     allowCatalogActions,
@@ -309,7 +314,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     | { service: StoredCatalogItem; inRule: boolean; isMeeting: boolean }
     | { error: Record<string, unknown> } => {
     const { offer, inRule, isMeeting } = resolveServiceToBook(
-      config,
+      catalog,
       rule,
       allowCatalogActions,
       args,
@@ -335,7 +340,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
             'Agendamentos de serviços fora da regra não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
         },
       };
-    const service = inRule ? offer : catalogBookingService(config, offer.id);
+    const service = inRule ? offer : catalogBookingService(catalog, offer.id);
     if (!service?.duration)
       return {
         error: { ok: false, error: 'service_incomplete', message: SCHEDULING_UNAVAILABLE },

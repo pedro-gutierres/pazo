@@ -64,8 +64,10 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   billing_reviews: { row: 'billing' },
   stripe_webhook_inbox: { row: 'billing' },
   channel_accounts: { row: 'channels', columns: { attendance: ['ai_enabled', 'ai_version'] } },
+  channel_settings: { row: 'channels' },
   whatsapp_health_alerts: { row: 'channels' },
   rules: { row: 'rules' },
+  catalog_items: { row: 'catalog' },
   attendance_simulation_requests: { row: 'attendance' },
   attendance_simulation_attempts: { row: 'attendance' },
   attendance_qualification_evidence: { row: 'attendance' },
@@ -137,7 +139,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
 
 // Gravações fora do dono que ainda existem. Só desce: ao mover uma gravação para o dono,
 // baixe o número no mesmo commit.
-const MAX_FOREIGN_WRITES = 1;
+const MAX_FOREIGN_WRITES = 0;
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

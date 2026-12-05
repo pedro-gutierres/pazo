@@ -3,7 +3,7 @@
 import { catalogItems, catalogPriceCents } from '../catalog';
 import { insertSale } from '../crm';
 import { AppError } from '../shared/errors';
-import type { BotConfig } from '../shared/types';
+import type { CatalogItem } from '../shared/types';
 import {
   completeAppointmentWithOptionalSale,
   concludeForgottenAppointments,
@@ -36,14 +36,16 @@ export type PendingAttendance = {
 };
 
 /** Preço do serviço do agendamento: gratuito, valor em BRL ou desconhecido. */
-export function servicePrice(config: BotConfig, serviceId: string | null) {
-  const item = serviceId ? catalogItems(config).find((entry) => entry.id === serviceId) : undefined;
+export function servicePrice(catalog: readonly CatalogItem[], serviceId: string | null) {
+  const item = serviceId
+    ? catalogItems(catalog).find((entry) => entry.id === serviceId)
+    : undefined;
   if (item?.pricing === 'free') return { free: true, cents: null };
   return { free: false, cents: item ? catalogPriceCents(item) : null };
 }
 
-function pending(config: BotConfig, row: PendingAttendanceRow): PendingAttendance {
-  const price = servicePrice(config, row.service_id);
+function pending(catalog: readonly CatalogItem[], row: PendingAttendanceRow): PendingAttendance {
+  const price = servicePrice(catalog, row.service_id);
   return {
     id: row.id,
     name: row.contact_name,
@@ -63,7 +65,7 @@ function pending(config: BotConfig, row: PendingAttendanceRow): PendingAttendanc
 export async function pendingAttendance(
   db: D1Database,
   tenantId: string,
-  config: BotConfig,
+  catalog: readonly CatalogItem[],
   now = Date.now(),
 ) {
   const { toConfirm, toReceive } = await listPendingAttendanceRows(
@@ -72,9 +74,9 @@ export async function pendingAttendance(
     agendaLocalMinute(now),
   );
   return {
-    to_confirm: toConfirm.items.map((row) => pending(config, row)),
+    to_confirm: toConfirm.items.map((row) => pending(catalog, row)),
     to_confirm_total: toConfirm.total,
-    to_receive: toReceive.items.map((row) => pending(config, row)),
+    to_receive: toReceive.items.map((row) => pending(catalog, row)),
     to_receive_total: toReceive.total,
   };
 }
@@ -87,7 +89,7 @@ export class AttendanceOutcomeError extends AppError {
 
 type OutcomeInput = {
   tenantId: string;
-  config: BotConfig;
+  catalog: readonly CatalogItem[];
   actor: { id: number; name: string };
   id: number;
   outcome: AttendanceOutcome;
@@ -125,7 +127,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
     return { sale: false };
   }
 
-  const price = servicePrice(input.config, row.service_id);
+  const price = servicePrice(input.catalog, row.service_id);
   const paid = input.outcome === 'paid' || receiving;
   const cents = input.valueCents ?? price.cents;
   if (paid && !price.free && cents !== null && (!Number.isSafeInteger(cents) || cents <= 0))

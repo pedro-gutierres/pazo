@@ -292,7 +292,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
           job,
           run,
           index,
-          delivery.catalogReply ? context.tenant.bot_config : undefined,
+          delivery.catalogReply ? context.tenant.catalog_snapshot : undefined,
         ))
       ) {
         await finishReply(env.DB, job, run, { throughTrigger: confirmed > 0 });

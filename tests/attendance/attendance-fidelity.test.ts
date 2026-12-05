@@ -15,8 +15,9 @@ import { executeCatalogLookup } from '../../src/attendance/tools';
 import { splitReplyText } from '../../src/attendance/reply-parts';
 import type { RuleDefinition } from '../../src/rules/contract';
 import worker from '../../src/index';
-import type { BotConfig, Env, QueueJob } from '../../src/shared/types';
+import type { BotConfig, CatalogItem, Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';
+import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { MockD1Database } from '../helpers/d1-mock';
 import {
   claudeText,
@@ -62,7 +63,7 @@ async function createWorkspace(
   db: MockD1Database,
   options: {
     modules?: Record<string, boolean>;
-    botConfig: BotConfig;
+    botConfig: BotConfig & { catalog_items?: CatalogItem[] };
     professionals?: {
       name: string;
       workingDays?: number[];
@@ -120,14 +121,16 @@ async function createWorkspace(
 
   const now = new Date().toISOString();
   const encryptedToken = await encryptTenantTokenForEnv('mock-token', env);
+  const { catalog_items: catalogItems, ...profileConfig } = options.botConfig;
   await db
     .prepare(
       `UPDATE tenants
      SET bot_config = ?2, agenda_ready_at = ?3, schedule_mode = 'pazo'
      WHERE id = ?1`,
     )
-    .bind(workspace.id, JSON.stringify(options.botConfig), now)
+    .bind(workspace.id, JSON.stringify(profileConfig), now)
     .run();
+  if (catalogItems?.length) seedCatalogFixture(db.sqlite, workspace.id, catalogItems);
   connectWhatsAppFixture(db.sqlite, workspace.id, {
     phone: 'phone-' + workspace.id,
     token: encryptedToken,
@@ -161,17 +164,7 @@ async function setChannelFunnel(
   channel: 'whatsapp' | 'instagram',
   patch: { rule_id: string; allow_catalog_actions?: boolean },
 ) {
-  const row = await db
-    .prepare('SELECT bot_config FROM tenants WHERE id = ?1')
-    .bind(tenantId)
-    .first<{ bot_config: string }>();
-  const config = JSON.parse(row!.bot_config) as BotConfig;
-  const channels = { ...(config.channels ?? {}) };
-  channels[channel] = { ...(channels[channel] ?? {}), ...patch };
-  await db
-    .prepare('UPDATE tenants SET bot_config = ?2 WHERE id = ?1')
-    .bind(tenantId, JSON.stringify({ ...config, channels }))
-    .run();
+  seedChannelSettingsFixture(db.sqlite, tenantId, channel, patch);
 }
 
 async function runInbound(
@@ -256,7 +249,7 @@ function mockExternal(handler: ClaudeMockHandler) {
   };
 }
 
-function baseCatalog(): NonNullable<BotConfig['catalog_items']> {
+function baseCatalog(): CatalogItem[] {
   return [
     {
       id: 'avaliacao',
@@ -833,8 +826,8 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   const cfg: BotConfig = {
     business_name: 'Clínica Preços',
     hours: 'Segunda a sexta, 08h às 18h',
-    catalog_items: baseCatalog(),
   };
+  const catalog = baseCatalog();
 
   // A) nunca: esconde valores monetários no prompt e no consultar_catalogo, preservando 'Gratuito' em serviço gratuito
   const neverFunnel: RuleDefinition = {
@@ -843,13 +836,14 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     behavior: { price_strategy: 'nunca' },
   };
   const neverPrompt = buildSystemPromptParts(cfg, {
+    catalog,
     rule: neverFunnel,
     agendaEnabled: true,
   }).staticPrompt;
   assert.match(neverPrompt, /NUNCA fale sobre preços ou valores no chat/);
   assert.doesNotMatch(neverPrompt, /BRL 150,00|BRL 100,00|BRL 50,00/);
 
-  const neverLookup = executeCatalogLookup(cfg, neverFunnel, true, {});
+  const neverLookup = executeCatalogLookup(catalog, neverFunnel, true, {});
   const limpezaNever = neverLookup.items.find((i) => i.id === 'limpeza');
   const kitNever = neverLookup.items.find((i) => i.id === 'kit');
   const cortesiaNever = neverLookup.items.find((i) => i.id === 'cortesia');
@@ -876,6 +870,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     behavior: { price_strategy: 'direto' },
   };
   const directPrompt = buildSystemPromptParts(cfg, {
+    catalog,
     rule: directFunnel,
     agendaEnabled: true,
   }).staticPrompt;
@@ -884,7 +879,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     /Fale abertamente sobre os preços e valores cadastrados de forma direta/,
   );
   assert.match(directPrompt, /BRL 150,00/);
-  const directLookup = executeCatalogLookup(cfg, directFunnel, false, {
+  const directLookup = executeCatalogLookup(catalog, directFunnel, false, {
     query: 'Limpeza Profunda',
   });
   assert.equal(directLookup.items[0]?.price, 'BRL 150,00');
@@ -896,6 +891,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     behavior: { price_strategy: 'avaliacao' },
   };
   const evalPrompt = buildSystemPromptParts(cfg, {
+    catalog,
     rule: evalFunnel,
     agendaEnabled: true,
   }).staticPrompt;
@@ -908,11 +904,12 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     behavior: { price_strategy: 'valor_produto' },
   };
   const valuePrompt = buildSystemPromptParts(cfg, {
+    catalog,
     rule: valueFunnel,
     agendaEnabled: false,
   }).staticPrompt;
   assert.match(valuePrompt, /destacando benefícios ou características descritas no catálogo/);
-  const valueLookup = executeCatalogLookup(cfg, valueFunnel, false, { query: 'Kit Cuidados' });
+  const valueLookup = executeCatalogLookup(catalog, valueFunnel, false, { query: 'Kit Cuidados' });
   assert.equal(valueLookup.items[0]?.price, 'BRL 50,00');
   assert.match(valueLookup.items[0]?.description ?? '', /escova e creme especial/);
 });
@@ -1587,19 +1584,20 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
     parking: 'Estacionamento próprio gratuito',
     doctor_name: 'Dr. Oculto',
     clinical_rules: 'Regra clínica antiga',
-    catalog_items: [
-      {
-        id: 'srv-1',
-        name: 'Mentoria',
-        kind: 'service',
-        modality: 'ambos',
-        duration: '1h',
-        pricing: 'paid',
-        price: '300',
-      },
-    ],
   };
-  assert.deepEqual(businessDataBlockers(onlineSoloCfg, true), []);
+  const onlineSoloCatalog: CatalogItem[] = [
+    {
+      id: 'srv-1',
+      name: 'Mentoria',
+      checked: true,
+      kind: 'service',
+      modality: 'ambos',
+      duration: '1h',
+      pricing: 'paid',
+      price: '300',
+    },
+  ];
+  assert.deepEqual(businessDataBlockers(onlineSoloCfg, true, onlineSoloCatalog), []);
   // Negócio em equipe não exige cfg.hours nas Configurações (horários vêm dos profissionais na Agenda)
   assert.deepEqual(
     businessDataBlockers(
@@ -1608,26 +1606,27 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
         team_structure: 'team',
         offerings: ['in_person_services'],
         in_person_location: 'own_place',
-        catalog_items: [
-          {
-            id: 'srv-1',
-            name: 'Consulta',
-            kind: 'service',
-            modality: 'presencial',
-            duration: '30 min',
-            pricing: 'paid',
-            price: '100',
-          },
-        ],
       },
       true,
+      [
+        {
+          id: 'srv-1',
+          name: 'Consulta',
+          checked: true,
+          kind: 'service',
+          modality: 'presencial',
+          duration: '30 min',
+          pricing: 'paid',
+          price: '100',
+        },
+      ],
     ),
     [],
   );
 
   // 2. Prompt da IA: só serviços online + solo + sem saúde omite endereço, estacionamento e dados clínicos, e usa bloco de responsável único
   const promptParts = buildSystemPromptParts(onlineSoloCfg, {
-    channel: 'whatsapp',
+    catalog: onlineSoloCatalog,
     modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
     professionals: [
       {
@@ -1670,7 +1669,7 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
 
   const promptFor = (cfg: BotConfig) =>
     buildSystemPromptParts(cfg, {
-      channel: 'whatsapp',
+      catalog: onlineSoloCatalog,
       modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
     }).staticPrompt;
 
@@ -1718,7 +1717,7 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
       solo_profile_name: 'Carla Souza',
     },
     {
-      channel: 'whatsapp',
+      catalog: onlineSoloCatalog,
       modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
     },
   ).staticPrompt;

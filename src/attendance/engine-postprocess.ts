@@ -21,14 +21,14 @@ export function finalizeEngineReply(
   ctx: EngineContext,
   state: EngineState,
 ): AttendanceEngineResult {
-  const { mode, channel, config, rule, allowCatalogActions, history } = input;
+  const { mode, channel, catalog, rule, allowCatalogActions, history } = input;
   const { simulation, attendance, questions, missing, fallback, safeLink } = ctx;
 
   let { canonicalLink, followUpLink, handoff, supportHandoff } = state;
 
   let reply = chatFormatting(withoutActionTags(state.finalText, Infinity), channel);
   if (simulation) reply = redactSecrets(reply);
-  reply = catalogCheckoutReply(reply, config, rule, {
+  reply = catalogCheckoutReply(reply, catalog, rule, {
     allowCatalogActions,
     extraAllowedUrls: state.extraAllowedUrls,
   }).trim();

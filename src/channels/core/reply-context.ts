@@ -50,13 +50,12 @@ export function replySignature(
   channel: ChannelReplyJob['channel'],
   rule: ResolvedRule | null,
 ) {
-  const { channels, ...business } = tenantConfig(tenant);
-  const config = {
-    ...business,
-    channels: { [channel ?? 'whatsapp']: channels?.[channel ?? 'whatsapp'] },
-  };
+  const business = tenantConfig(tenant);
+  const activeChannel = channel ?? 'whatsapp';
   return JSON.stringify([
-    config,
+    business,
+    tenant.catalog,
+    tenant.channels[activeChannel],
     ruleReference(rule),
     tenant.modules_json,
     tenant.schedule_mode,
@@ -74,7 +73,7 @@ export async function getReplyContext(env: Env, job: ChannelReplyJob) {
   ]);
   const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
   if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
-  const rule = await loadChannelRule(env.DB, tenant.id, tenantConfig(tenant), channel);
+  const rule = await loadChannelRule(env.DB, tenant.id, tenant.channels, channel);
   if (job.channel === 'instagram') {
     const account = await connectedInstagramForConversation(
       env.DB,

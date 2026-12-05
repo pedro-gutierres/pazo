@@ -20,7 +20,7 @@ function captureConsoleErrors(run: () => void): string[] {
   }
 }
 
-test('Leitor do perfil do negócio aceita bot_config válido com ofertas, horários, catálogo e canais', () => {
+test('Leitor do perfil do negócio aceita bot_config válido com ofertas e horários e ignora chaves fora do perfil', () => {
   const raw = JSON.stringify({
     business_name: 'Estúdio Aurora',
     business_description: 'Aulas e mentorias presenciais e online.',
@@ -38,30 +38,16 @@ test('Leitor do perfil do negócio aceita bot_config válido com ofertas, horár
         endMinute: '00',
       },
     ],
-    catalog_items: [
-      {
-        id: 'srv-1',
-        name: 'Mentoria',
-        checked: true,
-        kind: 'service',
-        pricing: 'paid',
-        price: 'R$ 200',
-        currency: 'BRL',
-        duration: '1h',
-        modality: 'online',
-      },
-    ],
-    channels: {
-      whatsapp: { rule_id: 'rule-1', allow_catalog_actions: true },
-    },
+    catalog_items: [{ id: 'srv-1', name: 'Legado' }],
+    channels: { whatsapp: { rule_id: 'rule-1' } },
   });
 
   const checked = validateStoredBotConfig(raw);
   assert.equal(checked.ok, true);
   assert.equal(checked.config.business_name, 'Estúdio Aurora');
   assert.deepEqual(checked.config.offerings, ['in_person_services', 'online_services']);
-  assert.equal(checked.config.catalog_items?.[0]?.name, 'Mentoria');
-  assert.equal(checked.config.channels?.whatsapp?.rule_id, 'rule-1');
+  assert.equal('catalog_items' in checked.config, false);
+  assert.equal('channels' in checked.config, false);
 
   const logs = captureConsoleErrors(() => {
     const loaded = tenantConfig({ id: 'tenant-ok', bot_config: raw });
@@ -76,8 +62,8 @@ test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão
     { label: 'business_name numérico', raw: JSON.stringify({ business_name: 123 }) },
     { label: 'team_structure desconhecida', raw: JSON.stringify({ team_structure: 'enterprise' }) },
     {
-      label: 'item de catálogo sem nome string',
-      raw: JSON.stringify({ catalog_items: [{ id: '1', name: 42, checked: true }] }),
+      label: 'schedule_days com dia string',
+      raw: JSON.stringify({ schedule_days: [{ day: '1', enabled: true }] }),
     },
     { label: 'lista na raiz', raw: JSON.stringify(['in_person_services']) },
   ];

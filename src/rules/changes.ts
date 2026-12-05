@@ -1,7 +1,7 @@
 import { commercialAccess } from '../account';
-import type { SupportedChannel } from '../channels';
+import { catalogItemsJsonSql } from '../catalog';
+import { channelSettingsJsonSql, type InstagramAccount, type SupportedChannel } from '../channels';
 import type { RuleImpact, ResolvedRule } from './contract';
-import type { InstagramAccount } from '../channels';
 import type { Tenant } from '../shared/types';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
@@ -46,6 +46,8 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
   const whatsapp = tenant.whatsapp;
   return [
     tenant.bot_config,
+    tenant.catalog_snapshot,
+    tenant.channels_snapshot,
     tenant.modules_json ?? null,
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
@@ -74,10 +76,13 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
 
 export function sameAttendanceSnapshot(start: number) {
   const parameter = (offset: number) => '?' + (start + offset);
-  return `t.bot_config IS ${parameter(0)} AND t.modules_json IS ${parameter(1)}
-    AND t.agenda_ready_at IS ${parameter(2)} AND t.schedule_mode IS ${parameter(3)}
+  return `t.bot_config IS ${parameter(0)}
+    AND ${catalogItemsJsonSql('t.id')} IS ${parameter(1)}
+    AND ${channelSettingsJsonSql('t.id')} IS ${parameter(2)}
+    AND t.modules_json IS ${parameter(3)}
+    AND t.agenda_ready_at IS ${parameter(4)} AND t.schedule_mode IS ${parameter(5)}
     AND (SELECT json_array(w.account_id,w.ai_version,w.ai_enabled,w.generation,w.access_token_enc,
-      w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(4)}
+      w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(6)}
     AND (SELECT json_array(a.id,a.ai_version,a.ai_enabled,a.connection_version,a.access_token_enc)
-      FROM channel_accounts a WHERE a.tenant_id=t.id AND a.channel='instagram' AND a.status='connected') IS ${parameter(5)}`;
+      FROM channel_accounts a WHERE a.tenant_id=t.id AND a.channel='instagram' AND a.status='connected') IS ${parameter(7)}`;
 }

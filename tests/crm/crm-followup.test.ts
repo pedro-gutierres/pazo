@@ -27,6 +27,7 @@ import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/tenant-access';
 import { crmStages, recordPaymentClaim } from '../../src/crm';
 import type { Env, InboundJob } from '../../src/shared/types';
+import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
 
 const crm = '/api/workspace/crm';
@@ -53,15 +54,6 @@ async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
   const config = {
     business_name: 'Estúdio',
     hours: 'Segunda 09h',
-    services: [{ name: 'Avaliação' }],
-    channels: {
-      whatsapp: {
-        tone: 'acolhedor',
-        rule_id: id + '-qualify_handoff',
-      },
-    },
-    initial_consultation: { duration: '30 min' },
-    catalog_items: [{ name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' }],
   };
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,modules_json,bot_config) VALUES(?,'Estúdio',?,?)`)
@@ -70,6 +62,9 @@ async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
       JSON.stringify({ agenda: false, crm: true, followup: true, tracking }),
       JSON.stringify(config),
     );
+  seedCatalogFixture(db.sqlite, id, [
+    { id: 'consulta', name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' },
+  ]);
   connectWhatsAppFixture(db.sqlite, id, {
     phone: id === 'a' ? phone : '20202',
     waba,
@@ -78,6 +73,7 @@ async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
     token: await encryptTenantTokenForEnv('dev-token', env),
   });
   await seedRule(env.DB, id, handoffRule);
+  seedChannelSettingsFixture(db.sqlite, id, 'whatsapp', { rule_id: id + '-qualify_handoff' });
 }
 
 async function login(db: MockD1Database, env: Env, role: 'owner' | 'member', workspace = 'a') {

@@ -62,7 +62,7 @@ CREATE TABLE plan_offers (
 CREATE TABLE tenants (
   id               TEXT PRIMARY KEY,                 -- ex: "estudio-aurora"
   name             TEXT NOT NULL,
-  bot_config       TEXT NOT NULL DEFAULT '{}',       -- JSON: perfil do negócio, catálogo e canais
+  bot_config       TEXT NOT NULL DEFAULT '{}',       -- JSON: perfil do negócio
   active           INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 , legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT, billing_cycle TEXT DEFAULT 'monthly', existing_system TEXT, agenda_ready_at TEXT, schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')), demo_messages_used INTEGER NOT NULL DEFAULT 0, demo_messages_limit INTEGER NOT NULL DEFAULT 30, subscription_ends_at TEXT, billing_event_at TEXT, billing_status TEXT, renewal_canceled_at TEXT, is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT, plan_tier TEXT CHECK(plan_tier IN ('free','pro','ultra')), subscription_starts_at TEXT, plan_price_id TEXT, auto_renew INTEGER NOT NULL DEFAULT 1 CHECK(auto_renew IN (0,1)), billing_lock_until INTEGER NOT NULL DEFAULT 0, billing_lock_token TEXT, plan_offer_id TEXT REFERENCES plan_offers(id), quota_anchor_at TEXT, quota_bridge_at TEXT, paid_transaction_id TEXT, billing_next_at TEXT, billing_recheck_at INTEGER NOT NULL DEFAULT 0, paid_access_revoked INTEGER NOT NULL DEFAULT 0, slug TEXT, owner_user_id INTEGER REFERENCES users(id), modules_json TEXT NOT NULL DEFAULT '{"agenda":true,"crm":true,"followup":false,"tracking":true}', monthly_responses_limit INTEGER
@@ -256,6 +256,17 @@ CREATE TABLE channel_accounts (
   UNIQUE(tenant_id, channel, external_account_id)
 );
 -- [3. Channels & Conversations]
+CREATE TABLE channel_settings (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
+  rule_id TEXT REFERENCES rules(id) ON DELETE SET NULL,
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
+  typing_indicator_phone_id TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, channel)
+);
+CREATE INDEX idx_channel_settings_rule ON channel_settings(tenant_id, rule_id) WHERE rule_id IS NOT NULL;
+-- [3. Channels & Conversations]
 CREATE TABLE whatsapp_health_alerts (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -285,6 +296,32 @@ CREATE TABLE rules (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- [4. Rules & Attendance Simulation]
+CREATE TABLE catalog_items (
+  id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'service' CHECK(kind IN ('service','physical','digital')),
+  name TEXT NOT NULL,
+  checked INTEGER NOT NULL DEFAULT 1 CHECK(checked IN (0,1)),
+  duration TEXT,
+  price TEXT,
+  currency TEXT CHECK(currency IS NULL OR currency IN ('BRL','USD','EUR')),
+  note TEXT,
+  category TEXT,
+  pricing TEXT CHECK(pricing IS NULL OR pricing IN ('paid','free')),
+  modality TEXT CHECK(modality IS NULL OR modality IN ('presencial','online','ambos')),
+  checkout_url TEXT,
+  no_checkout_url INTEGER NOT NULL DEFAULT 0 CHECK(no_checkout_url IN (0,1)),
+  advance_payment INTEGER NOT NULL DEFAULT 0 CHECK(advance_payment IN (0,1)),
+  payment_methods_json TEXT CHECK(payment_methods_json IS NULL OR (json_valid(payment_methods_json) AND json_type(payment_methods_json)='array')),
+  payment_instructions TEXT,
+  fulfillment TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  revision TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX idx_catalog_items_tenant_position ON catalog_items(tenant_id, position, id);
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE attendance_simulation_requests (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

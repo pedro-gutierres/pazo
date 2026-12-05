@@ -27,7 +27,7 @@ export async function executeEngineTool(
   ctx: EngineContext,
   state: EngineState,
 ): Promise<EngineToolOutcome> {
-  const { env, mode, channel, config, rule, modules, allowCatalogActions, runtime } = input;
+  const { env, mode, channel, catalog, rule, modules, allowCatalogActions, runtime } = input;
   const {
     simulation,
     attendance,
@@ -71,7 +71,7 @@ export async function executeEngineTool(
     }
 
     case 'consultar_catalogo': {
-      payload = executeCatalogLookup(config, rule, allowCatalogActions, args);
+      payload = executeCatalogLookup(catalog, rule, allowCatalogActions, args);
       break;
     }
 
@@ -87,7 +87,7 @@ export async function executeEngineTool(
         payload = { ok: false, error: 'not_qualified' };
         break;
       }
-      const result = executeGetCheckoutLink(config, rule, allowCatalogActions, args);
+      const result = executeGetCheckoutLink(catalog, rule, allowCatalogActions, args);
       payload = result;
       isError = !result.ok;
       if (result.ok) {
@@ -197,7 +197,6 @@ export async function executeEngineTool(
       const free = await freeServiceSlots(
         env.DB,
         input.tenantId,
-        config,
         resolved.service,
         date,
         professionalId,
@@ -401,7 +400,7 @@ export async function executeEngineTool(
     }
 
     case 'registrar_pagamento_informado': {
-      const claim = executePaymentClaim(config, rule, allowCatalogActions, args);
+      const claim = executePaymentClaim(catalog, rule, allowCatalogActions, args);
       isError = !claim.ok;
       if (!claim.ok) {
         payload = claim;

@@ -22,7 +22,7 @@ import {
 } from './catalog-contract';
 import { ruleMeeting, type RuleDefinition } from '../rules';
 import { ruleWebUrl } from '../rules';
-import type { BotConfig, CatalogItem, ProfessionalRecord } from '../shared/types';
+import type { CatalogItem, ProfessionalRecord } from '../shared/types';
 
 export {
   catalogItems,
@@ -55,23 +55,21 @@ export function normalizeCatalogText(name: string) {
     .trim();
 }
 
-export function catalogProducts(config: BotConfig): StoredCatalogItem[] {
-  return catalogItems(config).filter((item): item is StoredCatalogItem =>
+export function catalogProducts(items?: readonly CatalogItem[] | null): StoredCatalogItem[] {
+  return catalogItems(items).filter((item): item is StoredCatalogItem =>
     Boolean(item?.id && (item.kind === 'physical' || item.kind === 'digital')),
   );
 }
 
-export function bookableCatalogServices(config?: BotConfig | null) {
-  return config
-    ? catalogServices(config).filter(
-        (item) =>
-          item.checked !== false && item.name?.trim() && durationMinutes(item.duration) !== null,
-      )
-    : [];
+export function bookableCatalogServices(items?: readonly CatalogItem[] | null) {
+  return catalogServices(items).filter(
+    (item) =>
+      item.checked !== false && item.name?.trim() && durationMinutes(item.duration) !== null,
+  );
 }
 
-export function catalogBookingService(config: BotConfig, id: string) {
-  return bookableCatalogServices(config).find(
+export function catalogBookingService(items: readonly CatalogItem[], id: string) {
+  return bookableCatalogServices(items).find(
     (item) =>
       item.id === id &&
       (item.pricing === 'free' || (item.pricing === 'paid' && Boolean(formatCatalogPrice(item)))) &&
@@ -94,12 +92,8 @@ export function formatBookingTime(at: string) {
   return date.split('-').reverse().join('/') + ' às ' + time;
 }
 
-export function professionalOffersService(
-  professional: ProfessionalRecord,
-  config: BotConfig | null | undefined,
-  serviceId: string,
-) {
-  return Boolean(config && professionalOffers(professionalScope(professional), serviceId));
+export function professionalOffersService(professional: ProfessionalRecord, serviceId: string) {
+  return professionalOffers(professionalScope(professional), serviceId);
 }
 
 export function catalogPending(item: CatalogItem): string[] {
@@ -153,15 +147,13 @@ export function itemBelongsToRule(rule: RuleDefinition | null | undefined, id: s
 }
 
 export function selectedCatalogItems(
-  config: BotConfig,
+  items: readonly CatalogItem[],
   rule?: RuleDefinition | null,
 ): StoredCatalogItem[] | undefined {
   const ids = catalogSelection(rule);
   if (!ids) return;
-  const items = catalogItems(config);
-  const selected = ids.map((id) =>
-    items.find((item): item is StoredCatalogItem => item?.id === id),
-  );
+  const list = catalogItems(items);
+  const selected = ids.map((id) => list.find((item): item is StoredCatalogItem => item?.id === id));
   const isProduct = rule?.objective_type === 'sell_link';
   return selected.filter((item): item is StoredCatalogItem =>
     Boolean(
@@ -175,18 +167,18 @@ export function selectedCatalogItems(
   );
 }
 
-export function allRuleServicesFree(config: BotConfig, rule?: RuleDefinition | null) {
+export function allRuleServicesFree(items: readonly CatalogItem[], rule?: RuleDefinition | null) {
   if (rule?.objective_type !== 'schedule_service') return false;
-  const selected = selectedCatalogItems(config, rule);
+  const selected = selectedCatalogItems(items, rule);
   return Boolean(selected?.length && selected.every((item) => item.pricing === 'free'));
 }
 
 export function catalogReady(
-  config: BotConfig,
+  items: readonly CatalogItem[],
   rule: RuleDefinition,
   professionals?: ProfessionalRecord[],
 ) {
-  const selected = selectedCatalogItems(config, rule);
+  const selected = selectedCatalogItems(items, rule);
   if (!selected) return true;
   if (
     !selected.length ||
@@ -212,7 +204,7 @@ export function catalogReady(
 
 export function catalogCheckoutReply(
   text: string,
-  config: BotConfig,
+  items: readonly CatalogItem[],
   rule?: RuleDefinition | null,
   options?: { allowCatalogActions?: boolean; extraAllowedUrls?: Iterable<string> },
 ) {
@@ -221,13 +213,13 @@ export function catalogCheckoutReply(
   const sales = rule?.objective_type === 'sell_link' ? rule : undefined;
   const allowed = new Set<string>();
   if (sales) {
-    for (const item of selectedCatalogItems(config, sales) ?? []) {
+    for (const item of selectedCatalogItems(items, sales) ?? []) {
       const url = item.no_checkout_url !== true ? ruleWebUrl(item.checkout_url) : undefined;
       if (url) allowed.add(url);
     }
   }
   if (options?.allowCatalogActions) {
-    for (const item of catalogProducts(config)) {
+    for (const item of catalogProducts(items)) {
       if (
         item.checked !== false &&
         item.no_checkout_url !== true &&
@@ -253,7 +245,7 @@ export function catalogCheckoutReply(
     : '';
 
   const registered = new Set(
-    catalogItems(config)
+    catalogItems(items)
       .map((item) => ruleWebUrl(item.checkout_url))
       .filter(Boolean),
   );

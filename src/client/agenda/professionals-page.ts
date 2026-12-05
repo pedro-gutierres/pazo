@@ -39,7 +39,8 @@ import {
 } from '../core/agenda-hooks';
 import { showToast } from '../core/feedback';
 import { registerScreen } from '../core/screens';
-import { currentUser, currentConfig, professionals, currentAccess } from '../core/state';
+import { catalogApi } from '../catalog/catalog-api';
+import { currentUser, currentCatalog, professionals, currentAccess } from '../core/state';
 import { reportError } from '../core/report';
 
 const professionalsView = 'agenda/profissionais';
@@ -73,7 +74,7 @@ const modal: ProfessionalModalState = {
 };
 
 function buildCards(): ProfessionalCard[] {
-  const services = catalogServices(currentConfig.value || { business_name: '' });
+  const services = catalogServices(currentCatalog.value);
   return professionals.value.map((p) => {
     const days = parseProfWorkingDays(p.working_days)
       .map((d) => PROF_WEEKDAY_SHORT[d] || '')
@@ -152,7 +153,20 @@ export async function loadProfessionals() {
   }
 
   try {
-    if (management) await loadBusinessConfig();
+    if (management) {
+      await Promise.all([
+        loadBusinessConfig(),
+        catalogApi
+          .list(scope || '')
+          .then((result) => {
+            if (!isCurrent()) return;
+            currentCatalog.value = result.items.map(
+              ({ eligible, pending, professional_ids, ...item }) => item,
+            );
+          })
+          .catch(() => {}),
+      ]);
+    }
     if (!isCurrent()) return;
     const data = await apiJson<ProfessionalsListResponse>(
       '/api/professionals',
@@ -195,7 +209,7 @@ export async function loadProfessionals() {
 }
 
 function buildModalInitial(prof?: ProfessionalRecord): ProfessionalModalInitial {
-  const services = catalogServices(currentConfig.value || { business_name: '' });
+  const services = catalogServices(currentCatalog.value);
   const scope = prof ? professionalScope(prof) : { mode: 'only' as const, ids: [] };
   return {
     editing: Boolean(prof),

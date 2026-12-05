@@ -1,12 +1,12 @@
 import { catalogItems, selectedCatalogItems } from '../../catalog';
 import { ruleMeeting, ruleWhatsAppLink, type resolveAttendance } from '../../rules';
-import type { BotConfig } from '../../shared/types';
+import type { CatalogItem } from '../../shared/types';
 import type { PromptContext } from './prompt-types';
 
 type ResolvedAttendance = ReturnType<typeof resolveAttendance>;
 
 export function buildObjectiveSection(
-  cfg: BotConfig,
+  catalog: readonly CatalogItem[],
   context: PromptContext | undefined,
   attendance: ResolvedAttendance,
 ): string[] {
@@ -61,7 +61,7 @@ export function buildObjectiveSection(
 
     case 'qualify_handoff': {
       const meetingService = meeting
-        ? catalogItems(cfg).find((item) => item.id === meeting.service_id)
+        ? catalogItems(catalog).find((item) => item.id === meeting.service_id)
         : undefined;
       lines.push(
         '- Faça as perguntas de qualificação uma por vez, com suas palavras e no tom da conversa (não precisa copiá-las ao pé da letra), e aproveite o que a pessoa já contou. Se ela fizer uma pergunta, responda antes de seguir.',
@@ -96,7 +96,7 @@ export function buildObjectiveSection(
     }
 
     case 'sell_link': {
-      const selected = selectedCatalogItems(cfg, rule) ?? [];
+      const selected = selectedCatalogItems(catalog, rule) ?? [];
       const hasManualPayment = selected.some((item) => item.no_checkout_url === true);
       lines.push(
         hasManualPayment

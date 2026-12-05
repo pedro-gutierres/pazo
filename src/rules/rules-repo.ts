@@ -1,12 +1,21 @@
-import { catalogReady, catalogSelection, serviceIds } from '../catalog';
+import {
+  catalogItemsJsonSql,
+  catalogReady,
+  catalogSelection,
+  listCatalogItems,
+  serviceIds,
+} from '../catalog';
 import { listProfessionals } from '../agenda';
-import { getTenantConfig, unlinkChannelRuleStatement } from '../account';
 import { pauseChannelAiAfterStatement } from '../attendance';
-import { channelConfig } from '../channels';
+import {
+  channelConfig,
+  channelRuleIdSql,
+  unlinkChannelRuleStatement,
+  type SupportedChannel,
+} from '../channels';
 import type { Rule, RuleSummary, ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
-import type { SupportedChannel } from '../channels';
-import type { BotConfig } from '../shared/types';
+import type { ChannelAttendanceConfig } from '../shared/types';
 import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
 
 type RuleRow = RuleSummary & {
@@ -74,11 +83,11 @@ export async function findRule(db: D1Database, tenantId: string, id: string) {
   if (!row) return null;
   const rule = decode(row);
   if (catalogSelection(rule)) {
-    const [config, professionals] = await Promise.all([
-      getTenantConfig(db, tenantId),
+    const [items, professionals] = await Promise.all([
+      listCatalogItems(db, tenantId),
       serviceIds(rule) ? listProfessionals(db, tenantId, true) : undefined,
     ]);
-    rule.catalog_ready = Boolean(config && catalogReady(config, rule, professionals));
+    rule.catalog_ready = catalogReady(items, rule, professionals);
   }
   return rule;
 }
@@ -86,17 +95,21 @@ export async function findRule(db: D1Database, tenantId: string, id: string) {
 export async function loadChannelRule(
   db: D1Database,
   tenantId: string,
-  config: BotConfig,
+  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>,
   channel: SupportedChannel,
 ) {
-  const id = channelConfig(config, channel).rule_id;
+  const id = channelConfig(channels, channel).rule_id;
   if (!id) return null;
   return findRule(db, tenantId, id);
 }
 
-export async function loadWorkspaceRules(db: D1Database, tenantId: string, config: BotConfig) {
-  const whatsapp = channelConfig(config, 'whatsapp').rule_id;
-  const instagram = channelConfig(config, 'instagram').rule_id;
+export async function loadWorkspaceRules(
+  db: D1Database,
+  tenantId: string,
+  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>,
+) {
+  const whatsapp = channelConfig(channels, 'whatsapp').rule_id;
+  const instagram = channelConfig(channels, 'instagram').rule_id;
   if (!whatsapp && !instagram) return { whatsapp: null, instagram: null };
   const first = whatsapp ? findRule(db, tenantId, whatsapp) : Promise.resolve(null);
   const second =
@@ -113,13 +126,13 @@ export async function createRule(
   db: D1Database,
   tenantId: string,
   rule: ResolvedRule,
-  expectedConfig?: string,
+  expectedCatalogSnapshot?: string,
 ) {
   const result = await db
     .prepare(`INSERT INTO rules(id,tenant_id,name,objective_type,steps_json,active,created_at,updated_at,behavior_json)
     SELECT ?1,?2,?3,?4,?5,?6,?7,?7,?8
     WHERE ${allRuleClosersActiveSql('?5', '?2')}
-    AND (?9 IS NULL OR EXISTS (SELECT 1 FROM tenants WHERE id=?2 AND bot_config IS ?9))`)
+    AND (?9 IS NULL OR ${catalogItemsJsonSql('?2')} IS ?9)`)
     .bind(
       rule.id,
       tenantId,
@@ -129,15 +142,15 @@ export async function createRule(
       1,
       rule.updated_at,
       JSON.stringify(rule.behavior ?? {}),
-      expectedConfig ?? null,
+      expectedCatalogSnapshot ?? null,
     )
     .run();
   if (!result.meta.changes)
     throw new RuleInputError(
-      expectedConfig
+      expectedCatalogSnapshot
         ? 'O catálogo mudou. Revise a seleção.'
         : 'Escolha closers ativos deste negócio.',
-      expectedConfig ? 409 : 400,
+      expectedCatalogSnapshot ? 409 : 400,
     );
 }
 
@@ -154,12 +167,6 @@ export function ruleVersion(previous?: string) {
   return new Date(Math.max(Date.now(), timestamp + 1)).toISOString();
 }
 
-export const channelRuleIdSql = (channel: string, config = 't.bot_config') =>
-  `json_extract(${config},'$.channels.' || ${channel} || '.rule_id')`;
-
-export const ruleInUseSql = (config: string, id: string) =>
-  `(${channelRuleIdSql("'whatsapp'", config)} IS ${id} OR ${channelRuleIdSql("'instagram'", config)} IS ${id})`;
-
 export const ruleCanScheduleSql = (options: {
   channel: string;
   tenant: string;
@@ -170,7 +177,7 @@ export const ruleCanScheduleSql = (options: {
 }) => {
   const { channel, tenant, id, version, service, professional } = options;
   return `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=${tenant}.id AND r.id=${id} AND r.updated_at=${version}
-    AND r.id=${channelRuleIdSql(channel, tenant + '.bot_config')}
+    AND r.id=${channelRuleIdSql(channel, `${tenant}.id`)}
     AND ((r.objective_type='schedule_service'
         ${service ? `AND ${service} IS NOT NULL AND EXISTS(SELECT 1 FROM json_each(r.steps_json,'$.service_ids') WHERE value=${service})` : ''})
       OR (${meetingModeSql}
@@ -202,11 +209,11 @@ export async function deleteRuleAndUnlink(
   const statements = [deleted];
   if (channels.whatsapp || channels.instagram)
     statements.push(
-      unlinkChannelRuleStatement(db, tenantId, channels),
       pauseChannelAiAfterStatement(db, tenantId, {
         whatsapp: channels.whatsapp,
         instagram: channels.instagram ? 'all' : null,
       }),
+      unlinkChannelRuleStatement(db, tenantId, previous.id),
     );
   const [result] = await db.batch(statements);
   return (result?.meta.changes ?? 0) > 0;

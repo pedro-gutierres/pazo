@@ -39,12 +39,12 @@ export type UpdateAgendaAppointmentResult =
 
 function appointmentServiceSnapshot(
   serviceId: string,
-  config: string,
+  catalogSnapshot: string,
   professional: ProfessionalRecord,
 ): AppointmentService {
   return {
     id: serviceId,
-    config,
+    catalogSnapshot,
     scope: professional.catalog_scope_json ?? null,
   };
 }
@@ -77,13 +77,15 @@ export async function createAgendaAppointment(params: {
   const notes = input.notes || '';
 
   const config = tenantConfig(tenant);
-  const service = bookableCatalogServices(config).find((item) => item.id === input.serviceId);
+  const service = bookableCatalogServices(tenant.catalog).find(
+    (item) => item.id === input.serviceId,
+  );
   if (!service) {
     const serviceId = input.serviceId;
     if (
       typeof serviceId === 'string' &&
       serviceId.trim() &&
-      !catalogServices(config).some((item) => item.id === serviceId)
+      !catalogServices(tenant.catalog).some((item) => item.id === serviceId)
     ) {
       throw new AppError(404, undefined, 'Serviço não encontrado.');
     }
@@ -99,7 +101,7 @@ export async function createAgendaAppointment(params: {
   }
   const professional = await getProfessionalById(db, tenant.id, profId);
   if (!professional) throw new AppError(404, undefined, 'Profissional não encontrado.');
-  if (!professional.active || !professionalOffersService(professional, config, service.id)) {
+  if (!professional.active || !professionalOffersService(professional, service.id)) {
     throw new AppError(
       400,
       undefined,
@@ -107,7 +109,7 @@ export async function createAgendaAppointment(params: {
     );
   }
 
-  const assignment = appointmentServiceSnapshot(service.id, tenant.bot_config, professional);
+  const assignment = appointmentServiceSnapshot(service.id, tenant.catalog_snapshot, professional);
   const actor = (await getUserById(db, userId))?.name || null;
 
   const originConversationId = input.conversationId;
@@ -198,18 +200,15 @@ export async function updateAgendaAppointment(params: {
     | undefined;
 
   if (reassigned || rescheduled) {
-    const config = tenantConfig(tenant);
-    const service = bookableCatalogServices(config).find((item) => item.id === existing.service_id);
+    const service = bookableCatalogServices(tenant.catalog).find(
+      (item) => item.id === existing.service_id,
+    );
     const targetProfId = nextProfId ?? existing.professional_id;
     if (targetProfId) professional = await getProfessionalById(db, tenant.id, targetProfId);
     if (targetProfId && !professional) {
       throw new AppError(404, undefined, 'Profissional não encontrado.');
     }
-    if (
-      !service ||
-      !professional?.active ||
-      !professionalOffersService(professional, config, service.id)
-    ) {
+    if (!service || !professional?.active || !professionalOffersService(professional, service.id)) {
       throw new AppError(
         400,
         undefined,
@@ -217,7 +216,7 @@ export async function updateAgendaAppointment(params: {
       );
     }
     assignment = {
-      ...appointmentServiceSnapshot(service.id, tenant.bot_config, professional),
+      ...appointmentServiceSnapshot(service.id, tenant.catalog_snapshot, professional),
       professionalId: professional.id,
       previousProfessionalId: existing.professional_id ?? null,
       previousScheduledAt: existing.scheduled_at,
@@ -274,11 +273,11 @@ export async function checkAgendaConflict(
   tenant: Tenant,
   query: AppointmentConflictQuery,
 ) {
-  return describeAppointmentConflict(db, tenant.id, tenantConfig(tenant), query);
+  return describeAppointmentConflict(db, tenant.id, tenant.catalog, query);
 }
 
 export async function listPendingAgendaAttendance(db: D1Database, tenant: Tenant) {
-  return pendingAttendance(db, tenant.id, tenantConfig(tenant));
+  return pendingAttendance(db, tenant.id, tenant.catalog);
 }
 
 export async function submitAttendanceOutcome(params: {
@@ -301,7 +300,7 @@ export async function submitAttendanceOutcome(params: {
   const user = await getUserById(db, userId);
   return recordAttendanceOutcome(db, {
     tenantId: tenant.id,
-    config: tenantConfig(tenant),
+    catalog: tenant.catalog,
     actor: { id: userId, name: user?.name || 'Equipe' },
     id,
     outcome,

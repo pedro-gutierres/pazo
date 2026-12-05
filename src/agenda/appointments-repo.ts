@@ -1,3 +1,5 @@
+import { catalogItemsJsonSql } from '../catalog';
+import { channelAllowCatalogSql, channelRuleIdSql } from '../channels';
 import { ruleCanScheduleSql } from '../rules';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
@@ -85,18 +87,18 @@ export interface AiAgendaAction {
 
 export type AppointmentService = {
   id: string;
-  config: string;
+  catalogSnapshot: string;
   scope: string | null;
 };
 
 export const matchingServiceSnapshot = (
   tenant: string,
   professional: string,
-  config: string,
+  catalogSnapshot: string,
   scope: string,
 ) =>
-  `(${config} IS NULL OR EXISTS (SELECT 1 FROM tenants t JOIN professionals p ON p.tenant_id=t.id
-    WHERE t.id=${tenant} AND t.bot_config IS ${config} AND p.id=${professional} AND p.active=1
+  `(${catalogSnapshot} IS NULL OR EXISTS (SELECT 1 FROM tenants t JOIN professionals p ON p.tenant_id=t.id
+    WHERE t.id=${tenant} AND ${catalogItemsJsonSql('t.id')} IS ${catalogSnapshot} AND p.id=${professional} AND p.active=1
     AND p.catalog_scope_json IS ${scope}))`;
 
 export const currentAiWindow = (
@@ -118,9 +120,9 @@ export const currentAiWindow = (
       AND (${
         booking
           ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
-        AND json_type(t.bot_config,'$.channels.' || c.channel || '.allow_catalog_actions')='true'
+        AND ${channelAllowCatalogSql('c.channel', 't.id')}
         AND EXISTS (SELECT 1 FROM rules ru WHERE ru.tenant_id=t.id AND ru.id=${ruleId} AND ru.updated_at=${version}
-          AND ru.id=json_extract(t.bot_config,'$.channels.' || c.channel || '.rule_id')))
+          AND ru.id=${channelRuleIdSql('c.channel', 't.id')}))
         OR (?24=0 AND `
           : ''
       }${ruleCanScheduleSql({
@@ -248,7 +250,7 @@ export async function createAppointment(
         aiAction?.ruleId ?? null,
         aiAction?.ruleVersion ?? null,
         ruleRevision,
-        service?.config ?? null,
+        service?.catalogSnapshot ?? null,
         service?.scope ?? null,
         Number(aiAction?.catalog === true),
       )
@@ -333,7 +335,7 @@ export async function createAppointmentFromConversation(
         conversationId,
         conversation.channel,
         service?.id ?? null,
-        service?.config ?? null,
+        service?.catalogSnapshot ?? null,
         service?.scope ?? null,
       )
       .run();

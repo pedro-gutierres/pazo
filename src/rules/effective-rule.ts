@@ -1,27 +1,20 @@
 import { parseWorkspaceModules } from '../account';
-import {
-  catalogItems,
-  catalogReady,
-  catalogSelection,
-  professionalOffersService,
-  serviceIds,
-} from '../catalog';
+import { catalogReady, catalogSelection, professionalOffersService, serviceIds } from '../catalog';
 import { listProfessionals } from '../agenda';
-import type { BotConfig, Tenant } from '../shared/types';
+import type { Tenant } from '../shared/types';
 import { ruleMeeting, type ResolvedRule } from './contract';
 import { RuleInputError } from './validation';
 
 export async function validateEffectiveRule(
   db: D1Database,
   tenant: Tenant,
-  config: BotConfig,
   rule: ResolvedRule,
   requireAllClosers = true,
 ) {
   const meeting = ruleMeeting(rule);
   const selected = catalogSelection(rule);
   if (!selected) return;
-  const items = catalogItems(config);
+  const items = tenant.catalog;
   if (selected.some((id) => !items.some((item) => item?.id === id)))
     throw new RuleInputError('Item do catálogo não encontrado.', 404);
   const agenda = Boolean(serviceIds(rule));
@@ -37,12 +30,12 @@ export async function validateEffectiveRule(
       (professional) =>
         professional.active === 1 &&
         meeting?.professional_ids.includes(professional.id) &&
-        professionalOffersService(professional, config, meeting.service_id),
+        professionalOffersService(professional, meeting.service_id),
     ) ?? [];
   if (
     (requireAllClosers && meeting && closers.length !== meeting.professional_ids.length) ||
     (agenda && !parseWorkspaceModules(tenant).agenda) ||
-    !catalogReady(config, rule, professionals)
+    !catalogReady(items, rule, professionals)
   ) {
     throw new RuleInputError(
       meeting

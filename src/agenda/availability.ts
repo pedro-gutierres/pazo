@@ -1,6 +1,6 @@
 import { bookableCatalogServices, professionalOffersService } from '../catalog';
 import { validLocalDate, durationMinutes } from '../shared/dates';
-import type { BotConfig, ProfessionalRecord } from '../shared/types';
+import type { CatalogItem, ProfessionalRecord } from '../shared/types';
 import type { AppointmentConflictQuery, AppointmentConflictResponse } from './agenda-contract';
 import type { AppointmentRecord } from './appointments-repo';
 import {
@@ -341,14 +341,13 @@ export async function freeSlotsOnDay(
 export async function freeServiceSlots(
   db: D1Database,
   tenantId: string,
-  config: BotConfig,
   service: { id: string; duration?: string | null },
   date: string,
   professionalId?: number,
 ) {
   const professionals = (await listProfessionals(db, tenantId, true)).filter(
     (professional) =>
-      professionalOffersService(professional, config, service.id) &&
+      professionalOffersService(professional, service.id) &&
       (professionalId === undefined || professional.id === professionalId),
   );
   return freeSlotsOnDay(db, tenantId, professionals, service.duration ?? '', date);
@@ -364,10 +363,10 @@ const formatMinutesHm = (total: number) =>
 export async function describeAppointmentConflict(
   db: D1Database,
   tenantId: string,
-  config: BotConfig,
+  catalog: readonly CatalogItem[],
   query: AppointmentConflictQuery,
 ): Promise<AppointmentConflictResponse> {
-  const service = bookableCatalogServices(config).find((item) => item.id === query.serviceId);
+  const service = bookableCatalogServices(catalog).find((item) => item.id === query.serviceId);
   if (!service) return { conflict: true, reason: 'Selecione um serviço cadastrado com duração.' };
 
   const professional = await getProfessionalById(db, tenantId, query.professionalId);
@@ -377,7 +376,7 @@ export async function describeAppointmentConflict(
       conflict: true,
       reason: `O profissional ${professional.name} está pausado/inativo no momento.`,
     };
-  if (!professionalOffersService(professional, config, service.id))
+  if (!professionalOffersService(professional, service.id))
     return {
       conflict: true,
       reason: `${professional.name} não está habilitado para este serviço.`,

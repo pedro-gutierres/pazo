@@ -1,7 +1,7 @@
 import type { RuleDefinition } from '../../rules';
 import type { WorkspaceModules } from '../../account';
 import type { SystemPromptParts } from '../../shared/claude';
-import type { ProfessionalRecord } from '../../shared/types';
+import type { CatalogItem, ProfessionalRecord } from '../../shared/types';
 
 export type { SystemPromptParts };
 
@@ -10,6 +10,7 @@ export interface PromptContext {
   simulation?: boolean;
   support?: boolean;
   rule?: RuleDefinition | null;
+  catalog?: readonly CatalogItem[];
   allowCatalogActions?: boolean;
   canBookCatalog?: boolean;
   returningCustomer?: boolean;

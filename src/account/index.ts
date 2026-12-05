@@ -86,11 +86,8 @@ export {
   getTenantById,
   getTenantConfig,
   patchTenantConfig,
-  unlinkChannelRuleStatement,
   listAdminOverview,
   updateBusinessProfile,
-  ConfigChangedError,
-  type ChannelConfigGuard,
   type BusinessWorkspacePatch,
 } from './business-repo';
 export { enforceCsrfProtection } from './csrf';

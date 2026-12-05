@@ -23,6 +23,7 @@ import { verifyWebhookDestination } from '../../src/crm/webhook-destination';
 import { extractJobs } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
+import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const phoneId = '123456789';
@@ -849,20 +850,15 @@ test('records only a successful handoff and the first appointment confirmation',
     .prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
     VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`)
     .run();
-  db.sqlite.prepare('UPDATE tenants SET bot_config=? WHERE id=?').run(
-    JSON.stringify({
-      catalog_items: [
-        {
-          id: 'consulta',
-          kind: 'service',
-          modality: 'presencial',
-          name: 'Consulta',
-          duration: '30 min',
-        },
-      ],
-    }),
-    'a',
-  );
+  seedCatalogFixture(db.sqlite, 'a', [
+    {
+      id: 'consulta',
+      kind: 'service',
+      modality: 'presencial',
+      name: 'Consulta',
+      duration: '30 min',
+    },
+  ]);
   const booked = await owner('/api/appointments', 'POST', {
     conversationId: id,
     contactName: 'Contato',

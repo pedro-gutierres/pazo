@@ -120,17 +120,9 @@ test('Horários de um serviço consideram só quem o atende e o profissional esc
     .run(JSON.stringify({ mode: 'only', ids: ['outro'] }), caio.id);
   s.db.sqlite.prepare('UPDATE professionals SET active=0 WHERE id=?').run(inativa.id);
   s.book(bia, '2030-01-07 08:00', '2030-01-07 10:00');
-  const config = { business_name: 'Studio' };
   const service = { id: 'corte', duration: '30 min' };
   const free = (professionalId?: number) =>
-    freeServiceSlots(
-      s.db as unknown as D1Database,
-      't',
-      config,
-      service,
-      '2030-01-07',
-      professionalId,
-    );
+    freeServiceSlots(s.db as unknown as D1Database, 't', service, '2030-01-07', professionalId);
 
   assert.deepEqual(await free(), [
     { professionalId: bia.id, professionalName: 'Bia', times: ['10:30', '11:00', '11:30'] },

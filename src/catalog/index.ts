@@ -38,7 +38,14 @@ export {
   type CatalogItemInput,
   type CatalogResponse,
 } from './catalog-contract';
-export { rulesUsingCatalogItem, writeCatalog } from './catalog-repo';
+export {
+  catalogItemsJsonSql,
+  listCatalogItems,
+  parseCatalogItems,
+  rulesUsingCatalogItem,
+  writeCatalog,
+  type CatalogWriteAction,
+} from './catalog-repo';
 export {
   catalogRevision,
   deleteCatalogItem,

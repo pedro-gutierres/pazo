@@ -89,16 +89,12 @@ export async function listProfessionalsDirectory(
 ) {
   const professionals = await listProfessionals(db, tenant.id, activeOnly);
   if (activeOnly) return { professionals };
-  const config = tenantConfig(tenant);
-  const services = bookableCatalogServices(config).map(({ id, name, duration }) => ({
+  const services = bookableCatalogServices(tenant.catalog).map(({ id, name, duration }) => ({
     id,
     name,
     duration,
     professionalIds: professionals
-      .filter(
-        (professional) =>
-          professional.active && professionalOffersService(professional, config, id),
-      )
+      .filter((professional) => professional.active && professionalOffersService(professional, id))
       .map((professional) => professional.id),
   }));
   return { professionals, services };
@@ -129,10 +125,7 @@ export async function registerProfessional(
     throw new AppError(400, undefined, 'Selecione pelo menos 1 dia de atendimento.');
   }
 
-  const catalogScope = resolveCatalogScope(
-    input.catalogScope,
-    catalogServices(tenantConfig(tenant)),
-  );
+  const catalogScope = resolveCatalogScope(input.catalogScope, catalogServices(tenant.catalog));
   const id = await createProfessional(db, tenant.id, {
     name,
     croCrm: input.croCrm,
@@ -163,10 +156,7 @@ export async function modifyProfessional(
     throw new AppError(400, undefined, 'Selecione pelo menos 1 dia de atendimento.');
   }
 
-  const catalogScope = resolveCatalogScope(
-    fields.catalogScope,
-    catalogServices(tenantConfig(tenant)),
-  );
+  const catalogScope = resolveCatalogScope(fields.catalogScope, catalogServices(tenant.catalog));
   const expected = fields.expectedCatalogScope;
   const startHour = fields.startHour?.trim();
   const endHour = fields.endHour?.trim();

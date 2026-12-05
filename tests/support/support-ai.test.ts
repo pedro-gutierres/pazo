@@ -32,34 +32,36 @@ const tenant: Tenant = {
   bot_config: JSON.stringify({
     business_name: 'Clínica Fictícia',
     hours: 'Terça a sexta',
-    channels: { whatsapp: {}, instagram: {} },
-    catalog_items: [
-      {
-        id: 'avaliacao',
-        name: 'Avaliação',
-        kind: 'service',
-        modality: 'presencial',
-        checked: true,
-        duration: '45 min',
-        pricing: 'paid',
-        price: '100',
-        currency: 'BRL',
-      },
-      {
-        id: 'kit',
-        name: 'Kit',
-        kind: 'physical',
-        pricing: 'paid',
-        checked: true,
-        price: '50',
-        currency: 'BRL',
-        note: 'Kit completo.',
-        fulfillment: 'Retirada',
-        checkout_url: 'https://example.test/comprar',
-      },
-    ],
     internal_token: 'out-of-scope',
   }),
+  catalog: [
+    {
+      id: 'avaliacao',
+      name: 'Avaliação',
+      kind: 'service' as const,
+      modality: 'presencial' as const,
+      checked: true,
+      duration: '45 min',
+      pricing: 'paid' as const,
+      price: '100',
+      currency: 'BRL' as const,
+    },
+    {
+      id: 'kit',
+      name: 'Kit',
+      kind: 'physical' as const,
+      pricing: 'paid' as const,
+      checked: true,
+      price: '50',
+      currency: 'BRL' as const,
+      note: 'Kit completo.',
+      fulfillment: 'Retirada',
+      checkout_url: 'https://example.test/comprar',
+    },
+  ],
+  catalog_snapshot: '[]',
+  channels: { whatsapp: {}, instagram: {} },
+  channels_snapshot: '[]',
 };
 
 const env = {
@@ -115,23 +117,19 @@ test('support and simulation fail closed without the API key', async () => {
 });
 
 test('simulation shares unified engine with tools, fictional booking markers, and privacy redaction', async () => {
-  const config = JSON.parse(tenant.bot_config);
   const business = {
     ...tenant,
-    bot_config: JSON.stringify({
-      ...config,
-      catalog_items: [
-        {
-          ...config.catalog_items[0],
-          kind: 'service',
-          pricing: 'paid',
-          price: '100',
-          advance_payment: true,
-          payment_methods: ['Pix'],
-          payment_instructions: 'Pague metade antes da consulta.',
-        },
-      ],
-    }),
+    catalog: [
+      {
+        ...tenant.catalog[0]!,
+        kind: 'service' as const,
+        pricing: 'paid' as const,
+        price: '100',
+        advance_payment: true,
+        payment_methods: ['Pix'],
+        payment_instructions: 'Pague metade antes da consulta.',
+      },
+    ],
   };
   const network = mockClaude((body, headers, call) => {
     const prompt = body.system.map((block: any) => block.text).join('\n');
@@ -180,66 +178,63 @@ test('simulation shares unified engine with tools, fictional booking markers, an
 });
 
 test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado e bloqueia link quando allowCatalogActions=false', () => {
-  const config = {
-    business_name: 'Loja',
-    catalog_items: [
-      {
-        id: 'revisao',
-        name: 'Revisão',
-        kind: 'service' as const,
-        modality: 'presencial' as const,
-        checked: true,
-        pricing: 'paid' as const,
-        price: '100',
-        currency: 'BRL' as const,
-        duration: '30 min',
-        advance_payment: true,
-        payment_methods: ['Pix'],
-        payment_instructions: 'Sinal de 30% antes da revisão.',
-      },
-      {
-        id: 'guia',
-        name: 'Guia',
-        kind: 'digital' as const,
-        pricing: 'paid' as const,
-        checked: true,
-        price: '20',
-        currency: 'BRL' as const,
-        note: 'Guia para iniciantes.',
-        fulfillment: 'Acesso por e-mail.',
-        checkout_url: 'https://example.test/guia',
-      },
-      {
-        id: 'avulso',
-        name: 'Volume avulso',
-        kind: 'digital' as const,
-        pricing: 'paid' as const,
-        checked: true,
-        price: '35',
-        currency: 'BRL' as const,
-        note: 'Volume extra.',
-        fulfillment: 'Acesso por e-mail.',
-        checkout_url: 'https://example.test/avulso',
-      },
-      {
-        id: 'kit',
-        name: 'Kit digital',
-        kind: 'digital' as const,
-        pricing: 'paid' as const,
-        checked: true,
-        price: '50',
-        currency: 'BRL' as const,
-        note: 'Kit completo.',
-        fulfillment: 'Acesso por e-mail.',
-        checkout_url: 'https://example.test/kit',
-      },
-    ],
-  };
+  const catalog = [
+    {
+      id: 'revisao',
+      name: 'Revisão',
+      kind: 'service' as const,
+      modality: 'presencial' as const,
+      checked: true,
+      pricing: 'paid' as const,
+      price: '100',
+      currency: 'BRL' as const,
+      duration: '30 min',
+      advance_payment: true,
+      payment_methods: ['Pix'],
+      payment_instructions: 'Sinal de 30% antes da revisão.',
+    },
+    {
+      id: 'guia',
+      name: 'Guia',
+      kind: 'digital' as const,
+      pricing: 'paid' as const,
+      checked: true,
+      price: '20',
+      currency: 'BRL' as const,
+      note: 'Guia para iniciantes.',
+      fulfillment: 'Acesso por e-mail.',
+      checkout_url: 'https://example.test/guia',
+    },
+    {
+      id: 'avulso',
+      name: 'Volume avulso',
+      kind: 'digital' as const,
+      pricing: 'paid' as const,
+      checked: true,
+      price: '35',
+      currency: 'BRL' as const,
+      note: 'Volume extra.',
+      fulfillment: 'Acesso por e-mail.',
+      checkout_url: 'https://example.test/avulso',
+    },
+    {
+      id: 'kit',
+      name: 'Kit digital',
+      kind: 'digital' as const,
+      pricing: 'paid' as const,
+      checked: true,
+      price: '50',
+      currency: 'BRL' as const,
+      note: 'Kit completo.',
+      fulfillment: 'Acesso por e-mail.',
+      checkout_url: 'https://example.test/kit',
+    },
+  ];
   const sellFunnel: RuleDefinition = {
     objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }, { id: 'guia' }] },
   };
-  const listed = executeCatalogLookup(config, sellFunnel, false, { kind: 'product' });
+  const listed = executeCatalogLookup(catalog, sellFunnel, false, { kind: 'product' });
   assert.deepEqual(
     listed.items.map((item) => [item.name, item.in_rule, item.can_act]),
     [
@@ -249,19 +244,19 @@ test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado
     ],
   );
 
-  const serviceInfo = executeCatalogLookup(config, sellFunnel, true, { query: 'Revisão' });
+  const serviceInfo = executeCatalogLookup(catalog, sellFunnel, true, { query: 'Revisão' });
   assert.match(
     serviceInfo.items[0].advance_payment ?? '',
     /Pagamento antecipado.*Pix.*Sinal de 30%/,
   );
 
-  const blockedLink = executeGetCheckoutLink(config, sellFunnel, false, {
+  const blockedLink = executeGetCheckoutLink(catalog, sellFunnel, false, {
     product_name: 'Volume avulso',
   });
   assert.equal(blockedLink.ok, false);
   assert.equal(blockedLink.error, 'outside_rule_not_allowed');
 
-  const allowedLink = executeGetCheckoutLink(config, sellFunnel, true, {
+  const allowedLink = executeGetCheckoutLink(catalog, sellFunnel, true, {
     product_name: 'Volume avulso',
   });
   assert.equal(allowedLink.ok, true);
@@ -373,34 +368,34 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
     ...tenant,
     bot_config: JSON.stringify({
       business_name: 'Negócio real',
-      channels: {
-        instagram: { allow_catalog_actions: true },
-        whatsapp: { allow_catalog_actions: false },
-      },
-      catalog_items: [
-        {
-          id: 'avaliacao',
-          kind: 'service',
-          modality: 'presencial',
-          name: 'Avaliação',
-          checked: true,
-          duration: '30 min',
-          pricing: 'free',
-        },
-        {
-          id: 'kit-1',
-          kind: 'physical',
-          pricing: 'paid',
-          name: 'Kit Completo',
-          checked: true,
-          price: '25',
-          currency: 'BRL',
-          note: 'Kit para cuidados.',
-          fulfillment: 'Retirada na loja',
-          checkout_url: 'https://example.test/kit-1',
-        },
-      ],
     }),
+    channels: {
+      instagram: { allow_catalog_actions: true },
+      whatsapp: { allow_catalog_actions: false },
+    },
+    catalog: [
+      {
+        id: 'avaliacao',
+        kind: 'service' as const,
+        modality: 'presencial' as const,
+        name: 'Avaliação',
+        checked: true,
+        duration: '30 min',
+        pricing: 'free' as const,
+      },
+      {
+        id: 'kit-1',
+        kind: 'physical' as const,
+        pricing: 'paid' as const,
+        name: 'Kit Completo',
+        checked: true,
+        price: '25',
+        currency: 'BRL' as const,
+        note: 'Kit para cuidados.',
+        fulfillment: 'Retirada na loja',
+        checkout_url: 'https://example.test/kit-1',
+      },
+    ],
   };
 
   const igNetwork = mockClaude((body, _headers, call) => {
@@ -448,6 +443,7 @@ test('real WhatsApp retains vision and booking protocol without patient procedur
   const config = JSON.parse(tenant.bot_config);
   const prompt = buildSystemPromptParts(config, {
     nowBrasiliaStr: 'terça-feira, 2026-11-24 09:00',
+    catalog: tenant.catalog,
     rule: serviceRule,
   });
   const network = mockClaude((body, headers) => {
@@ -536,53 +532,53 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     business_name: 'Loja {{horarios}}',
     address: 'Rua do Comércio',
     hours: 'Dias úteis',
-    catalog_items: [
-      {
-        id: 'avaliacao',
-        name: 'Avaliação',
-        kind: 'service' as const,
-        modality: 'presencial' as const,
-        checked: true,
-        duration: '30 min',
-        pricing: 'paid' as const,
-        price: '100',
-        currency: 'BRL' as const,
-      },
-      {
-        id: 'cortesia',
-        name: 'Cortesia',
-        kind: 'service' as const,
-        modality: 'online' as const,
-        checked: true,
-        duration: '20 min',
-        pricing: 'free' as const,
-      },
-      {
-        id: 'kit',
-        name: 'Kit',
-        kind: 'physical' as const,
-        pricing: 'paid' as const,
-        checked: true,
-        price: '50',
-        currency: 'BRL' as const,
-        note: 'Kit completo.',
-        fulfillment: 'Entrega',
-        checkout_url: 'https://example.test/comprar',
-      },
-      {
-        id: 'consulta',
-        name: 'Consulta',
-        kind: 'digital' as const,
-        pricing: 'paid' as const,
-        checked: true,
-        price: '80',
-        currency: 'BRL' as const,
-        note: 'Guia.',
-        fulfillment: 'E-mail',
-        checkout_url: 'https://example.test/consulta',
-      },
-    ],
   };
+  const catalog = [
+    {
+      id: 'avaliacao',
+      name: 'Avaliação',
+      kind: 'service' as const,
+      modality: 'presencial' as const,
+      checked: true,
+      duration: '30 min',
+      pricing: 'paid' as const,
+      price: '100',
+      currency: 'BRL' as const,
+    },
+    {
+      id: 'cortesia',
+      name: 'Cortesia',
+      kind: 'service' as const,
+      modality: 'online' as const,
+      checked: true,
+      duration: '20 min',
+      pricing: 'free' as const,
+    },
+    {
+      id: 'kit',
+      name: 'Kit',
+      kind: 'physical' as const,
+      pricing: 'paid' as const,
+      checked: true,
+      price: '50',
+      currency: 'BRL' as const,
+      note: 'Kit completo.',
+      fulfillment: 'Entrega',
+      checkout_url: 'https://example.test/comprar',
+    },
+    {
+      id: 'consulta',
+      name: 'Consulta',
+      kind: 'digital' as const,
+      pricing: 'paid' as const,
+      checked: true,
+      price: '80',
+      currency: 'BRL' as const,
+      note: 'Guia.',
+      fulfillment: 'E-mail',
+      checkout_url: 'https://example.test/consulta',
+    },
+  ];
   const behavior = {
     prices_note: 'Anuncie valores com clareza.',
     emoji_style: 'Evite emojis.',
@@ -597,6 +593,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     allowCatalogActions = false,
   ) =>
     buildSystemPromptParts(config, {
+      catalog,
       rule: { ...rule, behavior: { ...behavior, ...rule.behavior } },
       agendaEnabled,
       simulation,

@@ -1,7 +1,7 @@
 // Regras puras de completude do perfil do negócio e serviços agendáveis.
 // Contrato compartilhado entre Worker e painel: não importe dependências do Worker.
 import { durationMinutes } from '../shared/dates';
-import type { BotConfig, WorkspaceModules } from '../shared/types';
+import type { BotConfig, CatalogItem, WorkspaceModules } from '../shared/types';
 import {
   businessHasAddress,
   offers,
@@ -28,14 +28,12 @@ function hasBusinessHours(cfg: BotConfig | null | undefined): boolean {
 
 export type BusinessDataBlocker = 'business_data' | 'business_hours' | 'bookable_offer';
 
-export function businessSetup(config: BotConfig) {
+export function businessSetup(config: BotConfig, catalog: readonly CatalogItem[] = []) {
   const hasProfile = Boolean(config.team_structure && config.offerings?.length);
   return {
-    has_offer:
-      Array.isArray(config.catalog_items) &&
-      config.catalog_items.some(
-        (offer) => offer && offer.checked !== false && hasText(offer.name) && hasText(offer.note),
-      ),
+    has_offer: catalog.some(
+      (offer) => offer && offer.checked !== false && hasText(offer.name) && hasText(offer.note),
+    ),
     has_business_info:
       hasProfile ||
       hasBusinessHours(config) ||
@@ -51,6 +49,7 @@ export function businessSetup(config: BotConfig) {
 export function businessDataBlockers(
   cfg: BotConfig | null | undefined,
   agenda: boolean,
+  catalog: readonly CatalogItem[] = [],
 ): BusinessDataBlocker[] {
   if (!cfg || !hasText(cfg.business_name)) return ['business_data'];
 
@@ -59,21 +58,21 @@ export function businessDataBlockers(
       hasBusinessHours(cfg) ||
       hasText(cfg.online_service_details) ||
       hasText(cfg.business_description) ||
-      (Array.isArray(cfg.catalog_items) &&
-        cfg.catalog_items.some((item) => item && item.checked !== false && hasText(item.name)));
+      catalog.some((item) => item && item.checked !== false && hasText(item.name));
     return ready ? [] : ['business_data'];
   }
   const blockers: BusinessDataBlocker[] = [];
   if (!hasBusinessHours(cfg)) blockers.push('business_hours');
-  if (!bookableOffers(cfg).length) blockers.push('bookable_offer');
+  if (!bookableOffers(catalog).length) blockers.push('bookable_offer');
   return blockers;
 }
 
 export function isCrucialConfigComplete(
   cfg: BotConfig | null | undefined,
   modules: WorkspaceModules = DEFAULT_MODULES,
+  catalog: readonly CatalogItem[] = [],
 ): boolean {
-  return businessDataBlockers(cfg, modules.agenda).length === 0;
+  return businessDataBlockers(cfg, modules.agenda, catalog).length === 0;
 }
 
 /** O que falta na página Configurações; alimenta o aviso amarelo do menu. */
@@ -129,8 +128,8 @@ export function workspaceSettingsMissing(
   return missing;
 }
 
-export function bookableOffers(cfg: BotConfig | null | undefined) {
-  const items = Array.isArray(cfg?.catalog_items) ? cfg.catalog_items : [];
+export function bookableOffers(catalog?: readonly CatalogItem[] | null) {
+  const items = Array.isArray(catalog) ? catalog : [];
   return items.filter(
     (offer) =>
       offer &&

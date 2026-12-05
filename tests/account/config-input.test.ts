@@ -177,7 +177,7 @@ test('O domínio das Configurações confere o formato com o mesmo esquema da ro
     { holiday_service: 'sim' },
     { campo_novo: 'x' },
   ]) {
-    await assert.rejects(patchTenantConfig(env.DB, owner.id, 'business', patch), {
+    await assert.rejects(patchTenantConfig(env.DB, owner.id, patch), {
       message: 'Campos de configuração inválidos.',
     });
   }
@@ -190,7 +190,7 @@ test('O domínio das Configurações confere o formato com o mesmo esquema da ro
       'Informe o início e o término da pausa para almoço corretamente.',
     ],
   ] as const) {
-    await assert.rejects(patchTenantConfig(env.DB, owner.id, 'business', patch), { message });
+    await assert.rejects(patchTenantConfig(env.DB, owner.id, patch), { message });
   }
   assert.equal(changes.get()?.total, before);
 

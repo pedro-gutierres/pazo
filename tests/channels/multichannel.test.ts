@@ -11,10 +11,14 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
-import { patchTenantConfig } from '../../src/account';
+import { getTenantById, patchTenantConfig, isCrucialConfigComplete } from '../../src/account';
 import { createAppointmentFromConversation } from '../../src/agenda';
-import { isCrucialConfigComplete } from '../../src/account';
-import { channelConfig, instagramLinkedPage } from '../../src/channels';
+import {
+  channelConfig,
+  getChannelSettings,
+  instagramLinkedPage,
+  patchChannelConfig,
+} from '../../src/channels';
 import { loadChannelRule } from '../../src/rules';
 import {
   ensureConversation,
@@ -41,6 +45,7 @@ import {
   instagramWindowMs,
   splitInstagramText,
 } from '../../src/channels';
+import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const migrations = path.resolve('migrations');
@@ -55,38 +60,38 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   const initial = {
     business_name: 'Uma clínica',
     hours: 'Segunda 09h',
-    initial_consultation: { duration: '30 min' },
-    catalog_items: [{ name: 'Consulta', duration: '30 min' }],
-    future: { keep: true },
   };
   await db
     .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
     .bind('a', 'Uma clínica', JSON.stringify(initial))
     .run();
+  seedCatalogFixture(db.sqlite, 'a', [{ id: 'consulta', name: 'Consulta', duration: '30 min' }]);
   connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-a' });
   const ruleId = await seedRule(db as any, 'a', {
     ...handoffRule,
     behavior: { tone: 'tecnico', voice_replies: true },
   });
-  await patchTenantConfig(db as any, 'a', 'channel', { rule_id: ruleId });
-  const afterBusiness = await patchTenantConfig(db as any, 'a', 'business', {
+  await patchChannelConfig(db as any, 'a', 'whatsapp', { rule_id: ruleId });
+  const afterBusiness = await patchTenantConfig(db as any, 'a', {
     offerings: ['in_person_services'],
     in_person_location: 'own_place',
     address: 'Rua Nova',
     business_name: 'Novo nome',
   });
-  assert.deepEqual(channelConfig(afterBusiness, 'whatsapp'), { rule_id: ruleId });
+  const channels = await getChannelSettings(db as any, 'a');
+  const loadedTenant = (await getTenantById(db as any, 'a'))!;
+  assert.deepEqual(channelConfig(channels, 'whatsapp'), { rule_id: ruleId });
   assert.equal(afterBusiness.address, 'Rua Nova');
-  assert.deepEqual((afterBusiness as any).future, { keep: true });
   assert.equal(afterBusiness.business_name, 'Novo nome');
   assert.equal(
     (await db.prepare('SELECT name FROM tenants WHERE id=?1').bind('a').first<any>()).name,
     'Uma clínica',
   );
-  assert.equal(isCrucialConfigComplete(afterBusiness), true);
-  const rule = await loadChannelRule(db as any, 'a', afterBusiness, 'whatsapp');
+  assert.equal(isCrucialConfigComplete(afterBusiness, undefined, loadedTenant.catalog), true);
+  const rule = await loadChannelRule(db as any, 'a', channels, 'whatsapp');
   const prompt = buildSystemPromptParts(afterBusiness, {
     nowBrasiliaStr: 'agora',
+    catalog: loadedTenant.catalog,
     rule,
   }).staticPrompt;
   assert.ok(
@@ -95,7 +100,6 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   );
   assert.ok(prompt.includes('Rua Nova'));
   assert.ok(prompt.includes('técnico e seguro'));
-  assert.ok(!prompt.includes('future'));
   assert.equal(rule?.behavior?.voice_replies, true);
 });
 
@@ -255,15 +259,15 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   const db = setup();
   const initial = {
     business_name: 'Teste',
-    unknown: { value: 7 },
     hours: 'Segunda 09h',
-    initial_consultation: { duration: '30 min' },
-    catalog_items: [{ name: 'Consulta', duration: '30 min' }],
   };
   await db
     .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
     .bind('tenant', 'Teste', JSON.stringify(initial))
     .run();
+  seedCatalogFixture(db.sqlite, 'tenant', [
+    { id: 'consulta', name: 'Consulta', duration: '30 min' },
+  ]);
   connectWhatsAppFixture(db.sqlite, 'tenant', { phone: 'phone-tenant' });
   const inserted = await db
     .prepare(
@@ -305,8 +309,8 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     .config;
   assert.equal(config.address, 'Rua Um');
   assert.deepEqual(whatsapp, { rule_id: ruleId });
-  assert.deepEqual(config.channels.whatsapp, whatsapp);
-  assert.deepEqual(config.unknown, { value: 7 });
+  assert.equal('channels' in config, false);
+  assert.equal('catalog_items' in config, false);
   assert.equal(config.business_name, 'Teste Novo');
   assert.equal(
     (await db.prepare("SELECT name FROM tenants WHERE id='tenant'").first<any>()).name,
@@ -795,36 +799,36 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const config = {
     business_name: 'Pazo',
     hours: 'Todos os dias das 08:00 às 18:00.',
-    initial_consultation: { duration: '30 min' },
-    catalog_items: [
-      {
-        id: 'consulta',
-        kind: 'service',
-        modality: 'presencial',
-        checked: true,
-        name: 'Consulta',
-        duration: '30 min',
-        pricing: 'paid',
-        price: '125',
-        note: 'Consulta inicial.',
-      },
-      {
-        id: 'outro',
-        kind: 'service',
-        modality: 'online',
-        checked: true,
-        name: 'Serviço fora da regra',
-        duration: '45 min',
-        pricing: 'paid',
-        price: '190',
-      },
-    ],
-    channels: { whatsapp: { rule_id: 'a-whatsapp' }, instagram: { rule_id: 'a-schedule_service' } },
   };
+  const items = [
+    {
+      id: 'consulta',
+      kind: 'service' as const,
+      modality: 'presencial' as const,
+      checked: true,
+      name: 'Consulta',
+      duration: '30 min',
+      pricing: 'paid' as const,
+      price: '125',
+      note: 'Consulta inicial.',
+    },
+    {
+      id: 'outro',
+      kind: 'service' as const,
+      modality: 'online' as const,
+      checked: true,
+      name: 'Serviço fora da regra',
+      duration: '45 min',
+      pricing: 'paid' as const,
+      price: '190',
+    },
+  ];
   db.sqlite
     .prepare(`INSERT INTO tenants(id,slug,name,bot_config,agenda_ready_at,schedule_mode)
     VALUES ('a','a','A',?,datetime('now'),'pazo'),('b','b','B',?,datetime('now'),'pazo')`)
     .run(JSON.stringify(config), JSON.stringify(config));
+  seedCatalogFixture(db.sqlite, 'a', items);
+  seedCatalogFixture(db.sqlite, 'b', items);
   db.sqlite.exec(`INSERT INTO users(id,tenant_id,email,password_hash,name,role)
     VALUES (1,'a','integration@example.test','hash','Owner','user');
     UPDATE tenants SET owner_user_id=1;
@@ -840,6 +844,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       voice_replies: true,
     },
   });
+  seedChannelSettingsFixture(db.sqlite, 'a', 'instagram', { rule_id: 'a-schedule_service' });
   await seedRule(
     db as unknown as D1Database,
     'a',
@@ -1286,32 +1291,33 @@ test('3-screen independent configuration generates accurate prompt', async () =>
   const initialConfig = {
     business_name: 'Negócio 3 Telas',
     hours: 'Segunda a Sexta, das 09h às 18h',
-    catalog_items: [
-      {
-        id: 'consultoria-premium',
-        name: 'Consultoria Premium',
-        checked: true,
-        duration: '60 min',
-        price: '500',
-        category: 'Estratégia',
-      },
-    ],
   };
   await db
     .prepare('INSERT INTO tenants(id, name, bot_config) VALUES(?1, ?2, ?3)')
     .bind('t-3telas', 'Negócio 3 Telas', JSON.stringify(initialConfig))
     .run();
+  seedCatalogFixture(db.sqlite, 't-3telas', [
+    {
+      id: 'consultoria-premium',
+      name: 'Consultoria Premium',
+      checked: true,
+      duration: '60 min',
+      price: '500',
+      category: 'Estratégia',
+    },
+  ]);
   connectWhatsAppFixture(db.sqlite, 't-3telas', { phone: 'phone-3t' });
 
   // 1. Tela 1 (Dados do Negócio): atualiza dados factuais sem alterar catálogo, playbook nem canal
-  const afterTela1 = await patchTenantConfig(db as any, 't-3telas', 'business', {
+  const afterTela1 = await patchTenantConfig(db as any, 't-3telas', {
     offerings: ['in_person_services'],
     in_person_location: 'own_place',
     address: 'Av. Paulista, 1000',
     parking: 'Serviço de Valet / Manobrista',
   });
+  const loaded = (await getTenantById(db as any, 't-3telas'))!;
   assert.equal(afterTela1.address, 'Av. Paulista, 1000');
-  assert.equal(afterTela1.catalog_items?.[0].category, 'Estratégia');
+  assert.equal(loaded.catalog[0]?.category, 'Estratégia');
 
   const funnel = {
     ...handoffRule,
@@ -1329,6 +1335,7 @@ test('3-screen independent configuration generates accurate prompt', async () =>
   };
   const promptParts = buildSystemPromptParts(afterTela1, {
     nowBrasiliaStr: '2026-11-20 10:00',
+    catalog: loaded.catalog,
     rule: funnel,
   });
   const fullPrompt = promptParts.staticPrompt;

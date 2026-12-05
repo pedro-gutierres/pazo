@@ -1,4 +1,3 @@
-import { currentConfig } from '../core/state';
 import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
@@ -8,7 +7,6 @@ import { configApi } from '../business/config-api';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from '../rules/rules-api';
 import { ruleDescriptions, type ListedRule } from '../../rules/contract';
 import type { ChannelFormView } from './activation-screen';
-import type { ChannelAttendanceConfig } from '../core/client-types';
 
 // Regra de cada canal em Ativação: o estado mora aqui e a tela é desenhada por
 // `refreshAttendanceControls` (`onboarding/onboarding-page.ts`) a partir de `channelFormView`.
@@ -127,14 +125,6 @@ function applySaved(form: ChannelForm, config: Record<string, unknown>) {
   if (form.typing !== null) form.typing = form.savedTyping = config.typing_indicator === true;
 }
 
-function storeConfig(channel: SupportedChannel, config: ChannelAttendanceConfig) {
-  currentConfig.value = {
-    business_name: '',
-    ...currentConfig.value,
-    channels: { ...currentConfig.value?.channels, [channel]: config },
-  };
-}
-
 async function loadChannelConfig(channel: SupportedChannel, directory: Promise<ListedRule[]>) {
   const form = forms[channel];
   const workspace = ruleWorkspace();
@@ -148,7 +138,6 @@ async function loadChannelConfig(channel: SupportedChannel, directory: Promise<L
     if (revision !== form.loadRevision || workspace !== ruleWorkspace()) return;
     if (!response.ok) throw new Error(data.error || 'Não foi possível carregar o canal.');
     form.loadedWorkspace = workspace;
-    storeConfig(channel, data.config);
     form.rules = rules;
     applySaved(form, data.config);
     form.allowCatalog = form.savedAllowCatalog;
@@ -196,7 +185,6 @@ async function saveRuleBinding(channel: SupportedChannel) {
     }
     if (!current()) return;
     if (!res.ok) throw new Error(data.error || 'Não foi possível salvar o vínculo.');
-    storeConfig(channel, data.config);
     applySaved(form, data.config);
     await loadOnboarding();
     if (!current()) return;

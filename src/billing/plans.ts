@@ -1,4 +1,4 @@
-import type { Env, Tenant } from '../shared/types';
+import type { Env, Tenant, TenantRow } from '../shared/types';
 import { stripeEnvironment } from './stripe-client';
 import {
   deleteReleasedPlanUsage,
@@ -83,7 +83,7 @@ export async function publishedOffers(db: D1Database) {
 export async function getOffer(db: D1Database, id: string) {
   return findOfferById(db, id);
 }
-export function graceUntil(tenant: Omit<Tenant, 'whatsapp'>, now = Date.now()) {
+export function graceUntil(tenant: TenantRow, now = Date.now()) {
   const end = Date.parse(tenant.subscription_ends_at || '');
   const until = end + 7 * 86400000;
   return tenant.stripe_subscription_id &&
@@ -96,7 +96,7 @@ export function graceUntil(tenant: Omit<Tenant, 'whatsapp'>, now = Date.now()) {
     ? until
     : null;
 }
-export function activeOffer(tenant: Omit<Tenant, 'whatsapp'>, now = Date.now()): PlanOffer | null {
+export function activeOffer(tenant: TenantRow, now = Date.now()): PlanOffer | null {
   const plan = effectivePlan(tenant, now);
   const offer = plan === 'free' ? tenant.free_offer : tenant.active_offer;
   return offer ? (JSON.parse(offer) as PlanOffer) : null;
@@ -104,7 +104,7 @@ export function activeOffer(tenant: Omit<Tenant, 'whatsapp'>, now = Date.now()):
 export function isPaidPlan(value: unknown): value is 'pro' | 'ultra' {
   return value === 'pro' || value === 'ultra';
 }
-export function effectivePlan(tenant: Omit<Tenant, 'whatsapp'>, now = Date.now()): string {
+export function effectivePlan(tenant: TenantRow, now = Date.now()): string {
   if (
     !tenant.paid_access_revoked &&
     (Date.parse(tenant.subscription_ends_at || '') > now || graceUntil(tenant, now))
@@ -235,7 +235,7 @@ export function usageWindow(
 
 export type PlanMetric = 'responses' | 'transcription' | 'images' | 'voice';
 const usageMetrics = ['responses', 'transcription', 'images', 'voice'] as const;
-export function quotaContext(tenant: Omit<Tenant, 'whatsapp'>, now: number) {
+export function quotaContext(tenant: TenantRow, now: number) {
   const plan = effectivePlan(tenant, now);
   const limits = activeOffer(tenant, now) || PLANS[plan as PlanTier] || PLANS.free;
   const graceEnd = graceUntil(tenant, now);

@@ -322,35 +322,8 @@ const storedScheduleDaySchema = v.object({
   endMinute: v.string(),
 });
 
-const storedCatalogItemSchema = v.object({
-  id: v.optional(v.string()),
-  name: v.string(),
-  checked: v.optional(v.boolean(), true),
-  duration: v.optional(v.string()),
-  price: v.optional(v.string()),
-  currency: v.optional(v.picklist(['BRL', 'USD', 'EUR'])),
-  note: v.optional(v.string()),
-  category: v.optional(v.string()),
-  kind: v.optional(v.picklist(['physical', 'digital', 'service'])),
-  pricing: v.optional(v.picklist(['paid', 'free'])),
-  modality: v.optional(v.picklist(['presencial', 'online', 'ambos'])),
-  checkout_url: v.optional(v.string()),
-  no_checkout_url: v.optional(v.boolean()),
-  advance_payment: v.optional(v.boolean()),
-  payment_methods: v.optional(v.array(v.string())),
-  payment_instructions: v.optional(v.string()),
-  fulfillment: v.optional(v.string()),
-});
-
-const storedChannelConfigSchema = v.object({
-  rule_id: v.optional(v.string()),
-  allow_catalog_actions: v.optional(v.boolean()),
-  typing_indicator: v.optional(v.boolean()),
-  typing_indicator_phone_id: v.optional(v.string()),
-});
-
-/** Esquema Valibot de leitura do `tenants.bot_config` gravado no banco. */
-export const storedBotConfigSchema = v.looseObject({
+/** Esquema Valibot de leitura do `tenants.bot_config` gravado no banco (apenas perfil do negócio). */
+export const storedBotConfigSchema = v.object({
   business_name: v.optional(v.string()),
   business_description: v.optional(v.string()),
   team_structure: v.optional(v.picklist(['solo', 'team'])),
@@ -368,8 +341,6 @@ export const storedBotConfigSchema = v.looseObject({
   doctor_name: v.optional(v.string()),
   doctor_cro: v.optional(v.string()),
   schedule_days: v.optional(v.array(storedScheduleDaySchema)),
-  catalog_items: v.optional(v.array(storedCatalogItemSchema)),
-  catalog_revision: v.optional(v.string()),
   insurance: v.optional(v.string()),
   address: v.optional(v.string()),
   parking: v.optional(v.string()),
@@ -377,7 +348,6 @@ export const storedBotConfigSchema = v.looseObject({
   holiday_service: v.optional(v.boolean()),
   delay_tolerance: v.optional(v.string()),
   clinical_rules: v.optional(v.string()),
-  channels: v.optional(v.record(v.string(), v.optional(storedChannelConfigSchema))),
 });
 
 export type BotConfigReadResult =

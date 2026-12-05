@@ -6,7 +6,7 @@ import {
 } from '../../catalog';
 import { formatOfferPrice } from '../../catalog';
 import type { RuleDefinition } from '../../rules';
-import type { BotConfig, CatalogItem } from '../../shared/types';
+import type { CatalogItem } from '../../shared/types';
 import type { PromptContext } from './prompt-types';
 
 function formatCatalogLine(
@@ -65,12 +65,12 @@ function formatCatalogLine(
 }
 
 export function buildCatalogSection(
-  cfg: BotConfig,
+  catalog: readonly CatalogItem[],
   context: PromptContext | undefined,
   canBookAny: boolean,
   allFree: boolean,
 ): string[] {
-  const activeItems = catalogItems(cfg).filter(
+  const activeItems = catalogItems(catalog).filter(
     (item) => item.checked !== false && Boolean(item.name?.trim()),
   );
   if (!activeItems.length) return [];
@@ -79,8 +79,8 @@ export function buildCatalogSection(
   const allowCatalogActions = context?.allowCatalogActions === true;
   const priceNever = rule?.behavior?.price_strategy === 'nunca';
   const hidePrice = allFree || priceNever;
-  const bookable = new Set<CatalogItem>(canBookAny ? bookableCatalogServices(cfg) : []);
-  const selected = selectedCatalogItems(cfg, rule);
+  const bookable = new Set<CatalogItem>(canBookAny ? bookableCatalogServices(catalog) : []);
+  const selected = selectedCatalogItems(catalog, rule);
   const selectedIds = new Set(selected?.map((item) => item.id) ?? []);
   const otherItems = selected
     ? activeItems.filter((item) => !item.id || !selectedIds.has(item.id))
@@ -158,11 +158,14 @@ export function buildCatalogSection(
   return lines;
 }
 
-export function resolveSingleSalesLink(cfg: BotConfig, rule?: RuleDefinition | null): string {
+export function resolveSingleSalesLink(
+  catalog: readonly CatalogItem[],
+  rule?: RuleDefinition | null,
+): string {
   if (rule?.objective_type !== 'sell_link' || rule.steps.products.length !== 1) return '';
   const firstProduct = rule.steps.products[0];
   if (!firstProduct) return '';
-  const item = catalogItems(cfg).find((entry) => entry.id === firstProduct.id);
+  const item = catalogItems(catalog).find((entry) => entry.id === firstProduct.id);
   if (!item || item.no_checkout_url === true) return '';
   return item.checkout_url ?? '';
 }

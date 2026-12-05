@@ -1,9 +1,12 @@
 import { teamMemberHasWorkspaceSql } from '../account';
-import type { SupportedChannel } from '../channels';
-import { allRuleClosersActiveSql, channelRuleIdSql } from '../rules';
+import { catalogItemsJsonSql } from '../catalog';
+import { channelRuleIdSql, channelSettingsJsonSql, type SupportedChannel } from '../channels';
+import { allRuleClosersActiveSql } from '../rules';
 
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
-const sameConfig = `t.bot_config IS ?3 AND t.modules_json IS ?4 AND t.agenda_ready_at IS ?5 AND t.schedule_mode IS ?6`;
+const sameConfig = () =>
+  `t.bot_config IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
+    AND t.modules_json IS ?6 AND t.agenda_ready_at IS ?7 AND t.schedule_mode IS ?8`;
 
 /** Campos da conta conectada que a revisão de ativação compara antes de ligar a IA. */
 export const activationConnectionFields = [
@@ -61,17 +64,17 @@ export async function enableChannelAttendance(
     ruleUpdatedAt: string;
   },
 ): Promise<boolean> {
-  const first = 7 + activationConnectionFields.length;
+  const first = 9 + activationConnectionFields.length;
   const selectedRule = `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=t.id
     AND r.id=?${first + 1} AND r.updated_at=?${first + 2} AND r.id=${channelRuleIdSql(`?${first}`)}
     AND ${allRuleClosersActiveSql('r.steps_json', 't.id')})`;
   const sameConnection = activationConnectionFields
-    .map((field, index) => `${field} IS ?${7 + index}`)
+    .map((field, index) => `${field} IS ?${9 + index}`)
     .join(' AND ');
   const result = await db
     .prepare(`UPDATE channel_accounts SET ai_enabled=1,ai_version=ai_version+1
       WHERE tenant_id=?1 AND channel=?${first} AND status='connected' AND ai_enabled=0 AND ${sameConnection}
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig} AND ${selectedRule})`)
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig()} AND ${selectedRule})`)
     .bind(
       ...params.configuration,
       ...params.connection,

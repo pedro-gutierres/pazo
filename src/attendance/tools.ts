@@ -14,11 +14,11 @@ import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules';
 import { ruleWebUrl } from '../rules';
 import type { WorkspaceModules } from '../account';
 import type { ClaudeTool } from '../shared/claude';
-import type { BotConfig } from '../shared/types';
+import type { CatalogItem } from '../shared/types';
 import { redactSecrets, withoutActionTags } from './text';
 
 export interface AttendanceToolOptions {
-  config: BotConfig;
+  catalog: readonly CatalogItem[];
   rule: RuleDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
@@ -34,14 +34,14 @@ const cleanText = (value: string | undefined, limit = 600) =>
     .slice(0, limit);
 
 export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool[] {
-  const { config, rule, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } =
+  const { catalog, rule, modules, allowCatalogActions, canBookCatalog, scheduleMode, simulation } =
     options;
   const attendance = resolveAttendance(rule, modules.agenda);
   const meeting = ruleMeeting(rule);
-  const activeCatalog = catalogItems(config).filter(
+  const activeCatalog = catalogItems(catalog).filter(
     (item) => item.id && item.checked !== false && item.name?.trim(),
   );
-  const hasProducts = catalogProducts(config).some((item) => item.checked !== false);
+  const hasProducts = catalogProducts(catalog).some((item) => item.checked !== false);
   const canScheduleRule = attendance.canSchedule && scheduleMode !== 'request';
   const canScheduleAny = canScheduleRule || (allowCatalogActions && canBookCatalog);
 
@@ -90,7 +90,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  const hasPaidProducts = catalogProducts(config).some(
+  const hasPaidProducts = catalogProducts(catalog).some(
     (item) => item.checked !== false && item.pricing !== 'free',
   );
   if (
@@ -276,17 +276,17 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
 }
 
 export function executeCatalogLookup(
-  config: BotConfig,
+  catalog: readonly CatalogItem[],
   rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
   const kind = input.kind === 'service' || input.kind === 'product' ? input.kind : undefined;
   const query = typeof input.query === 'string' ? normalizeCatalogText(input.query) : '';
-  const allFree = allRuleServicesFree(config, rule);
+  const allFree = allRuleServicesFree(catalog, rule);
   const priceNever = rule?.behavior?.price_strategy === 'nunca';
 
-  const active = catalogItems(config).filter((item): item is StoredCatalogItem =>
+  const active = catalogItems(catalog).filter((item): item is StoredCatalogItem =>
     Boolean(
       item?.id &&
         item.name?.trim() &&
@@ -299,7 +299,7 @@ export function executeCatalogLookup(
   );
 
   const ruleOrder = new Map(
-    (selectedCatalogItems(config, rule) ?? []).map((item, idx) => [item.id, idx]),
+    (selectedCatalogItems(catalog, rule) ?? []).map((item, idx) => [item.id, idx]),
   );
   const ordered = [...active].sort((a, b) => {
     const aPos = ruleOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
@@ -359,12 +359,12 @@ export function executeCatalogLookup(
 }
 
 export function executeGetCheckoutLink(
-  config: BotConfig,
+  catalog: readonly CatalogItem[],
   rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
-  const products = catalogProducts(config).filter((item) => item.checked !== false);
+  const products = catalogProducts(catalog).filter((item) => item.checked !== false);
   const productId = typeof input.product_id === 'string' ? input.product_id.trim() : '';
   const query =
     typeof input.product_name === 'string' ? normalizeCatalogText(input.product_name) : '';
@@ -381,7 +381,7 @@ export function executeGetCheckoutLink(
       );
   }
   if (!item && rule?.objective_type === 'sell_link') {
-    const selected = selectedCatalogItems(config, rule);
+    const selected = selectedCatalogItems(catalog, rule);
     if (selected?.length === 1) item = selected[0];
   }
 
@@ -456,12 +456,12 @@ export function executeGetCheckoutLink(
 
 /** Produto que o contato diz ter pago: precisa ser pago, do catálogo e permitido pela regra. */
 export function executePaymentClaim(
-  config: BotConfig,
+  catalog: readonly CatalogItem[],
   rule: RuleDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
-  const result = executeGetCheckoutLink(config, rule, allowCatalogActions, input);
+  const result = executeGetCheckoutLink(catalog, rule, allowCatalogActions, input);
   if (!result.ok) return result;
   if (result.free)
     return {
@@ -469,7 +469,7 @@ export function executePaymentClaim(
       error: 'free_product',
       message: 'Este produto é gratuito: não há pagamento a conferir.',
     };
-  const item = catalogProducts(config).find((entry) => entry.id === result.product_id);
+  const item = catalogProducts(catalog).find((entry) => entry.id === result.product_id);
   return {
     ok: true as const,
     product_id: result.product_id,

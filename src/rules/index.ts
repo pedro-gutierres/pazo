@@ -25,7 +25,6 @@ export {
 export { validateEffectiveRule } from './effective-rule';
 export {
   allRuleClosersActiveSql,
-  channelRuleIdSql,
   createRule,
   deleteRuleAndUnlink,
   findRule,

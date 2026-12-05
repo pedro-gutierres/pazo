@@ -1,5 +1,4 @@
 import { catalogSelection } from '../catalog';
-import { tenantConfig } from '../account';
 import { requireSession } from '../account';
 import type { RequestPortalContext } from '../account';
 import { channelConfig } from '../channels';
@@ -46,18 +45,18 @@ export async function handleRuleRoutes(
   const previous = id ? await findRule(db, tenant.id, id) : null;
   if (id && !previous) return jsonResponse({ error: 'Regra não encontrada.' }, 404);
 
-  const config = tenantConfig(tenant);
   const instagram = await instagramAccountForWorkspace(db, tenant.id);
   function uses(ruleId: string): RuleChannel[] {
     return attendanceChannels
-      .filter((channel) => channelConfig(config, channel).rule_id === ruleId)
+      .filter((channel) => channelConfig(tenant.channels, channel).rule_id === ruleId)
       .map((channel) => ({
         channel,
         enabled:
           channel === 'whatsapp'
             ? tenant.whatsapp?.ai_enabled === 1
             : instagram?.status === 'connected' && instagram.ai_enabled === 1,
-        allow_catalog_actions: channelConfig(config, channel).allow_catalog_actions === true,
+        allow_catalog_actions:
+          channelConfig(tenant.channels, channel).allow_catalog_actions === true,
       }));
   }
   const detail = ({ professional_active: _, ...rule }: ResolvedRule) => ({
@@ -119,9 +118,14 @@ export async function handleRuleRoutes(
     updated_at: ruleVersion(previous?.updated_at),
     professional_active: false,
   };
-  await validateEffectiveRule(db, tenant, config, rule, input.steps !== undefined);
+  await validateEffectiveRule(db, tenant, rule, input.steps !== undefined);
   if (!previous) {
-    await createRule(db, tenant.id, rule, catalogSelection(rule) ? tenant.bot_config : undefined);
+    await createRule(
+      db,
+      tenant.id,
+      rule,
+      catalogSelection(rule) ? tenant.catalog_snapshot : undefined,
+    );
     return jsonResponse({ rule: detail(rule) }, 201);
   }
 

@@ -75,7 +75,7 @@ export async function updateAppointmentDetails(
     sql += ` AND professional_id IS ?${paramIdx++} AND service_id IS ?${paramIdx++} AND scheduled_at IS ?${paramIdx++}`;
     bindings.push(
       updates.service.professionalId,
-      updates.service.config,
+      updates.service.catalogSnapshot,
       updates.service.scope,
       updates.service.previousProfessionalId,
       updates.service.id,

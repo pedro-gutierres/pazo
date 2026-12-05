@@ -12,7 +12,6 @@ import {
 import { isSupportedChannel } from '../channels';
 import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
 import { AppError } from '../shared/errors';
-import { tenantConfig } from '../account';
 import { validateEffectiveRule } from '../rules';
 import {
   expectFields,
@@ -112,7 +111,7 @@ async function simulateAttendance(
         professional_active: false,
       };
       field = 'steps';
-      await validateEffectiveRule(env.DB, tenant, tenantConfig(tenant), rule);
+      await validateEffectiveRule(env.DB, tenant, rule);
     } catch (error) {
       if (!(error instanceof RuleInputError)) throw error;
       return assistantResponse(
@@ -160,6 +159,8 @@ async function simulateAttendance(
         returningCustomer,
         body.draftRule ? rule : ruleReference(rule),
         tenant.bot_config,
+        tenant.catalog_snapshot,
+        tenant.channels_snapshot,
       ]),
     ),
   );

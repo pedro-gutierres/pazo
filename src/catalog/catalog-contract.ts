@@ -1,11 +1,11 @@
 import * as v from 'valibot';
 import type {
-  BotConfig,
   BusinessOffering,
   BusinessTeamStructure,
   CatalogCurrency,
   CatalogItem,
   ProfessionalRecord,
+  StoredCatalogItem,
 } from '../shared/types';
 
 // Corpos, tipos e funções puras do Catálogo. Roda no painel e no Worker:
@@ -88,7 +88,7 @@ export function catalogPriceCents(item: Parameters<typeof readCatalogPrice>[0]):
 }
 
 export type ProfessionalScope = { mode: 'all' | 'only'; ids: string[] };
-export type StoredCatalogItem = CatalogItem & { id: string };
+export type { StoredCatalogItem };
 export type CatalogEntry = StoredCatalogItem & {
   eligible: boolean;
   pending: string[];
@@ -107,12 +107,12 @@ export type CatalogResponse = CatalogDirectory & {
   item?: CatalogEntry;
 };
 
-export function catalogItems(config: BotConfig): CatalogItem[] {
-  return Array.isArray(config.catalog_items) ? config.catalog_items : [];
+export function catalogItems(items?: readonly CatalogItem[] | null): CatalogItem[] {
+  return Array.isArray(items) ? [...items] : [];
 }
 
-export function catalogServices(config: BotConfig): StoredCatalogItem[] {
-  return catalogItems(config).filter((item): item is StoredCatalogItem =>
+export function catalogServices(items?: readonly CatalogItem[] | null): StoredCatalogItem[] {
+  return catalogItems(items).filter((item): item is StoredCatalogItem =>
     Boolean(item?.id && (!item.kind || item.kind === 'service')),
   );
 }

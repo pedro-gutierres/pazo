@@ -75,11 +75,12 @@ export function buildSystemPromptParts(
 ): SystemPromptParts {
   const health = context?.modules?.health === true;
   const rule = context?.rule;
+  const catalog = context?.catalog ?? [];
   const attendance = resolveAttendance(rule, context?.agendaEnabled !== false);
   const canBookAny =
     attendance.canSchedule || Boolean(context?.allowCatalogActions && context?.canBookCatalog);
-  const allFree = allRuleServicesFree(cfg, rule);
-  const singleLink = resolveSingleSalesLink(cfg, rule);
+  const allFree = allRuleServicesFree(catalog, rule);
+  const singleLink = resolveSingleSalesLink(catalog, rule);
   const channelLabel =
     channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.business_name || 'nosso negócio';
@@ -94,12 +95,12 @@ export function buildSystemPromptParts(
     ...buildSecuritySection(cfg, health),
     '',
     ...buildBusinessSection(cfg, context, canBookAny),
-    ...buildCatalogSection(cfg, context, canBookAny, allFree),
-    ...buildPlaybookSection(cfg, rule),
+    ...buildCatalogSection(catalog, context, canBookAny, allFree),
+    ...buildPlaybookSection(catalog, rule),
     '',
     context?.support ? 'O QUE FAZER NESTA CONVERSA (SUPORTE)' : 'O QUE FAZER NESTA CONVERSA',
     'Siga o expediente, os preços cadastrados e as políticas do negócio acima.',
-    ...buildObjectiveSection(cfg, context, attendance),
+    ...buildObjectiveSection(catalog, context, attendance),
     ...buildBehaviorSection(cfg, context, attendance, allFree, singleLink),
     '',
     ...buildMediaConductSection(health),

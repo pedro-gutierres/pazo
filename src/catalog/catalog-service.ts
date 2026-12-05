@@ -15,7 +15,6 @@ import {
   type CatalogDirectory,
   type CatalogEntry,
   type CatalogItemInput,
-  catalogItems,
   catalogPriceAmount,
   isCatalogCurrency,
   productPaymentInstructionsLimit,
@@ -259,7 +258,7 @@ async function loadCatalogState(db: D1Database, tenant: Tenant) {
     config.team_structure === 'solo' || config.team_structure === 'team'
       ? config.team_structure
       : undefined;
-  const items = catalogItems(config);
+  const items = tenant.catalog;
   const agenda = parseWorkspaceModules(tenant).agenda;
   const professionals = await listProfessionals(db, tenant.id);
   return { config, teamStructure, items, agenda, professionals };
@@ -361,7 +360,14 @@ export async function saveCatalogItem(
       );
   }
   if (
-    !(await writeCatalog(db, tenant, id, nextItems, professionals, nextProfessionals, invalidates))
+    !(await writeCatalog(
+      db,
+      tenant,
+      { kind: before ? 'update' : 'create', item },
+      professionals,
+      nextProfessionals,
+      invalidates,
+    ))
   ) {
     throw new RuleInputError(
       'O catálogo ou a equipe mudou. Atualize a página antes de salvar.',
@@ -404,7 +410,16 @@ export async function deleteCatalogItem(
   const nextProfessionals = service
     ? professionals.map((pro) => removeProfessionalService(pro, id))
     : professionals;
-  if (!(await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true))) {
+  if (
+    !(await writeCatalog(
+      db,
+      tenant,
+      { kind: 'delete', itemId: id },
+      professionals,
+      nextProfessionals,
+      true,
+    ))
+  ) {
     throw new RuleInputError(
       'O catálogo, as regras ou a equipe mudaram. Atualize a página antes de excluir.',
       409,

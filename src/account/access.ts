@@ -66,9 +66,9 @@ export function commercialAccess(
   const attendance = resolveAttendance(rule, modules.agenda);
   const requiresAgenda = attendance.requiresAgenda;
   const requiresCatalog = isServiceBooking(rule);
-  const setup = businessSetup(config);
+  const setup = businessSetup(config, tenant.catalog);
   const settings_missing = workspaceSettingsMissing(config, modules);
-  const hasBookableOffer = !requiresCatalog || bookableCatalogServices(config).length > 0;
+  const hasBookableOffer = !requiresCatalog || bookableCatalogServices(tenant.catalog).length > 0;
   const closerReady = !ruleMeeting(rule) || rule?.professional_active === true;
   const connected =
     channel === 'instagram'
@@ -143,6 +143,6 @@ export async function loadCommercialAccess(
   channel: SupportedChannel = 'whatsapp',
   instagram?: InstagramAccount | null,
 ) {
-  const rule = await loadChannelRule(db, tenant.id, tenantConfig(tenant), channel);
+  const rule = await loadChannelRule(db, tenant.id, tenant.channels, channel);
   return commercialAccess(tenant, Date.now(), channel, instagram, rule);
 }

@@ -5,7 +5,7 @@ import type {
   ClientBusinessConfig,
   ClientConversationSummary,
 } from './client-types';
-import type { ProfessionalRecord } from '../../shared/types';
+import type { ProfessionalRecord, StoredCatalogItem } from '../../shared/types';
 
 export type ChatChannel = import('../../shared/types').SupportedChannel;
 
@@ -37,6 +37,8 @@ export const highestActiveMsgId = signal(0);
 
 /** Configuração do negócio aberto; `null` até a primeira carga. */
 export const currentConfig = signal<ClientBusinessConfig | null>(null);
+/** Itens do catálogo do negócio aberto (carregados pelo Catálogo ou Profissionais). */
+export const currentCatalog = signal<StoredCatalogItem[]>([]);
 
 /** Agendamentos e profissionais do negócio aberto. */
 export const appointments = signal<ClientAppointment[]>([]);

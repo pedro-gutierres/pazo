@@ -50,6 +50,11 @@ import {
   withQualificationEvidence,
 } from '../helpers/rule-fixtures';
 import vm from 'node:vm';
+import {
+  seedCatalogFixture,
+  seedChannelSettingsFixture,
+  type CatalogItemFixture,
+} from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
 
 function catalogPrice(id: string) {
@@ -70,38 +75,33 @@ function catalogPrice(id: string) {
   };
 }
 
-const config = {
+const businessConfig = {
   business_name: 'Negócio real',
   hours: 'Segunda a sexta, 08h às 18h',
-  catalog_items: [
-    {
-      id: 'avaliacao',
-      kind: 'service',
-      modality: 'presencial',
-      name: 'Avaliação',
-      duration: '30 min',
-      pricing: 'paid',
-      price: '100',
-      currency: 'BRL',
-      checked: true,
-      note: 'Avaliação inicial do atendimento.',
-    },
-  ],
 };
-const { catalog_items: catalog, ...businessConfig } = config;
+const catalog: CatalogItemFixture[] = [
+  {
+    id: 'avaliacao',
+    kind: 'service',
+    modality: 'presencial',
+    name: 'Avaliação',
+    duration: '30 min',
+    pricing: 'paid',
+    price: '100',
+    currency: 'BRL',
+    checked: true,
+    note: 'Avaliação inicial do atendimento.',
+  },
+];
 // O catálogo é gravado só por /api/catalog; aqui os testes o colocam direto no banco.
-const seedCatalog = (db: D1Database, tenantId: string, items: unknown[] = catalog) =>
-  db
-    .prepare(
-      "UPDATE tenants SET bot_config=json_set(bot_config,'$.catalog_items',json(?2)) WHERE id=?1",
-    )
-    .bind(tenantId, JSON.stringify(items))
-    .run();
+const seedCatalog = (
+  db: D1Database,
+  tenantId: string,
+  items: readonly CatalogItemFixture[] = catalog,
+) => {
+  seedCatalogFixture((db as unknown as MockD1Database).sqlite, tenantId, items);
+};
 const immediate = { response_delay_seconds: 0 };
-const attendanceConfig = (ruleId: string) => ({
-  ...config,
-  channels: { whatsapp: { rule_id: ruleId } },
-});
 
 function setup() {
   const db = new MockD1Database();
@@ -186,10 +186,18 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   const defaultRule =
     workspace.modules.agenda && rulesSql?.includes('schedule_service') ? serviceRule : handoffRule;
   const rule = await seedRule(env.DB, workspace.id, { ...defaultRule, behavior: immediate });
-  const attendance = attendanceConfig(rule);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1')
-    .bind(workspace.id, JSON.stringify(attendance), new Date().toISOString())
+    .bind(workspace.id, JSON.stringify(businessConfig), new Date().toISOString())
     .run();
+  seedCatalog(env.DB, workspace.id, catalog);
+  seedChannelSettingsFixture(
+    (env.DB as unknown as MockD1Database).sqlite,
+    workspace.id,
+    'whatsapp',
+    {
+      rule_id: rule,
+    },
+  );
   if (overrides.usesExternalSchedule)
     await env.DB.prepare(
       "UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1",
@@ -213,8 +221,10 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
     .prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo' WHERE id=?1`)
-    .bind(id, JSON.stringify(attendanceConfig(funnel)), now)
+    .bind(id, JSON.stringify(businessConfig), now)
     .run();
+  seedCatalogFixture(db.sqlite, id, catalog);
+  seedChannelSettingsFixture(db.sqlite, id, 'whatsapp', { rule_id: funnel });
   connectWhatsAppFixture(db.sqlite, id, {
     phone: 'phone-' + id,
     token: mockTokenEnc,
@@ -458,48 +468,43 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     steps: { service_ids: ['avaliacao'] },
     behavior: immediate,
   });
-  const data = attendanceConfig(funnel);
   await env.DB.prepare('UPDATE tenants SET bot_config=?2 WHERE id=?1')
-    .bind(
-      owner.id,
-      JSON.stringify({
-        ...data,
-        catalog_items: [
-          { ...data.catalog_items[0], kind: 'service', modality: 'presencial', pricing: 'free' },
-          {
-            id: 'limpeza',
-            kind: 'service',
-            modality: 'presencial',
-            name: 'Limpeza',
-            checked: true,
-            pricing: 'paid',
-            price: '120',
-            currency: 'BRL',
-            duration: '40 min',
-          },
-          {
-            id: 'kit',
-            kind: 'physical',
-            pricing: 'paid',
-            name: 'Kit de cuidados',
-            checked: true,
-            price: '50',
-            currency: 'BRL',
-            note: 'Inclui dois itens.',
-            fulfillment: 'Retirada na loja',
-            checkout_url: 'https://example.test/kit',
-          },
-          {
-            id: 'desativado',
-            kind: 'service',
-            name: 'Desativado',
-            checked: false,
-            duration: '30 min',
-          },
-        ],
-      }),
-    )
+    .bind(owner.id, JSON.stringify(businessConfig))
     .run();
+  seedChannelSettingsFixture(db.sqlite, owner.id, 'whatsapp', { rule_id: funnel });
+  seedCatalogFixture(db.sqlite, owner.id, [
+    { ...catalog[0]!, kind: 'service', modality: 'presencial', pricing: 'free' },
+    {
+      id: 'limpeza',
+      kind: 'service',
+      modality: 'presencial',
+      name: 'Limpeza',
+      checked: true,
+      pricing: 'paid',
+      price: '120',
+      currency: 'BRL',
+      duration: '40 min',
+    },
+    {
+      id: 'kit',
+      kind: 'physical',
+      pricing: 'paid',
+      name: 'Kit de cuidados',
+      checked: true,
+      price: '50',
+      currency: 'BRL',
+      note: 'Inclui dois itens.',
+      fulfillment: 'Retirada na loja',
+      checkout_url: 'https://example.test/kit',
+    },
+    {
+      id: 'desativado',
+      kind: 'service',
+      name: 'Desativado',
+      checked: false,
+      duration: '30 min',
+    },
+  ]);
   assert.equal((await operate(env, owner.cookie)).status, 200);
   const patch = (value: object, channel = 'whatsapp') =>
     setChannelConfig(env, owner.cookie, channel, value);
@@ -706,24 +711,9 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   const { db, env } = setup();
   const workspace = await account(env, { modules: {} });
   const instagramFunnel = await seedRule(env.DB, workspace.id, handoffRule);
-  const configWithChannelFunnels = {
+  const configWithoutAgenda = {
     business_name: 'Negócio real',
     address: 'Rua do cliente, 100',
-    catalog_items: [
-      {
-        id: 'kit',
-        name: 'Kit',
-        kind: 'physical',
-        pricing: 'paid',
-        checked: true,
-        price: '50',
-        currency: 'BRL',
-        note: 'Kit completo.',
-        fulfillment: 'Retirada',
-        checkout_url: 'https://example.test/comprar',
-      },
-    ],
-    channels: { instagram: { rule_id: instagramFunnel } },
   };
   const operational = () => operate(env, workspace.cookie);
   const status = async () =>
@@ -747,8 +737,24 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
     .prepare(`UPDATE tenants SET agenda_ready_at=NULL,bot_config=?2 WHERE id=?1`)
-    .bind(workspace.id, JSON.stringify(configWithChannelFunnels))
+    .bind(workspace.id, JSON.stringify(configWithoutAgenda))
     .run();
+  seedCatalogFixture(db.sqlite, workspace.id, [
+    {
+      id: 'kit',
+      name: 'Kit',
+      kind: 'physical',
+      pricing: 'paid',
+      checked: true,
+      price: '50',
+      currency: 'BRL',
+      note: 'Kit completo.',
+      fulfillment: 'Retirada',
+      checkout_url: 'https://example.test/comprar',
+    },
+  ]);
+  db.sqlite.prepare('DELETE FROM channel_settings WHERE tenant_id=?').run(workspace.id);
+  seedChannelSettingsFixture(db.sqlite, workspace.id, 'instagram', { rule_id: instagramFunnel });
   connectWhatsAppFixture(db.sqlite, workspace.id, {
     phone: 'phone-' + workspace.id,
     token: mockTokenEnc,
@@ -817,8 +823,15 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
     200,
   );
   assert.equal(
-    (await api(env, '/api/business/config', workspace.cookie, { hours: config.hours }, 'PATCH'))
-      .status,
+    (
+      await api(
+        env,
+        '/api/business/config',
+        workspace.cookie,
+        { hours: businessConfig.hours },
+        'PATCH',
+      )
+    ).status,
     200,
   );
   await seedCatalog(env.DB, workspace.id, [
@@ -964,7 +977,7 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
   );
   assert.equal(
     JSON.parse((await getTenantById(env.DB, workspace.id))!.bot_config).business_name,
-    config.business_name,
+    businessConfig.business_name,
   );
 });
 
@@ -5389,22 +5402,17 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
     .bind(user.id)
     .first<number>('id');
-  await db
-    .prepare(
-      "UPDATE tenants SET bot_config=json_insert(bot_config,'$.catalog_items[#]',json(?2)) WHERE id=?1",
-    )
-    .bind(
-      user.id,
-      JSON.stringify({
-        id: 'estrategia',
-        kind: 'service',
-        modality: 'online',
-        name: 'Sessão de estratégia',
-        duration: '45 min',
-        pricing: 'free',
-      }),
-    )
-    .run();
+  seedCatalogFixture(db.sqlite, user.id, [
+    ...catalog,
+    {
+      id: 'estrategia',
+      kind: 'service',
+      modality: 'online',
+      name: 'Sessão de estratégia',
+      duration: '45 min',
+      pricing: 'free',
+    },
+  ]);
   const roomLink = 'https://example.test/closer';
   const create = (
     serviceId: string | null = 'estrategia',
@@ -5587,22 +5595,17 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   };
   const first = await add('Closer A');
   const second = await add('Closer B');
-  await db
-    .prepare(
-      "UPDATE tenants SET bot_config=json_insert(bot_config,'$.catalog_items[#]',json(?2)) WHERE id=?1",
-    )
-    .bind(
-      user.id,
-      JSON.stringify({
-        id: 'reuniao',
-        kind: 'service',
-        modality: 'online',
-        name: 'Reunião de estratégia',
-        duration: '30 min',
-        pricing: 'free',
-      }),
-    )
-    .run();
+  seedCatalogFixture(db.sqlite, user.id, [
+    ...catalog,
+    {
+      id: 'reuniao',
+      kind: 'service',
+      modality: 'online',
+      name: 'Reunião de estratégia',
+      duration: '30 min',
+      pricing: 'free',
+    },
+  ]);
   const create = (
     scheduling_policy: 'earliest_available' | 'customer_preference',
     professional_ids = [first, second],

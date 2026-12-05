@@ -6,7 +6,7 @@ import {
   selectedCatalogItems,
 } from '../../catalog';
 import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../../rules';
-import type { BotConfig, ProfessionalRecord } from '../../shared/types';
+import type { BotConfig, CatalogItem, ProfessionalRecord } from '../../shared/types';
 import {
   type BusinessOffering,
   type InPersonLocation,
@@ -20,17 +20,17 @@ import type { PromptContext } from './prompt-types';
 
 function formatProfessionalServices(
   professional: ProfessionalRecord,
-  cfg: BotConfig,
+  catalog: readonly CatalogItem[],
   rule: RuleDefinition | null | undefined,
   allowCatalogActions: boolean,
 ): string {
   const scope = professionalScope(professional);
   const ruleServices =
     rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
-      ? selectedCatalogItems(cfg, rule)
+      ? selectedCatalogItems(catalog, rule)
       : undefined;
   const candidateServices =
-    allowCatalogActions || !ruleServices?.length ? bookableCatalogServices(cfg) : ruleServices;
+    allowCatalogActions || !ruleServices?.length ? bookableCatalogServices(catalog) : ruleServices;
   if (candidateServices.length > 0) {
     const offered = candidateServices
       .filter((service) => professionalOffers(scope, service.id))
@@ -160,6 +160,7 @@ export function buildBusinessSection(
   if (health && cfg.insurance) lines.push(`- Convênios / Planos / Reembolso: ${cfg.insurance}`);
 
   const allowCatalogActions = context?.allowCatalogActions === true;
+  const catalog = context?.catalog ?? [];
   const professionals = (canBookAny ? (context?.professionals ?? []) : []).filter((pro) => {
     if (pro.active === 0) return false;
     if (meeting && !allowCatalogActions) return meetingAllowsProfessional(meeting, pro.id);
@@ -172,7 +173,7 @@ export function buildBusinessSection(
       if (pro) {
         const scheduleLabel =
           hoursMode === 'always' ? 'Todos os dias, 24 horas' : formatProfessionalDailySchedule(pro);
-        const procLabel = formatProfessionalServices(pro, cfg, rule, allowCatalogActions);
+        const procLabel = formatProfessionalServices(pro, catalog, rule, allowCatalogActions);
         const breakText =
           hoursMode !== 'always' && pro.break_start && pro.break_end
             ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}`
@@ -188,7 +189,7 @@ export function buildBusinessSection(
       lines.push('', 'EQUIPE DE PROFISSIONAIS & AGENDAS INDEPENDENTES:');
       for (const pro of professionals) {
         const scheduleLabel = formatProfessionalDailySchedule(pro);
-        const procLabel = formatProfessionalServices(pro, cfg, rule, allowCatalogActions);
+        const procLabel = formatProfessionalServices(pro, catalog, rule, allowCatalogActions);
         const breakText =
           pro.break_start && pro.break_end
             ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}`

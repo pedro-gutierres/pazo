@@ -99,7 +99,8 @@ export async function generateReplyDelivery(
   const channel = job.channel ?? 'whatsapp';
   const config = tenantConfig(tenant);
   const access = commercialAccess(tenant);
-  const allowCatalogActions = channelConfig(config, channel).allow_catalog_actions === true;
+  const allowCatalogActions =
+    channelConfig(tenant.channels, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
     access.modules.agenda &&
       tenant.agenda_ready_at &&
@@ -161,7 +162,6 @@ export async function generateReplyDelivery(
       job,
       run,
       tenant,
-      config,
       channel,
       rule,
       rows,
@@ -177,6 +177,7 @@ export async function generateReplyDelivery(
         tenantId: tenant.id,
         channel,
         config,
+        catalog: tenant.catalog,
         rule,
         modules: access.modules,
         allowCatalogActions,

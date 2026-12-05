@@ -8,6 +8,7 @@ import { finishPlanUsage, reservePlanUsage } from '../../src/billing/plans';
 import { periodRange } from '../../src/app/overview';
 import { aggregateMetrics } from '../../src/app/overview-repo';
 import { disconnectWhatsApp } from '../../src/channels';
+import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { flushWhatsAppAlerts, observeWhatsAppSend, recordWhatsAppHealth } from '../../src/channels';
 import { sendText } from '../../src/channels';
@@ -187,10 +188,10 @@ test('overview reports the first steps of each business from its saved setup', a
       team_structure: 'solo',
       offerings: ['online_services'],
       hours_mode: 'always',
-      catalog_items: [{ id: 'corte', name: 'Corte', kind: 'service' }],
     }),
     'clienta',
   );
+  seedCatalogFixture(db.sqlite, 'clienta', [{ id: 'corte', name: 'Corte', kind: 'service' }]);
   db.sqlite.exec(
     `INSERT INTO rules(id,tenant_id,name,objective_type) VALUES('r1','clienta','Agendar','schedule_service')`,
   );

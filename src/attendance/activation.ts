@@ -1,9 +1,4 @@
-import {
-  getTenantById,
-  loadWorkspaceAccess,
-  publicWorkspaceAccess,
-  tenantConfig,
-} from '../account';
+import { getTenantById, loadWorkspaceAccess, publicWorkspaceAccess } from '../account';
 import {
   instagramAccountForWorkspace,
   type InstagramAccount,
@@ -87,7 +82,7 @@ export async function handleAttendanceActivation(
 
   const [instagram, rules] = await Promise.all([
     instagramAccountForWorkspace(env.DB, tenant.id),
-    loadWorkspaceRules(env.DB, tenant.id, tenantConfig(tenant)),
+    loadWorkspaceRules(env.DB, tenant.id, tenant.channels),
   ]);
   const access = publicWorkspaceAccess(tenant, instagram, rules);
   const state = access.channels[channel];
@@ -116,6 +111,8 @@ export async function handleAttendanceActivation(
     tenant.id,
     userId,
     tenant.bot_config,
+    tenant.catalog_snapshot,
+    tenant.channels_snapshot,
     tenant.modules_json ?? null,
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,

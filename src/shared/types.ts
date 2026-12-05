@@ -210,10 +210,18 @@ export interface Tenant {
   renewal_canceled_at?: string | null;
   id: string;
   name: string;
-  bot_config: string; // JSON em texto; veja BotConfig
+  bot_config: string; // JSON em texto; veja BotConfig (apenas perfil do negócio)
   active: number;
   /** Conexão atual do WhatsApp (`whatsapp_accounts`), lida junto com o negócio. */
   whatsapp: WhatsAppAccount | null;
+  /** Itens do catálogo (`catalog_items`), lidos junto com o negócio. */
+  catalog: StoredCatalogItem[];
+  /** Snapshot JSON cru de `catalog_items` para travas otimistas no SQL. */
+  catalog_snapshot: string;
+  /** Configurações dos canais (`channel_settings`), lidas junto com o negócio. */
+  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>;
+  /** Snapshot JSON cru de `channel_settings` para travas otimistas no SQL. */
+  channels_snapshot: string;
   legal_name?: string | null;
   cnpj?: string | null;
   admin_phone?: string | null;
@@ -224,6 +232,12 @@ export interface Tenant {
   plan_status?: 'active' | 'past_due' | 'canceled' | string;
   billing_cycle?: 'monthly' | 'yearly' | string | null;
 }
+
+/** Linha base de `tenants` (com plano) sem as subconsultas de conexão, catálogo e canais. */
+export type TenantRow = Omit<
+  Tenant,
+  'whatsapp' | 'catalog' | 'catalog_snapshot' | 'channels' | 'channels_snapshot'
+>;
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member';
 
@@ -334,6 +348,8 @@ export interface CatalogItem {
   fulfillment?: string;
 }
 
+export type StoredCatalogItem = CatalogItem & { id: string };
+
 export interface ChannelAttendanceConfig {
   rule_id?: string;
   allow_catalog_actions?: boolean;
@@ -372,8 +388,6 @@ export interface BotConfig {
   solo_break_end?: string;
   doctor_name?: string;
   doctor_cro?: string;
-  catalog_items?: CatalogItem[];
-  catalog_revision?: string;
   insurance?: string;
   address?: string;
   parking?: string;
@@ -381,7 +395,6 @@ export interface BotConfig {
   holiday_service?: boolean;
   delay_tolerance?: string;
   clinical_rules?: string;
-  channels?: Record<string, ChannelAttendanceConfig | undefined>;
 }
 
 export interface ProfessionalRecord {

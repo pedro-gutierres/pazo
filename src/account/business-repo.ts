@@ -1,32 +1,50 @@
-import { pauseChannelAiAfterStatement } from '../attendance';
-import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules';
-import { allRuleClosersActiveSql } from '../rules';
-import { AppError } from '../shared/errors';
-import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing';
+import { catalogItemsJsonSql, parseCatalogItems } from '../catalog';
 import {
-  channelConfig,
+  channelSettingsJsonSql,
+  parseChannelSettings,
   parseWhatsAppAccount,
-  validateConfigPatch,
+  summarizeDeadLetters,
   whatsappAccountJsonSql,
 } from '../channels';
-import { summarizeDeadLetters } from '../channels';
+import type { BotConfig, Tenant, TenantRow } from '../shared/types';
+import { parseTenantConfig } from './access';
+import { healthAfterSave, validateBusinessPatch } from './business-profile-contract';
 import { isCrucialConfigComplete } from './business-rules-contract';
 import { parseWorkspaceModules } from './workspace-modules';
-import { healthAfterSave } from './business-profile-contract';
-import { parseTenantConfig } from './access';
 
-// Função (não constante): account e channels se importam, e o SQL só é montado no uso.
+// Função (não constante): account, channels e catalog se importam, e o SQL só é montado no uso.
 const tenantSelect = () =>
-  `SELECT ${tenantOfferSelect},${whatsappAccountJsonSql('tenants.id')} AS whatsapp ${tenantOfferFrom}`;
+  `SELECT ${tenantOfferSelect},
+    ${whatsappAccountJsonSql('tenants.id')} AS whatsapp,
+    ${catalogItemsJsonSql('tenants.id')} AS catalog_json,
+    ${channelSettingsJsonSql('tenants.id')} AS channels_json
+    ${tenantOfferFrom}`;
 
-/** Negócio com plano e conexão atual do WhatsApp, numa consulta só. */
+type RawTenantRow = TenantRow & {
+  whatsapp: string | null;
+  catalog_json: string | null;
+  channels_json: string | null;
+};
+
+/** Negócio com plano, conexão atual do WhatsApp, catálogo e canais, numa consulta só. */
 export async function getTenantById(db: D1Database, tenantId: string): Promise<Tenant | null> {
   const row = await db
     .prepare(`${tenantSelect()} WHERE tenants.id = ?1`)
     .bind(tenantId)
-    .first<Omit<Tenant, 'whatsapp'> & { whatsapp: string | null }>();
-  return row && { ...row, whatsapp: parseWhatsAppAccount(row.whatsapp) };
+    .first<RawTenantRow>();
+  if (!row) return null;
+  const { whatsapp, catalog_json, channels_json, ...base } = row;
+  const catalogSnapshot = catalog_json ?? '[]';
+  const channelsSnapshot = channels_json ?? '[]';
+  return {
+    ...base,
+    whatsapp: parseWhatsAppAccount(whatsapp),
+    catalog: parseCatalogItems(catalogSnapshot),
+    catalog_snapshot: catalogSnapshot,
+    channels: parseChannelSettings(channelsSnapshot),
+    channels_snapshot: channelsSnapshot,
+  };
 }
 
 export async function getTenantConfig(db: D1Database, tenantId: string): Promise<BotConfig | null> {
@@ -38,38 +56,6 @@ export async function getTenantConfig(db: D1Database, tenantId: string): Promise
   return parseTenantConfig(row.bot_config, tenantId);
 }
 
-/**
- * Peça de gravação do negócio: tira a regra apagada dos canais em `bot_config`, só se a
- * gravação anterior do mesmo lote alterou exatamente uma linha.
- */
-export function unlinkChannelRuleStatement(
-  db: D1Database,
-  tenantId: string,
-  channels: { whatsapp: boolean; instagram: boolean },
-): D1PreparedStatement {
-  return db
-    .prepare(`UPDATE tenants SET bot_config=json_remove(bot_config,
-        CASE WHEN ?2 THEN '$.channels.whatsapp.rule_id' ELSE '$.__none' END,
-        CASE WHEN ?3 THEN '$.channels.instagram.rule_id' ELSE '$.__none' END)
-      WHERE id=?1 AND changes()=1`)
-    .bind(tenantId, Number(channels.whatsapp), Number(channels.instagram));
-}
-
-export interface ChannelConfigGuard {
-  snapshot: ReturnType<typeof attendanceSnapshot>;
-  ruleId: string | null;
-  ruleVersion: string | null;
-  closersActive: boolean;
-  pauseWhatsApp: boolean;
-  pauseInstagramId: number | null;
-}
-
-export class ConfigChangedError extends AppError {
-  constructor() {
-    super(409, undefined, 'A configuração ou a regra mudou. Revise a seleção antes de salvar.');
-  }
-}
-
 /** Nome no painel e módulo de saúde, salvos junto com a página Configurações. */
 export interface BusinessWorkspacePatch {
   name?: string;
@@ -79,13 +65,10 @@ export interface BusinessWorkspacePatch {
 export async function patchTenantConfig(
   db: D1Database,
   tenantId: string,
-  area: 'business' | 'channel',
   patch: Record<string, unknown>,
-  channel = 'whatsapp',
-  guard?: ChannelConfigGuard,
   workspace: BusinessWorkspacePatch = {},
 ): Promise<BotConfig> {
-  validateConfigPatch(patch, area);
+  validateBusinessPatch(patch);
   if (
     workspace.name !== undefined &&
     (workspace.name.trim().length < 2 || workspace.name.trim().length > 120)
@@ -93,44 +76,19 @@ export async function patchTenantConfig(
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare(`SELECT name,bot_config,modules_json,
-        (SELECT phone_number_id FROM whatsapp_accounts w WHERE w.tenant_id=tenants.id) AS phone_number_id
-        FROM tenants WHERE id=?1`)
+      .prepare('SELECT name,bot_config,modules_json FROM tenants WHERE id=?1')
       .bind(tenantId)
       .first<{
         name: string;
         bot_config: string;
         modules_json: string;
-        phone_number_id: string | null;
       }>();
     if (!row) throw new Error('Negócio não encontrado.');
     const old = parseTenantConfig(row.bot_config, tenantId, row.name);
     const next = { ...old };
-    if (area === 'business') {
-      for (const [key, value] of Object.entries(patch)) {
-        if (value === null) delete (next as unknown as Record<string, unknown>)[key];
-        else (next as unknown as Record<string, unknown>)[key] = value;
-      }
-    } else {
-      const settings = channelConfig(old, channel);
-      const ruleId =
-        patch.rule_id === undefined ? settings.rule_id : (patch.rule_id as string | null);
-      const allow = patch.allow_catalog_actions ?? settings.allow_catalog_actions;
-      const typingPhone =
-        channel === 'whatsapp' &&
-        (patch.typing_indicator === true
-          ? row.phone_number_id
-          : patch.typing_indicator === false
-            ? null
-            : old.channels?.whatsapp?.typing_indicator_phone_id);
-      next.channels = {
-        ...next.channels,
-        [channel]: {
-          ...(ruleId ? { rule_id: ruleId } : {}),
-          ...(allow ? { allow_catalog_actions: true } : {}),
-          ...(typingPhone ? { typing_indicator_phone_id: typingPhone } : {}),
-        },
-      };
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null) delete (next as unknown as Record<string, unknown>)[key];
+      else (next as unknown as Record<string, unknown>)[key] = value;
     }
     if (
       patch.business_name !== undefined &&
@@ -146,39 +104,8 @@ export async function patchTenantConfig(
         ? next.business_name.trim()
         : row.name;
     next.business_name = businessName;
-    if (guard) {
-      const statements = [
-        db
-          .prepare(`UPDATE tenants AS t SET bot_config=?1
-        WHERE t.id=?2 AND (?3 IS NULL OR EXISTS (
-          SELECT 1 FROM rules r WHERE r.tenant_id=?2 AND r.id=?3 AND r.updated_at=?4
-          AND (?5=0 OR ${allRuleClosersActiveSql('r.steps_json', '?2')})))
-        AND ${sameAttendanceSnapshot(6)}`)
-          .bind(
-            JSON.stringify(next),
-            tenantId,
-            guard.ruleId,
-            guard.ruleVersion,
-            +guard.closersActive,
-            ...guard.snapshot,
-          ),
-      ];
-      if (guard.pauseWhatsApp || guard.pauseInstagramId !== null)
-        statements.push(
-          pauseChannelAiAfterStatement(db, tenantId, {
-            whatsapp: guard.pauseWhatsApp,
-            instagram: guard.pauseInstagramId,
-          }),
-        );
-      const [result] = await db.batch(statements);
-      if (!result?.meta.changes) throw new ConfigChangedError();
-      return next;
-    }
     let modulesJson = row.modules_json;
-    if (
-      area === 'business' &&
-      (workspace.health !== undefined || Object.hasOwn(patch, 'offerings'))
-    ) {
+    if (workspace.health !== undefined || Object.hasOwn(patch, 'offerings')) {
       // Saúde só vale para quem oferece serviços; sem serviços, o módulo desliga.
       const modules = parseWorkspaceModules({ modules_json: row.modules_json });
       const health = healthAfterSave(next, workspace.health, modules.health === true);
@@ -213,6 +140,7 @@ interface AdminOverviewRow {
   test_label: string | null;
   created_at: string;
   bot_config: string;
+  catalog_json: string | null;
   whatsapp_configured: number;
   ai_enabled: number;
   owner_name: string | null;
@@ -226,6 +154,7 @@ export async function listAdminOverview(db: D1Database) {
     db
       .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.bot_config,
+    ${catalogItemsJsonSql('t.id')} AS catalog_json,
     EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=t.id) AS whatsapp_configured,
     EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
       AND a.status='connected' AND a.ai_enabled=1) AS ai_enabled,
@@ -236,16 +165,19 @@ export async function listAdminOverview(db: D1Database) {
       .all<AdminOverviewRow>(),
     summarizeDeadLetters(db),
   ]);
-  const tenants = results.map(({ bot_config, whatsapp_configured, modules_json, ...row }) => {
-    const config = parseTenantConfig(bot_config, row.id);
-    const modules = parseWorkspaceModules({ modules_json });
-    return {
-      ...row,
-      modules,
-      whatsapp_configured: whatsapp_configured === 1,
-      training_complete: isCrucialConfigComplete(config, modules),
-    };
-  });
+  const tenants = results.map(
+    ({ bot_config, catalog_json, whatsapp_configured, modules_json, ...row }) => {
+      const config = parseTenantConfig(bot_config, row.id);
+      const modules = parseWorkspaceModules({ modules_json });
+      const catalog = parseCatalogItems(catalog_json);
+      return {
+        ...row,
+        modules,
+        whatsapp_configured: whatsapp_configured === 1,
+        training_complete: isCrucialConfigComplete(config, modules, catalog),
+      };
+    },
+  );
   return {
     tenants,
     dead_letters: recent,
@@ -287,7 +219,7 @@ export async function updateBusinessProfile(
     sets.push(`name = ?${idx++}`);
     bindings.push(cleanName);
 
-    // Atualiza somente a chave do nome no JSON, preservando edições de canal concorrentes.
+    // Atualiza somente a chave do nome no JSON do perfil do negócio.
     sets.push(
       `bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.business_name',?${idx++})`,
     );

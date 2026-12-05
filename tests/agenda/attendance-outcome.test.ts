@@ -7,29 +7,30 @@ import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome
 import { ensureConversation } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import type { Env } from '../../src/shared/types';
+import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
 const config = {
   business_name: 'Studio Lumi',
-  catalog_items: [
-    {
-      id: 'corte',
-      kind: 'service',
-      pricing: 'paid',
-      name: 'Corte',
-      price: '80.00',
-      duration: '30 min',
-    },
-    {
-      id: 'avaliacao',
-      kind: 'service',
-      pricing: 'free',
-      name: 'Avaliação',
-      duration: '30 min',
-    },
-  ],
 };
+const catalog = [
+  {
+    id: 'corte',
+    kind: 'service' as const,
+    pricing: 'paid' as const,
+    name: 'Corte',
+    price: '80.00',
+    duration: '30 min',
+  },
+  {
+    id: 'avaliacao',
+    kind: 'service' as const,
+    pricing: 'free' as const,
+    name: 'Avaliação',
+    duration: '30 min',
+  },
+];
 
 async function setup() {
   const db = new MockD1Database();
@@ -41,6 +42,7 @@ async function setup() {
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,modules_json,bot_config) VALUES('t','Studio',?,?)`)
     .run(JSON.stringify({ agenda: true, crm: true }), JSON.stringify(config));
+  seedCatalogFixture(db.sqlite, 't', catalog);
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const userId = Number(
     db.sqlite

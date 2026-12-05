@@ -3,7 +3,7 @@ import type { SupportedChannel } from '../../shared/types';
 import type { BotConfig } from '../../shared/types';
 import { businessDataBlockers } from '../../account/business-rules-contract';
 import { selectNavigationTab } from '../core/router';
-import { currentAccess, currentConfig } from '../core/state';
+import { currentAccess, currentCatalog, currentConfig } from '../core/state';
 import { syncSettingsWarningBadge } from '../core/workspace-permissions';
 import { applyCommercialLocks } from '../onboarding/onboarding-page';
 
@@ -24,7 +24,7 @@ export function getMissingListFromConfig(cfg: BotConfig | null, agenda = require
     business_hours: solo ? 'Seus dias e horários' : 'Dias e horários da equipe',
     bookable_offer: 'Ao menos um serviço com duração',
   };
-  return businessDataBlockers(cfg, agenda).map((blocker) => labels[blocker]);
+  return businessDataBlockers(cfg, agenda, currentCatalog.value).map((blocker) => labels[blocker]);
 }
 
 export function agendaMissing(config: BotConfig | null, channel: SupportedChannel) {

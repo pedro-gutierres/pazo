@@ -1,10 +1,13 @@
 import { catalogItems } from '../../catalog';
 import type { RuleDefinition } from '../../rules';
-import type { BotConfig } from '../../shared/types';
+import type { CatalogItem } from '../../shared/types';
 
-export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | null): string[] {
+export function buildPlaybookSection(
+  catalog: readonly CatalogItem[],
+  rule?: RuleDefinition | null,
+): string[] {
   if (!rule) return [];
-  const items = catalogItems(cfg);
+  const items = catalogItems(catalog);
   const targetName = (id?: string) => (id ? items.find((item) => item.id === id)?.name || id : '');
   const lines: string[] = [];
 

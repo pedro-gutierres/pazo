@@ -1390,8 +1390,6 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       config: {
         business_name: 'Negócio',
         hours: '',
-        catalog_items: [],
-        initial_consultation: {},
       },
     },
     '/api/channels/whatsapp/config': { config: {} },
@@ -6185,9 +6183,9 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     assert.equal(edited?.catalogScope, undefined);
     assert.doesNotMatch(list.textContent!, /Almoço/);
 
-    panelModule(window, 'core/state').currentConfig.value = {
-      catalog_items: [{ id: 'consulta', name: 'Consulta' }],
-    };
+    panelModule(window, 'core/state').currentCatalog.value = [
+      { id: 'consulta', name: 'Consulta', checked: true },
+    ];
     click('editProfessional-1');
     const service = form.querySelector<HTMLInputElement>('input[data-service-id="consulta"]')!;
     assert.equal(service.checked, false);

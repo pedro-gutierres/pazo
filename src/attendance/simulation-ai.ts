@@ -12,7 +12,7 @@ import {
   type RuleDefinition,
 } from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
-import type { BotConfig, Env, Tenant } from '../shared/types';
+import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
 import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
 
@@ -22,8 +22,32 @@ function shorten(text: unknown, max = 240): string | undefined {
     : undefined;
 }
 
+function simulationCatalog(items: readonly CatalogItem[]): CatalogItem[] {
+  return items.slice(0, 100).flatMap((item) => {
+    const name = shorten(item?.name, 160);
+    if (!name) return [];
+    return {
+      id: item.id,
+      name,
+      checked: item.checked !== false,
+      kind: item.kind,
+      duration: shorten(item.duration, 40),
+      modality: item.modality,
+      price: shorten(item.price, 120),
+      currency: item.currency,
+      note: shorten(item.note),
+      pricing: item.pricing,
+      checkout_url: item.checkout_url,
+      no_checkout_url: item.no_checkout_url,
+      fulfillment: shorten(item.fulfillment, 1000),
+      advance_payment: item.advance_payment,
+      payment_methods: item.payment_methods,
+      payment_instructions: shorten(item.payment_instructions, 1000),
+    };
+  });
+}
+
 function simulationConfig(config: BotConfig): BotConfig {
-  const items = Array.isArray(config.catalog_items) ? config.catalog_items.slice(0, 100) : [];
   return {
     business_name: shorten(config.business_name, 160) || 'nosso negócio',
     team_structure:
@@ -61,28 +85,6 @@ function simulationConfig(config: BotConfig): BotConfig {
     solo_break_end: shorten(config.solo_break_end, 10),
     doctor_name: shorten(config.doctor_name),
     doctor_cro: shorten(config.doctor_cro),
-    catalog_items: items.flatMap((item) => {
-      const name = shorten(item?.name, 160);
-      if (!name) return [];
-      return {
-        id: item.id,
-        name,
-        checked: item.checked !== false,
-        kind: item.kind,
-        duration: shorten(item.duration, 40),
-        modality: item.modality,
-        price: shorten(item.price, 120),
-        currency: item.currency,
-        note: shorten(item.note),
-        pricing: item.pricing,
-        checkout_url: item.checkout_url,
-        no_checkout_url: item.no_checkout_url,
-        fulfillment: shorten(item.fulfillment, 1000),
-        advance_payment: item.advance_payment,
-        payment_methods: item.payment_methods,
-        payment_instructions: shorten(item.payment_instructions, 1000),
-      };
-    }),
     insurance: shorten(config.insurance),
     address: shorten(config.address),
     parking: shorten(config.parking),
@@ -130,7 +132,8 @@ export async function askContactSimulation(
 
   const modules = parseWorkspaceModules(tenant);
   const original = tenantConfig(tenant);
-  const allowCatalogActions = channelConfig(original, channel).allow_catalog_actions === true;
+  const allowCatalogActions =
+    channelConfig(tenant.channels, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
     modules.agenda &&
       tenant.agenda_ready_at &&
@@ -149,7 +152,7 @@ export async function askContactSimulation(
       ? professionals.find(
           (professional) =>
             meetingAllowsProfessional(meeting, professional.id) &&
-            professionalOffersService(professional, original, meeting.service_id),
+            professionalOffersService(professional, meeting.service_id),
         )?.name
       : undefined) ?? 'Especialista (exemplo)';
   const questionCount =
@@ -218,6 +221,8 @@ export async function askContactSimulation(
     channel,
     config: original,
     promptConfig: simulationConfig(original),
+    catalog: tenant.catalog,
+    promptCatalog: simulationCatalog(tenant.catalog),
     rule: selectedRule,
     promptRule: simulationRule(selectedRule),
     modules,

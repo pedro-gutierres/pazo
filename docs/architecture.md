@@ -19,12 +19,15 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
 
 ## Contratos atuais
 
-- `tenants.bot_config` guarda fatos e políticas do negócio. Em `bot_config.channels.<canal>`
-  ficam as preferências de comunicação e o `rule_id` da seleção manual. Toda leitura passa
-  pelo leitor único validado (`parseTenantConfig` / `tenantConfig` em `src/account/access.ts`,
-  com o esquema Valibot `storedBotConfigSchema` em `src/account/business-profile-contract.ts`);
-  JSON quebrado ou campo de tipo errado é registrado com `BOT_CONFIG_INVALID` e devolve o
-  padrão seguro `{ business_name: '' }`.
+- `tenants.bot_config` guarda apenas fatos e políticas do perfil do negócio (dono: `account`).
+  Toda leitura passa pelo leitor único validado (`parseTenantConfig` / `tenantConfig` em
+  `src/account/access.ts`, com o esquema Valibot `storedBotConfigSchema` em
+  `src/account/business-profile-contract.ts`); JSON quebrado ou campo de tipo errado é registrado
+  com `BOT_CONFIG_INVALID` e devolve o padrão seguro `{ business_name: '' }`.
+- O catálogo de serviços e produtos vive na tabela `catalog_items` (dono: `catalog`), carregado
+  em `Tenant.catalog` junto com o negócio. As preferências de atendimento por canal (`rule_id`,
+  `allow_catalog_actions` e `typing_indicator_phone_id`) vivem na tabela `channel_settings`
+  (dono: `channels`), carregadas em `Tenant.channels`.
 - `/api/rules` gerencia as regras de atendimento por negócio. Cada objetivo guarda suas
   respostas, objeções e FAQ em `rules.steps_json`.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também

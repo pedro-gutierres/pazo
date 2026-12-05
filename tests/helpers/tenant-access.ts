@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
+import { seedCatalogFixture } from './catalog-fixtures';
 import { MockD1Database } from './d1-mock';
 
 export async function assertNotFoundWithoutChanges(
@@ -33,20 +34,20 @@ export async function tenantAccessFixture(t: TestContext) {
     const serviceId = `servico-${id}`;
     const config = {
       team_structure: 'team',
-      catalog_items: [
-        {
-          id: serviceId,
-          kind: 'service',
-          name: 'Sessão',
-          modality: 'online',
-          pricing: 'free',
-          duration: '30 min',
-        },
-      ],
     };
     db.sqlite
       .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?,?,?)')
       .run(id, id, JSON.stringify(config));
+    seedCatalogFixture(db.sqlite, id, [
+      {
+        id: serviceId,
+        kind: 'service',
+        name: 'Sessão',
+        modality: 'online',
+        pricing: 'free',
+        duration: '30 min',
+      },
+    ]);
     const userId = Number(
       db.sqlite
         .prepare(

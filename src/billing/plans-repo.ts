@@ -1,4 +1,4 @@
-import type { Tenant } from '../shared/types';
+import type { TenantRow } from '../shared/types';
 import type { BillingCycle, PlanMetric, PlanOffer } from './plans';
 import { ALWAYS, paramAfter, type SqlGuard } from '../shared/sql-guard';
 
@@ -129,7 +129,7 @@ export async function findTenantWithOffer(db: D1Database, tenantId: string) {
   return db
     .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.id=?1`)
     .bind(tenantId)
-    .first<Omit<Tenant, 'whatsapp'>>();
+    .first<TenantRow>();
 }
 
 export async function deleteReleasedPlanUsage(

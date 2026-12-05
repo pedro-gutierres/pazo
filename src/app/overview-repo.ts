@@ -1,7 +1,6 @@
 import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
-import { catalogItems } from '../catalog';
 import {
   parseWorkspaceModules,
   teamMemberHasWorkspaceSql,
@@ -9,7 +8,7 @@ import {
   workspaceSettingsMissing,
   type RequestPortalContext,
 } from '../account';
-import type { Tenant } from '../shared/types';
+import type { TenantRow } from '../shared/types';
 import type { Overview, OverviewMetrics, OverviewPeriod } from './overview-contract';
 
 type Period = OverviewPeriod;
@@ -103,7 +102,7 @@ export async function aggregateMetrics(
   return new Map(results.map(({ id, ...metrics }) => [id, metrics]));
 }
 
-function responseWindow(tenant: Omit<Tenant, 'whatsapp'>, now: number) {
+function responseWindow(tenant: TenantRow, now: number) {
   const { limits, window, paidWindow, graceFrom, graceEnd } = quotaContext(tenant, now);
   const graceOnly = Boolean(graceEnd && limits.responses === null);
   return {
@@ -125,7 +124,7 @@ type InstagramHealth = {
   status: 'connected' | 'disconnected' | 'error';
   updated_at: string | null;
 };
-type OverviewTenant = Omit<Tenant, 'whatsapp'> & {
+type OverviewTenant = TenantRow & {
   whatsapp_status: 'connected' | 'disconnected' | 'error' | null;
   whatsapp_token: string | null;
   whatsapp_health: 'unknown' | 'connected' | 'disconnected' | 'error' | null;
@@ -134,6 +133,7 @@ type OverviewTenant = Omit<Tenant, 'whatsapp'> & {
   instagram_status: InstagramHealth['status'] | null;
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
+  has_catalog: number;
   rule_count: number;
   pending_attendance: number;
   pending_claims: number;
@@ -148,9 +148,7 @@ function firstSteps(tenant: OverviewTenant, whatsappHealth?: string | null) {
     !['disconnected', 'error'].includes(whatsappHealth ?? 'unknown');
   return {
     settings: workspaceSettingsMissing(config, parseWorkspaceModules(tenant)).length === 0,
-    catalog: catalogItems(config).some(
-      (item) => item.checked !== false && Boolean(item.name?.trim()),
-    ),
+    catalog: Number(tenant.has_catalog) === 1,
     rule: Number(tenant.rule_count) > 0,
     channel: whatsapp || tenant.instagram_status === 'connected',
     active: tenant.whatsapp_ai_enabled === 1 || tenant.instagram_ai_enabled === 1,
@@ -170,6 +168,7 @@ export async function accountOverview(
       .prepare(`SELECT ${tenantOfferSelect}, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
+      EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.checked=1 AND trim(c.name)<>'') AS has_catalog,
       (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
       (SELECT count(*) FROM payment_claims p WHERE p.tenant_id=tenants.id AND p.status='pending') AS pending_claims

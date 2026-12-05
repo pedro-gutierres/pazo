@@ -1,4 +1,3 @@
-import { tenantConfig } from '../account';
 import {
   confirmUpcomingAppointmentForContact,
   createAppointment,
@@ -25,7 +24,7 @@ import {
 import { recordPaymentClaim } from '../crm';
 import { meetingAllowsProfessional, ruleMeeting, type ResolvedRule } from '../rules';
 import { validLocalDate } from '../shared/dates';
-import type { BotConfig, ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
+import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import type { AttendanceRuntime, MeetingProposalOutcome } from './engine';
 import { saveQualification } from './qualification-repo';
 
@@ -59,14 +58,11 @@ async function proposeMeetingSlot(
   if (!proactive && !validLocalDate(preferred)) {
     return { ok: false, message: 'Qual dia e horário você prefere para a reunião?' };
   }
-  const config = tenantConfig(tenant);
-  const offer = selectedCatalogItems(config, rule)?.[0];
+  const offer = selectedCatalogItems(tenant.catalog, rule)?.[0];
   if (!offer?.duration) return { ok: false, message: SCHEDULING_UNAVAILABLE };
 
   const eligible = (await listProfessionals(env.DB, tenant.id, true)).filter(
-    (pro) =>
-      meetingAllowsProfessional(meeting, pro.id) &&
-      professionalOffersService(pro, config, offer.id),
+    (pro) => meetingAllowsProfessional(meeting, pro.id) && professionalOffersService(pro, offer.id),
   );
   const now = Date.now();
   const received = Date.parse(
@@ -116,7 +112,6 @@ export interface ProductionRuntimeParams {
   job: ChannelReplyJob;
   run: ReplyRun;
   tenant: Tenant;
-  config: BotConfig;
   channel: SupportedChannel;
   rule: ResolvedRule | null;
   rows: InboundRow[];
@@ -125,8 +120,7 @@ export interface ProductionRuntimeParams {
 }
 
 export function createProductionRuntime(params: ProductionRuntimeParams): AttendanceRuntime {
-  const { env, job, run, tenant, config, channel, rule, rows, expected, answeredQuestionIds } =
-    params;
+  const { env, job, run, tenant, channel, rule, rows, expected, answeredQuestionIds } = params;
   const meeting = ruleMeeting(rule);
   let loadedOffer: MeetingOffer | null | undefined;
   const getPreviousOffer = async () => {
@@ -220,7 +214,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
       const eligible = activeProfessionals.filter(
         (pro) =>
           (!isMeeting || meetingAllowsProfessional(meeting, pro.id)) &&
-          professionalOffersService(pro, config, offer.id),
+          professionalOffersService(pro, offer.id),
       );
 
       const requestedSpecific = professionalId != null || Boolean(professionalName);
@@ -271,7 +265,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
         source,
         {
           id: offer.id,
-          config: tenant.bot_config,
+          catalogSnapshot: tenant.catalog_snapshot,
           scope: professional.catalog_scope_json ?? null,
         },
       );

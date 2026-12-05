@@ -6,7 +6,7 @@ import { selectNavigationTab } from '../core/router';
 import { close as closeControls } from '../ui/ui';
 import { agendaHooks } from '../core/agenda-hooks';
 import { registerScreen } from '../core/screens';
-import { currentConfig } from '../core/state';
+import { currentCatalog } from '../core/state';
 import { h } from 'preact';
 import {
   defaultProductKind,
@@ -83,7 +83,7 @@ function showError(message = '') {
 function storeCatalog(result: CatalogData) {
   data = result;
   const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
-  currentConfig.value = { business_name: '', ...currentConfig.value, catalog_items: items };
+  currentCatalog.value = items;
 }
 
 const isService = (item: CatalogEntry) => !item.kind || item.kind === 'service';

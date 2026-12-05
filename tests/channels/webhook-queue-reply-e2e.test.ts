@@ -10,6 +10,7 @@ import type { Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { MockD1Database } from '../helpers/d1-mock';
 import { claudeText, seedRule, triageRule } from '../helpers/rule-fixtures';
+import { seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const inbox = 'pazo-inbox';
@@ -142,10 +143,11 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     JSON.stringify({
       business_name: 'Workspace E2E',
       hours: 'Das 8h às 18h.',
-      channels: { whatsapp: { rule_id: whatsappRule }, instagram: { rule_id: instagramRule } },
     }),
     tenantId,
   );
+  seedChannelSettingsFixture(db.sqlite, tenantId, 'whatsapp', { rule_id: whatsappRule });
+  seedChannelSettingsFixture(db.sqlite, tenantId, 'instagram', { rule_id: instagramRule });
 
   let aiCalls = 0;
   const modelImages: string[][] = [];
@@ -720,10 +722,10 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
     JSON.stringify({
       business_name: 'Workspace Trace',
       hours: 'Das 8h às 18h.',
-      channels: { whatsapp: { rule_id: ruleId } },
     }),
     tenantId,
   );
+  seedChannelSettingsFixture(db.sqlite, tenantId, 'whatsapp', { rule_id: ruleId });
 
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     const url = new URL(input);
