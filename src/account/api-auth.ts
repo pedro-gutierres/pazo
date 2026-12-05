@@ -10,6 +10,7 @@ import { getUserById, type UserRecord } from './users-repo';
 import { htmlResponse, jsonResponse } from '../shared/http';
 import { resolvePortalHost, type RequestPortalContext } from './portal-host';
 import { resolveUserTeamRole, resolveWorkspaceRole } from './team-access';
+import { findWorkspaceStatusByIdentifier } from './workspaces-repo';
 
 export type AuthenticatedAccount = {
   session: SessionUser;
@@ -119,10 +120,7 @@ export async function authorizeWorkspace(
   userId: number,
   portal?: RequestPortalContext,
 ): Promise<AuthorizedWorkspace | AccessError> {
-  const workspace = await db
-    .prepare('SELECT id,active FROM tenants WHERE slug=?1 OR id=?2 ORDER BY slug=?1 DESC LIMIT 1')
-    .bind(identifier.toLowerCase(), identifier)
-    .first<{ id: string; active: number }>();
+  const workspace = await findWorkspaceStatusByIdentifier(db, identifier);
   if (workspace?.active !== 1) {
     return {
       response: jsonResponse(

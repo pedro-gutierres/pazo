@@ -1,18 +1,28 @@
 import { handleAttendanceActivation } from '../attendance';
 import { AppError } from '../shared/errors';
-import type { Env, Tenant, WorkspaceRole, WorkspaceSummary } from '../shared/types';
+import type { Env, Tenant, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
 import { getUserById } from './users-repo';
 import { authenticateAccount, requireSession } from './api-auth';
 import { isSuperAdminAuthorized } from './auth';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import { accountOffer, effectiveAccountOfferId } from '../billing';
+import { accountOffer } from '../billing';
 import { defaultWorkspaceModules, parseWorkspaceModules } from './workspace-modules';
 import { workspaceBody, type WorkspaceInput } from './workspace-contract';
 import { tenantConfig } from './access';
 import { syncSoloProfessional } from '../agenda';
 import type { RequestPortalContext } from './portal-host';
-import { teamMemberHasWorkspaceSql } from './team-access';
+import { hasAccountTeamMembersOrInvites } from './team-access-repo';
+import {
+  countActiveWorkspaceProfessionals,
+  findFirstOwnedWorkspace,
+  findWorkspaceConfigAndModules,
+  insertWorkspaceWithinPlanLimit,
+  listOwnedWorkspaceRows,
+  listTeamMemberWorkspaceRows,
+  updateWorkspaceMetadataAndModules,
+  type WorkspaceRow,
+} from './workspaces-repo';
 
 import { handleTrackingRoutes } from '../routes/tracking';
 import { workspaceCrmRoutes } from '../routes/crm';
@@ -35,21 +45,6 @@ function workspaceInput(body: WorkspaceInput) {
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   return { name, modules: body.modules };
 }
-
-type WorkspaceRow = {
-  id: string;
-  slug: string | null;
-  name: string;
-  modules_json: string | null;
-  team_structure: string | null;
-  owner_user_id: number | null;
-  phone_number_id: string;
-  wa_display_phone: string | null;
-  created_at: string;
-  role: WorkspaceRole;
-  owner_name: string | null;
-  owner_email: string | null;
-};
 
 function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
   const isConfigured = Boolean(r.phone_number_id && !r.phone_number_id.startsWith('unconfigured:'));
@@ -75,18 +70,7 @@ export async function hasActiveTeamDirectory(
   db: D1Database,
   ownerUserId: number,
 ): Promise<boolean> {
-  const row = await db
-    .prepare(`
-    SELECT 1 AS found FROM account_teams at
-    WHERE at.owner_user_id = ?1 AND (
-      EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = at.id)
-      OR EXISTS (SELECT 1 FROM team_invites ti WHERE ti.team_id = at.id)
-    )
-    LIMIT 1
-  `)
-    .bind(ownerUserId)
-    .first<{ found: number }>();
-  return Boolean(row?.found);
+  return hasAccountTeamMembersOrInvites(db, ownerUserId);
 }
 
 export async function listUserWorkspaces(
@@ -98,59 +82,20 @@ export async function listUserWorkspaces(
 
   if (portal?.kind === 'team') {
     if (portal.team.owner_user_id === userId) {
-      const { results } = await db
-        .prepare(`
-        SELECT
-          t.id, t.slug, t.name, t.modules_json,
-          CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
-          t.owner_user_id, t.phone_number_id, t.wa_display_phone, t.created_at,
-          'owner' AS role,
-          u.name AS owner_name, u.email AS owner_email
-        FROM tenants t
-        LEFT JOIN users u ON u.id = t.owner_user_id
-        WHERE t.owner_user_id = ?1 AND t.active = 1
-        ORDER BY t.created_at DESC, t.id
-      `)
-        .bind(userId)
-        .all<WorkspaceRow>();
+      const results = await listOwnedWorkspaceRows(db, userId);
       return results.map((r) => mapWorkspaceRow(r, userId));
     }
 
-    const { results } = await db
-      .prepare(`
-      SELECT
-        t.id, t.slug, t.name, t.modules_json,
-        CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
-        t.owner_user_id, t.phone_number_id, t.wa_display_phone, t.created_at,
-        tm.role AS role,
-        u.name AS owner_name, u.email AS owner_email
-      FROM tenants t
-      JOIN team_members tm ON tm.team_id = ?2 AND tm.user_id = ?1
-      LEFT JOIN users u ON u.id = t.owner_user_id
-      WHERE t.owner_user_id = ?3 AND t.active = 1
-        AND ${teamMemberHasWorkspaceSql('t', '?1', undefined, '?2')}
-      ORDER BY t.created_at DESC, t.id
-    `)
-      .bind(userId, portal.team.id, portal.team.owner_user_id)
-      .all<WorkspaceRow>();
+    const results = await listTeamMemberWorkspaceRows(
+      db,
+      userId,
+      portal.team.id,
+      portal.team.owner_user_id,
+    );
     return results.map((r) => mapWorkspaceRow(r, userId));
   }
 
-  const { results } = await db
-    .prepare(`
-    SELECT
-      t.id, t.slug, t.name, t.modules_json,
-      CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
-      t.owner_user_id, t.phone_number_id, t.wa_display_phone, t.created_at,
-      'owner' AS role,
-      u.name AS owner_name, u.email AS owner_email
-    FROM tenants t
-    LEFT JOIN users u ON u.id = t.owner_user_id
-    WHERE t.owner_user_id = ?1 AND t.active = 1
-    ORDER BY t.created_at DESC, t.id
-  `)
-    .bind(userId)
-    .all<WorkspaceRow>();
+  const results = await listOwnedWorkspaceRows(db, userId);
   return results.map((r) => mapWorkspaceRow(r, userId));
 }
 
@@ -165,28 +110,18 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
-  const created = await db
-    .prepare(`
-    INSERT INTO tenants (id,slug,name,phone_number_id,contact_email,bot_config,modules_json,
-      schedule_mode,owner_user_id,created_at)
-    SELECT ?1,?2,?3,?4,u.email,?5,?6,'pazo',u.id,?7
-    FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
-    WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
-      (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
-  `)
-    .bind(
-      id,
-      slug,
-      name,
-      `unconfigured:${id}`,
-      JSON.stringify(config),
-      JSON.stringify(workspaceModules),
-      now,
-      userId,
-    )
-    .run();
+  const created = await insertWorkspaceWithinPlanLimit(db, {
+    id,
+    slug,
+    name,
+    phoneNumberId: `unconfigured:${id}`,
+    botConfigJson: JSON.stringify(config),
+    modulesJson: JSON.stringify(workspaceModules),
+    createdAt: now,
+    ownerUserId: userId,
+  });
 
-  if (!created.meta.changes) {
+  if (!created) {
     const offer = await accountOffer(db, userId);
     if (offer?.workspaces != null) throw new WorkspaceLimitError(offer.name, offer.workspaces);
     throw new Error('A conta ou a oferta mudou. Tente novamente.');
@@ -211,12 +146,9 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
 }
 
 async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
-  const [owner, proRow] = await Promise.all([
+  const [owner, activeProfessionalsCount] = await Promise.all([
     tenant.owner_user_id ? getUserById(db, tenant.owner_user_id) : null,
-    db
-      .prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
-      .bind(tenant.id)
-      .first<{ total: number }>(),
+    countActiveWorkspaceProfessionals(db, tenant.id),
   ]);
   return {
     workspace: {
@@ -228,33 +160,23 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
       is_owner: isOwner,
       owner_name: owner?.name,
       owner_email: owner?.email,
-      active_professionals_count: Number(proRow?.total ?? 0),
+      active_professionals_count: activeProfessionalsCount,
     },
   };
 }
 
 async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceInput) {
   const { name, modules } = workspaceInput(body);
-  const result = await db
-    .prepare(`
-    UPDATE tenants SET name=COALESCE(?1,name),
-      modules_json=CASE WHEN ?2 IS NULL THEN modules_json ELSE json_patch(
-        json_patch(?3,CASE WHEN json_valid(modules_json) THEN modules_json ELSE '{}' END),?2) END
-    WHERE id=?4 AND active=1
-  `)
-    .bind(
-      name ?? null,
-      modules ? JSON.stringify(modules) : null,
-      JSON.stringify(defaultWorkspaceModules),
-      tenant.id,
-    )
-    .run();
-  if (!result.meta.changes) throw new Error('Negócio inativo ou não encontrado.');
+  const updated = await updateWorkspaceMetadataAndModules(
+    db,
+    tenant.id,
+    name ?? null,
+    modules ? JSON.stringify(modules) : null,
+    JSON.stringify(defaultWorkspaceModules),
+  );
+  if (!updated) throw new Error('Negócio inativo ou não encontrado.');
   if (modules && Object.hasOwn(modules, 'health')) {
-    const freshRow = await db
-      .prepare('SELECT bot_config, modules_json FROM tenants WHERE id = ?1')
-      .bind(tenant.id)
-      .first<{ bot_config: string; modules_json: string }>();
+    const freshRow = await findWorkspaceConfigAndModules(db, tenant.id);
     if (freshRow) {
       const cfg = tenantConfig({ ...tenant, bot_config: freshRow.bot_config });
       if (cfg.team_structure === 'solo') {
@@ -349,10 +271,5 @@ export async function handleWorkspaceRoutes(
 
 /** Primeiro espaço de trabalho ativo do titular, o mais antigo. */
 export function firstOwnedWorkspace(db: D1Database, userId: number) {
-  return db
-    .prepare(
-      'SELECT t.* FROM tenants t WHERE t.owner_user_id = ?1 AND t.active = 1 ORDER BY t.created_at ASC LIMIT 1',
-    )
-    .bind(userId)
-    .first<Tenant>();
+  return findFirstOwnedWorkspace(db, userId);
 }

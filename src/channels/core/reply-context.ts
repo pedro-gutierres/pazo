@@ -16,6 +16,7 @@ import {
   conversationForTenant,
   lastInstagramInboundMs,
 } from './channel-conversations-repo';
+import { listRecentConversationMessagesBefore } from './reply-context-repo';
 import type { MeetingOffer, ReplyRun } from '../whatsapp/whatsapp-replies-repo';
 
 export type Delivery = {
@@ -134,11 +135,12 @@ export async function replyHistory(
   text: string,
   identifyMessages = false,
 ) {
-  const { results } =
-    await env.DB.prepare(`SELECT id,body,direction FROM messages WHERE tenant_id=?1 AND conversation_id=?2
-    AND id<?3 AND body IS NOT NULL ORDER BY id DESC LIMIT 20`)
-      .bind(job.tenantId, job.conversationId, firstMessageId)
-      .all<{ id: number; body: string; direction: 'in' | 'out' }>();
+  const results = await listRecentConversationMessagesBefore(
+    env.DB,
+    job.tenantId,
+    job.conversationId,
+    firstMessageId,
+  );
   const turns: ChatTurn[] = results.reverse().map((message) => ({
     role: message.direction === 'in' ? 'user' : 'assistant',
     content:

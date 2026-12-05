@@ -1,4 +1,9 @@
 import type { DeadLetterOccurrence, DeadLetterQueue } from './dead-letter-contract';
+import {
+  deleteDeadLettersBefore,
+  insertDeadLetterOccurrence,
+  loadDeadLetterSummary,
+} from './dead-letters-repo';
 import { logError, logWarn } from '../../shared/log';
 
 const DAY_MS = 86_400_000;
@@ -49,13 +54,14 @@ export async function recordDeadLetter(
   now = Date.now(),
 ): Promise<void> {
   const { channel, job_kind } = deadLetterMetadata(queue, message.body);
-  const result = await db
-    .prepare(`INSERT INTO queue_dead_letters (queue_name, message_id, channel, job_kind, created_at)
-      VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (queue_name, message_id) DO NOTHING`)
-    .bind(queue, message.id, channel, job_kind, now)
-    .run();
-  if (!result.success) throw new Error('DLQ_PERSISTENCE_FAILED');
-  if (result.meta.changes) {
+  const inserted = await insertDeadLetterOccurrence(db, {
+    queue,
+    messageId: message.id,
+    channel,
+    jobKind: job_kind,
+    createdAt: now,
+  });
+  if (inserted) {
     logWarn('QUEUE_DLQ_CAPTURED', {
       queue,
       channel,
@@ -81,30 +87,9 @@ export async function consumeDeadLetters(
 }
 
 export async function purgeDeadLetters(db: D1Database, now = Date.now()) {
-  const result = await db
-    .prepare('DELETE FROM queue_dead_letters WHERE created_at < ?1')
-    .bind(now - RETENTION_MS)
-    .run();
-  if (!result.success) throw new Error('DLQ_PURGE_FAILED');
-  return result.meta.changes;
+  return deleteDeadLettersBefore(db, now - RETENTION_MS);
 }
 
 export async function summarizeDeadLetters(db: D1Database, now = Date.now()) {
-  const [totals, { results: recent }] = await Promise.all([
-    db
-      .prepare(`SELECT COUNT(CASE WHEN created_at >= ?1 THEN 1 END) AS dlq_24h,
-      COUNT(*) AS dlq_7d FROM queue_dead_letters WHERE created_at >= ?2`)
-      .bind(now - DAY_MS, now - 7 * DAY_MS)
-      .first<{ dlq_24h: number; dlq_7d: number }>(),
-    db
-      .prepare(`SELECT queue_name, channel, job_kind, created_at FROM queue_dead_letters
-      WHERE created_at >= ?1 ORDER BY created_at DESC, queue_name, message_id LIMIT 10`)
-      .bind(now - RETENTION_MS)
-      .all<DeadLetterOccurrence>(),
-  ]);
-  return {
-    dlq_24h: totals?.dlq_24h ?? 0,
-    dlq_7d: totals?.dlq_7d ?? 0,
-    recent,
-  };
+  return loadDeadLetterSummary(db, now - DAY_MS, now - 7 * DAY_MS, now - RETENTION_MS);
 }

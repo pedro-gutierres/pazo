@@ -4,7 +4,7 @@ import { commercialAccess, tenantConfig } from './access';
 import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
 import type { RegistrationInput } from './auth-contract';
 import { getTenantById } from './business-repo';
-import { getUserByEmail } from './users-repo';
+import { createRegisteredUserAndClearVerification, getUserByEmail } from './users-repo';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { agendaModeBody } from '../agenda';
 import { generateUserSlug } from '../shared/slug';
@@ -13,7 +13,7 @@ import { registrationTokenValid, validRegistrationEmail } from './registration-v
 import { requireSession } from './api-auth';
 import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
-import { validAgendaAvailability } from '../agenda';
+import { updateWorkspaceScheduleModeIfAvailable } from './workspaces-repo';
 import { ruleSummary, loadWorkspaceRules } from '../rules';
 import { logError } from '../shared/log';
 
@@ -45,12 +45,7 @@ export async function registerAccount(body: RegistrationInput, env: Env, isSecur
     const userSlug = generateUserSlug();
     const hash = await hashPassword(password);
     const now = new Date().toISOString();
-    await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO users (slug,tenant_id,email,password_hash,name,role,active,plan_tier,commercial_status,plan_status,created_at) VALUES (?1,'',?2,?3,'','user',1,'free','free','active',?4)",
-      ).bind(userSlug, email, hash, now),
-      env.DB.prepare('DELETE FROM registration_verifications WHERE email = ?1').bind(email),
-    ]);
+    await createRegisteredUserAndClearVerification(env.DB, userSlug, email, hash, now);
 
     const user = await getUserByEmail(env.DB, email);
     if (!user) throw new Error('REGISTER_USER_MISSING');
@@ -113,12 +108,13 @@ export async function handleOnboarding(
         400,
       );
     }
-    const result =
-      await env.DB.prepare(`UPDATE tenants SET schedule_mode=?2,agenda_reviewed_at=?3,agenda_ready_at=?3
-      WHERE id=?1 AND (${validAgendaAvailability})`)
-        .bind(tenant.id, body.mode, new Date().toISOString())
-        .run();
-    if (!result.meta.changes)
+    const updatedScheduleMode = await updateWorkspaceScheduleModeIfAvailable(
+      env.DB,
+      tenant.id,
+      body.mode,
+      new Date().toISOString(),
+    );
+    if (!updatedScheduleMode)
       return jsonResponse(
         { error: 'Confira os dias e expedientes dos profissionais ativos na Agenda.' },
         409,

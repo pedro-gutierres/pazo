@@ -350,7 +350,7 @@ export async function handleTrackingRoutes(
   tenant: Tenant,
 ) {
   const method = request.method;
-  const webhookRoute = /^\/api\/workspace\/webhooks(?:\/([\w-]+)(\/test)?)?$/.exec(pathname);
+  const webhookRoute = pathname.match(/^\/api\/workspace\/webhooks(?:\/([\w-]+)(\/test)?)?$/);
   const configRoute = pathname === '/api/workspace/tracking';
   const capiTest = pathname === '/api/workspace/tracking/capi-test';
   if (!configRoute && !capiTest && !webhookRoute) return null;

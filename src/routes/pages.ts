@@ -102,7 +102,7 @@ export async function handlePageRoutes(
   }
 
   // Convite no subdomínio da equipe (/convite/:token)
-  const inviteMatch = /^\/convite\/([^/]+)\/?$/.exec(url.pathname);
+  const inviteMatch = url.pathname.match(/^\/convite\/([^/]+)\/?$/);
   if (inviteMatch?.[1]) {
     if (portal.kind !== 'team') {
       return htmlResponse(

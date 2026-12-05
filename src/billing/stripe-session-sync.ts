@@ -9,6 +9,7 @@ import {
 } from './stripe-client';
 import { processStripeEvent } from './stripe-subscription-events';
 import { logWarn } from '../shared/log';
+import { claimTenantRenewalRecheck, listTenantsDueForRenewalRecheck } from './stripe-checkout-repo';
 
 export async function syncCheckoutSession(env: Env, tenant: Tenant, sessionId: string) {
   if (!sessionId.startsWith('cs_')) throw new Error('INVALID_SESSION');
@@ -44,21 +45,11 @@ export async function syncCheckoutSession(env: Env, tenant: Tenant, sessionId: s
 
 export async function reconcileRenewals(env: Env, now: number) {
   if (!env.STRIPE_SECRET_KEY) return;
-  const { results } = await env.DB.prepare(`SELECT id,stripe_subscription_id FROM tenants
-    WHERE stripe_subscription_id IS NOT NULL AND subscription_ends_at IS NOT NULL
-      AND billing_recheck_at<=?1 AND billing_status IN ('active','past_due')
-      AND (paid_transaction_id IS NULL OR julianday(subscription_ends_at)<=julianday(?2))
-    ORDER BY billing_recheck_at LIMIT 5`)
-    .bind(now, new Date(now).toISOString())
-    .all<{ id: string; stripe_subscription_id: string }>();
+  const results = await listTenantsDueForRenewalRecheck(env.DB, now, new Date(now).toISOString());
 
   for (const row of results) {
-    const claimed = await env.DB.prepare(
-      'UPDATE tenants SET billing_recheck_at=?2 WHERE id=?1 AND billing_recheck_at<=?3',
-    )
-      .bind(row.id, now + 15 * 60000, now)
-      .run();
-    if (!claimed.meta.changes) continue;
+    const claimed = await claimTenantRenewalRecheck(env.DB, row.id, now + 15 * 60000, now);
+    if (!claimed) continue;
     try {
       await withBillingLock(env, row.id, async () => {
         const sub = await stripeRequest<StripeSubscription>(

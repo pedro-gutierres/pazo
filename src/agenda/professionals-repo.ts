@@ -1,6 +1,14 @@
 import type { ProfessionalRecord } from '../shared/types';
 import type { ProfessionalScope } from '../catalog';
-import { refreshAgendaAfterProfessionalChange } from './readiness';
+import { refreshAgendaAfterProfessionalChange } from './readiness-repo';
+
+export async function countActiveProfessionals(db: D1Database, tenantId: string): Promise<number> {
+  const row = await db
+    .prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
+    .bind(tenantId)
+    .first<{ total: number }>();
+  return Number(row?.total ?? 0);
+}
 
 export async function listProfessionals(
   db: D1Database,

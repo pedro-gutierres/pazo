@@ -1,6 +1,11 @@
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
 import { AppError } from '../shared/errors';
-import { createProfessional, listProfessionals, updateProfessional } from './professionals-repo';
+import {
+  countActiveProfessionals,
+  createProfessional,
+  listProfessionals,
+  updateProfessional,
+} from './professionals-repo';
 
 export interface DailyShift {
   start: string;
@@ -85,12 +90,9 @@ export function formatProfessionalDailySchedule(
 }
 
 export async function validateSoloTransition(db: D1Database, tenantId: string): Promise<void> {
-  const proRow = await db
-    .prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
-    .bind(tenantId)
-    .first<{ total: number }>();
+  const activeCount = await countActiveProfessionals(db, tenantId);
 
-  if (Number(proRow?.total ?? 0) > 1) {
+  if (activeCount > 1) {
     throw new SoloTransitionError(
       'Este negócio possui mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda → Profissionais antes de mudar para "Trabalho sozinho".',
     );

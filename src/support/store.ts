@@ -5,25 +5,20 @@ export type {
   SupportSummary,
   SupportTurn,
 } from './support-contract';
-import type {
-  SupportConversation,
-  SupportHistory,
-  SupportMessage,
-  SupportTurn,
-} from './support-contract';
+import type { SupportConversation, SupportHistory } from './support-contract';
+import {
+  deleteExpiredSupportData,
+  findPendingSupportTurn,
+  findSupportThread,
+  getSupportMessages,
+  listSupportThreadRows,
+} from './support-repo';
 
-interface ThreadRow {
-  id: string;
-  updatedAt: string;
-  title: string | null;
-  firstQuestion: string | null;
-}
+export { getSupportMessages };
 
 const RETENTION_MS = 365 * 86_400_000;
 const HISTORY_PAGE_SIZE = 30;
 const MESSAGE_PAGE_SIZE = 100;
-const FIRST_QUESTION = `(SELECT content FROM support_messages
-  WHERE thread_id=th.id AND role='user' ORDER BY id LIMIT 1)`;
 
 export function supportCutoff(now = Date.now()) {
   return new Date(now - RETENTION_MS).toISOString();
@@ -41,12 +36,7 @@ export function getSupportThread(
   threadId: string,
   now = Date.now(),
 ) {
-  return db
-    .prepare(`SELECT th.id, th.title, th.updated_at AS updatedAt, ${FIRST_QUESTION} AS firstQuestion
-    FROM support_threads th JOIN users u ON u.id=th.user_id
-    WHERE th.user_id=?1 AND th.id=?2 AND th.updated_at>?3 AND u.active=1`)
-    .bind(userId, threadId, supportCutoff(now))
-    .first<ThreadRow>();
+  return findSupportThread(db, userId, threadId, supportCutoff(now));
 }
 
 export function parseSupportCursor(cursor: string) {
@@ -68,14 +58,13 @@ export async function listSupportThreads(
   userId: number,
   before: ReturnType<typeof parseSupportCursor>,
 ): Promise<SupportHistory> {
-  const { results } = await db
-    .prepare(`SELECT th.id, th.title, th.updated_at AS updatedAt, ${FIRST_QUESTION} AS firstQuestion
-    FROM support_threads th JOIN users u ON u.id=th.user_id
-    WHERE th.user_id=?1 AND th.updated_at>?2 AND u.active=1
-      AND (?3 IS NULL OR (th.updated_at,th.id)<(?3,?4))
-    ORDER BY th.updated_at DESC,th.id DESC LIMIT ?5`)
-    .bind(userId, supportCutoff(), before?.date ?? null, before?.id ?? null, HISTORY_PAGE_SIZE + 1)
-    .all<ThreadRow>();
+  const results = await listSupportThreadRows(
+    db,
+    userId,
+    supportCutoff(),
+    before,
+    HISTORY_PAGE_SIZE + 1,
+  );
   const page = results.slice(0, HISTORY_PAGE_SIZE);
   const last = page.at(-1);
   return {
@@ -88,20 +77,6 @@ export async function listSupportThreads(
   };
 }
 
-export async function getSupportMessages(
-  db: D1Database,
-  threadId: string,
-  limit: number,
-  before?: number,
-) {
-  const { results } = await db
-    .prepare(`SELECT CAST(id AS TEXT) AS id,role,content,created_at AS createdAt
-    FROM support_messages WHERE thread_id=?1 AND (?3 IS NULL OR id<?3) ORDER BY id DESC LIMIT ?2`)
-    .bind(threadId, limit, before ?? null)
-    .all<SupportMessage>();
-  return results.reverse();
-}
-
 export async function getSupportState(
   db: D1Database,
   userId: number,
@@ -111,16 +86,7 @@ export async function getSupportState(
   const now = Date.now();
   const thread = await getSupportThread(db, userId, threadId, now);
   if (!thread) return null;
-  const attempt =
-    before === undefined
-      ? await db
-          .prepare(`SELECT r.request_id AS requestId, r.status, r.lease_until AS leaseUntil
-      FROM support_chat_requests r WHERE r.user_id=?1 AND r.thread_id=?2
-        AND r.request_id=(SELECT request_id FROM support_messages WHERE thread_id=?2 AND role='user' ORDER BY id DESC LIMIT 1)
-        AND r.status<>'completed'`)
-          .bind(userId, threadId)
-          .first<SupportTurn>()
-      : null;
+  const attempt = before === undefined ? await findPendingSupportTurn(db, userId, threadId) : null;
   const messages = await getSupportMessages(db, thread.id, MESSAGE_PAGE_SIZE + 1, before);
   const turn =
     attempt?.status === 'pending' && attempt.leaseUntil <= now
@@ -132,15 +98,5 @@ export async function getSupportState(
 }
 
 export async function purgeExpiredSupportData(db: D1Database, now = Date.now()) {
-  await db.batch([
-    db
-      .prepare(`DELETE FROM support_threads WHERE id IN (
-      SELECT id FROM support_threads WHERE updated_at<=?1 ORDER BY updated_at LIMIT 100)`)
-      .bind(supportCutoff(now)),
-    db
-      .prepare(
-        'DELETE FROM support_chat_attempts WHERE rowid IN (SELECT rowid FROM support_chat_attempts WHERE at<?1 LIMIT 1000)',
-      )
-      .bind(now - 10 * 60_000),
-  ]);
+  await deleteExpiredSupportData(db, supportCutoff(now), now - 10 * 60_000);
 }

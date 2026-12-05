@@ -207,3 +207,20 @@ export async function ensureUserSlug(
   user.slug = slug;
   return slug;
 }
+
+export async function createRegisteredUserAndClearVerification(
+  db: D1Database,
+  userSlug: string,
+  email: string,
+  passwordHash: string,
+  createdAt: string,
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO users (slug,tenant_id,email,password_hash,name,role,active,plan_tier,commercial_status,plan_status,created_at) VALUES (?1,'',?2,?3,'','user',1,'free','free','active',?4)",
+      )
+      .bind(userSlug, email, passwordHash, createdAt),
+    db.prepare('DELETE FROM registration_verifications WHERE email = ?1').bind(email),
+  ]);
+}

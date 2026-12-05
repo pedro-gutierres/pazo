@@ -34,7 +34,7 @@ export {
   ruleSummary,
   ruleVersion,
   updateRuleAndPause,
-} from './repository';
+} from './rules-repo';
 export { ruleDeleteBody, ruleSaveBody } from './rule-input-contract';
 export {
   catalogId,

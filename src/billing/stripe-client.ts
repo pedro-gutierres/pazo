@@ -1,4 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
+import { acquireTenantBillingLock, releaseTenantBillingLock } from './stripe-checkout-repo';
 
 export class StripeApiError extends Error {
   constructor(
@@ -336,19 +337,11 @@ export async function ownedSubscription(env: Env, tenant: Tenant): Promise<Strip
 export async function withBillingLock<T>(env: Env, tenantId: string, action: () => Promise<T>) {
   const token = crypto.randomUUID(),
     now = Date.now();
-  const lock = await env.DB.prepare(
-    'UPDATE tenants SET billing_lock_token=?2,billing_lock_until=?3 WHERE id=?1 AND billing_lock_until<=?4',
-  )
-    .bind(tenantId, token, now + 120000, now)
-    .run();
-  if (!lock.meta.changes) throw new Error('BILLING_BUSY');
+  const acquired = await acquireTenantBillingLock(env.DB, tenantId, token, now + 120000, now);
+  if (!acquired) throw new Error('BILLING_BUSY');
   try {
     return await action();
   } finally {
-    await env.DB.prepare(
-      'UPDATE tenants SET billing_lock_until=0,billing_lock_token=NULL WHERE id=?1 AND billing_lock_token=?2',
-    )
-      .bind(tenantId, token)
-      .run();
+    await releaseTenantBillingLock(env.DB, tenantId, token);
   }
 }

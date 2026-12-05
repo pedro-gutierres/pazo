@@ -1,5 +1,25 @@
 import type { Env, Tenant } from '../shared/types';
 import { stripeEnvironment } from './stripe-client';
+import {
+  deleteReleasedPlanUsage,
+  effectiveAccountOfferId,
+  findAccountOffer,
+  findOfferByEnvironmentPrice,
+  findOfferById,
+  findOfferPriceId,
+  findPlanUsageStatus,
+  findTenantOwnerUserId,
+  findTenantWithOffer,
+  listPlanUsageTotals,
+  listPublishedOffers,
+  offerColumns,
+  reservePlanUsageRow,
+  tenantOfferFrom,
+  tenantOfferSelect,
+  updatePlanUsageStatus,
+} from './plans-repo';
+
+export { effectiveAccountOfferId, offerColumns, tenantOfferFrom, tenantOfferSelect };
 
 export type PlanTier = 'free' | 'pro' | 'ultra';
 export type BillingCycle = 'monthly' | 'yearly';
@@ -49,107 +69,19 @@ export type PlanOffer = PlanLimits & {
   yearly: number;
   published: number;
 };
-export const offerColumns =
-  'id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published,workspaces';
-const offerJson = `json_object(${offerColumns
-  .split(',')
-  .map((column) => `'${column}',o.${column}`)
-  .join(',')})`;
-const paidOfferId = `COALESCE(NULLIF(u.plan_offer_id,'free-v1'),u.plan_tier||'-v1')`;
-const freeOfferId = `(SELECT id FROM plan_offers WHERE plan_id='free' AND published=1)`;
-export const effectiveAccountOfferId = `CASE
-  WHEN u.plan_tier IN ('pro','ultra') AND COALESCE(u.paid_access_revoked,0)=0
-    AND (julianday(u.subscription_ends_at)>julianday('now') OR (
-      u.stripe_subscription_id IS NOT NULL AND u.auto_renew=1 AND u.renewal_canceled_at IS NULL
-      AND u.billing_status IN ('active','past_due') AND julianday(u.subscription_ends_at,'+7 days')>julianday('now')
-    )) THEN ${paidOfferId}
-  ELSE ${freeOfferId} END`;
-export const tenantOfferFrom = 'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id';
-const accountBillingColumns = [
-  'subscription_starts_at',
-  'subscription_ends_at',
-  'stripe_customer_id',
-  'stripe_subscription_id',
-  'billing_cycle',
-  'auto_renew',
-  'quota_anchor_at',
-  'quota_bridge_at',
-  'plan_price_id',
-  'paid_transaction_id',
-  'paid_access_revoked',
-  'billing_status',
-  'billing_event_at',
-  'billing_next_at',
-  'renewal_canceled_at',
-  'plan_status',
-];
-const workspaceColumns = [
-  'id',
-  'slug',
-  'name',
-  'active',
-  'created_at',
-  'owner_user_id',
-  'bot_config',
-  'modules_json',
-  'phone_number_id',
-  'waba_id',
-  'access_token_enc',
-  'wa_display_phone',
-  'wa_verified_name',
-  'wa_connected_at',
-  'whatsapp_diagnosed_at',
-  'wa_connection_generation',
-  'wa_connection_mode',
-  'wa_registration_pin_enc',
-  'wa_health_status',
-  'wa_health_failures',
-  'wa_health_updated_at',
-  'wa_health_error',
-  'monthly_responses_limit',
-  'whatsapp_ai_enabled',
-  'whatsapp_ai_version',
-  'agenda_ready_at',
-  'agenda_reviewed_at',
-  'schedule_mode',
-  'legal_name',
-  'cnpj',
-  'admin_phone',
-  'responsible_name',
-  'contact_email',
-];
-export const tenantOfferSelect = `${workspaceColumns.map((column) => `tenants.${column}`).join(',')},
-  COALESCE(u.plan_tier,'free') AS plan_tier,
-  CASE WHEN u.plan_tier IN ('pro','ultra') THEN ${paidOfferId} ELSE ${freeOfferId} END AS plan_offer_id,
-  COALESCE(u.commercial_status,'free') AS commercial_status,
-  ${accountBillingColumns.map((column) => `u.${column} AS ${column}`).join(',')},
-  (SELECT ${offerJson} FROM plan_offers o WHERE o.id=${paidOfferId}) AS active_offer,
-  (SELECT ${offerJson} FROM plan_offers o WHERE o.id=${freeOfferId}) AS free_offer`;
-
 export async function accountOffer(db: D1Database, userId: number) {
-  return db
-    .prepare(`SELECT o.* FROM users u JOIN plan_offers o
-    ON o.id=${effectiveAccountOfferId} WHERE u.id=?1`)
-    .bind(userId)
-    .first<PlanOffer>();
+  return findAccountOffer(db, userId);
 }
 
 export async function publishedOffers(db: D1Database) {
-  const { results } = await db
-    .prepare(
-      `SELECT ${offerColumns} FROM plan_offers WHERE published=1 ORDER BY plan_id<>'free',plan_id`,
-    )
-    .all<PlanOffer>();
+  const results = await listPublishedOffers(db);
   return Object.fromEntries(results.map((offer) => [offer.plan_id, offer])) as Record<
     string,
     PlanOffer
   >;
 }
 export async function getOffer(db: D1Database, id: string) {
-  return db
-    .prepare(`SELECT ${offerColumns} FROM plan_offers WHERE id=?1`)
-    .bind(id)
-    .first<PlanOffer>();
+  return findOfferById(db, id);
 }
 export function graceUntil(tenant: Tenant, now = Date.now()) {
   const end = Date.parse(tenant.subscription_ends_at || '');
@@ -205,11 +137,7 @@ export async function offerForPrice(
   id: string,
 ): Promise<(PlanOffer & { cycle: BillingCycle }) | null> {
   if (!id) return null;
-  const configured =
-    await env.DB.prepare(`SELECT o.*,p.cycle FROM plan_offer_prices p JOIN plan_offers o ON o.id=p.offer_id
-    WHERE p.environment=?1 AND p.price_id=?2`)
-      .bind(stripeEnvironment(env), id)
-      .first<PlanOffer & { cycle: BillingCycle }>();
+  const configured = await findOfferByEnvironmentPrice(env.DB, stripeEnvironment(env), id);
   if (configured) return configured;
   const old = identifyPrice(env, id);
   if (!old) return null;
@@ -217,11 +145,7 @@ export async function offerForPrice(
   return offer && { ...offer, cycle: old.cycle };
 }
 export async function offerPriceId(env: Env, offer: PlanOffer, cycle: BillingCycle) {
-  const mapped = await env.DB.prepare(
-    'SELECT price_id FROM plan_offer_prices WHERE offer_id=?1 AND environment=?2 AND cycle=?3',
-  )
-    .bind(offer.id, stripeEnvironment(env), cycle)
-    .first<string>('price_id');
+  const mapped = await findOfferPriceId(env.DB, offer.id, stripeEnvironment(env), cycle);
   return (
     mapped ||
     (offer.version === 1 && isPaidPlan(offer.plan_id)
@@ -328,67 +252,40 @@ export async function reservePlanUsage(
   amount = 1,
 ) {
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('INVALID_USAGE_AMOUNT');
-  const previous = await env.DB.prepare(
-    'SELECT status FROM plan_usage WHERE tenant_id=?1 AND metric=?2 AND request_id=?3',
-  )
-    .bind(tenant.id, metric, requestId)
-    .first<{ status: string }>();
+  const previous = await findPlanUsageStatus(env.DB, tenant.id, metric, requestId);
   if (previous && previous.status !== 'released')
     return previous.status === 'completed' ? 'replay' : 'pending';
   // Resolve the tier at reservation time; a queue job may cross a renewal
   // boundary while downloading media or waiting for a provider.
-  const current = await env.DB.prepare(
-    `SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.id=?1`,
-  )
-    .bind(tenant.id)
-    .first<Tenant>();
+  const current = await findTenantWithOffer(env.DB, tenant.id);
   if (current?.active !== 1) return 'limit';
   const now = Date.now(),
     context = quotaContext(current, now);
   const limit = context.limits[metric];
   try {
     if (previous?.status === 'released')
-      await env.DB.prepare(
-        "DELETE FROM plan_usage WHERE tenant_id=?1 AND metric=?2 AND request_id=?3 AND status='released'",
-      )
-        .bind(tenant.id, metric, requestId)
-        .run();
-    // The insert and its quota trigger are one atomic database statement.
-    const result =
-      await env.DB.prepare(`INSERT INTO plan_usage(user_id,tenant_id,month,metric,request_id,amount,limit_value,reserved_at,carry_month,grace_from,grace_limit,base_month)
-      SELECT ?19,t.id,?2,?3,?4,?5,?6,?7,?8,?9,?10,?18 FROM tenants t
-      LEFT JOIN users u ON u.id=t.owner_user_id
-      WHERE t.id=?1 AND t.active=1
-        AND u.billing_event_at IS ?11
-        AND u.quota_anchor_at IS ?12
-        AND COALESCE(u.paid_access_revoked,0)=?13
-        AND u.renewal_canceled_at IS ?14
-        AND COALESCE(u.auto_renew,1)=?15
-        AND (CASE WHEN u.plan_tier IN ('pro','ultra') THEN ${paidOfferId} ELSE ${freeOfferId} END) IS ?16
-        AND COALESCE(u.plan_tier,'free') IS ?17
-        AND t.owner_user_id IS ?19`)
-        .bind(
-          tenant.id,
-          context.window.key,
-          metric,
-          requestId,
-          amount,
-          limit,
-          new Date(now).toISOString(),
-          context.paidWindow.carry,
-          context.graceFrom,
-          context.graceEnd && limit === null ? PLANS.free[metric] : null,
-          current.billing_event_at ?? null,
-          current.quota_anchor_at ?? null,
-          current.paid_access_revoked ?? 0,
-          current.renewal_canceled_at ?? null,
-          current.auto_renew ?? 1,
-          current.plan_offer_id ?? null,
-          current.plan_tier ?? null,
-          context.paidWindow.key,
-          current.owner_user_id ?? null,
-        )
-        .run();
+      await deleteReleasedPlanUsage(env.DB, tenant.id, metric, requestId);
+    const result = await reservePlanUsageRow(env.DB, {
+      tenantId: tenant.id,
+      windowKey: context.window.key,
+      metric,
+      requestId,
+      amount,
+      limit,
+      reservedAt: new Date(now).toISOString(),
+      carryMonth: context.paidWindow.carry,
+      graceFrom: context.graceFrom,
+      graceLimit: context.graceEnd && limit === null ? PLANS.free[metric] : null,
+      billingEventAt: current.billing_event_at ?? null,
+      quotaAnchorAt: current.quota_anchor_at ?? null,
+      paidAccessRevoked: current.paid_access_revoked ?? 0,
+      renewalCanceledAt: current.renewal_canceled_at ?? null,
+      autoRenew: current.auto_renew ?? 1,
+      planOfferId: current.plan_offer_id ?? null,
+      planTier: current.plan_tier ?? null,
+      baseMonth: context.paidWindow.key,
+      ownerUserId: current.owner_user_id ?? null,
+    });
     if (!result.meta.changes) throw new Error('PLAN_CHANGED');
     return 'reserved';
   } catch (error) {
@@ -405,29 +302,25 @@ export async function finishPlanUsage(
   requestId: string,
   release = false,
 ) {
-  await env.DB.prepare(
-    "UPDATE plan_usage SET status=?4 WHERE tenant_id=?1 AND metric=?2 AND request_id=?3 AND status='reserved'",
-  )
-    .bind(tenantId, metric, requestId, release ? 'released' : 'completed')
-    .run();
+  await updatePlanUsageStatus(
+    env.DB,
+    tenantId,
+    metric,
+    requestId,
+    release ? 'released' : 'completed',
+  );
 }
 export async function planUsage(env: Env, tenant: Tenant, userId?: number) {
   const targetUserId =
-    tenant.owner_user_id ||
-    userId ||
-    (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
-      .bind(tenant.id)
-      .first<number>('owner_user_id'));
+    tenant.owner_user_id || userId || (await findTenantOwnerUserId(env.DB, tenant.id));
   const { window, paidWindow, limits, graceEnd, graceFrom } = quotaContext(tenant, Date.now());
-  const { results } = await env.DB.prepare(`SELECT metric,
-    SUM(CASE WHEN reserved_at>=?4 THEN amount ELSE 0 END) AS grace_used,SUM(amount) AS used
-    FROM plan_usage WHERE (
-      (?1 IS NOT NULL AND (user_id = ?1 OR tenant_id = ?5))
-      OR (?1 IS NULL AND tenant_id = ?5)
-    ) AND status!='released'
-      AND (month IN (?2,?3) OR (length(month)=7 AND reserved_at>=?2) OR reserved_at>=?4) GROUP BY metric`)
-    .bind(targetUserId ?? null, paidWindow.key, paidWindow.carry, graceFrom, tenant.id)
-    .all<{ metric: PlanMetric; used: number; grace_used: number }>();
+  const results = await listPlanUsageTotals(env.DB, {
+    targetUserId: targetUserId ?? null,
+    paidWindowKey: paidWindow.key,
+    paidWindowCarry: paidWindow.carry,
+    graceFrom,
+    tenantId: tenant.id,
+  });
   const used = Object.fromEntries(
     results.map((row) => [
       row.metric,

@@ -14,6 +14,17 @@ import { processStripeEvent } from './stripe-subscription-events';
 import { reconcileRenewals } from './stripe-session-sync';
 import { reconcilePlanChanges } from './plan-reconciliation';
 import { log, logError, logWarn } from '../shared/log';
+import {
+  claimStripeInboxEvent,
+  enqueueStripeInboxEvent,
+  findCheckoutIntentTargetById,
+  findCheckoutIntentTargetByTransactionId,
+  findClaimedStripeInboxJob,
+  findTenantTargetBySubscriptionAndCustomer,
+  finishStripeInboxEvent,
+  listDueStripeInboxEventIds,
+  resolveRiskWebhookTarget,
+} from './stripe-events-repo';
 
 type StripeSignatureResult =
   | { valid: true }
@@ -147,12 +158,7 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
         stripeId(obj.charge) ||
         (typeof obj.id === 'string' && obj.id.startsWith('ch_') ? obj.id : null);
       const custId = stripeId(obj.customer);
-      resolved = await env.DB.prepare(`SELECT tenant_id, user_id FROM billing_payments
-        WHERE transaction_id IN (?1,?2,?3) OR (payment_intent_id IS NOT NULL AND payment_intent_id=?2)
-        UNION SELECT id AS tenant_id, owner_user_id AS user_id FROM tenants WHERE stripe_customer_id=?4
-        LIMIT 1`)
-        .bind(invId ?? '', piId ?? '', chId ?? '', custId ?? '')
-        .first<{ tenant_id: string; user_id?: number | null }>();
+      resolved = await resolveRiskWebhookTarget(env.DB, invId, piId, chId, custId);
       if (!resolved) return jsonResponse({ error: 'Aguardando vínculo da transação.' }, 503);
     } else {
       const meta = eventMetadata(obj);
@@ -163,31 +169,19 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
           : stripeId(obj.subscription);
       const custId = stripeId(obj.customer);
       if (typeof meta.checkout_intent === 'string' && meta.checkout_intent) {
-        const intent = await env.DB.prepare(
-          'SELECT tenant_id, user_id FROM checkout_intents WHERE id=?1',
-        )
-          .bind(meta.checkout_intent)
-          .first<{ tenant_id: string; user_id?: number | null }>();
+        const intent = await findCheckoutIntentTargetById(env.DB, meta.checkout_intent);
         if (!intent || intent.tenant_id !== meta.tenant_id) {
           return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
         }
         resolved = intent;
       } else if (subId && custId) {
-        const row = await env.DB.prepare(
-          'SELECT id AS tenant_id, owner_user_id AS user_id FROM tenants WHERE stripe_subscription_id=?1 AND stripe_customer_id=?2 LIMIT 1',
-        )
-          .bind(subId, custId)
-          .first<{ tenant_id: string; user_id?: number | null }>();
+        const row = await findTenantTargetBySubscriptionAndCustomer(env.DB, subId, custId);
         if (!row || (meta.tenant_id && row.tenant_id !== meta.tenant_id)) {
           return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
         }
         resolved = row;
       } else if (isCheckout && typeof obj.id === 'string') {
-        const bySession = await env.DB.prepare(
-          'SELECT tenant_id, user_id FROM checkout_intents WHERE transaction_id=?1 LIMIT 1',
-        )
-          .bind(obj.id)
-          .first<{ tenant_id: string; user_id?: number | null }>();
+        const bySession = await findCheckoutIntentTargetByTransactionId(env.DB, obj.id);
         if (!bySession || (meta.tenant_id && bySession.tenant_id !== meta.tenant_id)) {
           return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
         }
@@ -206,11 +200,13 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
       data: { object: obj },
     };
 
-    await env.DB.prepare(`INSERT INTO stripe_webhook_inbox(event_id,tenant_id,environment,payload_json)
-      VALUES (?1,?2,?3,?4) ON CONFLICT(event_id) DO UPDATE SET status='pending',next_attempt_at=0,last_error_code=NULL
-      WHERE stripe_webhook_inbox.status='rejected'`)
-      .bind(event.id, resolved.tenant_id, stripeEnvironment(env), JSON.stringify(snapshot))
-      .run();
+    await enqueueStripeInboxEvent(
+      env.DB,
+      event.id,
+      resolved.tenant_id,
+      stripeEnvironment(env),
+      JSON.stringify(snapshot),
+    );
 
     ctx?.waitUntil(
       processStripeInbox(env, Date.now(), event.id).catch((error) => {
@@ -238,28 +234,22 @@ export async function processStripeInbox(
 ) {
   if (!stripeEntitlementsEnabled(env)) return { processed: 0 };
   const environment = stripeEnvironment(env);
-  const { results } =
-    await env.DB.prepare(`SELECT event_id FROM stripe_webhook_inbox WHERE environment=?1 AND (?3 IS NULL OR event_id=?3) AND
-    ((status='pending' AND next_attempt_at<=?2) OR (status='processing' AND lease_until<=?2))
-    ORDER BY received_at,event_id LIMIT 5`)
-      .bind(environment, now, eventId)
-      .all<{ event_id: string }>();
+  const results = await listDueStripeInboxEventIds(env.DB, environment, now, eventId);
 
   let processed = 0;
-  for (const item of results || []) {
+  for (const item of results) {
     const lease = crypto.randomUUID();
-    const claimed =
-      await env.DB.prepare(`UPDATE stripe_webhook_inbox SET status='processing',attempts=attempts+1,lease_until=?3,lease_token=?4
-      WHERE event_id=?1 AND environment=?5 AND ((status='pending' AND next_attempt_at<=?2) OR (status='processing' AND lease_until<=?2))`)
-        .bind(item.event_id, now, now + 120000, lease, environment)
-        .run();
-    if (!claimed.meta.changes) continue;
+    const claimed = await claimStripeInboxEvent(
+      env.DB,
+      item.event_id,
+      now,
+      now + 120000,
+      lease,
+      environment,
+    );
+    if (!claimed) continue;
 
-    const job = await env.DB.prepare(
-      'SELECT payload_json,attempts,tenant_id FROM stripe_webhook_inbox WHERE event_id=?1 AND lease_token=?2',
-    )
-      .bind(item.event_id, lease)
-      .first<{ payload_json: string; attempts: number; tenant_id: string }>();
+    const job = await findClaimedStripeInboxJob(env.DB, item.event_id, lease);
     if (!job) continue;
 
     let status = 500;
@@ -277,17 +267,13 @@ export async function processStripeInbox(
     const rejected = status === 400 || status === 409;
     const state = complete ? 'completed' : rejected ? 'rejected' : 'pending';
     const error = complete ? null : 'PROCESSING_HTTP_' + status;
-    await env.DB.prepare(`UPDATE stripe_webhook_inbox SET status=?3,last_error_code=?4,next_attempt_at=?5,lease_token=NULL,lease_until=0,
-      completed_at=CASE WHEN ?3='completed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END
-      WHERE event_id=?1 AND lease_token=?2`)
-      .bind(
-        item.event_id,
-        lease,
-        state,
-        error,
-        now + Math.min(60 * 2 ** Math.min(job.attempts - 1, 6), 3600) * 1000,
-      )
-      .run();
+    await finishStripeInboxEvent(env.DB, {
+      eventId: item.event_id,
+      leaseToken: lease,
+      status: state,
+      errorCode: error,
+      nextAttemptAt: now + Math.min(60 * 2 ** Math.min(job.attempts - 1, 6), 3600) * 1000,
+    });
 
     log(complete ? 'info' : rejected ? 'error' : 'warn', 'STRIPE_PROCESSING', {
       tenant_id: job.tenant_id,

@@ -69,7 +69,7 @@ function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab:
       tab: canonical,
     };
   }
-  const match = /^(whatsapp|instagram)-conexao$/.exec(canonical);
+  const match = canonical.match(/^(whatsapp|instagram)-conexao$/);
   return match ? { channel: match[1] as ChatChannel, view: 'settings', tab: match[0] } : null;
 }
 export let lastNavHash = typeof location !== 'undefined' ? location.hash : '';

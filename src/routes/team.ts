@@ -45,7 +45,7 @@ export async function handleTeamRoutes(
 
   try {
     // 1) Rotas públicas de aceite de convite (exclusivas do subdomínio da equipe)
-    const inviteInspectMatch = /^\/api\/team\/invite\/([^/]+)$/.exec(path);
+    const inviteInspectMatch = path.match(/^\/api\/team\/invite\/([^/]+)$/);
     if (inviteInspectMatch?.[1]) {
       if (portal.kind !== 'team') {
         return jsonResponse(
@@ -59,7 +59,7 @@ export async function handleTeamRoutes(
       return jsonResponse(result, result.valid ? 200 : 404, noStore);
     }
 
-    const inviteAcceptMatch = /^\/api\/team\/invite\/([^/]+)\/accept$/.exec(path);
+    const inviteAcceptMatch = path.match(/^\/api\/team\/invite\/([^/]+)\/accept$/);
     if (inviteAcceptMatch?.[1]) {
       if (portal.kind !== 'team') {
         return jsonResponse(
@@ -143,7 +143,7 @@ export async function handleTeamRoutes(
       return jsonResponse({ success: true, ...created }, 201, noStore);
     }
 
-    const resendMatch = /^\/api\/team\/invites\/([^/]+)\/resend$/.exec(path);
+    const resendMatch = path.match(/^\/api\/team\/invites\/([^/]+)\/resend$/);
     if (resendMatch?.[1] && request.method === 'POST') {
       const resent = await resendTeamInvite(
         env.DB,
@@ -155,13 +155,13 @@ export async function handleTeamRoutes(
       return jsonResponse({ success: true, ...resent }, 200, noStore);
     }
 
-    const inviteDeleteMatch = /^\/api\/team\/invites\/([^/]+)$/.exec(path);
+    const inviteDeleteMatch = path.match(/^\/api\/team\/invites\/([^/]+)$/);
     if (inviteDeleteMatch?.[1] && request.method === 'DELETE') {
       await cancelTeamInvite(env.DB, user.id, decodeURIComponent(inviteDeleteMatch[1]));
       return jsonResponse({ success: true }, 200, noStore);
     }
 
-    const memberMatch = /^\/api\/team\/members\/([^/]+)$/.exec(path);
+    const memberMatch = path.match(/^\/api\/team\/members\/([^/]+)$/);
     if (memberMatch?.[1]) {
       const memberId = decodeURIComponent(memberMatch[1]);
       if (request.method === 'PATCH') {

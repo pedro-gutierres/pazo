@@ -1,5 +1,6 @@
 // Resolução do contexto de domínio por requisição: domínio principal (titular) vs subdomínio da equipe.
 import type { AccountTeamRecord, Env } from '../shared/types';
+import { findAccountTeamBySlug } from './team-access-repo';
 
 export type RequestPortalContext =
   | { kind: 'main'; baseDomain: string }
@@ -57,12 +58,7 @@ export async function resolvePortalHost(
   if (slug.includes('.') || slug.length < 3 || slug.length > 40) {
     return { kind: 'unknown_subdomain', baseDomain, slug };
   }
-  const team = await db
-    .prepare(
-      'SELECT id, owner_user_id, name, slug, created_at, updated_at FROM account_teams WHERE slug = ?1',
-    )
-    .bind(slug)
-    .first<AccountTeamRecord>();
+  const team = await findAccountTeamBySlug(db, slug);
   if (!team) {
     return { kind: 'unknown_subdomain', baseDomain, slug };
   }

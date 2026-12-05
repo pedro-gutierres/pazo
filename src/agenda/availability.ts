@@ -3,6 +3,11 @@ import { validLocalDate, durationMinutes } from '../shared/dates';
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
 import type { AppointmentConflictQuery, AppointmentConflictResponse } from './agenda-contract';
 import type { AppointmentRecord } from './appointments-repo';
+import {
+  listProfessionalAppointmentsOnDate,
+  listProfessionalBlocks,
+  listProfessionalsBusySlots,
+} from './availability-repo';
 import { getProfessionalById, listProfessionals } from './professionals-repo';
 import { dayShiftForProfessional } from './solo';
 
@@ -87,15 +92,10 @@ export async function checkAppointmentConflict(
   }
 
   if (!professionalId) return { conflict: true, reason: 'Selecione um profissional.' };
-  const { results: blocks } = await db
-    .prepare(
-      `SELECT starts_at,ends_at FROM appointment_blocks WHERE tenant_id=?1 AND professional_id=?2`,
-    )
-    .bind(tenantId, professionalId)
-    .all<{ starts_at: string; ends_at: string }>();
+  const blocks = await listProfessionalBlocks(db, tenantId, professionalId);
   const targetStart = `${targetInterval.date} ${String(Math.floor(targetInterval.startMin / 60)).padStart(2, '0')}:${String(targetInterval.startMin % 60).padStart(2, '0')}`;
   const targetEnd = `${targetInterval.date} ${String(Math.floor(targetInterval.endMin / 60)).padStart(2, '0')}:${String(targetInterval.endMin % 60).padStart(2, '0')}`;
-  if ((blocks || []).some((b) => targetStart < b.ends_at && targetEnd > b.starts_at))
+  if (blocks.some((b) => targetStart < b.ends_at && targetEnd > b.starts_at))
     return { conflict: true, reason: 'Horário ocupado por um bloqueio da agenda.' };
 
   // 1. Se um profissional foi informado, valida dia da semana, expediente e intervalo dele
@@ -159,17 +159,14 @@ export async function checkAppointmentConflict(
   }
 
   // Verifica sobreposição de consultas do profissional.
-  const { results } = await db
-    .prepare(
-      `SELECT * FROM appointments
-       WHERE tenant_id = ?1
-         AND status != 'canceled'
-         AND scheduled_at LIKE ?2 AND professional_id = ?3`,
-    )
-    .bind(tenantId, `${targetInterval.date}%`, professionalId)
-    .all<AppointmentRecord>();
+  const results = await listProfessionalAppointmentsOnDate(
+    db,
+    tenantId,
+    targetInterval.date,
+    professionalId,
+  );
 
-  if (!results || results.length === 0) {
+  if (results.length === 0) {
     return { conflict: false };
   }
 
@@ -221,17 +218,13 @@ async function busyIntervals(
   to: string,
 ) {
   const busy = new Map<number, Interval[]>();
-  const { results } = await db
-    .prepare(`WITH selected AS (SELECT value FROM json_each(?4))
-    SELECT professional_id,scheduled_at AS starts_at,COALESCE(ends_at,datetime(scheduled_at,'+30 minutes')) AS ends_at FROM appointments
-    WHERE tenant_id=?1 AND professional_id IN selected AND status!='canceled' AND scheduled_at<?3
-      AND COALESCE(ends_at,datetime(scheduled_at,'+30 minutes'))>?2
-    UNION ALL
-    SELECT professional_id,starts_at,ends_at FROM appointment_blocks
-    WHERE tenant_id=?1 AND professional_id IN selected AND starts_at<?3 AND ends_at>?2
-    ORDER BY starts_at`)
-    .bind(tenantId, from, to, JSON.stringify(professionals.map((pro) => pro.id)))
-    .all<{ professional_id: number; starts_at: string; ends_at: string }>();
+  const results = await listProfessionalsBusySlots(
+    db,
+    tenantId,
+    professionals.map((pro) => pro.id),
+    from,
+    to,
+  );
   for (const item of results) {
     const intervals = busy.get(item.professional_id) ?? [];
     intervals.push({ start: agendaTime(item.starts_at), end: agendaTime(item.ends_at) });

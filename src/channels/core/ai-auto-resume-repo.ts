@@ -1,0 +1,18 @@
+const teamReplied = `EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id
+  AND m.tenant_id=conversations.tenant_id AND m.direction='out'
+  AND (m.status='human' OR m.wa_origin='business_app')
+  AND julianday(m.created_at)>=julianday(coalesce(conversations.handoff_at,'')))`;
+
+export async function resumeUnansweredHandoffsAt(db: D1Database, at: string) {
+  const due = `ai_resume_at IS NOT NULL AND julianday(ai_resume_at)<=julianday(?1)`;
+  const [resumed] = await db.batch([
+    db
+      .prepare(`UPDATE conversations SET ai_paused=0,handoff_reason=NULL,handoff_at=NULL,ai_resume_at=NULL,
+        ai_auto_resumed_at=?1,reply_epoch=reply_epoch+1,updated_at=datetime('now')
+      WHERE ${due} AND ai_paused=1 AND NOT ${teamReplied}`)
+      .bind(at),
+    // A equipe assumiu (ou a pausa já saiu): a conversa fica como está.
+    db.prepare(`UPDATE conversations SET ai_resume_at=NULL WHERE ${due}`).bind(at),
+  ]);
+  return resumed?.meta.changes ?? 0;
+}

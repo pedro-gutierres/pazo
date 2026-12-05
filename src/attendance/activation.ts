@@ -1,22 +1,21 @@
-import type { SupportedChannel } from '../channels';
-import { getTenantById } from '../account';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import { attendanceActivationBody } from './activation-contract';
-import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account';
-import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
-import { tenantConfig } from '../account';
 import {
-  allRuleClosersActiveSql,
-  channelRuleIdSql,
-  ruleReference,
-  loadWorkspaceRules,
-} from '../rules';
-import { teamMemberHasWorkspaceSql } from '../account';
+  getTenantById,
+  loadWorkspaceAccess,
+  publicWorkspaceAccess,
+  tenantConfig,
+} from '../account';
+import {
+  instagramAccountForWorkspace,
+  type InstagramAccount,
+  type SupportedChannel,
+} from '../channels';
+import { loadWorkspaceRules, ruleReference } from '../rules';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
+import { attendanceActivationBody } from './activation-contract';
+import { enableChannelAttendance, pauseChannelAttendance } from './activation-repo';
 
 const noStore = { 'cache-control': 'no-store' };
-const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
-const sameConfig = `t.bot_config IS ?3 AND t.modules_json IS ?4 AND t.agenda_ready_at IS ?5 AND t.schedule_mode IS ?6`;
 
 function connectionSnapshot(
   tenant: Tenant,
@@ -93,21 +92,9 @@ export async function handleAttendanceActivation(
     loadWorkspaceAccess(env.DB, (await getTenantById(env.DB, tenant.id)) ?? tenant);
 
   if (body?.enabled === false) {
-    // Gatilhos ao pausar: `whatsapp_cancel_paused_replies` / `instagram_cancel_paused_replies` cancelam
-    // respostas pendentes e liberam cotas; `followup_workspace_guard` cancela follow-ups pendentes.
-    const result =
-      channel === 'whatsapp'
-        ? await env.DB.prepare(`UPDATE tenants AS t SET whatsapp_ai_enabled=0,whatsapp_ai_version=whatsapp_ai_version+1
-          WHERE t.id=?1 AND t.active=1 AND ${canManage}`)
-            .bind(tenant.id, userId)
-            .run()
-        : await env.DB.prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
-          WHERE tenant_id=?1 AND channel='instagram' AND status='connected'
-          AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage})`)
-            .bind(tenant.id, userId)
-            .run();
+    const paused = await pauseChannelAttendance(env.DB, channel, tenant.id, userId);
     const updated = await refreshAccess();
-    if (!result.meta.changes && updated.channels[channel].enabled) return conflicts(updated);
+    if (!paused && updated.channels[channel].enabled) return conflicts(updated);
     return jsonResponse({ success: true, access: updated }, 200, noStore);
   }
 
@@ -126,27 +113,14 @@ export async function handleAttendanceActivation(
   if (reviewing) return jsonResponse({ access, review: { channel, id } }, 200, noStore);
   if (body?.reviewId !== id) return conflicts();
 
-  const first = 7 + connection.length;
-  const selectedRule = `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=t.id
-    AND r.id=?${first} AND r.updated_at=?${first + 1} AND r.id=${channelRuleIdSql(channel === 'whatsapp' ? "'whatsapp'" : "'instagram'")}
-    AND ${allRuleClosersActiveSql('r.steps_json', 't.id')})`;
-  const values = [...configuration, ...connection, rule.id, rule.updated_at];
-  const result =
-    channel === 'whatsapp'
-      ? await env.DB.prepare(`UPDATE tenants AS t SET whatsapp_ai_enabled=1,whatsapp_ai_version=whatsapp_ai_version+1
-        WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig}
-        AND phone_number_id IS ?7 AND waba_id IS ?8 AND access_token_enc IS ?9 AND whatsapp_diagnosed_at IS ?10
-        AND wa_health_status IS ?11 AND whatsapp_ai_version=?12 AND whatsapp_ai_enabled=0
-        AND wa_display_phone IS ?13 AND wa_verified_name IS ?14 AND ${selectedRule}`)
-          .bind(...values)
-          .run()
-      : await env.DB.prepare(`UPDATE channel_accounts SET ai_enabled=1,ai_version=ai_version+1
-        WHERE tenant_id=?1 AND channel='instagram' AND status='connected' AND ai_enabled=0
-        AND id=?7 AND connection_version=?8 AND access_token_enc IS ?9 AND ai_version=?10 AND username IS ?11 AND display_name IS ?12
-        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig} AND ${selectedRule})`)
-          .bind(...values)
-          .run();
+  const enabled = await enableChannelAttendance(env.DB, {
+    channel,
+    configuration,
+    connection,
+    ruleId: rule.id,
+    ruleUpdatedAt: rule.updated_at,
+  });
   const updated = await refreshAccess();
-  if (!result.meta.changes) return conflicts(updated);
+  if (!enabled) return conflicts(updated);
   return jsonResponse({ success: true, access: updated }, 200, noStore);
 }

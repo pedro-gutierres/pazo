@@ -1,5 +1,6 @@
 import type { Env } from '../shared/types';
 import { sendSubscriptionConfirmedEmail } from '../account';
+import { findTenantNotificationContact } from './plans-repo';
 
 export async function notifySubscriptionConfirmation(
   env: Env,
@@ -8,11 +9,7 @@ export async function notifySubscriptionConfirmation(
   cycle: string,
   endsAt: string | null,
 ) {
-  const tenant = await env.DB.prepare(
-    'SELECT contact_email, responsible_name FROM tenants WHERE id=?1',
-  )
-    .bind(tenantId)
-    .first<{ contact_email: string; responsible_name: string }>();
+  const tenant = await findTenantNotificationContact(env.DB, tenantId);
   if (!tenant?.contact_email) return;
   await sendSubscriptionConfirmedEmail(env, {
     to: tenant.contact_email,

@@ -14,6 +14,10 @@ import type { CheckoutIntentRow } from './stripe-event-contract';
 import { offerForPrice } from './plans';
 import { jsonResponse } from '../shared/http';
 import { review } from './stripe-risk';
+import {
+  findOverlappingBillingPaymentTransactionId,
+  findScheduledPlanChangeNearDate,
+} from './stripe-checkout-repo';
 
 export async function verifyPaidInvoice({
   env,
@@ -108,11 +112,7 @@ export async function verifyPaidInvoice({
             (sessionMatchesIntent && linePriceId === knownPriceId))
         ) {
           const initial = tenant.stripe_subscription_id !== sub.id;
-          const scheduled = await env.DB.prepare(`SELECT price_id,expected_amount FROM plan_changes
-            WHERE subscription_id=?1 AND status IN ('prepared','applied','completed') AND ABS(julianday(effective_at)-julianday(?2))*86400<=120
-            ORDER BY created_at DESC LIMIT 1`)
-            .bind(sub.id, startIso)
-            .first<{ price_id: string; expected_amount: number | null }>();
+          const scheduled = await findScheduledPlanChangeNearDate(env.DB, sub.id, startIso);
           const expectedPrice = initial
             ? intent?.price_id
             : scheduled?.price_id || tenant.plan_price_id;
@@ -122,11 +122,12 @@ export async function verifyPaidInvoice({
           const amount = invoice.amount_paid != null ? Number(invoice.amount_paid) : null;
           const currency =
             typeof invoice.currency === 'string' ? invoice.currency.toLowerCase() : '';
-          const original =
-            await env.DB.prepare(`SELECT transaction_id FROM billing_payments WHERE subscription_id=?1
-            AND starts_at<?3 AND ends_at>?2 ORDER BY starts_at DESC LIMIT 1`)
-              .bind(sub.id, startIso, endIso)
-              .first<string>('transaction_id');
+          const original = await findOverlappingBillingPaymentTransactionId(
+            env.DB,
+            sub.id,
+            startIso,
+            endIso,
+          );
 
           if (
             (original && original !== invoice.id) ||

@@ -15,7 +15,7 @@ import { patchTenantConfig } from '../../src/account';
 import { createAppointmentFromConversation } from '../../src/agenda';
 import { isCrucialConfigComplete } from '../../src/account';
 import { channelConfig, instagramLinkedPage } from '../../src/channels';
-import { loadChannelRule } from '../../src/rules/repository';
+import { loadChannelRule } from '../../src/rules';
 import {
   ensureConversation,
   claimChannelInbound,

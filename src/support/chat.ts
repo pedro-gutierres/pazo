@@ -24,30 +24,16 @@ import {
   supportCutoff,
   supportTitle,
 } from './store';
+import {
+  completeSupportRequest,
+  createSupportRequest,
+  failSupportRequest,
+  findSupportRequest,
+  hasAssistantReplyInThread,
+  retrySupportRequest,
+} from './support-repo';
 import type { Env } from '../shared/types';
 import { logError, logWarn } from '../shared/log';
-
-interface SupportRequest {
-  thread_id: string;
-  payload_hash: string;
-  status: 'pending' | 'completed' | 'failed';
-  lease_until: number;
-}
-
-const REQUEST_KEY = 'user_id=?1 AND request_id=?2';
-const OWNED_THREAD = `EXISTS(SELECT 1 FROM support_threads th JOIN users u ON u.id=th.user_id
-  WHERE th.id=support_chat_requests.thread_id AND th.user_id=?1 AND th.updated_at>?6 AND u.active=1)`;
-const LATEST_QUESTION = `request_id=(SELECT request_id FROM support_messages
-  WHERE thread_id=support_chat_requests.thread_id AND role='user' ORDER BY id DESC LIMIT 1)`;
-
-function readRequest(db: D1Database, userId: number, requestId: string) {
-  return db
-    .prepare(
-      `SELECT thread_id,payload_hash,status,lease_until FROM support_chat_requests WHERE ${REQUEST_KEY}`,
-    )
-    .bind(userId, requestId)
-    .first<SupportRequest>();
-}
 
 function unavailableThread() {
   return assistantResponse(
@@ -153,7 +139,7 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
   }
 
   const db = env.DB;
-  const existing = await readRequest(db, userId, requestId);
+  const existing = await findSupportRequest(db, userId, requestId);
   if (retrySaved && !existing) return unavailableThread();
   const safeMessage = redactAssistantText(message);
   const screen = typeof body.screen === 'string' ? body.screen : undefined;
@@ -180,42 +166,40 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
   const leaseUntil = now + ASSISTANT_REQUEST_LEASE_MS;
   try {
     if (existing) {
-      const result = await db
-        .prepare(`UPDATE support_chat_requests SET status='pending',lease=?3,lease_until=?4,updated_at=?5
-        WHERE ${REQUEST_KEY} AND (status='failed' OR (status='pending' AND lease_until<=?5))
-          AND ${OWNED_THREAD} AND ${LATEST_QUESTION}`)
-        .bind(userId, requestId, lease, leaseUntil, now, supportCutoff(now))
-        .run();
-      if (!result.meta.changes) {
-        const current = await readRequest(db, userId, requestId);
+      const retried = await retrySupportRequest(db, {
+        userId,
+        requestId,
+        lease,
+        leaseUntil,
+        now,
+        cutoffIso: supportCutoff(now),
+      });
+      if (!retried) {
+        const current = await findSupportRequest(db, userId, requestId);
         if (current?.status === 'completed') return conversationResponse(db, userId, threadId);
         return current?.status === 'pending' && current.lease_until > now
           ? assistantRequestPending()
           : threadChanged();
       }
     } else {
-      // Gatilhos na inserção: `support_chat_reserve` valida thread/rate-limit e `support_chat_inserted`
-      // grava a pergunta em `support_messages` (que aciona `support_message_activity`).
-      const insert = db
-        .prepare(`INSERT INTO support_chat_requests
-        (user_id,request_id,thread_id,payload_hash,message,status,lease,lease_until,updated_at)
-        VALUES(?1,?2,?3,?4,?5,'pending',?6,?7,?8)`)
-        .bind(userId, requestId, threadId, hash, safeMessage, lease, leaseUntil, now);
-      if (create) {
-        await db.batch([
-          db
-            .prepare('INSERT INTO support_threads(id,user_id,updated_at) VALUES(?1,?2,?3)')
-            .bind(threadId, userId, new Date(now).toISOString()),
-          insert,
-        ]);
-      } else await insert.run();
+      await createSupportRequest(db, {
+        userId,
+        requestId,
+        threadId,
+        payloadHash: hash,
+        safeMessage,
+        lease,
+        leaseUntil,
+        now,
+        createThread: create,
+      });
     }
   } catch (error) {
     const reason = String(error);
     if (reason.includes('SUPPORT_RATE_LIMIT')) return assistantTemporarilyLimited(60);
     if (reason.includes('SUPPORT_THREAD_CHANGED')) return unavailableThread();
     if (reason.includes('SUPPORT_BUSY') || reason.includes('UNIQUE constraint failed')) {
-      const current = await readRequest(db, userId, requestId);
+      const current = await findSupportRequest(db, userId, requestId);
       if (current) {
         if (current.payload_hash !== hash) return assistantRequestMismatch();
         if (current.status === 'completed')
@@ -232,14 +216,7 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
       role,
       content,
     }));
-    const hasAnswer =
-      thread &&
-      !thread.title &&
-      (await db
-        .prepare(`SELECT 1 FROM support_messages
-      WHERE thread_id=?1 AND role='assistant' LIMIT 1`)
-        .bind(threadId)
-        .first());
+    const hasAnswer = thread && !thread.title && (await hasAssistantReplyInThread(db, threadId));
     const firstQuestion = thread?.firstQuestion ?? safeMessage;
     const needsTitle = !thread?.title && !hasAnswer;
     const { reply, title } = needsTitle
@@ -247,34 +224,22 @@ async function sendSupportMessage(request: Request, env: Env, userId: number) {
       : { reply: await askSupportAssistant(env, history, screen), title: null };
     if (!reply) throw new Error('SUPPORT_EMPTY_REPLY');
     const completedAt = Date.now();
-    // Ao passar para `completed`, o gatilho `support_chat_answered` grava a resposta em `support_messages`.
-    const update = db
-      .prepare(`UPDATE support_chat_requests SET status='completed',updated_at=?4,reply=?5
-      WHERE ${REQUEST_KEY} AND lease=?3 AND status='pending' AND ${OWNED_THREAD} AND ${LATEST_QUESTION}`)
-      .bind(userId, requestId, lease, completedAt, reply, supportCutoff(completedAt));
-    const results = needsTitle
-      ? await db.batch([
-          update,
-          db
-            .prepare(`UPDATE support_threads SET title=?1 WHERE id=?2 AND title IS NULL
-        AND EXISTS(SELECT 1 FROM support_chat_requests WHERE user_id=?3 AND request_id=?4 AND lease=?5 AND status='completed')`)
-            .bind(title ?? supportTitle(firstQuestion), threadId, userId, requestId, lease),
-        ])
-      : [await update.run()];
-    if (results[0]?.meta.changes) return await conversationResponse(db, userId, threadId);
+    const completed = await completeSupportRequest(db, {
+      userId,
+      requestId,
+      threadId,
+      lease,
+      completedAt,
+      reply,
+      cutoffIso: supportCutoff(completedAt),
+      titleToSet: needsTitle ? (title ?? supportTitle(firstQuestion)) : null,
+    });
+    if (completed) return await conversationResponse(db, userId, threadId);
   } catch (error) {
-    await failRequest(db, userId, requestId, lease);
+    await failSupportRequest(db, userId, requestId, lease);
     logWarn('SUPPORT_ASSISTANT_UNAVAILABLE', { error, details: { user_id: userId } });
     return assistantUnavailable(true);
   }
-  await failRequest(db, userId, requestId, lease);
+  await failSupportRequest(db, userId, requestId, lease);
   return threadChanged();
-}
-
-function failRequest(db: D1Database, userId: number, requestId: string, lease: string) {
-  return db
-    .prepare(`UPDATE support_chat_requests SET status='failed',updated_at=?4
-    WHERE ${REQUEST_KEY} AND status='pending' AND lease=?3`)
-    .bind(userId, requestId, lease, Date.now())
-    .run();
 }

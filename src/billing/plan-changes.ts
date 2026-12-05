@@ -18,6 +18,17 @@ import {
 } from './stripe-client';
 import { preview } from './plan-preview';
 import { jsonResponse } from '../shared/http';
+import { findTenantOwnerUserId } from './plans-repo';
+import {
+  cancelOpenMigrationsForSubscription,
+  findOpenPlanChange,
+  insertPreparedPlanChange,
+  markPlanChangeApplied,
+  markRenewalCanceledOnAccount,
+  reactivateRenewalOnAccount,
+  supersedeAppliedChangeAndReopenMigration,
+  supersedeOpenChangesForSubscription,
+} from './plan-changes-repo';
 
 export type PlanChange = {
   id: string;
@@ -37,11 +48,7 @@ export type PlanChange = {
 };
 
 export async function openChange(env: Env, tenantId: string, userId?: number | null) {
-  return env.DB.prepare(
-    "SELECT * FROM plan_changes WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status IN ('prepared','applied')",
-  )
-    .bind(tenantId, userId ?? null)
-    .first<PlanChange>();
+  return findOpenPlanChange(env.DB, tenantId, userId);
 }
 
 async function releaseScheduleIfPresent(
@@ -85,14 +92,12 @@ export async function undoChange(env: Env, tenant: Tenant, change: PlanChange) {
     throw new Error('RENEWAL_LOCKED');
   }
   await releaseScheduleIfPresent(env, sub, change.stripe_schedule_id);
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE plan_changes SET status='superseded' WHERE id=?1 AND status='applied'",
-    ).bind(change.id),
-    env.DB.prepare(
-      "UPDATE plan_offer_migrations SET status='offered',accepted_at=NULL,accepted_by=NULL WHERE tenant_id=?1 AND status='accepted' AND target_offer_id=?2",
-    ).bind(tenant.id, change.offer_id ?? null),
-  ]);
+  await supersedeAppliedChangeAndReopenMigration(
+    env.DB,
+    change.id,
+    tenant.id,
+    change.offer_id ?? null,
+  );
 }
 
 export async function finishRenewalCancellation(
@@ -107,25 +112,8 @@ export async function finishRenewalCancellation(
     throw new Error('RENEWAL_LOCKED');
   }
   const effectiveIso = tenant.subscription_ends_at || new Date(subEndMs).toISOString();
-  const targetUserId =
-    tenant.owner_user_id ||
-    (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
-      .bind(tenant.id)
-      .first<number>('owner_user_id'));
-  await env.DB.batch([
-    env.DB.prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1').bind(
-      tenant.id,
-      effectiveIso,
-    ),
-    ...(targetUserId
-      ? [
-          env.DB.prepare('UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1').bind(
-            targetUserId,
-            effectiveIso,
-          ),
-        ]
-      : []),
-  ]);
+  const targetUserId = tenant.owner_user_id || (await findTenantOwnerUserId(env.DB, tenant.id));
+  await markRenewalCanceledOnAccount(env.DB, tenant.id, targetUserId ?? null, effectiveIso);
 
   const paidPrice =
     tenant.plan_price_id ||
@@ -159,16 +147,8 @@ export async function finishRenewalCancellation(
   } catch (error) {
     throw new Error('UNSAFE_CANCELLATION', { cause: error });
   }
-  await env.DB.prepare(
-    "UPDATE plan_changes SET status='superseded' WHERE tenant_id=?1 AND subscription_id=?2 AND status IN ('prepared','applied')",
-  )
-    .bind(tenant.id, sub.id)
-    .run();
-  await env.DB.prepare(
-    "UPDATE plan_offer_migrations SET status='canceled' WHERE tenant_id=?1 AND subscription_id=?2 AND status IN ('accepted','offered','notice_pending','deferred')",
-  )
-    .bind(tenant.id, sub.id)
-    .run();
+  await supersedeOpenChangesForSubscription(env.DB, tenant.id, sub.id);
+  await cancelOpenMigrationsForSubscription(env.DB, tenant.id, sub.id);
 }
 
 export async function applyPlanChange(env: Env, change: PlanChange, tenant: Tenant) {
@@ -247,56 +227,21 @@ export async function applyPlanChange(env: Env, change: PlanChange, tenant: Tena
   }
 
   const targetUserId =
-    change.user_id ||
-    tenant.owner_user_id ||
-    (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
-      .bind(tenant.id)
-      .first<number>('owner_user_id'));
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE plan_changes SET status='applied',stripe_schedule_id=COALESCE(?2,stripe_schedule_id) WHERE id=?1 AND status='prepared'",
-    ).bind(change.id, scheduleId),
-    env.DB.prepare('UPDATE tenants SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1').bind(
-      tenant.id,
-      change.auto_renew,
-      change.plan_tier === 'free' ? change.effective_at : null,
-    ),
-    ...(targetUserId
-      ? [
-          env.DB.prepare('UPDATE users SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1').bind(
-            targetUserId,
-            change.auto_renew,
-            change.plan_tier === 'free' ? change.effective_at : null,
-          ),
-        ]
-      : []),
-  ]);
+    change.user_id || tenant.owner_user_id || (await findTenantOwnerUserId(env.DB, tenant.id));
+  await markPlanChangeApplied(env.DB, {
+    changeId: change.id,
+    scheduleId,
+    tenantId: tenant.id,
+    targetUserId: targetUserId ?? null,
+    autoRenew: change.auto_renew,
+    renewalCanceledAt: change.plan_tier === 'free' ? change.effective_at : null,
+  });
 }
 
 export async function saveChange(env: Env, change: PlanChange, acceptance?: D1PreparedStatement) {
   if (await openChange(env, change.tenant_id, change.user_id ?? undefined))
     throw new Error('BILLING_BUSY');
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE plan_changes SET status='superseded' WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='applied'",
-    ).bind(change.tenant_id, change.user_id ?? null),
-    env.DB.prepare(
-      'INSERT INTO plan_changes(id,tenant_id,subscription_id,plan_tier,billing_cycle,price_id,auto_renew,effective_at,offer_id,expected_amount,user_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
-    ).bind(
-      change.id,
-      change.tenant_id,
-      change.subscription_id,
-      change.plan_tier,
-      change.billing_cycle,
-      change.price_id,
-      change.auto_renew,
-      change.effective_at,
-      change.offer_id ?? null,
-      change.expected_amount ?? null,
-      change.user_id ?? null,
-    ),
-    ...(acceptance ? [acceptance] : []),
-  ]);
+  await insertPreparedPlanChange(env.DB, change, acceptance);
 }
 
 export async function changeRenewal(
@@ -351,29 +296,7 @@ export async function changeRenewal(
     }
   }
   const targetUserId =
-    userId ||
-    tenant.owner_user_id ||
-    (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
-      .bind(tenant.id)
-      .first<number>('owner_user_id'));
-  await env.DB.batch([
-    env.DB.prepare('UPDATE tenants SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1').bind(
-      tenant.id,
-    ),
-    ...(targetUserId
-      ? [
-          env.DB.prepare('UPDATE users SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1').bind(
-            targetUserId,
-          ),
-        ]
-      : []),
-    keepChange
-      ? env.DB.prepare(
-          "UPDATE plan_changes SET auto_renew=1 WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='applied'",
-        ).bind(tenant.id, targetUserId ?? null)
-      : env.DB.prepare(
-          "UPDATE plan_changes SET status='superseded' WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='applied'",
-        ).bind(tenant.id, targetUserId ?? null),
-  ]);
+    userId || tenant.owner_user_id || (await findTenantOwnerUserId(env.DB, tenant.id));
+  await reactivateRenewalOnAccount(env.DB, tenant.id, targetUserId ?? null, keepChange);
   return jsonResponse({ success: true });
 }

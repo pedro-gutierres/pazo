@@ -123,16 +123,15 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'Define slug da conta pelo users.id PRIMARY KEY.',
   },
   {
-    file: 'src/account/workspace.ts',
+    file: 'src/account/workspaces-repo.ts',
     snippet:
       "'owner' AS role, u.name AS owner_name, u.email AS owner_email FROM tenants t LEFT JOIN users u ON u.id = t.owner_user_id WHERE t.owner_user_id = ?1 AND t.active = 1",
     category: 'chave globalmente única no schema',
     reason:
       'Lista negócios ativos pertencentes ao titular por owner_user_id (users.id PRIMARY KEY).',
-    occurrences: 2,
   },
   {
-    file: 'src/account/workspace.ts',
+    file: 'src/account/workspaces-repo.ts',
     snippet:
       'tm.role AS role, u.name AS owner_name, u.email AS owner_email FROM tenants t JOIN team_members tm ON tm.team_id = ?2 AND tm.user_id = ?1',
     category: 'chave globalmente única no schema',
@@ -142,7 +141,7 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/agenda/
   {
-    file: 'src/agenda/attendance-outcome.ts',
+    file: 'src/agenda/attendance-outcome-repo.ts',
     snippet: "UPDATE appointments SET status='completed',payment_status=NULL",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason:
@@ -157,37 +156,37 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/attendance/
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     snippet: `SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 AND user_id=?2 AND request_id=?3.',
   },
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     snippet: `UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 na retomada de simulação.',
   },
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     snippet: `UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 ao concluir simulação.',
   },
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     snippet: `UPDATE attendance_simulation_requests SET status='failed',updated_at=?5 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 ao marcar falha na simulação.',
   },
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     snippet: 'DELETE FROM attendance_simulation_attempts WHERE rowid IN',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeExpiredSimulationData limpa tentativas antigas de simulação em lote.',
   },
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     snippet: 'DELETE FROM attendance_simulation_requests WHERE rowid IN',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeExpiredSimulationData limpa requisições antigas de simulação em lote.',
@@ -195,7 +194,7 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/billing/
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       "UPDATE plan_offer_migrations SET status='accepted',accepted_at=?2,accepted_by=?3 WHERE id=?1 AND status='offered'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
@@ -203,86 +202,86 @@ const EXCEPTIONS: TenantScopeException[] = [
       'acceptMigration carrega openMigration(env, tenant.id) e confere row.id === id sob lock do negócio.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       'SELECT * FROM billing_reviews WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 100',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Listagem administrativa global protegida por requireSuperAdmin.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       'UPDATE billing_reviews SET resolved_at=CURRENT_TIMESTAMP WHERE id=?1 AND resolved_at IS NULL',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Resolução superadmin de revisão de cobrança por id PRIMARY KEY.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet: "UPDATE plan_offer_migrations SET status='deferred' WHERE id=?1 AND status='review'",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Resolução superadmin de migração de oferta em revisão por id PRIMARY KEY.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet: 'UPDATE plan_offer_migrations SET status=?2 WHERE id=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations atualiza status da migração por id sob lock do negócio.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       "UPDATE plan_offer_migrations SET status='notice_pending',effective_at=?2,accept_by=?3,email_to=?4",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations reagenda aviso de migração adiada por id.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       'UPDATE plan_offer_migrations SET notice_started_at=COALESCE(notice_started_at,?2) WHERE id=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations registra início do disparo de aviso por id.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet: 'UPDATE plan_offer_migrations SET notice_id=?2,notice_sent_at=?3 WHERE id=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations grava identificador do aviso enviado por id.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet: "UPDATE plan_offer_migrations SET status='offered',notice_delivered_at=?2 WHERE id=?1",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations confirma entrega do aviso por id.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet: "UPDATE plan_offer_migrations SET status='canceled' WHERE id=?1",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations encerra migração não aceita no vencimento por id.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1 AND stripe_subscription_id=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcileOfferMigrations sincroniza renovação do titular owner_user_id da assinatura.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet:
       "UPDATE plan_offer_migrations SET status='review' WHERE id=?1 AND status IN ('offered','canceled')",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'flagMigrationReview encaminha migração pendente para revisão na reconciliação.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     snippet: 'SELECT * FROM plan_offer_migrations WHERE id=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason:
       'reconcileOfferMigrations relê a migração por id sob withBillingLock(env, row.tenant_id).',
   },
   {
-    file: 'src/billing/plan-billing.ts',
+    file: 'src/billing/plans-repo.ts',
     snippet:
       "UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
@@ -290,199 +289,197 @@ const EXCEPTIONS: TenantScopeException[] = [
       'Sincroniza o titular owner_user_id já resolvido a partir de tenant.id sob lock de cobrança.',
   },
   {
-    file: 'src/billing/plan-billing.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: 'UPDATE plan_changes SET undo_requested=1 WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'change foi localizada antes por openChange(env, tenant.id, userId).',
   },
   {
-    file: 'src/billing/plan-changes.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: "UPDATE plan_changes SET status='superseded' WHERE id=?1 AND status='applied'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'undoChange atua sobre change já carregada para tenant.id.',
   },
   {
-    file: 'src/billing/plan-changes.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: 'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'finishRenewalCancellation atualiza owner_user_id resolvido do próprio tenant.',
   },
   {
-    file: 'src/billing/plan-changes.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet:
       "UPDATE plan_changes SET status='applied',stripe_schedule_id=COALESCE(?2,stripe_schedule_id) WHERE id=?1 AND status='prepared'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'applyPlanChange atualiza change.id já vinculada ao tenant.',
   },
   {
-    file: 'src/billing/plan-changes.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: 'UPDATE users SET auto_renew=?2,renewal_canceled_at=?3 WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'applyPlanChange sincroniza owner_user_id resolvido do próprio tenant.',
   },
   {
-    file: 'src/billing/plan-changes.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: 'UPDATE users SET auto_renew=1,renewal_canceled_at=NULL WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'changeRenewal sincroniza owner_user_id resolvido do próprio tenant.',
   },
   {
-    file: 'src/billing/plan-reconciliation.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet:
       "UPDATE plan_changes SET status='completed' WHERE plan_tier='free' AND status='applied'",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcilePlanChanges conclui mudanças vencidas para Free em todos os negócios.',
   },
   {
-    file: 'src/billing/plan-reconciliation.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet:
       "UPDATE checkout_intents SET transaction_id=?2,status=?3 WHERE id=?1 AND status='pending' AND transaction_id IS NULL",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcilePlanChanges reconcilia intenções de checkout pendentes sob withBillingLock.',
   },
   {
-    file: 'src/billing/plan-reconciliation.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: "SELECT * FROM plan_changes WHERE status='prepared' ORDER BY created_at LIMIT 5",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcilePlanChanges busca mudanças preparadas para aplicar na Stripe.',
   },
   {
-    file: 'src/billing/plan-reconciliation.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: "UPDATE plan_changes SET status='failed' WHERE id=?1 AND status='prepared'",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcilePlanChanges marca falha em mudança vencida não confirmada.',
   },
   {
-    file: 'src/billing/plan-reconciliation.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     snippet: "SELECT * FROM plan_changes WHERE status='applied' AND undo_requested=1 LIMIT 5",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'reconcilePlanChanges processa pedidos pendentes de reversão de mudança.',
   },
   {
-    file: 'src/billing/plans.ts',
+    file: 'src/billing/plans-repo.ts',
     snippet: `SELECT o.* FROM users u JOIN plan_offers o ON o.id=${EXPR} WHERE u.id=?1`,
     category: 'chave globalmente única no schema',
     reason: 'Carrega oferta do titular por users.id PRIMARY KEY.',
   },
   {
-    file: 'src/billing/stripe-invoice.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     snippet: 'SELECT price_id,expected_amount FROM plan_changes WHERE subscription_id=?1',
     category: 'webhook da Stripe',
     reason: 'Valida fatura paga contra mudança agendada da subscription_id da Stripe.',
   },
   {
-    file: 'src/billing/stripe-invoice.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     snippet:
       'SELECT transaction_id FROM billing_payments WHERE subscription_id=?1 AND starts_at<?3 AND ends_at>?2',
     category: 'webhook da Stripe',
     reason: 'Verifica pagamento sobreposto da mesma subscription_id no webhook da Stripe.',
   },
   {
-    file: 'src/billing/stripe-risk.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'UPDATE users SET paid_access_revoked=EXISTS(',
     category: 'webhook da Stripe',
     reason: 'Atualiza revogação por reembolso ou disputa via paid_transaction_id da Stripe.',
   },
   {
-    file: 'src/billing/stripe-risk.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'SELECT transaction_id FROM billing_payments WHERE transaction_id IN (?1,?2,?3)',
     category: 'webhook da Stripe',
     reason: 'Localiza pagamento pelos identificadores de transação da Stripe.',
   },
   {
-    file: 'src/billing/stripe-sessions.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     snippet: "UPDATE checkout_intents SET status='failed' WHERE id=?1 AND status='pending'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'existing foi carregada para tenant.id sob lock antes de encerrar a intenção anterior.',
   },
   {
-    file: 'src/billing/stripe-sessions.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     snippet: 'SELECT email FROM users WHERE id=?1',
     category: 'chave globalmente única no schema',
     reason: 'Lê e-mail do titular por users.id PRIMARY KEY ao abrir sessão de checkout.',
   },
   {
-    file: 'src/billing/stripe-sessions.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     snippet:
       "UPDATE checkout_intents SET status='failed' WHERE id=?1 AND transaction_id IS NULL AND status='pending'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Cancela intenção recém-criada para tenant.id quando a criação da sessão falha.',
   },
   {
-    file: 'src/billing/stripe-sessions.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     snippet: 'UPDATE checkout_intents SET transaction_id=?2 WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Vincula session.id à intenção recém-criada para tenant.id.',
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'SELECT * FROM checkout_intents WHERE id=?1',
     category: 'webhook da Stripe',
     reason:
       'Localiza intenção de checkout referenciada nos metadados da Stripe e valida intent.tenant_id.',
-    occurrences: 2,
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'SELECT * FROM checkout_intents WHERE transaction_id=?1',
     category: 'webhook da Stripe',
     reason: 'Localiza intenção de checkout pelo ID da sessão da Stripe.',
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'SELECT event_id FROM billing_events WHERE event_id=?1',
     category: 'webhook da Stripe',
     reason: 'Deduplica eventos da Stripe por billing_events.event_id PRIMARY KEY.',
-    occurrences: 2,
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'UPDATE users SET paid_transaction_id=?2 WHERE id=?1 AND stripe_subscription_id=?3',
     category: 'webhook da Stripe',
     reason: 'Registra transação paga na conta do titular durante evento da Stripe.',
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet:
       'UPDATE users SET commercial_status=?2,plan_status=?3,stripe_customer_id=?4,stripe_subscription_id=?5',
     category: 'webhook da Stripe',
     reason: 'Sincroniza estado comercial da assinatura da Stripe na conta do titular.',
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: "UPDATE checkout_intents SET status='completed' WHERE id=?1 AND ?2 IS NOT NULL",
     category: 'webhook da Stripe',
     reason: 'Conclui intenção de checkout já validada contra o negócio no evento da Stripe.',
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet:
       "UPDATE plan_changes SET status='completed' WHERE user_id=?1 AND status IN ('prepared','applied') AND plan_tier=?2",
     category: 'webhook da Stripe',
     reason: 'Conclui mudança de plano associada à assinatura da Stripe do titular.',
   },
   {
-    file: 'src/billing/stripe-subscription-events.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet:
       "UPDATE plan_changes SET status='completed' WHERE user_id=?1 AND plan_tier='free' AND status='applied'",
     category: 'webhook da Stripe',
     reason: 'Conclui transição vencida para Free do titular ao processar evento da Stripe.',
   },
   {
-    file: 'src/billing/stripe-webhook.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet: 'SELECT event_id FROM stripe_webhook_inbox WHERE environment=?1',
     category: 'webhook da Stripe',
     reason: 'Fila de entrada de webhooks da Stripe pendentes por ambiente.',
   },
   {
-    file: 'src/billing/stripe-webhook.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet:
       "UPDATE stripe_webhook_inbox SET status='processing',attempts=attempts+1,lease_until=?3,lease_token=?4",
     category: 'webhook da Stripe',
     reason: 'Adquire lease de processamento por event_id PRIMARY KEY na inbox da Stripe.',
   },
   {
-    file: 'src/billing/stripe-webhook.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     snippet:
       'UPDATE stripe_webhook_inbox SET status=?3,last_error_code=?4,next_attempt_at=?5,lease_token=NULL,lease_until=0',
     category: 'webhook da Stripe',
@@ -491,7 +488,7 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/channels/
   {
-    file: 'src/channels/core/ai-auto-resume.ts',
+    file: 'src/channels/core/ai-auto-resume-repo.ts',
     snippet:
       'UPDATE conversations SET ai_paused=0,handoff_reason=NULL,handoff_at=NULL,ai_resume_at=NULL',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
@@ -499,7 +496,7 @@ const EXCEPTIONS: TenantScopeException[] = [
       'resumeUnansweredHandoffs reativa IA após 12h sem resposta humana em todos os negócios.',
   },
   {
-    file: 'src/channels/core/ai-auto-resume.ts',
+    file: 'src/channels/core/ai-auto-resume-repo.ts',
     snippet: `UPDATE conversations SET ai_resume_at=NULL WHERE ${EXPR}`,
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'resumeUnansweredHandoffs limpa ai_resume_at vencido quando a equipe já respondeu.',
@@ -557,97 +554,97 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'Remove estados OAuth vencidos globalmente.',
   },
   {
-    file: 'src/channels/instagram/instagram-echo.ts',
+    file: 'src/channels/instagram/instagram-echo-repo.ts',
     snippet:
       "SELECT id FROM messages WHERE channel_account_id=?1 AND external_message_id=?2 AND wa_origin='business_app'",
     category: 'chave globalmente única no schema',
     reason: 'idx_messages_external garante unicidade de (channel_account_id, external_message_id).',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet:
       "UPDATE whatsapp_sync SET status='failed',updated_at=?1 WHERE (status='pending' AND deadline<=?1)",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Rotina que expira sincronizações de Coexistência vencidas em todos os negócios.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'SELECT done FROM whatsapp_import_batches WHERE object_key=?1',
     category: 'chave globalmente única no schema',
     reason: 'object_key é PRIMARY KEY de whatsapp_import_batches e inclui tenant_id no caminho.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'UPDATE whatsapp_import_batches SET lease_until=?2,lease_token=?3 WHERE object_key=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Consumidor da fila pazo-whatsapp-import adquire lease por object_key PRIMARY KEY.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'SELECT 1 AS busy FROM whatsapp_import_batches WHERE object_key=?1 AND done=0',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Consumidor da fila verifica lote em processamento por object_key PRIMARY KEY.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet:
       'UPDATE whatsapp_import_batches SET position=?3 WHERE object_key=?1 AND lease_token=?2',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Consumidor da fila avança posição do lote com object_key e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'UPDATE whatsapp_import_batches SET done=1 WHERE object_key=?1 AND lease_token=?2',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Consumidor da fila conclui lote com object_key e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet:
       'UPDATE whatsapp_import_batches SET lease_until=0,lease_token=NULL WHERE object_key=?1 AND lease_token=?2',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Consumidor da fila libera lease do lote com object_key e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'DELETE FROM whatsapp_signup_attempts WHERE expires_at<=?1 AND lease_until<=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeWhatsAppSignupData limpa tentativas de conexão expiradas.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'SELECT object_key FROM whatsapp_import_batches WHERE expires_at<=?1 LIMIT 200',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeWhatsAppSignupData seleciona lotes expirados para limpeza.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: 'DELETE FROM whatsapp_import_batches WHERE object_key=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeWhatsAppSignupData apaga lote expirado por object_key PRIMARY KEY.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health.ts',
+    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
     snippet:
       'UPDATE whatsapp_health_alerts SET finished_at=?1 WHERE finished_at IS NULL AND created_at<=?2',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'flushWhatsAppAlerts encerra alertas antigos pendentes em todos os negócios.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health.ts',
+    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
     snippet: 'UPDATE whatsapp_health_alerts SET lease_until=?2,attempts=attempts+1 WHERE id=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'flushWhatsAppAlerts adquire lease de envio por id PRIMARY KEY.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health.ts',
+    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
     snippet:
       'UPDATE whatsapp_health_alerts SET finished_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'flushWhatsAppAlerts conclui alerta enviado conferindo id e lease_until.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health.ts',
+    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
     snippet:
       'UPDATE whatsapp_health_alerts SET next_attempt_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
@@ -701,51 +698,51 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'Limpa agendamento da conversa validada exigindo ownsRun() com lease_token ativo.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'UPDATE whatsapp_signup_attempts SET token_enc=?3,phone_number_id=?4',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'attempt adquirida com tenant_id=?2 e atualizada por id e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet:
       'DELETE FROM whatsapp_signup_attempts WHERE phone_number_id=?1 AND expires_at<=?2 AND lease_until<=?2',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Remove tentativas expiradas e sem lease antes de vincular phone_number_id.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'UPDATE whatsapp_signup_attempts SET waba_id=?3 WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'attempt adquirida para tenant.id e atualizada por id e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'UPDATE whatsapp_signup_attempts SET subscribed=1 WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'attempt adquirida para tenant.id e atualizada por id e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'UPDATE whatsapp_signup_attempts SET registered=1 WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'attempt adquirida para tenant.id e atualizada por id e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'UPDATE tenants SET phone_number_id=?2,waba_id=?3,access_token_enc=?4',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Atualiza tenants WHERE id=?1 verificando attempt por id e lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet: 'DELETE FROM whatsapp_signup_attempts WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Remove attempt do próprio tenant.id por id e lease_token ao concluir ou falhar.',
-    occurrences: 3,
+    occurrences: 2,
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-signup.ts',
+    file: 'src/channels/whatsapp/whatsapp-signup-repo.ts',
     snippet:
       'UPDATE whatsapp_signup_attempts SET lease_until=0,lease_token=NULL WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
@@ -766,79 +763,78 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'guard inicia com tenant_id=?1, id=?2 e channel=?3.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet:
       "UPDATE followup_jobs SET status='processing',lease_token=?2,lease_until=?3,updated_at=?4",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'Consumidor de follow-up adquire lease do job vencido por id PRIMARY KEY.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet: "UPDATE followup_jobs SET status=CASE WHEN stop_after_send=1 AND ?3='pending'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'settle atualiza job em processamento exigindo id e lease_token.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet:
       "UPDATE followup_jobs SET status='sent',sent_message_id=?3,updated_at=?4,lease_token=NULL",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'saveSent conclui envio do job exigindo id e lease_token.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet:
       "UPDATE followup_jobs SET rendered_body=?3 WHERE id=?1 AND lease_token=?2 AND status='processing'",
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'contextualText salva texto gerado no job exigindo id e lease_token.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet:
       'UPDATE followup_jobs SET attempts=attempts+1 WHERE id=?1 AND lease_token=?2 AND sending_at IS NULL',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Contabiliza tentativa de preparação exigindo id e lease_token.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet: "UPDATE followup_jobs SET status='failed',last_error='delivery_uncertain'",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'processFollowups marca envios com lease vencido como delivery_uncertain.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet:
       "SELECT id FROM followup_jobs WHERE status IN ('pending','processing') AND sending_at IS NULL",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'processFollowups seleciona próximos jobs vencidos em todos os negócios.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     snippet: 'DELETE FROM followup_jobs WHERE id IN(SELECT id FROM followup_jobs',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeFollowups remove jobs finalizados há mais de 30 dias.',
   },
   {
-    file: 'src/crm/integration-deliveries.ts',
+    file: 'src/crm/integration-deliveries-repo.ts',
     snippet: 'SELECT 1 AS valid FROM integration_deliveries WHERE id=?1 AND lease_token=?2',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Confere lease_token ativo da entrega antes do envio externo.',
-    occurrences: 2,
   },
   {
-    file: 'src/crm/integration-deliveries.ts',
+    file: 'src/crm/integration-deliveries-repo.ts',
     snippet: 'UPDATE integration_deliveries SET attempts=attempts+1,lease_until=?2,lease_token=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'processDelivery adquire lease da entrega pendente por id PRIMARY KEY.',
   },
   {
-    file: 'src/crm/integration-deliveries.ts',
+    file: 'src/crm/integration-deliveries-repo.ts',
     snippet: 'UPDATE integration_deliveries SET status=?3,http_status=?4,error_code=?5',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'processDelivery registra desfecho da entrega exigindo id e lease_token.',
   },
   {
-    file: 'src/crm/integration-deliveries.ts',
+    file: 'src/crm/integration-deliveries-repo.ts',
     snippet: 'DELETE FROM integration_deliveries WHERE id IN (',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeIntegrationDeliveries remove entregas concluídas há mais de 30 dias.',
@@ -846,7 +842,7 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/rules/
   {
-    file: 'src/rules/repository.ts',
+    file: 'src/rules/rules-repo.ts',
     snippet: 'AS professional_active FROM rules r',
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'Fragmento rowWithProfessional usado em findRule com WHERE r.tenant_id=?1 AND r.id=?2.',
@@ -854,14 +850,14 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/support/
   {
-    file: 'src/support/store.ts',
+    file: 'src/support/support-repo.ts',
     snippet:
       'FROM support_threads th JOIN users u ON u.id=th.user_id WHERE th.user_id=?1 AND th.id=?2',
     category: 'chave globalmente única no schema',
     reason: 'Suporte da plataforma filtra conversa pela conta do usuário (users.id PRIMARY KEY).',
   },
   {
-    file: 'src/support/store.ts',
+    file: 'src/support/support-repo.ts',
     snippet:
       'FROM support_threads th JOIN users u ON u.id=th.user_id WHERE th.user_id=?1 AND th.updated_at>?2',
     category: 'chave globalmente única no schema',

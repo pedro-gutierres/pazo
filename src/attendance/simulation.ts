@@ -27,30 +27,19 @@ import { findRule, ruleReference } from '../rules';
 import { askContactSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
-import { teamMemberHasWorkspaceSql } from '../account';
+import {
+  completeSimulationRequest,
+  failSimulationRequest,
+  findSimulationRequest,
+  purgeExpiredSimulationData,
+  reserveSimulationRequest,
+} from './simulation-repo';
 import type { Env, Tenant } from '../shared/types';
 import { logError, logWarn } from '../shared/log';
 
+export { purgeExpiredSimulationData };
+
 type SimulationBusiness = { tenant: Tenant; user: { id: number }; canManageWorkspace: boolean };
-type SimulationRequest = {
-  payload_hash: string;
-  status: 'pending' | 'completed' | 'failed';
-  lease_until: number;
-  reply: string | null;
-};
-
-const REQUEST_KEY = 'tenant_id=?1 AND user_id=?2 AND request_id=?3';
-const ACTIVE_WORKSPACE_ADMIN = `EXISTS(SELECT 1 FROM users u JOIN tenants t ON t.id=?1
-  WHERE u.id=?2 AND u.active=1 AND t.active=1 AND (t.owner_user_id=u.id OR ${teamMemberHasWorkspaceSql('t', 'u.id', "'admin'")}))`;
-
-function readRequest(db: D1Database, tenantId: string, userId: number, requestId: string) {
-  return db
-    .prepare(
-      `SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${REQUEST_KEY}`,
-    )
-    .bind(tenantId, userId, requestId)
-    .first<SimulationRequest>();
-}
 
 export async function handleAttendanceSimulation(
   request: Request,
@@ -185,7 +174,7 @@ async function simulateAttendance(
   if (file) metadata.push([file.mime, await assistantDigest(file.bytes)]);
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
-  const existing = await readRequest(db, ...key);
+  const existing = await findSimulationRequest(db, ...key);
   if (existing && existing.payload_hash !== hash) return assistantRequestMismatch();
   if (requestedThread) {
     return assistantResponse(
@@ -207,23 +196,21 @@ async function simulateAttendance(
   const lease = crypto.randomUUID();
   const leaseUntil = now + (file?.kind === 'audio' ? 90_000 : ASSISTANT_REQUEST_LEASE_MS);
   try {
-    const operation = existing
-      ? db
-          .prepare(`UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6
-          WHERE ${REQUEST_KEY} AND (status='failed' OR (status='pending' AND lease_until<=?6))
-          AND ${ACTIVE_WORKSPACE_ADMIN}`)
-          .bind(...key, lease, leaseUntil, now)
-      : db
-          .prepare(`INSERT INTO attendance_simulation_requests
-          (tenant_id,user_id,request_id,payload_hash,status,lease,lease_until,updated_at)
-          VALUES(?1,?2,?3,?4,'pending',?5,?6,?7)
-          ON CONFLICT(tenant_id,user_id,request_id) DO NOTHING`)
-          .bind(...key, hash, lease, leaseUntil, now);
-    if (!(await operation.run()).meta.changes) return assistantRequestPending();
+    const reserved = await reserveSimulationRequest(db, {
+      tenantId: tenant.id,
+      userId: user.id,
+      requestId,
+      hasExisting: Boolean(existing),
+      payloadHash: hash,
+      lease,
+      leaseUntil,
+      now,
+    });
+    if (!reserved) return assistantRequestPending();
   } catch (error) {
     const reason = String(error);
     if (reason.includes('SIMULATION_BUSY')) {
-      return (await readRequest(db, ...key))
+      return (await findSimulationRequest(db, ...key))
         ? assistantRequestPending()
         : assistantTemporarilyLimited(3);
     }
@@ -236,7 +223,7 @@ async function simulateAttendance(
   try {
     const previous =
       typeof previousRequestId === 'string'
-        ? await readRequest(db, tenant.id, user.id, previousRequestId)
+        ? await findSimulationRequest(db, tenant.id, user.id, previousRequestId)
         : null;
     const state =
       previous?.status === 'completed' && previous.reply ? JSON.parse(previous.reply) : null;
@@ -261,14 +248,17 @@ async function simulateAttendance(
       userContext: userContext.slice(0, MAX_ASSISTANT_MESSAGE_LENGTH),
       transcript: media.transcript,
     };
-    const updated = await db
-      .prepare(`UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6
-      WHERE ${REQUEST_KEY} AND lease=?4 AND status='pending' AND ${ACTIVE_WORKSPACE_ADMIN}`)
-      .bind(...key, lease, Date.now(), JSON.stringify({ result, scope, state: nextState }))
-      .run();
-    if (updated.meta.changes) return assistantResponse(result);
+    const updated = await completeSimulationRequest(db, {
+      tenantId: tenant.id,
+      userId: user.id,
+      requestId,
+      lease,
+      updatedAt: Date.now(),
+      replyJson: JSON.stringify({ result, scope, state: nextState }),
+    });
+    if (updated) return assistantResponse(result);
   } catch (error) {
-    await failRequest(db, key, lease);
+    await failSimulationRequest(db, ...key, lease);
     if (error instanceof AppError) throw error;
     if (
       file &&
@@ -289,7 +279,7 @@ async function simulateAttendance(
     });
     return assistantUnavailable(false);
   }
-  await failRequest(db, key, lease);
+  await failSimulationRequest(db, ...key, lease);
   return assistantResponse(
     {
       error: 'A conversa mudou. Abra a conversa atual e tente novamente.',
@@ -297,25 +287,4 @@ async function simulateAttendance(
     },
     409,
   );
-}
-
-function failRequest(db: D1Database, key: readonly [string, number, string], lease: string) {
-  return db
-    .prepare(`UPDATE attendance_simulation_requests SET status='failed',updated_at=?5
-    WHERE ${REQUEST_KEY} AND status='pending' AND lease=?4`)
-    .bind(...key, lease, Date.now())
-    .run();
-}
-
-export async function purgeExpiredSimulationData(db: D1Database, now = Date.now()) {
-  await db.batch([
-    db
-      .prepare(`DELETE FROM attendance_simulation_attempts WHERE rowid IN (
-      SELECT rowid FROM attendance_simulation_attempts WHERE at<?1 LIMIT 1000)`)
-      .bind(now - 10 * 60_000),
-    db
-      .prepare(`DELETE FROM attendance_simulation_requests WHERE rowid IN (
-      SELECT rowid FROM attendance_simulation_requests WHERE updated_at<?1 LIMIT 1000)`)
-      .bind(now - 24 * 60 * 60_000),
-  ]);
 }

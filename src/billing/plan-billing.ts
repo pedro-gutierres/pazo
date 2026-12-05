@@ -28,6 +28,12 @@ import {
   previewOrStartCheckout,
 } from './stripe-sessions';
 import { getTenantById } from '../account';
+import {
+  downgradeTenantToFreePlan,
+  findTenantOwnerUserId,
+  hasOpenBillingReview,
+} from './plans-repo';
+import { markPlanChangeUndoRequested } from './plan-changes-repo';
 
 export { stripeCheckoutAvailable };
 
@@ -71,11 +77,7 @@ export async function handleBilling(
     const usage = await planUsage(env, tenant, userId);
     const [migration, review] = await Promise.all([
       migrationSummary(env, tenant.id),
-      env.DB.prepare(
-        'SELECT 1 FROM billing_reviews WHERE tenant_id=?1 AND resolved_at IS NULL LIMIT 1',
-      )
-        .bind(tenant.id)
-        .first(),
+      hasOpenBillingReview(env.DB, tenant.id),
     ]);
     const cancelingChange = Boolean(
       tenant.renewal_canceled_at && pending && isPaidPlan(pending.plan_tier),
@@ -146,25 +148,9 @@ export async function handleBilling(
     try {
       return await withBillingLock(env, tenant.id, async () => {
         const targetUserId =
-          userId ||
-          tenant.owner_user_id ||
-          (await env.DB.prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
-            .bind(tenant.id)
-            .first<number>('owner_user_id'));
-        const updated =
-          await env.DB.prepare(`UPDATE tenants SET plan_tier='free',plan_offer_id=NULL,auto_renew=0 WHERE id=?1
-          AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
-          AND (stripe_subscription_id IS NULL OR billing_status='canceled')`)
-            .bind(tenant.id)
-            .run();
-        if (targetUserId) {
-          await env.DB.prepare(`UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=?1
-            AND NOT COALESCE(julianday(subscription_ends_at)>julianday('now'),0)
-            AND (stripe_subscription_id IS NULL OR billing_status='canceled')`)
-            .bind(targetUserId)
-            .run();
-        }
-        return updated.meta.changes ? jsonResponse({ success: true }) : unavailable();
+          userId || tenant.owner_user_id || (await findTenantOwnerUserId(env.DB, tenant.id));
+        const downgraded = await downgradeTenantToFreePlan(env.DB, tenant.id, targetUserId ?? null);
+        return downgraded ? jsonResponse({ success: true }) : unavailable();
       });
     } catch {
       return jsonResponse({ error: 'Há uma alteração em processamento. Aguarde.' }, 409);
@@ -195,11 +181,7 @@ export async function handleBilling(
           '/api/billing/checkout',
           '/api/billing/preview',
         ].includes(path) &&
-        (await env.DB.prepare(
-          'SELECT 1 FROM billing_reviews WHERE tenant_id=?1 AND resolved_at IS NULL LIMIT 1',
-        )
-          .bind(tenant.id)
-          .first())
+        (await hasOpenBillingReview(env.DB, tenant.id))
       ) {
         return jsonResponse(
           {
@@ -229,9 +211,7 @@ export async function handleBilling(
         const change = await openChange(env, tenant.id, userId);
         if (change?.status !== 'applied' || change.plan_tier === 'free')
           throw new Error('RENEWAL_LOCKED');
-        await env.DB.prepare('UPDATE plan_changes SET undo_requested=1 WHERE id=?1')
-          .bind(change.id)
-          .run();
+        await markPlanChangeUndoRequested(env.DB, change.id);
         await undoChange(env, tenant, change);
         return jsonResponse({ success: true });
       }

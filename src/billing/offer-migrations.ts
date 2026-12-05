@@ -21,34 +21,17 @@ import {
 import { applyPlanChange, saveChange } from './plan-changes';
 import { checkedPrice, preview } from './plan-preview';
 import { logWarn } from '../shared/log';
+import * as migrationsRepo from './offer-migrations-repo';
 
 const DAY = 86400000;
 const NOTICE = 30 * DAY;
 const ACCEPT_MARGIN = 2 * 3600000;
 const noStore = { 'Cache-Control': 'no-store' };
 
-type Migration = {
-  id: string;
-  tenant_id: string;
-  subscription_id: string;
-  source_offer_id: string;
-  target_offer_id: string;
-  cycle: BillingCycle;
-  effective_at: string;
-  accept_by: string;
-  email_to: string;
-  notice_started_at: string | null;
-  notice_sent_at: string | null;
-  notice_id: string | null;
-  notice_delivered_at: string | null;
-  status: string;
-};
+type Migration = migrationsRepo.OfferMigrationRow;
 
 export function openMigration(env: Env, tenantId: string) {
-  return env.DB.prepare(`SELECT * FROM plan_offer_migrations WHERE tenant_id=?1
-    AND status IN ('notice_pending','offered','accepted','review','deferred')`)
-    .bind(tenantId)
-    .first<Migration>();
+  return migrationsRepo.findOpenOfferMigration(env.DB, tenantId);
 }
 
 const migrationTime = (value: string) => Date.parse(value);
@@ -141,8 +124,12 @@ export async function acceptMigration(
   await saveChange(
     env,
     change,
-    env.DB.prepare(`UPDATE plan_offer_migrations SET status='accepted',accepted_at=?2,accepted_by=?3
-    WHERE id=?1 AND status='offered'`).bind(id, new Date().toISOString(), userId),
+    migrationsRepo.prepareAcceptOfferMigrationStatement(
+      env.DB,
+      id,
+      new Date().toISOString(),
+      userId,
+    ),
   );
   await applyPlanChange(env, change, tenant);
   return jsonResponse({ success: true }, 200, noStore);
@@ -211,20 +198,8 @@ function validOffer(body: unknown): body is ValidOfferPayload {
 export async function billingAdmin(request: Request, env: Env) {
   const path = new URL(request.url).pathname;
   if (path === '/api/admin/billing' && request.method === 'GET') {
-    const [offers, migrations, reviews] = await Promise.all([
-      env.DB.prepare('SELECT * FROM plan_offers ORDER BY plan_id,version DESC').all(),
-      env.DB.prepare(
-        'SELECT id,tenant_id,status,effective_at,notice_delivered_at,accepted_at FROM plan_offer_migrations ORDER BY effective_at DESC LIMIT 100',
-      ).all(),
-      env.DB.prepare(
-        'SELECT * FROM billing_reviews WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 100',
-      ).all(),
-    ]);
-    return jsonResponse(
-      { offers: offers.results, migrations: migrations.results, reviews: reviews.results },
-      200,
-      noStore,
-    );
+    const overview = await migrationsRepo.listAdminBillingOverview(env.DB);
+    return jsonResponse(overview, 200, noStore);
   }
   if (
     request.method !== 'POST' ||
@@ -291,37 +266,7 @@ export async function billingAdmin(request: Request, env: Env) {
           ),
         );
       }
-      await env.DB.batch([
-        env.DB.prepare('UPDATE plan_offers SET published=0 WHERE plan_id=?1 AND published=1').bind(
-          plan_id,
-        ),
-        env.DB.prepare(
-          'INSERT INTO plan_offers(id,plan_id,version,name,responses,transcription,images,professionals,voice,monthly,yearly,published,workspaces) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,1,?12)',
-        ).bind(
-          offer.id,
-          plan_id,
-          version,
-          name,
-          responses,
-          transcription,
-          images,
-          null,
-          voice,
-          monthly,
-          yearly,
-          workspaces,
-        ),
-        ...(plan_id === 'free'
-          ? []
-          : (['monthly', 'yearly'] as const).map((cycle) =>
-              env.DB.prepare('INSERT INTO plan_offer_prices VALUES (?1,?2,?3,?4)').bind(
-                environment,
-                body.prices[cycle],
-                offer.id,
-                cycle,
-              ),
-            )),
-      ]);
+      await migrationsRepo.publishPlanOffer(env.DB, offer, environment, body.prices);
       return jsonResponse({ id: offer.id }, 201, noStore);
     }
 
@@ -349,11 +294,7 @@ export async function billingAdmin(request: Request, env: Env) {
           source.id === target.id ||
           (cycle !== 'monthly' && cycle !== 'yearly') ||
           (await openMigration(env, tenant.id)) ||
-          (await env.DB.prepare(
-            "SELECT 1 FROM plan_changes WHERE tenant_id=?1 AND status IN ('prepared','applied')",
-          )
-            .bind(tenant.id)
-            .first())
+          (await migrationsRepo.hasOpenPlanChangeForTenant(env.DB, tenant.id))
         ) {
           return jsonResponse(
             { error: 'O negócio ou a oferta não está elegível para esta migração.' },
@@ -375,21 +316,18 @@ export async function billingAdmin(request: Request, env: Env) {
         await checkedPrice(env, { offer: target, cycle });
         const id = crypto.randomUUID();
         const status = when - Date.now() >= NOTICE + ACCEPT_MARGIN ? 'notice_pending' : 'deferred';
-        await env.DB.prepare(`INSERT INTO plan_offer_migrations(id,tenant_id,subscription_id,source_offer_id,target_offer_id,cycle,effective_at,accept_by,email_to,status)
-          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`)
-          .bind(
-            id,
-            tenant.id,
-            sub.id,
-            source.id,
-            target.id,
-            cycle,
-            new Date(when).toISOString(),
-            new Date(when - ACCEPT_MARGIN).toISOString(),
-            tenant.contact_email,
-            status,
-          )
-          .run();
+        await migrationsRepo.insertOfferMigration(env.DB, {
+          id,
+          tenantId: tenant.id,
+          subscriptionId: sub.id,
+          sourceOfferId: source.id,
+          targetOfferId: target.id,
+          cycle,
+          effectiveAt: new Date(when).toISOString(),
+          acceptBy: new Date(when - ACCEPT_MARGIN).toISOString(),
+          emailTo: tenant.contact_email,
+          status,
+        });
         return jsonResponse({ id, status }, 201, noStore);
       });
     }
@@ -398,15 +336,8 @@ export async function billingAdmin(request: Request, env: Env) {
       const reviewId = body.id;
       if (reviewId === undefined)
         return jsonResponse({ error: 'Informe a revisão.' }, 400, noStore);
-      const result = await env.DB.batch([
-        env.DB.prepare(
-          'UPDATE billing_reviews SET resolved_at=CURRENT_TIMESTAMP WHERE id=?1 AND resolved_at IS NULL',
-        ).bind(reviewId),
-        env.DB.prepare(
-          "UPDATE plan_offer_migrations SET status='deferred' WHERE id=?1 AND status='review'",
-        ).bind(reviewId),
-      ]);
-      return result.some((row) => row.meta.changes)
+      const resolved = await migrationsRepo.resolveBillingReviewAndDeferMigration(env.DB, reviewId);
+      return resolved
         ? jsonResponse({ success: true }, 200, noStore)
         : jsonResponse({ error: 'Revisão indisponível.' }, 404, noStore);
     }
@@ -459,9 +390,7 @@ async function processMigration(env: Env, row: Migration) {
     effective = migrationTime(row.effective_at),
     deadline = migrationTime(row.accept_by);
   const changeStatus = (status: string) =>
-    env.DB.prepare('UPDATE plan_offer_migrations SET status=?2 WHERE id=?1')
-      .bind(row.id, status)
-      .run();
+    migrationsRepo.updateOfferMigrationStatus(env.DB, row.id, status);
   const retiring = row.status === 'canceled' && Boolean(row.notice_delivered_at);
   if (
     tenant.stripe_subscription_id !== row.subscription_id ||
@@ -478,15 +407,12 @@ async function processMigration(env: Env, row: Migration) {
       return;
     }
     if (next <= effective || next - now < NOTICE + ACCEPT_MARGIN || !tenant.contact_email) return;
-    await env.DB.prepare(`UPDATE plan_offer_migrations SET status='notice_pending',effective_at=?2,accept_by=?3,email_to=?4,
-      notice_started_at=NULL,notice_sent_at=NULL,notice_id=NULL,notice_delivered_at=NULL WHERE id=?1`)
-      .bind(
-        row.id,
-        new Date(next).toISOString(),
-        new Date(next - ACCEPT_MARGIN).toISOString(),
-        tenant.contact_email,
-      )
-      .run();
+    await migrationsRepo.scheduleDeferredMigrationNotice(env.DB, {
+      id: row.id,
+      effectiveAt: new Date(next).toISOString(),
+      acceptBy: new Date(next - ACCEPT_MARGIN).toISOString(),
+      emailTo: tenant.contact_email,
+    });
     return;
   }
   if (row.status === 'notice_pending') {
@@ -494,13 +420,7 @@ async function processMigration(env: Env, row: Migration) {
       await changeStatus('canceled');
       return;
     }
-    if (
-      await env.DB.prepare(
-        "SELECT 1 FROM plan_changes WHERE tenant_id=?1 AND status IN ('prepared','applied')",
-      )
-        .bind(tenant.id)
-        .first()
-    ) {
+    if (await migrationsRepo.hasOpenPlanChangeForTenant(env.DB, tenant.id)) {
       await changeStatus('deferred');
       return;
     }
@@ -519,11 +439,11 @@ async function processMigration(env: Env, row: Migration) {
         getOffer(env.DB, row.target_offer_id),
       ]);
       if (!source || !target) return;
-      await env.DB.prepare(
-        'UPDATE plan_offer_migrations SET notice_started_at=COALESCE(notice_started_at,?2) WHERE id=?1',
-      )
-        .bind(row.id, new Date(now).toISOString())
-        .run();
+      await migrationsRepo.markOfferMigrationNoticeStarted(
+        env.DB,
+        row.id,
+        new Date(now).toISOString(),
+      );
       const response = await emailRequest(env, '', {
         method: 'POST',
         headers: { 'Idempotency-Key': `pazo-plan/${row.id}/${row.effective_at}` },
@@ -537,11 +457,12 @@ async function processMigration(env: Env, row: Migration) {
       if (!response.ok) return;
       const { id } = (await response.json()) as { id?: string };
       if (id) {
-        await env.DB.prepare(
-          'UPDATE plan_offer_migrations SET notice_id=?2,notice_sent_at=?3 WHERE id=?1',
-        )
-          .bind(row.id, id, new Date().toISOString())
-          .run();
+        await migrationsRepo.recordOfferMigrationNoticeSent(
+          env.DB,
+          row.id,
+          id,
+          new Date().toISOString(),
+        );
       }
       return;
     }
@@ -552,11 +473,7 @@ async function processMigration(env: Env, row: Migration) {
       ['delivered', 'opened', 'clicked'].includes(last_event || '') &&
       effective - Date.now() >= NOTICE
     ) {
-      await env.DB.prepare(
-        "UPDATE plan_offer_migrations SET status='offered',notice_delivered_at=?2 WHERE id=?1",
-      )
-        .bind(row.id, new Date().toISOString())
-        .run();
+      await migrationsRepo.markOfferMigrationOffered(env.DB, row.id, new Date().toISOString());
     } else if (['bounced', 'complained', 'failed'].includes(last_event || '')) {
       await changeStatus('deferred');
     }
@@ -591,49 +508,24 @@ async function processMigration(env: Env, row: Migration) {
   const confirmed = await ownedSubscription(env, tenant);
   const confirmedEndMs = (subscriptionPeriod(confirmed).end ?? 0) * 1000;
   if (confirmed.cancel_at_period_end && Math.abs(confirmedEndMs - effective) <= 120000) {
-    await env.DB.batch([
-      env.DB.prepare("UPDATE plan_offer_migrations SET status='canceled' WHERE id=?1").bind(row.id),
-      env.DB.prepare('UPDATE tenants SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1').bind(
-        tenant.id,
-        row.effective_at,
-      ),
-      env.DB.prepare(
-        'UPDATE users SET auto_renew=0,renewal_canceled_at=?2 WHERE id=?1 AND stripe_subscription_id=?3',
-      ).bind(tenant.owner_user_id ?? null, row.effective_at, row.subscription_id),
-    ]);
+    await migrationsRepo.cancelOfferMigrationAndRenewal(env.DB, {
+      migrationId: row.id,
+      tenantId: tenant.id,
+      ownerUserId: tenant.owner_user_id ?? null,
+      effectiveAt: row.effective_at,
+      subscriptionId: row.subscription_id,
+    });
   } else if (Date.now() >= effective - 1800000) {
-    await flagMigrationReview(env, row);
+    await migrationsRepo.flagOfferMigrationForReview(env.DB, row.id, row.tenant_id);
   }
 }
 
-async function flagMigrationReview(env: Env, row: Migration) {
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE plan_offer_migrations SET status='review' WHERE id=?1 AND status IN ('offered','canceled')",
-    ).bind(row.id),
-    env.DB.prepare(
-      "INSERT OR IGNORE INTO billing_reviews(id,tenant_id,reason) VALUES (?1,?2,'offer_cancellation_unconfirmed')",
-    ).bind(row.id, row.tenant_id),
-  ]);
-}
-
 export async function reconcileOfferMigrations(env: Env) {
-  const { results } =
-    await env.DB.prepare(`SELECT m.* FROM plan_offer_migrations m JOIN tenants t ON t.id=m.tenant_id
-    WHERE m.status='notice_pending' OR (m.status='offered' AND julianday(m.accept_by)<=julianday('now'))
-      OR (m.status='canceled' AND m.notice_delivered_at IS NOT NULL AND m.accepted_at IS NULL
-        AND t.stripe_subscription_id=m.subscription_id AND t.renewal_canceled_at IS NULL
-        AND t.billing_status='active' AND julianday(m.effective_at)>julianday('now')
-        AND NOT EXISTS(SELECT 1 FROM plan_offer_migrations current WHERE current.tenant_id=m.tenant_id
-          AND current.status IN ('notice_pending','offered','accepted','review','deferred')))
-      OR (m.status='deferred' AND julianday(t.subscription_ends_at)>julianday(m.effective_at)
-        AND julianday(t.subscription_ends_at)>julianday('now','+30 days','+2 hours')) ORDER BY m.effective_at LIMIT 10`).all<Migration>();
+  const results = await migrationsRepo.listOfferMigrationsDueForReconciliation(env.DB);
   for (const row of results) {
     try {
       await withBillingLock(env, row.tenant_id, async () => {
-        const current = await env.DB.prepare('SELECT * FROM plan_offer_migrations WHERE id=?1')
-          .bind(row.id)
-          .first<Migration>();
+        const current = await migrationsRepo.findOfferMigrationById(env.DB, row.id);
         if (current && current.status === row.status) await processMigration(env, current);
       });
     } catch (error) {
@@ -649,7 +541,7 @@ export async function reconcileOfferMigrations(env: Env) {
         Date.now() >= migrationTime(row.effective_at) - 1800000 &&
         ['offered', 'canceled'].includes(row.status)
       ) {
-        await flagMigrationReview(env, row);
+        await migrationsRepo.flagOfferMigrationForReview(env.DB, row.id, row.tenant_id);
       }
     }
   }

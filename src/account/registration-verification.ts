@@ -10,6 +10,14 @@ import {
   consumeRateLimit,
   tooManyRequestsResponse,
 } from './rate-limit';
+import {
+  deleteRegistrationVerificationByEmail,
+  findRegistrationVerificationToken,
+  hasRegistrationVerificationForEmail,
+  reserveRegistrationVerificationAttempt,
+  saveRegistrationVerificationTokenHash,
+  upsertRegistrationVerification,
+} from './registration-repo';
 
 const maxCodeAttempts = 5;
 
@@ -33,18 +41,13 @@ export async function createRegistrationVerification(
   crypto.getRandomValues(random);
   const code = String(100000 + ((random[0] ?? 0) % 900000));
   const now = new Date();
-  await db
-    .prepare(`INSERT INTO registration_verifications (email,code_hash,token_hash,expires_at,sent_at,attempts)
-    VALUES (?1,?2,NULL,?3,?4,0)
-    ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash,token_hash=NULL,
-      expires_at=excluded.expires_at,sent_at=excluded.sent_at,attempts=0`)
-    .bind(
-      email,
-      await digest(secret, email + ':' + code),
-      new Date(now.getTime() + 15 * 60_000).toISOString(),
-      now.toISOString(),
-    )
-    .run();
+  await upsertRegistrationVerification(
+    db,
+    email,
+    await digest(secret, email + ':' + code),
+    new Date(now.getTime() + 15 * 60_000).toISOString(),
+    now.toISOString(),
+  );
   return code;
 }
 
@@ -55,10 +58,7 @@ export async function registrationTokenValid(
   secret: string,
 ) {
   if (!token) return false;
-  const row = await db
-    .prepare('SELECT token_hash, expires_at FROM registration_verifications WHERE email = ?1')
-    .bind(email)
-    .first<{ token_hash: string | null; expires_at: string }>();
+  const row = await findRegistrationVerificationToken(db, email);
   return Boolean(
     row?.token_hash &&
       Date.parse(row.expires_at) > Date.now() &&
@@ -96,7 +96,7 @@ export async function handleRegistrationVerification(
     const delivery = await sendVerificationEmail(env, email, code);
     if (!delivery.success) {
       await Promise.all([
-        env.DB.prepare('DELETE FROM registration_verifications WHERE email = ?1').bind(email).run(),
+        deleteRegistrationVerificationByEmail(env.DB, email),
         clearRateLimit(env.DB, AUTH_RATE_LIMITS.REGISTER_EMAIL_COOLDOWN, email),
       ]);
       return jsonResponse(
@@ -113,16 +113,9 @@ export async function handleRegistrationVerification(
   const code = (body.code ?? '').trim();
   if (!/^\d{6}$/.test(code)) return jsonResponse({ error: 'Informe o código de 6 dígitos.' }, 400);
   // A tentativa é reservada antes de comparar o código, para o limite valer com pedidos simultâneos.
-  const row = await env.DB.prepare(
-    `UPDATE registration_verifications SET attempts = attempts + 1
-    WHERE email = ?1 AND attempts < ?2 RETURNING code_hash, expires_at`,
-  )
-    .bind(email, maxCodeAttempts)
-    .first<{ code_hash: string; expires_at: string }>();
+  const row = await reserveRegistrationVerificationAttempt(env.DB, email, maxCodeAttempts);
   if (!row) {
-    const exists = await env.DB.prepare('SELECT 1 FROM registration_verifications WHERE email = ?1')
-      .bind(email)
-      .first();
+    const exists = await hasRegistrationVerificationForEmail(env.DB, email);
     return exists
       ? jsonResponse({ error: 'Muitas tentativas. Solicite outro código.' }, 429)
       : jsonResponse({ error: 'Código expirado. Solicite outro.' }, 400);
@@ -132,8 +125,6 @@ export async function handleRegistrationVerification(
   if (!(await timingSafeEqual(row.code_hash, await digest(authSecret, email + ':' + code))))
     return jsonResponse({ error: 'Código inválido.' }, 400);
   const token = crypto.randomUUID();
-  await env.DB.prepare('UPDATE registration_verifications SET token_hash = ?1 WHERE email = ?2')
-    .bind(await digest(authSecret, token), email)
-    .run();
+  await saveRegistrationVerificationTokenHash(env.DB, email, await digest(authSecret, token));
   return jsonResponse({ success: true, verificationToken: token });
 }

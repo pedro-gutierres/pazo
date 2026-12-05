@@ -10,19 +10,21 @@ import {
   subscriptionPeriod,
   unixToIso,
 } from './stripe-client';
-import {
-  riskEvents,
-  processRiskEvent,
-  review,
-  refreshRevocation,
-  refreshUserRevocation,
-} from './stripe-risk';
-import { eventMetadata, type CheckoutIntentRow } from './stripe-event-contract';
+import { riskEvents, processRiskEvent, review } from './stripe-risk';
+import { eventMetadata } from './stripe-event-contract';
 import { getTenantById } from '../account';
 import { offerForPrice, storedTier } from './plans';
 import { verifyPaidInvoice } from './stripe-invoice';
 import { notifySubscriptionConfirmation } from './subscription-notifications';
 import { logError } from '../shared/log';
+import {
+  applyStripeSubscriptionEventBatch,
+  findCheckoutIntentById,
+  findCheckoutIntentByTransactionId,
+  findLatestCheckoutIntentForTenant,
+  findTenantIdBySubscriptionAndCustomer,
+  hasProcessedBillingEvent,
+} from './stripe-events-repo';
 
 function mapStripeSubscriptionStatus(
   status: unknown,
@@ -91,15 +93,9 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
 
   // Load or resolve checkout intent / tenant.
   const intentId = typeof objMeta.checkout_intent === 'string' ? objMeta.checkout_intent : null;
-  let intent = intentId
-    ? await env.DB.prepare('SELECT * FROM checkout_intents WHERE id=?1')
-        .bind(intentId)
-        .first<CheckoutIntentRow>()
-    : null;
+  let intent = intentId ? await findCheckoutIntentById(env.DB, intentId) : null;
   if (!intent && isCheckout && typeof obj.id === 'string') {
-    intent = await env.DB.prepare('SELECT * FROM checkout_intents WHERE transaction_id=?1')
-      .bind(obj.id)
-      .first<CheckoutIntentRow>();
+    intent = await findCheckoutIntentByTransactionId(env.DB, obj.id);
   }
 
   let tenant: Tenant | null = null;
@@ -110,30 +106,20 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     tenant = await getTenantById(env.DB, intent.tenant_id);
   } else {
     const custId = stripeId(obj.customer);
-    const tenantRow = await env.DB.prepare(
-      'SELECT id FROM tenants WHERE stripe_subscription_id=?1 AND stripe_customer_id=?2 LIMIT 1',
-    )
-      .bind(rawSubId, custId ?? '')
-      .first<{ id: string }>();
+    const tenantRow = await findTenantIdBySubscriptionAndCustomer(env.DB, rawSubId, custId ?? '');
     if (tenantRow) {
       if (objMeta.tenant_id && tenantRow.id !== objMeta.tenant_id) {
         return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
       }
       tenant = await getTenantById(env.DB, tenantRow.id);
       if (tenant) {
-        intent = await env.DB.prepare(
-          'SELECT * FROM checkout_intents WHERE tenant_id=?1 ORDER BY created_at DESC LIMIT 1',
-        )
-          .bind(tenant.id)
-          .first<CheckoutIntentRow>();
+        intent = await findLatestCheckoutIntentForTenant(env.DB, tenant.id);
       }
     }
   }
   if (!tenant) return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
 
-  const duplicate = await env.DB.prepare('SELECT event_id FROM billing_events WHERE event_id=?1')
-    .bind(event.id)
-    .first();
+  const duplicate = await hasProcessedBillingEvent(env.DB, event.id);
   if (duplicate) return jsonResponse({ received: true });
 
   // Always verify Subscription against Stripe API for checkout/invoice events.
@@ -168,9 +154,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
   }
   if (!intent && sub.metadata?.checkout_intent) {
-    intent = await env.DB.prepare('SELECT * FROM checkout_intents WHERE id=?1')
-      .bind(sub.metadata.checkout_intent)
-      .first<CheckoutIntentRow>();
+    intent = await findCheckoutIntentById(env.DB, sub.metadata.checkout_intent);
     if (!intent || intent.tenant_id !== tenant.id)
       return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
   }
@@ -270,178 +254,33 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
         : 'canceled';
 
   try {
-    await env.DB.batch([
-      ...(transactionId && paidPlan
-        ? [
-            env.DB.prepare(`INSERT OR IGNORE INTO billing_payments(transaction_id,tenant_id,subscription_id,offer_id,price_id,starts_at,ends_at,amount,user_id,payment_intent_id)
-          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`).bind(
-              transactionId,
-              tenant.id,
-              sub.id,
-              paidPlan.id,
-              paidPriceId,
-              paidStart,
-              paidEnd,
-              paidAmount,
-              targetUserId ?? null,
-              stripeId(invoice?.payment_intent),
-            ),
-          ]
-        : []),
-      ...(transactionId
-        ? [
-            env.DB.prepare(`UPDATE tenants SET paid_transaction_id=?2
-          WHERE id=?1 AND stripe_subscription_id=?3 AND paid_transaction_id IS NULL
-            AND julianday(subscription_ends_at)=julianday(?4) AND plan_price_id=?5`).bind(
-              tenant.id,
-              transactionId,
-              sub.id,
-              paidEnd,
-              paidPriceId,
-            ),
-          ]
-        : []),
-      ...(transactionId && targetUserId
-        ? [
-            env.DB.prepare(`UPDATE users SET paid_transaction_id=?2
-          WHERE id=?1 AND stripe_subscription_id=?3 AND paid_transaction_id IS NULL
-            AND julianday(subscription_ends_at)=julianday(?4) AND plan_price_id=?5`).bind(
-              targetUserId,
-              transactionId,
-              sub.id,
-              paidEnd,
-              paidPriceId,
-            ),
-          ]
-        : []),
-      env.DB.prepare(`UPDATE tenants SET stripe_customer_id=?4,stripe_subscription_id=?5,
-        subscription_ends_at=?6,billing_cycle=?7,billing_status=?8,billing_event_at=?9,renewal_canceled_at=?10,
-        plan_tier=COALESCE(?12,plan_tier),subscription_starts_at=COALESCE(?13,subscription_starts_at),plan_price_id=COALESCE(?15,plan_price_id),
-        plan_offer_id=COALESCE(?16,plan_offer_id),paid_transaction_id=COALESCE(?17,paid_transaction_id),
-        quota_anchor_at=COALESCE(quota_anchor_at,CASE WHEN ?17 IS NOT NULL THEN ?13 END),
-        quota_bridge_at=COALESCE(quota_bridge_at,CASE WHEN ?17 IS NOT NULL AND quota_anchor_at IS NULL THEN ?13 END),
-        billing_next_at=CASE WHEN billing_event_at IS NULL OR billing_event_at<=?9 THEN ?18 ELSE billing_next_at END,
-        auto_renew=CASE WHEN ?10 IS NOT NULL OR ?8='canceled' THEN 0
-          WHEN stripe_subscription_id IS NULL OR stripe_subscription_id!=?5 THEN ?14
-          WHEN renewal_canceled_at IS NOT NULL AND ?8='active' AND ?10 IS NULL THEN 1 ELSE auto_renew END
-        WHERE id=?1 AND (billing_event_at IS NULL OR billing_event_at<?9
-          OR (billing_event_at=?9 AND stripe_subscription_id=?5 AND ?17 IS NOT NULL
-            AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`).bind(
-        tenant.id,
-        null,
-        null,
-        subCustomerId,
-        sub.id,
-        paidEnd,
-        cycle,
-        storedBillingStatus,
-        occurred,
-        renewalCanceledAt,
-        isCheckout || type === 'invoice.paid' ? 1 : 0,
-        paidPlan ? storedTier(paidPlan.plan_id) : null,
-        paidStart,
-        intent?.auto_renew ?? 1,
-        paidPriceId,
-        paidPlan?.id ?? null,
-        transactionId,
-        nextBilledAt,
-      ),
-      ...(targetUserId
-        ? [
-            env.DB.prepare(`UPDATE users SET commercial_status=?2,plan_status=?3,stripe_customer_id=?4,stripe_subscription_id=?5,
-          subscription_ends_at=?6,billing_cycle=?7,billing_status=?8,billing_event_at=?9,renewal_canceled_at=?10,
-          plan_tier=COALESCE(?12,plan_tier),subscription_starts_at=COALESCE(?13,subscription_starts_at),plan_price_id=COALESCE(?15,plan_price_id),
-          plan_offer_id=COALESCE(?16,plan_offer_id),paid_transaction_id=COALESCE(?17,paid_transaction_id),
-          quota_anchor_at=COALESCE(quota_anchor_at,CASE WHEN ?17 IS NOT NULL THEN ?13 END),
-          quota_bridge_at=COALESCE(quota_bridge_at,CASE WHEN ?17 IS NOT NULL AND quota_anchor_at IS NULL THEN ?13 END),
-          billing_next_at=CASE WHEN billing_event_at IS NULL OR billing_event_at<=?9 THEN ?18 ELSE billing_next_at END,
-          auto_renew=CASE WHEN ?10 IS NOT NULL OR ?8='canceled' THEN 0
-            WHEN stripe_subscription_id IS NULL OR stripe_subscription_id!=?5 THEN ?14
-            WHEN renewal_canceled_at IS NOT NULL AND ?8='active' AND ?10 IS NULL THEN 1 ELSE auto_renew END
-          WHERE id=?1 AND (billing_event_at IS NULL OR billing_event_at<?9
-            OR (billing_event_at=?9 AND stripe_subscription_id=?5 AND ?17 IS NOT NULL
-              AND (subscription_ends_at IS NULL OR julianday(subscription_ends_at)<julianday(?6))))`).bind(
-              targetUserId,
-              commercialStatus,
-              planStatusValue,
-              subCustomerId,
-              sub.id,
-              paidEnd,
-              cycle,
-              storedBillingStatus,
-              occurred,
-              renewalCanceledAt,
-              isCheckout || type === 'invoice.paid' ? 1 : 0,
-              paidPlan ? storedTier(paidPlan.plan_id) : null,
-              paidStart,
-              intent?.auto_renew ?? 1,
-              paidPriceId,
-              paidPlan?.id ?? null,
-              transactionId,
-              nextBilledAt,
-            ),
-          ]
-        : []),
-      ...(transactionId
-        ? [refreshRevocation(env, transactionId), refreshUserRevocation(env, transactionId)]
-        : []),
-      env.DB.prepare(
-        'INSERT INTO billing_events(event_id,tenant_id,occurred_at,event_type) VALUES (?1,?2,?3,?4)',
-      ).bind(event.id, tenant.id, occurred, type),
-      ...(intent
-        ? [
-            env.DB.prepare(
-              "UPDATE checkout_intents SET status='completed' WHERE id=?1 AND ?2 IS NOT NULL",
-            ).bind(intent.id, transactionId),
-          ]
-        : []),
-      env.DB.prepare(`UPDATE plan_changes SET status='completed' WHERE tenant_id=?1 AND status IN ('prepared','applied')
-        AND plan_tier=?2 AND billing_cycle=?5 AND price_id=?6 AND subscription_id=?7 AND julianday(effective_at)<=julianday(?3)
-        AND EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND billing_event_at=?4 AND plan_tier=?2 AND subscription_starts_at=?3)`).bind(
-        tenant.id,
-        paidPlan ? storedTier(paidPlan.plan_id) : '',
-        paidStart,
-        occurred,
-        paidPlan?.cycle || '',
-        paidPriceId,
-        sub.id,
-      ),
-      ...(targetUserId
-        ? [
-            env.DB.prepare(`UPDATE plan_changes SET status='completed' WHERE user_id=?1 AND status IN ('prepared','applied')
-          AND plan_tier=?2 AND billing_cycle=?5 AND price_id=?6 AND subscription_id=?7 AND julianday(effective_at)<=julianday(?3)`).bind(
-              targetUserId,
-              paidPlan ? storedTier(paidPlan.plan_id) : '',
-              paidStart,
-              occurred,
-              paidPlan?.cycle || '',
-              paidPriceId,
-              sub.id,
-            ),
-          ]
-        : []),
-      ...(paidPlan
-        ? [
-            env.DB.prepare(`UPDATE plan_offer_migrations SET status='completed'
-          WHERE tenant_id=?1 AND subscription_id=?2 AND target_offer_id=?3 AND status='accepted'
-            AND julianday(effective_at)<=julianday(?4) AND EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND paid_transaction_id=?5)`).bind(
-              tenant.id,
-              sub.id,
-              paidPlan.id,
-              paidStart,
-              transactionId,
-            ),
-          ]
-        : []),
-      env.DB.prepare(`UPDATE plan_changes SET status='completed' WHERE tenant_id=?1 AND plan_tier='free' AND status='applied'
-        AND julianday(effective_at)<=julianday('now')`).bind(tenant.id),
-      ...(targetUserId
-        ? [
-            env.DB.prepare(`UPDATE plan_changes SET status='completed' WHERE user_id=?1 AND plan_tier='free' AND status='applied'
-          AND julianday(effective_at)<=julianday('now')`).bind(targetUserId),
-          ]
-        : []),
-    ]);
+    await applyStripeSubscriptionEventBatch(env.DB, {
+      eventId: event.id,
+      eventType: type,
+      isPaidEvent: isCheckout || type === 'invoice.paid',
+      tenantId: tenant.id,
+      targetUserId,
+      subscriptionId: sub.id,
+      customerId: subCustomerId,
+      commercialStatus,
+      planStatusValue,
+      storedBillingStatus,
+      cycle,
+      occurred,
+      renewalCanceledAt,
+      nextBilledAt,
+      intentId: intent?.id ?? null,
+      intentAutoRenew: intent?.auto_renew ?? 1,
+      transactionId,
+      paymentIntentId: stripeId(invoice?.payment_intent),
+      paidPlanId: paidPlan?.id ?? null,
+      paidPlanTier: paidPlan ? storedTier(paidPlan.plan_id) : null,
+      paidPlanCycle: paidPlan?.cycle ?? null,
+      paidPriceId,
+      paidStart,
+      paidEnd,
+      paidAmount,
+    });
 
     if (transactionId && paidPlan) {
       notifySubscriptionConfirmation(env, tenant.id, paidPlan.name, paidPlan.cycle, paidEnd).catch(
@@ -452,12 +291,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     }
     return jsonResponse({ received: true });
   } catch (error) {
-    if (
-      String(error).includes('UNIQUE') &&
-      (await env.DB.prepare('SELECT event_id FROM billing_events WHERE event_id=?1')
-        .bind(event.id)
-        .first())
-    ) {
+    if (String(error).includes('UNIQUE') && (await hasProcessedBillingEvent(env.DB, event.id))) {
       return jsonResponse({ received: true });
     }
     logError('STRIPE_WEBHOOK', { error, details: { event_id: event.id } });

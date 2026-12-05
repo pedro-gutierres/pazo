@@ -10,7 +10,7 @@ import test from 'node:test';
 const MAX = {
   domainDeepImports: 0,
   sharedImportsDomain: 0,
-  sqlOutsideRepos: 46,
+  sqlOutsideRepos: 0,
   clientImportsWorker: 0,
   routesImportRepos: 0,
   clinicVocabulary: 0,
@@ -67,45 +67,45 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
   reason: string;
 }> = [
   {
-    file: 'src/billing/plan-reconciliation.ts',
+    file: 'src/billing/plan-changes-repo.ts',
     limit: 5,
     occurrences: 5,
     reason: 'Lote de rotina periódica de reconciliação de planos.',
   },
   {
-    file: 'src/billing/stripe-webhook.ts',
+    file: 'src/billing/stripe-events-repo.ts',
     limit: 5,
     occurrences: 1,
     reason: 'Lote de reprocessamento da inbox de webhooks da Stripe.',
   },
   {
-    file: 'src/billing/stripe-session-sync.ts',
+    file: 'src/billing/stripe-checkout-repo.ts',
     limit: 5,
     occurrences: 1,
     reason: 'Lote de rotina periódica de sincronização de sessões Stripe.',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     limit: 100,
     occurrences: 2,
     reason:
       'Listas administrativas de migrações de oferta e revisões pendentes (/api/admin/billing).',
   },
   {
-    file: 'src/billing/offer-migrations.ts',
+    file: 'src/billing/offer-migrations-repo.ts',
     limit: 10,
     occurrences: 1,
     reason: 'Lote de rotina periódica de envio de avisos de migração.',
   },
   {
-    file: 'src/channels/core/dead-letters.ts',
+    file: 'src/channels/core/dead-letters-repo.ts',
     limit: 10,
     occurrences: 1,
     reason:
       'Amostra recente de falhas em fila no painel de superadmin (acompanhada da contagem total).',
   },
   {
-    file: 'src/channels/core/reply-context.ts',
+    file: 'src/channels/core/reply-context-repo.ts',
     limit: 20,
     occurrences: 1,
     reason: 'Janela de contexto das últimas 20 mensagens enviada ao motor de IA.',
@@ -129,37 +129,37 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Paginação N+1 da lista de conversas por canal.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     limit: 12,
     occurrences: 1,
     reason: 'Lote de rotina de sincronização/alertas de coexistência WhatsApp.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     limit: 200,
     occurrences: 1,
     reason: 'Lote de rotina de limpeza de batches expirados de importação.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
+    file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     limit: 30,
     occurrences: 1,
     reason: 'Busca incremental de contatos (autocomplete com filtro digitado).',
   },
   {
-    file: 'src/attendance/simulation.ts',
+    file: 'src/attendance/simulation-repo.ts',
     limit: 1000,
     occurrences: 2,
     reason: 'Lote de rotina de purga de tentativas e requisições antigas de simulação.',
   },
   {
-    file: 'src/support/store.ts',
+    file: 'src/support/support-repo.ts',
     limit: 100,
     occurrences: 1,
     reason: 'Lote de rotina de purga de conversas antigas do suporte.',
   },
   {
-    file: 'src/support/store.ts',
+    file: 'src/support/support-repo.ts',
     limit: 1000,
     occurrences: 1,
     reason: 'Lote de rotina de purga de tentativas antigas do suporte.',
@@ -183,25 +183,25 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Histórico recente de entregas de integração com total em count(*) OVER ().',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     limit: 8,
     occurrences: 1,
     reason: 'Janela de contexto das últimas 8 mensagens para geração de follow-up.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     limit: 100,
     occurrences: 1,
     reason: 'Lote de rotina de recuperação de leases expirados do follow-up.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     limit: 15,
     occurrences: 1,
     reason: 'Lote de rotina de disparo da fila de follow-up.',
   },
   {
-    file: 'src/crm/followup-processing.ts',
+    file: 'src/crm/followup-processing-repo.ts',
     limit: 1000,
     occurrences: 1,
     reason: 'Lote de rotina de purga de jobs antigos de follow-up.',
@@ -219,7 +219,7 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Lista de pagamentos informados pendentes com total em count(*) OVER ().',
   },
   {
-    file: 'src/crm/integration-deliveries.ts',
+    file: 'src/crm/integration-deliveries-repo.ts',
     limit: 1000,
     occurrences: 1,
     reason: 'Lote de rotina de purga de entregas antigas de integração.',
@@ -233,10 +233,6 @@ const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
   { file: 'src/client/catalog/catalog-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
   { file: 'src/client/chat-page.ts', reason: 'A dividir por responsabilidade na Fase 4.3.' },
   { file: 'src/client/agenda-page.ts', reason: 'A dividir por responsabilidade na Fase 4.3.' },
-  {
-    file: 'src/channels/whatsapp/whatsapp-coexistence.ts',
-    reason: 'A dividir em importação, sincronização e contatos na Fase 4.3.',
-  },
   { file: 'src/client/crm/followup-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
   { file: 'src/client/overview/overview-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
   {
@@ -248,7 +244,6 @@ const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
     file: 'src/client/agenda/professionals-screen.tsx',
     reason: 'A dividir por seção/modal na Fase 4.3.',
   },
-  { file: 'src/billing/offer-migrations.ts', reason: 'A dividir ao extrair SQL na Fase 3.5/4.3.' },
   { file: 'src/client/auth-pages.ts', reason: 'A migrar para componentes Preact na Fase 5.4.' },
   {
     file: 'src/client/rules/rule-config-fields.tsx',

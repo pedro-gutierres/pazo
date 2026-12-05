@@ -1,7 +1,18 @@
 import { createRequestLimiter } from '../shared/limited-fetch';
 import { decryptEncryptedTenantTokenForEnv, getPrimaryMetaAppSecret } from '../account';
-import type { WorkspaceTrackingConfig, WorkspaceWebhook } from './tracking-contract';
 import type { Env } from '../shared/types';
+import {
+  claimIntegrationDelivery,
+  deleteCompletedIntegrationDeliveriesBefore,
+  failExpiredIntegrationDeliveries,
+  findActiveWebhookForDelivery,
+  findInstagramMetaDeliveryCredentials,
+  findWhatsAppMetaDeliveryCredentials,
+  finishIntegrationDelivery,
+  hasValidDeliveryLease,
+  listDueIntegrationDeliveryIds,
+  type IntegrationDeliveryRecord,
+} from './integration-deliveries-repo';
 import {
   verifyWebhookDestination,
   WebhookDestinationError,
@@ -13,18 +24,7 @@ const maxAttempts = 4;
 const leaseMs = 60_000;
 const maxAgeSeconds = 7 * 24 * 60 * 60;
 
-interface Delivery {
-  id: string;
-  tenant_id: string;
-  kind: 'meta_capi' | 'webhook';
-  target_id: string;
-  event_name: string;
-  event_id: string;
-  conversation_id: string | null;
-  payload_json: string;
-  attempts: number;
-  is_test: number;
-}
+type Delivery = IntegrationDeliveryRecord;
 
 type MetaDeliveryData = {
   eventTime: number;
@@ -231,47 +231,15 @@ async function sendMeta(
   lease: string,
 ) {
   const data = JSON.parse(delivery.payload_json) as MetaDeliveryData;
-  type Credentials = Pick<
-    WorkspaceTrackingConfig,
-    'meta_page_id' | 'meta_access_token_enc' | 'meta_test_event_code'
-  > & {
-    contact_phone: string | null;
-    waba_id: string | null;
-  };
   const instagram = data.channel === 'instagram';
   const cfg = instagram
-    ? await env.DB.prepare(`SELECT cfg.meta_instagram_test_event_code AS meta_test_event_code,
-        a.access_token_enc AS meta_access_token_enc,NULL AS meta_page_id,NULL AS contact_phone,NULL AS waba_id
-      FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
-      JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='instagram' AND c.external_contact_id=?7
-      JOIN channel_accounts a ON a.tenant_id=t.id AND a.id=c.channel_account_id AND a.channel='instagram'
-        AND a.status='connected' AND a.external_account_id=?6 AND a.access_token_enc IS NOT NULL
-      WHERE cfg.tenant_id=?1 AND cfg.meta_instagram_dataset_id=?3 AND cfg.meta_instagram_account_id=a.external_account_id
-        AND (?4=1 OR cfg.meta_instagram_capi_enabled=1)
-        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?5 AND d.status='pending')`)
-        .bind(
-          delivery.tenant_id,
-          delivery.conversation_id,
-          delivery.target_id,
-          delivery.is_test,
-          delivery.id,
-          data.instagramAccountId,
-          data.igSid,
-        )
-        .first<Credentials>()
-    : await env.DB.prepare(`SELECT cfg.*,COALESCE(c.wa_contact_phone,c.external_contact_id) AS contact_phone,t.waba_id FROM workspace_tracking_configs cfg
-      JOIN tracking_workspaces t ON t.id=cfg.tenant_id
-      LEFT JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='whatsapp'
-      WHERE cfg.tenant_id=?1 AND cfg.meta_dataset_id=?3 AND (?4=1 OR cfg.meta_capi_enabled=1)
-        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?5 AND d.status='pending')`)
-        .bind(
-          delivery.tenant_id,
-          delivery.conversation_id,
-          delivery.target_id,
-          delivery.is_test,
-          delivery.id,
-        )
-        .first<Credentials>();
+    ? await findInstagramMetaDeliveryCredentials(
+        env.DB,
+        delivery,
+        data.instagramAccountId,
+        data.igSid,
+      )
+    : await findWhatsAppMetaDeliveryCredentials(env.DB, delivery);
   if (!cfg) return failure('DESTINATION_CHANGED', 'O destino Meta foi desativado ou alterado.');
   if (delivery.is_test && !cfg.meta_test_event_code)
     return failure('TEST_CODE_REQUIRED', 'Configure um código de teste da Meta.');
@@ -288,11 +256,7 @@ async function sendMeta(
     Math.floor(now / 1000),
   );
   if (result.error) return failure(result.error, messages[result.error] ?? result.error);
-  const valid = await env.DB.prepare(
-    'SELECT 1 AS valid FROM integration_deliveries WHERE id=?1 AND lease_token=?2',
-  )
-    .bind(delivery.id, lease)
-    .first<number>('valid');
+  const valid = await hasValidDeliveryLease(env.DB, delivery.id, lease);
   if (!valid) return failure('DESTINATION_CHANGED', 'O destino Meta foi alterado antes do envio.');
   const version = env.GRAPH_VERSION || 'v26.0';
   const response = await request(
@@ -346,11 +310,7 @@ async function sendWebhook(
   signal: AbortSignal,
   lease: string,
 ) {
-  const webhook =
-    await env.DB.prepare(`SELECT w.* FROM workspace_webhooks w JOIN tracking_workspaces t ON t.id=w.tenant_id
-      WHERE w.tenant_id=?1 AND w.id=?2 AND (w.active=1 OR ?3=1)`)
-      .bind(delivery.tenant_id, delivery.target_id, delivery.is_test)
-      .first<WorkspaceWebhook>();
+  const webhook = await findActiveWebhookForDelivery(env.DB, delivery);
   if (!webhook) return failure('DESTINATION_CHANGED', 'O webhook foi desativado ou removido.');
   const url = await verifyWebhookDestination(webhook.url, request, signal);
   const body = delivery.payload_json;
@@ -366,11 +326,7 @@ async function sendWebhook(
       return failure('CREDENTIAL_UNAVAILABLE', 'O segredo do webhook está indisponível.');
     headers.set('X-Pazo-Signature', await webhookSignature(secret, body));
   }
-  const valid = await env.DB.prepare(
-    'SELECT 1 AS valid FROM integration_deliveries WHERE id=?1 AND lease_token=?2',
-  )
-    .bind(delivery.id, lease)
-    .first<number>('valid');
+  const valid = await hasValidDeliveryLease(env.DB, delivery.id, lease);
   if (!valid) return failure('DESTINATION_CHANGED', 'O webhook mudou antes do envio.');
   const response = await request(url.href, {
     method: 'POST',
@@ -407,12 +363,14 @@ async function processDelivery(
 ) {
   const now = options.now ?? Date.now();
   const lease = crypto.randomUUID();
-  const delivery = await env.DB.prepare(`UPDATE integration_deliveries
-      SET attempts=attempts+1,lease_until=?2,lease_token=?3
-      WHERE id=?1 AND status='pending' AND (next_attempt_at<=?4 OR (?5=1 AND is_test=1))
-        AND lease_until<=?4 AND attempts<CASE WHEN is_test=1 THEN 1 ELSE ?6 END RETURNING *`)
-    .bind(id, now + leaseMs, lease, now, options.deliveryId ? 1 : 0, maxAttempts)
-    .first<Delivery>();
+  const delivery = await claimIntegrationDelivery(env.DB, {
+    id,
+    leaseUntil: now + leaseMs,
+    leaseToken: lease,
+    now,
+    directTest: Boolean(options.deliveryId),
+    maxAttempts,
+  });
   if (!delivery) return;
 
   let outcome: Outcome;
@@ -436,19 +394,16 @@ async function processDelivery(
   const retry = Boolean(outcome.retry && !delivery.is_test && delivery.attempts < maxAttempts);
   const finished = options.now ?? Date.now();
   const status = retry ? 'pending' : outcome.errorCode ? 'failed' : 'sent';
-  await env.DB.prepare(`UPDATE integration_deliveries SET status=?3,http_status=?4,error_code=?5,response_excerpt=?6,
-      next_attempt_at=?7,completed_at=datetime(?8),lease_token=NULL,lease_until=0 WHERE id=?1 AND lease_token=?2`)
-    .bind(
-      id,
-      lease,
-      status,
-      outcome.httpStatus ?? null,
-      outcome.errorCode ?? null,
-      outcome.excerpt || null,
-      retry ? finished + 60_000 * 2 ** (delivery.attempts - 1) : 0,
-      retry ? null : new Date(finished).toISOString(),
-    )
-    .run();
+  await finishIntegrationDelivery(env.DB, {
+    id,
+    leaseToken: lease,
+    status,
+    httpStatus: outcome.httpStatus ?? null,
+    errorCode: outcome.errorCode ?? null,
+    excerpt: outcome.excerpt || null,
+    nextAttemptAt: retry ? finished + 60_000 * 2 ** (delivery.attempts - 1) : 0,
+    completedAtIso: retry ? null : new Date(finished).toISOString(),
+  });
 }
 
 export async function processIntegrationDeliveries(env: Env, options: DrainOptions = {}) {
@@ -459,18 +414,14 @@ export async function processIntegrationDeliveries(env: Env, options: DrainOptio
     await processDelivery(env, options.deliveryId, request, options);
     return;
   }
-  await env.DB.prepare(`UPDATE integration_deliveries SET status='failed',error_code='LEASE_EXPIRED',
-      completed_at=datetime(?1),lease_token=NULL,lease_until=0 WHERE id IN (
-      SELECT id FROM integration_deliveries WHERE status='pending' AND lease_until<=?2 AND next_attempt_at<=?2
-        AND attempts>=CASE WHEN is_test=1 THEN 1 ELSE ?3 END AND (?4 IS NULL OR tenant_id=?4)
-      ORDER BY next_attempt_at LIMIT ?5)`)
-    .bind(new Date(now).toISOString(), now, maxAttempts, options.tenantId ?? null, limit)
-    .run();
-  const { results } = await env.DB.prepare(`SELECT id FROM integration_deliveries
-      WHERE status='pending' AND next_attempt_at<=?1 AND lease_until<=?1 AND (?2 IS NULL OR tenant_id=?2)
-      ORDER BY next_attempt_at,created_at,id LIMIT ?3`)
-    .bind(now, options.tenantId ?? null, limit)
-    .all<{ id: string }>();
+  await failExpiredIntegrationDeliveries(env.DB, {
+    completedAtIso: new Date(now).toISOString(),
+    now,
+    maxAttempts,
+    tenantId: options.tenantId ?? null,
+    limit,
+  });
+  const results = await listDueIntegrationDeliveryIds(env.DB, now, options.tenantId ?? null, limit);
 
   for (let index = 0; index < results.length; index += 5) {
     const outcomes = await Promise.allSettled(
@@ -502,10 +453,5 @@ export function startIntegrationDeliveries(
 
 export async function purgeIntegrationDeliveries(db: D1Database, now = Date.now()) {
   const cutoff = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
-  await db
-    .prepare(`DELETE FROM integration_deliveries WHERE id IN (
-    SELECT id FROM integration_deliveries WHERE status IN ('sent','failed') AND completed_at IS NOT NULL
-      AND completed_at<datetime(?1) ORDER BY completed_at LIMIT 1000)`)
-    .bind(cutoff)
-    .run();
+  await deleteCompletedIntegrationDeliveriesBefore(db, cutoff);
 }

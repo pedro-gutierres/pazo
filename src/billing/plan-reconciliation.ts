@@ -1,4 +1,4 @@
-import type { Env, Tenant } from '../shared/types';
+import type { Env } from '../shared/types';
 import {
   stripeCheckoutAvailable,
   withBillingLock,
@@ -7,32 +7,31 @@ import {
   ownedSubscription,
 } from './stripe-client';
 import { reconcileOfferMigrations } from './offer-migrations';
-import {
-  type PlanChange,
-  applyPlanChange,
-  openChange,
-  finishRenewalCancellation,
-  undoChange,
-} from './plan-changes';
+import { applyPlanChange, openChange, finishRenewalCancellation, undoChange } from './plan-changes';
 import { getTenantById } from '../account';
 import { isPaidPlan } from './plans';
 import { logWarn } from '../shared/log';
+import {
+  completeDueFreePlanChanges,
+  failPreparedPlanChangeWithReview,
+  listCanceledRenewalPaidChanges,
+  listPreparedPlanChanges,
+  listRequestedPlanChangeUndos,
+  listStalePendingCheckoutIntents,
+  listTenantsPendingRenewalCancellation,
+  markTenantRenewalCanceledAt,
+  recordPlanChangeUndoReview,
+  resolvePendingCheckoutIntent,
+} from './plan-changes-repo';
 
 export async function reconcilePlanChanges(env: Env) {
   if (!stripeCheckoutAvailable(env)) return;
   await reconcileOfferMigrations(env);
-  await env.DB.prepare(
-    "UPDATE plan_changes SET status='completed' WHERE plan_tier='free' AND status='applied' AND julianday(effective_at)<=julianday('now')",
-  ).run();
+  await completeDueFreePlanChanges(env.DB);
 
-  const unresolved = await env.DB.prepare(`SELECT id,tenant_id,created_at FROM checkout_intents
-    WHERE status='pending' AND transaction_id IS NULL AND julianday(created_at)<=julianday('now','-2 minutes') ORDER BY created_at LIMIT 5`).all<{
-    id: string;
-    tenant_id: string;
-    created_at: string;
-  }>();
+  const unresolved = await listStalePendingCheckoutIntents(env.DB);
 
-  for (const intent of unresolved.results) {
+  for (const intent of unresolved) {
     try {
       await withBillingLock(env, intent.tenant_id, async () => {
         const list = await stripeRequest<{ data?: StripeCheckoutSession[] }>(
@@ -46,15 +45,12 @@ export async function reconcilePlanChanges(env: Env) {
             item.metadata?.checkout_intent === intent.id &&
             item.metadata?.tenant_id === intent.tenant_id,
         );
-        await env.DB.prepare(
-          "UPDATE checkout_intents SET transaction_id=?2,status=?3 WHERE id=?1 AND status='pending' AND transaction_id IS NULL",
-        )
-          .bind(
-            intent.id,
-            match?.id ?? null,
-            match && match.status !== 'expired' ? 'pending' : 'failed',
-          )
-          .run();
+        await resolvePendingCheckoutIntent(
+          env.DB,
+          intent.id,
+          match?.id ?? null,
+          match && match.status !== 'expired' ? 'pending' : 'failed',
+        );
       });
     } catch (error) {
       logWarn('CHECKOUT_INTENT_PENDING', {
@@ -65,9 +61,7 @@ export async function reconcilePlanChanges(env: Env) {
     }
   }
 
-  const { results } = await env.DB.prepare(
-    "SELECT * FROM plan_changes WHERE status='prepared' ORDER BY created_at LIMIT 5",
-  ).all<PlanChange>();
+  const results = await listPreparedPlanChanges(env.DB);
   for (const change of results) {
     try {
       await withBillingLock(env, change.tenant_id, async () => {
@@ -76,17 +70,12 @@ export async function reconcilePlanChanges(env: Env) {
       });
     } catch {
       if (Date.parse(change.effective_at) <= Date.now()) {
-        await env.DB.batch([
-          env.DB.prepare(
-            "UPDATE plan_changes SET status='failed' WHERE id=?1 AND status='prepared'",
-          ).bind(change.id),
-          env.DB.prepare(
-            "UPDATE plan_offer_migrations SET status='review' WHERE tenant_id=?1 AND status='accepted' AND target_offer_id=?2",
-          ).bind(change.tenant_id, change.offer_id ?? null),
-          env.DB.prepare(
-            "INSERT OR IGNORE INTO billing_reviews(id,tenant_id,reason) VALUES (?1,?2,'plan_change_unconfirmed')",
-          ).bind(change.id, change.tenant_id),
-        ]);
+        await failPreparedPlanChangeWithReview(
+          env.DB,
+          change.id,
+          change.tenant_id,
+          change.offer_id ?? null,
+        );
       } else {
         logWarn('PLAN_CHANGE_PENDING', {
           tenant_id: change.tenant_id,
@@ -96,13 +85,8 @@ export async function reconcilePlanChanges(env: Env) {
     }
   }
 
-  const canceledChanges = await env.DB.prepare(`SELECT t.id FROM tenants t JOIN plan_changes c
-    ON c.tenant_id=t.id AND c.subscription_id=t.stripe_subscription_id
-    WHERE t.billing_status='active' AND t.renewal_canceled_at IS NOT NULL AND julianday(t.subscription_ends_at)>julianday('now')
-      AND c.status IN ('prepared','applied') AND c.plan_tier IN ('pro','ultra') LIMIT 5`).all<{
-    id: string;
-  }>();
-  for (const { id } of canceledChanges.results) {
+  const canceledChanges = await listCanceledRenewalPaidChanges(env.DB);
+  for (const { id } of canceledChanges) {
     try {
       await withBillingLock(env, id, async () => {
         const tenant = await getTenantById(env.DB, id);
@@ -115,10 +99,8 @@ export async function reconcilePlanChanges(env: Env) {
     }
   }
 
-  const undos = await env.DB.prepare(
-    "SELECT * FROM plan_changes WHERE status='applied' AND undo_requested=1 LIMIT 5",
-  ).all<PlanChange>();
-  for (const change of undos.results) {
+  const undos = await listRequestedPlanChangeUndos(env.DB);
+  for (const change of undos) {
     try {
       await withBillingLock(env, change.tenant_id, async () => {
         const tenant = await getTenantById(env.DB, change.tenant_id);
@@ -127,19 +109,13 @@ export async function reconcilePlanChanges(env: Env) {
       });
     } catch {
       if (Date.parse(change.effective_at) <= Date.now() + 1800000) {
-        await env.DB.prepare(
-          "INSERT OR IGNORE INTO billing_reviews(id,tenant_id,reason) VALUES (?1,?2,'plan_change_undo')",
-        )
-          .bind(change.id, change.tenant_id)
-          .run();
+        await recordPlanChangeUndoReview(env.DB, change.id, change.tenant_id);
       }
     }
   }
 
-  const tenants =
-    await env.DB.prepare(`SELECT * FROM tenants WHERE auto_renew=0 AND billing_status='active' AND renewal_canceled_at IS NULL
-    AND stripe_subscription_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM plan_changes c WHERE c.tenant_id=tenants.id AND c.status IN ('prepared','applied')) LIMIT 5`).all<Tenant>();
-  for (const tenant of tenants.results) {
+  const tenants = await listTenantsPendingRenewalCancellation(env.DB);
+  for (const tenant of tenants) {
     try {
       await withBillingLock(env, tenant.id, async () => {
         const current = await getTenantById(env.DB, tenant.id);
@@ -159,11 +135,7 @@ export async function reconcilePlanChanges(env: Env) {
             'POST',
           );
         }
-        await env.DB.prepare(
-          'UPDATE tenants SET renewal_canceled_at=?2 WHERE id=?1 AND auto_renew=0',
-        )
-          .bind(tenant.id, current.subscription_ends_at)
-          .run();
+        await markTenantRenewalCanceledAt(env.DB, tenant.id, current.subscription_ends_at ?? null);
       });
     } catch (error) {
       logWarn('PLAN_RENEWAL_PENDING', { tenant_id: tenant.id, error });

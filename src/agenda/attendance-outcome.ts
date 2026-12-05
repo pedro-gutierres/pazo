@@ -1,30 +1,26 @@
 // Confirmação de atendimento: depois do horário, o negócio diz se o atendimento aconteceu e se foi
 // pago. O Pazo registra a venda com o preço do catálogo, conclui o agendamento e move o lead.
-import { catalogItems } from '../catalog';
-import { catalogPriceCents } from '../catalog';
+import { catalogItems, catalogPriceCents } from '../catalog';
 import { insertSale } from '../crm';
 import { AppError } from '../shared/errors';
-import { splitTotal, totalColumn } from '../shared/list-total';
 import type { BotConfig } from '../shared/types';
+import {
+  completeAppointmentWithOptionalSale,
+  concludeForgottenAppointments,
+  findAppointmentForOutcome,
+  listPendingAttendanceRows,
+  markAppointmentNoShow,
+  type PendingAttendanceRow,
+  pendingListLimit,
+} from './attendance-outcome-repo';
 import { agendaLocalMinute } from './availability';
-import { appointmentEndSql, openAppointmentStatuses } from './attendance-sql';
+
+export { pendingListLimit };
 
 export const attendanceOutcomes = ['paid', 'unpaid', 'done', 'no_show', 'received'] as const;
 export type AttendanceOutcome = (typeof attendanceOutcomes)[number];
 
 export const noShowReason = 'Não compareceu';
-
-type PendingRow = {
-  id: number;
-  contact_name: string;
-  service_name: string | null;
-  scheduled_at: string;
-  professional_name: string | null;
-  service_id: string | null;
-  origin_conversation_id: string | null;
-  status: string;
-  payment_status: string | null;
-};
 
 export type PendingAttendance = {
   id: number;
@@ -46,7 +42,7 @@ export function servicePrice(config: BotConfig, serviceId: string | null) {
   return { free: false, cents: item ? catalogPriceCents(item) : null };
 }
 
-function pending(config: BotConfig, row: PendingRow): PendingAttendance {
+function pending(config: BotConfig, row: PendingAttendanceRow): PendingAttendance {
   const price = servicePrice(config, row.service_id);
   return {
     id: row.id,
@@ -60,9 +56,6 @@ function pending(config: BotConfig, row: PendingRow): PendingAttendance {
   };
 }
 
-/** Quantos itens cada lista de pendências traz; o total vem junto para a tela avisar o corte. */
-export const pendingListLimit = 100;
-
 /**
  * Atendimentos que já terminaram e esperam confirmação, e os concluídos ainda a receber: os mais
  * antigos primeiro, cada lista com o próprio corte e o próprio total.
@@ -73,23 +66,11 @@ export async function pendingAttendance(
   config: BotConfig,
   now = Date.now(),
 ) {
-  const list = (condition: string, ...binds: string[]) =>
-    db
-      .prepare(
-        `SELECT a.id,a.contact_name,a.service_name,a.scheduled_at,a.professional_name,a.service_id,
-        a.origin_conversation_id,a.status,a.payment_status,${totalColumn} FROM appointments a
-        WHERE a.tenant_id=?1 AND ${condition} ORDER BY a.scheduled_at,a.id LIMIT ${pendingListLimit}`,
-      )
-      .bind(tenantId, ...binds)
-      .all<PendingRow & { total: number }>()
-      .then(({ results }) => splitTotal(results));
-  const [toConfirm, toReceive] = await Promise.all([
-    list(
-      `a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?2`,
-      agendaLocalMinute(now),
-    ),
-    list(`a.status='completed' AND a.payment_status='pending'`),
-  ]);
+  const { toConfirm, toReceive } = await listPendingAttendanceRows(
+    db,
+    tenantId,
+    agendaLocalMinute(now),
+  );
   return {
     to_confirm: toConfirm.items.map((row) => pending(config, row)),
     to_confirm_total: toConfirm.total,
@@ -117,12 +98,7 @@ type OutcomeInput = {
 
 /** Grava a resposta do negócio. Devolve se uma venda nova entrou, para disparar as integrações. */
 export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInput) {
-  const row = await db
-    .prepare(
-      `SELECT a.*,${appointmentEndSql} AS ends FROM appointments a WHERE a.id=?1 AND a.tenant_id=?2`,
-    )
-    .bind(input.id, input.tenantId)
-    .first<PendingRow & { ends: string; origin_channel: string }>();
+  const row = await findAppointmentForOutcome(db, input.tenantId, input.id);
   if (!row) throw new AttendanceOutcomeError('Agendamento não encontrado.', 404);
   const receiving = input.outcome === 'received';
   const waiting = row.status === 'completed' && row.payment_status === 'pending';
@@ -134,31 +110,18 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
 
   // Quem confirmou primeiro vence: cada gravação repete a condição lida acima, e a de quem
   // chegou depois não muda nada e devolve 409.
-  const stillOpen = receiving
-    ? `status='completed' AND payment_status='pending'`
-    : `status IN ${openAppointmentStatuses}`;
   const alreadyResolved = () =>
     new AttendanceOutcomeError('Este atendimento já foi confirmado. Atualize a página.', 409);
 
   if (input.outcome === 'no_show') {
-    const [marked] = await db.batch([
-      db
-        .prepare(
-          `UPDATE appointments SET status='no_show',payment_status=NULL
-          WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
-        )
-        .bind(row.id, input.tenantId),
-      db
-        .prepare(
-          `UPDATE conversations SET lost_reason=?3,lost_notes=NULL,stage_updated_at=datetime('now'),
-          crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=?2 AND kind='lost' ORDER BY position,id LIMIT 1)
-          WHERE id=?1 AND tenant_id=?2 AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?2)
-            AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?1 AND kind='open')
-            AND EXISTS (SELECT 1 FROM appointments WHERE id=?4 AND tenant_id=?2 AND status='no_show')`,
-        )
-        .bind(row.origin_conversation_id, input.tenantId, noShowReason, row.id),
-    ]);
-    if (!marked?.meta.changes) throw alreadyResolved();
+    const marked = await markAppointmentNoShow(db, {
+      tenantId: input.tenantId,
+      appointmentId: row.id,
+      conversationId: row.origin_conversation_id,
+      reason: noShowReason,
+      receiving,
+    });
+    if (!marked) throw alreadyResolved();
     return { sale: false };
   }
 
@@ -170,34 +133,31 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
   if (paid && !price.free && cents === null && row.origin_conversation_id)
     throw new AttendanceOutcomeError('Informe o valor recebido para registrar a venda.');
   const paymentStatus = price.free || input.outcome === 'done' ? null : paid ? 'paid' : 'pending';
-  const statements = [
-    db
-      .prepare(
-        `UPDATE appointments SET status='completed',payment_status=?3
-        WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
-      )
-      .bind(row.id, input.tenantId, paymentStatus),
-  ];
-  const sale = paid && !price.free && cents !== null && row.origin_conversation_id;
-  if (sale) {
-    statements.push(
-      insertSale(db, {
+  const saleConversationId =
+    paid && !price.free && cents !== null ? row.origin_conversation_id : null;
+  const saleStatement = saleConversationId
+    ? insertSale(db, {
         id: crypto.randomUUID(),
         tenantId: input.tenantId,
-        conversationId: row.origin_conversation_id!,
+        conversationId: saleConversationId,
         channel: row.origin_channel,
         actor: input.actor,
-        cents,
+        cents: cents as number,
         notes: `${row.service_name || 'Atendimento'} em ${row.scheduled_at.slice(8, 10)}/${row.scheduled_at.slice(5, 7)}`,
         // Uma venda por agendamento, mesmo com clique repetido.
         key: `appointment:${row.id}`,
         appointmentId: row.id,
-      }),
-    );
-  }
-  const results = await db.batch(statements);
-  if (!results[0]?.meta.changes) throw alreadyResolved();
-  return { sale: Boolean(sale && results[1]?.meta.changes) };
+      })
+    : undefined;
+  const { updated, saleInserted } = await completeAppointmentWithOptionalSale(db, {
+    tenantId: input.tenantId,
+    appointmentId: row.id,
+    paymentStatus,
+    receiving,
+    saleStatement,
+  });
+  if (!updated) throw alreadyResolved();
+  return { sale: saleInserted };
 }
 
 export const forgottenAttendanceDays = 14;
@@ -206,12 +166,6 @@ export const forgottenAttendanceNote = 'Concluído sem confirmação depois de 1
 /** Atendimento que ninguém confirmou em 14 dias sai de "Para confirmar" sem virar venda nem falta. */
 export async function concludeForgottenAttendance(db: D1Database, now = Date.now()) {
   const cutoff = agendaLocalMinute(now - forgottenAttendanceDays * 86_400_000);
-  const result = await db
-    .prepare(`UPDATE appointments SET status='completed',payment_status=NULL,
-      notes=CASE WHEN trim(coalesce(notes,''))='' THEN ?2 ELSE notes||char(10)||?2 END
-    WHERE id IN (SELECT a.id FROM appointments a
-      WHERE a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?1)`)
-    .bind(cutoff, forgottenAttendanceNote)
-    .run();
-  return { concluded: result.meta.changes ?? 0 };
+  const concluded = await concludeForgottenAppointments(db, cutoff, forgottenAttendanceNote);
+  return { concluded };
 }

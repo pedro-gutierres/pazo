@@ -12,10 +12,18 @@ import {
 } from './stripe-client';
 import { syncCheckoutSession } from './stripe-session-sync';
 import { getTenantById } from '../account';
-import { effectivePlan, publishedOffers, storedTier, type BillingCycle } from './plans';
+import { effectivePlan, publishedOffers, storedTier } from './plans';
 import { type Selection, preview } from './plan-preview';
 import { openChange, type PlanChange, saveChange, applyPlanChange } from './plan-changes';
 import { openMigration } from './offer-migrations';
+import {
+  attachCheckoutIntentTransactionId,
+  findPendingCheckoutIntentForAccount,
+  findUserEmailById,
+  insertPendingCheckoutIntent,
+  markPendingCheckoutIntentFailed,
+  markUnassignedCheckoutIntentFailed,
+} from './stripe-checkout-repo';
 
 function stripePortalUrl(value: unknown) {
   if (typeof value !== 'string') return null;
@@ -236,17 +244,11 @@ export async function previewOrStartCheckout(
   }
 
   const targetUserId = userId || tenant.owner_user_id;
-  const existing = await env.DB.prepare(
-    "SELECT id,transaction_id,offer_id,billing_cycle,auto_renew FROM checkout_intents WHERE ((?2 IS NOT NULL AND user_id=?2) OR tenant_id=?1) AND status='pending'",
-  )
-    .bind(tenant.id, targetUserId ?? null)
-    .first<{
-      id: string;
-      transaction_id: string | null;
-      offer_id: string | null;
-      billing_cycle: BillingCycle;
-      auto_renew: number;
-    }>();
+  const existing = await findPendingCheckoutIntentForAccount(
+    env.DB,
+    tenant.id,
+    targetUserId ?? null,
+  );
 
   const checkoutResult = (session: { id: string; client_secret: string }) =>
     jsonResponse(
@@ -295,34 +297,22 @@ export async function previewOrStartCheckout(
       );
       if (expired.status !== 'expired') throw new Error('CHECKOUT_PROCESSING');
     }
-    await env.DB.prepare(
-      "UPDATE checkout_intents SET status='failed' WHERE id=?1 AND status='pending'",
-    )
-      .bind(existing.id)
-      .run();
+    await markPendingCheckoutIntentFailed(env.DB, existing.id);
   }
 
   const id = crypto.randomUUID();
-  await env.DB.prepare(
-    'INSERT INTO checkout_intents(id,tenant_id,billing_cycle,plan_tier,auto_renew,offer_id,price_id,expected_amount,user_id) VALUES (?1,?2,?3,?4,1,?5,?6,?7,?8)',
-  )
-    .bind(
-      id,
-      tenant.id,
-      choice.cycle,
-      tier,
-      offer.id,
-      summary.priceId,
-      summary.amount,
-      targetUserId ?? null,
-    )
-    .run();
+  await insertPendingCheckoutIntent(env.DB, {
+    id,
+    tenantId: tenant.id,
+    cycle: choice.cycle,
+    planTier: tier,
+    offerId: offer.id,
+    priceId: summary.priceId,
+    expectedAmount: summary.amount,
+    userId: targetUserId ?? null,
+  });
 
-  const ownerEmail = targetUserId
-    ? await env.DB.prepare('SELECT email FROM users WHERE id=?1')
-        .bind(targetUserId)
-        .first<string>('email')
-    : null;
+  const ownerEmail = targetUserId ? await findUserEmailById(env.DB, targetUserId) : null;
   const meta = {
     tenant_id: tenant.id,
     user_id: targetUserId ? String(targetUserId) : '',
@@ -356,11 +346,7 @@ export async function previewOrStartCheckout(
     );
   } catch (error) {
     if (error instanceof StripeApiError && [400, 401, 403, 404, 422].includes(error.status)) {
-      await env.DB.prepare(
-        "UPDATE checkout_intents SET status='failed' WHERE id=?1 AND transaction_id IS NULL AND status='pending'",
-      )
-        .bind(id)
-        .run();
+      await markUnassignedCheckoutIntentFailed(env.DB, id);
     }
     throw error;
   }
@@ -373,8 +359,6 @@ export async function previewOrStartCheckout(
   ) {
     throw new Error('INVALID_TRANSACTION');
   }
-  await env.DB.prepare('UPDATE checkout_intents SET transaction_id=?2 WHERE id=?1')
-    .bind(id, session.id)
-    .run();
+  await attachCheckoutIntentTransactionId(env.DB, id, session.id);
   return checkoutResult({ id: session.id, client_secret: session.client_secret });
 }

@@ -38,7 +38,7 @@ export async function handleOverviewRoutes(
       const result = await accountOverview(env.DB, user.id, period, now, auth.portal);
       return jsonResponse(result, 200, noStore);
     }
-    const quota = /^\/api\/overview\/workspaces\/([a-zA-Z0-9_-]+)\/quota$/.exec(path);
+    const quota = path.match(/^\/api\/overview\/workspaces\/([a-zA-Z0-9_-]+)\/quota$/);
     const quotaSlug = quota?.[1];
     if (quotaSlug) {
       if (request.method !== 'PATCH') return wrongMethod();

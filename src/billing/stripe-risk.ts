@@ -7,6 +7,14 @@ import {
   type StripeWebhookEvent,
 } from './stripe-client';
 import { jsonResponse } from '../shared/http';
+import {
+  findKnownPaymentTransactionId,
+  insertBillingReview,
+  prepareRefreshTenantRevocation,
+  prepareRefreshUserRevocation,
+  recordDisputeAdjustmentAndRefreshRevocation,
+  recordRefundAdjustmentAndRefreshRevocation,
+} from './stripe-events-repo';
 
 export const riskEvents = new Set([
   'charge.refunded',
@@ -17,29 +25,15 @@ export const riskEvents = new Set([
 ]);
 
 export async function review(env: Env, tenantId: string, id: string, reason: string) {
-  await env.DB.prepare(
-    'INSERT OR IGNORE INTO billing_reviews(id,tenant_id,reason) VALUES (?1,?2,?3)',
-  )
-    .bind(id, tenantId, reason)
-    .run();
+  await insertBillingReview(env.DB, id, tenantId, reason);
 }
 
 export function refreshRevocation(env: Env, transactionId: string) {
-  return env.DB.prepare(`UPDATE tenants SET paid_access_revoked=EXISTS(
-    SELECT 1 FROM billing_adjustments a WHERE a.transaction_id=?1 AND a.status='approved'
-    AND ((a.action='refund' AND a.kind='full') OR (a.action='chargeback' AND NOT EXISTS(
-      SELECT 1 FROM billing_adjustments r WHERE r.transaction_id=a.transaction_id AND r.action='chargeback_reverse'
-        AND r.status='approved' AND r.occurred_at>=a.occurred_at)))
-  ) WHERE paid_transaction_id=?1`).bind(transactionId);
+  return prepareRefreshTenantRevocation(env.DB, transactionId);
 }
 
 export function refreshUserRevocation(env: Env, transactionId: string) {
-  return env.DB.prepare(`UPDATE users SET paid_access_revoked=EXISTS(
-    SELECT 1 FROM billing_adjustments a WHERE a.transaction_id=?1 AND a.status='approved'
-    AND ((a.action='refund' AND a.kind='full') OR (a.action='chargeback' AND NOT EXISTS(
-      SELECT 1 FROM billing_adjustments r WHERE r.transaction_id=a.transaction_id AND r.action='chargeback_reverse'
-        AND r.status='approved' AND r.occurred_at>=a.occurred_at)))
-  ) WHERE paid_transaction_id=?1`).bind(transactionId);
+  return prepareRefreshUserRevocation(env.DB, transactionId);
 }
 
 async function resolveAdjustmentTransactionId(
@@ -52,11 +46,7 @@ async function resolveAdjustmentTransactionId(
   const chargeId =
     stripeId(obj?.charge) ||
     (typeof obj?.id === 'string' && obj.id.startsWith('ch_') ? obj.id : null);
-  const byKnown = await env.DB.prepare(
-    'SELECT transaction_id FROM billing_payments WHERE transaction_id IN (?1,?2,?3) OR (payment_intent_id IS NOT NULL AND payment_intent_id=?2) LIMIT 1',
-  )
-    .bind(invoiceId ?? '', paymentIntentId ?? '', chargeId ?? '')
-    .first<string>('transaction_id');
+  const byKnown = await findKnownPaymentTransactionId(env.DB, invoiceId, paymentIntentId, chargeId);
   if (byKnown) return byKnown;
   if (chargeId && env.STRIPE_SECRET_KEY) {
     try {
@@ -101,18 +91,12 @@ export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
       typeof latestRefundId === 'string' && latestRefundId
         ? latestRefundId
         : `${obj.id}:refund:${refunded}`;
-    await env.DB.batch([
-      env.DB.prepare(`INSERT INTO billing_adjustments(id,transaction_id,action,kind,status,occurred_at)
-        VALUES (?1,?2,'refund',?3,'approved',?4) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,status=excluded.status,occurred_at=excluded.occurred_at
-        WHERE billing_adjustments.occurred_at<=excluded.occurred_at`).bind(
-        adjustmentId,
-        transactionId,
-        full ? 'full' : 'partial',
-        occurredIso,
-      ),
-      refreshRevocation(env, transactionId),
-      refreshUserRevocation(env, transactionId),
-    ]);
+    await recordRefundAdjustmentAndRefreshRevocation(env.DB, {
+      adjustmentId,
+      transactionId,
+      kind: full ? 'full' : 'partial',
+      occurredIso,
+    });
     if (!full) await review(env, tenantId, adjustmentId, 'partial_refund');
     return jsonResponse({ received: true });
   }
@@ -133,17 +117,11 @@ export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
         : null;
   if (!action || typeof obj.id !== 'string') return jsonResponse({ received: true });
 
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO billing_adjustments(id,transaction_id,action,kind,status,occurred_at)
-      VALUES (?1,?2,?3,'full','approved',?4) ON CONFLICT(id) DO UPDATE SET action=excluded.action,status=excluded.status,occurred_at=excluded.occurred_at
-      WHERE billing_adjustments.occurred_at<excluded.occurred_at`).bind(
-      obj.id,
-      transactionId,
-      action,
-      occurredIso,
-    ),
-    refreshRevocation(env, transactionId),
-    refreshUserRevocation(env, transactionId),
-  ]);
+  await recordDisputeAdjustmentAndRefreshRevocation(env.DB, {
+    disputeId: obj.id,
+    transactionId,
+    action,
+    occurredIso,
+  });
   return jsonResponse({ received: true });
 }
