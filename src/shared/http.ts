@@ -4,8 +4,8 @@ import { AppError } from './errors';
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' https://connect.facebook.net https://js.stripe.com",
-  "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
-  "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: data:",
   "connect-src 'self' https://api.stripe.com https://r.stripe.com https://m.stripe.network https://q.stripe.com https://graph.facebook.com https://www.facebook.com https://web.facebook.com",

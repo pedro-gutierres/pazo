@@ -4,6 +4,7 @@
 @import 'tailwindcss/utilities';
 @import 'tailwindcss/variants';
 @import './panel.css';
+@import './onest.css';
 
 /* Nas telas Preact, o atributo hidden sempre esconde, mesmo com classes de display. */
 @layer base {

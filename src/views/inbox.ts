@@ -57,10 +57,6 @@ export function inboxHtml(
   <script src="/js/theme-init.js?v=${ASSET_VERSION}"></script>
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
   <link rel="stylesheet" href="/css/tailwind.css?v=17">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&display=swap" rel="stylesheet">
 </head>
 <body class="pz-dashboard h-dvh flex flex-col overflow-hidden">
   <script src="/js/inbox/boot-body.js?v=${ASSET_VERSION}"></script>

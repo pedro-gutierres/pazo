@@ -56,7 +56,7 @@ export const INBOX_MODALS_HTML = `
 
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
   <div id="toastNotification" class="pz-toast font-pz fixed bottom-6 right-6 z-50 flex translate-y-20 transform items-center gap-3 px-4 py-3 text-[13px] font-medium opacity-0 transition-all duration-200">
-    <i id="toastIcon" class="fa-solid fa-circle-check" aria-hidden="true"></i>
+    <span id="toastIcon" class="pz-toast-icon is-success" aria-hidden="true">${icon('circle-check', 'h-4 w-4')}</span>
     <span id="toastMsg" role="status"></span>
   </div>
 `;

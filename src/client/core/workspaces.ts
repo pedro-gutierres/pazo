@@ -188,7 +188,10 @@ export async function handleCreateWorkspaceSubmit(event?: Event) {
   if (errorBox) errorBox.classList.add('hidden');
   if (btn) {
     btn.disabled = true;
-    renderHtml(btn, html`<i class="fa-solid fa-circle-notch fa-spin"></i><span>Criando...</span>`);
+    renderHtml(
+      btn,
+      html`${raw(icon('spinner', 'h-4 w-4 motion-safe:animate-spin'))}<span>Criando...</span>`,
+    );
   }
 
   try {

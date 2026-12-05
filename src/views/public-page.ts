@@ -5,10 +5,7 @@ import { pz } from './inbox/pz-classes';
 
 export const PUBLIC_HEAD_LINKS = `
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
-  <link rel="stylesheet" href="/css/tailwind.css?v=17">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&display=swap">`;
+  <link rel="stylesheet" href="/css/tailwind.css?v=17">`;
 
 export const publicHead = (title: string, extra = '') =>
   `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${extra}<script src="/js/theme-init.js?v=2"></script>${PUBLIC_HEAD_LINKS}</head>`;

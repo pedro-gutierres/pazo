@@ -6581,7 +6581,11 @@ test('Proteção contra zoom iOS Safari cobre inputs, textareas, selects, popove
     css,
     /@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\.pz-dashboard select:not\(\.pz-native-control\)[\s\S]*?body\.pz-root :is\(input[\s\S]*?\.pz-popover-search[\s\S]*?font-size: 16px;/,
   );
-  assert.ok(ADMIN_HTML.includes('family=Onest:wght@400..700'));
+  assert.match(ADMIN_HTML, /href="\/css\/tailwind\.css/);
+  const fontCss = fs.readFileSync('src/styles/onest.css', 'utf8');
+  assert.match(fontCss, /font-family: ['"]?Onest/);
+  assert.match(fontCss, /\/fonts\/onest-latin\.woff2/);
+  assert.equal(fs.readFileSync('public/fonts/onest-latin.woff2').subarray(0, 4).toString(), 'wOF2');
 });
 
 test('O CSS antigo saiu: a moldura do painel usa só tokens --pz-* e não tinge a casca por canal', () => {
@@ -6963,19 +6967,19 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     // Verde = concluído
     panelModule(window, 'core/feedback').showToast('Operação concluída', 'emerald');
     assert.equal(toast.dataset.toastTone, 'success');
-    assert.match(icon.className, /fa-circle-check/);
+    assert.ok(icon.querySelector('svg[data-icon="circle-check"][aria-hidden="true"]'));
     assert.match(icon.className, /is-success/);
 
     // Amarelo = aviso
     panelModule(window, 'core/feedback').showToast('Revise os horários', 'amber');
     assert.equal(toast.dataset.toastTone, 'warning');
-    assert.match(icon.className, /fa-triangle-exclamation/);
+    assert.ok(icon.querySelector('svg[data-icon="alert"][aria-hidden="true"]'));
     assert.match(icon.className, /is-warning/);
 
     // Vermelho = erro
     panelModule(window, 'core/feedback').showToast('Falha na operação', 'rose');
     assert.equal(toast.dataset.toastTone, 'error');
-    assert.match(icon.className, /fa-circle-exclamation/);
+    assert.ok(icon.querySelector('svg[data-icon="circle-alert"][aria-hidden="true"]'));
     assert.match(icon.className, /is-error/);
 
     // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
@@ -6996,7 +7000,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     type('cfgBusinessDescription', 'Cursos online de confeitaria.');
     await panelModule(window, 'business-page').saveBusinessConfig();
     assert.equal(toast.dataset.toastTone, 'success');
-    assert.match(icon.className, /fa-circle-check/);
+    assert.ok(icon.querySelector('svg[data-icon="circle-check"][aria-hidden="true"]'));
     assert.match(icon.className, /is-success/);
     assert.equal(doc.getElementById('toastMsg')!.textContent, 'Configurações salvas.');
 
@@ -7116,6 +7120,8 @@ test('CSP estrita remove unsafe-inline de script-src e public/_headers protege a
   assert.ok(!scriptDirective.includes("'unsafe-inline'"));
   assert.ok(!scriptDirective.includes("'unsafe-eval'"));
   assert.ok(csp.includes("object-src 'none'"));
+  assert.match(csp, /(?:^|; )font-src 'self';/);
+  assert.match(csp, /(?:^|; )style-src 'self' 'unsafe-inline';/);
   assert.ok(csp.includes("base-uri 'self'"));
   assert.ok(csp.includes("frame-ancestors 'none'"));
   assert.ok(SECURITY_HEADERS['Permissions-Policy']?.includes('microphone=(self)'));
