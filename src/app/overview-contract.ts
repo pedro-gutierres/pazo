@@ -1,10 +1,3 @@
-import * as v from 'valibot';
-
-/** Teto mensal de respostas de um negócio na Visão geral; `null` remove o teto. */
-export const workspaceQuotaBody = v.object({
-  monthly_responses_limit: v.nullable(v.number()),
-});
-
 export type OverviewPeriod = { start: string; end: string };
 
 export type OverviewMetrics = {
@@ -71,8 +64,4 @@ export type Overview = {
   pool: OverviewPool | null;
   workspaces: OverviewWorkspace[];
   alerts: OverviewAlert[];
-};
-
-export type WorkspaceQuotaResponse = {
-  monthly_responses_limit: number | null;
 };

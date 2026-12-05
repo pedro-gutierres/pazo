@@ -2,51 +2,18 @@ import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import { catalogItems } from '../catalog';
-import { isConfiguredPhoneNumberId } from './business-repo';
-import { workspaceSettingsMissing } from './business-rules-contract';
-import { tenantConfig } from './access';
+import {
+  isConfiguredPhoneNumberId,
+  parseWorkspaceModules,
+  teamMemberHasWorkspaceSql,
+  tenantConfig,
+  workspaceSettingsMissing,
+  type RequestPortalContext,
+} from '../account';
 import type { Tenant } from '../shared/types';
-import { parseWorkspaceModules } from './workspace-modules';
-import type { RequestPortalContext } from './portal-host';
 import type { Overview, OverviewMetrics, OverviewPeriod } from './overview-contract';
-import { teamMemberHasWorkspaceSql } from './team-access';
 
-export type Period = OverviewPeriod;
-const saoPaulo = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'America/Sao_Paulo',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-function civilDay(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const millis = Date.parse(value + 'T03:00:00Z');
-  return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 10) === value
-    ? millis
-    : null;
-}
-
-export function periodRange(period: string, now = Date.now()): Period | null {
-  const day = saoPaulo.format(now);
-  const today = civilDay(day)!;
-  const month = civilDay(day.slice(0, 7) + '-01')!;
-  const lastMonth = new Date(month);
-  lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
-  const starts: Record<string, number> = {
-    today,
-    '7d': today - 6 * 86_400_000,
-    '30d': today - 29 * 86_400_000,
-    this_month: month,
-    last_month: lastMonth.getTime(),
-  };
-  const start = Object.hasOwn(starts, period) ? starts[period] : undefined;
-  if (start === undefined) return null;
-  return {
-    start: new Date(start).toISOString(),
-    end: new Date(period === 'last_month' ? month : today + 86_400_000).toISOString(),
-  };
-}
+type Period = OverviewPeriod;
 
 function managedScope(
   alias: string,
@@ -310,20 +277,4 @@ export async function accountOverview(
       .map((row) => ({ slug: row.slug, kind: 'warning' as const })),
   ];
   return { period, totals, pool, workspaces: rows, alerts };
-}
-
-/** Define o teto mensal de respostas, só pelo titular de um espaço ativo. Retorna se gravou. */
-export async function setMonthlyResponsesLimit(
-  db: D1Database,
-  tenantId: string,
-  ownerUserId: number,
-  limit: number | null,
-) {
-  const write = await db
-    .prepare(
-      'UPDATE tenants SET monthly_responses_limit=?3 WHERE id=?1 AND owner_user_id=?2 AND active=1',
-    )
-    .bind(tenantId, ownerUserId, limit)
-    .run();
-  return write.meta.changes > 0;
 }

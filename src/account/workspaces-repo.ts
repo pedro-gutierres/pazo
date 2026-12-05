@@ -174,3 +174,19 @@ export function findFirstOwnedWorkspace(db: D1Database, userId: number): Promise
     .bind(userId)
     .first<Tenant>();
 }
+
+/** Define o teto mensal de respostas, só pelo titular de um espaço ativo. Retorna se gravou. */
+export async function setMonthlyResponsesLimit(
+  db: D1Database,
+  tenantId: string,
+  ownerUserId: number,
+  limit: number | null,
+) {
+  const write = await db
+    .prepare(
+      'UPDATE tenants SET monthly_responses_limit=?3 WHERE id=?1 AND owner_user_id=?2 AND active=1',
+    )
+    .bind(tenantId, ownerUserId, limit)
+    .run();
+  return write.meta.changes > 0;
+}

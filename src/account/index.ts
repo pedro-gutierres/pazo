@@ -104,12 +104,8 @@ export {
   sendTransactionalEmail,
 } from './email';
 export { loadWorkspaceAccess, publicWorkspaceAccess, registerAccount } from './onboarding';
-export {
-  workspaceQuotaBody,
-  type Overview,
-  type WorkspaceQuotaResponse,
-} from './overview-contract';
-export { accountOverview, periodRange, setMonthlyResponsesLimit } from './overview-repo';
+export { workspaceQuotaBody, type WorkspaceQuotaResponse } from './workspace-contract';
+export { setMonthlyResponsesLimit } from './workspaces-repo';
 export {
   loadPublishedPageOffers,
   resolveCheckoutRedirect,

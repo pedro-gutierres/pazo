@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import type { Overview, OverviewWorkspace } from '../../account/overview-contract';
+import type { Overview, OverviewWorkspace } from '../../app/overview-contract';
 import { connectionTab } from '../../shared/dashboard-navigation';
 import type { SupportedChannel } from '../../shared/types';
 import { cx } from '../components';

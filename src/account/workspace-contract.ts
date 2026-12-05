@@ -74,3 +74,12 @@ export interface WorkspaceAccess {
     instagram: WorkspaceChannelAccess;
   };
 }
+
+/** Teto mensal de respostas de um negócio na Visão geral; `null` remove o teto. */
+export const workspaceQuotaBody = v.object({
+  monthly_responses_limit: v.nullable(v.number()),
+});
+
+export type WorkspaceQuotaResponse = {
+  monthly_responses_limit: number | null;
+};

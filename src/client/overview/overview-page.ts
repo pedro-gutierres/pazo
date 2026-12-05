@@ -1,6 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { apiJson } from '../core/fetch';
-import type { Overview, WorkspaceQuotaResponse } from '../../account/overview-contract';
+import type { WorkspaceQuotaResponse } from '../../account/workspace-contract';
+import type { Overview } from '../../app/overview-contract';
 import { h } from 'preact';
 import { mountScreen } from '../components';
 import { registerScreen } from '../core/screens';
