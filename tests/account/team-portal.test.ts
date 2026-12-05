@@ -208,7 +208,9 @@ test('Dynamic team subdomain setup, uniqueness conflict, slug edit confirmation,
   const portalLogin = await worker.fetch(new Request('https://clinica-viva.pazo.dev/login'), env);
   assert.equal(portalLogin.status, 200);
   const loginHtml = await portalLogin.text();
-  assert.match(loginHtml, /Entrar em Clínica Viva/);
+  assert.match(loginHtml, /<title>Entrar · Clínica Viva \| Pazo<\/title>/);
+  assert.match(loginHtml, /id="authRoot"[^>]+data-auth-page="login"/);
+  assert.match(loginHtml, /"teamName":"Clínica Viva"/);
   assert.doesNotMatch(loginHtml, /\/cadastro/);
 
   for (const blockedPath of ['/cadastro', '/register', '/admin', '/checkout']) {

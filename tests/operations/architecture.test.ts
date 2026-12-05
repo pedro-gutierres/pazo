@@ -230,7 +230,6 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
 ];
 
 const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
-  { file: 'src/client/auth-pages.ts', reason: 'A migrar para componentes Preact na Fase 5.4.' },
   { file: 'src/client/ui.ts', reason: 'A dividir/substituir na Fase 5.' },
 ];
 

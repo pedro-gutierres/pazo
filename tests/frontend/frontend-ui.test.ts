@@ -1,3 +1,4 @@
+import { teamInviteHtml } from '../../src/views/team-auth';
 import { groupSupportHistory } from '../../src/client/support-history';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -1165,6 +1166,7 @@ test('Login reports invalid credentials and restores its submit button', async (
     );
     assert.equal((window.document.getElementById('submitBtn') as any).disabled, false);
     window.document.getElementById('togglePassword')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal((window.document.getElementById('password') as any).type, 'text');
   } finally {
     await window.happyDOM.close();
@@ -1181,6 +1183,7 @@ test('Login page supports forgot password and reset password transitions and val
 
     // Click "Esqueci minha senha"
     window.document.getElementById('forgotPasswordBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), true);
     assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), false);
     assert.equal(window.document.getElementById('authTitle')!.textContent, 'Recuperar senha');
@@ -1243,6 +1246,51 @@ test('Login page supports forgot password and reset password transitions and val
     await window.happyDOM.close();
   }
 });
+test('Portal mostra o convite, confirma a senha atual e mantém o vínculo com a equipe', async () => {
+  const team = {
+    id: 'time',
+    slug: 'time',
+    name: 'Equipe Teste',
+    owner_user_id: 1,
+    created_at: '',
+    updated_at: '',
+  };
+  const window = await dom(teamInviteHtml(team, 'convite-teste'), []);
+  try {
+    let accepted: unknown;
+    window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/team/invite/convite-teste') {
+        return window.Response.json({
+          valid: true,
+          hasExistingAccount: true,
+          inviterName: 'Ana',
+          invite: { email: 'membro@example.test', role: 'member' },
+        });
+      }
+      assert.equal(path, '/api/team/invite/convite-teste/accept');
+      assert.equal(new window.Headers(init?.headers).get('X-Requested-With'), 'Pazo');
+      accepted = JSON.parse(String(init?.body));
+      return window.Response.json({ error: 'Senha incorreta.' }, { status: 401 });
+    }) as any;
+    loadScripts(window, ['ui', 'auth-pages']);
+    await window.happyDOM.whenAsyncComplete();
+    const doc = window.document;
+    assert.equal(doc.getElementById('inviteTitle')!.textContent, 'Convite para Equipe Teste');
+    assert.match(doc.getElementById('inviteSummaryBox')!.textContent!, /Ana.*Atendente/);
+    assert.equal(doc.getElementById('inviteNameWrap')!.classList.contains('hidden'), true);
+    const password = doc.querySelector<HTMLInputElement>('#invitePassword')!;
+    password.value = 'senha-de-teste';
+    doc
+      .querySelector<HTMLFormElement>('#inviteAcceptForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(accepted, { password: 'senha-de-teste' });
+    assert.equal(doc.getElementById('inviteErrorMsg')!.textContent, 'Senha incorreta.');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('O painel abre a foto e baixa o mesmo anexo pela janela', async () => {
   const window = await dom(inboxHtml(undefined, 'ana', 'loja'), []);
   try {
@@ -3318,8 +3366,10 @@ test('Returning to email requires a new code before setting a password', async (
     window.document.getElementById('quizNextBtn')!.click();
     await window.happyDOM.whenAsyncComplete();
     window.document.getElementById('quizBackBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(field('quizStepLabel').textContent, 'Etapa 2 de 3');
     window.document.getElementById('quizBackBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(field('quizStepLabel').textContent, 'Etapa 1 de 3');
     assert.equal(field('email').value, 'pessoa@example.test');
   } finally {
