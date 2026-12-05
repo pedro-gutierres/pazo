@@ -7,6 +7,7 @@ export type BehaviorPanelState = {
   /** Agendamento cujos serviços escolhidos são todos gratuitos: não há preço para comentar. */
   onlyFreeServices: boolean;
   fallback: 'aguardar_especialista' | 'contato_suporte';
+  teamStructure?: 'solo' | 'team' | null;
 };
 
 export type BehaviorPanelActions = {
@@ -28,6 +29,7 @@ export function RuleBehaviorPanel({
   state: BehaviorPanelState;
   actions: BehaviorPanelActions;
 }) {
+  const solo = state.teamStructure === 'solo';
   const hideCard = state.objective === 'qualify_handoff';
   const support = state.objective === 'support_triage';
   const hidePricing =
@@ -147,15 +149,17 @@ export function RuleBehaviorPanel({
           options={[
             {
               value: 'aguardar_especialista',
-              label:
-                'Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)',
+              label: solo
+                ? 'Pedir para aguardar o seu retorno no mesmo chat (ou avisar sobre o seu horário de atendimento)'
+                : 'Pedir para aguardar um especialista no mesmo chat (ou avisar sobre o horário comercial)',
               selected: true,
               'data-fallback-option': 'wait',
             },
             {
               value: 'contato_suporte',
-              label:
-                'Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)',
+              label: solo
+                ? 'Pedir para entrar em contato no seu WhatsApp (enviando o link com a dúvida)'
+                : 'Pedir para entrar em contato com o suporte especializado (enviando o link com a dúvida)',
               'data-fallback-option': 'support',
             },
           ]}

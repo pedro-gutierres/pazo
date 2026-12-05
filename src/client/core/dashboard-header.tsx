@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { connectionTab, channelNames } from '../../shared/dashboard-navigation';
@@ -327,7 +328,7 @@ function DashboardHeader(props: HeaderProps) {
 }
 
 export function mountDashboardHeader() {
-  const root = document.getElementById('dashboardHeaderRoot');
+  const root = dashboardMounts.dashboardHeaderRoot;
   if (!root) return;
   effect(() => {
     const hasWorkspace = isWorkspaceSelected();

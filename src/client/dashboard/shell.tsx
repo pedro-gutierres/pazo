@@ -1,22 +1,41 @@
+import { toast } from '../core/feedback';
+import { dashboardRefs } from './mounts';
 import { pz } from '../../shared/pz-classes';
+import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import { ImageLightbox, lightboxPhoto } from '../chat/image-lightbox';
 import { mountScreen } from '../components/mount';
 import { dashboardContext } from '../core/context';
 import { effect } from '@preact/signals';
-import { sidebarPage } from '../core/state';
+import { sidebarPage, sidebarVisibility, teamStructure } from '../core/state';
 import { InstagramConnectionView, WhatsappConnectionView } from './channel-views';
 import { OverviewView } from './overview-view';
 
-function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxPhoto.value }) {
+function DashboardShell({
+  view,
+  photo,
+  notification,
+  canManage,
+  solo,
+}: {
+  view: string;
+  photo: typeof lightboxPhoto.value;
+  notification: typeof toast.value;
+  canManage: boolean;
+  solo: boolean;
+}) {
   const hidden = (section: string) => (view === section ? '' : 'hidden ');
   const offers = JSON.stringify(dashboardContext.billingOffers ?? []);
   return (
     <>
-      <div id="sidebarRoot" class="contents"></div>
+      <div id="sidebarRoot" ref={dashboardRefs.sidebarRoot} class="contents"></div>
       <div class="pz-dashboard-layout">
         <main class="pz-dashboard-content">
-          <div id="dashboardHeaderRoot" class="contents"></div>
+          <div
+            id="dashboardHeaderRoot"
+            ref={dashboardRefs.dashboardHeaderRoot}
+            class="contents"
+          ></div>
           <section
             id="viewAccount"
             data-dashboard-view
@@ -24,6 +43,7 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
           >
             <div
               id="accountSettingsRoot"
+              ref={dashboardRefs.accountSettingsRoot}
               class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
             ></div>
           </section>
@@ -35,6 +55,7 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
           >
             <div
               id="teamRoot"
+              ref={dashboardRefs.teamRoot}
               class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
             ></div>
           </section>
@@ -45,6 +66,7 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
           >
             <div
               id="billingRoot"
+              ref={dashboardRefs.billingRoot}
               data-offers={offers}
               class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-6xl flex-col gap-4"
             ></div>
@@ -57,12 +79,18 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             <label for="conversationChannel" class="sr-only">
               Canal
             </label>
-            <select id="conversationChannel" data-native hidden>
+            <select
+              id="conversationChannel"
+              ref={dashboardRefs.conversationChannel}
+              data-native
+              hidden
+            >
               <option value="whatsapp">WhatsApp</option>
               <option value="instagram">Instagram</option>
             </select>
             <div
               id="chatRoot"
+              ref={dashboardRefs.chatRoot}
               class="pz-view-content pz-root font-pz text-pz-ink flex-1 flex overflow-hidden w-full"
             ></div>
           </section>
@@ -74,36 +102,46 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             <div class="pz-view-content mx-auto flex max-w-7xl flex-col gap-4">
               <div class="pz-root font-pz text-pz-ink flex flex-col gap-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div id="newAppointmentButtonRoot"></div>
+                  <div
+                    id="newAppointmentButtonRoot"
+                    ref={dashboardRefs.newAppointmentButtonRoot}
+                  ></div>
                   <a
                     id="agendaProfessionalsLink"
                     data-manage-workspace
                     data-team-only
+                    hidden={solo}
                     href="#agenda/profissionais"
-                    class={pz.secondary}
+                    class={cx(pz.secondary, (solo || !canManage) && 'hidden')}
                   >
                     Profissionais{' '}
                     <span
                       id="profCountBadge"
+                      ref={dashboardRefs.profCountBadge}
                       class="rounded bg-pz-soft px-1.5 text-xs font-semibold tabular-nums text-pz-muted"
                     >
                       0
                     </span>
                   </a>
                 </div>
-                <div id="attendancePendingRoot"></div>
-                <div id="agendaReadinessRoot"></div>
-                <div id="agendaCalendarRoot"></div>
+                <div id="attendancePendingRoot" ref={dashboardRefs.attendancePendingRoot}></div>
+                <div id="agendaReadinessRoot" ref={dashboardRefs.agendaReadinessRoot}></div>
+                <div id="agendaCalendarRoot" ref={dashboardRefs.agendaCalendarRoot}></div>
               </div>
 
               <section
                 id="agendaBlocksSection"
+                ref={dashboardRefs.agendaBlocksSection}
                 data-manage-workspace
-                class="pz-root font-pz text-pz-ink ${pz.panel} flex flex-col gap-4 p-4 sm:p-5"
+                class={cx(
+                  'pz-root font-pz text-pz-ink flex flex-col gap-4 p-4 sm:p-5',
+                  pz.panel,
+                  !canManage && 'hidden',
+                )}
                 aria-labelledby="agendaBlocksHeading"
               ></section>
 
-              <div id="agendaTableRoot"></div>
+              <div id="agendaTableRoot" ref={dashboardRefs.agendaTableRoot}></div>
             </div>
           </section>
           <section
@@ -114,6 +152,7 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
           >
             <div
               id="professionalsRoot"
+              ref={dashboardRefs.professionalsRoot}
               class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
             ></div>
           </section>
@@ -121,12 +160,13 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
           <InstagramConnectionView hidden={view !== 'viewInstagramSettings'} />
           <section
             id="viewWorkspaceSettings"
+            ref={dashboardRefs.viewWorkspaceSettings}
             data-dashboard-view
             class={`${hidden('viewWorkspaceSettings')}flex-1 overflow-y-auto relative`}
           >
             <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
               <section id="businessConfiguration" aria-label="Configurações do negócio">
-                <div id="businessSettingsRoot">
+                <div id="businessSettingsRoot" ref={dashboardRefs.businessSettingsRoot}>
                   <p class="m-0 p-8 text-center text-[13px] text-pz-muted">
                     Carregando configurações…
                   </p>
@@ -139,7 +179,11 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             data-dashboard-view
             class={`${hidden('viewOffers')}flex-1 overflow-y-auto p-4 lg:p-8`}
           >
-            <div id="catalogRoot" class="pz-view-content max-w-5xl mx-auto"></div>
+            <div
+              id="catalogRoot"
+              ref={dashboardRefs.catalogRoot}
+              class="pz-view-content max-w-5xl mx-auto"
+            ></div>
           </section>
           <section
             id="viewRules"
@@ -147,10 +191,15 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             class={`${hidden('viewRules')}flex-1 overflow-y-auto p-4 lg:p-8`}
           >
             <div class="pz-view-content max-w-5xl mx-auto space-y-6">
-              <div id="ruleOverview" class="space-y-6">
-                <section id="ruleDirectory" aria-labelledby="ruleDirectoryHeading"></section>
+              <div id="ruleOverview" ref={dashboardRefs.ruleOverview} class="space-y-6">
+                <section
+                  id="ruleDirectory"
+                  ref={dashboardRefs.ruleDirectory}
+                  aria-labelledby="ruleDirectoryHeading"
+                ></section>
                 <section
                   id="attendanceSimulation"
+                  ref={dashboardRefs.attendanceSimulation}
                   data-channel-theme="whatsapp"
                   aria-labelledby="simulationHeading"
                   hidden
@@ -158,12 +207,13 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
               </div>
               <section
                 id="ruleEditor"
+                ref={dashboardRefs.ruleEditor}
                 class="max-w-3xl mx-auto space-y-5"
                 aria-labelledby="ruleEditorHeading"
                 hidden
               >
-                <div id="ruleEditorRoot" class="space-y-5"></div>
-                <div id="draftSimulationSlot"></div>
+                <div id="ruleEditorRoot" ref={dashboardRefs.ruleEditorRoot} class="space-y-5"></div>
+                <div id="draftSimulationSlot" ref={dashboardRefs.draftSimulationSlot}></div>
               </section>
             </div>
           </section>
@@ -173,7 +223,11 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             class={`${hidden('viewActivation')}flex-1 overflow-y-auto`}
           >
             <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
-              <div id="activationRoot" class="flex flex-col gap-4"></div>
+              <div
+                id="activationRoot"
+                ref={dashboardRefs.activationRoot}
+                class="flex flex-col gap-4"
+              ></div>
             </div>
           </section>
           <section
@@ -181,7 +235,7 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             data-dashboard-view
             class={`${hidden('viewTracking')}flex-1 overflow-y-auto`}
           >
-            <div id="trackingRoot"></div>
+            <div id="trackingRoot" ref={dashboardRefs.trackingRoot}></div>
           </section>
           <section
             id="viewCrm"
@@ -189,8 +243,8 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             class={`${hidden('viewCrm')}flex-1 overflow-y-auto`}
           >
             <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-7xl flex-col gap-4">
-              <div id="paymentClaimsRoot"></div>
-              <div id="crmRoot" class="flex flex-col gap-4"></div>
+              <div id="paymentClaimsRoot" ref={dashboardRefs.paymentClaimsRoot}></div>
+              <div id="crmRoot" ref={dashboardRefs.crmRoot} class="flex flex-col gap-4"></div>
             </div>
           </section>
           <section
@@ -200,6 +254,7 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
           >
             <div
               id="followupRoot"
+              ref={dashboardRefs.followupRoot}
               class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
             ></div>
           </section>
@@ -211,13 +266,18 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
             aria-labelledby="dashboardPageHeader"
           >
             <div class="max-w-3xl mx-auto pz-card">
-              <p id="unavailableMessage" class="pz-description" tabIndex={-1}>
+              <p
+                id="unavailableMessage"
+                ref={dashboardRefs.unavailableMessage}
+                class="pz-description"
+                tabIndex={-1}
+              >
                 A página de Parâmetros foi removida.
               </p>
             </div>
           </section>
         </main>
-        <div id="supportRoot" class="contents"></div>
+        <div id="supportRoot" ref={dashboardRefs.supportRoot} class="contents"></div>
       </div>
       <ImageLightbox
         photo={photo}
@@ -226,20 +286,27 @@ function DashboardShell({ view, photo }: { view: string; photo: typeof lightboxP
         }}
       />
 
-      <div id="agendaModalsRoot"></div>
+      <div id="agendaModalsRoot" ref={dashboardRefs.agendaModalsRoot}></div>
 
-      <div id="professionalsModalRoot"></div>
+      <div id="professionalsModalRoot" ref={dashboardRefs.professionalsModalRoot}></div>
 
-      <div id="workspaceDialogRoot"></div>
+      <div id="workspaceDialogRoot" ref={dashboardRefs.workspaceDialogRoot}></div>
 
       <div
         id="toastNotification"
-        class="pz-toast font-pz fixed bottom-6 right-6 z-50 flex translate-y-20 transform items-center gap-3 px-4 py-3 text-[13px] font-medium opacity-0 transition-all duration-200"
+        class={`pz-toast font-pz fixed bottom-6 right-6 z-50 flex transform items-center gap-3 px-4 py-3 text-[13px] font-medium transition-all duration-200${notification.visible ? '' : ' translate-y-20 opacity-0'}`}
+        data-toast-tone={notification.appearance.tone}
       >
-        <span id="toastIcon" class="pz-toast-icon is-success" aria-hidden="true">
-          <PazoIcon name="circle-check" class="h-4 w-4" />
+        <span
+          id="toastIcon"
+          class={`pz-toast-icon is-${notification.appearance.tone}`}
+          aria-hidden="true"
+        >
+          <PazoIcon name={notification.appearance.symbol} class="h-4 w-4" />
         </span>
-        <span id="toastMsg" role="status"></span>
+        <span id="toastMsg" role="status">
+          {notification.message && <span key={notification.revision}>{notification.message}</span>}
+        </span>
       </div>
     </>
   );
@@ -252,7 +319,13 @@ export function mountDashboardShell() {
     const initial = dashboardContext.workspaceSlug ? '' : 'viewOverview';
     mountScreen(
       root,
-      <DashboardShell view={sidebarPage.value?.view || initial} photo={lightboxPhoto.value} />,
+      <DashboardShell
+        view={sidebarPage.value?.view || initial}
+        photo={lightboxPhoto.value}
+        notification={toast.value}
+        canManage={sidebarVisibility.value?.canManage ?? true}
+        solo={teamStructure.value === 'solo'}
+      />,
     );
   });
 }

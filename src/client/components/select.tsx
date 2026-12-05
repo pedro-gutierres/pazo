@@ -37,14 +37,10 @@ const controlBase = cx(
 
 type Item = { value: string; label: string; disabled?: boolean; divider?: boolean };
 
-/** Usa o texto atual do `<option>`: o painel reescreve alguns conforme o tipo de equipe. */
-function readItems(options: SelectOption[], select: HTMLSelectElement | null): Item[] {
-  const rendered = new Map(
-    Array.from(select?.options ?? []).map((option) => [option.value, option]),
-  );
+function readItems(options: SelectOption[]): Item[] {
   return options.map((option) => ({
     value: option.value,
-    label: rendered.get(option.value)?.textContent?.trim() || option.label,
+    label: option.label,
     disabled: option.disabled,
     divider: 'data-divider-before' in option,
   }));
@@ -135,7 +131,7 @@ export function SelectControl({
     };
   }, [open]);
 
-  const items = readItems(options, select.current);
+  const items = readItems(options);
   const controlled = rest.value === undefined ? undefined : String(rest.value);
   const domValue = select.current?.value;
   const selectedValue =

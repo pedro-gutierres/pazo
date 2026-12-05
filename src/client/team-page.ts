@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { ApiError, apiFetch, apiJson } from './core/fetch';
 import {
   slugifyTeamName,
@@ -54,7 +55,7 @@ const person = (
 });
 
 function draw() {
-  const root = document.getElementById('teamRoot');
+  const root = dashboardMounts.teamRoot;
   if (!root) return;
   mountScreen(
     root,

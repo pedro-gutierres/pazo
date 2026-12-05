@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { h } from 'preact';
 import type { AppointmentConflictResponse } from '../../agenda/agenda-contract';
 import { mountScreen } from '../components';
@@ -149,7 +150,7 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
   }
 
   function drawModals() {
-    const root = document.getElementById('agendaModalsRoot');
+    const root = dashboardMounts.agendaModalsRoot;
     if (!root) return;
     const solo = isSoloWorkspace();
     const canManage = currentUser.value?.canManageWorkspace === true;

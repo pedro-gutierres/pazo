@@ -1,5 +1,4 @@
-import { icon } from '../../shared/icons';
-import { raw, renderHtml } from '../html';
+import { signal } from '@preact/signals';
 
 const toastAppearance = {
   emerald: { tone: 'success', symbol: 'circle-check' },
@@ -7,25 +6,23 @@ const toastAppearance = {
   rose: { tone: 'error', symbol: 'circle-alert' },
 } as const;
 
+export const toast = signal({
+  appearance: toastAppearance.emerald as (typeof toastAppearance)[keyof typeof toastAppearance],
+  message: '',
+  revision: 0,
+  visible: false,
+});
+
 let toastTimer: ReturnType<typeof setTimeout>;
-export function showToast(msg: string, color: keyof typeof toastAppearance = 'emerald') {
-  const toast = document.getElementById('toastNotification');
-  const toastMsg = document.getElementById('toastMsg');
-  const toastIcon = document.getElementById('toastIcon');
-
-  if (!toast || !toastMsg) return;
-
-  toastMsg.textContent = msg;
-  const { tone, symbol } = toastAppearance[color];
-  toast.dataset.toastTone = tone;
-  if (toastIcon) {
-    toastIcon.className = `pz-toast-icon is-${tone}`;
-    renderHtml(toastIcon, raw(icon(symbol, 'h-4 w-4')));
-  }
-
-  toast.classList.remove('translate-y-20', 'opacity-0');
+export function showToast(message: string, color: keyof typeof toastAppearance = 'emerald') {
+  toast.value = {
+    appearance: toastAppearance[color],
+    message,
+    revision: toast.value.revision + 1,
+    visible: true,
+  };
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    toast.classList.add('translate-y-20', 'opacity-0');
+    toast.value = { ...toast.value, visible: false };
   }, 3000);
 }

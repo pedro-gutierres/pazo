@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { openCreateWorkspaceModal } from './workspaces';
 import { init } from './session';
 import { mountDashboardHeader } from './dashboard-header';
@@ -8,7 +9,7 @@ mountSidebar();
 mountDashboardHeader();
 mountWorkspaceDialog();
 
-document.getElementById('btnCreateFirstWorkspace')?.addEventListener('click', () => {
+dashboardMounts.btnCreateFirstWorkspace?.addEventListener('click', () => {
   openCreateWorkspaceModal();
 });
 if (typeof window !== 'undefined') {

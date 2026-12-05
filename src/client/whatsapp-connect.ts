@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { effect, signal } from '@preact/signals';
 import { h } from 'preact';
 import { mountScreen } from './components/mount';
@@ -499,7 +500,7 @@ async function sendReviewDemo() {
   }
 }
 
-const settingsRoot = document.getElementById('whatsappSettingsRoot');
+const settingsRoot = dashboardMounts.whatsappSettingsRoot;
 if (settingsRoot) {
   effect(() => {
     mountScreen(

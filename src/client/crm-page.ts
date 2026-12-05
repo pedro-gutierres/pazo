@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { h } from 'preact';
 import { mountScreen } from './components';
 import { openConversation } from './core/router';
@@ -52,7 +53,7 @@ function screenState(): CrmScreenState {
 }
 
 function draw() {
-  const root = document.getElementById('crmRoot');
+  const root = dashboardMounts.crmRoot;
   if (root) mountScreen(root, h(CrmScreen, { state: screenState(), actions }));
 }
 

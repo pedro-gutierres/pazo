@@ -6682,8 +6682,8 @@ test('escapeHtml é única, segura contra null/undefined/números e não duplica
   const bundlesWithEscapeRegex = bundles.filter((name) =>
     fs.readFileSync(`public/js/inbox/${name}`, 'utf8').includes('[&<>"\']'),
   );
-  assert.equal(bundlesWithEscapeRegex.length, 1);
-  assert.match(bundlesWithEscapeRegex[0], /^chunks\//);
+  // Com toda a moldura e janelas em Preact, nenhum bundle do painel precisa escapar HTML em string.
+  assert.equal(bundlesWithEscapeRegex.length, 0);
   for (const name of bundles) {
     assert.doesNotMatch(
       fs.readFileSync(`public/js/inbox/${name}`, 'utf8'),
@@ -7257,4 +7257,114 @@ test('Horário da volta da IA aparece como hoje, amanhã ou data, no horário de
   assert.equal(aiResumeWhen('2026-12-03T20:30:00.000Z', now), 'hoje às 17:30');
   assert.equal(aiResumeWhen('2026-12-04T12:05:00.000Z', now), 'amanhã às 9:05');
   assert.equal(aiResumeWhen('2026-12-10T12:00:00.000Z', now), '10/12 às 9:00');
+});
+
+test('Conexão do Instagram em Preact mostra opções de login, aviso de Página e desconexão', async () => {
+  const window = await dom(inboxHtml(undefined, 'ana', 'studio-ana', 'Ana'), [
+    'public/js/ui.js',
+    'public/js/inbox/core.js',
+    'public/js/inbox/settings.js',
+  ]);
+  try {
+    let connected = false;
+    let disconnectCalls = 0;
+    window.fetch = (async (url: string, init?: RequestInit) => {
+      if (url === '/api/channels/instagram/status') {
+        return new Response(
+          JSON.stringify({
+            canConnectOAuth: true,
+            instagram: connected
+              ? {
+                  configured: true,
+                  status: 'connected',
+                  username: 'studio.ana',
+                  display_name: 'Studio Ana',
+                  logins: ['facebook', 'instagram'],
+                  linked_page: 'not_shared',
+                }
+              : {
+                  configured: true,
+                  status: 'disconnected',
+                  username: null,
+                  display_name: null,
+                  logins: ['facebook', 'instagram'],
+                  linked_page: null,
+                },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === '/api/channels/instagram/disconnect' && init?.method === 'POST') {
+        disconnectCalls++;
+        connected = false;
+        return new Response(
+          JSON.stringify({
+            instagram: {
+              configured: true,
+              status: 'disconnected',
+              username: null,
+              display_name: null,
+              logins: ['facebook', 'instagram'],
+              linked_page: null,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as any;
+
+    const doc = window.document;
+    panelModule(window, 'core/state').currentUser.value = {
+      canManageWorkspace: true,
+      canManageBilling: true,
+    };
+    const { selectNavigationTab } = panelModule(window, 'core/router');
+    selectNavigationTab('instagram-conexao');
+    await window.happyDOM.whenAsyncComplete();
+
+    assert.equal(doc.getElementById('settingsInstagramStatus')!.textContent, 'Desconectado');
+    assert.equal(doc.getElementById('settingsInstagramChoice')!.hidden, false);
+    assert.equal(
+      (doc.getElementById('settingsInstagramConnectFacebook') as HTMLButtonElement).disabled,
+      false,
+    );
+    assert.equal(
+      (doc.getElementById('settingsInstagramConnect') as HTMLButtonElement).disabled,
+      false,
+    );
+    assert.equal(doc.getElementById('settingsInstagramDisconnect')!.hidden, true);
+
+    connected = true;
+    selectNavigationTab('instagram-conexao');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(
+      doc.getElementById('settingsInstagramStatus')!.textContent,
+      'Conectado · @studio.ana',
+    );
+    assert.equal(doc.getElementById('settingsInstagramChoice')!.hidden, true);
+    assert.equal(doc.getElementById('settingsInstagramDisconnect')!.hidden, false);
+    assert.match(
+      doc.getElementById('settingsInstagramNotice')!.textContent!,
+      /Nenhuma Página do Facebook foi compartilhada/,
+    );
+
+    (doc.getElementById('settingsInstagramDisconnect') as HTMLButtonElement).click();
+    const confirmDialog = doc.getElementById('pazoConfirmDialog') as HTMLDialogElement;
+    assert.ok(confirmDialog?.open);
+    (confirmDialog.querySelector('[data-confirm-accept]') as HTMLButtonElement).click();
+    await window.happyDOM.whenAsyncComplete();
+
+    assert.equal(disconnectCalls, 1);
+    assert.equal(doc.getElementById('settingsInstagramStatus')!.textContent, 'Desconectado');
+    assert.equal(
+      doc.getElementById('settingsInstagramNotice')!.textContent,
+      'Instagram desconectado.',
+    );
+  } finally {
+    await window.happyDOM.close();
+  }
 });

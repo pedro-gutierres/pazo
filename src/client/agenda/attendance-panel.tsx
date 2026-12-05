@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { sidebarPendingAttendance } from '../core/state';
 import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
@@ -235,7 +236,7 @@ let request = 0;
 
 function paint(busy: number | null = null, error = '') {
   sidebarPendingAttendance.value = lists.to_confirm_total + lists.to_receive_total;
-  const root = document.getElementById('attendancePendingRoot');
+  const root = dashboardMounts.attendancePendingRoot;
   if (root) render(h(AttendancePanel, { data: lists, busy, error, onAnswer: answer }), root);
 }
 

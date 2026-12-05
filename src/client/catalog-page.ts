@@ -1,4 +1,5 @@
-import { workspaceTeamStructure } from './core/workspace-permissions';
+import { dashboardMounts } from './dashboard/mounts';
+import { workspaceTeamStructure } from './core/state';
 import { loadOnboarding } from './onboarding-page';
 import { showToast } from './core/feedback';
 import { selectNavigationTab } from './core/router';
@@ -36,7 +37,7 @@ type CatalogLoadOptions = {
   servicePricing?: 'paid' | 'free';
 };
 
-const root = document.getElementById('catalogRoot');
+const root = dashboardMounts.catalogRoot;
 const refs: CatalogScreenRefs = {
   form: null,
   editorHeading: null,

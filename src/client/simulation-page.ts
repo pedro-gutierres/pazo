@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { registerSimulationHooks } from './simulation/simulation-hooks';
 import { currentUser } from './core/state';
 import { dashboardContext } from './core/context';
@@ -54,10 +55,10 @@ const newSession = (ruleVersion = ''): Session => ({
   retry: false,
 });
 
-const root = document.getElementById('attendanceSimulation');
+const root = dashboardMounts.attendanceSimulation;
 if (root) {
   const container: HTMLElement = root;
-  const draftSlot = document.getElementById('draftSimulationSlot');
+  const draftSlot = dashboardMounts.draftSimulationSlot;
   const input = createRef<HTMLInputElement>();
   let preview = '';
   const playing = new Set<HTMLMediaElement>();

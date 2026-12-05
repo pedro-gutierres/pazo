@@ -1,4 +1,4 @@
-import { batch, type ReadonlySignal, signal } from '@preact/signals';
+import { batch, effect, type ReadonlySignal, signal } from '@preact/signals';
 
 import type { ClientAppointment, ClientBusinessConfig, ClientConversationSummary } from '../types';
 import type { ProfessionalRecord } from '../../shared/types';
@@ -7,6 +7,7 @@ export type ChatChannel = import('../../shared/types').SupportedChannel;
 
 /** Canal aberto em Conversas. Troque só por `setActiveChannel`, que avança `channelRevision`. */
 const channel = signal<ChatChannel>('whatsapp');
+export const attendanceChannel = signal<ChatChannel>('whatsapp');
 export const activeChannel: ReadonlySignal<ChatChannel> = channel;
 const revision = signal(0);
 /** Muda a cada troca de canal: respostas pedidas antes da troca são descartadas. */
@@ -56,3 +57,19 @@ export const sidebarPendingAttendance = signal(0);
 export const sidebarPendingPayments = signal(0);
 export const sidebarOnboardingNotice = signal('');
 export const sidebarSettingsWarning = signal('');
+
+export const teamStructure = signal<'solo' | 'team' | null>(null);
+
+export function workspaceTeamStructure(): 'solo' | 'team' | null {
+  const structure = currentAccess.value?.team_structure ?? currentConfig.value?.team_structure;
+  return structure === 'solo' || structure === 'team' ? structure : null;
+}
+
+export function syncTeamStructure() {
+  const next = workspaceTeamStructure();
+  if (teamStructure.value !== next) teamStructure.value = next;
+}
+
+effect(() => {
+  syncTeamStructure();
+});

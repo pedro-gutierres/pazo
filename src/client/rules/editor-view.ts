@@ -1,5 +1,6 @@
-import { syncAdaptiveTeamCopy } from '../core/workspace-permissions';
-import { currentAccess } from '../core/state';
+import { effect } from '@preact/signals';
+import { dashboardMounts } from '../dashboard/mounts';
+import { currentAccess, teamStructure } from '../core/state';
 import { h } from 'preact';
 import { recommendedObjectives } from '../../account/business-profile-contract';
 import type { AttendanceObjective, RuleDetail } from '../../rules/contract';
@@ -16,7 +17,7 @@ import {
 import type { EditorSection, EditorShellState } from './rule-editor-shell';
 import type { KnowledgeState } from './rule-knowledge-panel';
 
-const editorRoot = document.getElementById('ruleEditorRoot');
+const editorRoot = dashboardMounts.ruleEditorRoot;
 export const editorRefs = createRuleEditorRefs();
 
 const emptyConfig: ConfigState = {
@@ -65,17 +66,22 @@ let screenActions: RuleEditorScreenActions | undefined;
 
 export function drawEditor() {
   if (!editorRoot || !screenActions) return;
+  const mode = teamStructure.value;
   mountScreen(
     editorRoot,
     h(RuleEditorScreen, {
       state: {
-        shell: { ...shellState, recommended: recommendedObjectives(currentAccess.value) },
+        shell: {
+          ...shellState,
+          recommended: recommendedObjectives(currentAccess.value),
+          teamStructure: mode,
+        },
         identity: identityState,
         configVisible,
         configVersion,
         config: configState,
         repliesVisible,
-        behavior: behaviorState,
+        behavior: { ...behaviorState, teamStructure: mode },
         knowledge: knowledgeState,
       },
       actions: screenActions,
@@ -90,9 +96,20 @@ function updateShell(next: Partial<EditorShellState>) {
   drawEditor();
 }
 
+let subscribed = false;
+
 /** Liga o editor unificado às ações da tela de regras e desenha o estado inicial. */
 export function initEditorScreen(next: RuleEditorScreenActions) {
   screenActions = next;
+  if (!subscribed) {
+    subscribed = true;
+    effect(() => {
+      void teamStructure.value;
+      void currentAccess.value;
+      drawEditor();
+    });
+    return;
+  }
   drawEditor();
 }
 
@@ -157,7 +174,6 @@ export function showStep(
     objective,
     pickerKey: step === 1 ? shellState.pickerKey + 1 : shellState.pickerKey,
   });
-  syncAdaptiveTeamCopy();
   if (step === 2) showSection('ruleConfig');
   const heading = editorRefs.header.heading;
   heading?.scrollIntoView({ block: 'start' });

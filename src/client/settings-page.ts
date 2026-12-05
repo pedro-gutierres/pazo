@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import { loadBusinessConfig, setBusinessWorkspaceMeta } from './business-page';
@@ -76,7 +77,7 @@ const accountActions: AccountActions = {
   },
 };
 
-const account = document.getElementById('accountSettingsRoot');
+const account = dashboardMounts.accountSettingsRoot;
 function drawAccount() {
   if (account)
     mountScreen(

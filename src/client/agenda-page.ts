@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import type { AppointmentsListResponse } from '../agenda/agenda-contract';
@@ -83,7 +84,7 @@ function resolveDailyProfessional(): string {
 }
 
 function drawCalendarAndDaily() {
-  const root = document.getElementById('agendaCalendarRoot');
+  const root = dashboardMounts.agendaCalendarRoot;
   if (!root) return;
   const solo = isSoloWorkspace();
   const proList = professionals.value;
@@ -152,7 +153,7 @@ function drawCalendarAndDaily() {
 }
 
 function drawTable() {
-  const root = document.getElementById('agendaTableRoot');
+  const root = dashboardMounts.agendaTableRoot;
   if (!root) return;
   const solo = isSoloWorkspace();
   const proList = professionals.value;
@@ -251,8 +252,8 @@ export async function loadAppointments() {
   }
 }
 
-const newAppointmentRoot = document.getElementById('newAppointmentButtonRoot');
-const readinessRoot = document.getElementById('agendaReadinessRoot');
+const newAppointmentRoot = dashboardMounts.newAppointmentButtonRoot;
+const readinessRoot = dashboardMounts.agendaReadinessRoot;
 if (newAppointmentRoot && readinessRoot) {
   effect(() => {
     const missing = agendaMissing(currentConfig.value, activeChannel.value);

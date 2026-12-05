@@ -1,4 +1,4 @@
-import { html, renderHtml } from './html';
+import { h, render } from 'preact';
 
 export interface ConfirmationOptions {
   title: string;
@@ -6,6 +6,48 @@ export interface ConfirmationOptions {
   action: string;
   danger?: boolean;
   opener?: HTMLElement | null;
+}
+
+function ConfirmationContent({
+  options,
+  modal,
+  cancelRef,
+}: {
+  options: ConfirmationOptions;
+  modal: HTMLDialogElement;
+  cancelRef: (button: HTMLButtonElement | null) => void;
+}) {
+  return [
+    h('h2', { id: 'pazoConfirmTitle' }, options.title),
+    h(
+      'p',
+      { id: 'pazoConfirmMessage', class: 'pz-description', hidden: !options.message },
+      options.message,
+    ),
+    h('div', { class: 'pz-confirm-actions' }, [
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'pz-secondary',
+          'data-confirm-cancel': '',
+          ref: cancelRef,
+          onClick: () => modal.close('cancel'),
+        },
+        'Cancelar',
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `pz-primary${options.danger ? ' pz-danger-action' : ''}`,
+          'data-confirm-accept': '',
+          onClick: () => modal.close('confirm'),
+        },
+        options.action,
+      ),
+    ]),
+  ];
 }
 
 let dialog: HTMLDialogElement | undefined;
@@ -19,23 +61,7 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
     dialog.id = 'pazoConfirmDialog';
     dialog.className = 'pz-card pz-confirm-dialog';
     dialog.setAttribute('aria-labelledby', 'pazoConfirmTitle');
-    renderHtml(
-      dialog,
-      html`
-      <h2 id="pazoConfirmTitle"></h2>
-      <p id="pazoConfirmMessage" class="pz-description" hidden></p>
-      <div class="pz-confirm-actions">
-        <button type="button" class="pz-secondary" data-confirm-cancel>Cancelar</button>
-        <button type="button" class="pz-primary" data-confirm-accept></button>
-      </div>`,
-    );
     const modal = dialog;
-    modal
-      .querySelector('[data-confirm-cancel]')
-      ?.addEventListener('click', () => modal.close('cancel'));
-    modal
-      .querySelector('[data-confirm-accept]')
-      ?.addEventListener('click', () => modal.close('confirm'));
     modal.addEventListener('cancel', (event) => {
       event.preventDefault();
       if (modal.open) modal.close('cancel');
@@ -44,16 +70,19 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
   }
   const modal = dialog;
   const opener = options.opener ?? document.activeElement;
-  const title = modal.querySelector('#pazoConfirmTitle')!;
-  const message = document.getElementById('pazoConfirmMessage')!;
-  const accept = modal.querySelector('[data-confirm-accept]')!;
-  title.textContent = options.title;
-  message.textContent = options.message ?? '';
-  message.hidden = !options.message;
-  if (message.hidden) modal.removeAttribute('aria-describedby');
-  else modal.setAttribute('aria-describedby', message.id);
-  accept.textContent = options.action;
-  accept.classList.toggle('pz-danger-action', options.danger === true);
+  const buttons: { cancel?: HTMLButtonElement } = {};
+  render(
+    h(ConfirmationContent, {
+      options,
+      modal,
+      cancelRef: (button) => {
+        buttons.cancel = button ?? undefined;
+      },
+    }),
+    modal,
+  );
+  if (options.message) modal.setAttribute('aria-describedby', 'pazoConfirmMessage');
+  else modal.removeAttribute('aria-describedby');
   modal.returnValue = '';
 
   if (typeof modal.showModal !== 'function') return Promise.resolve(false);
@@ -81,7 +110,7 @@ export function confirmAction(options: ConfirmationOptions): Promise<boolean> {
       finish();
       return;
     }
-    (modal.querySelector('[data-confirm-cancel]') as unknown as HTMLButtonElement).focus();
+    buttons.cancel?.focus();
   });
 }
 

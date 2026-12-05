@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { apiJson } from './core/fetch';
 import type { Overview, WorkspaceQuotaResponse } from '../account/overview-contract';
 import { h } from 'preact';
@@ -46,7 +47,7 @@ const actions: OverviewActions = {
 };
 
 function draw() {
-  const root = document.getElementById('overviewRoot');
+  const root = dashboardMounts.overviewRoot;
   // O slug da conta é lido a cada desenho: ele pode chegar depois, pela lista de negócios.
   const userSlug = dashboardContext.userSlug ?? '';
   if (root) mountScreen(root, h(OverviewScreen, { state: { ...state, userSlug }, actions }));
@@ -96,7 +97,7 @@ async function saveQuota() {
   }
 }
 
-if (document.getElementById('viewOverview')) {
+if (dashboardMounts.overviewRoot) {
   registerScreen('overview', (options) => loadOverviewView(options === true));
   draw();
   setInterval(() => {

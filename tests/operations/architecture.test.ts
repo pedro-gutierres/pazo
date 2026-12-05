@@ -229,9 +229,7 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
   },
 ];
 
-const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
-  { file: 'src/client/ui.ts', reason: 'A dividir/substituir na Fase 5.' },
-];
+const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [];
 
 const LARGE_FILE_LINE_LIMIT = 600;
 const ROUTE_FILE_LINE_LIMIT = 250;

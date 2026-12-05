@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { apiFetch } from '../core/fetch';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
@@ -52,9 +53,7 @@ const actions: BlocksActions = {
       end: draft.end || '10:00',
     };
     renderAgendaBlocks();
-    document
-      .getElementById('agendaBlocksSection')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    dashboardMounts.agendaBlocksSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
   onToggle(next) {
     open = next;
@@ -70,7 +69,7 @@ const actions: BlocksActions = {
 
 /** Redesenha a seção com o acesso atual (chamada também quando o plano ou a permissão mudam). */
 export function renderAgendaBlocks() {
-  const root = document.getElementById('agendaBlocksSection');
+  const root = dashboardMounts.agendaBlocksSection;
   if (!root) return;
   const list = activeProfessionals();
   pickProfessional(list);
@@ -94,7 +93,7 @@ export function renderAgendaBlocks() {
 }
 
 export async function loadAgendaBlocks() {
-  if (!document.getElementById('agendaBlocksSection')) return;
+  if (!dashboardMounts.agendaBlocksSection) return;
   const current = ++request;
   renderAgendaBlocks();
   const response = await apiFetch('/api/agenda/blocks');

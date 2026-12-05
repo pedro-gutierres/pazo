@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { signal } from '@preact/signals';
 import { apiFetch } from './fetch';
 import { dashboardContext } from './context';
@@ -44,8 +45,8 @@ export async function loadSidebarWorkspaces() {
     }
     syncWorkspaceGatingUI();
     const empty = (availableWorkspaces.value?.length ?? 0) === 0;
-    const emptyEl = document.getElementById('overviewEmptyState');
-    const contentEl = document.getElementById('overviewContent');
+    const emptyEl = dashboardMounts.overviewEmptyState;
+    const contentEl = dashboardMounts.overviewContent;
     if (emptyEl) emptyEl.hidden = !empty;
     if (contentEl) contentEl.hidden = empty;
   } catch (err) {

@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import type { ConversationAttribution, ConversationConversions } from '../crm/tracking-contract';
@@ -72,7 +73,7 @@ function updateConversation(id: string, changes: Partial<ClientConversationSumma
 }
 
 function draw() {
-  const root = document.getElementById('chatRoot');
+  const root = dashboardMounts.chatRoot;
   if (!root) return;
   mountScreen(
     root,
@@ -377,7 +378,7 @@ const actionContext: ChatActionContext = {
 
 const actions: ChatScreenActions = {
   onChannel: (channel) => {
-    const select = document.getElementById('conversationChannel') as HTMLSelectElement | null;
+    const select = dashboardMounts.conversationChannel as HTMLSelectElement | null;
     if (!select || select.value === channel) return;
     select.value = channel;
     select.dispatchEvent(new Event('change'));

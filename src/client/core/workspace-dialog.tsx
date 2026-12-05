@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { pz } from '../../shared/pz-classes';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -135,7 +136,7 @@ function WorkspaceDialog({ state, close, changeName, submit }: WorkspaceDialogPr
 }
 
 export function mountWorkspaceDialog() {
-  const root = document.getElementById('workspaceDialogRoot');
+  const root = dashboardMounts.workspaceDialogRoot;
   if (!root) return;
   effect(() => {
     mountScreen(

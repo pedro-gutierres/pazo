@@ -1,5 +1,10 @@
 import { useRef } from 'preact/hooks';
-import { type AttendanceObjective, ruleDescriptions, ruleObjectives } from '../../rules/contract';
+import {
+  type AttendanceObjective,
+  ruleDescriptions,
+  ruleObjectives,
+  ruleObjectiveSummary,
+} from '../../rules/contract';
 import { Button, cx, Diamond, HelpButton } from '../components';
 
 export type EditorSection = 'ruleConfig' | 'ruleReplies' | 'ruleBehavior' | 'ruleKnowledge';
@@ -26,6 +31,7 @@ export type EditorShellState = {
   pickerKey: number;
   /** Objetivos que combinam com o que o negócio oferece (Configurações). */
   recommended?: AttendanceObjective[];
+  teamStructure?: 'solo' | 'team' | null;
 };
 
 export type EditorShellActions = {
@@ -139,7 +145,7 @@ export function ObjectivePicker({
               </label>
               <HelpButton
                 title={title}
-                text={ruleDescriptions[key].summary}
+                text={ruleObjectiveSummary(key, state.teamStructure ?? null)}
                 data-rule-objective-help={key}
               />
             </div>

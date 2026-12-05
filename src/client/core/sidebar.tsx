@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { Fragment } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -245,7 +246,7 @@ function Sidebar(props: SidebarProps) {
 }
 
 export function mountSidebar() {
-  const root = document.getElementById('sidebarRoot');
+  const root = dashboardMounts.sidebarRoot;
   if (!root) return;
   effect(() => {
     const teamPortal = isTeamPortal();

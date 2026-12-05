@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { sidebarPendingPayments } from '../core/state';
 import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
@@ -141,7 +142,7 @@ let request = 0;
 
 function paint(busy: string | null = null, error = '') {
   sidebarPendingPayments.value = total;
-  const root = document.getElementById('paymentClaimsRoot');
+  const root = dashboardMounts.paymentClaimsRoot;
   if (root) render(h(PaymentClaimsPanel, { claims, total, busy, error, onResolve: resolve }), root);
 }
 

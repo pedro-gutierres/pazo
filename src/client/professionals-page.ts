@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { loadBusinessConfig } from './business-page';
 import { loadOnboarding } from './onboarding-page';
 import { loadAgendaBlocks } from './agenda/blocks';
@@ -105,12 +106,12 @@ function buildCards(): ProfessionalCard[] {
 }
 
 function drawScreen() {
-  const root = document.getElementById('professionalsRoot');
+  const root = dashboardMounts.professionalsRoot;
   if (root) mountScreen(root, h(ProfessionalsScreen, { state: { ...screen }, actions }));
 }
 
 function drawModal() {
-  const root = document.getElementById('professionalsModalRoot');
+  const root = dashboardMounts.professionalsModalRoot;
   if (!root) return;
   const access = currentAccess.value;
   const agendaAllowed = !access || access.modules?.agenda === true;
@@ -162,7 +163,7 @@ export async function loadProfessionals() {
     professionals.value = Array.isArray(data.professionals) ? data.professionals : [];
     agendaServices.value = Array.isArray(data.services) ? data.services : [];
 
-    const badge = document.getElementById('profCountBadge');
+    const badge = dashboardMounts.profCountBadge;
     if (badge) {
       badge.textContent = String(professionals.value.filter((p) => Boolean(p.active)).length);
     }

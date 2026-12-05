@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { effect, signal } from '@preact/signals';
 import { h } from 'preact';
 import { mountScreen } from './components/mount';
@@ -562,5 +563,5 @@ function initSupportPanel(root: HTMLElement) {
   restorePanel();
 }
 
-const supportRoot = document.getElementById('supportRoot');
+const supportRoot = dashboardMounts.supportRoot;
 if (supportRoot) initSupportPanel(supportRoot);

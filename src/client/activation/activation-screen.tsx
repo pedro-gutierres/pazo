@@ -33,6 +33,7 @@ export type ActivationState = {
   visible: boolean;
   statusText: string;
   selected: SupportedChannel;
+  teamStructure?: 'solo' | 'team' | null;
   channels: Record<SupportedChannel, ChannelView>;
 };
 
@@ -46,11 +47,23 @@ export type ActivationActions = {
   onEditRule: (channel: SupportedChannel) => void;
 };
 
+export type ActivationRefs = {
+  tabs: Record<SupportedChannel, HTMLButtonElement | null>;
+  operational: Record<SupportedChannel, HTMLButtonElement | null>;
+};
+
 const checkLine = 'inline-flex cursor-pointer items-start gap-2.5 text-sm text-pz-ink';
 const statusClass =
   'ml-auto inline-flex h-[22px] shrink-0 items-center rounded bg-pz-soft px-2 text-xs font-medium text-pz-muted empty:hidden [&.is-pending]:bg-pz-attention-soft [&.is-pending]:text-pz-attention [&.is-ready]:bg-pz-success-soft [&.is-ready]:text-pz-success';
-const catalogHelp =
-  'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe.';
+function catalogHelp(mode: 'solo' | 'team' | null = null) {
+  const solo = mode === 'solo';
+  const team = mode === 'team';
+  return solo
+    ? 'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você.'
+    : team
+      ? 'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para a sua equipe.'
+      : 'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe.';
+}
 
 /** Ids do formulário: o WhatsApp mantém os nomes originais e o Instagram ganha `-instagram`. */
 export const formId = (channel: SupportedChannel, id: string) =>
@@ -66,10 +79,12 @@ const nextTab: Record<string, (channel: SupportedChannel) => SupportedChannel> =
 function ChannelForm({
   channel,
   form,
+  teamMode,
   actions,
 }: {
   channel: SupportedChannel;
   form: ChannelFormView;
+  teamMode?: 'solo' | 'team' | null;
   actions: ActivationActions;
 }) {
   const id = (name: string) => formId(channel, name);
@@ -134,7 +149,7 @@ function ChannelForm({
             class={`${pz.help} mt-0.5`}
             data-allow-catalog-help
             aria-label="Ajuda sobre vendas e agendamentos fora da regra"
-            data-pazo-help={catalogHelp}
+            data-pazo-help={catalogHelp(teamMode)}
             data-pazo-help-hover
           >
             ?
@@ -171,9 +186,11 @@ function ChannelForm({
 export function ActivationScreen({
   state,
   actions,
+  refs,
 }: {
   state: ActivationState;
   actions: ActivationActions;
+  refs?: ActivationRefs;
 }) {
   return (
     <>
@@ -195,6 +212,9 @@ export function ActivationScreen({
               <button
                 key={channel}
                 id={channel + 'AttendanceTab'}
+                ref={(el) => {
+                  if (refs) refs.tabs[channel] = el;
+                }}
                 class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-pz-line bg-pz-panel px-4 py-3 text-left text-sm font-semibold text-pz-ink transition-colors hover:border-pz-control aria-selected:border-pz-primary aria-selected:ring-1 aria-selected:ring-pz-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
                 type="button"
                 role="tab"
@@ -256,6 +276,9 @@ export function ActivationScreen({
                   </h3>
                   <button
                     id={channel + 'OperationalButton'}
+                    ref={(el) => {
+                      if (refs) refs.operational[channel] = el;
+                    }}
                     type="button"
                     class={pz.primary}
                     disabled={view.operational.disabled}
@@ -299,7 +322,12 @@ export function ActivationScreen({
                 >
                   {view.savedRule}
                 </p>
-                <ChannelForm channel={channel} form={view.form} actions={actions} />
+                <ChannelForm
+                  channel={channel}
+                  form={view.form}
+                  teamMode={state.teamStructure}
+                  actions={actions}
+                />
               </section>
             </div>
           );

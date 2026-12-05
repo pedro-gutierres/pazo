@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { pauseAttendanceSimulation } from '../simulation/simulation-hooks';
 import { loadBusinessSettingsView } from '../whatsapp-connect';
 import { loadInstagramStatus } from '../instagram-connect';
@@ -13,7 +14,15 @@ import {
   isRetiredParameterTab,
   channelNames,
 } from '../../shared/dashboard-navigation';
-import { type ChatChannel, activeChannel, currentUser, currentAccess, sidebarPage } from './state';
+import {
+  type ChatChannel,
+  activeChannel,
+  attendanceChannel,
+  currentUser,
+  currentAccess,
+  sidebarPage,
+  workspaceTeamStructure,
+} from './state';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
@@ -24,11 +33,7 @@ import {
   followupAvailable,
   closeWorkspaceDropdown,
 } from './workspaces';
-import {
-  workspaceTeamStructure,
-  isSoloWorkspace,
-  syncWorkspaceGatingUI,
-} from './workspace-permissions';
+import { isSoloWorkspace, syncWorkspaceGatingUI } from './workspace-permissions';
 import { showToast } from './feedback';
 import { closeVerticalMenu } from './navigation';
 import { closeHeaderMenus } from './header-state';
@@ -196,7 +201,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
   unavailable: {
     title: 'Página indisponível',
     view: 'viewUnavailable',
-    enter: () => document.getElementById('unavailableMessage')?.focus(),
+    enter: () => dashboardMounts.unavailableMessage?.focus(),
   },
 };
 
@@ -222,7 +227,7 @@ function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab:
 }
 export let lastNavHash = typeof location !== 'undefined' ? location.hash : '';
 let isNavigating = false;
-const conversationChannelEl = document.getElementById('conversationChannel');
+const conversationChannelEl = dashboardMounts.conversationChannel;
 const conversationChannel =
   conversationChannelEl instanceof HTMLSelectElement ? conversationChannelEl : null;
 
@@ -346,12 +351,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     document.body.dataset.view = tabId;
     if (route) document.body.dataset.channel = route.channel;
     else if (tabId === 'ativacao') {
-      const activeAttendanceChannel: ChatChannel =
-        options?.returnChannel ||
-        (document.getElementById('instagramAttendanceTab')?.getAttribute('aria-selected') === 'true'
-          ? 'instagram'
-          : 'whatsapp');
-      document.body.dataset.channel = activeAttendanceChannel;
+      document.body.dataset.channel = options?.returnChannel || attendanceChannel.value;
     } else delete document.body.dataset.channel;
     replaceNavigationHash(tabId === 'overview' ? '' : '#' + currentTab);
 

@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { syncWorkspaceGatingUI } from './core/workspace-permissions';
 import { loadOnboarding } from './onboarding-page';
 import { apiFetch } from './core/fetch';
@@ -53,7 +54,7 @@ const keyOf = (step: Step) => {
 };
 
 function draw() {
-  const root = document.getElementById('followupRoot');
+  const root = dashboardMounts.followupRoot;
   if (root) mountScreen(root, h(FollowupScreen, { state: { ...state }, actions }));
 }
 

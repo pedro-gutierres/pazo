@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import { agendaHooks } from './core/agenda-hooks';
 import { currentConfig } from './core/state';
 import { loadOnboarding } from './onboarding-page';
@@ -22,7 +23,7 @@ import { updateCrucialTrainingLockUI } from './business/readiness';
 import { reportError } from './core/report';
 
 // Página Configurações: o rascunho vive aqui, a tela (business-screen.tsx) só desenha.
-const root = document.getElementById('businessSettingsRoot');
+const root = dashboardMounts.businessSettingsRoot;
 let meta: BusinessMeta = { panelName: '', health: false, activeProfessionalsCount: 0 };
 let config: BotConfig | null = null;
 let draft: BusinessDraft | null = null;

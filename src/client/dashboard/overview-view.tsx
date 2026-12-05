@@ -1,3 +1,4 @@
+import { dashboardRefs } from './mounts';
 const primary =
   'inline-flex min-h-10 items-center justify-center rounded-lg border border-pz-primary bg-pz-primary px-4 text-sm font-semibold text-pz-on-primary hover:bg-pz-primary-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 
@@ -13,6 +14,7 @@ export function OverviewView({ hidden }: { hidden: boolean }) {
       <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto w-full">
         <section
           id="overviewEmptyState"
+          ref={dashboardRefs.overviewEmptyState}
           class="mx-auto flex max-w-2xl flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5 sm:p-6"
           aria-labelledby="overviewEmptyTitle"
           hidden
@@ -36,7 +38,12 @@ export function OverviewView({ hidden }: { hidden: boolean }) {
                 <span class="inline-block h-1.5 w-1.5 rotate-45 rounded-[1.5px] bg-pz-accent"></span>
               </span>
               <span class="mr-auto">Criar seu negócio</span>
-              <button id="btnCreateFirstWorkspace" type="button" class={primary}>
+              <button
+                id="btnCreateFirstWorkspace"
+                ref={dashboardRefs.btnCreateFirstWorkspace}
+                type="button"
+                class={primary}
+              >
                 Criar primeiro negócio
               </button>
             </li>
@@ -77,8 +84,8 @@ export function OverviewView({ hidden }: { hidden: boolean }) {
             </li>
           </ol>
         </section>
-        <div id="overviewContent">
-          <div id="overviewRoot"></div>
+        <div id="overviewContent" ref={dashboardRefs.overviewContent}>
+          <div id="overviewRoot" ref={dashboardRefs.overviewRoot}></div>
         </div>
       </div>
     </section>

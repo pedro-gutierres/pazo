@@ -11,7 +11,7 @@ import path from 'node:path';
 const MAX = {
   windowAssignments: 0,
   dashboardState: 0,
-  domQueries: 120,
+  domQueries: 44,
   oldCssClasses: 0,
 };
 

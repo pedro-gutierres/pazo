@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { apiFetch } from '../core/fetch';
 import { h } from 'preact';
 import { mountScreen } from '../components';
@@ -35,7 +36,7 @@ const actions: BillingScreenActions = {
 
 /** Desenha a aba Plano a partir do estado atual. A moldura `#billingRoot` vem do servidor. */
 export function renderBilling() {
-  const root = document.getElementById('billingRoot');
+  const root = dashboardMounts.billingRoot;
   if (!root) return;
   cards ??= JSON.parse(root.dataset.offers || '[]') as PlanCard[];
   mountScreen(

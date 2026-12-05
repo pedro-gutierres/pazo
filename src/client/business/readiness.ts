@@ -1,9 +1,10 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import type { SupportedChannel } from '../../shared/types';
 import type { BotConfig } from '../../shared/types';
 import { businessDataBlockers } from '../../account/business-rules-contract';
 import { selectNavigationTab } from '../core/router';
 import { currentAccess, currentConfig } from '../core/state';
-import { syncAdaptiveTeamCopy, syncSettingsWarningBadge } from '../core/workspace-permissions';
+import { syncSettingsWarningBadge } from '../core/workspace-permissions';
 import { applyCommercialLocks } from '../onboarding-page';
 
 function requiresSchedulingData(channel?: SupportedChannel) {
@@ -41,11 +42,10 @@ export function isCrucialTrainingComplete(channel?: SupportedChannel) {
 
 export function goToTrainingAndHighlightMissing() {
   selectNavigationTab('workspace-settings');
-  document.getElementById('viewWorkspaceSettings')?.scrollTo({ top: 0, behavior: 'smooth' });
+  dashboardMounts.viewWorkspaceSettings?.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 export function updateCrucialTrainingLockUI() {
   applyCommercialLocks();
   syncSettingsWarningBadge();
-  syncAdaptiveTeamCopy();
 }

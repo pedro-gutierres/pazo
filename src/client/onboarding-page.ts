@@ -1,7 +1,14 @@
-import { sidebarOnboardingNotice } from './core/state';
+import { dashboardMounts } from './dashboard/mounts';
+import {
+  activePhone,
+  attendanceChannel,
+  currentAccess,
+  currentUser,
+  sidebarOnboardingNotice,
+  teamStructure,
+} from './core/state';
 import { apiFetch } from './core/fetch';
 import { chatHooks } from './core/chat-hooks';
-import { activePhone, currentAccess, currentUser } from './core/state';
 import { showToast } from './core/feedback';
 import { startPolling } from './core/polling';
 import { selectNavigationTab } from './core/router';
@@ -26,6 +33,7 @@ import { mountScreen } from './components';
 import type { ReadinessRow } from './activation/readiness-rows';
 import {
   type ActivationActions,
+  type ActivationRefs,
   ActivationScreen,
   attendanceChannels,
   type ChannelView,
@@ -158,13 +166,16 @@ function readinessAction(
   return actions[blocker];
 }
 
-let selectedChannel: SupportedChannel = 'whatsapp';
 const operationalMessages: Record<SupportedChannel, string> = { whatsapp: '', instagram: '' };
+const activationRefs: ActivationRefs = {
+  tabs: { whatsapp: null, instagram: null },
+  operational: { whatsapp: null, instagram: null },
+};
 
 export function selectAttendanceChannel(selected: SupportedChannel, focus = false) {
-  selectedChannel = selected;
+  attendanceChannel.value = selected;
   refreshAttendanceControls();
-  if (focus) document.getElementById(selected + 'AttendanceTab')?.focus();
+  if (focus) activationRefs.tabs[selected]?.focus();
   if (document.body.dataset.view === 'ativacao') {
     document.body.dataset.channel = selected;
   }
@@ -308,7 +319,7 @@ const activationActions: ActivationActions = {
 
 /** Desenha a Ativação inteira a partir do acesso do negócio e do formulário de cada canal. */
 export function refreshAttendanceControls() {
-  const root = document.getElementById('activationRoot');
+  const root = dashboardMounts.activationRoot;
   if (!root) return;
   const access = currentAccess.value;
   const active = attendanceChannels.filter((channel) => access?.channels?.[channel]?.can_operate);
@@ -322,13 +333,15 @@ export function refreshAttendanceControls() {
             active.map((channel) => channelNames[channel]).join(' e ') +
             '.'
           : '',
-        selected: selectedChannel,
+        selected: attendanceChannel.value,
+        teamStructure: teamStructure.value,
         channels: {
           whatsapp: channelView('whatsapp', access),
           instagram: channelView('instagram', access),
         },
       },
       actions: activationActions,
+      refs: activationRefs,
     }),
   );
 }
@@ -337,23 +350,7 @@ export function renderOnboarding() {
   const access = currentAccess.value;
   refreshAttendanceSimulation();
   if (!access) return;
-  const profileLabel = access.modules?.health ? 'Saúde' : 'Negócio';
-  const agenda = access.modules?.agenda === true;
-  const lbl = document.getElementById('businessProfileLabel');
-  if (lbl) lbl.textContent = profileLabel;
   refreshAttendanceControls();
-  for (const element of document.querySelectorAll('[data-module="health"]')) {
-    element.classList.toggle('hidden', access.modules?.health !== true);
-  }
-  for (const element of document.querySelectorAll('[data-agenda-only]')) {
-    element.classList.toggle('hidden', !agenda);
-  }
-  const solo = access.team_structure === 'solo';
-  for (const element of document.querySelectorAll('[data-team-only]')) {
-    if (element instanceof HTMLElement) element.hidden = solo;
-    if (solo) element.classList.add('hidden');
-    else if (!element.hasAttribute('data-manage-workspace')) element.classList.remove('hidden');
-  }
   applyCommercialLocks();
   syncWorkspaceGatingUI();
   if (activePhone.value) chatHooks.refresh();
@@ -365,9 +362,7 @@ export function leaveAttendancePage() {
 
 async function operateChannel(channel: SupportedChannel) {
   const access = currentAccess.value;
-  const trigger = document.getElementById(
-    channel + 'OperationalButton',
-  ) as HTMLButtonElement | null;
+  const trigger = activationRefs.operational[channel];
   if (
     !trigger ||
     trigger.disabled ||
@@ -457,7 +452,7 @@ async function operateChannel(channel: SupportedChannel) {
   } finally {
     onboardingBusy = false;
     renderOnboarding();
-    if (isCurrent() && !trigger.disabled && selectedChannel === channel)
+    if (isCurrent() && !trigger.disabled && attendanceChannel.value === channel)
       trigger.focus({ preventScroll: true });
   }
 }
@@ -465,17 +460,15 @@ async function operateChannel(channel: SupportedChannel) {
 export function applyCommercialLocks() {
   const access = currentAccess.value;
   if (!access) return;
-  const newAppointment = document.getElementById('btnNewAppointmentAgenda');
-  if (newAppointment instanceof HTMLButtonElement)
-    newAppointment.disabled = access.modules?.agenda !== true;
   chatHooks.refresh();
   renderAgendaBlocks();
 }
 
-// Redesenha quando o acesso ou a conta mudam (e já desenha ao carregar).
+// Redesenha quando o acesso, a conta ou o modo da equipe mudam (e já desenha ao carregar).
 if (typeof document !== 'undefined')
   effect(() => {
     void currentAccess.value;
     void currentUser.value;
+    void teamStructure.value;
     refreshAttendanceControls();
   });

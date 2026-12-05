@@ -1,3 +1,4 @@
+import { dashboardMounts } from '../dashboard/mounts';
 import { h } from 'preact';
 import type { ListedRule } from '../../rules/contract';
 import { mountScreen } from '../components';
@@ -8,7 +9,7 @@ import {
   RuleDirectory,
 } from './rule-directory';
 
-const container = document.getElementById('ruleDirectory');
+const container = dashboardMounts.ruleDirectory;
 const refs: DirectoryRefs = { createButton: null, ruleButtons: new Map() };
 let state: DirectoryState = { rules: [], status: '' };
 let actions: DirectoryActions | undefined;

@@ -1,3 +1,4 @@
+import { dashboardMounts } from './dashboard/mounts';
 import {
   refreshSimulationRules,
   pauseAttendanceSimulation,
@@ -91,8 +92,8 @@ export function editableFields(root: HTMLElement | null) {
   );
 }
 
-const overview = document.getElementById('ruleOverview');
-const editor = document.getElementById('ruleEditor');
+const overview = dashboardMounts.ruleOverview;
+const editor = dashboardMounts.ruleEditor;
 
 export function digitsOnly(event: Event) {
   const input = event.target as unknown as HTMLInputElement;

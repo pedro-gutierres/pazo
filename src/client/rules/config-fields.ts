@@ -1,4 +1,5 @@
-import { isSoloWorkspace, workspaceTeamStructure } from '../core/workspace-permissions';
+import { isSoloWorkspace } from '../core/workspace-permissions';
+import { workspaceTeamStructure } from '../core/state';
 import { selectNavigationTab } from '../core/router';
 import { refresh as refreshControls } from '../ui';
 import type { AttendanceObjective } from '../../rules/contract';
