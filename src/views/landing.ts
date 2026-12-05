@@ -4,7 +4,7 @@ import { PUBLIC_THEME_BUTTON, pub, publicHead } from './public-page';
 import { LEGAL_FOOTER, PAZO_LEGAL_NAME } from './legal';
 import { planCards } from './plan-cards';
 
-// A prévia do chat troca de canal pelo `data-channel-theme` do palco (landing-page.ts).
+// A prévia do chat troca de canal pelo `data-channel-theme` do palco (`src/client/public/landing-page.ts`).
 const ig = 'group-data-[channel-theme=instagram]/stage';
 const accent = `text-pz-whatsapp ${ig}:text-pz-instagram`;
 const dot = `h-1.5 w-1.5 shrink-0 rounded-full bg-current`;

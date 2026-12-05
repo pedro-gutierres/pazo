@@ -1,7 +1,7 @@
 import type { resolveAttendance } from '../../rules';
 import { offers } from '../../account';
 import type { BotConfig } from '../../shared/types';
-import type { PromptContext } from './types';
+import type { PromptContext } from './prompt-types';
 
 type ResolvedAttendance = ReturnType<typeof resolveAttendance>;
 

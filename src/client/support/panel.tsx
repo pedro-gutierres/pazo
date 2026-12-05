@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { SupportMessage, SupportSummary } from '../../support/support-contract';
-import { groupSupportHistory } from '../support-history';
+import { groupSupportHistory } from './support-history';
 
 export type SupportPanelState = {
   open: boolean;

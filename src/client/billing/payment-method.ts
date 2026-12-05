@@ -1,8 +1,8 @@
 import type { StripeJsInstance, StripeElementsInstance, StripeElementHandle } from '../globals';
-import { billingPost } from './api';
+import { billingPost } from './billing-api';
 import { loadStripeJs, stripeAppearance } from './stripe-elements';
-import { errorMessage } from '../dom';
-import { loadBilling } from './overview';
+import { errorMessage } from '../ui/dom';
+import { loadBilling } from './billing-overview';
 import { showToast } from '../core/feedback';
 import { paymentMethodDialog, emptyPaymentMethod } from './dialog-state';
 

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { showFieldErrors, validateField } from '../form-ui';
+import { showFieldErrors, validateField } from '../ui/form-ui';
 import { Button, controlClass, cx, FieldShell } from '../components';
 
 const panel = 'flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-5';

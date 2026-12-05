@@ -1,4 +1,4 @@
-import type { PlanCard } from '../billing/types';
+import type { PlanCard } from '../billing/billing-types';
 import type { PortalContextSummary } from '../../shared/types';
 
 interface DashboardContext {

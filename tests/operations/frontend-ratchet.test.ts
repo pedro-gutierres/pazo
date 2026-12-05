@@ -101,8 +101,8 @@ test('Catraca do frontend reconhece todas as formas de publicar em window', () =
 // negócio ativo só vão junto quando a chamada passa por `apiFetch` (`core/fetch.ts`). As
 // páginas públicas (login, cadastro, admin e landing) mandam o cabeçalho por conta própria.
 const PUBLIC_PAGES = new Set(
-  ['auth/api.ts', 'admin-page.ts', 'landing-page.ts', 'core/fetch.ts'].map((file) =>
-    path.join('src/client', file),
+  ['auth/auth-api.ts', 'public/admin-page.ts', 'public/landing-page.ts', 'core/fetch.ts'].map(
+    (file) => path.join('src/client', file),
   ),
 );
 
@@ -121,7 +121,7 @@ test('O painel chama a API só por apiFetch, que leva o cabeçalho CSRF e o do n
 });
 
 test('Páginas públicas que mudam dados mandam o cabeçalho CSRF por conta própria', () => {
-  for (const file of ['src/client/auth/api.ts', 'src/client/admin-page.ts']) {
+  for (const file of ['src/client/auth/auth-api.ts', 'src/client/public/admin-page.ts']) {
     const code = fs.readFileSync(file, 'utf8');
     for (const call of code.matchAll(
       /fetch\(([^;]*?method: '(?:POST|PATCH|PUT|DELETE)'[^;]*?)\)/gs,

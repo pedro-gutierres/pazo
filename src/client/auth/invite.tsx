@@ -1,8 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { pub } from '../../shared/public-classes';
-import { errorMessage } from '../dom';
-import { authRequest, type AuthResult } from './api';
+import { errorMessage } from '../ui/dom';
+import { authRequest, type AuthResult } from './auth-api';
 import { Password } from './password';
 
 type InviteData = {

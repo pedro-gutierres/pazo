@@ -1,13 +1,13 @@
 import { apiFetch } from '../core/fetch';
-import type { BillingPreviewData, BillingErrorLike, BillingPayload } from './types';
+import type { BillingPreviewData, BillingErrorLike, BillingPayload } from './billing-types';
 import type { StripeCheckoutSdk, StripeElementHandle } from '../globals';
-import { latestBillingData, loadBilling, planCycle } from './overview';
+import { latestBillingData, loadBilling, planCycle } from './billing-overview';
 import { checkoutDialog, emptyCheckout } from './dialog-state';
 import { showToast } from '../core/feedback';
-import { billingPost } from './api';
+import { billingPost } from './billing-api';
 import { planMoney, planDate } from './format';
 import { loadStripeJs, stripeAppearance } from './stripe-elements';
-import { errorMessage } from '../dom';
+import { errorMessage } from '../ui/dom';
 
 let checkoutBusy = false;
 let checkoutOpener: HTMLElement | null = null;

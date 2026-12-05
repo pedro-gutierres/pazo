@@ -1,9 +1,9 @@
 import { useSignal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { pub } from '../../shared/public-classes';
-import { errorMessage } from '../dom';
-import { showFieldErrors } from '../form-ui';
-import { authRequest, type AuthResult } from './api';
+import { errorMessage } from '../ui/dom';
+import { showFieldErrors } from '../ui/form-ui';
+import { authRequest, type AuthResult } from './auth-api';
 import { Password } from './password';
 
 type Mode = 'login' | 'forgot' | 'reset';

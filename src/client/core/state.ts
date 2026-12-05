@@ -1,6 +1,10 @@
 import { batch, effect, type ReadonlySignal, signal } from '@preact/signals';
 
-import type { ClientAppointment, ClientBusinessConfig, ClientConversationSummary } from '../types';
+import type {
+  ClientAppointment,
+  ClientBusinessConfig,
+  ClientConversationSummary,
+} from './client-types';
 import type { ProfessionalRecord } from '../../shared/types';
 
 export type ChatChannel = import('../../shared/types').SupportedChannel;
@@ -39,7 +43,8 @@ export const appointments = signal<ClientAppointment[]>([]);
 export const professionals = signal<ProfessionalRecord[]>([]);
 
 export const currentUser = signal<
-  (import('../types').ClientCurrentUser & { slug?: string; activeWorkspaceSlug?: string }) | null
+  | (import('./client-types').ClientCurrentUser & { slug?: string; activeWorkspaceSlug?: string })
+  | null
 >(null);
 export const currentAccess = signal<
   import('../../account/workspace-contract').WorkspaceAccess | null

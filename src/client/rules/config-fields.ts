@@ -1,13 +1,13 @@
 import { isSoloWorkspace } from '../core/workspace-permissions';
 import { workspaceTeamStructure } from '../core/state';
 import { selectNavigationTab } from '../core/router';
-import { refresh as refreshControls } from '../ui';
+import { refresh as refreshControls } from '../ui/ui';
 import type { AttendanceObjective } from '../../rules/contract';
 import { formatOfferPrice } from '../../catalog/catalog-contract';
-import { catalogApi } from '../catalog-api';
-import { ruleWorkspace } from '../rules-api';
+import { catalogApi } from '../catalog/catalog-api';
+import { ruleWorkspace } from './rules-api';
 import { syncSelects } from '../components';
-import { type Parts, dirtyRef, digitsOnly, existing, objective, workspace } from '../rules-page';
+import { type Parts, dirtyRef, digitsOnly, existing, objective, workspace } from './rules-page';
 import { syncBehaviorVisibility } from './behavior-form';
 import { readDetails, renderDetails } from './details-form';
 import { editorRefs, setConfigState, setIdentityState } from './editor-view';

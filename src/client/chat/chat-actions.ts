@@ -1,11 +1,11 @@
-import { goToTrainingAndHighlightMissing } from '../business/readiness';
-import { chatApi } from '../chat-api';
+import { goToTrainingAndHighlightMissing } from '../business/business-readiness';
+import { chatApi } from './chat-api';
 import { showToast } from '../core/feedback';
 import { activeAiPaused, activeConversationId, channelRevision, currentUser } from '../core/state';
 import { workspaceApi } from '../crm/crm-shared';
-import type { ClientConversationSummary } from '../types';
+import type { ClientConversationSummary } from '../core/client-types';
 import { type ChatUiState, isTrainingComplete } from './chat-state-builder';
-import { activeChatChannel } from './context';
+import { activeChatChannel } from './chat-context';
 
 export interface ChatActionContext {
   ui: ChatUiState;

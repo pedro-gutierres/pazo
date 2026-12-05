@@ -24,8 +24,8 @@ import {
   type WorkspaceRow,
 } from './workspaces-repo';
 
-import { handleTrackingRoutes } from '../routes/tracking';
-import { workspaceCrmRoutes } from '../routes/crm';
+import { handleTrackingRoutes } from '../routes/tracking-routes';
+import { workspaceCrmRoutes } from '../routes/crm-routes';
 
 class WorkspaceLimitError extends AppError {
   constructor(plan: string, limit: number) {

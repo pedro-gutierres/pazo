@@ -1,7 +1,7 @@
 import type { RuleBehavior } from '../../rules/contract';
 import { validateRuleBehavior } from '../../rules/rule-validation-contract';
 import { syncSelects } from '../components';
-import { digitsOnly, editableFields, existing, objective, type Parts } from '../rules-page';
+import { digitsOnly, editableFields, existing, objective, type Parts } from './rules-page';
 import { catalogFieldsState } from './config-fields';
 import { editorRefs, setBehaviorState } from './editor-view';
 import type { BehaviorPanelActions, BehaviorPanelState } from './rule-behavior-panel';

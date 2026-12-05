@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { cx } from '../components';
-import { formError } from '../form-ui';
-import { refresh as refreshControls } from '../ui';
+import { formError } from '../ui/form-ui';
+import { refresh as refreshControls } from '../ui/ui';
 import { iconBtn } from './agenda-styles';
 import {
   defaultProfessionalInitial,

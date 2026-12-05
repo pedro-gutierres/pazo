@@ -1,4 +1,4 @@
-import { type Parts, objective, editableFields, existing } from '../rules-page';
+import { type Parts, objective, editableFields, existing } from './rules-page';
 import { syncBehaviorVisibility } from './behavior-form';
 import {
   catalogFieldsState,

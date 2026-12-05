@@ -1,6 +1,6 @@
 import type { RuleBehavior } from '../../rules/contract';
 import { channelNames } from '../../shared/dashboard-navigation';
-import { existing, objective } from '../rules-page';
+import { existing, objective } from './rules-page';
 import { readBehavior } from './behavior-form';
 import { catalogOrder, getConfigKnowledgeSnapshot } from './config-fields';
 import { setKnowledgeState } from './editor-view';

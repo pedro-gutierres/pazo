@@ -6,7 +6,7 @@ import {
 } from '../../crm/tracking-contract';
 import type { SupportedChannel } from '../../shared/types';
 import type { DeliveryRow, HookAction } from './tracking-lists';
-import { confirmAction } from '../confirmation-ui';
+import { confirmAction } from '../ui/confirmation-ui';
 import { apiFetch } from '../core/fetch';
 interface Hook {
   id: string;

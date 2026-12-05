@@ -7,7 +7,7 @@ import {
   type BillingScreenState,
   nextCharge,
 } from '../../src/client/billing/billing-screen';
-import type { BillingPayload } from '../../src/client/billing/types';
+import type { BillingPayload } from '../../src/client/billing/billing-types';
 import { PLANS } from '../../src/billing/plans';
 import { preactDom } from '../helpers/preact-dom';
 

@@ -8,7 +8,7 @@ import type {
   BillingPayload,
   Cycle,
   PlanCard,
-} from './types';
+} from './billing-types';
 import { BillingDialogs } from './dialogs';
 
 export interface BillingScreenState {

@@ -2,16 +2,16 @@ import { dashboardMounts } from '../dashboard/mounts';
 import { h } from 'preact';
 import type { AppointmentConflictResponse } from '../../agenda/agenda-contract';
 import { mountScreen } from '../components';
-import { runConfirmedAction } from '../confirmation-ui';
+import { runConfirmedAction } from '../ui/confirmation-ui';
 import { agendaHooks } from '../core/agenda-hooks';
 import { showToast } from '../core/feedback';
 import { apiFetch, apiJson } from '../core/fetch';
 import { openConversation } from '../core/router';
 import { appointments, currentAccess, currentUser, professionals } from '../core/state';
 import { isSoloWorkspace } from '../core/workspace-permissions';
-import { formError, showFieldErrors } from '../form-ui';
-import { applyCommercialLocks } from '../onboarding-page';
-import type { ClientAppointment } from '../types';
+import { formError, showFieldErrors } from '../ui/form-ui';
+import { applyCommercialLocks } from '../onboarding/onboarding-page';
+import type { ClientAppointment } from '../core/client-types';
 import {
   agendaServices,
   appointmentLabel,

@@ -1,9 +1,9 @@
 import { showToast } from '../core/feedback';
-import { runConfirmedAction } from '../confirmation-ui';
+import { runConfirmedAction } from '../ui/confirmation-ui';
 import { apiFetch } from '../core/fetch';
-import { loadAppointments } from '../agenda-page';
+import { loadAppointments } from './agenda-page';
 import { openConversation } from '../core/router';
-import { chatApi } from '../chat-api';
+import { chatApi } from '../chat/chat-api';
 
 export async function handleUpdateAppointmentStatus(id: number, newStatus: string) {
   try {

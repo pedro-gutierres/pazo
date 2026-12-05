@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCatalogSection } from '../../src/attendance/prompt/catalog';
+import { buildCatalogSection } from '../../src/attendance/prompt/prompt-catalog';
 import { buildObjectiveSection } from '../../src/attendance/prompt/objectives';
 import { buildAttendanceTools } from '../../src/attendance/tools';
 import { resolveAttendance } from '../../src/rules/contract';

@@ -1,11 +1,15 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { pauseAttendanceSimulation } from '../simulation/simulation-hooks';
-import { loadBusinessSettingsView } from '../whatsapp-connect';
-import { loadInstagramStatus } from '../instagram-connect';
-import { loadBusinessConfig } from '../business-page';
-import { loadRuleChannels } from '../activation-channel-form';
-import { loadOnboarding, selectAttendanceChannel, leaveAttendancePage } from '../onboarding-page';
-import { refresh as refreshControls, close as closeControls } from '../ui';
+import { loadBusinessSettingsView } from '../channels/whatsapp-connect';
+import { loadInstagramStatus } from '../channels/instagram-connect';
+import { loadBusinessConfig } from '../business/business-page';
+import { loadRuleChannels } from '../activation/activation-channel-form';
+import {
+  loadOnboarding,
+  selectAttendanceChannel,
+  leaveAttendancePage,
+} from '../onboarding/onboarding-page';
+import { refresh as refreshControls, close as closeControls } from '../ui/ui';
 import { dashboardContext } from './context';
 import {
   conversationTab,
@@ -78,8 +82,8 @@ const enterCatalog = ({ load, options, focusField }: ScreenEntry) => {
   void load(options).then(focusField);
 };
 
-const loadCatalog = () => import('../catalog-page');
-const loadSettings = () => import('../settings-page');
+const loadCatalog = () => import('../catalog/catalog-page');
+const loadSettings = () => import('../business/settings-page');
 const dashboardScreens: Record<string, DashboardScreen> = {
   plan: {
     title: 'Plano',
@@ -90,13 +94,13 @@ const dashboardScreens: Record<string, DashboardScreen> = {
   overview: {
     title: 'Visão geral',
     view: 'viewOverview',
-    loadModule: () => import('../overview-page'),
+    loadModule: () => import('../overview/overview-page'),
   },
   equipe: {
     title: 'Equipe',
     view: 'viewTeam',
     managerOnly: true,
-    loadModule: () => import('../team-page'),
+    loadModule: () => import('../team/team-page'),
   },
   chat: {
     title: 'Conversas',
@@ -128,7 +132,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     title: 'Funil',
     view: 'viewCrm',
     requiredModule: 'crm',
-    loadModule: () => import('../crm-page'),
+    loadModule: () => import('../crm/crm-page'),
   },
   followup: {
     title: 'Follow-up',
@@ -136,14 +140,14 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     managerOnly: true,
     permitted: followupAvailable,
     deniedMessage: 'Você não tem acesso ao Follow-up deste negócio.',
-    loadModule: () => import('../followup-page'),
+    loadModule: () => import('../crm/followup-page'),
   },
   tracking: {
     title: 'Tráfego & Integrações',
     view: 'viewTracking',
     managerOnly: true,
     requiredModule: 'tracking',
-    loadModule: () => import('../tracking-page'),
+    loadModule: () => import('../tracking/tracking-page'),
   },
   settings: {
     title: 'Conexão do WhatsApp',
@@ -167,7 +171,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     title: 'Regras',
     view: 'viewRules',
     managerOnly: true,
-    loadModule: () => import('../rules-page'),
+    loadModule: () => import('../rules/rules-page'),
     enter: ({ load, options, previousView, focusField }) => {
       void Promise.all([
         load(options),

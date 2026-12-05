@@ -1,7 +1,7 @@
 import { catalogItems, selectedCatalogItems } from '../../catalog';
 import { ruleMeeting, ruleWhatsAppLink, type resolveAttendance } from '../../rules';
 import type { BotConfig } from '../../shared/types';
-import type { PromptContext } from './types';
+import type { PromptContext } from './prompt-types';
 
 type ResolvedAttendance = ReturnType<typeof resolveAttendance>;
 

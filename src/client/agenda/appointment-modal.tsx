@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { ProfessionalRecord } from '../../shared/types';
 import { cx } from '../components';
-import { formError } from '../form-ui';
+import { formError } from '../ui/form-ui';
 import {
   type AgendaService,
   eligibleProfessionalsForService,

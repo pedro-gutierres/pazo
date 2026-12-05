@@ -1,9 +1,9 @@
 import { useSignal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { pub } from '../../shared/public-classes';
-import { errorMessage } from '../dom';
-import { validateField, showFieldErrors } from '../form-ui';
-import { authRequest, type AuthResult } from './api';
+import { errorMessage } from '../ui/dom';
+import { validateField, showFieldErrors } from '../ui/form-ui';
+import { authRequest, type AuthResult } from './auth-api';
 import { Password } from './password';
 
 const progress = 'h-1 flex-1 rounded-full bg-pz-line transition-colors [&.is-active]:bg-pz-primary';

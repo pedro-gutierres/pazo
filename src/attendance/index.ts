@@ -9,4 +9,4 @@ export {
   redactSecrets,
   withoutActionTags,
 } from './text';
-export { prepareVoice } from './voice';
+export { prepareVoice } from './reply-voice';

@@ -1,6 +1,6 @@
 import type { ConversationAttribution } from '../../crm/tracking-contract';
 import type { SupportedChannel } from '../../shared/types';
-import { isCrucialTrainingComplete } from '../business/readiness';
+import { isCrucialTrainingComplete } from '../business/business-readiness';
 import { formatConversationItemTime } from '../core/clock';
 import {
   activeAiPaused,
@@ -12,7 +12,7 @@ import {
   currentUser,
 } from '../core/state';
 import type { CrmDetail, FollowupDetail } from '../crm/crm-shared';
-import type { ClientConversationSummary } from '../types';
+import type { ClientConversationSummary } from '../core/client-types';
 import { aiResumeWhen } from './ai-resume-when';
 import {
   buildAttributionRows,
@@ -20,7 +20,7 @@ import {
   type ChatQualificationItem,
   type ChatScreenState,
 } from './chat-screen';
-import { activeChatChannel } from './context';
+import { activeChatChannel } from './chat-context';
 import type { ConversationListState, ConversationRow } from './conversation-list-view';
 import type { MessageLogState } from './message-log';
 

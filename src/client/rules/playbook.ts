@@ -1,5 +1,5 @@
 import { type ComponentChild, h } from 'preact';
-import { type TrustedHtml, html } from '../html';
+import { type TrustedHtml, html } from '../ui/html';
 import { mountScreen } from '../components';
 import {
   PlaybookGroup,

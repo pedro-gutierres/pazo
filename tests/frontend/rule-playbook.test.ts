@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { preactDom } from '../helpers/preact-dom';
-import { html, renderHtml } from '../../src/client/html';
+import { html, renderHtml } from '../../src/client/ui/html';
 import {
   loadPlaybook,
   playbookSlot,

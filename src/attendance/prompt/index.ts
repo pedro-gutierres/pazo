@@ -3,14 +3,14 @@ import { ruleMeeting, resolveAttendance } from '../../rules';
 import type { BotConfig } from '../../shared/types';
 import { buildBehaviorSection } from './behavior';
 import { buildBusinessSection } from './business';
-import { buildCatalogSection, resolveSingleSalesLink } from './catalog';
+import { buildCatalogSection, resolveSingleSalesLink } from './prompt-catalog';
 import { buildObjectiveSection } from './objectives';
-import { buildPlaybookSection } from './playbook';
+import { buildPlaybookSection } from './prompt-playbook';
 import { buildMediaConductSection, buildSecuritySection } from './security';
-import type { PromptContext, SystemPromptParts } from './types';
-import { buildVoiceSection } from './voice';
+import type { PromptContext, SystemPromptParts } from './prompt-types';
+import { buildVoiceSection } from './prompt-voice';
 
-export type { PromptContext, SystemPromptParts } from './types';
+export type { PromptContext, SystemPromptParts } from './prompt-types';
 
 function buildSchedulingToolsGuide(
   context: PromptContext | undefined,

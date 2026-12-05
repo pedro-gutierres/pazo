@@ -1,5 +1,5 @@
 import { teamInviteHtml } from '../../src/views/team-auth';
-import { groupSupportHistory } from '../../src/client/support-history';
+import { groupSupportHistory } from '../../src/client/support/support-history';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ import {
   escapeHtml,
   safeJsonForScript,
 } from '../../src/shared/http';
-import { html as safeHtml, raw as rawHtml, renderHtml } from '../../src/client/html';
+import { html as safeHtml, raw as rawHtml, renderHtml } from '../../src/client/ui/html';
 import { workspaceSettingsMissing } from '../../src/account/business-rules-contract';
 import { ruleObjectiveSummary } from '../../src/rules/contract';
 import { PLANS } from '../../src/billing/plans';
@@ -212,7 +212,7 @@ test('A confirmação do Pazo cancela sem executar e protege a ação durante o 
       requests++;
       await request;
     };
-    const cancel = panelModule(window, 'confirmation-ui').runConfirmedAction(options, send);
+    const cancel = panelModule(window, 'ui/confirmation-ui').runConfirmedAction(options, send);
     const dialog = document.getElementById('pazoConfirmDialog')!;
     assert.equal(document.activeElement?.textContent, 'Cancelar');
     dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
@@ -220,10 +220,10 @@ test('A confirmação do Pazo cancela sem executar e protege a ação durante o 
     await window.happyDOM.whenAsyncComplete();
     assert.equal(requests, 0);
     assert.equal(document.activeElement, opener);
-    const confirm = panelModule(window, 'confirmation-ui').runConfirmedAction(options, send);
+    const confirm = panelModule(window, 'ui/confirmation-ui').runConfirmedAction(options, send);
     dialog.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await panelModule(window, 'confirmation-ui').runConfirmedAction(options, send);
+    await panelModule(window, 'ui/confirmation-ui').runConfirmedAction(options, send);
     assert.equal(requests, 1);
     release();
     await confirm;
@@ -265,7 +265,7 @@ test('Dynamic dropdowns reflect loaded options, programmatic selection and disab
     assert.equal(trigger(window, 'choice').disabled, true);
     assert.equal(window.document.querySelectorAll('[data-for=choice]').length, 1);
     select.disabled = false;
-    panelModule(window, 'ui').refresh();
+    panelModule(window, 'ui/ui').refresh();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(trigger(window, 'choice').disabled, false);
   } finally {
@@ -447,13 +447,13 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
         },
       });
     }) as any;
-    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
+    await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
     assert.equal(window.document.querySelectorAll('#btnLaunchEmbeddedSignup').length, 1);
     assert.equal(
       window.document.getElementById('btnLaunchEmbeddedSignup')!.textContent,
       'Conectar WhatsApp',
     );
-    await panelModule(window, 'whatsapp-connect').launchMetaEmbeddedSignup();
+    await panelModule(window, 'channels/whatsapp-connect').launchMetaEmbeddedSignup();
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(JSON.parse(JSON.stringify(launch.extras)), { version: 'v5' });
     assert.deepEqual(submitted, {
@@ -491,7 +491,7 @@ test('O PIN do WhatsApp fica na janela que pediu a confirmação de senha', asyn
       assert.deepEqual(JSON.parse(String(options?.body)), { currentPassword: 'senha-de-teste' });
       return result;
     }) as any;
-    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
+    await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
     doc.querySelector<HTMLButtonElement>('#btnWhatsappPin')!.click();
     const dialog = doc.querySelector<HTMLDialogElement>('#whatsappPinDialog')!;
     const field = doc.querySelector<HTMLInputElement>('#whatsappPinPassword')!;
@@ -598,8 +598,8 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     return okJson({});
   }) as any;
   try {
-    await panelModule(window, 'business-page').loadBusinessConfig();
-    await panelModule(window, 'settings-page').loadWorkspaceSettingsView();
+    await panelModule(window, 'business/business-page').loadBusinessConfig();
+    await panelModule(window, 'business/settings-page').loadWorkspaceSettingsView();
     const doc = window.document;
     const root = doc.getElementById('businessSettingsRoot')!;
     const byId = (id: string) => doc.getElementById(id) as any;
@@ -678,7 +678,7 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     choose('offerings', 'online_services');
 
     // Salvar sem o essencial aponta o que falta e não envia nada.
-    await panelModule(window, 'business-page').saveBusinessConfig();
+    await panelModule(window, 'business/business-page').saveBusinessConfig();
     assert.equal(saved.length, 0);
     assert.match(status(), /falta informar seu nome e o que o negócio faz/);
 
@@ -722,7 +722,9 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
 
     // Com mais de um profissional ativo, "Trabalho sozinho" mostra o aviso e trava o botão.
     choose('wsTeamStructure', 'team');
-    panelModule(window, 'business-page').setBusinessWorkspaceMeta({ activeProfessionalsCount: 2 });
+    panelModule(window, 'business/business-page').setBusinessWorkspaceMeta({
+      activeProfessionalsCount: 2,
+    });
     assert.equal(byId('wsSoloBlockedNotice'), null);
     choose('wsTeamStructure', 'solo');
     assert.ok(byId('wsSoloBlockedNotice'));
@@ -914,7 +916,7 @@ test('Agenda pede ao servidor o período visível e busca de novo ao trocar de m
       const date = new Date(Date.UTC(year, month - 1 + offset, 1));
       return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-01`;
     };
-    const agenda = panelModule(window, 'agenda-page');
+    const agenda = panelModule(window, 'agenda/agenda-page');
     await agenda.loadAppointments();
     assert.equal(requested.at(-1), `/api/appointments?from=${start(0)}&to=${start(1)}`);
 
@@ -981,8 +983,8 @@ test('Modal de novo agendamento consulta o servidor e avisa conflito em mês for
     return { ok: true, status: 200, json: async () => ({ appointments: [] }) } as any;
   }) as any;
   try {
-    await panelModule(window, 'professionals-page').loadProfessionals();
-    const agenda = panelModule(window, 'agenda-page');
+    await panelModule(window, 'agenda/professionals-page').loadProfessionals();
+    const agenda = panelModule(window, 'agenda/agenda-page');
     // Abre o modal num mês futuro que não está carregado em `appointments` (lista local vazia).
     agenda.openAppointmentModal('srv-1', '2030-11-12', '10:00');
     const doc = window.document;
@@ -1681,7 +1683,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       rule: { id: 'wa', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '1' },
       blockers: ['business_info'],
     });
-    await panelModule(window, 'onboarding-page').loadOnboarding();
+    await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     // A tela de Regras, baixada ao abrir a aba, repassa ao simulador a lista de /api/rules:
     // a resposta passa a trazer as mesmas regras.
     fixtures['/api/rules'] = {
@@ -1715,7 +1717,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     access.setup.has_business_info = true;
     instagram.blockers = ['rule'];
     Object.assign(whatsappState, { can_simulate: true, blockers: ['whatsapp_connection'] });
-    await panelModule(window, 'onboarding-page').loadOnboarding();
+    await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal(form.hidden, false);
     simulationInput.value = 'Olá, quero pedir informações';
     simulationInput.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -1730,7 +1732,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       blockers: [],
       account_label: '5511000000000',
     });
-    await panelModule(window, 'onboarding-page').loadOnboarding();
+    await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     panelModule(window, 'core/router').selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('whatsappRuleCard')!.hidden, false);
@@ -1792,7 +1794,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       blockers: [],
       account_label: '@solar.norte',
     });
-    await panelModule(window, 'onboarding-page').loadOnboarding();
+    await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal(doc.getElementById('simulationRule')!.textContent, 'Enviar link');
     assert.equal(form.hidden, false);
     panelModule(window, 'core/router').selectNavigationTab('ativacao');
@@ -1848,7 +1850,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       workspaceRole: 'admin',
       canManageBilling: false,
     };
-    await panelModule(window, 'onboarding-page').loadOnboarding();
+    await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal((window.document.querySelector('[data-nav-tab="agenda"]') as any).hidden, true);
     assert.equal((window.document.querySelector('[data-nav-tab="plan"]') as any).hidden, true);
     panelModule(window, 'core/router').selectNavigationTab('plan');
@@ -1858,7 +1860,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       workspaceRole: 'member',
       canManageWorkspace: false,
     };
-    panelModule(window, 'onboarding-page').renderOnboarding();
+    panelModule(window, 'onboarding/onboarding-page').renderOnboarding();
     panelModule(window, 'core/router').selectNavigationTab('regras');
     assert.equal(window.document.body.dataset.view, 'chat');
     panelModule(window, 'core/router').selectNavigationTab('ativacao');
@@ -3254,7 +3256,7 @@ test('Automatic status refresh handles transport failures without false save err
     const access = workspaceAccess();
     window.fetch = (async () => new window.Response('{}', { status: 500 })) as any;
     assert.equal(
-      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true }),
       false,
     );
     assert.deepEqual(toasts, []);
@@ -3262,14 +3264,14 @@ test('Automatic status refresh handles transport failures without false save err
       new window.Response(JSON.stringify({ access }), {
         status: 200,
       })) as any;
-    assert.equal(await panelModule(window, 'onboarding-page').loadOnboarding(), true);
+    assert.equal(await panelModule(window, 'onboarding/onboarding-page').loadOnboarding(), true);
     const field = window.document.getElementById('spCurrentPassword') as any;
     field.value = 'Alteração ainda não salva';
     window.fetch = (async () => {
       throw new TypeError('Failed to fetch');
     }) as any;
     assert.equal(
-      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true }),
       false,
     );
     assert.deepEqual(toasts, []);
@@ -3281,19 +3283,19 @@ test('Automatic status refresh handles transport failures without false save err
     assert.equal(field.value, 'Alteração ainda não salva');
     for (const status of [429, 503]) {
       window.fetch = (async () => new window.Response('{}', { status })) as any;
-      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
+      await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true });
       assert.equal(toasts.length, 0);
     }
     window.fetch = (async () => {
       throw new TypeError('Failed to fetch');
     }) as any;
-    await panelModule(window, 'onboarding-page').loadOnboarding();
+    await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal(toasts.length, 1);
     assert.ok(toasts[0].includes('Verifique sua conexão'));
     assert.ok(!toasts[0].includes('Failed to fetch'));
     for (const status of [401, 403]) {
       window.fetch = (async () => new window.Response('{}', { status })) as any;
-      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
+      await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true });
       assert.equal(toasts.length, status === 401 ? 2 : 3);
     }
     window.fetch = (async () =>
@@ -3301,7 +3303,7 @@ test('Automatic status refresh handles transport failures without false save err
         status: 200,
       })) as any;
     assert.equal(
-      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true }),
       true,
     );
     assert.ok(
@@ -3315,9 +3317,11 @@ test('Automatic status refresh handles transport failures without false save err
       calls++;
       return new Promise((r) => (resolve = r));
     }) as any;
-    const pending = panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
+    const pending = panelModule(window, 'onboarding/onboarding-page').loadOnboarding({
+      background: true,
+    });
     assert.equal(
-      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true }),
       false,
     );
     assert.equal(calls, 1);
@@ -3336,7 +3340,9 @@ test('Automatic status refresh handles transport failures without false save err
           reject(new window.DOMException('Aborted', 'AbortError')),
         ),
       )) as any;
-    const timed = panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
+    const timed = panelModule(window, 'onboarding/onboarding-page').loadOnboarding({
+      background: true,
+    });
     timers[0]();
     assert.equal(await timed, false);
     window.setTimeout = originalTimeout;
@@ -3408,7 +3414,7 @@ test('Plans and payment controls belong to their own page', async () => {
     panelModule(window, 'core/state').currentUser.value = { canManageBilling: true };
     window.fetch = (async () =>
       new Response(JSON.stringify({ enabled: false, plan: 'free', plans: PLANS }))) as any;
-    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     const home = window.document.getElementById('viewRules')!,
       plan = window.document.getElementById('viewPlan')!;
     for (const id of [
@@ -3457,7 +3463,7 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
       canManageBilling: true,
     };
     window.fetch = (async () => new Response(JSON.stringify(data))) as any;
-    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     const node = (id: string) => window.document.getElementById(id)!;
     assert.ok(node('checkout-pro').classList.contains('hidden'));
     assert.ok(node('checkout-free').classList.contains('hidden'));
@@ -3477,15 +3483,15 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
       return 1;
     };
     window.cancelAnimationFrame = () => {};
-    panelModule(window, 'billing/overview').setPlanCycle('monthly');
-    await panelModule(window, 'billing/overview').loadBilling();
+    panelModule(window, 'billing/billing-overview').setPlanCycle('monthly');
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     assert.equal(node('planOffers').dataset.cycle, 'monthly');
     frame!(0);
     frame!(160);
     assert.ok(Number(ultraPrice.textContent) > 414 && Number(ultraPrice.textContent) < 497);
     frame!(320);
     assert.equal(ultraPrice.textContent, '497');
-    panelModule(window, 'billing/overview').setPlanCycle('yearly');
+    panelModule(window, 'billing/billing-overview').setPlanCycle('yearly');
     frame!(400);
     frame!(720);
     assert.equal(ultraPrice.textContent, '414,17');
@@ -3495,14 +3501,14 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     assert.equal(node('billingUpdatePaymentMethod').textContent, 'Alterar cartão');
     assert.equal(node('billingRenewalAction').textContent, 'Desativar renovação');
     data.pending = { plan: 'ultra', effective_at: data.ends_at, status: 'applied' };
-    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     assert.equal(node('billingNextLabel').textContent, 'Troca agendada para o Ultra');
     assert.ok(node('checkout-ultra').classList.contains('hidden'));
     assert.equal(node('plan-ultra-badge').textContent, 'Troca agendada');
     data.auto_renew = false;
     data.renewal_canceled = true;
     data.pending = null;
-    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     assert.equal(node('billingNextLabel').textContent, 'Renovação desativada');
     assert.match(node('billingNextDetails').textContent, /sem nova cobrança automática/);
     assert.equal(node('billingRenewalAction').textContent, 'Reativar renovação');
@@ -3598,7 +3604,7 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
       throw new Error('Unexpected fetch ' + url);
     }) as any;
 
-    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     await panelModule(window, 'billing/checkout').openPazoCheckout('pro');
     const modal = window.document.getElementById('billingCheckoutModal')!;
     assert.ok(!modal.classList.contains('hidden'));
@@ -3690,7 +3696,7 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
       throw new Error('Unexpected fetch ' + url);
     }) as any;
 
-    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/billing-overview').loadBilling();
     await panelModule(window, 'billing/checkout').openPazoCheckout('ultra');
     assert.ok(
       !window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'),
@@ -3835,7 +3841,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       );
     }) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
-    await panelModule(window, 'activation-channel-form').loadRuleChannels();
+    await panelModule(window, 'activation/activation-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, '');
     assert.equal(field('whatsappSavedRule').hidden, true);
     assert.equal(field('ruleBindingHint').hidden, true);
@@ -3853,7 +3859,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     hasFunnels = true;
     settings.rule_id = 'vender';
     instagramSettings.rule_id = 'vender';
-    await panelModule(window, 'activation-channel-form').loadRuleChannels();
+    await panelModule(window, 'activation/activation-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions').checked, false);
     const catalogHelp = field('allowCatalogActions')
@@ -3882,8 +3888,14 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.match(field('ruleBindingHint').textContent, /Salve a seleção/);
     assert.match(field('whatsappSavedRule').textContent, /Em uso: Venda · Vender produto/);
     assert.match(field('instagramSavedRule').textContent, /Em uso: Venda · Vender produto/);
-    assert.equal(panelModule(window, 'activation-channel-form').hasPendingRule('whatsapp'), true);
-    assert.equal(panelModule(window, 'activation-channel-form').hasPendingRule('instagram'), false);
+    assert.equal(
+      panelModule(window, 'activation/activation-channel-form').hasPendingRule('whatsapp'),
+      true,
+    );
+    assert.equal(
+      panelModule(window, 'activation/activation-channel-form').hasPendingRule('instagram'),
+      false,
+    );
     assert.equal(field('simulationInput').disabled, false);
     assert.equal(field('simulationRule').textContent, 'Venda');
     field('ruleBindingForm').dispatchEvent(
@@ -5562,7 +5574,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
         });
       return window.Response.json({ config: {} });
     }) as any;
-    await panelModule(window, 'business-page').loadBusinessConfig();
+    await panelModule(window, 'business/business-page').loadBusinessConfig();
     const field = (id: string) => window.document.getElementById(id) as any;
     field('wsEditName').value = 'Edição em andamento';
     field('wsEditName').dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -5815,7 +5827,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     };
     window.fetch = (async () =>
       window.Response.json({ whatsapp: baseWa, canManageWorkspace: true })) as any;
-    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
+    await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Conectado · +55 11 98765-4321 · Negócio A');
     assert.equal(connectBtn.hidden, true);
     assert.equal(disconnectBtn.hidden, false);
@@ -5825,7 +5837,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
         whatsapp: { ...baseWa, health_status: 'error' },
         canManageWorkspace: true,
       })) as any;
-    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
+    await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Reconexão necessária');
     assert.equal(connectBtn.hidden, false);
     assert.equal(connectBtn.textContent, 'Reconectar WhatsApp');
@@ -7101,7 +7113,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     assert.match(icon.className, /is-error/);
 
     // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
-    await panelModule(window, 'business-page').loadBusinessConfig();
+    await panelModule(window, 'business/business-page').loadBusinessConfig();
     const root = doc.getElementById('businessSettingsRoot')!;
     const pick = (name: string, value: string) =>
       (root.querySelector(`input[name="${name}"][value="${value}"]`) as any).click();
@@ -7116,7 +7128,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     pick('wsHoursMode', 'always');
     type('cfgSoloName', 'Ana Silva');
     type('cfgBusinessDescription', 'Cursos online de confeitaria.');
-    await panelModule(window, 'business-page').saveBusinessConfig();
+    await panelModule(window, 'business/business-page').saveBusinessConfig();
     assert.equal(toast.dataset.toastTone, 'success');
     assert.ok(icon.querySelector('svg[data-icon="circle-check"][aria-hidden="true"]'));
     assert.match(icon.className, /is-success/);
@@ -7196,7 +7208,7 @@ test('Guarda estática Fase 6: zero .innerHTML fora de html.ts, zero script JS i
 
   const clientFiles = walkTs('src/client');
   for (const file of clientFiles) {
-    if (path.normalize(file) === path.normalize('src/client/html.ts')) continue;
+    if (path.normalize(file) === path.normalize('src/client/ui/html.ts')) continue;
     const content = fs.readFileSync(file, 'utf8');
     assert.doesNotMatch(
       content,

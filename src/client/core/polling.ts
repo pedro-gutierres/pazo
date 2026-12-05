@@ -1,4 +1,4 @@
-import { chatApi } from '../chat-api';
+import { chatApi } from '../chat/chat-api';
 import {
   activeAiPaused,
   activeChannel,

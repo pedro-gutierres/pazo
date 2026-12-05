@@ -1,5 +1,5 @@
-import { loadOnboarding, renderOnboarding } from '../onboarding-page';
-import { runConfirmedAction } from '../confirmation-ui';
+import { loadOnboarding, renderOnboarding } from '../onboarding/onboarding-page';
+import { runConfirmedAction } from '../ui/confirmation-ui';
 import { apiFetch } from './fetch';
 import { dashboardContext } from './context';
 import { agendaHooks } from './agenda-hooks';

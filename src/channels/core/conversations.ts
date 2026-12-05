@@ -76,4 +76,4 @@ export async function sendChannelText(
   };
 }
 
-export { handleChannelConversationApi } from '../../routes/conversations';
+export { handleChannelConversationApi } from '../../routes/conversations-routes';

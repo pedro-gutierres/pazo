@@ -16,7 +16,7 @@ import {
   offersServices,
   offersShipping,
 } from '../../account';
-import type { PromptContext } from './types';
+import type { PromptContext } from './prompt-types';
 
 function formatProfessionalServices(
   professional: ProfessionalRecord,

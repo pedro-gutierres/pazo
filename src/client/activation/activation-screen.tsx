@@ -6,7 +6,7 @@ import { type ReadinessRow, ReadinessRows } from './readiness-rows';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
 
-/** Formulário de regra do canal (`activation-channel-form.ts`). */
+/** Formulário de regra do canal (`activation/activation-channel-form.ts`). */
 export type ChannelFormView = {
   /** "Carregando ativação…" ou o erro da leitura; vazio quando o formulário já abriu. */
   status: string;

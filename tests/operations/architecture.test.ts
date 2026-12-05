@@ -844,3 +844,33 @@ test('Catraca de arquitetura: raiz de src/ contém apenas index.ts', () => {
     `AGENTS.md (Mapa dos domínios): a raiz de src/ só pode conter index.ts. Encontrado: ${rootFiles.join(', ')}`,
   );
 });
+
+test('Catraca de arquitetura: raiz de src/client/ contém apenas globals.d.ts', () => {
+  const rootFiles = fs
+    .readdirSync('src/client', { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
+  assert.deepEqual(
+    rootFiles,
+    ['globals.d.ts'],
+    `AGENTS.md (Mapa dos domínios): cada arquivo do frontend mora na pasta da sua tela (ou em core/, ui/, components/ ou public/). Encontrado na raiz: ${rootFiles.join(', ')}`,
+  );
+});
+
+// Agentes procuram arquivos pelo nome: dois arquivos com o mesmo nome obrigam a abrir os dois
+// para saber qual é o certo. Só a porta de entrada dos domínios (index.ts) se repete.
+test('Catraca de arquitetura: nomes de arquivo em src/ são únicos (exceto index.ts)', () => {
+  const byName = new Map<string, string[]>();
+  for (const file of walkFiles('src', ['.ts', '.tsx', '.css'])) {
+    const name = path.basename(file);
+    if (name === 'index.ts') continue;
+    byName.set(name, [...(byName.get(name) ?? []), file]);
+  }
+  const repeated = [...byName.values()].filter((files) => files.length > 1);
+  assert.deepEqual(
+    repeated,
+    [],
+    'Dê ao arquivo novo um prefixo do assunto (ex.: catalog-api.ts, billing-types.ts, agenda-routes.ts).',
+  );
+});

@@ -25,7 +25,7 @@ import { readQualification } from './qualification-repo';
 import { hasReplyUrl, splitReplyText, whatsappReplyLimit } from './reply-parts';
 import { createProductionRuntime } from './reply-tools';
 import { EMPTY_REPLY_MESSAGE, WAIT_FOR_TEAM } from './text';
-import { prepareVoice } from './voice';
+import { prepareVoice } from './reply-voice';
 
 const UNSUPPORTED_MESSAGE =
   'Por enquanto consigo atender por texto, áudio ou foto. Pode escrever ou enviar um áudio com sua dúvida?';
