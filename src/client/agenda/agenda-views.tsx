@@ -13,7 +13,7 @@ export type AgendaProfessional = { name: string; color: string } | null;
 
 export type AgendaItem = {
   id: number;
-  patient: string;
+  contactName: string;
   contact: string;
   service: string;
   time: string;
@@ -35,10 +35,10 @@ export type CalendarDay = {
 };
 
 const statuses: Record<string, { label: string; tone: BadgeTone }> = {
-  confirmado: { label: 'Confirmado', tone: 'success' },
-  concluido: { label: 'Concluído', tone: 'neutral' },
-  nao_compareceu: { label: 'Não compareceu', tone: 'danger' },
-  cancelado: { label: 'Cancelado', tone: 'danger' },
+  confirmed: { label: 'Confirmado', tone: 'success' },
+  completed: { label: 'Concluído', tone: 'neutral' },
+  no_show: { label: 'Não compareceu', tone: 'danger' },
+  canceled: { label: 'Cancelado', tone: 'danger' },
 };
 
 export function StatusBadge({ status }: { status: string }) {
@@ -193,7 +193,7 @@ export function DailySchedule({
                 </span>
                 <div class="min-w-0">
                   <h4 class="m-0 truncate text-sm font-semibold leading-tight text-pz-ink">
-                    {item.patient}
+                    {item.contactName}
                   </h4>
                   <span class="block truncate text-[12px] tabular-nums text-pz-muted">
                     {item.contact}
@@ -285,7 +285,7 @@ export function AppointmentRows({
       {items.map((item) => (
         <tr key={item.id} class="align-top hover:bg-pz-soft/60">
           <td class="px-4 py-3">
-            <div class="font-semibold text-pz-ink">{item.patient}</div>
+            <div class="font-semibold text-pz-ink">{item.contactName}</div>
             <div class="text-[12px] tabular-nums text-pz-muted">{item.contact}</div>
           </td>
           <td class="px-4 py-3">
@@ -320,11 +320,11 @@ export function AppointmentRows({
 
 const statusFilters = [
   { value: 'todos', label: 'Todas as situações' },
-  { value: 'agendado', label: 'Agendadas' },
-  { value: 'confirmado', label: 'Confirmados' },
-  { value: 'concluido', label: 'Concluídos' },
-  { value: 'nao_compareceu', label: 'Não compareceram' },
-  { value: 'cancelado', label: 'Cancelados' },
+  { value: 'scheduled', label: 'Agendadas' },
+  { value: 'confirmed', label: 'Confirmados' },
+  { value: 'completed', label: 'Concluídos' },
+  { value: 'no_show', label: 'Não compareceram' },
+  { value: 'canceled', label: 'Cancelados' },
 ];
 
 /** Busca e situação da tabela. */

@@ -82,8 +82,11 @@ export function formatScheduleDateTime(dateStr?: string | null): string {
   return dateStr;
 }
 
-export function appointmentLabel(appointment: { procedure?: string }, fallback = 'Atendimento') {
-  return appointment.procedure || fallback;
+export function appointmentLabel(
+  appointment: { service_name?: string | null },
+  fallback = 'Atendimento',
+) {
+  return appointment.service_name || fallback;
 }
 
 export function parseDurationMinutes(durationStr?: string | null): number {
@@ -133,8 +136,8 @@ export function buildAgendaItem(
   const scheduled = String(a.scheduled_at || '');
   return {
     id: a.id,
-    patient: a.patient_name,
-    contact: String(a.contact_wa_id || ''),
+    contactName: a.contact_name,
+    contact: String(a.contact_phone || ''),
     service: appointmentLabel(a, fallback),
     time: scheduled.includes(' ') ? (scheduled.split(' ')[1] ?? scheduled) : scheduled,
     when: formatScheduleDateTime(a.scheduled_at),
@@ -143,7 +146,7 @@ export function buildAgendaItem(
     createdBy: a.created_by_name || 'Não informado',
     professional: professionalOf(a, professionalList, solo),
     channel:
-      a.origin_conversation_id || a.contact_wa_id
+      a.origin_conversation_id || a.contact_phone
         ? a.origin_channel === 'instagram'
           ? 'instagram'
           : 'whatsapp'

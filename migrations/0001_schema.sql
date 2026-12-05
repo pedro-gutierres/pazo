@@ -490,11 +490,11 @@ CREATE TABLE whatsapp_history_media (
 CREATE TABLE appointments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
-  contact_wa_id TEXT,
-  patient_name TEXT NOT NULL,
-  procedure TEXT,
+  contact_phone TEXT,
+  contact_name TEXT NOT NULL,
+  service_name TEXT,
   scheduled_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pre_agendado',
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','confirmed','completed','no_show','canceled')),
   notes TEXT,
   duration TEXT DEFAULT '30 min',
   confirmed_at TEXT,
@@ -1126,11 +1126,11 @@ END;
 
 -- --- 5. Agenda & Professionals ---
 CREATE TRIGGER appointment_insert_guard BEFORE INSERT ON appointments
-WHEN NEW.status!='cancelado' BEGIN
+WHEN NEW.status!='canceled' BEGIN
   SELECT CASE WHEN NEW.ends_at IS NULL OR NEW.ends_at<=NEW.scheduled_at OR NOT EXISTS(
     SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
     THEN RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED') END;
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM appointments WHERE tenant_id=NEW.tenant_id AND status!='cancelado'
+  SELECT CASE WHEN EXISTS(SELECT 1 FROM appointments WHERE tenant_id=NEW.tenant_id AND status!='canceled'
     AND professional_id=NEW.professional_id
     AND scheduled_at<NEW.ends_at AND COALESCE(ends_at,datetime(scheduled_at,'+30 minutes'))>NEW.scheduled_at)
     THEN RAISE(ABORT,'APPOINTMENT_CONFLICT') END;
@@ -1150,12 +1150,12 @@ WHEN NOT EXISTS (
   SELECT RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED');
 END;
 CREATE TRIGGER appointment_update_guard BEFORE UPDATE ON appointments
-WHEN NEW.status!='cancelado' AND (NEW.scheduled_at IS NOT OLD.scheduled_at OR NEW.ends_at IS NOT OLD.ends_at
-  OR NEW.professional_id IS NOT OLD.professional_id OR OLD.status='cancelado') BEGIN
+WHEN NEW.status!='canceled' AND (NEW.scheduled_at IS NOT OLD.scheduled_at OR NEW.ends_at IS NOT OLD.ends_at
+  OR NEW.professional_id IS NOT OLD.professional_id OR OLD.status='canceled') BEGIN
   SELECT CASE WHEN NEW.ends_at IS NULL OR NEW.ends_at<=NEW.scheduled_at OR NOT EXISTS(
     SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
     THEN RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED') END;
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM appointments WHERE tenant_id=NEW.tenant_id AND id!=NEW.id AND status!='cancelado'
+  SELECT CASE WHEN EXISTS(SELECT 1 FROM appointments WHERE tenant_id=NEW.tenant_id AND id!=NEW.id AND status!='canceled'
     AND professional_id=NEW.professional_id
     AND scheduled_at<NEW.ends_at AND COALESCE(ends_at,datetime(scheduled_at,'+30 minutes'))>NEW.scheduled_at)
     THEN RAISE(ABORT,'APPOINTMENT_CONFLICT') END;
@@ -1167,7 +1167,7 @@ CREATE TRIGGER block_professional_guard BEFORE INSERT ON appointment_blocks BEGI
     THEN RAISE(ABORT,'BLOCK_PROFESSIONAL_INVALID') END;
 END;
 CREATE TRIGGER crm_booking_stage AFTER INSERT ON appointments
-WHEN NEW.origin_conversation_id IS NOT NULL AND NEW.status<>'cancelado'
+WHEN NEW.origin_conversation_id IS NOT NULL AND NEW.status<>'canceled'
 BEGIN
   UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL
   WHERE id=NEW.origin_conversation_id AND tenant_id=NEW.tenant_id AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
@@ -1189,7 +1189,7 @@ CREATE TRIGGER professional_schedule_changed AFTER UPDATE OF working_days,start_
   UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
 END;
 CREATE TRIGGER tracking_appointment_confirmed AFTER UPDATE OF confirmed_at ON appointments
-WHEN OLD.confirmed_at IS NULL AND OLD.status<>'confirmado' AND NEW.confirmed_at IS NOT NULL AND NEW.status='confirmado'
+WHEN OLD.confirmed_at IS NULL AND OLD.status<>'confirmed' AND NEW.confirmed_at IS NOT NULL AND NEW.status='confirmed'
 BEGIN
   INSERT INTO tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,data_json)
   VALUES(NEW.tenant_id,NEW.origin_conversation_id,'appointment:'||NEW.id||':confirmed',
@@ -1207,7 +1207,7 @@ BEGIN
   SELECT NEW.tenant_id,NEW.origin_conversation_id,'appointment:'||NEW.id||':confirmed',
     strftime('%Y-%m-%dT%H:%M:%SZ',coalesce(NEW.confirmed_at,NEW.created_at)),'appointment.confirmed',
     json_object('appointment_id',NEW.id,'scheduled_at',NEW.scheduled_at,'status',NEW.status)
-  WHERE NEW.status='confirmado';
+  WHERE NEW.status='confirmed';
 END;
 
 -- --- 6. CRM & Follow-up ---

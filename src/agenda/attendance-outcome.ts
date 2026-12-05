@@ -16,8 +16,8 @@ export const noShowReason = 'Não compareceu';
 
 type PendingRow = {
   id: number;
-  patient_name: string;
-  procedure: string | null;
+  contact_name: string;
+  service_name: string | null;
   scheduled_at: string;
   professional_name: string | null;
   service_id: string | null;
@@ -50,8 +50,8 @@ function pending(config: BotConfig, row: PendingRow): PendingAttendance {
   const price = servicePrice(config, row.service_id);
   return {
     id: row.id,
-    name: row.patient_name,
-    service: row.procedure || 'Atendimento',
+    name: row.contact_name,
+    service: row.service_name || 'Atendimento',
     scheduled_at: row.scheduled_at,
     professional: row.professional_name,
     value_cents: price.cents,
@@ -76,7 +76,7 @@ export async function pendingAttendance(
   const list = (condition: string, ...binds: string[]) =>
     db
       .prepare(
-        `SELECT a.id,a.patient_name,a.procedure,a.scheduled_at,a.professional_name,a.service_id,
+        `SELECT a.id,a.contact_name,a.service_name,a.scheduled_at,a.professional_name,a.service_id,
         a.origin_conversation_id,a.status,a.payment_status,${totalColumn} FROM appointments a
         WHERE a.tenant_id=?1 AND ${condition} ORDER BY a.scheduled_at,a.id LIMIT ${pendingListLimit}`,
       )
@@ -88,7 +88,7 @@ export async function pendingAttendance(
       `a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?2`,
       agendaLocalMinute(now),
     ),
-    list(`a.status='concluido' AND a.payment_status='pending'`),
+    list(`a.status='completed' AND a.payment_status='pending'`),
   ]);
   return {
     to_confirm: toConfirm.items.map((row) => pending(config, row)),
@@ -125,8 +125,8 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
     .first<PendingRow & { ends: string; origin_channel: string }>();
   if (!row) throw new AttendanceOutcomeError('Agendamento não encontrado.', 404);
   const receiving = input.outcome === 'received';
-  const waiting = row.status === 'concluido' && row.payment_status === 'pending';
-  const open = ['agendado', 'pre_agendado', 'confirmado'].includes(row.status);
+  const waiting = row.status === 'completed' && row.payment_status === 'pending';
+  const open = ['scheduled', 'confirmed'].includes(row.status);
   if (receiving ? !waiting : !open)
     throw new AttendanceOutcomeError('Este atendimento já foi confirmado. Atualize a página.', 409);
   if (!receiving && row.ends > agendaLocalMinute(input.now ?? Date.now()))
@@ -135,7 +135,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
   // Quem confirmou primeiro vence: cada gravação repete a condição lida acima, e a de quem
   // chegou depois não muda nada e devolve 409.
   const stillOpen = receiving
-    ? `status='concluido' AND payment_status='pending'`
+    ? `status='completed' AND payment_status='pending'`
     : `status IN ${openAppointmentStatuses}`;
   const alreadyResolved = () =>
     new AttendanceOutcomeError('Este atendimento já foi confirmado. Atualize a página.', 409);
@@ -144,7 +144,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
     const [marked] = await db.batch([
       db
         .prepare(
-          `UPDATE appointments SET status='nao_compareceu',payment_status=NULL
+          `UPDATE appointments SET status='no_show',payment_status=NULL
           WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
         )
         .bind(row.id, input.tenantId),
@@ -154,7 +154,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
           crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=?2 AND kind='lost' ORDER BY position,id LIMIT 1)
           WHERE id=?1 AND tenant_id=?2 AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=?2)
             AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?1 AND kind='open')
-            AND EXISTS (SELECT 1 FROM appointments WHERE id=?4 AND tenant_id=?2 AND status='nao_compareceu')`,
+            AND EXISTS (SELECT 1 FROM appointments WHERE id=?4 AND tenant_id=?2 AND status='no_show')`,
         )
         .bind(row.origin_conversation_id, input.tenantId, noShowReason, row.id),
     ]);
@@ -173,7 +173,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
   const statements = [
     db
       .prepare(
-        `UPDATE appointments SET status='concluido',payment_status=?3
+        `UPDATE appointments SET status='completed',payment_status=?3
         WHERE id=?1 AND tenant_id=?2 AND ${stillOpen}`,
       )
       .bind(row.id, input.tenantId, paymentStatus),
@@ -188,7 +188,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
         channel: row.origin_channel,
         actor: input.actor,
         cents,
-        notes: `${row.procedure || 'Atendimento'} em ${row.scheduled_at.slice(8, 10)}/${row.scheduled_at.slice(5, 7)}`,
+        notes: `${row.service_name || 'Atendimento'} em ${row.scheduled_at.slice(8, 10)}/${row.scheduled_at.slice(5, 7)}`,
         // Uma venda por agendamento, mesmo com clique repetido.
         key: `appointment:${row.id}`,
         appointmentId: row.id,
@@ -207,7 +207,7 @@ export const forgottenAttendanceNote = 'Concluído sem confirmação depois de 1
 export async function concludeForgottenAttendance(db: D1Database, now = Date.now()) {
   const cutoff = agendaLocalMinute(now - forgottenAttendanceDays * 86_400_000);
   const result = await db
-    .prepare(`UPDATE appointments SET status='concluido',payment_status=NULL,
+    .prepare(`UPDATE appointments SET status='completed',payment_status=NULL,
       notes=CASE WHEN trim(coalesce(notes,''))='' THEN ?2 ELSE notes||char(10)||?2 END
     WHERE id IN (SELECT a.id FROM appointments a
       WHERE a.status IN ${openAppointmentStatuses} AND ${appointmentEndSql}<=?1)`)

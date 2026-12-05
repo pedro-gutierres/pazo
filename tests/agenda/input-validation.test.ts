@@ -106,13 +106,13 @@ test('Agenda mantém os formatos aceitos para agendar, editar, registrar atendim
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2030-01-07T16:00:00Z') });
   const { db, owner } = await tenantAccessFixture(t);
   const created = await owner.call('POST', appointments, {
-    patient_name: 'Ana',
-    contact_wa_id: '5511900000000',
+    contactName: 'Ana',
+    contactPhone: '5511900000000',
     serviceId: owner.serviceId,
-    professional_id: String(owner.professionalId),
-    scheduled_at: '2030-01-07 09:00',
-    conversation_id: null,
-    procedure: 'O catálogo continua definindo o procedimento',
+    professionalId: String(owner.professionalId),
+    scheduledAt: '2030-01-07 09:00',
+    conversationId: null,
+    serviceName: 'O catálogo continua definindo o serviço',
   });
   assert.equal(created.status, 200);
   const { id } = (await created.json()) as { id: number };
@@ -125,18 +125,18 @@ test('Agenda mantém os formatos aceitos para agendar, editar, registrar atendim
   assert.equal(outcome.status, 200);
   const record = db.sqlite
     .prepare(
-      'SELECT patient_name,contact_wa_id,professional_id,procedure,notes,status FROM appointments WHERE id=?',
+      'SELECT contact_name,contact_phone,professional_id,service_name,notes,status FROM appointments WHERE id=?',
     )
     .get(id);
   assert.deepEqual(
     { ...record },
     {
-      patient_name: 'Ana',
-      contact_wa_id: '5511900000000',
+      contact_name: 'Ana',
+      contact_phone: '5511900000000',
       professional_id: owner.professionalId,
-      procedure: 'Sessão',
+      service_name: 'Sessão',
       notes: 'Recepção',
-      status: 'concluido',
+      status: 'completed',
     },
   );
   assert.equal((await owner.call('PATCH', appointments, { id, notes: null })).status, 200);
@@ -149,12 +149,12 @@ test('Situação do agendamento só aceita valores da agenda e não desfaz o res
   const { db, owner } = await tenantAccessFixture(t);
   const book = async (time: string) => {
     const created = await owner.call('POST', appointments, {
-      patientName: 'Ana',
-      contactWaId: '5511900000000',
+      contactName: 'Ana',
+      contactPhone: '5511900000000',
       serviceId: owner.serviceId,
       professionalId: owner.professionalId,
       scheduledAt: `2030-01-07 ${time}`,
-      status: 'agendado',
+      status: 'scheduled',
     });
     assert.equal(created.status, 200);
     return ((await created.json()) as { id: number }).id;
@@ -164,7 +164,7 @@ test('Situação do agendamento só aceita valores da agenda e não desfaz o res
 
   // Texto livre e os resultados do atendimento não entram pela edição: eles têm fluxo próprio.
   const open = await book('09:00');
-  for (const value of ['banana', 'concluido', 'nao_compareceu']) {
+  for (const value of ['banana', 'completed', 'no_show']) {
     const response = await owner.call('PATCH', appointments, { id: open, status: value });
     assert.equal(response.status, 400, value);
     assert.deepEqual(await response.json(), {
@@ -172,7 +172,7 @@ test('Situação do agendamento só aceita valores da agenda e não desfaz o res
       code: 'INVALID_BODY',
     });
   }
-  assert.equal(status(open), 'agendado');
+  assert.equal(status(open), 'scheduled');
 
   // Com o resultado registrado, a situação não volta nem vira cancelada por aqui (uma venda
   // ficaria órfã); a observação continua livre.
@@ -181,14 +181,14 @@ test('Situação do agendamento só aceita valores da agenda e não desfaz o res
     (await owner.call('POST', attendance, { id: paid, outcome: 'done', value: null })).status,
     200,
   );
-  for (const value of ['cancelado', 'agendado', 'confirmado']) {
+  for (const value of ['canceled', 'scheduled', 'confirmed']) {
     const response = await owner.call('PATCH', appointments, { id: paid, status: value });
     assert.equal(response.status, 409, value);
     assert.deepEqual(await response.json(), {
       error: 'O resultado deste atendimento já foi registrado. A situação não muda mais por aqui.',
     });
   }
-  assert.equal(status(paid), 'concluido');
+  assert.equal(status(paid), 'completed');
   assert.equal(
     (await owner.call('PATCH', appointments, { id: paid, notes: 'Voltar em 30 dias' })).status,
     200,
@@ -201,10 +201,10 @@ test('Situação do agendamento só aceita valores da agenda e não desfaz o res
     const statement = prepare(sql);
     if (!/^UPDATE appointments SET status = \?1/.test(sql.trim())) return statement;
     db.prepare = prepare;
-    db.sqlite.prepare(`UPDATE appointments SET status='nao_compareceu' WHERE id=?`).run(late);
+    db.sqlite.prepare(`UPDATE appointments SET status='no_show' WHERE id=?`).run(late);
     return statement;
   };
-  const raced = await owner.call('PATCH', appointments, { id: late, status: 'cancelado' });
+  const raced = await owner.call('PATCH', appointments, { id: late, status: 'canceled' });
   assert.equal(raced.status, 409);
-  assert.equal(status(late), 'nao_compareceu');
+  assert.equal(status(late), 'no_show');
 });

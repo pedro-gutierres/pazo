@@ -231,7 +231,7 @@ test('conversation identity isolates businesses, channels and two accounts of on
         'Pessoa',
         'Consulta',
         '2027-01-01 09:00',
-        'agendado',
+        'scheduled',
         '',
         '30 min',
         professional.meta.last_row_id,
@@ -242,10 +242,10 @@ test('conversation identity isolates businesses, channels and two accounts of on
   );
   const appointment = await db
     .prepare(
-      "SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE tenant_id='a'",
+      "SELECT contact_phone,origin_channel,origin_conversation_id FROM appointments WHERE tenant_id='a'",
     )
     .first<any>();
-  assert.equal(appointment.contact_wa_id, null);
+  assert.equal(appointment.contact_phone, null);
   assert.equal(appointment.origin_channel, 'instagram');
   assert.equal(appointment.origin_conversation_id, ig.id);
 });
@@ -1067,10 +1067,10 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     const base = '/api/channels/instagram/conversations/' + id;
     assert.equal(convo.contact_username, 'contato.ig');
     const appointment = db.sqlite
-      .prepare('SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments')
+      .prepare('SELECT contact_phone,origin_channel,origin_conversation_id FROM appointments')
       .get()!;
     assert.equal(appointment.origin_channel, 'instagram');
-    assert.equal(appointment.contact_wa_id, null);
+    assert.equal(appointment.contact_phone, null);
     assert.equal(appointment.origin_conversation_id, id);
     const tomorrow = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'America/Sao_Paulo',
@@ -1081,7 +1081,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     const manualAppointment = await call('/api/appointments', {
       method: 'POST',
       body: JSON.stringify({
-        patientName: 'Outro contato',
+        contactName: 'Outro contato',
         serviceId: 'consulta',
         conversationId: id,
         scheduledAt: tomorrow + ' 10:00',
@@ -1091,11 +1091,11 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     assert.equal(manualAppointment.status, 200);
     const manual = db.sqlite
       .prepare(
-        "SELECT contact_wa_id,origin_channel,origin_conversation_id FROM appointments WHERE patient_name='Outro contato'",
+        "SELECT contact_phone,origin_channel,origin_conversation_id FROM appointments WHERE contact_name='Outro contato'",
       )
       .get()!;
     assert.equal(manual.origin_channel, 'instagram');
-    assert.equal(manual.contact_wa_id, null);
+    assert.equal(manual.contact_phone, null);
     assert.equal(manual.origin_conversation_id, id);
     assert.deepEqual(await runDayBeforeConfirmations(env, 'a'), {
       total: 1,

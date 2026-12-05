@@ -784,9 +784,9 @@ test('an appointment promotes an open opportunity and reopens a lost one as a ne
   );
   const book = (slot: string) =>
     db.sqlite
-      .prepare(`INSERT INTO appointments(tenant_id,patient_name,scheduled_at,status,
+      .prepare(`INSERT INTO appointments(tenant_id,contact_name,scheduled_at,status,
     origin_conversation_id,origin_channel,professional_id,ends_at)
-    VALUES('a','Contato',?,'agendado',?,'whatsapp',?,datetime(?,'+30 minutes'))`)
+    VALUES('a','Contato',?,'scheduled',?,'whatsapp',?,datetime(?,'+30 minutes'))`)
       .run(slot, id, professional, slot);
   book('2031-01-06 09:00:00');
   assert.equal(

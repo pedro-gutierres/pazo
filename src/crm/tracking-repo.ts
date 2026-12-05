@@ -87,7 +87,7 @@ export function insertSale(db: D1Database, sale: Sale) {
       AND (?11=0 OR EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=?3 AND kind='won'))
       AND (?12 IS NULL OR EXISTS (SELECT 1 FROM payment_claims WHERE tenant_id=?2 AND id=?12 AND status='confirmed'))
       AND (?13 IS NULL OR EXISTS (SELECT 1 FROM appointments
-        WHERE tenant_id=?2 AND id=?13 AND status='concluido' AND payment_status='paid'))
+        WHERE tenant_id=?2 AND id=?13 AND status='completed' AND payment_status='paid'))
     ON CONFLICT(tenant_id,conversation_id,idempotency_key) DO NOTHING`)
     .bind(
       sale.id,

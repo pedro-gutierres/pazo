@@ -42,7 +42,7 @@ para leitura no histórico.
   para o negócio confirmar o atendimento (`src/agenda/attendance-outcome.ts`). "Pago"
   e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço
   do catálogo, o que leva o lead a Fechado e dispara as integrações; "Ainda não pagou"
-  guarda `payment_status='pending'`; "Não compareceu" grava `nao_compareceu` e move o
+  guarda `payment_status='pending'`; "Não compareceu" grava `no_show` e move o
   lead aberto para Perdido com esse motivo. Quem confirma primeiro vence: cada gravação
   repete no SQL o status lido, a venda exige o agendamento concluído como pago, e quem
   chega depois (outra pessoa ou a rotina de 14 dias) recebe 409.
@@ -52,9 +52,10 @@ para leitura no histórico.
   pagamentos informados (`total`, 100), auditoria do follow-up (`upcoming_total`,
   `recent_total`, 30) e histórico de disparos (`deliveries_total`, 30). O painel conta o
   total no título e avisa "Mostrando X de Y" quando corta (`PartialListNote`).
-- A edição do agendamento (`PATCH /api/appointments`) só grava as situações `agendado`,
-  `confirmado` e `cancelado`; a criação aceita `pre_agendado`, `agendado` e `confirmado`.
-  "Concluído" e "Não compareceu" entram só pelo "Para confirmar". Depois do resultado
+- A edição do agendamento (`PATCH /api/appointments`) só grava as situações `scheduled`,
+  `confirmed` e `canceled`; a criação (`POST /api/appointments`) exige `contactName` e
+  `scheduledAt` e aceita `scheduled` e `confirmed`. "Concluído" (`completed`) e
+  "Não compareceu" (`no_show`) entram só pelo "Para confirmar". Depois do resultado
   registrado, a situação não muda mais pela edição (409, repetido no SQL); a observação
   continua editável.
 - O Funil move o lead sozinho por gatilhos do D1: a primeira evidência de qualificação

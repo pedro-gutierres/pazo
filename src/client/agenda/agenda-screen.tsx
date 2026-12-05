@@ -255,7 +255,7 @@ export type SlotCheckState =
   | {
       state: 'conflict';
       reason?: string;
-      patientName?: string;
+      contactName?: string;
       startStr?: string;
       endStr?: string;
     }
@@ -268,8 +268,8 @@ export type NewAppointmentModalState = {
   fromInstagram: boolean;
   canManage: boolean;
   solo: boolean;
-  patientName: string;
-  patientPhone: string;
+  contactName: string;
+  contactPhone: string;
   serviceId: string;
   professionalId: string;
   date: string;
@@ -377,7 +377,7 @@ export function AppointmentModal({
               <span>{check.reason}</span>
             ) : (
               <span>
-                Já existe consulta para <strong>{check.patientName}</strong> agendada das{' '}
+                Já existe agendamento para <strong>{check.contactName}</strong> das{' '}
                 <strong>
                   {check.startStr} às {check.endStr}
                 </strong>
@@ -489,37 +489,37 @@ export function AppointmentModal({
           }}
         >
           <div class={fieldCls}>
-            <label for="appPatientName">Nome do contato</label>
+            <label for="appContactName">Nome do contato</label>
             <input
               ref={nameRef}
               type="text"
-              id="appPatientName"
+              id="appContactName"
               required
-              value={state.patientName}
-              onInput={(event) => actions.onChange({ patientName: event.currentTarget.value })}
+              value={state.contactName}
+              onInput={(event) => actions.onChange({ contactName: event.currentTarget.value })}
               placeholder="Ex: Mariana Silveira"
               class={control}
             />
           </div>
           <div class={fieldCls} hidden={state.fromInstagram}>
-            <label for="appPatientPhone">WhatsApp</label>
+            <label for="appContactPhone">WhatsApp</label>
             <input
               ref={phoneRef}
               type="text"
-              id="appPatientPhone"
+              id="appContactPhone"
               required={!state.fromInstagram}
-              value={state.patientPhone}
-              onInput={(event) => actions.onChange({ patientPhone: event.currentTarget.value })}
+              value={state.contactPhone}
+              onInput={(event) => actions.onChange({ contactPhone: event.currentTarget.value })}
               placeholder="Ex: 5511988881234"
               inputMode="tel"
               class={`${control} max-w-[16rem]`}
             />
           </div>
           <div class={fieldCls}>
-            <label for="appProcedure">Serviço</label>
+            <label for="appService">Serviço</label>
             <select
               ref={serviceRef}
-              id="appProcedure"
+              id="appService"
               required
               value={state.serviceId}
               onChange={(event) => actions.onServiceChange(event.currentTarget.value)}
@@ -635,10 +635,8 @@ export function AppointmentModal({
               value={state.status}
               onChange={(event) => actions.onChange({ status: event.currentTarget.value })}
             >
-              <option value="agendado">Agendado</option>
-              <option value="confirmado">Confirmado</option>
-              <option value="concluido">Concluído</option>
-              <option value="cancelado">Cancelado</option>
+              <option value="scheduled">Agendado</option>
+              <option value="confirmed">Confirmado</option>
             </select>
           </div>
           <div class={fieldCls}>
@@ -679,8 +677,8 @@ export function AppointmentModal({
 
 /** Resultados que só o "Para confirmar" registra; a janela de detalhes só os mostra. */
 const settledStatusLabels: Record<string, string> = {
-  concluido: 'Concluído',
-  nao_compareceu: 'Não compareceu',
+  completed: 'Concluído',
+  no_show: 'Não compareceu',
 };
 
 export type AppointmentDetailsState = {
@@ -688,9 +686,9 @@ export type AppointmentDetailsState = {
   saving: boolean;
   solo: boolean;
   appointmentId: number | null;
-  patientName: string;
-  patientPhone: string;
-  procedure: string;
+  contactName: string;
+  contactPhone: string;
+  serviceName: string;
   duration: string;
   scheduledAt: string;
   confirmed: boolean;
@@ -784,12 +782,12 @@ export function AppointmentDetailsModal({
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="flex min-w-0 flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3">
               <span class="text-[12px] font-medium text-pz-muted">Contato</span>
-              <div class="truncate text-sm font-semibold text-pz-ink" id="detPatientName">
-                {state.patientName}
+              <div class="truncate text-sm font-semibold text-pz-ink" id="detContactName">
+                {state.contactName}
               </div>
               <div class="flex items-center justify-between gap-2">
-                <span class="truncate text-[12px] tabular-nums text-pz-muted" id="detPatientPhone">
-                  {state.patientPhone}
+                <span class="truncate text-[12px] tabular-nums text-pz-muted" id="detContactPhone">
+                  {state.contactPhone}
                 </span>
                 <button
                   id="detBtnOpenChat"
@@ -804,8 +802,8 @@ export function AppointmentDetailsModal({
 
             <div class="flex min-w-0 flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3">
               <span class="text-[12px] font-medium text-pz-muted">Serviço e duração</span>
-              <div class="truncate text-sm font-semibold text-pz-ink" id="detProcedure">
-                {state.procedure}
+              <div class="truncate text-sm font-semibold text-pz-ink" id="detService">
+                {state.serviceName}
               </div>
               <span id="detDuration" class="text-[12px] text-pz-muted">
                 {state.duration}
@@ -873,9 +871,9 @@ export function AppointmentDetailsModal({
                     <option value={state.status}>{settled}</option>
                   ) : (
                     <>
-                      <option value="agendado">Agendado</option>
-                      <option value="confirmado">Confirmado</option>
-                      <option value="cancelado">Cancelado</option>
+                      <option value="scheduled">Agendado</option>
+                      <option value="confirmed">Confirmado</option>
+                      <option value="canceled">Cancelado</option>
                     </>
                   )}
                 </select>

@@ -38,12 +38,12 @@ import { preactDom } from '../helpers/preact-dom';
 
 const item = (patch: Partial<AgendaItem> = {}): AgendaItem => ({
   id: 7,
-  patient: 'Joana',
+  contactName: 'Joana',
   contact: '5511999990000',
   service: 'Limpeza de pele',
   time: '10:00',
   when: '02/01/2030 às 10:00',
-  status: 'agendado',
+  status: 'scheduled',
   notes: 'Primeira vez',
   createdBy: 'IA',
   professional: { name: 'Ana', color: '#10b981' },
@@ -80,7 +80,7 @@ test('Lista do dia mostra o atendimento com detalhes, conversa e exclusão', () 
   try {
     render(
       h(DailySchedule, {
-        items: [item(), item({ id: 8, status: 'concluido', channel: undefined })],
+        items: [item(), item({ id: 8, status: 'completed', channel: undefined })],
       }),
       dom.container,
     );
@@ -114,7 +114,7 @@ test('Tabela de agendamentos mostra a situação e o vazio dos filtros', () => {
     const body = table();
     render(
       h(AppointmentRows, {
-        items: [item({ status: 'confirmado' }), item({ id: 9, status: 'cancelado' })],
+        items: [item({ status: 'confirmed' }), item({ id: 9, status: 'canceled' })],
       }),
       body,
     );
@@ -514,20 +514,20 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
             fromInstagram: false,
             canManage: true,
             solo: false,
-            patientName: 'Joana',
-            patientPhone: '5511999990000',
+            contactName: 'Joana',
+            contactPhone: '5511999990000',
             serviceId: 's1',
             professionalId: '1',
             date: '2030-01-02',
             hour: '10',
             minute: '00',
-            status: 'agendado',
+            status: 'scheduled',
             notes: '',
             services: serviceList,
             professionals: proList,
             slotCheck: {
               state: 'conflict',
-              patientName: 'Carlos',
+              contactName: 'Carlos',
               startStr: '10:00',
               endStr: '10:30',
             },
@@ -545,16 +545,16 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
             saving: false,
             solo: false,
             appointmentId: 7,
-            patientName: 'Joana',
-            patientPhone: '5511999990000',
-            procedure: 'Consulta',
+            contactName: 'Joana',
+            contactPhone: '5511999990000',
+            serviceName: 'Consulta',
             duration: '30 min estimada',
             scheduledAt: '02/01/2030 às 10:00',
             confirmed: true,
             confirmedByAi: true,
             serviceId: 's1',
             professionalId: '1',
-            status: 'confirmado',
+            status: 'confirmed',
             notes: 'Ok',
             professionals: proList,
             services: serviceList,
@@ -630,9 +630,9 @@ test('Detalhes do agendamento só oferecem as situações da agenda e travam o r
         saving: false,
         solo: true,
         appointmentId: 7,
-        patientName: 'Joana',
-        patientPhone: '5511999990000',
-        procedure: 'Consulta',
+        contactName: 'Joana',
+        contactPhone: '5511999990000',
+        serviceName: 'Consulta',
         duration: '30 min estimada',
         scheduledAt: '02/01/2030 às 10:00',
         confirmed: false,
@@ -655,14 +655,14 @@ test('Detalhes do agendamento só oferecem as situações da agenda e travam o r
   const picker = () => dom.container.querySelector<HTMLSelectElement>('#detStatus')!;
   const options = () => [...picker().options].map((option) => option.value);
   try {
-    render(details('agendado'), dom.container);
-    assert.deepEqual(options(), ['agendado', 'confirmado', 'cancelado']);
+    render(details('scheduled'), dom.container);
+    assert.deepEqual(options(), ['scheduled', 'confirmed', 'canceled']);
     assert.equal(picker().disabled, false);
     assert.equal(dom.container.querySelector('#detStatusSettled'), null);
 
     for (const [status, label] of [
-      ['concluido', 'Concluído'],
-      ['nao_compareceu', 'Não compareceu'],
+      ['completed', 'Concluído'],
+      ['no_show', 'Não compareceu'],
     ]) {
       render(details(status), dom.container);
       assert.deepEqual(options(), [status]);

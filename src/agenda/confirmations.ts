@@ -42,7 +42,7 @@ export async function runDayBeforeConfirmations(
        WHERE t.active = 1
          AND a.tenant_id = ?2
          AND a.scheduled_at LIKE ?1
-         AND a.status IN ('agendado', 'pre_agendado')`
+         AND a.status = 'scheduled'`
     : `SELECT a.*, t.phone_number_id, t.access_token_enc, ca.external_account_id AS origin_account_id,
         c.external_contact_id AS origin_contact_id, COALESCE(c.wa_contact_bsuid,c.wa_contact_phone) AS origin_recipient
        FROM appointments a
@@ -51,7 +51,7 @@ export async function runDayBeforeConfirmations(
        LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
        WHERE t.active = 1
          AND a.scheduled_at LIKE ?1
-         AND a.status IN ('agendado', 'pre_agendado')`;
+         AND a.status = 'scheduled'`;
 
   const stmt = targetTenantId
     ? env.DB.prepare(query).bind(`${tomorrowDateStr}%`, targetTenantId)
@@ -65,7 +65,7 @@ export async function runDayBeforeConfirmations(
   let failed = 0;
 
   for (const app of list) {
-    const contact = app.origin_contact_id ?? app.contact_wa_id?.trim();
+    const contact = app.origin_contact_id ?? app.contact_phone?.trim();
     const sendingAccount = app.origin_account_id || app.phone_number_id;
     if (
       app.origin_channel !== 'whatsapp' ||
@@ -93,13 +93,13 @@ export async function runDayBeforeConfirmations(
       continue;
     }
 
-    const patientName = app.patient_name || '';
-    const proc = app.procedure || 'seu atendimento';
+    const contactName = app.contact_name || '';
+    const serviceName = app.service_name || 'seu atendimento';
     const timePart = app.scheduled_at.includes(' ')
       ? app.scheduled_at.split(' ')[1]
       : app.scheduled_at;
 
-    const msgText = `Olá${patientName ? `, ${patientName}` : ''}! 😊\nPassando para confirmar seu horário de *${proc}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
+    const msgText = `Olá${contactName ? `, ${contactName}` : ''}! 😊\nPassando para confirmar seu horário de *${serviceName}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
 
     try {
       if (!(await canStillOperate(env, app.tenant_id, true))) {

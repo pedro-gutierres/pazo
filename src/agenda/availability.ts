@@ -163,7 +163,7 @@ export async function checkAppointmentConflict(
     .prepare(
       `SELECT * FROM appointments
        WHERE tenant_id = ?1
-         AND status != 'cancelado'
+         AND status != 'canceled'
          AND scheduled_at LIKE ?2 AND professional_id = ?3`,
     )
     .bind(tenantId, `${targetInterval.date}%`, professionalId)
@@ -224,7 +224,7 @@ async function busyIntervals(
   const { results } = await db
     .prepare(`WITH selected AS (SELECT value FROM json_each(?4))
     SELECT professional_id,scheduled_at AS starts_at,COALESCE(ends_at,datetime(scheduled_at,'+30 minutes')) AS ends_at FROM appointments
-    WHERE tenant_id=?1 AND professional_id IN selected AND status!='cancelado' AND scheduled_at<?3
+    WHERE tenant_id=?1 AND professional_id IN selected AND status!='canceled' AND scheduled_at<?3
       AND COALESCE(ends_at,datetime(scheduled_at,'+30 minutes'))>?2
     UNION ALL
     SELECT professional_id,starts_at,ends_at FROM appointment_blocks
@@ -407,7 +407,7 @@ export async function describeAppointmentConflict(
     );
     return {
       conflict: true,
-      patientName: check.conflictWith.patient_name || 'Paciente',
+      contactName: check.conflictWith.contact_name || 'Contato',
       startStr: interval ? formatMinutesHm(interval.startMin) : query.time,
       endStr: interval ? formatMinutesHm(interval.endMin) : query.time,
     };

@@ -365,10 +365,10 @@ test('Staff access is restricted and appointments retain their creator', async (
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', cookie: staff, 'content-type': 'application/json' },
       body: JSON.stringify({
-        patientName: 'Pessoa',
+        contactName: 'Pessoa',
         serviceId: 'consulta',
         scheduledAt: '2031-05-20 10:00',
-        phone: '55119999',
+        contactPhone: '55119999',
         professionalId,
       }),
     }),

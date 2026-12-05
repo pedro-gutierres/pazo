@@ -40,7 +40,7 @@ export async function handleDeleteAppointment(id: number) {
   );
 }
 
-export async function goToChatWithPatient(phone: string) {
+export async function goToChatWithContact(phone: string) {
   try {
     const response = await chatApi.openPhone(phone);
     const result = await response.json();

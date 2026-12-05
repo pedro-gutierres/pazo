@@ -378,16 +378,16 @@ export async function generateReplyDelivery(
           ...(!inRule ? { catalog: true as const } : {}),
         };
         const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
-        const contactWaId = job.channel === 'instagram' ? null : job.from;
+        const contactPhone = job.channel === 'instagram' ? null : job.from;
 
         const created = await createAppointment(
           env.DB,
           tenant.id,
-          contactWaId,
+          contactPhone,
           customerName || context.conversation.contact_name || 'Contato',
           offer.name,
           finalScheduledAt,
-          'agendado',
+          'scheduled',
           notes ||
             (channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp'),
           offer.duration!,
@@ -441,7 +441,7 @@ export async function generateReplyDelivery(
           scheduledAt: booking.scheduled_at,
           formattedTime,
           professionalName: booking.professional_name ?? undefined,
-          message: `📅 ${booking.procedure} · ${formattedTime} · com ${booking.professional_name}`,
+          message: `📅 ${booking.service_name} · ${formattedTime} · com ${booking.professional_name}`,
         };
       },
 

@@ -92,8 +92,8 @@ async function setup() {
     const id = Number(
       db.sqlite
         .prepare(
-          `INSERT INTO appointments(tenant_id,patient_name,procedure,service_id,scheduled_at,ends_at,status,origin_conversation_id,professional_id,professional_name)
-          VALUES('t','Ana',?,?,?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'agendado',?,?,'Bia')`,
+          `INSERT INTO appointments(tenant_id,contact_name,service_name,service_id,scheduled_at,ends_at,status,origin_conversation_id,professional_id,professional_name)
+          VALUES('t','Ana',?,?,?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'scheduled',?,?,'Bia')`,
         )
         .run(
           service === 'corte' ? 'Corte' : 'Avaliação',
@@ -187,7 +187,7 @@ test('Atendimento que já passou pede confirmação; pago registra uma venda só
   assert.equal(paid.status, 200);
   assert.equal((await paid.json()).sale, true);
   assert.deepEqual(s.status(past.id), {
-    status: 'concluido',
+    status: 'completed',
     payment_status: 'paid',
   });
   assert.deepEqual(s.sales(past.conversationId), [{ value_cents: 9550, notes: 'Corte em 03/12' }]);
@@ -205,7 +205,7 @@ test('Ainda não pagou fica a receber até "Recebi", com o preço do catálogo',
   const item = await s.appointment('corte', '2026-12-02 10:00');
   assert.equal((await s.call('POST', { id: item.id, outcome: 'unpaid' })).status, 200);
   assert.deepEqual(s.status(item.id), {
-    status: 'concluido',
+    status: 'completed',
     payment_status: 'pending',
   });
   assert.deepEqual(s.sales(item.conversationId), []);
@@ -218,7 +218,7 @@ test('Ainda não pagou fica a receber até "Recebi", com o preço do catálogo',
 
   assert.equal((await s.call('POST', { id: item.id, outcome: 'received' })).status, 200);
   assert.deepEqual(s.status(item.id), {
-    status: 'concluido',
+    status: 'completed',
     payment_status: 'paid',
   });
   assert.deepEqual(s.sales(item.conversationId), [{ value_cents: 8000, notes: 'Corte em 02/12' }]);
@@ -231,7 +231,7 @@ test('Não compareceu marca a falta e leva o lead para Perdido com o motivo', as
   const item = await s.appointment('corte', '2026-12-03 09:00');
   assert.equal((await s.call('POST', { id: item.id, outcome: 'no_show' })).status, 200);
   assert.deepEqual(s.status(item.id), {
-    status: 'nao_compareceu',
+    status: 'no_show',
     payment_status: null,
   });
   assert.deepEqual(s.stage(item.conversationId), {
@@ -256,7 +256,7 @@ test('Serviço gratuito e agendamento manual concluem sem venda', async (t) => {
   );
   assert.equal((await s.call('POST', { id: free.id, outcome: 'done' })).status, 200);
   assert.deepEqual(s.status(free.id), {
-    status: 'concluido',
+    status: 'completed',
     payment_status: null,
   });
   assert.deepEqual(s.sales(free.conversationId), []);
@@ -264,7 +264,7 @@ test('Serviço gratuito e agendamento manual concluem sem venda', async (t) => {
 
   assert.equal((await s.call('POST', { id: manual.id, outcome: 'paid' })).status, 200);
   assert.deepEqual(s.status(manual.id), {
-    status: 'concluido',
+    status: 'completed',
     payment_status: 'paid',
   });
   assert.equal(
@@ -293,7 +293,7 @@ test('Pago e Não compareceu ao mesmo tempo chegam a um só resultado', async (t
     409,
     'quem chegou depois é avisado de que o atendimento já foi resolvido',
   );
-  assert.deepEqual(s.status(missed.id), { status: 'nao_compareceu', payment_status: null });
+  assert.deepEqual(s.status(missed.id), { status: 'no_show', payment_status: null });
   assert.deepEqual(s.sales(missed.conversationId), [], 'falta não vira venda');
   assert.equal(s.stage(missed.conversationId).slug, 'perdido');
 
@@ -305,7 +305,7 @@ test('Pago e Não compareceu ao mesmo tempo chegam a um só resultado', async (t
   const lateNoShow = await s.call('POST', { id: paid.id, outcome: 'no_show' });
   assert.equal(other?.status, 200);
   assert.equal(lateNoShow.status, 409);
-  assert.deepEqual(s.status(paid.id), { status: 'concluido', payment_status: 'paid' });
+  assert.deepEqual(s.status(paid.id), { status: 'completed', payment_status: 'paid' });
   assert.equal(s.sales(paid.conversationId).length, 1);
   assert.equal(s.stage(paid.conversationId).slug, 'fechado');
 });
@@ -317,7 +317,7 @@ test('Confirmação manual não sobrescreve o atendimento que a rotina de 14 dia
   s.betweenReadAndWrite(() => concludeForgottenAttendance(s.env.DB, now));
   const late = await s.call('POST', { id: old.id, outcome: 'paid', value: 80 });
   assert.equal(late.status, 409);
-  assert.deepEqual(s.status(old.id), { status: 'concluido', payment_status: null });
+  assert.deepEqual(s.status(old.id), { status: 'completed', payment_status: null });
   assert.deepEqual(s.sales(old.conversationId), []);
 });
 
@@ -335,7 +335,7 @@ test('Para confirmar e A receber trazem o total, os mais antigos primeiro, e uma
   for (const time of ['09:00', '10:00', '11:00']) {
     const { id } = await s.appointment('corte', `2026-12-02 ${time}`, false);
     s.db.sqlite
-      .prepare(`UPDATE appointments SET status='concluido',payment_status='pending' WHERE id=?`)
+      .prepare(`UPDATE appointments SET status='completed',payment_status='pending' WHERE id=?`)
       .run(id);
   }
 

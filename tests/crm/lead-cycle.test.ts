@@ -56,8 +56,8 @@ async function setup() {
     const at = scheduledAt ?? `2030-01-01 ${String(8 + slot++).padStart(2, '0')}:00`;
     return Number(
       sql(
-        `INSERT INTO appointments(tenant_id,patient_name,scheduled_at,ends_at,status,origin_conversation_id,professional_id,professional_name)
-        VALUES('t','Ana',?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'agendado',?,?,'Bia')`,
+        `INSERT INTO appointments(tenant_id,contact_name,scheduled_at,ends_at,status,origin_conversation_id,professional_id,professional_name)
+        VALUES('t','Ana',?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'scheduled',?,?,'Bia')`,
         at,
         at,
         id,
@@ -220,14 +220,14 @@ test('Atendimento sem confirmação há 14 dias é concluído sem venda e com no
   assert.deepEqual(
     s.row('SELECT status,payment_status,notes FROM appointments WHERE id=?', forgotten),
     {
-      status: 'concluido',
+      status: 'completed',
       payment_status: null,
       notes: 'Concluído sem confirmação depois de 14 dias.',
     },
   );
   assert.equal(
     s.row<{ status: string }>('SELECT status FROM appointments WHERE id=?', recent).status,
-    'agendado',
+    'scheduled',
   );
   assert.equal(s.row<{ n: number }>('SELECT count(*) AS n FROM conversation_conversions').n, 0);
 });

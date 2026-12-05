@@ -7,7 +7,7 @@ test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirm
   const { owner, rejectForeignId } = await tenantAccessFixture(t);
   const route = '/api/appointments';
   const created = await owner.call('POST', route, {
-    patientName: 'Pessoa',
+    contactName: 'Pessoa',
     serviceId: owner.serviceId,
     scheduledAt: '2030-01-07 09:00',
     professionalId: owner.professionalId,
@@ -34,7 +34,7 @@ test('Agendamento recusa serviço, profissional e conversa de outro negócio', a
   );
   const route = '/api/appointments';
   const booking = {
-    patientName: 'Pessoa',
+    contactName: 'Pessoa',
     serviceId: other.serviceId,
     scheduledAt: '2030-01-07 09:00',
     professionalId: other.professionalId,

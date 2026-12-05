@@ -38,29 +38,22 @@ export const updateProfessionalBody = v.object({
 export const agendaDeleteBody = v.object({ id: optionalId });
 
 /** Situações que a criação grava. */
-const newAppointmentStatus = v.optional(v.picklist(['pre_agendado', 'agendado', 'confirmado']));
+const newAppointmentStatus = v.optional(v.picklist(['scheduled', 'confirmed']));
 /**
  * Situações que a edição grava. "Concluído" e "Não compareceu" entram só pelo "Para confirmar",
  * que também registra a venda e move o lead.
  */
-const editableAppointmentStatus = v.optional(v.picklist(['agendado', 'confirmado', 'cancelado']));
+const editableAppointmentStatus = v.optional(v.picklist(['scheduled', 'confirmed', 'canceled']));
 
 export const createAppointmentBody = v.object({
-  patientName: optionalText,
-  patient_name: optionalText,
-  contactWaId: optionalText,
-  contact_wa_id: optionalText,
-  phone: optionalText,
-  name: optionalText,
+  contactName: optionalText,
+  contactPhone: optionalText,
   serviceId: optionalText,
   scheduledAt: optionalText,
-  scheduled_at: optionalText,
   status: newAppointmentStatus,
   notes: optionalText,
   professionalId: optionalProfessionalId,
-  professional_id: optionalProfessionalId,
   conversationId: optionalNullableText,
-  conversation_id: optionalNullableText,
 });
 
 export const updateAppointmentBody = v.object({
@@ -144,7 +137,7 @@ export type AppointmentConflictResponse =
   | {
       conflict: true;
       reason?: string;
-      patientName?: string;
+      contactName?: string;
       startStr?: string;
       endStr?: string;
     };

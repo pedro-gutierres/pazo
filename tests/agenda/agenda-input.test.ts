@@ -151,7 +151,7 @@ test('Bloqueios e modo da agenda mantêm as regras e aceitam o ID do profissiona
 test('Exclusão pela URL aceita o corpo vazio que o navegador envia no DELETE', async (t) => {
   const { owner, raw } = await agendaFixture(t);
   const created = await owner.call('POST', '/api/appointments', {
-    patientName: 'Pessoa',
+    contactName: 'Pessoa',
     serviceId: owner.serviceId,
     scheduledAt: '2030-01-07 09:00',
     professionalId: owner.professionalId,
@@ -178,8 +178,8 @@ function insertDailyAppointments(
   perDay = 1,
 ) {
   const insert = db.sqlite.prepare(
-    `INSERT INTO appointments(tenant_id,patient_name,procedure,scheduled_at,ends_at,status,professional_id)
-     VALUES (?,?,'Consulta',?,?,'agendado',?)`,
+    `INSERT INTO appointments(tenant_id,contact_name,service_name,scheduled_at,ends_at,status,professional_id)
+     VALUES (?,?,'Consulta',?,?,'scheduled',?)`,
   );
   const start = Date.parse(`${firstDay}T00:00:00Z`);
   for (let index = 0; index < count; index++) {
@@ -243,8 +243,8 @@ test('Consulta de conflito confere agendamentos, bloqueios e expediente no servi
   const { db, owner } = await agendaFixture(t);
   db.sqlite
     .prepare(
-      `INSERT INTO appointments(tenant_id,patient_name,procedure,scheduled_at,ends_at,duration,status,professional_id)
-       VALUES (?,?,'Consulta','2030-11-12 10:00','2030-11-12 10:30','30 min','agendado',?)`,
+      `INSERT INTO appointments(tenant_id,contact_name,service_name,scheduled_at,ends_at,duration,status,professional_id)
+       VALUES (?,?,'Consulta','2030-11-12 10:00','2030-11-12 10:30','30 min','scheduled',?)`,
     )
     .run(owner.id, 'Carlos', owner.professionalId);
   db.sqlite
@@ -275,7 +275,7 @@ test('Consulta de conflito confere agendamentos, bloqueios e expediente no servi
   assert.equal(busy.status, 200);
   assert.deepEqual(await busy.json(), {
     conflict: true,
-    patientName: 'Carlos',
+    contactName: 'Carlos',
     startStr: '10:00',
     endStr: '10:30',
   });
@@ -309,4 +309,52 @@ test('Consulta de conflito confere agendamentos, bloqueios e expediente no servi
     professionalId: String(owner.professionalId),
   });
   assert.equal(bad.status, 400);
+});
+
+test('POST /api/appointments exige contactName e scheduledAt preenchidos sem gravar no banco', async (t) => {
+  const { owner, totalChanges } = await agendaFixture(t);
+  const before = totalChanges();
+  const base = {
+    contactName: 'Ana',
+    serviceId: owner.serviceId,
+    scheduledAt: '2030-01-07 09:00',
+    professionalId: owner.professionalId,
+  };
+
+  for (const [body, expectedError, label] of [
+    [{ ...base, contactName: undefined }, 'Informe o nome do contato.', 'sem contactName'],
+    [{ ...base, contactName: '   ' }, 'Informe o nome do contato.', 'contactName vazio'],
+    [
+      { ...base, scheduledAt: undefined },
+      'Informe a data e o horário do agendamento.',
+      'sem scheduledAt',
+    ],
+    [
+      { ...base, scheduledAt: '   ' },
+      'Informe a data e o horário do agendamento.',
+      'scheduledAt vazio',
+    ],
+  ] as const) {
+    const response = await owner.call('POST', '/api/appointments', body);
+    assert.equal(response.status, 400, label);
+    assert.deepEqual(await response.json(), { error: expectedError }, label);
+    assert.equal(totalChanges(), before, label);
+  }
+});
+
+test('Tabela appointments rejeita status fora dos valores oficiais pela restrição CHECK', async (t) => {
+  const { db, owner } = await agendaFixture(t);
+  const insert = db.sqlite.prepare(
+    `INSERT INTO appointments(tenant_id,contact_name,service_name,scheduled_at,ends_at,status,professional_id)
+     VALUES (?,'Ana','Consulta','2030-01-07 09:00','2030-01-07 09:30',?,?)`,
+  );
+
+  for (const invalidStatus of ['banana', 'agendado', 'confirmado', 'concluido', 'cancelado']) {
+    assert.throws(
+      () => insert.run(owner.id, invalidStatus, owner.professionalId),
+      /CHECK constraint failed/i,
+      invalidStatus,
+    );
+  }
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM appointments').get()?.total, 0);
 });

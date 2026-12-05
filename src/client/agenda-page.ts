@@ -27,7 +27,7 @@ import {
 } from './agenda/agenda-state';
 import type { CalendarDay } from './agenda/agenda-views';
 import type { ClientAppointment } from './types';
-import { goToChatWithPatient, handleDeleteAppointment } from './agenda/appointment-actions';
+import { goToChatWithContact, handleDeleteAppointment } from './agenda/appointment-actions';
 import { refreshAttendance } from './agenda/attendance-panel';
 import { AgendaReadiness, NewAppointmentButton } from './business/agenda-readiness';
 import { agendaMissing, goToTrainingAndHighlightMissing } from './business/readiness';
@@ -103,14 +103,14 @@ const newModal: Omit<
   seq: 0,
   saving: false,
   fromInstagram: false,
-  patientName: '',
-  patientPhone: '',
+  contactName: '',
+  contactPhone: '',
   serviceId: '',
   professionalId: '',
   date: '',
   hour: '09',
   minute: '00',
-  status: 'agendado',
+  status: 'scheduled',
   notes: '',
   slotCheck: { state: 'idle' },
 };
@@ -119,16 +119,16 @@ const detailsModal: Omit<AppointmentDetailsState, 'solo' | 'professionals' | 'se
   open: false,
   saving: false,
   appointmentId: null,
-  patientName: '-',
-  patientPhone: '-',
-  procedure: '-',
+  contactName: '-',
+  contactPhone: '-',
+  serviceName: '-',
   duration: '-',
   scheduledAt: '-',
   confirmed: false,
   confirmedByAi: false,
   serviceId: '',
   professionalId: '',
-  status: 'agendado',
+  status: 'scheduled',
   notes: '',
 };
 
@@ -157,7 +157,7 @@ function drawCalendarAndDaily() {
       today: key === todayStr,
       selected: key === ui.calSelectedDate,
       count: dayAppointments.length,
-      pending: dayAppointments.some((a) => a.status === 'agendado' || a.status === 'pre_agendado'),
+      pending: dayAppointments.some((a) => a.status === 'scheduled'),
     });
   }
 
@@ -216,15 +216,11 @@ function drawTable() {
   const filter = ui.tableStatus || 'todos';
   const filtered = appointments.value.filter((a) => {
     const matchSearch =
-      (a.patient_name || '').toLowerCase().includes(search) ||
-      (a.procedure || '').toLowerCase().includes(search) ||
+      (a.contact_name || '').toLowerCase().includes(search) ||
+      (a.service_name || '').toLowerCase().includes(search) ||
       (a.professional_name || '').toLowerCase().includes(search) ||
-      (a.contact_wa_id || '').includes(search);
-    const matchStatus =
-      filter === 'todos' ||
-      (filter === 'agendado'
-        ? a.status === 'agendado' || a.status === 'pre_agendado'
-        : a.status === filter);
+      (a.contact_phone || '').includes(search);
+    const matchStatus = filter === 'todos' || a.status === filter;
     return matchSearch && matchStatus;
   });
 
@@ -313,7 +309,7 @@ function refreshSlotCheck(force = false) {
         ? {
             state: 'conflict',
             reason: data.reason,
-            patientName: data.patientName,
+            contactName: data.contactName,
             startStr: data.startStr,
             endStr: data.endStr,
           }
@@ -425,7 +421,7 @@ function goToToday() {
 }
 
 export function openAppointmentModal(
-  defaultProc = '',
+  defaultService = '',
   defaultDate = '',
   defaultTime = '09:00',
   conversationId?: string,
@@ -446,20 +442,20 @@ export function openAppointmentModal(
     defaultMinute = String(snappedM).padStart(2, '0');
   }
   const services = agendaServices.value;
-  const serviceId = services.some((item) => item.id === defaultProc) ? defaultProc : '';
+  const serviceId = services.some((item) => item.id === defaultService) ? defaultService : '';
   Object.assign(newModal, {
     open: true,
     seq: ++newModalSeq,
     saving: false,
     fromInstagram: Boolean(conversationId && channel === 'instagram'),
-    patientName: '',
-    patientPhone: '',
+    contactName: '',
+    contactPhone: '',
     serviceId,
     professionalId: pickProfessionalForService(serviceId, ''),
     date: defaultDate || ui.calSelectedDate || new Date().toISOString().slice(0, 10),
     hour: defaultHour,
     minute: defaultMinute,
-    status: 'agendado',
+    status: 'scheduled',
     notes: '',
     slotCheck: { state: 'idle' },
   });
@@ -479,8 +475,8 @@ function closeAppointmentModal() {
 }
 
 async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
-  const patientName = newModal.patientName.trim();
-  const contactWaId = newModal.patientPhone.trim();
+  const contactName = newModal.contactName.trim();
+  const contactPhone = newModal.contactPhone.trim();
   const serviceId = newModal.serviceId;
   const soloActiveProf = isSoloWorkspace()
     ? professionals.value.find((p) => Boolean(p.active))
@@ -493,11 +489,11 @@ async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
   const dateVal = newModal.date;
 
   const issues = [
-    { field: payload.nameInput, missing: !patientName, message: 'Informe o nome do paciente.' },
+    { field: payload.nameInput, missing: !contactName, message: 'Informe o nome do contato.' },
     {
       field: payload.phoneInput,
-      missing: !newModal.fromInstagram && !contactWaId,
-      message: 'Informe o telefone do paciente.',
+      missing: !newModal.fromInstagram && !contactPhone,
+      message: 'Informe o telefone do contato.',
     },
     { field: payload.serviceSelect, missing: !serviceId, message: 'Selecione o serviço.' },
     {
@@ -505,7 +501,7 @@ async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
       missing: !professionalId,
       message: 'Selecione o profissional.',
     },
-    { field: payload.dateInput, missing: !dateVal, message: 'Selecione a data da consulta.' },
+    { field: payload.dateInput, missing: !dateVal, message: 'Selecione a data do atendimento.' },
   ]
     .filter((issue) => issue.missing)
     .map(({ field, message }) => ({ field, message, resolved: () => !!field.value.trim() }));
@@ -521,8 +517,8 @@ async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        patientName,
-        contactWaId,
+        contactName,
+        contactPhone,
         serviceId,
         scheduledAt,
         status: newModal.status,
@@ -550,17 +546,17 @@ async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
 function openAppointmentDetailsModal(id: number) {
   const app = appointments.value.find((a) => a.id === id);
   if (!app) return;
-  const dur = app.duration || getServiceDuration(app.service_id);
+  const dur = app.duration || getServiceDuration(app.service_id ?? undefined);
   Object.assign(detailsModal, {
     open: true,
     saving: false,
     appointmentId: id,
-    patientName: app.patient_name || '-',
-    patientPhone: app.contact_wa_id || '-',
-    procedure: appointmentLabel(app, 'Avaliação Inicial'),
+    contactName: app.contact_name || '-',
+    contactPhone: app.contact_phone || '-',
+    serviceName: appointmentLabel(app, 'Atendimento'),
     duration: dur ? `${dur} estimada` : 'Tempo padrão',
     scheduledAt: formatScheduleDateTime(app.scheduled_at),
-    confirmed: app.status === 'confirmado',
+    confirmed: app.status === 'confirmed',
     confirmedByAi: app.confirmed_by === 'ai',
     serviceId: app.service_id || '',
     professionalId: app.professional_id ? String(app.professional_id) : '',
@@ -571,9 +567,8 @@ function openAppointmentDetailsModal(id: number) {
   if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
 }
 
-/** Situação mostrada na janela de detalhes: "pré-agendado" aparece como agendado. */
 function detailsStatus(app: ClientAppointment | undefined) {
-  return app?.status === 'pre_agendado' ? 'agendado' : app?.status || 'agendado';
+  return app?.status || 'scheduled';
 }
 
 function closeAppointmentDetailsModal() {
@@ -590,15 +585,15 @@ function openAppointmentConversation(id: number) {
     (app.origin_channel === 'instagram' || app.origin_channel === 'whatsapp')
   ) {
     void openConversation(app.origin_conversation_id, app.origin_channel);
-  } else if (app.contact_wa_id) {
-    void goToChatWithPatient(app.contact_wa_id);
+  } else if (app.contact_phone) {
+    void goToChatWithContact(app.contact_phone);
   }
 }
 
 function handleDetailOpenChat() {
   const id = detailsModal.appointmentId;
   const app = id ? appointments.value.find((a) => a.id === id) : undefined;
-  if (!app || (!app.contact_wa_id && !app.origin_conversation_id)) return;
+  if (!app || (!app.contact_phone && !app.origin_conversation_id)) return;
   closeAppointmentDetailsModal();
   openAppointmentConversation(app.id);
 }

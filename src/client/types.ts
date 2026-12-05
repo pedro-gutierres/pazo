@@ -80,35 +80,22 @@ export interface ClientMessage {
 export interface ClientAppointment {
   id: number;
   tenant_id: string;
-  patient_name: string;
-  patient_phone: string;
+  contact_name: string;
+  contact_phone?: string | null;
   professional_id: number;
   professional_name?: string;
-  procedure_name?: string;
-  start_time: string;
-  end_time: string;
-  status:
-    | 'scheduled'
-    | 'confirmed'
-    | 'canceled'
-    | 'completed'
-    | 'no_show'
-    | 'agendado'
-    | 'pre_agendado'
-    | 'confirmado'
-    | 'concluido'
-    | 'nao_compareceu'
-    | 'cancelado';
+  service_name?: string | null;
+  start_time?: string;
+  end_time?: string;
+  status: 'scheduled' | 'confirmed' | 'canceled' | 'completed' | 'no_show';
   notes?: string | null;
   created_at?: string;
   scheduled_at?: string;
-  procedure?: string;
-  service_id?: string;
+  service_id?: string | null;
   duration?: string;
-  contact_wa_id?: string;
   confirmed_by?: string;
   created_by_name?: string;
-  origin_conversation_id?: string;
+  origin_conversation_id?: string | null;
   origin_channel?: string;
 }
 

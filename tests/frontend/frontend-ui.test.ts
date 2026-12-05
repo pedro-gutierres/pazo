@@ -928,7 +928,7 @@ test('Modal de novo agendamento consulta o servidor e avisa conflito em mês for
           status: 200,
           json: async () => ({
             conflict: true,
-            patientName: 'Carlos',
+            contactName: 'Carlos',
             startStr: '10:00',
             endStr: '10:30',
           }),
@@ -6147,12 +6147,17 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     };
     panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     const team: Array<{ id: number; name: string; active: number }> = [];
-    const appointment = (id: number, professionalId: number, patient: string, date: string) => ({
+    const appointment = (
+      id: number,
+      professionalId: number,
+      contactName: string,
+      date: string,
+    ) => ({
       id,
       professional_id: professionalId,
-      patient_name: patient,
-      procedure: 'Consulta',
-      status: 'agendado',
+      contact_name: contactName,
+      service_name: 'Consulta',
+      status: 'scheduled',
       scheduled_at: date + ' 10:00',
       duration: '30 min',
     });

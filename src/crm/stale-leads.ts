@@ -17,7 +17,7 @@ export async function expireStaleLeads(db: D1Database, now = Date.now()) {
       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id
         AND m.direction='in' AND julianday(m.created_at)>=julianday(?1))
       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.origin_conversation_id=conversations.id
-        AND a.status IN ('agendado','pre_agendado','confirmado'))
+        AND a.status IN ('scheduled','confirmed'))
       AND NOT EXISTS (SELECT 1 FROM payment_claims p WHERE p.conversation_id=conversations.id AND p.status='pending')
       AND EXISTS (SELECT 1 FROM crm_stages s WHERE s.tenant_id=conversations.tenant_id AND s.kind='lost')`)
     .bind(cutoff, staleLeadReason)

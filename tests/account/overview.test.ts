@@ -212,8 +212,8 @@ test('overview aggregates leads and sales in the selected São Paulo period', as
     UPDATE conversations SET crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id='clienta' AND kind='lost')
       WHERE id='private-conversation';
     INSERT INTO professionals(tenant_id,name) VALUES('clienta','Equipe');
-    INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,status,scheduled_at,created_at,confirmed_at,professional_id)
-    SELECT 'clienta','5511999998888','Nome Confidencial','cancelado','2026-03-09 18:00:00','2026-03-02 11:00:00','2026-03-03 12:00:00',id
+    INSERT INTO appointments(tenant_id,contact_phone,contact_name,status,scheduled_at,created_at,confirmed_at,professional_id)
+    SELECT 'clienta','5511999998888','Nome Confidencial','canceled','2026-03-09 18:00:00','2026-03-02 11:00:00','2026-03-03 12:00:00',id
     FROM professionals WHERE tenant_id='clienta';`);
   const range = periodRange('today', Date.parse('2026-03-02T02:00:00Z'))!;
   assert.deepEqual(range, { start: '2026-03-01T03:00:00.000Z', end: '2026-03-02T03:00:00.000Z' });

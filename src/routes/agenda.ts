@@ -338,11 +338,17 @@ export async function handleAgendaRoutes(
     if (request.method === 'POST') {
       const body = await readJsonBody(request, createAppointmentBody, agendaBodyLimit);
       try {
-        const pName = body.patientName || body.patient_name || body.name || 'Paciente sem nome';
-        const pPhone = body.contactWaId || body.contact_wa_id || body.phone || '';
-        const pSched = body.scheduledAt || body.scheduled_at || 'A combinar';
-        const pStatus = body.status || 'pre_agendado';
-        const pNotes = body.notes || '';
+        const contactName = body.contactName?.trim() ?? '';
+        if (!contactName) {
+          return jsonResponse({ error: 'Informe o nome do contato.' }, 400);
+        }
+        const scheduledAt = body.scheduledAt?.trim() ?? '';
+        if (!scheduledAt) {
+          return jsonResponse({ error: 'Informe a data e o horário do agendamento.' }, 400);
+        }
+        const contactPhone = body.contactPhone?.trim() ?? '';
+        const status = body.status || 'scheduled';
+        const notes = body.notes || '';
 
         const config = tenantConfig(auth.tenant);
         const service = bookableCatalogServices(config).find((item) => item.id === body.serviceId);
@@ -357,7 +363,7 @@ export async function handleAgendaRoutes(
           }
           return jsonResponse({ error: 'Selecione um serviço cadastrado com duração.' }, 400);
         }
-        let profId = Number(body.professionalId ?? body.professional_id);
+        let profId = Number(body.professionalId);
         if ((!Number.isSafeInteger(profId) || profId <= 0) && config.team_structure === 'solo') {
           profId = (await ensureSoloProfessionalId(env.DB, tenantId)) ?? 0;
         }
@@ -378,17 +384,17 @@ export async function handleAgendaRoutes(
         );
         const actor = (await getUserById(env.DB, auth.session.userId))?.name || null;
 
-        const originConversationId = body.conversationId || body.conversation_id;
+        const originConversationId = body.conversationId;
         const res = originConversationId
           ? await createAppointmentFromConversation(
               env.DB,
               tenantId,
               originConversationId,
-              pName,
+              contactName,
               service.name,
-              pSched,
-              pStatus,
-              pNotes,
+              scheduledAt,
+              status,
+              notes,
               service.duration,
               professional.id,
               professional.name,
@@ -398,12 +404,12 @@ export async function handleAgendaRoutes(
           : await createAppointment(
               env.DB,
               tenantId,
-              pPhone,
-              pName,
+              contactPhone,
+              contactName,
               service.name,
-              pSched,
-              pStatus,
-              pNotes,
+              scheduledAt,
+              status,
+              notes,
               service.duration,
               professional.id,
               professional.name,
@@ -460,7 +466,7 @@ export async function handleAgendaRoutes(
         const reassigned = nextProfId !== undefined && nextProfId !== existing.professional_id;
         const rescheduled =
           body.scheduledAt !== undefined ||
-          (existing.status === 'cancelado' && targetStatus !== 'cancelado');
+          (existing.status === 'canceled' && targetStatus !== 'canceled');
         let professional: ProfessionalRecord | null = null;
         let assignment:
           | (AppointmentService & {
@@ -495,7 +501,7 @@ export async function handleAgendaRoutes(
             previousProfessionalId: existing.professional_id ?? null,
             previousScheduledAt: existing.scheduled_at,
           };
-          if (targetStatus !== 'cancelado') {
+          if (targetStatus !== 'canceled') {
             const check = await checkAppointmentConflict(
               env.DB,
               tenantId,
@@ -523,7 +529,7 @@ export async function handleAgendaRoutes(
         });
         if (!updated)
           return jsonResponse({ error: 'O agendamento mudou. Atualize e tente novamente.' }, 409);
-        if (body.status === 'confirmado') startIntegrationDeliveries(env, ctx, tenantId);
+        if (body.status === 'confirmed') startIntegrationDeliveries(env, ctx, tenantId);
         return jsonResponse({ success: true });
       } catch (err) {
         if (/APPOINTMENT_CONFLICT|VALID_APPOINTMENT_REQUIRED/.test(String(err)))

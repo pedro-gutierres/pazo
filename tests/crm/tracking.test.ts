@@ -861,10 +861,10 @@ test('records only a successful handoff and the first appointment confirmation',
   );
   const booked = await owner('/api/appointments', 'POST', {
     conversationId: id,
-    patientName: 'Contato',
+    contactName: 'Contato',
     serviceId: 'consulta',
     scheduledAt: '2031-01-06 09:00',
-    status: 'agendado',
+    status: 'scheduled',
     professionalId: Number(professional.lastInsertRowid),
   });
   assert.equal(booked.status, 200);
@@ -876,9 +876,9 @@ test('records only a successful handoff and the first appointment confirmation',
     id,
   );
   await Promise.all([
-    updateAppointmentStatus(env.DB, 'a', appointmentId, 'confirmado', 'ai'),
+    updateAppointmentStatus(env.DB, 'a', appointmentId, 'confirmed', 'ai'),
     updateAppointmentDetails(env.DB, 'a', appointmentId, {
-      status: 'confirmado',
+      status: 'confirmed',
       notes: 'Salva após confirmar',
     }),
   ]);

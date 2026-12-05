@@ -143,7 +143,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   // src/agenda/
   {
     file: 'src/agenda/attendance-outcome.ts',
-    snippet: "UPDATE appointments SET status='concluido',payment_status=NULL",
+    snippet: "UPDATE appointments SET status='completed',payment_status=NULL",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason:
       'concludeForgottenAttendance encerra atendimentos sem confirmação após 14 dias em todos os negócios.',

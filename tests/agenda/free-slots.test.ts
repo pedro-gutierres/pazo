@@ -30,9 +30,9 @@ function setup(t: TestContext) {
       ...db.sqlite.prepare('SELECT * FROM professionals WHERE id=?').get(id),
     } as ProfessionalRecord;
   };
-  const book = (pro: ProfessionalRecord, start: string, end: string, status = 'agendado') =>
+  const book = (pro: ProfessionalRecord, start: string, end: string, status = 'scheduled') =>
     db.sqlite
-      .prepare(`INSERT INTO appointments(tenant_id,patient_name,scheduled_at,ends_at,status,
+      .prepare(`INSERT INTO appointments(tenant_id,contact_name,scheduled_at,ends_at,status,
         professional_id,professional_name) VALUES('t','Ana',?,?,?,?,?)`)
       .run(start, end, status, pro.id, pro.name);
   const block = (pro: ProfessionalRecord, start: string, end: string) =>
@@ -59,7 +59,7 @@ test('Horários livres respeitam expediente, intervalo, bloqueio, agendamentos e
     breakEnd: null,
   });
   s.book(bia, '2030-01-07 08:30', '2030-01-07 09:30');
-  s.book(bia, '2030-01-07 08:00', '2030-01-07 08:30', 'cancelado');
+  s.book(bia, '2030-01-07 08:00', '2030-01-07 08:30', 'canceled');
   s.block(bia, '2030-01-07 11:00', '2030-01-07 11:30');
 
   assert.deepEqual(await s.slots([bia, caio], '30 min', '2030-01-07'), [

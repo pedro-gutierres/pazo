@@ -548,15 +548,15 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
     );
     const saved = await db
       .prepare(
-        'SELECT patient_name, procedure, duration, scheduled_at FROM appointments WHERE tenant_id = ?1',
+        'SELECT contact_name, service_name, duration, scheduled_at FROM appointments WHERE tenant_id = ?1',
       )
       .bind(ws.id)
       .first<any>();
     assert.deepEqual(
       { ...saved },
       {
-        patient_name: 'Beatriz',
-        procedure: 'Limpeza Profunda',
+        contact_name: 'Beatriz',
+        service_name: 'Limpeza Profunda',
         duration: '45 min',
         scheduled_at: '2030-04-10 10:00',
       },
@@ -716,8 +716,8 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
   // Bloqueia um horário já ocupado na agenda do Pro Limpeza
   await db
     .prepare(
-      `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, ends_at, status, duration, professional_id, professional_name)
-     VALUES (?1, '5511888887777', 'Outro Cliente', 'Limpeza Profunda', '2030-06-10 10:00', '2030-06-10 10:45', 'agendado', '45 min', ?2, 'Pro Limpeza')`,
+      `INSERT INTO appointments (tenant_id, contact_phone, contact_name, service_name, scheduled_at, ends_at, status, duration, professional_id, professional_name)
+     VALUES (?1, '5511888887777', 'Outro Cliente', 'Limpeza Profunda', '2030-06-10 10:00', '2030-06-10 10:45', 'scheduled', '45 min', ?2, 'Pro Limpeza')`,
     )
     .bind(ws.id, proLimpeza)
     .run();
@@ -815,15 +815,15 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
     );
     const created = await db
       .prepare(
-        "SELECT patient_name, procedure, duration, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1 AND patient_name = 'Fernanda'",
+        "SELECT contact_name, service_name, duration, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1 AND contact_name = 'Fernanda'",
       )
       .bind(ws.id)
       .first<any>();
     assert.deepEqual(
       { ...created },
       {
-        patient_name: 'Fernanda',
-        procedure: 'Limpeza Profunda',
+        contact_name: 'Fernanda',
+        service_name: 'Limpeza Profunda',
         duration: '45 min',
         professional_id: proLimpeza,
         scheduled_at: '2030-06-10 11:00',
@@ -1070,14 +1070,14 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
     assert.doesNotMatch(confirmMock.whatsappMessages[0], /Horário trocado/);
     const appt = await db
       .prepare(
-        'SELECT patient_name, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1',
+        'SELECT contact_name, professional_id, scheduled_at FROM appointments WHERE tenant_id = ?1',
       )
       .bind(ws.id)
       .first<any>();
     assert.deepEqual(
       { ...appt },
       {
-        patient_name: 'Rafael',
+        contact_name: 'Rafael',
         professional_id: closerId,
         scheduled_at: offeredSlot,
       },
@@ -1509,8 +1509,8 @@ test('9. Horários livres: produção e simulador consultam a mesma agenda real,
   const book = (start: string, end: string) =>
     db
       .prepare(
-        `INSERT INTO appointments (tenant_id, patient_name, scheduled_at, ends_at, status, professional_id, professional_name)
-         VALUES (?1, 'Cliente', ?2, ?3, 'agendado', ?4, 'Dra. Ana')`,
+        `INSERT INTO appointments (tenant_id, contact_name, scheduled_at, ends_at, status, professional_id, professional_name)
+         VALUES (?1, 'Cliente', ?2, ?3, 'scheduled', ?4, 'Dra. Ana')`,
       )
       .bind(ws.id, start, end, proId)
       .run();

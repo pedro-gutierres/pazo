@@ -2,17 +2,19 @@ import { ruleCanScheduleSql } from '../rules/repository';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'completed' | 'no_show' | 'canceled';
+
 export interface AppointmentRecord {
   service_id: string | null;
   id: number;
   tenant_id: string;
-  contact_wa_id: string | null;
+  contact_phone: string | null;
   origin_conversation_id?: string | null;
   origin_channel?: string;
-  patient_name: string;
-  procedure: string | null;
+  contact_name: string;
+  service_name: string | null;
   scheduled_at: string;
-  status: 'agendado' | 'pre_agendado' | 'confirmado' | 'concluido' | 'nao_compareceu' | 'cancelado';
+  status: AppointmentStatus;
   payment_status?: 'pending' | 'paid' | null;
   duration?: string;
   notes: string | null;
@@ -133,11 +135,11 @@ export const currentAiWindow = (
 export async function createAppointment(
   db: D1Database,
   tenantId: string,
-  contactWaId: string | null,
-  patientName: string,
-  procedure: string,
+  contactPhone: string | null,
+  contactName: string,
+  serviceName: string,
   scheduledAt: string,
-  status: string = 'agendado',
+  status: AppointmentStatus = 'scheduled',
   notes: string = '',
   duration: string = '30 min',
   professionalId: number | null = null,
@@ -196,14 +198,14 @@ export async function createAppointment(
       return {
         success: false,
         conflict: true,
-        message: `Conflito de horário! Já existe consulta agendada${profSuffix} para ${c.patient_name} (${c.procedure || 'Consulta'}) em ${c.scheduled_at} (${c.duration || '30 min'}).`,
+        message: `Conflito de horário! Já existe agendamento${profSuffix} para ${c.contact_name} (${c.service_name || 'Atendimento'}) em ${c.scheduled_at} (${c.duration || '30 min'}).`,
       };
     }
   }
 
   try {
     const phone =
-      contactWaId && /^[+\d(). -]+$/.test(contactWaId) ? contactWaId.replace(/\D/g, '') : '';
+      contactPhone && /^[+\d(). -]+$/.test(contactPhone) ? contactPhone.replace(/\D/g, '') : '';
     const origin =
       !aiAction && phone
         ? await db
@@ -216,17 +218,17 @@ export async function createAppointment(
         : null;
     const result = await db
       .prepare(
-        `INSERT INTO appointments (tenant_id, contact_wa_id, patient_name, procedure, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision)
+        `INSERT INTO appointments (tenant_id, contact_phone, contact_name, service_name, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
-         CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?18,?21
+         CASE WHEN ?6='confirmed' THEN datetime('now') END,CASE WHEN ?6='confirmed' THEN 'human' END,?18,?21
        WHERE (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
          AND ${matchingServiceSnapshot('?1', '?9', '?22', '?23')}`,
       )
       .bind(
         tenantId,
-        contactWaId,
-        patientName,
-        procedure,
+        contactPhone,
+        contactName,
+        serviceName,
         scheduledAt.replace('T', ' '),
         status,
         notes,
@@ -267,10 +269,10 @@ export async function createAppointmentFromConversation(
   db: D1Database,
   tenantId: string,
   conversationId: string,
-  patientName: string,
-  procedure: string,
+  contactName: string,
+  serviceName: string,
   scheduledAt: string,
-  status = 'agendado',
+  status: AppointmentStatus = 'scheduled',
   notes = '',
   duration = '30 min',
   professionalId: number | null = null,
@@ -306,16 +308,16 @@ export async function createAppointmentFromConversation(
     };
   try {
     const result = await db
-      .prepare(`INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,procedure,scheduled_at,
+      .prepare(`INSERT INTO appointments(tenant_id,contact_phone,contact_name,service_name,scheduled_at,
       status,notes,duration,professional_id,professional_name,ends_at,created_by_name,origin_conversation_id,origin_channel,confirmed_at,confirmed_by,service_id)
       SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,
-        CASE WHEN ?6='confirmado' THEN datetime('now') END,CASE WHEN ?6='confirmado' THEN 'human' END,?15
+        CASE WHEN ?6='confirmed' THEN datetime('now') END,CASE WHEN ?6='confirmed' THEN 'human' END,?15
       WHERE ${matchingServiceSnapshot('?1', '?9', '?16', '?17')}`)
       .bind(
         tenantId,
         conversation.channel === 'whatsapp' ? conversation.external_contact_id : null,
-        patientName,
-        procedure,
+        contactName,
+        serviceName,
         scheduledAt.replace('T', ' '),
         status,
         notes,

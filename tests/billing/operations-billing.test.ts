@@ -597,11 +597,11 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     );
     assert.match(booked, /📅 Limpeza · .* · com Profissional/);
     const appointment = await db
-      .prepare('SELECT service_id, procedure, duration FROM appointments')
+      .prepare('SELECT service_id, service_name, duration FROM appointments')
       .first();
     assert.deepEqual(
       { ...appointment },
-      { service_id: 'limpeza', procedure: 'Limpeza', duration: '40 min' },
+      { service_id: 'limpeza', service_name: 'Limpeza', duration: '40 min' },
     );
 
     const conflict = await send('Quero outra limpeza no mesmo horário.', (body, round) => {
@@ -1336,12 +1336,12 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
   await ready(db, user.id);
   await db
     .prepare(
-      "INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'paciente','Dado sigiloso','2030-01-01 10:00','agendado',id,'2030-01-01 10:30' FROM professionals WHERE tenant_id=?1",
+      "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'paciente','Dado sigiloso','2030-01-01 10:00','scheduled',id,'2030-01-01 10:30' FROM professionals WHERE tenant_id=?1",
     )
     .bind(user.id)
     .run();
   const network = mockNetwork(
-    'Simulação <<<AGENDAR: {"patient_name":"Falso","scheduled_at":"2030-01-01 11:00"}>>> <<<CONFIRMAR: {"appointment_id":1}>>>',
+    'Simulação <<<AGENDAR: {"contact_name":"Falso","scheduled_at":"2030-01-01 11:00"}>>> <<<CONFIRMAR: {"appointment_id":1}>>>',
   );
   try {
     for (const path of ['/api/support/chat', '/api/attendance/simulation']) {
@@ -1357,7 +1357,7 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
     assert.equal((await db.prepare('SELECT count(*) AS n FROM appointments').first<any>()).n, 1);
     assert.equal(
       (await db.prepare('SELECT status FROM appointments').first<any>()).status,
-      'agendado',
+      'scheduled',
     );
     assert.equal((await db.prepare('SELECT count(*) AS n FROM messages').first<any>()).n, 0);
     assert.equal(network.calls.length, 2);
@@ -1791,7 +1791,7 @@ test('Fila e cron não chamam IA nem enviam mensagens enquanto pausados', async 
   );
   await db
     .prepare(
-      "INSERT INTO appointments(tenant_id,contact_wa_id,patient_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'5511999999999','Pessoa',?2,'agendado',id,substr(?2,1,11)||'10:30' FROM professionals WHERE tenant_id=?1",
+      "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'5511999999999','Pessoa',?2,'scheduled',id,substr(?2,1,11)||'10:30' FROM professionals WHERE tenant_id=?1",
     )
     .bind(user.id, tomorrow + ' 10:00')
     .run();
@@ -1876,11 +1876,11 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
     .first<number>('id'))!;
   const url = '/api/appointments';
   const booking = {
-    patientName: 'Pessoa',
+    contactName: 'Pessoa',
     serviceId: 'avaliacao',
     professionalId,
     scheduledAt: '2030-01-01 09:00',
-    status: 'agendado',
+    status: 'scheduled',
   };
   assert.equal(
     (await api(env, url, user.cookie, { ...booking, serviceId: undefined })).status,
@@ -1903,20 +1903,22 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
   await db.prepare('UPDATE professionals SET active=1 WHERE id=?1').bind(professionalId).run();
   const saved = await api(env, url, user.cookie, {
     ...booking,
-    procedure: 'Inventado',
+    serviceName: 'Inventado',
     duration: '5 min',
   });
   assert.equal(saved.status, 200);
   const { id } = (await saved.json()) as { id: number };
   const row = await db
-    .prepare('SELECT service_id,procedure,duration,professional_id FROM appointments WHERE id=?1')
+    .prepare(
+      'SELECT service_id,service_name,duration,professional_id FROM appointments WHERE id=?1',
+    )
     .bind(id)
     .first();
   assert.deepEqual(
     { ...row },
     {
       service_id: 'avaliacao',
-      procedure: 'Avaliação',
+      service_name: 'Avaliação',
       duration: '30 min',
       professional_id: professionalId,
     },
@@ -1951,10 +1953,7 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
       .first('professional_id'),
     alternateId,
   );
-  assert.equal(
-    (await api(env, url, user.cookie, { id, status: 'cancelado' }, 'PATCH')).status,
-    200,
-  );
+  assert.equal((await api(env, url, user.cookie, { id, status: 'canceled' }, 'PATCH')).status, 200);
   assert.equal(
     (await api(env, '/api/professionals', user.cookie, { id: alternateId }, 'DELETE')).status,
     409,
@@ -2669,7 +2668,7 @@ test('Banco impede duas consultas simultâneas no mesmo profissional e horário'
         'Pessoa ' + i,
         'Avaliação',
         '2030-01-01 10:00',
-        'agendado',
+        'scheduled',
         '',
         '30 min',
         prof.id,
@@ -3641,7 +3640,7 @@ test('Trocar de plano mantém todos os profissionais e permite novas consultas',
         'Paciente',
         'Avaliação',
         '2030-01-01 10:00',
-        'agendado',
+        'scheduled',
         null,
         '30 min',
         third.id,
@@ -3675,7 +3674,7 @@ test('Trocar de plano mantém todos os profissionais e permite novas consultas',
         'Outra pessoa',
         'Avaliação',
         '2030-01-01 11:00',
-        'agendado',
+        'scheduled',
         null,
         '30 min',
         third.id,
@@ -5496,7 +5495,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     await inbound(env, user.id, 'closer-reserva');
     const appointments = db.sqlite
       .prepare(
-        'SELECT service_id,procedure,professional_id,duration FROM appointments WHERE tenant_id=?',
+        'SELECT service_id,service_name,professional_id,duration FROM appointments WHERE tenant_id=?',
       )
       .all(user.id);
     assert.deepEqual(
@@ -5504,7 +5503,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
       [
         {
           service_id: 'estrategia',
-          procedure: 'Sessão de estratégia',
+          service_name: 'Sessão de estratégia',
           professional_id: professionalId,
           duration: '45 min',
         },
@@ -6441,12 +6440,12 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   try {
     await inbound(env, owner.id, 'catalog-valid-professional');
     const appointment = await db
-      .prepare('SELECT procedure,duration,professional_id FROM appointments WHERE tenant_id=?1')
+      .prepare('SELECT service_name,duration,professional_id FROM appointments WHERE tenant_id=?1')
       .bind(owner.id)
       .first();
     assert.deepEqual(
       { ...appointment },
-      { procedure: 'Revisão', duration: '45 min', professional_id: first },
+      { service_name: 'Revisão', duration: '45 min', professional_id: first },
     );
   } finally {
     validBooking.restore();
