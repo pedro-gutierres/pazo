@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker from '../../src/index';
@@ -369,13 +369,13 @@ test('Aceite de convite limita verificações de senha por conta, mesmo entre eq
   );
 });
 
-test('Convite revogado durante o aceite não vira acesso, e dois aceites simultâneos não quebram', async (t) => {
+async function inviteFixture(t: TestContext, slug: string) {
   const db = new MockD1Database();
   t.after(() => db.sqlite.close());
   db.applyMigrations(path.resolve('migrations'));
   const env = createTestEnv(db);
-  const owner = await registerOwner(env, 'dona-convites@pazo.dev');
-  await createWorkspace(env, owner.cookie, 'Studio');
+  const owner = await registerOwner(env, `dona-${slug}@pazo.dev`);
+  const workspace = await createWorkspace(env, owner.cookie, 'Studio');
   const headers = {
     'X-Requested-With': 'Pazo',
     'content-type': 'application/json',
@@ -390,10 +390,7 @@ test('Convite revogado durante o aceite não vira acesso, e dois aceites simult�
       }),
       env,
     );
-  assert.equal(
-    (await api('/api/team', 'PUT', { name: 'Convites', slug: 'convites-corrida' })).status,
-    201,
-  );
+  assert.equal((await api('/api/team', 'PUT', { name: 'Equipe', slug })).status, 201);
   const invite = async (email: string) => {
     const response = await api('/api/team/invites', 'POST', {
       name: 'Convidada',
@@ -415,31 +412,39 @@ test('Convite revogado durante o aceite não vira acesso, e dois aceites simult�
       env,
     );
   };
+  /** Roda `action` logo depois da leitura cujo SQL casa com `pattern`, uma vez só. */
+  const afterRead = (pattern: RegExp, action: () => Promise<void>) => {
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      const statement = prepare(sql);
+      if (!pattern.test(sql)) return statement;
+      db.prepare = prepare;
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values: unknown[]) => {
+        const bound = bind(...values);
+        const first = bound.first.bind(bound);
+        bound.first = (async (column?: string) => {
+          const row = await first(column);
+          await action();
+          return row;
+        }) as typeof bound.first;
+        return bound;
+      };
+      return statement;
+    };
+  };
   const count = (sql: string) => Number(db.sqlite.prepare(sql).get()?.n);
+  return { db, workspace, api, invite, accept, afterRead, count };
+}
+
+test('Convite revogado durante o aceite não vira acesso, e dois aceites simultâneos não quebram', async (t) => {
+  const { api, invite, accept, afterRead, count } = await inviteFixture(t, 'convites-corrida');
 
   // A dona revoga o convite enquanto o aceite calcula o hash da senha.
   const revoked = await invite('revogada@pazo.dev');
-  const prepare = db.prepare.bind(db);
-  let fired = false;
-  db.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (fired || !/FROM team_invites\s+WHERE team_id = \?1 AND token_hash = \?2/.test(sql))
-      return statement;
-    const bind = statement.bind.bind(statement);
-    statement.bind = (...values: unknown[]) => {
-      const bound = bind(...values);
-      const first = bound.first.bind(bound);
-      bound.first = (async (column?: string) => {
-        const row = await first(column);
-        fired = true;
-        db.prepare = prepare;
-        assert.equal((await api(`/api/team/invites/${revoked.invite.id}`, 'DELETE')).status, 200);
-        return row;
-      }) as typeof bound.first;
-      return bound;
-    };
-    return statement;
-  };
+  afterRead(/FROM team_invites\s+WHERE team_id = \?1 AND token_hash = \?2/, async () => {
+    assert.equal((await api(`/api/team/invites/${revoked.invite.id}`, 'DELETE')).status, 200);
+  });
   const late = await accept(revoked.inviteUrl);
   assert.equal(late.status, 404, 'convite revogado não dá acesso');
   assert.equal(count('SELECT count(*) AS n FROM team_members'), 0);
@@ -455,6 +460,37 @@ test('Convite revogado durante o aceite não vira acesso, e dois aceites simult�
   assert.deepEqual(results.map((response) => response.status).sort(), [200, 404]);
   assert.equal(count('SELECT count(*) AS n FROM team_members'), 1);
   assert.equal(count(`SELECT count(*) AS n FROM users WHERE email='dupla@pazo.dev'`), 1);
+});
+
+test('Editar o acesso de um membro removido no meio da edição responde 404 e não grava nada', async (t) => {
+  const { workspace, api, invite, accept, afterRead, count } = await inviteFixture(
+    t,
+    'membro-corrida',
+  );
+  for (const email of ['uma@pazo.dev', 'outra@pazo.dev']) {
+    assert.equal((await accept((await invite(email)).inviteUrl)).status, 200);
+  }
+  const { members } = (await (await api('/api/team', 'GET')).json()) as {
+    members: { id: string }[];
+  };
+  assert.equal(members.length, 2);
+
+  for (const [member, access] of [
+    [members[0], { all_workspaces: false, workspace_ids: [workspace.id] }],
+    [members[1], { all_workspaces: true, workspace_ids: [] }],
+  ] as const) {
+    afterRead(/SELECT id FROM team_members WHERE id = \?1 AND team_id = \?2/, async () => {
+      assert.equal((await api(`/api/team/members/${member.id}`, 'DELETE')).status, 200);
+    });
+    const edited = await api(`/api/team/members/${member.id}`, 'PATCH', {
+      role: 'admin',
+      ...access,
+    });
+    assert.equal(edited.status, 404, JSON.stringify(access));
+    assert.deepEqual(await edited.json(), { error: 'Membro não encontrado.' });
+  }
+  assert.equal(count('SELECT count(*) AS n FROM team_members'), 0);
+  assert.equal(count('SELECT count(*) AS n FROM team_member_workspaces'), 0);
 });
 
 test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gestor permissions, Opção A, all_workspaces, multi-team isolation & instant revocation', async () => {

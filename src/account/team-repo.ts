@@ -306,6 +306,8 @@ export async function updateTeamMember(
   );
   const now = new Date().toISOString();
 
+  // O membro pode ser removido enquanto o escopo é conferido: o acesso só é gravado se ele
+  // ainda existir, e quem chega depois recebe 404.
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
@@ -318,12 +320,14 @@ export async function updateTeamMember(
     statements.push(
       db
         .prepare(
-          'INSERT OR IGNORE INTO team_member_workspaces (team_member_id, workspace_id) VALUES (?1, ?2)',
+          `INSERT OR IGNORE INTO team_member_workspaces (team_member_id, workspace_id)
+          SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM team_members WHERE id = ?1 AND team_id = ?3)`,
         )
-        .bind(member.id, wsId),
+        .bind(member.id, wsId, team.id),
     );
   }
-  await db.batch(statements);
+  const [updated] = await db.batch(statements);
+  if (!updated?.meta.changes) throw new TeamError('Membro não encontrado.', 404);
 }
 
 export async function revokeTeamMember(
