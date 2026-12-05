@@ -6,7 +6,6 @@ import type { PlanOffer } from '../billing';
 import type { PortalContextSummary } from '../shared/types';
 import { INBOX_ACCOUNT_VIEW_HTML } from './inbox/account-view';
 import { INBOX_TEAM_VIEW_HTML } from './inbox/team-view';
-import { accountQuickMenuHtml, inboxAccountActionsHtml } from './inbox/header';
 import { INBOX_CHAT_VIEW_HTML } from './inbox/chat-view';
 import { INBOX_AGENDA_VIEW_HTML } from './inbox/agenda-view';
 import { INBOX_PROFESSIONALS_VIEW_HTML } from './inbox/professionals-view';
@@ -60,10 +59,9 @@ export function inboxHtml(
 <body class="pz-dashboard h-dvh flex flex-col overflow-hidden">
   <script src="${assetPath('js/inbox/boot-body.js')}"></script>
 <div id="sidebarRoot" class="contents"></div>
-${accountQuickMenuHtml}
 <div class="pz-dashboard-layout">
 <div class="pz-dashboard-content">
-  <header class="pz-dashboard-page-header"><h1 id="dashboardPageHeader">${initialTitle}</h1>${inboxAccountActionsHtml(userName, hasWorkspace)}</header>
+  <div id="dashboardHeaderRoot" class="contents"></div>
 
 ${INBOX_ACCOUNT_VIEW_HTML}
 ${INBOX_TEAM_VIEW_HTML}

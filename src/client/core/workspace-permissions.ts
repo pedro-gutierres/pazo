@@ -10,8 +10,8 @@ import {
   sidebarSettingsWarning,
   sidebarVisibility,
 } from './state';
-import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
-import { syncConnectionStatus } from './navigation';
+import { isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
+import { connectionCheckFailed } from './header-state';
 import { refreshAttendance } from '../agenda/attendance-panel';
 import { refreshPaymentClaims } from '../crm/payment-claims-panel';
 
@@ -98,7 +98,6 @@ export function syncAdaptiveTeamCopy() {
 
 export function syncWorkspaceGatingUI() {
   const hasWs = isWorkspaceSelected();
-  const teamPortal = isTeamPortal();
   const teamMember = isTeamMember();
   const canManage = hasWs && currentUser.value?.canManageWorkspace === true;
   const modules = currentAccess.value?.modules;
@@ -106,7 +105,7 @@ export function syncWorkspaceGatingUI() {
   const crmEnabled = modules?.crm === true;
   const followupEnabled = hasWs && followupAvailable();
   const solo = hasWs && isSoloWorkspace();
-  syncConnectionStatus(hasWs, canManage);
+  connectionCheckFailed.value = false;
   void refreshAttendance();
   void refreshPaymentClaims();
 
@@ -121,10 +120,6 @@ export function syncWorkspaceGatingUI() {
     for (const tab of ['regras', 'ativacao', 'offers', 'workspace-settings']) hiddenTabs.add(tab);
   }
   sidebarVisibility.value = { canManage: !hasWs || canManage, hiddenTabs };
-  const plan = document
-    .getElementById('accountQuickMenu')
-    ?.querySelector<HTMLElement>('[data-nav-tab="plan"]');
-  if (plan) plan.hidden = teamPortal || !hasWs || !currentUser.value?.canManageBilling;
   const activeTab = document.body.dataset.view;
   if (
     hasWs &&

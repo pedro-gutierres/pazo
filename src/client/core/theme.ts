@@ -1,33 +1,15 @@
-import { icon } from '../../shared/icons';
-import { raw, renderHtml } from '../html';
+import { signal } from '@preact/signals';
 
-function setThemeIcon(dark: boolean) {
-  const element = document.getElementById('themeIcon');
-  if (element) renderHtml(element, raw(icon(dark ? 'moon' : 'sun')));
-}
+export const themeDark = signal(document.documentElement.classList.contains('dark'));
 
-// 1. TEMA (DARK / LIGHT)
 export function initTheme() {
-  const savedTheme = localStorage.getItem('pazo_theme');
-  if (savedTheme === 'light') {
-    document.documentElement.classList.remove('dark');
-    setThemeIcon(false);
-  } else {
-    document.documentElement.classList.add('dark');
-    setThemeIcon(true);
-  }
+  const dark = localStorage.getItem('pazo_theme') !== 'light';
+  document.documentElement.classList.toggle('dark', dark);
+  themeDark.value = dark;
 }
 
 export function toggleTheme() {
-  const isDark = document.documentElement.classList.toggle('dark');
-  localStorage.setItem('pazo_theme', isDark ? 'dark' : 'light');
-  setThemeIcon(isDark);
-}
-
-export function updateAccountThemeLabel() {
-  const label = document.getElementById('accountThemeLabel');
-  if (label)
-    label.textContent = document.documentElement.classList.contains('dark')
-      ? 'Modo claro'
-      : 'Modo escuro';
+  const dark = document.documentElement.classList.toggle('dark');
+  localStorage.setItem('pazo_theme', dark ? 'dark' : 'light');
+  themeDark.value = dark;
 }

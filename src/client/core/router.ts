@@ -30,7 +30,8 @@ import {
   syncWorkspaceGatingUI,
 } from './workspace-permissions';
 import { showToast } from './feedback';
-import { closeAccountMenu, closeHeaderPopover, closeVerticalMenu } from './navigation';
+import { closeVerticalMenu } from './navigation';
+import { closeHeaderMenus } from './header-state';
 
 type NavigationOptions = {
   conversationId?: string;
@@ -324,8 +325,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
     const channelName = route && channelNames[route.channel];
     const title = route && tabId !== 'chat' ? 'Conexão do ' + channelName : page.title;
-    closeAccountMenu();
-    closeHeaderPopover();
+    closeHeaderMenus();
     closeVerticalMenu();
     closeWorkspaceDropdown();
     document
@@ -337,8 +337,6 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       });
     closeControls(previousView === tabId && tabId === 'chat');
     sidebarPage.value = { title, tab: menuTab };
-    const pageHeader = document.getElementById('dashboardPageHeader');
-    if (pageHeader) pageHeader.textContent = title;
     document.title = title + ' | Pazo';
     if (previousView === 'regras' && tabId !== 'regras') {
       pauseAttendanceSimulation();
@@ -360,12 +358,6 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       'viewInstagramSettings',
     ]) {
       document.getElementById(id)?.classList.toggle('hidden', id !== visibleView);
-    }
-    for (const item of document.querySelectorAll('#accountQuickMenu [data-nav-tab]')) {
-      if (!(item instanceof HTMLElement)) continue;
-      const isCurrent = item.dataset.navTab === menuTab;
-      if (isCurrent) item.setAttribute('aria-current', 'page');
-      else item.removeAttribute('aria-current');
     }
     replaceNavigationHash(tabId === 'overview' ? '' : '#' + currentTab);
 

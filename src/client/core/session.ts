@@ -5,7 +5,8 @@ import { dashboardContext } from './context';
 import { agendaHooks } from './agenda-hooks';
 import { currentUser, currentAccess } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
-import { syncConnectionStatus, revealAccountEntry } from './navigation';
+import { revealAccountEntry } from './navigation';
+import { connectionCheckFailed } from './header-state';
 import { isWorkspaceSelected, loadSidebarWorkspaces } from './workspaces';
 import { showToast } from './feedback';
 import { initTheme } from './theme';
@@ -41,25 +42,12 @@ export async function loadCurrentUser() {
       currentAccess.value = data.access || null;
       if (data.access) renderOnboarding();
       syncWorkspaceGatingUI();
-      const nameEl = document.getElementById('topUserName');
-      const emailEl = document.getElementById('topUserEmail');
-
-      if (nameEl) nameEl.textContent = data.user.name || 'Sua conta';
-      const accountName = document.getElementById('headerAccountName');
-      if (accountName)
-        accountName.textContent = (data.user.name || 'Sua conta')
-          .trim()
-          .split(/\s+/)
-          .slice(0, 2)
-          .join(' ')
-          .toLocaleUpperCase('pt-BR');
-      if (emailEl) emailEl.textContent = data.user.email || '';
       return true;
     }
     throw new Error('Resposta inválida ao consultar a conta.');
   } catch (err) {
     currentUser.value = null;
-    syncConnectionStatus(isWorkspaceSelected(), false, true);
+    connectionCheckFailed.value = true;
     reportError('Erro ao carregar usuário logado:', err);
     showToast(
       'Não foi possível carregar sua conta. Recarregue a página para tentar novamente.',
@@ -97,12 +85,12 @@ export async function init() {
 }
 
 // 7. LOGOUT
-export async function handleLogout() {
+export async function handleLogout(opener?: HTMLElement | null) {
   await runConfirmedAction(
     {
       title: 'Sair da conta?',
       action: 'Sair da conta',
-      opener: document.getElementById('accountMenuTrigger'),
+      opener,
     },
     async () => {
       try {

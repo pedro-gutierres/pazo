@@ -1,10 +1,6 @@
-import { connectionTab } from '../../shared/dashboard-navigation';
-import { currentAccess, sidebarCollapsed, sidebarMobileOpen } from './state';
-import { icon } from '../../shared/icons';
-import { raw, renderHtml } from '../html';
+import { sidebarCollapsed, sidebarMobileOpen } from './state';
 import { closeWorkspaceDropdown, closeCreateWorkspaceModal } from './workspaces';
-import { updateAccountThemeLabel } from './theme';
-import { selectNavigationTab } from './router';
+import { closeAccountMenu } from './header-state';
 
 let sidebar: HTMLElement | undefined;
 let mobileTrigger: HTMLButtonElement | undefined;
@@ -205,67 +201,6 @@ export function revealAccountEntry() {
   );
 }
 
-export function closeAccountMenu() {
-  document.getElementById('accountQuickMenu')?.classList.add('hidden');
-  document.getElementById('accountMenuTrigger')?.setAttribute('aria-expanded', 'false');
-}
-export function toggleAccountMenu() {
-  const menu = document.getElementById('accountQuickMenu'),
-    trigger = document.getElementById('accountMenuTrigger');
-  if (!menu || !trigger) return;
-  if (!menu.classList.contains('hidden')) {
-    closeAccountMenu();
-    return;
-  }
-  closeHeaderPopover();
-  updateAccountThemeLabel();
-  const rect = trigger.getBoundingClientRect();
-  menu.classList.remove('hidden');
-  const top = rect.bottom + 8;
-  menu.style.maxHeight = Math.max(0, innerHeight - top - 8) + 'px';
-  menu.style.right = Math.max(8, innerWidth - rect.right) + 'px';
-  menu.style.top = top + 'px';
-  trigger.setAttribute('aria-expanded', 'true');
-  const firstButton = menu.querySelector('button');
-  if (firstButton instanceof HTMLElement) firstButton.focus({ preventScroll: true });
-}
-export function accountMenuNavigate(tab: string, plan = false) {
-  selectNavigationTab(tab);
-  if (plan)
-    document.getElementById('plano')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-document.addEventListener('click', (event) => {
-  if (
-    !(event.target instanceof Element) ||
-    !event.target.closest('#accountQuickMenu,#accountMenuTrigger')
-  )
-    closeAccountMenu();
-});
-document.addEventListener('keydown', (event) => {
-  const menu = document.getElementById('accountQuickMenu');
-  if (!menu || menu.classList.contains('hidden')) return;
-  if (event.key === 'Escape') {
-    closeAccountMenu();
-    document.getElementById('accountMenuTrigger')?.focus();
-  } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-    event.preventDefault();
-    const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
-    if (!items.length) return;
-    let i =
-      document.activeElement instanceof HTMLButtonElement
-        ? items.indexOf(document.activeElement)
-        : -1;
-    i =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? items.length - 1
-          : (i + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-    items[i]?.focus();
-  }
-});
-window.addEventListener('resize', closeAccountMenu);
-
 document.addEventListener(
   'click',
   (event: MouseEvent) => {
@@ -309,95 +244,3 @@ document.addEventListener(
   },
   true,
 );
-
-let openHeaderPopover: HTMLElement | null = null;
-
-export function closeHeaderPopover(restoreFocus = false) {
-  if (!openHeaderPopover) return;
-  const trigger = openHeaderPopover;
-  openHeaderPopover = null;
-  const panelId = trigger.getAttribute('aria-controls');
-  const panel = panelId ? document.getElementById(panelId) : null;
-  if (panel) panel.hidden = true;
-  trigger.setAttribute('aria-expanded', 'false');
-  if (restoreFocus) trigger.focus();
-}
-
-for (const trigger of document.querySelectorAll('[data-header-popover]')) {
-  if (!(trigger instanceof HTMLElement)) continue;
-  trigger.addEventListener('click', () => {
-    const wasOpen = openHeaderPopover === trigger;
-    closeHeaderPopover();
-    if (wasOpen) return;
-    closeAccountMenu();
-    closeVerticalMenu();
-    const panelId = trigger.getAttribute('aria-controls');
-    const panel = panelId ? document.getElementById(panelId) : null;
-    if (panel) panel.hidden = false;
-    trigger.setAttribute('aria-expanded', 'true');
-    openHeaderPopover = trigger;
-  });
-}
-
-document.addEventListener('click', (event) => {
-  if (!openHeaderPopover || !(event.target instanceof Node)) return;
-  const panelId = openHeaderPopover.getAttribute('aria-controls');
-  const panel = panelId ? document.getElementById(panelId) : null;
-  if (!openHeaderPopover.contains(event.target) && !panel?.contains(event.target))
-    closeHeaderPopover();
-});
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeHeaderPopover(true);
-});
-
-const connectionRows = Array.from(document.querySelectorAll('[data-connection-channel]')).filter(
-  (row): row is HTMLButtonElement => row instanceof HTMLButtonElement,
-);
-for (const row of connectionRows) {
-  row.addEventListener('click', () => {
-    closeHeaderPopover(true);
-    const ch = row.dataset.connectionChannel;
-    if (ch === 'whatsapp' || ch === 'instagram') {
-      selectNavigationTab(connectionTab(ch));
-    }
-  });
-}
-
-export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, failed = false) {
-  const neutral = document.getElementById('connectionStatusNeutral');
-  const message = document.getElementById('connectionStatusMessage');
-  const channels = document.getElementById('connectionStatusChannels');
-  if (!neutral || !message || !channels) return;
-
-  const status = hasWorkspace ? currentAccess.value?.channels : null;
-  neutral.hidden = hasWorkspace;
-  channels.hidden = !status;
-  message.hidden = Boolean(status);
-  message.textContent = !hasWorkspace
-    ? 'Selecione um negócio para ver as conexões.'
-    : failed
-      ? 'Não foi possível verificar as conexões.'
-      : 'Verificando conexões…';
-  for (const row of connectionRows) {
-    row.disabled = !canManage;
-    const channel = row.dataset.connectionChannel;
-    const connected =
-      channel === 'whatsapp' || channel === 'instagram' ? status?.[channel]?.connected : undefined;
-    const state = row.querySelector<HTMLElement>('.pz-connection-state');
-    const next =
-      connected === true ? 'connected' : connected === false ? 'disconnected' : 'unknown';
-    if (state && state.dataset.state !== next) {
-      state.dataset.state = next;
-      const name = next === 'connected' ? 'check' : next === 'disconnected' ? 'close' : 'minus';
-      renderHtml(state, raw(icon(name)));
-    }
-    const label = row.querySelector('[data-connection-label]');
-    if (label)
-      label.textContent =
-        connected === true
-          ? 'Conectado'
-          : connected === false
-            ? 'Desconectado'
-            : 'Status indisponível';
-  }
-}

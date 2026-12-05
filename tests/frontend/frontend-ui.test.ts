@@ -3270,7 +3270,7 @@ test('Account popover opens below the header button and contains the theme contr
     const menu = window.document.getElementById('accountQuickMenu') as any,
       trigger = window.document.getElementById('accountMenuTrigger') as any;
     trigger.getBoundingClientRect = () => new window.DOMRect(window.innerWidth - 60, 6, 48, 36);
-    panelModule(window, 'core/navigation').toggleAccountMenu();
+    trigger.click();
     assert.equal(menu.style.top, '50px');
     assert.equal(menu.style.right, '12px');
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
@@ -3278,11 +3278,10 @@ test('Account popover opens below the header button and contains the theme contr
     assert.ok(
       !window.document.querySelector('.pz-sidebar-footer [data-account-action="toggle-theme"]'),
     );
-    window.document.documentElement.classList.remove('dark');
-    panelModule(window, 'core/theme').updateAccountThemeLabel();
+    window.localStorage.setItem('pazo_theme', 'light');
+    panelModule(window, 'core/theme').initTheme();
     assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo escuro');
-    panelModule(window, 'core/theme').toggleTheme();
-    panelModule(window, 'core/theme').updateAccountThemeLabel();
+    (menu.querySelector('[data-account-action="toggle-theme"]') as HTMLButtonElement).click();
     assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo claro');
   } finally {
     await window.happyDOM.close();

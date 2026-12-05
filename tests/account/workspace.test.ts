@@ -967,7 +967,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.ok(homeHtml.includes('id="newWorkspaceName"'));
   assert.ok(homeHtml.includes('id="btnSubmitCreateWorkspace"'));
 
-  assert.match(homeHtml, /<h1 id="dashboardPageHeader">Visão geral<\/h1>/);
+  assert.match(homeHtml, /<title>Visão geral \| Pazo<\/title>/);
   assert.match(homeHtml, /<main id="viewOverview" class="flex-1 /);
   assert.match(homeHtml, /<main id="viewRules" class="hidden /);
   assert.ok(homeHtml.includes('id="overviewEmptyState"'));
@@ -999,7 +999,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
   assert.match(wsHtml, /<title>Regras \| Pazo<\/title>/);
-  assert.match(wsHtml, /<h1 id="dashboardPageHeader">Regras<\/h1>/);
+  assert.ok(wsHtml.includes('id="dashboardHeaderRoot"'));
   assert.match(wsHtml, /<main id="viewRules" class="hidden /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
   assert.doesNotMatch(wsHtml, /data-nav-tab="reports"/);
