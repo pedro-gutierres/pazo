@@ -20,59 +20,164 @@ export const brandPaths = {
   },
 } as const;
 
-const lineIcons = {
-  overview:
-    '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
-  team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0111 0"/><path d="M15.5 5.6a3.2 3.2 0 010 5.8M17.5 14.3a5.5 5.5 0 013 5.2"/>',
-  check: '<path d="M5.5 12.5l4.2 4.2 8.8-9.2"/>',
-  'circle-check': '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
-  'circle-alert': '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
-  spinner: '<path d="M12 3a9 9 0 1 1-9 9"/>',
-  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-  minus: '<path d="M6.5 12h11"/>',
-  chat: '<path d="M4.5 6.5a2 2 0 012-2h9a2 2 0 012 2v6a2 2 0 01-2 2H10l-3.5 3v-3h0a2 2 0 01-2-2v-6z"/><path d="M17.5 9h.5a2 2 0 012 2v5.5a2 2 0 01-2 2h-.5v2.5l-3-2.5h-3"/>',
-  funnel: '<path d="M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1L4 5z"/>',
-  calendar:
-    '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
-  followup:
-    '<path d="M4.6 12a7.4 7.4 0 102.2-5.3"/><path d="M4 4.5v3.8h3.8"/><path d="M12 8.3V12l2.6 1.8"/>',
-  rules:
-    '<path d="M5 7h8.5M17.5 7H19M5 17h1.5M10.5 17H19"/><circle cx="15.5" cy="7" r="2"/><circle cx="8.5" cy="17" r="2"/><path d="M5 12h4.5M13.5 12H19"/><circle cx="11.5" cy="12" r="2"/>',
-  power: '<path d="M12 3.8v7.4"/><path d="M7.4 6.4a7 7 0 109.2 0"/>',
-  tag: '<path d="M4 4h7.2l8.5 8.5a1.7 1.7 0 010 2.4l-4.8 4.8a1.7 1.7 0 01-2.4 0L4 11.2V4z"/><circle cx="8.3" cy="8.3" r="1.3"/>',
-  chart:
-    '<path d="M4 19.5h16"/><path d="M5.5 15.5l4.3-4.6 3.5 3 5.2-6.4"/><path d="M15 7.5h3.5V11"/>',
-  settings:
-    '<circle cx="12" cy="12" r="3"/><path d="M12 3.5l1.3 2.3 2.6-.6.5 2.6 2.4 1.1-1 2.4 1 2.4-2.4 1.1-.5 2.6-2.6-.6L12 20.5l-1.3-2.3-2.6.6-.5-2.6-2.4-1.1 1-2.4-1-2.4 2.4-1.1.5-2.6 2.6.6L12 3.5z"/>',
-  alert:
-    '<path d="M10.3 4.3L2.9 17.5a2 2 0 001.7 3h14.8a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/>',
-  menu: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>',
-  user: '<circle cx="12" cy="8.5" r="3.7"/><path d="M5 20a7 7 0 0114 0"/>',
-  card: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 15h3"/>',
-  moon: '<path d="M19.5 14.3A7.8 7.8 0 019.7 4.5a7.8 7.8 0 109.8 9.8z"/>',
-  sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/>',
-  logout:
-    '<path d="M14.5 4.5h3a2 2 0 012 2v11a2 2 0 01-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h9.5"/>',
-  bell: '<path d="M6.5 16.5V11a5.5 5.5 0 0111 0v5.5l1.5 2H5l1.5-2z"/><path d="M10 20.5a2.2 2.2 0 004 0"/>',
-  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4"/>',
-  paperclip:
-    '<path d="M20.5 11.5l-8.1 8.1a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8"/>',
-  send: '<path d="M4 12l16-8-6 16-2.5-6.5L4 12z"/>',
-  trash:
-    '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.2a1.5 1.5 0 001.5 1.3h6.4a1.5 1.5 0 001.5-1.3L17.5 7M10 11v6M14 11v6"/>',
-  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
-  play: '<path d="M8 5.5v13l10.5-6.5L8 5.5z"/>',
-  link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.1 1.1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.1-1.1"/>',
+export const lineIcons = {
+  overview: [
+    { tag: 'rect', attrs: { x: '4', y: '4', width: '6.5', height: '6.5', rx: '1.5' } },
+    { tag: 'rect', attrs: { x: '13.5', y: '4', width: '6.5', height: '6.5', rx: '1.5' } },
+    { tag: 'rect', attrs: { x: '4', y: '13.5', width: '6.5', height: '6.5', rx: '1.5' } },
+    { tag: 'rect', attrs: { x: '13.5', y: '13.5', width: '6.5', height: '6.5', rx: '1.5' } },
+  ],
+  team: [
+    { tag: 'circle', attrs: { cx: '9', cy: '8.5', r: '3.2' } },
+    { tag: 'path', attrs: { d: 'M3.5 19.5a5.5 5.5 0 0111 0' } },
+    { tag: 'path', attrs: { d: 'M15.5 5.6a3.2 3.2 0 010 5.8M17.5 14.3a5.5 5.5 0 013 5.2' } },
+  ],
+  check: [{ tag: 'path', attrs: { d: 'M5.5 12.5l4.2 4.2 8.8-9.2' } }],
+  'circle-check': [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
+    { tag: 'path', attrs: { d: 'm8 12 2.5 2.5L16 9' } },
+  ],
+  'circle-alert': [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
+    { tag: 'path', attrs: { d: 'M12 7.5v5M12 16h.01' } },
+  ],
+  spinner: [{ tag: 'path', attrs: { d: 'M12 3a9 9 0 1 1-9 9' } }],
+  close: [{ tag: 'path', attrs: { d: 'M6.5 6.5l11 11M17.5 6.5l-11 11' } }],
+  minus: [{ tag: 'path', attrs: { d: 'M6.5 12h11' } }],
+  chat: [
+    {
+      tag: 'path',
+      attrs: {
+        d: 'M4.5 6.5a2 2 0 012-2h9a2 2 0 012 2v6a2 2 0 01-2 2H10l-3.5 3v-3h0a2 2 0 01-2-2v-6z',
+      },
+    },
+    { tag: 'path', attrs: { d: 'M17.5 9h.5a2 2 0 012 2v5.5a2 2 0 01-2 2h-.5v2.5l-3-2.5h-3' } },
+  ],
+  funnel: [{ tag: 'path', attrs: { d: 'M4 5h16l-6.2 7.4v5.4l-3.6 1.7v-7.1L4 5z' } }],
+  calendar: [
+    { tag: 'rect', attrs: { x: '4', y: '5.5', width: '16', height: '14.5', rx: '2' } },
+    { tag: 'path', attrs: { d: 'M4 10h16M8.5 3.5v4M15.5 3.5v4' } },
+  ],
+  followup: [
+    { tag: 'path', attrs: { d: 'M4.6 12a7.4 7.4 0 102.2-5.3' } },
+    { tag: 'path', attrs: { d: 'M4 4.5v3.8h3.8' } },
+    { tag: 'path', attrs: { d: 'M12 8.3V12l2.6 1.8' } },
+  ],
+  rules: [
+    { tag: 'path', attrs: { d: 'M5 7h8.5M17.5 7H19M5 17h1.5M10.5 17H19' } },
+    { tag: 'circle', attrs: { cx: '15.5', cy: '7', r: '2' } },
+    { tag: 'circle', attrs: { cx: '8.5', cy: '17', r: '2' } },
+    { tag: 'path', attrs: { d: 'M5 12h4.5M13.5 12H19' } },
+    { tag: 'circle', attrs: { cx: '11.5', cy: '12', r: '2' } },
+  ],
+  power: [
+    { tag: 'path', attrs: { d: 'M12 3.8v7.4' } },
+    { tag: 'path', attrs: { d: 'M7.4 6.4a7 7 0 109.2 0' } },
+  ],
+  tag: [
+    {
+      tag: 'path',
+      attrs: { d: 'M4 4h7.2l8.5 8.5a1.7 1.7 0 010 2.4l-4.8 4.8a1.7 1.7 0 01-2.4 0L4 11.2V4z' },
+    },
+    { tag: 'circle', attrs: { cx: '8.3', cy: '8.3', r: '1.3' } },
+  ],
+  chart: [
+    { tag: 'path', attrs: { d: 'M4 19.5h16' } },
+    { tag: 'path', attrs: { d: 'M5.5 15.5l4.3-4.6 3.5 3 5.2-6.4' } },
+    { tag: 'path', attrs: { d: 'M15 7.5h3.5V11' } },
+  ],
+  settings: [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '3' } },
+    {
+      tag: 'path',
+      attrs: {
+        d: 'M12 3.5l1.3 2.3 2.6-.6.5 2.6 2.4 1.1-1 2.4 1 2.4-2.4 1.1-.5 2.6-2.6-.6L12 20.5l-1.3-2.3-2.6.6-.5-2.6-2.4-1.1 1-2.4-1-2.4 2.4-1.1.5-2.6 2.6.6L12 3.5z',
+      },
+    },
+  ],
+  alert: [
+    {
+      tag: 'path',
+      attrs: { d: 'M10.3 4.3L2.9 17.5a2 2 0 001.7 3h14.8a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z' },
+    },
+    { tag: 'path', attrs: { d: 'M12 9.5v4M12 17h.01' } },
+  ],
+  menu: [{ tag: 'path', attrs: { d: 'M4.5 7h15M4.5 12h15M4.5 17h15' } }],
+  user: [
+    { tag: 'circle', attrs: { cx: '12', cy: '8.5', r: '3.7' } },
+    { tag: 'path', attrs: { d: 'M5 20a7 7 0 0114 0' } },
+  ],
+  card: [
+    { tag: 'rect', attrs: { x: '3.5', y: '5.5', width: '17', height: '13', rx: '2' } },
+    { tag: 'path', attrs: { d: 'M3.5 10h17M7 15h3' } },
+  ],
+  moon: [{ tag: 'path', attrs: { d: 'M19.5 14.3A7.8 7.8 0 019.7 4.5a7.8 7.8 0 109.8 9.8z' } }],
+  sun: [
+    { tag: 'circle', attrs: { cx: '12', cy: '12', r: '3.8' } },
+    {
+      tag: 'path',
+      attrs: {
+        d: 'M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4',
+      },
+    },
+  ],
+  logout: [
+    { tag: 'path', attrs: { d: 'M14.5 4.5h3a2 2 0 012 2v11a2 2 0 01-2 2h-3' } },
+    { tag: 'path', attrs: { d: 'M10 8l-4 4 4 4M6 12h9.5' } },
+  ],
+  bell: [
+    { tag: 'path', attrs: { d: 'M6.5 16.5V11a5.5 5.5 0 0111 0v5.5l1.5 2H5l1.5-2z' } },
+    { tag: 'path', attrs: { d: 'M10 20.5a2.2 2.2 0 004 0' } },
+  ],
+  search: [
+    { tag: 'circle', attrs: { cx: '11', cy: '11', r: '6.5' } },
+    { tag: 'path', attrs: { d: 'M20 20l-4.4-4.4' } },
+  ],
+  paperclip: [
+    {
+      tag: 'path',
+      attrs: {
+        d: 'M20.5 11.5l-8.1 8.1a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8',
+      },
+    },
+  ],
+  send: [{ tag: 'path', attrs: { d: 'M4 12l16-8-6 16-2.5-6.5L4 12z' } }],
+  trash: [
+    {
+      tag: 'path',
+      attrs: {
+        d: 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.2a1.5 1.5 0 001.5 1.3h6.4a1.5 1.5 0 001.5-1.3L17.5 7M10 11v6M14 11v6',
+      },
+    },
+  ],
+  pause: [{ tag: 'path', attrs: { d: 'M8.5 5.5v13M15.5 5.5v13' } }],
+  play: [{ tag: 'path', attrs: { d: 'M8 5.5v13l10.5-6.5L8 5.5z' } }],
+  link: [
+    { tag: 'path', attrs: { d: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.1 1.1' } },
+    { tag: 'path', attrs: { d: 'M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.1-1.1' } },
+  ],
 } as const;
+
+export function isBrandIcon(name: IconName): name is keyof typeof brandPaths {
+  return name === 'whatsapp' || name === 'instagram';
+}
 
 export type IconName = keyof typeof lineIcons | keyof typeof brandPaths;
 
 /** SVG de um ícone, com `data-icon` para estilos e testes. O tamanho vem do CSS. */
 export function icon(name: IconName, className = ''): string {
   const classAttr = className ? ` class="${className}"` : '';
-  if (name === 'whatsapp' || name === 'instagram') {
+  if (isBrandIcon(name)) {
     const brand = brandPaths[name];
     return `<svg${classAttr} data-icon="${name}" viewBox="${brand.viewBox}" fill="currentColor" aria-hidden="true">${brand.paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
   }
-  return `<svg${classAttr} data-icon="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${lineIcons[name]}</svg>`;
+  const content = lineIcons[name]
+    .map(
+      ({ tag, attrs }) =>
+        `<${tag} ${Object.entries(attrs)
+          .map(([key, value]) => `${key}="${value}"`)
+          .join(' ')}/>`,
+    )
+    .join('');
+  return `<svg${classAttr} data-icon="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${content}</svg>`;
 }

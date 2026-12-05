@@ -331,7 +331,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const ws1Cookie = ws1Access.headers.get('set-cookie') || ownerCookie;
   const ws1Html = await ws1Access.text();
   assert.ok(ws1Html.includes('id="viewChat"'));
-  assert.ok(ws1Html.includes('id="workspaceSettingsIconBtn"'));
+  assert.ok(ws1Html.includes('id="sidebarRoot"'));
 
   // 6. Check /api/business/profile for Workspace 1
   const profileWs1 = await worker.fetch(
@@ -959,7 +959,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
 
-  const sidebarRoot = /<div id="sidebarWorkspaceWrapper"[^>]*><\/div>/;
+  const sidebarRoot = /<div id="sidebarRoot"[^>]*><\/div>/;
   assert.match(homeHtml, sidebarRoot);
 
   // Floating create workspace modal exists
@@ -972,7 +972,6 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.match(homeHtml, /<main id="viewRules" class="hidden /);
   assert.ok(homeHtml.includes('id="overviewEmptyState"'));
   assert.ok(homeHtml.includes('Criar primeiro negócio'));
-  assert.match(homeHtml, /<nav id="verticalMenuDropdown"[^>]+ hidden>/);
   assert.doesNotMatch(homeHtml, /id="viewWorkspaceRequired"/);
 
   // 2. Create a workspace
@@ -1003,10 +1002,9 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.match(wsHtml, /<h1 id="dashboardPageHeader">Regras<\/h1>/);
   assert.match(wsHtml, /<main id="viewRules" class="hidden /);
   assert.match(wsHtml, /<main id="viewOverview" class="hidden /);
-  assert.match(wsHtml, /<nav id="verticalMenuDropdown" aria-label="Menu principal">/);
   assert.doesNotMatch(wsHtml, /data-nav-tab="reports"/);
   assert.ok(wsHtml.includes('id="ruleOverview"'));
-  assert.ok(wsHtml.includes('id="workspaceSettingsIconBtn"'));
+  assert.ok(wsHtml.includes('id="sidebarRoot"'));
 
   const workspaceCookie = wsRes.headers.get('set-cookie')!;
   const accountStatus = async (slug: string) => {

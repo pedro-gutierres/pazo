@@ -1,54 +1,15 @@
 import {
-  isWorkspaceSelected,
-  navigateToWorkspace,
   openCreateWorkspaceModal,
   closeCreateWorkspaceModal,
   handleCreateWorkspaceSubmit,
 } from './workspaces';
-import { lastNavHash, selectNavigationTab } from './router';
 import { init, handleLogout } from './session';
 import { toggleTheme, updateAccountThemeLabel } from './theme';
-import {
-  toggleSidebarCollapse,
-  toggleVerticalMenu,
-  closeVerticalMenu,
-  closeAccountMenu,
-  toggleAccountMenu,
-  accountMenuNavigate,
-} from './navigation';
-import { mountWorkspaceSelector } from './workspace-selector';
+import { closeAccountMenu, toggleAccountMenu, accountMenuNavigate } from './navigation';
+import { mountSidebar } from './sidebar';
 
-mountWorkspaceSelector((slug) => {
-  const view = document.body.dataset.view;
-  const sectionHash =
-    isWorkspaceSelected() && view && !['unavailable', 'equipe', 'account'].includes(view)
-      ? lastNavHash
-      : '';
-  navigateToWorkspace(slug, sectionHash);
-});
+mountSidebar();
 
-document.getElementById('navBackdrop')?.addEventListener('click', () => {
-  closeVerticalMenu();
-});
-document.getElementById('verticalMenuContainer')?.addEventListener('click', (event) => {
-  if (!(event.target instanceof Element)) return;
-  const brandLink = event.target.closest<HTMLAnchorElement>('a[data-nav-brand-tab]');
-  if (brandLink?.dataset.navBrandTab) {
-    event.preventDefault();
-    void selectNavigationTab(brandLink.dataset.navBrandTab);
-    return;
-  }
-  const navBtn = event.target.closest<HTMLButtonElement>('button[data-nav-tab]');
-  if (navBtn?.dataset.navTab) {
-    void selectNavigationTab(navBtn.dataset.navTab);
-  }
-});
-document.getElementById('sidebarCollapseTrigger')?.addEventListener('click', () => {
-  toggleSidebarCollapse();
-});
-document.getElementById('verticalMenuTrigger')?.addEventListener('click', (event) => {
-  toggleVerticalMenu(event);
-});
 document.getElementById('accountMenuTrigger')?.addEventListener('click', () => {
   toggleAccountMenu();
 });

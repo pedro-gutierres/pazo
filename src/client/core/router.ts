@@ -13,7 +13,7 @@ import {
   isRetiredParameterTab,
   channelNames,
 } from '../../shared/dashboard-navigation';
-import { type ChatChannel, activeChannel, currentUser, currentAccess } from './state';
+import { type ChatChannel, activeChannel, currentUser, currentAccess, sidebarPage } from './state';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
@@ -336,8 +336,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         if (details instanceof HTMLDetailsElement) details.open = true;
       });
     closeControls(previousView === tabId && tabId === 'chat');
-    const selectedLabel = document.getElementById('selectedMenuLabel');
-    if (selectedLabel) selectedLabel.textContent = title;
+    sidebarPage.value = { title, tab: menuTab };
     const pageHeader = document.getElementById('dashboardPageHeader');
     if (pageHeader) pageHeader.textContent = title;
     document.title = title + ' | Pazo';
@@ -362,7 +361,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     ]) {
       document.getElementById(id)?.classList.toggle('hidden', id !== visibleView);
     }
-    for (const item of document.querySelectorAll('[data-nav-tab]')) {
+    for (const item of document.querySelectorAll('#accountQuickMenu [data-nav-tab]')) {
       if (!(item instanceof HTMLElement)) continue;
       const isCurrent = item.dataset.navTab === menuTab;
       if (isCurrent) item.setAttribute('aria-current', 'page');

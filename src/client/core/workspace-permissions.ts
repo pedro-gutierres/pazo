@@ -2,8 +2,14 @@ import { ruleObjectiveSummary } from '../../rules/contract';
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
 import { refresh as refreshControls } from '../ui';
 import { chatHooks } from './chat-hooks';
-import { canCreateWorkspace, isWorkspaceSelected, followupAvailable } from './workspaces';
-import { currentUser, currentConfig, currentAccess } from './state';
+import { isWorkspaceSelected, followupAvailable } from './workspaces';
+import {
+  currentUser,
+  currentConfig,
+  currentAccess,
+  sidebarSettingsWarning,
+  sidebarVisibility,
+} from './state';
 import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
 import { syncConnectionStatus } from './navigation';
 import { refreshAttendance } from '../agenda/attendance-panel';
@@ -19,9 +25,6 @@ export function isSoloWorkspace(): boolean {
 }
 
 export function syncSettingsWarningBadge() {
-  const icon = document.getElementById('workspaceSettingsWarningIcon');
-  const btn = document.getElementById('workspaceSettingsIconBtn');
-  if (!icon || !btn) return;
   const hasWs = isWorkspaceSelected();
   const canManage = hasWs && currentUser.value?.canManageWorkspace === true;
   let missing: string[] = [];
@@ -32,18 +35,10 @@ export function syncSettingsWarningBadge() {
       missing = workspaceSettingsMissing(currentConfig.value, currentAccess.value?.modules);
     }
   }
-  const incomplete = hasWs && canManage && missing.length > 0;
-  icon.hidden = !incomplete;
-  if (incomplete) {
-    const detail = 'Faltam informações em Configurações: ' + missing.join(', ');
-    btn.title = detail;
-    icon.title = detail;
-    btn.setAttribute('aria-label', 'Configurações — ' + detail);
-  } else {
-    btn.title = 'Configurações';
-    icon.title = '';
-    btn.setAttribute('aria-label', 'Configurações');
-  }
+  sidebarSettingsWarning.value =
+    hasWs && canManage && missing.length
+      ? 'Faltam informações em Configurações: ' + missing.join(', ')
+      : '';
 }
 
 export function syncAdaptiveTeamCopy() {
@@ -111,28 +106,25 @@ export function syncWorkspaceGatingUI() {
   const crmEnabled = modules?.crm === true;
   const followupEnabled = hasWs && followupAvailable();
   const solo = hasWs && isSoloWorkspace();
-  const workspaceMenu = document.getElementById('verticalMenuDropdown');
-  if (workspaceMenu) workspaceMenu.hidden = !hasWs;
-  canCreateWorkspace.value = !teamPortal;
   syncConnectionStatus(hasWs, canManage);
   void refreshAttendance();
   void refreshPaymentClaims();
-  for (const item of document.querySelectorAll('[data-nav-channel], [data-channel-admin]'))
-    if (item instanceof HTMLElement) item.hidden = hasWs && !canManage;
-  for (const item of document.querySelectorAll('[data-nav-tab]')) {
-    if (!(item instanceof HTMLElement)) continue;
-    const tab = item.dataset.navTab;
-    if (!tab) continue;
-    if (tab === 'overview') item.hidden = teamMember;
-    if (tab === 'equipe') item.hidden = !teamNavAvailable();
-    if (tab === 'plan') item.hidden = teamPortal || !hasWs || !currentUser.value?.canManageBilling;
-    if (tab === 'agenda') item.hidden = hasWs && modules?.agenda !== true;
-    if (tab === 'tracking') item.hidden = hasWs && !trackingEnabled;
-    if (tab === 'crm') item.hidden = hasWs && !crmEnabled;
-    if (tab === 'followup') item.hidden = !followupEnabled;
-    if (['regras', 'ativacao', 'offers', 'workspace-settings'].includes(tab))
-      item.hidden = hasWs && !canManage;
+
+  const hiddenTabs = new Set<string>();
+  if (teamMember) hiddenTabs.add('overview');
+  if (!teamNavAvailable()) hiddenTabs.add('equipe');
+  if (hasWs && modules?.agenda !== true) hiddenTabs.add('agenda');
+  if (hasWs && !trackingEnabled) hiddenTabs.add('tracking');
+  if (hasWs && !crmEnabled) hiddenTabs.add('crm');
+  if (!followupEnabled) hiddenTabs.add('followup');
+  if (hasWs && !canManage) {
+    for (const tab of ['regras', 'ativacao', 'offers', 'workspace-settings']) hiddenTabs.add(tab);
   }
+  sidebarVisibility.value = { canManage: !hasWs || canManage, hiddenTabs };
+  const plan = document
+    .getElementById('accountQuickMenu')
+    ?.querySelector<HTMLElement>('[data-nav-tab="plan"]');
+  if (plan) plan.hidden = teamPortal || !hasWs || !currentUser.value?.canManageBilling;
   const activeTab = document.body.dataset.view;
   if (
     hasWs &&

@@ -1,3 +1,4 @@
+import { sidebarPendingPayments } from '../core/state';
 import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
@@ -139,12 +140,7 @@ let loadedTenant: string | undefined;
 let request = 0;
 
 function paint(busy: string | null = null, error = '') {
-  const badge = document.getElementById('crmPendingCount');
-  if (badge) {
-    badge.hidden = total === 0;
-    badge.textContent = String(total);
-    badge.setAttribute('aria-label', `${total} pagamento${total === 1 ? '' : 's'} para confirmar`);
-  }
+  sidebarPendingPayments.value = total;
   const root = document.getElementById('paymentClaimsRoot');
   if (root) render(h(PaymentClaimsPanel, { claims, total, busy, error, onResolve: resolve }), root);
 }

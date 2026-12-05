@@ -16,7 +16,6 @@ export type SidebarWorkspace = Pick<
   'id' | 'slug' | 'name' | 'is_owner' | 'role' | 'team_structure'
 >;
 export const availableWorkspaces = signal<SidebarWorkspace[] | null>(null);
-export const canCreateWorkspace = signal(dashboardContext?.portal?.kind !== 'team');
 export let hasTeamDirectory = false;
 
 export function followupAvailable() {

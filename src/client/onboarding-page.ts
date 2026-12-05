@@ -1,3 +1,4 @@
+import { sidebarOnboardingNotice } from './core/state';
 import { apiFetch } from './core/fetch';
 import { chatHooks } from './core/chat-hooks';
 import { activePhone, currentAccess, currentUser } from './core/state';
@@ -107,11 +108,7 @@ export async function loadOnboarding({ background = false } = {}) {
   }
 }
 function setOnboardingRefreshNotice(message: string) {
-  const notice = document.getElementById('onboardingRefreshNotice');
-  if (notice) {
-    notice.textContent = message;
-    notice.classList.toggle('hidden', !message);
-  }
+  sidebarOnboardingNotice.value = message;
 }
 type ReadinessAction = { label: string; tab: string; focus: string };
 function readinessAction(
@@ -344,8 +341,6 @@ export function renderOnboarding() {
   const agenda = access.modules?.agenda === true;
   const lbl = document.getElementById('businessProfileLabel');
   if (lbl) lbl.textContent = profileLabel;
-  const sub = document.getElementById('businessSubtitle');
-  if (sub) sub.textContent = profileLabel;
   refreshAttendanceControls();
   for (const element of document.querySelectorAll('[data-module="health"]')) {
     element.classList.toggle('hidden', access.modules?.health !== true);

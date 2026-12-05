@@ -1,3 +1,4 @@
+import { sidebarPendingAttendance } from '../core/state';
 import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
@@ -233,13 +234,7 @@ let loadedTenant: string | undefined;
 let request = 0;
 
 function paint(busy: number | null = null, error = '') {
-  const count = lists.to_confirm_total + lists.to_receive_total;
-  const badge = document.getElementById('agendaPendingCount');
-  if (badge) {
-    badge.hidden = count === 0;
-    badge.textContent = String(count);
-    badge.setAttribute('aria-label', `${count} pendência${count === 1 ? '' : 's'} na Agenda`);
-  }
+  sidebarPendingAttendance.value = lists.to_confirm_total + lists.to_receive_total;
   const root = document.getElementById('attendancePendingRoot');
   if (root) render(h(AttendancePanel, { data: lists, busy, error, onAnswer: answer }), root);
 }

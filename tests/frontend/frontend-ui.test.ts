@@ -361,7 +361,7 @@ test('Time picker accepts exact minutes without rounding and rejects invalid hou
   }
 });
 test('Dashboard has unique field IDs and preserves every view and critical action', async () => {
-  const window = await dom(INBOX_HTML);
+  const window = await dom(INBOX_HTML, ['ui', 'inbox/core']);
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map((element) => element.id);
     assert.equal(
@@ -2179,7 +2179,7 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
 });
 
 test('Client sidebar separates operation and account controls without an administrative entry', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), []);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core']);
   try {
     assert.equal(window.document.getElementById('superAdminNavBtn'), null);
     assert.equal(window.document.querySelector('.pz-topbar'), null);
@@ -2198,7 +2198,6 @@ test('Client sidebar separates operation and account controls without an adminis
     for (const id of ['accountMenuTrigger', 'headerAccountName', 'topUserName', 'topUserEmail'])
       assert.ok(header.querySelector('#' + id), id);
     assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
-    loadScripts(window, ['inbox/core']);
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     assert.equal(sidebar.querySelector('.pz-nav-submenu'), null);
     for (const channel of ['whatsapp', 'instagram']) {
@@ -2383,7 +2382,7 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
         (item) =>
           item.getAttribute('data-nav-tab') ||
           item.getAttribute('data-nav-channel') ||
-          item.getAttribute('role') ||
+          (item.matches('hr') ? 'separator' : item.getAttribute('role')) ||
           item.id ||
           item.className,
       ),
@@ -3139,7 +3138,7 @@ test('Automatic status refresh handles transport failures without false save err
     const toasts: string[] = [];
     watchToasts(window, (message) => toasts.push(message));
     window.console.warn = () => {};
-    loadScripts(window, ['inbox/onboarding', 'inbox/settings']);
+    loadScripts(window, ['inbox/core', 'inbox/onboarding', 'inbox/settings']);
     const access = workspaceAccess();
     window.fetch = (async () => new window.Response('{}', { status: 500 })) as any;
     assert.equal(
@@ -3291,7 +3290,7 @@ test('Account popover opens below the header button and contains the theme contr
 });
 
 test('Plans and payment controls belong to their own page', async () => {
-  const window = await dom(INBOX_HTML, ['public/js/inbox/billing.js']);
+  const window = await dom(INBOX_HTML, ['inbox/core', 'inbox/billing']);
   try {
     panelModule(window, 'core/state').currentUser.value = { canManageBilling: true };
     window.fetch = (async () =>

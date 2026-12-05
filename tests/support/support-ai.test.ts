@@ -1,3 +1,4 @@
+import { sidebarSections } from '../../src/client/core/sidebar-items';
 import {
   serviceRule,
   handoffRule,
@@ -683,10 +684,8 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
 });
 
 test('Mapa do suporte cobre todo item do menu e identifica a tela atual', async () => {
-  const fs = await import('node:fs');
-  const header = fs.readFileSync('src/views/inbox/header.ts', 'utf8');
-  const tabs = [...header.matchAll(/data-nav-tab="([^"$]+)"/g)].map((match) => match[1]);
-  tabs.push('whatsapp-conexao', 'instagram-conexao');
+  const tabs = sidebarSections.flat().map((item) => item.tab);
+  tabs.push('overview', 'equipe', 'account', 'plan');
   assert.ok(tabs.length > 10);
   for (const tab of tabs) assert.ok(screenForTab(tab), `Tela sem descrição no suporte: ${tab}`);
   assert.equal(screenForTab('#catalogo/servicos')?.name, 'Catálogo');

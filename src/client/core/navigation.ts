@@ -1,24 +1,19 @@
 import { connectionTab } from '../../shared/dashboard-navigation';
-import { currentAccess } from './state';
+import { currentAccess, sidebarCollapsed, sidebarMobileOpen } from './state';
 import { icon } from '../../shared/icons';
 import { raw, renderHtml } from '../html';
 import { closeWorkspaceDropdown, closeCreateWorkspaceModal } from './workspaces';
 import { updateAccountThemeLabel } from './theme';
 import { selectNavigationTab } from './router';
 
-const sidebar = document.getElementById('verticalMenuContainer');
+let sidebar: HTMLElement | undefined;
+let mobileTrigger: HTMLButtonElement | undefined;
 const desktopSidebar = window.matchMedia('(min-width:861px)');
 const sidebarModeStorageKey = 'pazo_sidebar_mode';
 function setSidebarMode(collapsed: boolean) {
   document.body.classList.toggle('pz-sidebar-collapsed', collapsed);
   sidebar?.classList.remove('pz-sidebar-peek');
-  const trigger = document.getElementById('sidebarCollapseTrigger');
-  const label = collapsed ? 'Expandir menu' : 'Recolher menu';
-  if (trigger) {
-    trigger.setAttribute('aria-expanded', String(!collapsed));
-    trigger.setAttribute('aria-label', label);
-    trigger.title = label;
-  }
+  sidebarCollapsed.value = collapsed;
   closeWorkspaceDropdown();
   closeAccountMenu();
 }
@@ -39,7 +34,6 @@ export function toggleSidebarCollapse() {
   } catch {}
 }
 
-restoreSidebarMode();
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) restoreSidebarMode();
 });
@@ -47,20 +41,6 @@ window.addEventListener('pageshow', (event) => {
 function isDynamicSidebarEnabled() {
   return desktopSidebar.matches && document.body.classList.contains('pz-sidebar-collapsed');
 }
-sidebar?.addEventListener('pointerover', (event) => {
-  if (event.pointerType === 'mouse' && isDynamicSidebarEnabled()) {
-    const expanded = !(
-      event.target instanceof Element && event.target.closest('#sidebarCollapseTrigger')
-    );
-    if (!expanded) closeWorkspaceDropdown();
-    sidebar.classList.toggle('pz-sidebar-peek', expanded);
-  }
-});
-sidebar?.addEventListener('pointerleave', (event) => {
-  if (event.pointerType !== 'mouse') return;
-  if (isDynamicSidebarEnabled()) closeWorkspaceDropdown();
-  sidebar.classList.remove('pz-sidebar-peek');
-});
 // Um só destaque desliza até o item sob o mouse, movido por uma mola: acelera e freia
 // suavemente e, se o alvo mudar no meio do caminho, segue sem tranco.
 const NAV_HOVER_STIFFNESS = 170;
@@ -68,12 +48,7 @@ const NAV_HOVER_DAMPING = 26;
 const NAV_HOVER_HIDE_DELAY_MS = 180;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function setupNavHoverIndicator(root: HTMLElement) {
-  const indicator = document.createElement('span');
-  indicator.className = 'pz-nav-hover';
-  indicator.setAttribute('aria-hidden', 'true');
-  root.prepend(indicator);
-
+function setupNavHoverIndicator(root: HTMLElement, indicator: HTMLSpanElement, nav: HTMLElement) {
   // A largura acompanha o menu pelo CSS; a mola move só o eixo vertical, via transform,
   // para não forçar layout a cada quadro.
   let y = 0;
@@ -159,26 +134,47 @@ function setupNavHoverIndicator(root: HTMLElement) {
     }
   });
   root.addEventListener('pointerleave', hide);
-  document
-    .getElementById('verticalMenuDropdown')
-    ?.addEventListener('scroll', hide, { passive: true });
+  nav.addEventListener('scroll', hide, { passive: true });
 }
-if (sidebar) setupNavHoverIndicator(sidebar);
+export function bindSidebarNavigation(
+  root: HTMLElement,
+  indicator: HTMLSpanElement,
+  nav: HTMLElement,
+  trigger: HTMLButtonElement,
+) {
+  sidebar = root;
+  mobileTrigger = trigger;
+  restoreSidebarMode();
+  root.addEventListener('pointerover', (event) => {
+    if (event.pointerType !== 'mouse' || !isDynamicSidebarEnabled()) return;
+    const expanded = !(
+      event.target instanceof Element && event.target.closest('#sidebarCollapseTrigger')
+    );
+    if (!expanded) closeWorkspaceDropdown();
+    root.classList.toggle('pz-sidebar-peek', expanded);
+  });
+  root.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    if (isDynamicSidebarEnabled()) closeWorkspaceDropdown();
+    root.classList.remove('pz-sidebar-peek');
+  });
+  setupNavHoverIndicator(root, indicator, nav);
+}
 
 export function toggleVerticalMenu(event: Event) {
   event.stopPropagation();
   const open = document.body.classList.toggle('pz-nav-open');
-  document.getElementById('verticalMenuTrigger')?.setAttribute('aria-expanded', String(open));
+  sidebarMobileOpen.value = open;
 }
 export function closeVerticalMenu() {
   document.body.classList.remove('pz-nav-open');
-  document.getElementById('verticalMenuTrigger')?.setAttribute('aria-expanded', 'false');
+  sidebarMobileOpen.value = false;
 }
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (document.body.classList.contains('pz-nav-open')) {
       closeVerticalMenu();
-      document.getElementById('verticalMenuTrigger')?.focus();
+      mobileTrigger?.focus();
     }
     closeWorkspaceDropdown();
     closeCreateWorkspaceModal();

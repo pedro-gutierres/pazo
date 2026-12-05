@@ -1,17 +1,7 @@
-import { effect } from '@preact/signals';
-import { mountScreen } from '../components/mount';
-import { sidebarWorkspaceOpen } from './state';
 import { CheckIcon, ChevronIcon, PlusIcon, WorkspaceIcon } from '../components/icons';
-import {
-  availableWorkspaces,
-  canCreateWorkspace,
-  closeWorkspaceDropdown,
-  currentSidebarWorkspace,
-  openCreateWorkspaceModal,
-  type SidebarWorkspace,
-} from './workspaces';
+import type { SidebarWorkspace } from './workspaces';
 
-type WorkspaceSelectorProps = {
+export type WorkspaceSelectorProps = {
   workspaces: SidebarWorkspace[] | null;
   selected: SidebarWorkspace | undefined;
   open: boolean;
@@ -90,31 +80,4 @@ export function WorkspaceSelector({
       </div>
     </>
   );
-}
-
-export function mountWorkspaceSelector(select: WorkspaceSelectorProps['select']) {
-  const root = document.getElementById('sidebarWorkspaceWrapper');
-  if (!root) return;
-  document.addEventListener('click', (event) => {
-    if (event.target instanceof Node && !root.contains(event.target)) closeWorkspaceDropdown();
-  });
-  effect(() => {
-    mountScreen(
-      root,
-      <WorkspaceSelector
-        workspaces={availableWorkspaces.value}
-        selected={currentSidebarWorkspace()}
-        open={sidebarWorkspaceOpen.value}
-        canCreate={canCreateWorkspace.value}
-        toggle={() => {
-          sidebarWorkspaceOpen.value = !sidebarWorkspaceOpen.value;
-        }}
-        select={select}
-        create={() => {
-          closeWorkspaceDropdown();
-          openCreateWorkspaceModal();
-        }}
-      />,
-    );
-  });
 }

@@ -45,3 +45,14 @@ export const currentAccess = signal<
 >(null);
 
 export const sidebarWorkspaceOpen = signal(false);
+
+export const sidebarCollapsed = signal(false);
+export const sidebarMobileOpen = signal(false);
+export const sidebarPage = signal<{ title: string; tab: string } | null>(null);
+export const sidebarVisibility = signal<{ canManage: boolean; hiddenTabs: Set<string> } | null>(
+  null,
+);
+export const sidebarPendingAttendance = signal(0);
+export const sidebarPendingPayments = signal(0);
+export const sidebarOnboardingNotice = signal('');
+export const sidebarSettingsWarning = signal('');
