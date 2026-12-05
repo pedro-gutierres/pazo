@@ -21,9 +21,9 @@ import {
   validRuleName,
   validateRuleBehavior,
   validateRuleDefinition,
-} from '../rules/validation';
-import type { ResolvedRule } from '../rules/contract';
-import { findRule, ruleReference } from '../rules/repository';
+} from '../rules';
+import type { ResolvedRule } from '../rules';
+import { findRule, ruleReference } from '../rules';
 import { askContactSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';

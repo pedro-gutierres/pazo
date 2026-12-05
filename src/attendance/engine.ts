@@ -12,12 +12,7 @@ import {
 } from '../catalog';
 import type { SupportedChannel } from '../channels';
 import type { MeetingOffer } from '../channels';
-import {
-  ruleMeeting,
-  ruleWhatsAppLink,
-  resolveAttendance,
-  type RuleDefinition,
-} from '../rules/contract';
+import { ruleMeeting, ruleWhatsAppLink, resolveAttendance, type RuleDefinition } from '../rules';
 import {
   askClaudeTurn,
   buildClaudeMessages,

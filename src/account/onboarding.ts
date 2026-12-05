@@ -14,7 +14,7 @@ import { requireSession } from './api-auth';
 import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
 import { validAgendaAvailability } from '../agenda';
-import { ruleSummary, loadWorkspaceRules } from '../rules/repository';
+import { ruleSummary, loadWorkspaceRules } from '../rules';
 import { logError } from '../shared/log';
 
 export async function registerAccount(body: RegistrationInput, env: Env, isSecure: boolean) {

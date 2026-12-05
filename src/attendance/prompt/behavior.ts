@@ -1,4 +1,4 @@
-import type { resolveAttendance } from '../../rules/contract';
+import type { resolveAttendance } from '../../rules';
 import { offers } from '../../account/business-profile-contract';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './types';

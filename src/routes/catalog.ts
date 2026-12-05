@@ -15,9 +15,9 @@ import {
   type StoredCatalogItem,
 } from '../catalog';
 import { rulesUsingCatalogItem, writeCatalog } from '../catalog';
-import { ruleConfirmation } from '../rules/changes';
+import { ruleConfirmation } from '../rules';
 import { durationMinutes } from '../shared/dates';
-import { catalogId, expectFields, RuleInputError, ruleWebUrl, text } from '../rules/validation';
+import { catalogId, expectFields, RuleInputError, ruleWebUrl, text } from '../rules';
 import { catalogDeleteBody, catalogItemBody, type CatalogItemInput } from '../catalog';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { listProfessionals } from '../agenda';

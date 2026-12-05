@@ -5,7 +5,7 @@ import {
   professionalScope,
   selectedCatalogItems,
 } from '../../catalog';
-import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../../rules/contract';
+import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../../rules';
 import type { BotConfig, ProfessionalRecord } from '../../shared/types';
 import {
   type BusinessOffering,

@@ -1,5 +1,5 @@
 import { allRuleServicesFree } from '../../catalog';
-import { ruleMeeting, resolveAttendance } from '../../rules/contract';
+import { ruleMeeting, resolveAttendance } from '../../rules';
 import type { BotConfig } from '../../shared/types';
 import { buildBehaviorSection } from './behavior';
 import { buildBusinessSection } from './business';

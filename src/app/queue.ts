@@ -7,7 +7,7 @@ import {
   processJob,
   processWhatsAppImport,
 } from '../channels';
-import { startIntegrationDeliveries } from '../crm/integration-deliveries';
+import { startIntegrationDeliveries } from '../crm';
 import { logError } from '../shared/log';
 import type { Env, QueueJob } from '../shared/types';
 

@@ -3,8 +3,8 @@ import { commercialAccess, tenantConfig } from '../../account/access';
 import { effectivePlan, graceUntil } from '../../billing';
 import type { ChatTurn } from '../../shared/claude';
 import { getTenantById } from '../../account';
-import { ruleReference, loadChannelRule } from '../../rules/repository';
-import type { ResolvedRule } from '../../rules/contract';
+import { ruleReference, loadChannelRule } from '../../rules';
+import type { ResolvedRule } from '../../rules';
 import type { ChannelReplyJob, Env, Tenant } from '../../shared/types';
 import { instagramWindowMs } from '../instagram/instagram';
 import {

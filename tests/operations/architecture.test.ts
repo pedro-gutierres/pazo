@@ -8,11 +8,11 @@ import test from 'node:test';
 // commit; o teste também falha quando a contagem fica abaixo do máximo, para a folga não
 // ser reaproveitada depois.
 const MAX = {
-  domainDeepImports: 167,
+  domainDeepImports: 107,
   sharedImportsDomain: 0,
   sqlOutsideRepos: 46,
   clientImportsWorker: 0,
-  routesImportRepos: 6,
+  routesImportRepos: 1,
   clinicVocabulary: 0,
   portugueseIdentifiers: 0,
   silentListLimits: 0,
@@ -609,8 +609,12 @@ function collectMetrics() {
       const isDomainIndex = target === targetTop || target === `${targetTop}/index`;
       const isContract = /(?:^|\/)(?:.*-contract|contract)$/.test(target);
 
+      const isSourceContract = /(?:^|\/)(?:.*-contract|contract)\.(?:tsx?|mjs|js)$/.test(
+        relFromSrc,
+      );
+
       if (BUSINESS_DOMAINS.has(targetTop) && topDir !== targetTop && !isDomainIndex) {
-        if (!(topDir === 'client' && isContract)) {
+        if (!((topDir === 'client' || isSourceContract) && isContract)) {
           findings.domainDeepImports.push({
             file: normalizedFile,
             line: imp.line,

@@ -14,7 +14,7 @@ import {
   meetingAllowsProfessional,
   resolveAttendance,
   type RuleDefinition,
-} from '../rules/contract';
+} from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';

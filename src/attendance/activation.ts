@@ -10,7 +10,7 @@ import {
   channelRuleIdSql,
   ruleReference,
   loadWorkspaceRules,
-} from '../rules/repository';
+} from '../rules';
 import { teamMemberHasWorkspaceSql } from '../account/team-access';
 import type { Env, Tenant } from '../shared/types';
 

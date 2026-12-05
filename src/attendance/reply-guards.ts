@@ -1,4 +1,4 @@
-import { whatsAppContactLink, type RuleBehavior } from '../rules/contract';
+import { whatsAppContactLink, type RuleBehavior } from '../rules';
 import { WAIT_FOR_TEAM } from './text';
 
 const currencies = '(?:R\\$|BRL\\b|USD\\b|\\$|€)';

@@ -1,11 +1,7 @@
 import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account/auth';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import {
-  buildMetaPayload,
-  canSendInstagramCapi,
-  processIntegrationDeliveries,
-} from '../crm/integration-deliveries';
+import { buildMetaPayload, canSendInstagramCapi, processIntegrationDeliveries } from '../crm';
 import { instagramAccountForWorkspace } from '../channels';
 import {
   capiTestBody,
@@ -17,9 +13,9 @@ import {
   type TextTrackingRule,
   type WorkspaceTrackingConfig,
   type WorkspaceWebhook,
-} from '../crm/tracking-contract';
+} from '../crm';
 import type { Env, Tenant } from '../shared/types';
-import { verifyWebhookDestination } from '../crm/webhook-destination';
+import { verifyWebhookDestination } from '../crm';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import {
   deleteWorkspaceWebhook,
@@ -36,7 +32,7 @@ import {
   workspaceWebhook,
   type TrackingConfigChange,
   type TrackingConfigColumn,
-} from '../crm/tracking-settings-repo';
+} from '../crm';
 import { logError } from '../shared/log';
 
 class TrackingInputError extends AppError {

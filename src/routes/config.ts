@@ -21,7 +21,7 @@ import {
   type BusinessConfigPatch,
 } from '../account/business-profile-contract';
 import { syncSoloProfessional, validateSoloTransition } from '../agenda';
-import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules/changes';
+import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
 import { findRule, ruleReference } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
 

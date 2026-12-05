@@ -20,8 +20,8 @@ import {
   type ProfessionalScope,
   type StoredCatalogItem,
 } from './catalog-contract';
-import { ruleMeeting, type RuleDefinition } from '../rules/contract';
-import { ruleWebUrl } from '../rules/rule-validation-contract';
+import { ruleMeeting, type RuleDefinition } from '../rules';
+import { ruleWebUrl } from '../rules';
 import type { BotConfig, CatalogItem, ProfessionalRecord } from '../shared/types';
 
 export {

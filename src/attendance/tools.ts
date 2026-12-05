@@ -10,8 +10,8 @@ import {
   type StoredCatalogItem,
 } from '../catalog';
 import { catalogPriceCents, formatOfferPrice } from '../catalog';
-import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules/contract';
-import { ruleWebUrl } from '../rules/validation';
+import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules';
+import { ruleWebUrl } from '../rules';
 import type { WorkspaceModules } from '../account/workspace-modules';
 import type { ClaudeTool } from '../shared/claude';
 import type { BotConfig } from '../shared/types';

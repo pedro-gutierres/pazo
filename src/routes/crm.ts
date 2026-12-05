@@ -6,15 +6,15 @@ import {
   lostReasonsBody,
   paymentClaimBody,
   type FollowupStepInput,
-} from '../crm/crm-contract';
+} from '../crm';
 import { AppError } from '../shared/errors';
 import {
   connectedFollowupToken,
   FollowupProviderError,
   listMetaTemplates,
   templateMatches,
-} from '../crm/followup-whatsapp';
-import type { FollowupRule, TemplateVariable } from '../crm/followup-contract';
+} from '../crm';
+import type { FollowupRule, TemplateVariable } from '../crm';
 import {
   crmPipeline,
   crmStages,
@@ -30,9 +30,9 @@ import {
   type Input,
   type StageKind,
 } from '../crm';
-import { startIntegrationDeliveries } from '../crm/integration-deliveries';
-import { followupAudit, followupRules, replaceFollowupRules } from '../crm/followup-repo';
-import { conversionKey, validReais } from '../crm/tracking-repo';
+import { startIntegrationDeliveries } from '../crm';
+import { followupAudit, followupRules, replaceFollowupRules } from '../crm';
+import { conversionKey, validReais } from '../crm';
 import type { Env, Tenant } from '../shared/types';
 import { parseWorkspaceModules } from '../account/workspace-modules';
 import { logError } from '../shared/log';

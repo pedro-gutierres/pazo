@@ -40,11 +40,11 @@ import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { runDayBeforeConfirmations } from '../agenda';
 import { attendanceOutcomes, pendingAttendance, recordAttendanceOutcome } from '../agenda';
-import { validReais } from '../crm/tracking-repo';
+import { validReais } from '../crm';
 import { ensureSoloProfessionalId } from '../agenda';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
-import { startIntegrationDeliveries } from '../crm/integration-deliveries';
+import { startIntegrationDeliveries } from '../crm';
 import { logError } from '../shared/log';
 
 const agendaBodyLimit = 32 * 1024;

@@ -1,8 +1,8 @@
 import { tenantConfig } from '../account/access';
 import { getTenantById } from '../account';
-import { loadChannelRule } from '../rules/repository';
+import { loadChannelRule } from '../rules';
 import type { SupportedChannel } from '../channels';
-import type { ResolvedRule } from '../rules/contract';
+import type { ResolvedRule } from '../rules';
 import type { ChannelReplyJob } from '../shared/types';
 
 export type QualificationEvidence = {

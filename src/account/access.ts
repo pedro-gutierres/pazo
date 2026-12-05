@@ -7,13 +7,8 @@ import type { SupportedChannel } from '../channels';
 import { parseWorkspaceModules } from './workspace-modules';
 import { validateStoredBotConfig } from './business-profile-contract';
 import { logError } from '../shared/log';
-import {
-  resolveAttendance,
-  ruleMeeting,
-  isServiceBooking,
-  type ResolvedRule,
-} from '../rules/contract';
-import { loadChannelRule } from '../rules/repository';
+import { resolveAttendance, ruleMeeting, isServiceBooking, type ResolvedRule } from '../rules';
+import { loadChannelRule } from '../rules';
 import type { InstagramAccount } from '../channels';
 
 type AttendanceBlocker =

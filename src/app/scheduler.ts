@@ -13,12 +13,9 @@ import {
   purgeWhatsAppSignupData,
 } from '../channels';
 import { resumeUnansweredHandoffs } from '../channels';
-import { processFollowups, purgeFollowups } from '../crm/followup-processing';
-import {
-  processIntegrationDeliveries,
-  purgeIntegrationDeliveries,
-} from '../crm/integration-deliveries';
-import { expireStaleLeads } from '../crm/stale-leads';
+import { processFollowups, purgeFollowups } from '../crm';
+import { processIntegrationDeliveries, purgeIntegrationDeliveries } from '../crm';
+import { expireStaleLeads } from '../crm';
 import { purgeExpiredSupportData } from '../support';
 import { createRequestLimiter } from '../shared/limited-fetch';
 import { logError, logInfo, logWarn } from '../shared/log';

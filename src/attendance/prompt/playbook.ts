@@ -1,5 +1,5 @@
 import { catalogItems } from '../../catalog';
-import type { RuleDefinition } from '../../rules/contract';
+import type { RuleDefinition } from '../../rules';
 import type { BotConfig } from '../../shared/types';
 
 export function buildPlaybookSection(cfg: BotConfig, rule?: RuleDefinition | null): string[] {

@@ -1,4 +1,4 @@
-import { ruleCanScheduleSql } from '../rules/repository';
+import { ruleCanScheduleSql } from '../rules';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 

@@ -1,5 +1,5 @@
-import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules/changes';
-import { allRuleClosersActiveSql } from '../rules/repository';
+import { sameAttendanceSnapshot, type attendanceSnapshot } from '../rules';
+import { allRuleClosersActiveSql } from '../rules';
 import { AppError } from '../shared/errors';
 import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing';

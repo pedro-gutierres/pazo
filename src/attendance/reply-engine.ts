@@ -32,7 +32,7 @@ import {
   meetingAllowsProfessional,
   resolveAttendance,
   type ResolvedRule,
-} from '../rules/contract';
+} from '../rules';
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';

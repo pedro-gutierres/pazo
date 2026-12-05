@@ -5,7 +5,7 @@ import {
   serviceAdvancePayment,
 } from '../../catalog';
 import { formatOfferPrice } from '../../catalog';
-import type { RuleDefinition } from '../../rules/contract';
+import type { RuleDefinition } from '../../rules';
 import type { BotConfig, CatalogItem } from '../../shared/types';
 import type { PromptContext } from './types';
 

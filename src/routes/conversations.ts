@@ -24,7 +24,7 @@ import {
   setReturningCustomer,
 } from '../channels';
 import { connectedInstagramForConversation } from '../channels';
-import { conversationTracking, recordConversion } from '../crm/tracking-repo';
+import { conversationTracking, recordConversion } from '../crm';
 import { conversationCrm } from '../crm';
 import { patchConversationCrm } from './crm';
 import { logWarn } from '../shared/log';

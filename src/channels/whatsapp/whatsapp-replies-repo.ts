@@ -1,8 +1,8 @@
 import type { ChannelReplyJob, InboundJob, InstagramInboundJob } from '../../shared/types';
 import type { ChannelConversation, StoredMedia } from '../core/channel-conversations-repo';
-import type { TextTrackingRule } from '../../crm/tracking-contract';
-import { explicitFollowupOptOut, normalizedTag } from '../../crm/followup-contract';
-import { enqueueFollowup, planFollowup } from '../../crm/followup-repo';
+import type { TextTrackingRule } from '../../crm';
+import { explicitFollowupOptOut, normalizedTag } from '../../crm';
+import { enqueueFollowup, planFollowup } from '../../crm';
 import { aiResumeAt } from '../core/ai-auto-resume';
 
 const LEASE_MS = 120_000;

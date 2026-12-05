@@ -1,4 +1,4 @@
-import type { RuleDefinition } from '../../rules/contract';
+import type { RuleDefinition } from '../../rules';
 import type { WorkspaceModules } from '../../account/workspace-modules';
 import type { SystemPromptParts } from '../../shared/claude';
 import type { ProfessionalRecord } from '../../shared/types';

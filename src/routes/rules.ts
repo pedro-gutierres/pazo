@@ -3,15 +3,10 @@ import { tenantConfig } from '../account/access';
 import { requireSession } from '../account/api-auth';
 import type { RequestPortalContext } from '../account/portal-host';
 import { channelConfig } from '../channels';
-import {
-  attendanceChannels,
-  attendanceSnapshot,
-  liveRuleImpact,
-  ruleConfirmation,
-} from '../rules/changes';
-import type { RuleChannel, ResolvedRule } from '../rules/contract';
-import { validateRuleBehavior, validateRuleDefinition, validRuleName } from '../rules/validation';
-import { ruleDeleteBody, ruleSaveBody } from '../rules/rule-input-contract';
+import { attendanceChannels, attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
+import type { RuleChannel, ResolvedRule } from '../rules';
+import { validateRuleBehavior, validateRuleDefinition, validRuleName } from '../rules';
+import { ruleDeleteBody, ruleSaveBody } from '../rules';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import {
   createRule,

@@ -2,7 +2,7 @@
 // pago. O Pazo registra a venda com o preço do catálogo, conclui o agendamento e move o lead.
 import { catalogItems } from '../catalog';
 import { catalogPriceCents } from '../catalog';
-import { insertSale } from '../crm/tracking-repo';
+import { insertSale } from '../crm';
 import { AppError } from '../shared/errors';
 import { splitTotal, totalColumn } from '../shared/list-total';
 import type { BotConfig } from '../shared/types';
