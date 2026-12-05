@@ -1,10 +1,26 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
-import type {
-  BusinessOffering,
-  InPersonLocation,
-  ProductDelivery,
-} from '../account/business-profile-contract';
-import type { CatalogCurrency } from '../catalog/price';
+
+export type SupportedChannel = 'whatsapp' | 'instagram';
+
+export type BusinessOffering =
+  | 'in_person_services'
+  | 'online_services'
+  | 'physical_products'
+  | 'digital_products';
+
+export type InPersonLocation = 'own_place' | 'client_place' | 'both';
+
+export type ProductDelivery = 'shipping' | 'pickup';
+
+export type CatalogCurrency = 'BRL' | 'USD' | 'EUR';
+
+export interface WorkspaceModules {
+  agenda: boolean;
+  crm: boolean;
+  followup: boolean;
+  tracking: boolean;
+  health: boolean;
+}
 
 export interface Env {
   // Recursos da Cloudflare (ligados em wrangler.jsonc)
@@ -205,7 +221,7 @@ export interface WorkspaceSummary {
   is_owner: boolean;
   role: WorkspaceRole;
   team_structure?: BusinessTeamStructure | null;
-  modules: import('../account/workspace-modules').WorkspaceModules;
+  modules: WorkspaceModules;
   owner_name?: string;
   owner_email?: string;
   wa_configured: boolean;
@@ -372,5 +388,3 @@ export interface ProfessionalRecord {
   active: number;
   created_at: string;
 }
-
-export type { UserRecord } from '../account/users-repo';

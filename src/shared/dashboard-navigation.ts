@@ -1,6 +1,4 @@
-import { defaultCatalogSection } from '../account/business-profile-contract';
-import type { BotConfig } from './types';
-import type { SupportedChannel } from '../channels/core/channels';
+import type { BotConfig, SupportedChannel } from './types';
 
 export const channelNames: Record<SupportedChannel, string> = {
   whatsapp: 'WhatsApp',
@@ -34,10 +32,14 @@ export function isRetiredParameterTab(tab: string) {
 
 export function canonicalDashboardTab(tab: string, profile?: Pick<BotConfig, 'offerings'> | null) {
   switch (tab) {
-    case 'offers':
-      return defaultCatalogSection(profile) === 'service'
-        ? 'catalogo/servicos'
-        : 'catalogo/produtos';
+    case 'offers': {
+      const offerings = profile?.offerings ?? [];
+      const hasServices =
+        offerings.includes('in_person_services') || offerings.includes('online_services');
+      const hasProducts =
+        offerings.includes('physical_products') || offerings.includes('digital_products');
+      return hasServices && !hasProducts ? 'catalogo/servicos' : 'catalogo/produtos';
+    }
     case 'painel':
     case 'attendance-base':
     case 'funis':

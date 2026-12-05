@@ -5,7 +5,7 @@ import worker from '../../src/index';
 import { createSessionToken, hashPassword } from '../../src/account/auth';
 import { ROUTE_TABLE } from '../../src/routes/dispatcher';
 import { AppError } from '../../src/shared/errors';
-import { handleScheduled, runNamedTasks } from '../../src/shared/scheduler';
+import { handleScheduled, runNamedTasks } from '../../src/app/scheduler';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
 

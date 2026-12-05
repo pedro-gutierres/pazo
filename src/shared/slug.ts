@@ -1,5 +1,4 @@
-// Módulo de geração e resolução de slugs únicos para usuários e workspaces
-import type { Tenant, UserRecord } from './types';
+// Módulo de geração e validação de slugs únicos para usuários e workspaces
 
 const SLUG_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
 
@@ -27,20 +26,4 @@ export function isUserSlug(str: string): boolean {
 
 export function isWorkspaceSlug(str: string): boolean {
   return /^ws_[a-z0-9]{4,16}$/.test(str);
-}
-
-export async function getUserBySlug(db: D1Database, slug: string): Promise<UserRecord | null> {
-  if (!slug) return null;
-  return db
-    .prepare('SELECT * FROM users WHERE slug = ?1')
-    .bind(slug.toLowerCase())
-    .first<UserRecord>();
-}
-
-export async function getWorkspaceBySlug(db: D1Database, slug: string): Promise<Tenant | null> {
-  if (!slug) return null;
-  return db
-    .prepare('SELECT * FROM tenants WHERE slug = ?1')
-    .bind(slug.toLowerCase())
-    .first<Tenant>();
 }

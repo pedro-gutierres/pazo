@@ -5,7 +5,7 @@ import type { Tenant, BotConfig } from '../shared/types';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import { channelConfig, validateConfigPatch } from '../channels/core/config';
 import { summarizeDeadLetters } from '../channels/core/dead-letters';
-import { isCrucialConfigComplete } from '../shared/business-rules';
+import { isCrucialConfigComplete } from './business-rules-contract';
 import { parseWorkspaceModules } from './workspace-modules';
 import { healthAfterSave } from './business-profile-contract';
 import { parseTenantConfig } from './access';

@@ -1576,7 +1576,7 @@ test('9. Horários livres: produção e simulador consultam a mesma agenda real,
 });
 
 test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) molda o prompt e a agenda e preserva campos escondidos', async () => {
-  const { businessDataBlockers } = await import('../../src/shared/business-rules');
+  const { businessDataBlockers } = await import('../../src/account');
   const { checkAppointmentConflict } = await import('../../src/agenda');
 
   // 1. Prontidão: hours_mode = always satisfaz business_hours mesmo sem texto prévio em hours

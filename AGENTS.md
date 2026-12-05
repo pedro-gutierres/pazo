@@ -23,7 +23,8 @@ Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` permanece l�
 | `src/billing/` | Planos, cotas, ciclo de cobrança e integração **Stripe Billing** (incluindo sandbox). |
 | `src/account/` | Autenticação, sessões, permissões, workspaces, módulos, onboarding, gestão centralizada de equipes, roteamento por subdomínio dinâmico (`<slug>.pazo.dev`), verificação de cadastro e e-mails. |
 | `src/support/` | Assistente de suporte da própria plataforma Pazo (separado do atendimento aos clientes do negócio). |
-| `src/shared/` | Infraestrutura transversal sem regra de negócio específica (`types.ts`, `claude.ts`, `http.ts`, `errors.ts`, `log.ts`, `dates.ts`, `media.ts`, `voice.ts`, `slug.ts`, `dashboard-navigation.ts`, `icons.ts`, `list-total.ts`). |
+| `src/app/` | Camada de composição (única camada que orquestra todos os domínios): agendador de crons (`scheduler.ts`), checkpoints (`checkpoints-repo.ts`) e consumo de filas (`queue.ts`). |
+| `src/shared/` | Infraestrutura transversal sem regra de negócio específica (`types.ts`, `claude.ts`, `http.ts`, `errors.ts`, `log.ts`, `dates.ts`, `media.ts`, `voice.ts`, `slug.ts`, `dashboard-navigation.ts`, `icons.ts`, `list-total.ts`). Não importa domínios. |
 | `src/routes/` | Handlers HTTP finos: validam sessão/permissão/payload e delegam a regra de negócio ao módulo do domínio. |
 | `src/views/` | Templates HTML renderizados no servidor (SSR). |
 | `src/client/` | Frontend TypeScript estrito (`strict: true`) do painel compilado via `npm run build:client` para `public/js/` (não versionado no Git). Telas novas são componentes Preact (`.tsx`) montados com as peças de `src/client/components/`. |

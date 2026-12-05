@@ -16,7 +16,7 @@ import {
   safeJsonForScript,
 } from '../../src/shared/http';
 import { html as safeHtml, raw as rawHtml, renderHtml } from '../../src/client/html';
-import { workspaceSettingsMissing } from '../../src/shared/business-rules';
+import { workspaceSettingsMissing } from '../../src/account/business-rules-contract';
 import { ruleObjectiveSummary } from '../../src/rules/contract';
 import { PLANS } from '../../src/billing/plans';
 import { handoffRule, serviceRule, salesRule, triageRule } from '../helpers/rule-fixtures';

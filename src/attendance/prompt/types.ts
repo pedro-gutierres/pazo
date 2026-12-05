@@ -1,6 +1,9 @@
 import type { RuleDefinition } from '../../rules/contract';
 import type { WorkspaceModules } from '../../account/workspace-modules';
+import type { SystemPromptParts } from '../../shared/claude';
 import type { ProfessionalRecord } from '../../shared/types';
+
+export type { SystemPromptParts };
 
 export interface PromptContext {
   nowBrasiliaStr?: string;
@@ -14,9 +17,4 @@ export interface PromptContext {
   modules?: WorkspaceModules;
   agendaEnabled?: boolean;
   professionals?: ProfessionalRecord[];
-}
-
-export interface SystemPromptParts {
-  staticPrompt: string;
-  dynamicContext: string;
 }

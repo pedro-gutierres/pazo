@@ -13,7 +13,7 @@ import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { patchTenantConfig } from '../../src/account';
 import { createAppointmentFromConversation } from '../../src/agenda';
-import { isCrucialConfigComplete } from '../../src/shared/business-rules';
+import { isCrucialConfigComplete } from '../../src/account';
 import { channelConfig, instagramLinkedPage } from '../../src/channels';
 import { loadChannelRule } from '../../src/rules/repository';
 import {

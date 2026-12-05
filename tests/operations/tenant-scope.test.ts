@@ -852,13 +852,7 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'Fragmento rowWithProfessional usado em findRule com WHERE r.tenant_id=?1 AND r.id=?2.',
   },
 
-  // src/shared/ e src/support/
-  {
-    file: 'src/shared/slug.ts',
-    snippet: 'SELECT * FROM users WHERE slug = ?1',
-    category: 'chave globalmente única no schema',
-    reason: 'Resolve conta pelo índice único global idx_users_slug.',
-  },
+  // src/support/
   {
     file: 'src/support/store.ts',
     snippet:

@@ -1,4 +1,12 @@
 export {
+  bookableOffers,
+  businessDataBlockers,
+  businessSetup,
+  isCrucialConfigComplete,
+  workspaceSettingsMissing,
+  type BusinessDataBlocker,
+} from './business-rules-contract';
+export {
   getTenantByPhoneNumberId,
   getTenantById,
   isConfiguredPhoneNumberId,

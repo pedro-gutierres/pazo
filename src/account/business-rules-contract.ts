@@ -1,12 +1,21 @@
-import { durationMinutes } from './dates';
-import type { BotConfig } from './types';
-import { defaultWorkspaceModules, type WorkspaceModules } from '../account/workspace-modules';
+// Regras puras de completude do perfil do negócio e serviços agendáveis.
+// Contrato compartilhado entre Worker e painel: não importe dependências do Worker.
+import { durationMinutes } from '../shared/dates';
+import type { BotConfig, WorkspaceModules } from '../shared/types';
 import {
   businessHasAddress,
   offers,
   offersServices,
   offersShipping,
-} from '../account/business-profile-contract';
+} from './business-profile-contract';
+
+const DEFAULT_MODULES: WorkspaceModules = {
+  agenda: true,
+  crm: true,
+  followup: false,
+  tracking: true,
+  health: false,
+};
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -62,7 +71,7 @@ export function businessDataBlockers(
 
 export function isCrucialConfigComplete(
   cfg: BotConfig | null | undefined,
-  modules: WorkspaceModules = defaultWorkspaceModules,
+  modules: WorkspaceModules = DEFAULT_MODULES,
 ): boolean {
   return businessDataBlockers(cfg, modules.agenda).length === 0;
 }
@@ -70,7 +79,7 @@ export function isCrucialConfigComplete(
 /** O que falta na página Configurações; alimenta o aviso amarelo do menu. */
 export function workspaceSettingsMissing(
   cfg: BotConfig | null | undefined,
-  modules: Pick<WorkspaceModules, 'health'> = defaultWorkspaceModules,
+  modules: Pick<WorkspaceModules, 'health'> = DEFAULT_MODULES,
 ): string[] {
   const missing: string[] = [];
   const teamStructure = cfg?.team_structure;
@@ -96,7 +105,7 @@ export function workspaceSettingsMissing(
     }
     if (hoursMode === 'scheduled') {
       const hasDays =
-        (Array.isArray(cfg?.schedule_days) && cfg!.schedule_days!.some((d) => d?.enabled)) ||
+        (Array.isArray(cfg?.schedule_days) && cfg.schedule_days.some((d) => d?.enabled)) ||
         hasText(cfg?.hours);
       if (!hasDays) missing.push('Seus horários de atendimento');
     }
@@ -121,8 +130,8 @@ export function workspaceSettingsMissing(
 }
 
 export function bookableOffers(cfg: BotConfig | null | undefined) {
-  const offers = Array.isArray(cfg?.catalog_items) ? cfg.catalog_items : [];
-  return offers.filter(
+  const items = Array.isArray(cfg?.catalog_items) ? cfg.catalog_items : [];
+  return items.filter(
     (offer) =>
       offer &&
       offer.checked !== false &&

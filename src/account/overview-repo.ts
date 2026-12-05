@@ -3,7 +3,7 @@ import { agendaLocalMinute } from '../agenda/availability';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing/plans';
 import { catalogItems } from '../catalog/catalog';
 import { isConfiguredPhoneNumberId } from './business-repo';
-import { workspaceSettingsMissing } from '../shared/business-rules';
+import { workspaceSettingsMissing } from './business-rules-contract';
 import { tenantConfig } from './access';
 import type { Tenant } from '../shared/types';
 import { parseWorkspaceModules } from './workspace-modules';

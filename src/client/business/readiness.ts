@@ -1,6 +1,6 @@
 import type { SupportedChannel } from '../../channels/core/channels';
 import type { BotConfig } from '../../shared/types';
-import { businessDataBlockers } from '../../shared/business-rules';
+import { businessDataBlockers } from '../../account/business-rules-contract';
 import { selectNavigationTab } from '../core/router';
 import { currentAccess, currentConfig } from '../core/state';
 import { syncAdaptiveTeamCopy, syncSettingsWarningBadge } from '../core/workspace-permissions';

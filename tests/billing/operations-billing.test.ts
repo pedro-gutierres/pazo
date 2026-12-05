@@ -30,7 +30,7 @@ import {
 } from '../../src/billing/plans';
 import { billingAdmin, reconcileOfferMigrations } from '../../src/billing/offer-migrations';
 import { audioSeconds } from '../../src/shared/audio-duration';
-import { prepareVoice } from '../../src/shared/voice';
+import { prepareVoice } from '../../src/attendance';
 import { REGISTER_HTML } from '../../src/views/register';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { LOGIN_HTML } from '../../src/views/login';

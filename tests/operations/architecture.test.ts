@@ -8,9 +8,9 @@ import test from 'node:test';
 // commit; o teste também falha quando a contagem fica abaixo do máximo, para a folga não
 // ser reaproveitada depois.
 const MAX = {
-  domainDeepImports: 297,
-  sharedImportsDomain: 23,
-  sqlOutsideRepos: 48,
+  domainDeepImports: 285,
+  sharedImportsDomain: 0,
+  sqlOutsideRepos: 46,
   clientImportsWorker: 37,
   routesImportRepos: 7,
   clinicVocabulary: 0,
@@ -31,7 +31,7 @@ const RULES: Record<MetricKey, string> = {
   domainDeepImports:
     'AGENTS.md (Mapa dos domínios): use o index.ts do domínio como fronteira pública; não importe módulos internos de outro domínio.',
   sharedImportsDomain:
-    'AGENTS.md (Mapa dos domínios): src/shared/ é infraestrutura transversal e não pode importar domínios, routes, views, client ou db.ts.',
+    'AGENTS.md (Mapa dos domínios): src/shared/ é infraestrutura transversal e não pode importar domínios, app, routes, views ou client.',
   sqlOutsideRepos:
     'AGENTS.md (Mapa dos domínios): persistência SQL/D1 (.prepare, .batch, .exec) deve ficar nos arquivos *-repo.ts.',
   clientImportsWorker:
@@ -622,6 +622,7 @@ function collectMetrics() {
       if (
         topDir === 'shared' &&
         (BUSINESS_DOMAINS.has(targetTop) ||
+          targetTop === 'app' ||
           targetTop === 'routes' ||
           targetTop === 'views' ||
           targetTop === 'client' ||

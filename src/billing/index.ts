@@ -1,4 +1,5 @@
 export { billingEnabled, handleBilling } from './plan-billing';
+export { finishPlanUsage, planUsage, reservePlanUsage } from './plans';
 export {
   inspectStripeSignature,
   verifyStripeSignature,

@@ -36,7 +36,7 @@ import {
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
-import { prepareVoice } from '../shared/voice';
+import { prepareVoice } from './voice';
 import { runAttendanceEngine, type AttendanceRuntime, type MeetingProposalOutcome } from './engine';
 import { EMPTY_REPLY_MESSAGE, WAIT_FOR_TEAM } from './text';
 import { hasReplyUrl, splitReplyText, whatsappReplyLimit } from './reply-parts';

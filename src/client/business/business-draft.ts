@@ -9,7 +9,7 @@ import {
   offersServices,
   offersShipping,
 } from '../../account/business-profile-contract';
-import { workspaceSettingsMissing } from '../../shared/business-rules';
+import { workspaceSettingsMissing } from '../../account/business-rules-contract';
 import type { BotConfig } from '../../shared/types';
 
 // Estado da página Configurações enquanto a pessoa edita, e a conversão de/para o `bot_config`.

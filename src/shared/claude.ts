@@ -1,7 +1,10 @@
-import type { SupportedChannel } from '../channels/core/channels';
-import type { Env } from './types';
-import type { SystemPromptParts } from '../attendance/prompt';
+import type { Env, SupportedChannel } from './types';
 import { logInfo, logWarn } from './log';
+
+export interface SystemPromptParts {
+  staticPrompt: string;
+  dynamicContext: string;
+}
 
 export interface ChatTurn {
   role: 'user' | 'assistant';

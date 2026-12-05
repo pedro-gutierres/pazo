@@ -1,0 +1,62 @@
+// Consumidor de filas (Cloudflare Queues) na camada de composição.
+import {
+  consumeDeadLetters,
+  DeferredWhatsAppReply,
+  isDeadLetterQueue,
+  markWhatsAppImportExhausted,
+  processJob,
+  processWhatsAppImport,
+} from '../channels';
+import { startIntegrationDeliveries } from '../crm/integration-deliveries';
+import { logError } from '../shared/log';
+import type { Env, QueueJob } from '../shared/types';
+
+export async function handleQueue(
+  batch: MessageBatch<QueueJob | { objectKey: string }>,
+  env: Env,
+  ctx?: ExecutionContext,
+): Promise<void> {
+  if (isDeadLetterQueue(batch.queue)) {
+    await consumeDeadLetters(env.DB, batch.queue, batch.messages);
+    return;
+  }
+  for (const msg of batch.messages) {
+    if ('objectKey' in msg.body) {
+      try {
+        if ((await processWhatsAppImport(env, msg.body.objectKey)) === 'busy')
+          msg.retry({ delaySeconds: 60 });
+        else msg.ack();
+      } catch (error) {
+        logError('WA_IMPORT_BATCH_FAILED', {
+          channel: 'whatsapp',
+          queue: batch.queue,
+          attempt: msg.attempts,
+          error,
+        });
+        if (msg.attempts >= 13)
+          await markWhatsAppImportExhausted(env, msg.body.objectKey).catch(() => {});
+        msg.retry({ delaySeconds: Math.min(60 * msg.attempts, 300) });
+      }
+      continue;
+    }
+    try {
+      await processJob(msg.body, env, msg.attempts);
+      msg.ack();
+    } catch (err) {
+      if (err instanceof DeferredWhatsAppReply) {
+        msg.retry({ delaySeconds: err.delaySeconds });
+        continue;
+      }
+      logError('CHANNEL_JOB_FAILED', {
+        tenant_id: 'tenantId' in msg.body ? msg.body.tenantId : undefined,
+        channel: msg.body.channel ?? 'whatsapp',
+        queue: batch.queue,
+        attempt: msg.attempts,
+        error: err,
+        details: { kind: 'kind' in msg.body ? 'reply' : 'inbound' },
+      });
+      msg.retry({ delaySeconds: Math.min(30 * (msg.attempts || 1), 300) });
+    }
+  }
+  if (batch.queue === 'pazo-inbox') startIntegrationDeliveries(env, ctx);
+}

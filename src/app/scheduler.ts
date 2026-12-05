@@ -1,10 +1,9 @@
-import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
-import { concludeForgottenAttendance } from '../agenda/attendance-outcome';
-import { expireStaleLeads } from '../crm/stale-leads';
-import { resumeUnansweredHandoffs } from '../channels/core/ai-auto-resume';
 // Executor nomeado e resiliente das rotinas agendadas (Cloudflare Cron Triggers).
+// Camada de composição: única camada que orquestra tarefas periódicas entre domínios.
+import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
+import { purgeExpiredPasswordResets } from '../account';
+import { concludeForgottenAttendance } from '../agenda/attendance-outcome';
 import { runDayBeforeConfirmations } from '../agenda/confirmations';
-import { purgeExpiredPasswordResets } from '../account/users-repo';
 import { purgeExpiredSimulationData } from '../attendance';
 import { processStripeInbox } from '../billing';
 import {
@@ -13,15 +12,18 @@ import {
   purgeDeadLetters,
   purgeWhatsAppSignupData,
 } from '../channels';
+import { resumeUnansweredHandoffs } from '../channels/core/ai-auto-resume';
 import { processFollowups, purgeFollowups } from '../crm/followup-processing';
 import {
   processIntegrationDeliveries,
   purgeIntegrationDeliveries,
 } from '../crm/integration-deliveries';
+import { expireStaleLeads } from '../crm/stale-leads';
 import { purgeExpiredSupportData } from '../support/store';
-import { createRequestLimiter } from './limited-fetch';
-import type { Env } from './types';
-import { logError, logInfo, logWarn } from './log';
+import { createRequestLimiter } from '../shared/limited-fetch';
+import { logError, logInfo, logWarn } from '../shared/log';
+import type { Env } from '../shared/types';
+import { getMaintenanceCheckpoint, upsertMaintenanceCheckpoint } from './checkpoints-repo';
 
 export interface NamedScheduledTask {
   name: string;
@@ -72,10 +74,7 @@ export async function runNamedTasks(tasks: NamedScheduledTask[]): Promise<TaskRu
 
 async function shouldRunHourlyCatchup(db: D1Database, nowMs: number): Promise<boolean> {
   try {
-    const row = await db
-      .prepare('SELECT last_run_at, last_status FROM maintenance_checkpoints WHERE task_name = ?1')
-      .bind(HOURLY_CHECKPOINT_TASK)
-      .first<{ last_run_at: number; last_status: string }>();
+    const row = await getMaintenanceCheckpoint(db, HOURLY_CHECKPOINT_TASK);
     if (!row) return true;
     if (row.last_status !== 'ok') return nowMs - row.last_run_at >= 10 * 60 * 1000;
     return nowMs - row.last_run_at >= HOURLY_CATCHUP_INTERVAL_MS;
@@ -91,14 +90,7 @@ async function recordCheckpoint(
   status: 'ok' | 'error',
 ): Promise<void> {
   try {
-    await db
-      .prepare(
-        `INSERT INTO maintenance_checkpoints (task_name, last_run_at, last_status)
-         VALUES (?1, ?2, ?3)
-         ON CONFLICT(task_name) DO UPDATE SET last_run_at = excluded.last_run_at, last_status = excluded.last_status`,
-      )
-      .bind(taskName, nowMs, status)
-      .run();
+    await upsertMaintenanceCheckpoint(db, taskName, nowMs, status);
   } catch (err) {
     logError('CRON_CHECKPOINT_FAILED', { error: err, details: { task: taskName } });
   }

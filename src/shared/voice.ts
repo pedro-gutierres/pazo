@@ -1,20 +1,16 @@
-import type { Env, Tenant } from './types';
-import { reservePlanUsage, finishPlanUsage, planUsage } from '../billing/plans';
+import type { Env } from './types';
 import { audioSeconds } from './audio-duration';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
-export async function prepareVoice(
-  env: Env,
-  tenant: Tenant,
-  requestId: string,
+/** Sintetiza áudio MP3 via ElevenLabs e mede a duração em segundos (sem controle de cota). */
+export async function synthesizeVoice(
+  env: Pick<Env, 'ELEVENLABS_API_KEY' | 'ELEVENLABS_VOICE_ID' | 'ELEVENLABS_MODEL_ID'>,
   text: string,
   selectedVoiceId?: string,
-) {
-  const { ELEVENLABS_API_KEY, MEDIA_BUCKET } = env;
-  if (!ELEVENLABS_API_KEY || !MEDIA_BUCKET) return null;
-  const usage = await planUsage(env, tenant);
-  if (usage.available.voice === 0) return null;
+): Promise<{ bytes: Uint8Array; seconds: number; mime: 'audio/mpeg' } | null> {
+  const { ELEVENLABS_API_KEY } = env;
+  if (!ELEVENLABS_API_KEY) return null;
 
   const voiceId = selectedVoiceId || env.ELEVENLABS_VOICE_ID;
   if (!voiceId) return null;
@@ -63,15 +59,5 @@ export async function prepareVoice(
   }
   const seconds = audioSeconds(bytes.buffer, 'audio/mpeg');
   if (seconds === null) return null;
-  const quota = await reservePlanUsage(env, tenant, 'voice', requestId, seconds);
-  if (quota !== 'reserved') return null;
-
-  try {
-    const key = `tenants/${tenant.id}/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.mp3`;
-    await MEDIA_BUCKET.put(key, bytes, { httpMetadata: { contentType: 'audio/mpeg' } });
-    return { bytes, key, mime: 'audio/mpeg' };
-  } catch (error) {
-    await finishPlanUsage(env, tenant.id, 'voice', requestId, true);
-    throw error;
-  }
+  return { bytes, seconds, mime: 'audio/mpeg' };
 }

@@ -1,5 +1,5 @@
 import { ruleObjectiveSummary } from '../../rules/contract';
-import { workspaceSettingsMissing } from '../../shared/business-rules';
+import { workspaceSettingsMissing } from '../../account/business-rules-contract';
 import { refresh as refreshControls } from '../ui';
 import { chatHooks } from './chat-hooks';
 import { isWorkspaceSelected, followupAvailable } from './workspaces';

@@ -1,6 +1,6 @@
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import { getTenantById, isConfiguredPhoneNumberId } from './business-repo';
-import { businessSetup, workspaceSettingsMissing } from '../shared/business-rules';
+import { businessSetup, workspaceSettingsMissing } from './business-rules-contract';
 import { bookableCatalogServices } from '../catalog/catalog';
 import { effectivePlan } from '../billing/plans';
 import type { SupportedChannel } from '../channels/core/channels';
