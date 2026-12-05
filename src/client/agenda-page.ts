@@ -25,6 +25,7 @@ import {
   WEEKDAY_NAMES,
 } from './agenda/agenda-state';
 import type { CalendarDay } from './agenda/agenda-views';
+import type { ClientAppointment } from './types';
 import { goToChatWithPatient, handleDeleteAppointment } from './agenda/appointment-actions';
 import { refreshAttendance } from './agenda/attendance-panel';
 import { AgendaReadiness, NewAppointmentButton } from './business/agenda-readiness';
@@ -470,11 +471,16 @@ function openAppointmentDetailsModal(id: number) {
     confirmedByAi: app.confirmed_by === 'ai',
     serviceId: app.service_id || '',
     professionalId: app.professional_id ? String(app.professional_id) : '',
-    status: app.status === 'pre_agendado' ? 'agendado' : app.status || 'agendado',
+    status: detailsStatus(app),
     notes: app.notes || '',
   });
   drawModals();
   if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
+}
+
+/** Situação mostrada na janela de detalhes: "pré-agendado" aparece como agendado. */
+function detailsStatus(app: ClientAppointment | undefined) {
+  return app?.status === 'pre_agendado' ? 'agendado' : app?.status || 'agendado';
 }
 
 function closeAppointmentDetailsModal() {
@@ -519,7 +525,7 @@ async function handleSaveAppointmentDetails(container: HTMLElement | null) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         id,
-        status: detailsModal.status,
+        status: detailsModal.status === detailsStatus(existing) ? undefined : detailsModal.status,
         notes: detailsModal.notes.trim(),
         professionalId:
           professionalId === Number(existing?.professional_id) ? undefined : professionalId,

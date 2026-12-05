@@ -143,3 +143,68 @@ test('Agenda mantém os formatos aceitos para agendar, editar, registrar atendim
   assert.equal(db.sqlite.prepare('SELECT notes FROM appointments WHERE id=?').get(id)?.notes, null);
   assert.equal((await owner.call('DELETE', appointments, { id })).status, 200);
 });
+
+test('Situação do agendamento só aceita valores da agenda e não desfaz o resultado do Para confirmar', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2030-01-07T16:00:00Z') });
+  const { db, owner } = await tenantAccessFixture(t);
+  const book = async (time: string) => {
+    const created = await owner.call('POST', appointments, {
+      patientName: 'Ana',
+      contactWaId: '5511900000000',
+      serviceId: owner.serviceId,
+      professionalId: owner.professionalId,
+      scheduledAt: `2030-01-07 ${time}`,
+      status: 'agendado',
+    });
+    assert.equal(created.status, 200);
+    return ((await created.json()) as { id: number }).id;
+  };
+  const status = (id: number) =>
+    db.sqlite.prepare('SELECT status FROM appointments WHERE id=?').get(id)?.status;
+
+  // Texto livre e os resultados do atendimento não entram pela edição: eles têm fluxo próprio.
+  const open = await book('09:00');
+  for (const value of ['banana', 'concluido', 'nao_compareceu']) {
+    const response = await owner.call('PATCH', appointments, { id: open, status: value });
+    assert.equal(response.status, 400, value);
+    assert.deepEqual(await response.json(), {
+      error: 'Confira o campo “status”.',
+      code: 'INVALID_BODY',
+    });
+  }
+  assert.equal(status(open), 'agendado');
+
+  // Com o resultado registrado, a situação não volta nem vira cancelada por aqui (uma venda
+  // ficaria órfã); a observação continua livre.
+  const paid = await book('10:00');
+  assert.equal(
+    (await owner.call('POST', attendance, { id: paid, outcome: 'done', value: null })).status,
+    200,
+  );
+  for (const value of ['cancelado', 'agendado', 'confirmado']) {
+    const response = await owner.call('PATCH', appointments, { id: paid, status: value });
+    assert.equal(response.status, 409, value);
+    assert.deepEqual(await response.json(), {
+      error: 'O resultado deste atendimento já foi registrado. A situação não muda mais por aqui.',
+    });
+  }
+  assert.equal(status(paid), 'concluido');
+  assert.equal(
+    (await owner.call('PATCH', appointments, { id: paid, notes: 'Voltar em 30 dias' })).status,
+    200,
+  );
+
+  // "Não compareceu" registrado entre a leitura e a gravação da edição: a edição perde.
+  const late = await book('11:00');
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql: string) => {
+    const statement = prepare(sql);
+    if (!/^UPDATE appointments SET status = \?1/.test(sql.trim())) return statement;
+    db.prepare = prepare;
+    db.sqlite.prepare(`UPDATE appointments SET status='nao_compareceu' WHERE id=?`).run(late);
+    return statement;
+  };
+  const raced = await owner.call('PATCH', appointments, { id: late, status: 'cancelado' });
+  assert.equal(raced.status, 409);
+  assert.equal(status(late), 'nao_compareceu');
+});

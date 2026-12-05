@@ -595,6 +595,64 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
   }
 });
 
+test('Detalhes do agendamento só oferecem as situações da agenda e travam o resultado já registrado', () => {
+  const dom = preactDom();
+  const details = (status: string) =>
+    h(AppointmentDetailsModal, {
+      state: {
+        open: true,
+        saving: false,
+        solo: true,
+        appointmentId: 7,
+        patientName: 'Joana',
+        patientPhone: '5511999990000',
+        procedure: 'Consulta',
+        duration: '30 min estimada',
+        scheduledAt: '02/01/2030 às 10:00',
+        confirmed: false,
+        confirmedByAi: false,
+        serviceId: 's1',
+        professionalId: '',
+        status,
+        notes: '',
+        professionals: [],
+        services: [],
+      },
+      actions: {
+        onClose: () => {},
+        onChange: () => {},
+        onOpenChat: () => {},
+        onSave: () => {},
+        onDelete: () => {},
+      },
+    });
+  const picker = () => dom.container.querySelector<HTMLSelectElement>('#detStatus')!;
+  const options = () => [...picker().options].map((option) => option.value);
+  try {
+    render(details('agendado'), dom.container);
+    assert.deepEqual(options(), ['agendado', 'confirmado', 'cancelado']);
+    assert.equal(picker().disabled, false);
+    assert.equal(dom.container.querySelector('#detStatusSettled'), null);
+
+    for (const [status, label] of [
+      ['concluido', 'Concluído'],
+      ['nao_compareceu', 'Não compareceu'],
+    ]) {
+      render(details(status), dom.container);
+      assert.deepEqual(options(), [status]);
+      assert.equal(picker().selectedOptions[0]?.textContent, label);
+      assert.equal(picker().disabled, true);
+      assert.equal(picker().getAttribute('aria-describedby'), 'detStatusSettled');
+      assert.match(
+        dom.container.querySelector('#detStatusSettled')!.textContent!,
+        /Para confirmar/,
+      );
+    }
+  } finally {
+    dom.cleanup();
+  }
+});
+
 test('Período do bloqueio valida a virada da noite e sugere o dia seguinte como término', () => {
   let draft: BlockDraft = { ...emptyBlockDraft, date: '2030-01-01', start: '23:30', end: '00:30' };
   assert.equal(blockPeriod(draft).valid, false);

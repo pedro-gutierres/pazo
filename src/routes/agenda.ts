@@ -1,4 +1,4 @@
-import type { AppointmentService } from '../agenda';
+import { type AppointmentService, settledAppointmentStatuses } from '../agenda';
 import {
   agendaDeleteBody,
   attendanceOutcomeBody,
@@ -437,6 +437,14 @@ export async function handleAgendaRoutes(
           return jsonResponse({ error: 'Agendamento não encontrado.' }, 404);
         }
 
+        if (body.status !== undefined && settledAppointmentStatuses.includes(existing.status))
+          return jsonResponse(
+            {
+              error:
+                'O resultado deste atendimento já foi registrado. A situação não muda mais por aqui.',
+            },
+            409,
+          );
         const targetStatus = body.status ?? existing.status;
         const targetSched = body.scheduledAt ?? existing.scheduled_at;
         const nextProfId =

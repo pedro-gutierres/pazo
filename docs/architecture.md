@@ -44,6 +44,11 @@ para leitura no histórico.
   lead aberto para Perdido com esse motivo. Quem confirma primeiro vence: cada gravação
   repete no SQL o status lido, a venda exige o agendamento concluído como pago, e quem
   chega depois (outra pessoa ou a rotina de 14 dias) recebe 409.
+- A edição do agendamento (`PATCH /api/appointments`) só grava as situações `agendado`,
+  `confirmado` e `cancelado`; a criação aceita `pre_agendado`, `agendado` e `confirmado`.
+  "Concluído" e "Não compareceu" entram só pelo "Para confirmar". Depois do resultado
+  registrado, a situação não muda mais pela edição (409, repetido no SQL); a observação
+  continua editável.
 - O Funil move o lead sozinho por gatilhos do D1: a primeira evidência de qualificação
   leva o lead do estágio inicial ao estágio de qualificação (`is_system_qualifying`),
   um agendamento com conversa de origem leva ao estágio de agendamento

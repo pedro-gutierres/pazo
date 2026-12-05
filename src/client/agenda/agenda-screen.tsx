@@ -654,6 +654,12 @@ export function AppointmentModal({
   );
 }
 
+/** Resultados que só o "Para confirmar" registra; a janela de detalhes só os mostra. */
+const settledStatusLabels: Record<string, string> = {
+  concluido: 'Concluído',
+  nao_compareceu: 'Não compareceu',
+};
+
 export type AppointmentDetailsState = {
   open: boolean;
   saving: boolean;
@@ -709,6 +715,7 @@ export function AppointmentDetailsModal({
     state.professionals,
     state.services,
   );
+  const settled = settledStatusLabels[state.status];
 
   return (
     <dialog
@@ -835,14 +842,25 @@ export function AppointmentDetailsModal({
                 <select
                   id="detStatus"
                   value={state.status}
+                  disabled={Boolean(settled)}
+                  aria-describedby={settled ? 'detStatusSettled' : undefined}
                   onChange={(event) => actions.onChange({ status: event.currentTarget.value })}
                 >
-                  <option value="agendado">Agendado</option>
-                  <option value="confirmado">Confirmado</option>
-                  <option value="concluido">Concluído</option>
-                  <option value="nao_compareceu">Não compareceu</option>
-                  <option value="cancelado">Cancelado</option>
+                  {settled ? (
+                    <option value={state.status}>{settled}</option>
+                  ) : (
+                    <>
+                      <option value="agendado">Agendado</option>
+                      <option value="confirmado">Confirmado</option>
+                      <option value="cancelado">Cancelado</option>
+                    </>
+                  )}
                 </select>
+                {settled ? (
+                  <p id="detStatusSettled" class="m-0 text-[12px] font-normal text-pz-muted">
+                    Resultado registrado em Para confirmar. A situação não muda mais por aqui.
+                  </p>
+                ) : null}
               </div>
             </div>
 

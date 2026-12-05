@@ -29,3 +29,4 @@ export {
   updateAppointmentStatus,
   confirmUpcomingAppointmentForContact,
 } from './appointment-updates-repo';
+export { settledAppointmentStatuses } from './attendance-sql';

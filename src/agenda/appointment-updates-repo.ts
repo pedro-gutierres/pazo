@@ -6,6 +6,7 @@ import {
   currentAiWindow,
 } from './appointments-repo';
 import { appointmentEnd } from '../shared/dates';
+import { settledAppointmentStatusesSql } from './attendance-sql';
 import { whatsappConversation } from '../channels/core/conversations-repo';
 
 export async function updateAppointmentDetails(
@@ -63,6 +64,10 @@ export async function updateAppointmentDetails(
   const tenant = `?${paramIdx + 1}`;
   let sql = `UPDATE appointments SET ${sets.join(', ')} WHERE id = ?${paramIdx++} AND tenant_id = ?${paramIdx++}`;
   bindings.push(id, tenantId);
+  // A situação só muda enquanto o resultado do atendimento não foi registrado, mesmo que o
+  // "Para confirmar" grave entre a leitura da rota e esta gravação.
+  if (typeof updates.status !== 'undefined')
+    sql += ` AND status NOT IN ${settledAppointmentStatusesSql}`;
   if (updates.service) {
     sql +=
       ' AND ' +
