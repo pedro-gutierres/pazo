@@ -361,7 +361,7 @@ test('Time picker accepts exact minutes without rounding and rejects invalid hou
   }
 });
 test('Dashboard has unique field IDs and preserves every view and critical action', async () => {
-  const window = await dom(INBOX_HTML, ['ui', 'inbox/core']);
+  const window = await dom(INBOX_HTML, ['ui', 'inbox/core', 'inbox/support']);
   try {
     const ids = [...window.document.querySelectorAll('[id]')].map((element) => element.id);
     assert.equal(
@@ -2179,7 +2179,7 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
 });
 
 test('Client sidebar separates operation and account controls without an administrative entry', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core', 'inbox/support']);
   try {
     assert.equal(window.document.getElementById('superAdminNavBtn'), null);
     assert.equal(window.document.querySelector('.pz-topbar'), null);

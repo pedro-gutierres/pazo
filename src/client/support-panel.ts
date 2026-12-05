@@ -1,4 +1,7 @@
-import { apiFetch } from './core/fetch';
+import { effect, signal } from '@preact/signals';
+import { h } from 'preact';
+import { mountScreen } from './components/mount';
+import { fetchSupport, SupportError, type SendAttempt } from './support/api';
 import { dashboardContext } from './core/context';
 import type {
   SupportConversation,
@@ -6,14 +9,7 @@ import type {
   SupportMessage,
   SupportSummary,
 } from '../support/support-contract';
-import { groupSupportHistory } from './support-history';
-
-interface SendAttempt {
-  threadId: string;
-  requestId: string;
-  message?: string;
-  newThread?: boolean;
-}
+import { SupportPanel, type SupportPanelRefs } from './support/panel';
 
 interface Conversation {
   id: string | null;
@@ -33,17 +29,6 @@ interface PendingSend {
   until: number;
 }
 
-class SupportError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-    readonly messageSaved = false,
-  ) {
-    super(message);
-  }
-}
-
 function blankConversation(id: string | null = null): Conversation {
   return {
     id,
@@ -59,25 +44,8 @@ function blankConversation(id: string | null = null): Conversation {
   };
 }
 
-function byId<T extends HTMLElement = HTMLElement>(id: string) {
-  return document.getElementById(id) as T;
-}
-
-const panel = byId('supportPanel');
-const launcher = byId<HTMLButtonElement>('supportOpenButton');
-const closeButton = byId<HTMLButtonElement>('supportCloseButton');
-const toolbarTitle = byId('supportPanelTitle');
-const showHistoryButton = byId('supportShowHistoryButton');
-const newButton = byId('supportNewButton');
-const backButton = byId('supportBackButton');
-const chat = byId('supportChat');
-const conversationView = byId('supportConversationView');
-const historyView = byId('supportHistoryView');
-const transcript = byId('supportTranscript');
-const input = byId<HTMLInputElement>('supportMessageInput');
-const form = byId<HTMLFormElement>('supportForm');
-const historyTitle = byId('supportHistoryTitle');
-const historyList = byId('supportConversationList');
+let viewRefs: SupportPanelRefs;
+let panelOpen = document.body.classList.contains('pz-support-open');
 const accountSlug = dashboardContext?.userSlug;
 const openKey = accountSlug ? 'pazo_support_open:' + accountSlug : null;
 const selectionKey = accountSlug ? 'pazo_support_selection:' + accountSlug : null;
@@ -99,7 +67,7 @@ let rendered: {
 } | null = null;
 
 function isOpen() {
-  return document.body.classList.contains('pz-support-open');
+  return panelOpen;
 }
 
 function rememberSelection() {
@@ -137,12 +105,11 @@ function getConversation(id: string) {
 }
 
 function setOpen(open: boolean, fromButton = false) {
+  const { panel, launcher, toolbarTitle } = viewRefs;
+  panelOpen = open;
   document.body.classList.toggle('pz-support-open', open);
-  launcher.setAttribute('aria-expanded', String(open));
   if (!open && (fromButton || panel.contains(document.activeElement)))
     launcher.focus({ preventScroll: true });
-  panel.toggleAttribute('inert', !open);
-  panel.setAttribute('aria-hidden', String(!open));
   if (fromButton && openKey) {
     try {
       if (open) sessionStorage.setItem(openKey, '1');
@@ -155,13 +122,14 @@ function setOpen(open: boolean, fromButton = false) {
     if (fromButton) toolbarTitle.focus({ preventScroll: true });
     if (showingHistory) void loadHistory();
     if (selected.id && !selected.isDraft && selected !== sending) void loadConversation(selected);
-  }
+  } else publish();
   schedulePoll();
 }
 
 function restorePanel() {
   const stored = previousSelection();
   const savedId = typeof stored?.threadId === 'string' ? stored.threadId : null;
+  const { panel, toolbarTitle } = viewRefs;
   const focused = panel.contains(document.activeElement);
   pending =
     stored?.pending?.until > Date.now() && typeof stored.pending.threadId === 'string'
@@ -170,7 +138,6 @@ function restorePanel() {
   if (savedId !== selected.id) {
     saveDraft();
     selected = savedId ? getConversation(savedId) : blankConversation();
-    input.value = selected.draft;
   }
   showingHistory = stored?.history === true;
   let open = isOpen();
@@ -182,20 +149,12 @@ function restorePanel() {
 }
 
 function updateView(moveFocus = false) {
-  chat.dataset.view = showingHistory ? 'history' : 'conversation';
-  showHistoryButton.hidden = showingHistory;
-  newButton.hidden = !showingHistory;
-  closeButton.hidden = showingHistory;
-  backButton.hidden = !showingHistory;
   if (!showingHistory) renderConversation();
-  else renderHistory();
-  const visible = showingHistory ? historyView : conversationView;
-  const hidden = showingHistory ? conversationView : historyView;
-  visible.removeAttribute('inert');
-  visible.setAttribute('aria-hidden', 'false');
-  if (moveFocus) (showingHistory ? historyTitle : showHistoryButton).focus({ preventScroll: true });
-  hidden.setAttribute('inert', '');
-  hidden.setAttribute('aria-hidden', 'true');
+  else publish();
+  if (moveFocus)
+    (showingHistory ? viewRefs.historyTitle : viewRefs.showHistoryButton).focus({
+      preventScroll: true,
+    });
 }
 
 function setHistory(show: boolean) {
@@ -210,15 +169,13 @@ function setHistory(show: boolean) {
 }
 
 function saveDraft() {
-  selected.draft = input.value;
   if (!showingHistory && rendered?.conversation === selected)
-    selected.scroll = transcript.scrollTop;
+    selected.scroll = viewRefs.transcript.scrollTop;
 }
 
 function selectConversation(conversation: Conversation) {
   saveDraft();
   selected = conversation;
-  input.value = selected.draft;
   showingHistory = false;
   rememberSelection();
   updateView(true);
@@ -226,47 +183,40 @@ function selectConversation(conversation: Conversation) {
   schedulePoll();
 }
 
-function displayStatus(id: string, text: string) {
-  const field = byId(id);
-  if (field.textContent !== text) field.textContent = text;
-  field.hidden = !text;
+const emptyHistory: SupportSummary[] = [];
+const emptyMessages: SupportMessage[] = [];
+
+function canSend() {
+  return Boolean(
+    !sending &&
+      !pending &&
+      !isPending(selected) &&
+      !selected.loading &&
+      !selected.loadError &&
+      (!selected.id || selected.data || selected.attempt) &&
+      selected.draft.trim(),
+  );
 }
 
-function renderConversation() {
+function snapshot() {
   const { data, optimistic, error, loadError, loading } = selected;
-  const isSending = sending === selected;
-  const checking = !data && pending?.threadId === selected.id && pending !== null;
-  const waiting = data?.turn?.status === 'pending';
-  const empty = selected.isDraft && !optimistic;
-  const shiftComposer =
-    conversationView.dataset.empty === 'true' &&
-    !empty &&
-    isOpen() &&
-    !showingHistory &&
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const oldTop = shiftComposer ? form.getBoundingClientRect().top : 0;
-  conversationView.dataset.empty = String(empty);
-  conversationView.dataset.waiting = String(Boolean(isSending || checking || waiting));
-  input.disabled = false;
-  byId<HTMLButtonElement>('supportSendButton').disabled = Boolean(
-    sending ||
-      pending ||
-      waiting ||
-      loading ||
-      loadError ||
-      (selected.id && !data && !selected.attempt) ||
-      !input.value.trim(),
-  );
-  byId('supportRetryButton').hidden = data?.turn?.status !== 'failed';
-  byId<HTMLButtonElement>('supportRetryButton').disabled = Boolean(sending || pending);
-  byId('supportReloadButton').hidden = !loadError;
-  const more = byId<HTMLButtonElement>('supportHistoryButton');
-  more.hidden = !data?.before;
-  more.disabled = loading;
-  displayStatus(
-    'supportNotice',
-    error ||
-      (isSending || checking || waiting
+  const waiting =
+    sending === selected ||
+    (!data && pending !== null && pending.threadId === selected.id) ||
+    isPending(selected);
+  const messages = data?.messages ?? emptyMessages;
+  return {
+    open: isOpen(),
+    history: showingHistory,
+    selected: selected.id,
+    draft: selected.draft,
+    empty: selected.isDraft && !optimistic,
+    messages: optimistic ? [...messages, optimistic] : messages,
+    waiting,
+    canSend: canSend(),
+    notice:
+      error ||
+      (waiting
         ? 'Aguardando resposta…'
         : loadError
           ? 'Não foi possível carregar a conversa.'
@@ -275,29 +225,46 @@ function renderConversation() {
             : data?.turn?.status === 'failed'
               ? 'Sua mensagem ficou registrada. Não foi possível obter a resposta.'
               : ''),
-  );
+    loadError,
+    replyFailed: data?.turn?.status === 'failed',
+    canRetry: !sending && !pending,
+    moreMessages: Boolean(data?.before),
+    loadingMessages: loading,
+    historyNotice:
+      historyError ||
+      (!historyPage
+        ? 'Carregando histórico…'
+        : !historyPage.conversations.length
+          ? 'Suas conversas aparecerão aqui.'
+          : ''),
+    historyError: Boolean(historyError),
+    historyItems: historyPage?.conversations ?? emptyHistory,
+    moreHistory: Boolean(historyPage?.before),
+    loadingHistory: historyLoading,
+  };
+}
 
-  if (
-    rendered?.conversation !== selected ||
-    rendered.data !== data ||
-    rendered.optimistic !== optimistic
-  ) {
-    const changed = rendered?.conversation !== selected;
-    const wasAtEnd = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 48;
-    const list = document.createDocumentFragment();
-    const messages = data?.messages ?? [];
-    for (const message of optimistic ? [...messages, optimistic] : messages) {
-      const bubble = document.createElement('div');
-      bubble.className = 'pz-support-bubble' + (message.role === 'user' ? ' is-user' : '');
-      const author = document.createElement('span');
-      author.className = 'pz-support-author';
-      author.textContent = message.role === 'user' ? 'Você' : 'Assistente do Pazo';
-      const text = document.createElement('p');
-      text.textContent = message.content;
-      bubble.append(author, text);
-      list.append(bubble);
-    }
-    byId('supportMessagesArea').replaceChildren(list);
+const supportView = signal(snapshot());
+function publish() {
+  supportView.value = snapshot();
+}
+
+function renderConversation() {
+  const { transcript, form } = viewRefs;
+  const { data, optimistic } = selected;
+  const empty = selected.isDraft && !optimistic;
+  const shiftComposer =
+    supportView.value.empty &&
+    !empty &&
+    isOpen() &&
+    !showingHistory &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const oldTop = shiftComposer ? form.getBoundingClientRect().top : 0;
+  const changed = rendered?.conversation !== selected;
+  const updateScroll = changed || rendered?.data !== data || rendered?.optimistic !== optimistic;
+  const wasAtEnd = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 48;
+  publish();
+  if (updateScroll) {
     if (changed) transcript.scrollTop = selected.scroll ?? transcript.scrollHeight;
     else if (wasAtEnd || optimistic) transcript.scrollTop = transcript.scrollHeight;
     rendered = { conversation: selected, data, optimistic };
@@ -315,38 +282,6 @@ function renderConversation() {
 
 function refreshConversationView(conversation: Conversation) {
   if (selected === conversation && !showingHistory && isOpen()) renderConversation();
-}
-
-async function fetchSupport<T>(path: string, body?: SendAttempt): Promise<T> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), body ? 45_000 : 10_000);
-  try {
-    const response = await apiFetch(path, {
-      signal: controller.signal,
-      cache: 'no-store',
-      ...(body
-        ? {
-            method: 'POST',
-            keepalive: true,
-            headers: { 'content-type': 'application/json' },
-            // A tela aberta ajuda o suporte a orientar a partir de onde a pessoa está.
-            body: JSON.stringify({ ...body, screen: location.hash.slice(1) || 'overview' }),
-          }
-        : {}),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new SupportError(
-        data.error || 'Não foi possível acessar a conversa.',
-        response.status,
-        data.code,
-        data.messageSaved,
-      );
-    }
-    return data as T;
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 function applyConversation(conversation: Conversation, fresh: SupportConversation, older = false) {
@@ -381,6 +316,7 @@ async function loadConversation(conversation: Conversation, before?: string) {
     const data = await fetchSupport<SupportConversation>('/api/support?' + params.toString());
     if (conversation === sending || data.threadId !== id) return;
     const anchored = Boolean(before && selected === conversation && !showingHistory && isOpen());
+    const { transcript } = viewRefs;
     const height = anchored ? transcript.scrollHeight : 0;
     const top = anchored ? transcript.scrollTop : 0;
     applyConversation(conversation, data, Boolean(before));
@@ -399,7 +335,7 @@ async function loadConversation(conversation: Conversation, before?: string) {
         conversations.delete(id);
         if (selected === conversation) {
           const replacement = blankConversation();
-          replacement.draft = input.value;
+          replacement.draft = conversation.draft;
           selected = replacement;
           rememberSelection();
           refreshConversationView(replacement);
@@ -456,55 +392,6 @@ function schedulePoll() {
   }, 1500);
 }
 
-function renderHistory() {
-  const retry = byId('supportHistoryReloadButton');
-  retry.hidden = !historyError;
-  const more = byId<HTMLButtonElement>('supportHistoryMoreButton');
-  more.hidden = !historyPage?.before;
-  more.disabled = historyLoading;
-  displayStatus(
-    'supportHistoryNotice',
-    historyError ||
-      (!historyPage
-        ? 'Carregando histórico…'
-        : !historyPage.conversations.length
-          ? 'Suas conversas aparecerão aqui.'
-          : ''),
-  );
-
-  const previousFocus = historyList.contains(document.activeElement)
-    ? document.activeElement?.getAttribute('data-thread-id')
-    : undefined;
-  const scroll = historyView.scrollTop;
-  const list = document.createDocumentFragment();
-  let focusTarget: HTMLButtonElement | undefined;
-  const ordered = [...(historyPage?.conversations ?? [])].sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
-  );
-  for (const group of groupSupportHistory(ordered)) {
-    const section = document.createElement('section');
-    const heading = document.createElement('h4');
-    heading.textContent = group.label;
-    const items = document.createElement('ul');
-    for (const conversation of group.conversations) {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.threadId = conversation.id;
-      button.textContent = conversation.title;
-      if (conversation.id === selected.id) button.setAttribute('aria-current', 'true');
-      if (conversation.id === previousFocus) focusTarget = button;
-      item.append(button);
-      items.append(item);
-    }
-    section.append(heading, items);
-    list.append(section);
-  }
-  historyList.replaceChildren(list);
-  historyView.scrollTop = scroll;
-  focusTarget?.focus({ preventScroll: true });
-}
-
 async function loadHistory(append = false, preservePages = false) {
   if (historyLoading) {
     if (!append) reloadHistory = true;
@@ -515,7 +402,7 @@ async function loadHistory(append = false, preservePages = false) {
   if (append && !beforeCursor) return;
   historyLoading = true;
   historyError = '';
-  renderHistory();
+  publish();
   try {
     const suffix = append && beforeCursor ? '?before=' + encodeURIComponent(beforeCursor) : '';
     const page = await fetchSupport<SupportHistory>('/api/support/conversations' + suffix);
@@ -532,7 +419,7 @@ async function loadHistory(append = false, preservePages = false) {
     historyError = 'Não foi possível carregar o histórico.';
   } finally {
     historyLoading = false;
-    renderHistory();
+    publish();
     if (reloadHistory && showingHistory && isOpen()) {
       reloadHistory = false;
       void loadHistory(false, true);
@@ -560,7 +447,6 @@ async function send(conversation: Conversation, attempt: SendAttempt) {
           createdAt: '',
         }
       : null;
-  input.value = '';
   pending = { threadId: attempt.threadId, until: Date.now() + 45_000 };
   rememberSelection();
   renderConversation();
@@ -574,7 +460,6 @@ async function send(conversation: Conversation, attempt: SendAttempt) {
     conversation.optimistic = null;
     if (!saved && attempt.message !== undefined && !conversation.draft) {
       conversation.draft = attempt.message;
-      if (selected === conversation) input.value = conversation.draft;
     }
     conversation.error = saved
       ? 'Sua mensagem ficou registrada. A IA está indisponível no momento.'
@@ -603,44 +488,41 @@ async function send(conversation: Conversation, attempt: SendAttempt) {
   }
 }
 
-function initSupportPanel() {
-  launcher.addEventListener('click', () => setOpen(true, true));
-  closeButton.addEventListener('click', () => {
+const actions = {
+  refsReady: (refs: SupportPanelRefs) => {
+    viewRefs = refs;
+  },
+  onOpen: () => setOpen(true, true),
+  onClose: () => {
     if (!showingHistory) setOpen(false, true);
-  });
-  showHistoryButton.addEventListener('click', () => setHistory(true));
-  backButton.addEventListener('click', () => setHistory(false));
-  newButton.addEventListener('click', () => selectConversation(blankConversation()));
-  historyList.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element)) return;
-    const id = event.target.closest<HTMLButtonElement>('button[data-thread-id]')?.dataset.threadId;
-    if (id) selectConversation(getConversation(id));
-  });
-  byId('supportHistoryReloadButton').addEventListener('click', () => {
-    void loadHistory();
-  });
-  byId('supportHistoryMoreButton').addEventListener('click', () => {
+  },
+  onHistory: setHistory,
+  onSelect: (id: string | null) =>
+    selectConversation(id ? getConversation(id) : blankConversation()),
+  onMoreHistory: () => {
     void loadHistory(true);
-  });
-  byId('supportReloadButton').addEventListener('click', () => {
+  },
+  onReloadHistory: () => {
+    void loadHistory();
+  },
+  onReloadConversation: () => {
     void loadConversation(selected);
-  });
-  byId('supportHistoryButton').addEventListener('click', () => {
+  },
+  onEarlierMessages: () => {
     if (selected.data?.before) void loadConversation(selected, selected.data.before);
-  });
-  byId('supportRetryButton').addEventListener('click', () => {
+  },
+  onRetry: () => {
     const turn = selected.data?.turn;
     if (turn?.status === 'failed' && selected.id)
       void send(selected, { threadId: selected.id, requestId: turn.requestId });
-  });
-  input.addEventListener('input', () => {
-    selected.draft = input.value;
+  },
+  onDraft: (draft: string) => {
+    selected.draft = draft;
     renderConversation();
-  });
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const message = input.value.trim();
-    if (!message || byId<HTMLButtonElement>('supportSendButton').disabled) return;
+  },
+  onSubmit: () => {
+    if (!canSend()) return;
+    const message = selected.draft.trim();
     const id = selected.id ?? crypto.randomUUID();
     if (!selected.id) {
       selected.id = id;
@@ -656,8 +538,13 @@ function initSupportPanel() {
             ...(selected.isDraft ? { newThread: true } : {}),
           };
     void send(selected, attempt);
-  });
+  },
+};
 
+function initSupportPanel(root: HTMLElement) {
+  effect(() => {
+    mountScreen(root, h(SupportPanel, { ...actions, state: supportView.value }));
+  });
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) restorePanel();
   });
@@ -675,4 +562,5 @@ function initSupportPanel() {
   restorePanel();
 }
 
-if (panel && launcher && closeButton) initSupportPanel();
+const supportRoot = document.getElementById('supportRoot');
+if (supportRoot) initSupportPanel(supportRoot);

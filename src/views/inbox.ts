@@ -17,7 +17,6 @@ import { INBOX_WORKSPACE_SETTINGS_VIEW_HTML } from './inbox/workspace-settings-v
 import { INBOX_OFFERS_VIEW_HTML } from './inbox/offers-view';
 import { ACTIVATION_CHANNELS_HTML } from './inbox/activation-view';
 import { INBOX_RULES_VIEW_HTML } from './inbox/rules-view';
-import { INBOX_SUPPORT_PANEL_HTML } from './inbox/support-panel';
 import { INBOX_MODALS_HTML } from './inbox/modals';
 import { INBOX_TRACKING_VIEW_HTML } from './inbox/tracking-view';
 import { CRM_VIEW_HTML, FOLLOWUP_VIEW_HTML } from './inbox/crm-view';
@@ -87,7 +86,7 @@ ${inboxOverviewViewHtml(hasWorkspace)}
   </div>
 </main>
 </div>
-${INBOX_SUPPORT_PANEL_HTML}
+<div id="supportRoot" class="contents"></div>
 </div>
 ${INBOX_MODALS_HTML}
   ${PAZO_UI_SCRIPT}
