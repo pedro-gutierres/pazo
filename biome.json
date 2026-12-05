@@ -13,8 +13,10 @@
       "tests/**/*.tsx",
       "scripts/**/*.mjs",
       "package.json",
+      "tsconfig.base.json",
       "tsconfig.json",
       "tsconfig.client.json",
+      "tsconfig.client.strict.json",
       "biome.json"
     ]
   },

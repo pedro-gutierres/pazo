@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.client.json",
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true
+  },
+  "include": [
+    "src/client/globals.d.ts",
+    "src/client/admin-page.ts",
+    "src/client/catalog-api.ts",
+    "src/client/chat-api.ts",
+    "src/client/config-api.ts",
+    "src/client/dom.ts",
+    "src/client/html.ts",
+    "src/client/inbox-boot-body.ts",
+    "src/client/simulation-recording.ts",
+    "src/client/support-history.ts",
+    "src/client/types.ts"
+  ]
+}
