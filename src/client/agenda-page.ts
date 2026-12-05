@@ -43,6 +43,7 @@ import {
   professionals,
 } from './core/state';
 import { isSoloWorkspace } from './core/workspace-permissions';
+import { reportError } from './core/report';
 
 function todayInBrasilia() {
   const key = getBrasiliaDateKey(getNowBrasilia());
@@ -556,7 +557,7 @@ export async function loadAppointments() {
       await loadAgendaBlocks();
     if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
   } catch (error) {
-    console.error('Erro ao carregar agenda:', error);
+    reportError('Erro ao carregar agenda:', error);
   }
 }
 

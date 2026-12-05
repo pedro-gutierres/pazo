@@ -1,7 +1,8 @@
 # Runbook — Logs do Worker
 
 O backend escreve um objeto JSON por linha, sempre por `src/shared/log.ts`. O lint recusa
-`console` no backend fora desse arquivo. Cada linha traz `level` (`debug`, `info`, `warn` ou
+`console` fora desse arquivo; no navegador, o painel registra falhas só por `reportError`
+(`src/client/core/report.ts`). Cada linha traz `level` (`debug`, `info`, `warn` ou
 `error`), `event` (código em `UPPER_SNAKE_CASE`, como `CHANNEL_SEND_REJECTED`) e, quando o dado
 existe, `tenant_id`, `conversation_id`, `channel`, `queue`, `attempt`, `duration_ms` e `error`
 (`name`, `code` e `message` cortada em 300 caracteres). Campos extras, como `message_id`,

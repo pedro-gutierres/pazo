@@ -46,6 +46,7 @@ import {
 } from './core/state';
 import { type CrmDetail, type FollowupDetail, workspaceApi } from './crm/crm-shared';
 import type { ClientConversationSummary } from './types';
+import { reportError } from './core/report';
 
 export interface ImportedContact {
   contact_id: string;
@@ -485,7 +486,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
   } catch (err) {
     if (request !== listRequest || revision !== channelRevision.value) return;
     if (more) showToast('Não foi possível carregar mais conversas.', 'rose');
-    console.error('Erro ao carregar conversas:', err);
+    reportError('Erro ao carregar conversas:', err);
     if (!conversations.value?.length) {
       ui.listStatus = 'error';
       draw();
@@ -600,7 +601,7 @@ export async function loadActiveMessages() {
       updateMessagesView(msgs);
     }
   } catch (err) {
-    console.error('Erro ao carregar mensagens:', err);
+    reportError('Erro ao carregar mensagens:', err);
   }
 }
 

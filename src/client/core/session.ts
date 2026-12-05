@@ -12,6 +12,7 @@ import { initTheme } from './theme';
 import { normalizeDashboardHash, navigationTabFromHash, selectNavigationTab } from './router';
 import { startServerClockSync } from './clock';
 import { startPolling } from './polling';
+import { reportError } from './report';
 
 export const onboardingRefreshIntervalRef = { value: null };
 
@@ -57,7 +58,7 @@ export async function loadCurrentUser() {
   } catch (err) {
     currentUser.value = null;
     syncConnectionStatus(isWorkspaceSelected(), false, true);
-    console.error('Erro ao carregar usuário logado:', err);
+    reportError('Erro ao carregar usuário logado:', err);
     showToast(
       'Não foi possível carregar sua conta. Recarregue a página para tentar novamente.',
       'rose',

@@ -5,6 +5,7 @@ import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { renderHtml, html, raw } from '../html';
 import { icon } from '../../shared/icons';
 import { showToast } from './feedback';
+import { reportError } from './report';
 
 // =========================================================================
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
@@ -49,7 +50,7 @@ export async function loadSidebarWorkspaces() {
     document.getElementById('overviewEmptyState').hidden = !empty;
     document.getElementById('overviewContent').hidden = empty;
   } catch (err) {
-    console.debug('Falha ao carregar negócios:', err);
+    reportError('Falha ao carregar negócios:', err, 'debug');
   }
 }
 

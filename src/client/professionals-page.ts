@@ -34,6 +34,7 @@ import {
 import { showToast } from './core/feedback';
 import { registerScreen } from './core/screens';
 import { currentUser, currentConfig, professionals, currentAccess } from './core/state';
+import { reportError } from './core/report';
 
 const professionalsView = 'agenda/profissionais';
 let professionalLoad = 0;
@@ -181,7 +182,7 @@ export async function loadProfessionals() {
       screen.failed = true;
       drawScreen();
     }
-    console.error('Erro ao carregar profissionais:', err);
+    reportError('Erro ao carregar profissionais:', err);
   }
 }
 

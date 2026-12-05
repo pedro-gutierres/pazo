@@ -10,6 +10,7 @@ import { registerScreen } from './core/screens';
 import { currentUser } from './core/state';
 import './whatsapp-connect';
 import './instagram-connect';
+import { reportError } from './core/report';
 
 export async function loadWorkspaceSettingsView() {
   try {
@@ -35,7 +36,7 @@ export async function loadWorkspaceSettingsView() {
       activeProfessionalsCount: Number(ws.active_professionals_count ?? 0),
     });
   } catch (err) {
-    console.error('Erro ao carregar configurações do negócio:', err);
+    reportError('Erro ao carregar configurações do negócio:', err);
     showToast('Erro de conexão ao carregar negócio', 'rose');
   }
 }

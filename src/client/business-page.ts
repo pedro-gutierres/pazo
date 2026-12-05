@@ -19,6 +19,7 @@ import {
 } from './business/business-draft';
 import { BusinessSettingsScreen } from './business/business-screen';
 import { updateCrucialTrainingLockUI } from './business/readiness';
+import { reportError } from './core/report';
 
 // Página Configurações: o rascunho vive aqui, a tela (business-screen.tsx) só desenha.
 const root = document.getElementById('businessSettingsRoot');
@@ -69,7 +70,7 @@ export async function loadBusinessConfig() {
     rebuild();
     updateCrucialTrainingLockUI();
   } catch (err) {
-    console.error('Erro ao carregar configurações do negócio:', err);
+    reportError('Erro ao carregar configurações do negócio:', err);
   }
 }
 
@@ -133,6 +134,6 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
     await agendaHooks.loadProfessionals();
     updateCrucialTrainingLockUI();
   } catch (err) {
-    console.error('Erro ao atualizar o painel depois de salvar as configurações:', err);
+    reportError('Erro ao atualizar o painel depois de salvar as configurações:', err);
   }
 }

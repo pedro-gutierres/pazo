@@ -79,7 +79,12 @@
       }
     },
     {
-      "includes": ["src/**/*.ts", "src/**/*.tsx", "!src/client/**", "!src/shared/log.ts"],
+      "includes": [
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "!src/shared/log.ts",
+        "!src/client/core/report.ts"
+      ],
       "linter": {
         "rules": {
           "suspicious": {

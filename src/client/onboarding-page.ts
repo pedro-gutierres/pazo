@@ -30,6 +30,7 @@ import {
   formId,
 } from './activation/activation-screen';
 import { renderAgendaBlocks } from './agenda/blocks';
+import { reportError } from './core/report';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
@@ -95,9 +96,8 @@ export async function loadOnboarding({ background = false } = {}) {
             : 'Não foi possível verificar o status da conta. Recarregue a página para tentar novamente.';
       showToast(message, 'rose');
     }
-    if (!temporary && status !== 401 && status !== 403)
-      console.error('[ONBOARDING_REFRESH]', error);
-    else console.warn('[ONBOARDING_REFRESH]', { status, networkFailure });
+    if (!temporary && status !== 401 && status !== 403) reportError('[ONBOARDING_REFRESH]', error);
+    else reportError('[ONBOARDING_REFRESH]', { status, networkFailure }, 'warn');
     return false;
   } finally {
     clearTimeout(timeout);
