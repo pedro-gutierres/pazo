@@ -4,8 +4,21 @@ export {
   followupConfigBody,
   lostReasonsBody,
   paymentClaimBody,
+  type ConversationCrmInput,
+  type CrmStagesInput,
+  type FollowupConfigInput,
   type FollowupStepInput,
+  type LostReasonsInput,
+  type PaymentClaimInput,
 } from './crm-contract';
+export {
+  getCrmPipeline,
+  listPendingPaymentClaims,
+  saveCrmLostReasons,
+  saveCrmStages,
+  submitPaymentClaimResolution,
+  updateConversationCrm,
+} from './crm-service';
 export {
   conversationCrm,
   crmPipeline,
@@ -27,6 +40,12 @@ export {
   type TemplateVariable,
 } from './followup-contract';
 export { processFollowups, purgeFollowups } from './followup-processing';
+export {
+  getFollowupConfig,
+  getFollowupJobs,
+  listFollowupTemplates,
+  saveFollowupConfig,
+} from './followup-service';
 export {
   enqueueFollowup,
   followupAudit,
@@ -61,10 +80,24 @@ export {
   trackingWebhookEvents,
   workspaceWebhookBody,
   type CapiEvents,
+  type CapiTestInput,
   type TextTrackingRule,
+  type TrackingConfigPatchInput,
   type WorkspaceTrackingConfig,
   type WorkspaceWebhook,
+  type WorkspaceWebhookInput,
 } from './tracking-contract';
+export {
+  getTrackingState,
+  getWorkspaceWebhook,
+  patchTrackingConfig,
+  removeWorkspaceWebhook,
+  saveWorkspaceWebhook,
+  sendCapiTest,
+  sendWebhookTest,
+  TrackingInputError,
+  type TrackingActionResult,
+} from './tracking-service';
 export {
   conversationTracking,
   conversionKey,

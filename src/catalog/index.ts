@@ -34,6 +34,21 @@ export {
   catalogPriceCents,
   formatOfferPrice,
   isCatalogCurrency,
+  type CatalogEntry,
   type CatalogItemInput,
 } from './catalog-contract';
 export { rulesUsingCatalogItem, writeCatalog } from './catalog-repo';
+export {
+  catalogRevision,
+  deleteCatalogItem,
+  directory,
+  listCatalog,
+  parseItem,
+  removeProfessionalService,
+  saveCatalogItem,
+  validatedPrice,
+  type CatalogListResult,
+  type DeleteCatalogItemParams,
+  type SaveCatalogItemParams,
+  type SaveCatalogItemResult,
+} from './catalog-service';

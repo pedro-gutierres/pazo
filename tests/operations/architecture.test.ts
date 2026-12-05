@@ -17,6 +17,7 @@ const MAX = {
   portugueseIdentifiers: 0,
   silentListLimits: 0,
   largeFiles: 0,
+  routeFileLines: 0,
 };
 
 type MetricKey = keyof typeof MAX;
@@ -46,6 +47,8 @@ const RULES: Record<MetricKey, string> = {
     'AGENTS.md (Listas sem corte silencioso): todo LIMIT > 1 em SQL deve paginar, informar o total ou estar justificado em LIMIT_EXCEPTIONS.',
   largeFiles:
     'AGENTS.md (Coesão de arquivos): arquivos de src/ acima de 600 linhas precisam estar justificados em LARGE_FILE_EXCEPTIONS.',
+  routeFileLines:
+    'AGENTS.md (Regra 5 — Rotas finas): arquivos em src/routes/ não podem passar de 250 linhas; mova regras de negócio para o domínio.',
 };
 
 const BUSINESS_DOMAINS = new Set([
@@ -251,11 +254,11 @@ const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [
   },
   { file: 'src/attendance/reply-engine.ts', reason: 'A dividir por etapa na Fase 4.3.' },
   { file: 'src/client/chat/chat-screen.tsx', reason: 'A dividir por seção na Fase 4.3.' },
-  { file: 'src/routes/agenda.ts', reason: 'A enxugar para o domínio na Fase 4.1.' },
   { file: 'src/client/ui.ts', reason: 'A dividir/substituir na Fase 5.' },
 ];
 
 const LARGE_FILE_LINE_LIMIT = 600;
+const ROUTE_FILE_LINE_LIMIT = 250;
 
 type TriggerCategory = 'guard' | 'atomic_behavior';
 
@@ -584,6 +587,7 @@ function collectMetrics() {
     portugueseIdentifiers: [],
     silentListLimits: [],
     largeFiles: [],
+    routeFileLines: [],
   };
 
   const limitCounts = new Map<string, number>();
@@ -688,7 +692,7 @@ function collectMetrics() {
       }
     }
 
-    // 4. Arquivos acima de 600 linhas
+    // 4. Arquivos acima de 600 linhas e rotas acima de 250 linhas
     const lines = raw.split('\n').length;
     if (lines > LARGE_FILE_LINE_LIMIT) {
       largeFileSeen.add(normalizedFile);
@@ -699,6 +703,13 @@ function collectMetrics() {
           detail: `${lines} linhas (limite ${LARGE_FILE_LINE_LIMIT})`,
         });
       }
+    }
+    if (topDir === 'routes' && lines > ROUTE_FILE_LINE_LIMIT) {
+      findings.routeFileLines.push({
+        file: normalizedFile,
+        line: lines,
+        detail: `${lines} linhas (limite ${ROUTE_FILE_LINE_LIMIT})`,
+      });
     }
   }
 

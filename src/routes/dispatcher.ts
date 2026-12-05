@@ -1,25 +1,28 @@
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
-import { preflightApi } from '../account';
-import { enforceCsrfProtection } from '../account';
-import { resolvePortalHost, type RequestPortalContext } from '../account';
-import { handleWorkspaceRoutes } from '../account';
+import {
+  enforceCsrfProtection,
+  handleWorkspaceRoutes,
+  preflightApi,
+  resolvePortalHost,
+  type RequestPortalContext,
+} from '../account';
 import { stripeWebhook } from '../billing';
 import { serveInstagramMedia } from '../channels';
 import { AppError } from '../shared/errors';
 import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
-import { handleAccountRoutes } from './account';
+import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account';
 import { handleAgendaRoutes } from './agenda';
 import { handleCatalogRoutes } from './catalog';
-import { handleProfileRoutes } from './profile';
 import { handleConfigRoutes } from './config';
 import { handleInstagramConnect } from './instagram-connect';
 import { handleInstagramWebhook } from './instagram-webhook';
 import { handleMediaRoutes } from './media';
 import { handleOverviewRoutes } from './overview';
-import { handlePageRoutes } from './pages';
+import { handleMainOnlyPageRoutes, handlePageRoutes } from './pages';
+import { handleProfileRoutes } from './profile';
 import { handleRuleRoutes } from './rules';
 import { handleTeamRoutes } from './team';
 import { handleWhatsAppConnectRoutes, isWhatsAppConnectPath } from './whatsapp-connect';
@@ -47,122 +50,110 @@ export interface RouteGroup {
 const isPathOrPrefix = (pathname: string, base: string) =>
   pathname === base || pathname.startsWith(`${base}/`);
 
+const prefix = (base: string) => (url: URL) => isPathOrPrefix(url.pathname, base);
+const MAIN_ONLY_PAGES = new Set(['/admin', '/cadastro', '/register', '/checkout']);
+
+const route = (
+  name: string,
+  portals: PortalPolicy,
+  matches: RouteGroup['matches'],
+  handle: RouteGroup['handle'],
+): RouteGroup => ({ name, portals, matches, handle });
+
 export const ROUTE_TABLE: readonly RouteGroup[] = [
-  {
-    name: 'admin_main_only',
-    portals: 'main',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/admin'),
-    handle: ({ request, env, url, isSecure, portal }) =>
-      handleAccountRoutes(request, env, url, isSecure, portal),
-  },
-  {
-    name: 'register_main_only',
-    portals: 'main',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/auth/register'),
-    handle: ({ request, env, url, isSecure, portal }) =>
-      handleAccountRoutes(request, env, url, isSecure, portal),
-  },
-  {
-    name: 'instagram_connect',
-    portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/channels/instagram'),
-    handle: ({ request, env, url, portal }) => handleInstagramConnect(request, env, url, portal),
-  },
-  {
-    name: 'team',
-    portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/team'),
-    handle: ({ request, env, url, isSecure, portal }) =>
-      handleTeamRoutes(request, env, url, isSecure, portal),
-  },
-  {
-    name: 'overview',
-    portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/overview'),
-    handle: ({ request, env, url, portal }) => handleOverviewRoutes(request, env, url, portal),
-  },
-  {
-    name: 'workspaces',
-    portals: 'main_and_team',
-    matches: (url) =>
+  route('admin_main_only', 'main', prefix('/api/admin'), (c) =>
+    handleAdminRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('register_main_only', 'main', prefix('/api/auth/register'), (c) =>
+    handleRegistrationRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
+  ),
+  route(
+    'pages_main_only',
+    'main',
+    (url) => MAIN_ONLY_PAGES.has(url.pathname),
+    (c) => handleMainOnlyPageRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('instagram_connect', 'main_and_team', prefix('/api/channels/instagram'), (c) =>
+    handleInstagramConnect(c.request, c.env, c.url, c.portal),
+  ),
+  route('team', 'main_and_team', prefix('/api/team'), (c) =>
+    handleTeamRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
+  ),
+  route('overview', 'main_and_team', prefix('/api/overview'), (c) =>
+    handleOverviewRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route(
+    'workspaces',
+    'main_and_team',
+    (url) =>
       isPathOrPrefix(url.pathname, '/api/workspaces') ||
       isPathOrPrefix(url.pathname, '/api/workspace'),
-    handle: ({ request, env, url, portal, ctx }) =>
-      handleWorkspaceRoutes(request, env, url, portal, ctx),
-  },
-  {
-    name: 'preflight_api',
-    portals: 'main_and_team',
-    matches: (url) => url.pathname.startsWith('/api/'),
-    handle: ({ request, env, url, ctx, portal }) => preflightApi(request, env, url, ctx, portal),
-  },
-  {
-    name: 'pages',
-    portals: 'main_and_team',
-    matches: (url) => !url.pathname.startsWith('/api/'),
-    handle: ({ request, env, url, isSecure, portal }) =>
-      handlePageRoutes(request, env, url, isSecure, portal),
-  },
-  {
-    name: 'account',
-    portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/auth'),
-    handle: ({ request, env, url, isSecure, portal }) =>
-      handleAccountRoutes(request, env, url, isSecure, portal),
-  },
-  {
-    name: 'profile',
-    portals: 'main_and_team',
-    matches: (url) =>
+    (c) => handleWorkspaceRoutes(c.request, c.env, c.url, c.portal, c.ctx),
+  ),
+  route(
+    'preflight_api',
+    'main_and_team',
+    (url) => url.pathname.startsWith('/api/'),
+    (c) => preflightApi(c.request, c.env, c.url, c.ctx, c.portal),
+  ),
+  route(
+    'pages',
+    'main_and_team',
+    (url) => !url.pathname.startsWith('/api/') && !MAIN_ONLY_PAGES.has(url.pathname),
+    (c) => handlePageRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
+  ),
+  route(
+    'account',
+    'main_and_team',
+    (url) =>
+      isPathOrPrefix(url.pathname, '/api/auth') &&
+      !isPathOrPrefix(url.pathname, '/api/auth/register'),
+    (c) => handleAuthRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
+  ),
+  route(
+    'profile',
+    'main_and_team',
+    (url) =>
       url.pathname === '/api/business/profile' ||
       url.pathname === '/api/account/email' ||
       url.pathname === '/api/account/password',
-    handle: ({ request, env, url, isSecure, portal }) =>
-      handleProfileRoutes(request, env, url, isSecure, portal),
-  },
-  {
-    name: 'whatsapp_connect',
-    portals: 'main_and_team',
-    matches: (url) => isWhatsAppConnectPath(url.pathname),
-    handle: ({ request, env, url, isSecure, portal, ctx }) =>
-      handleWhatsAppConnectRoutes(request, env, url, isSecure, portal, ctx),
-  },
-  {
-    name: 'agenda',
-    portals: 'main_and_team',
-    matches: (url) =>
+    (c) => handleProfileRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
+  ),
+  route(
+    'whatsapp_connect',
+    'main_and_team',
+    (url) => isWhatsAppConnectPath(url.pathname),
+    (c) => handleWhatsAppConnectRoutes(c.request, c.env, c.url, c.isSecure, c.portal, c.ctx),
+  ),
+  route(
+    'agenda',
+    'main_and_team',
+    (url) =>
       url.pathname === '/api/professionals' ||
       isPathOrPrefix(url.pathname, '/api/appointments') ||
       isPathOrPrefix(url.pathname, '/api/agenda'),
-    handle: ({ request, env, url, ctx, portal }) =>
-      handleAgendaRoutes(request, env, url, ctx, portal),
-  },
-  {
-    name: 'catalog',
-    portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/catalog'),
-    handle: ({ request, env, url, portal }) => handleCatalogRoutes(request, env, url, portal),
-  },
-  {
-    name: 'rules',
-    portals: 'main_and_team',
-    matches: (url) => isPathOrPrefix(url.pathname, '/api/rules'),
-    handle: ({ request, env, url, portal }) => handleRuleRoutes(request, env, url, portal),
-  },
-  {
-    name: 'config',
-    portals: 'main_and_team',
-    matches: (url) =>
+    (c) => handleAgendaRoutes(c.request, c.env, c.url, c.ctx, c.portal),
+  ),
+  route('catalog', 'main_and_team', prefix('/api/catalog'), (c) =>
+    handleCatalogRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('rules', 'main_and_team', prefix('/api/rules'), (c) =>
+    handleRuleRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route(
+    'config',
+    'main_and_team',
+    (url) =>
       url.pathname === '/api/business/config' ||
       /^\/api\/channels\/[a-z][a-z0-9_-]*\/config$/.test(url.pathname),
-    handle: ({ request, env, url, portal }) => handleConfigRoutes(request, env, url, portal),
-  },
-  {
-    name: 'media',
-    portals: 'main_and_team',
-    matches: (url) => url.pathname === '/api/time' || url.pathname === '/api/media',
-    handle: ({ request, env, url, portal }) => handleMediaRoutes(request, env, url, portal),
-  },
+    (c) => handleConfigRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route(
+    'media',
+    'main_and_team',
+    (url) => url.pathname === '/api/time' || url.pathname === '/api/media',
+    (c) => handleMediaRoutes(c.request, c.env, c.url, c.portal),
+  ),
 ];
 
 function portalNotFoundResponse(url: URL, portalKind: 'main' | 'team'): Response {
@@ -236,12 +227,12 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
 
   // 6. Dispatch declarativo respeitando a política de portal de cada grupo
   const context: DispatchContext = { request, env, url, isSecure, portal, ctx };
-  for (const route of ROUTE_TABLE) {
-    if (!route.matches(url, request.method)) continue;
-    if (route.portals === 'main' && portal.kind !== 'main') {
+  for (const entry of ROUTE_TABLE) {
+    if (!entry.matches(url, request.method)) continue;
+    if (entry.portals === 'main' && portal.kind !== 'main') {
       return portalNotFoundResponse(url, portal.kind);
     }
-    const response = await route.handle(context);
+    const response = await entry.handle(context);
     if (response) return response;
   }
 

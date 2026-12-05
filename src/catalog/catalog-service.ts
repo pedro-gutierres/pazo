@@ -1,0 +1,417 @@
+import { parseWorkspaceModules, tenantConfig } from '../account';
+import { listProfessionals } from '../agenda';
+import {
+  catalogId,
+  expectFields,
+  RuleInputError,
+  ruleConfirmation,
+  ruleWebUrl,
+  text,
+} from '../rules';
+import { durationMinutes } from '../shared/dates';
+import type { BotConfig, CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
+import { catalogName, catalogPending } from './catalog';
+import {
+  type CatalogDirectory,
+  type CatalogEntry,
+  type CatalogItemInput,
+  catalogItems,
+  catalogPriceAmount,
+  isCatalogCurrency,
+  productPaymentInstructionsLimit,
+  professionalOffers,
+  professionalScope,
+  type StoredCatalogItem,
+  servicePaymentInstructionsLimit,
+  servicePaymentMethods,
+} from './catalog-contract';
+import { rulesUsingCatalogItem, writeCatalog } from './catalog-repo';
+
+export interface CatalogListResult extends CatalogDirectory {
+  revision: string;
+}
+
+export interface SaveCatalogItemParams {
+  db: D1Database;
+  tenant: Tenant;
+  itemId?: string;
+  input: CatalogItemInput;
+  isUpdate?: boolean;
+}
+
+export interface SaveCatalogItemResult {
+  directory: CatalogDirectory;
+  item: CatalogEntry;
+  revision: string;
+  created: boolean;
+}
+
+export interface DeleteCatalogItemParams {
+  db: D1Database;
+  tenant: Tenant;
+  itemId: string;
+  revision?: string;
+}
+
+export function validatedPrice(
+  value: string | undefined,
+  selectedCurrency: string | null | undefined,
+  before?: CatalogItem,
+  required = false,
+) {
+  const currency = selectedCurrency === undefined ? (before?.currency ?? 'BRL') : selectedCurrency;
+  if (!isCatalogCurrency(currency))
+    throw new RuleInputError('Selecione BRL, USD ou EUR para a moeda.');
+  const price = catalogPriceAmount(value);
+  if ((required || value) && !price)
+    throw new RuleInputError('Informe o preço com números e até duas casas decimais.');
+  return { price, currency };
+}
+
+export function parseItem(
+  body: CatalogItemInput,
+  id: string,
+  before?: CatalogItem,
+): StoredCatalogItem {
+  const { kind, pricing, modality } = body;
+  if (kind !== 'service' && kind !== 'physical' && kind !== 'digital')
+    throw new RuleInputError('Escolha o tipo do item.');
+  expectFields(body, [
+    'kind',
+    'name',
+    'note',
+    'price',
+    'currency',
+    'category',
+    'checked',
+    'revision',
+    ...(kind === 'service'
+      ? [
+          'duration',
+          'pricing',
+          'modality',
+          'professional_ids',
+          'advance_payment',
+          'payment_methods',
+          'payment_instructions',
+        ]
+      : [
+          'pricing',
+          'checkout_url',
+          'no_checkout_url',
+          'payment_instructions',
+          'fulfillment',
+          'confirm_incomplete',
+        ]),
+  ]);
+  const item: StoredCatalogItem = {
+    id,
+    kind,
+    checked: (body.checked ?? before?.checked) !== false,
+    name: text(body.name, 120, 'o nome'),
+    note: text(body.note, 1000, 'a descrição', true),
+    category:
+      body.category === undefined
+        ? before?.category
+        : text(body.category, 120, 'a categoria', true),
+    price: text(body.price, 300, 'o preço', true),
+  };
+  if (kind === 'service') {
+    const raw = text(body.duration, 40, 'a duração', true);
+    const minutes = durationMinutes(raw);
+    if (!raw || !/^[0-9]+$/.test(raw) || minutes === null)
+      throw new RuleInputError('Informe uma duração de 1 a 720 minutos.');
+    if (pricing && pricing !== 'paid' && pricing !== 'free')
+      throw new RuleInputError('Escolha uma condição de pagamento válida.');
+    if (modality !== 'presencial' && modality !== 'online' && modality !== 'ambos') {
+      throw new RuleInputError(
+        'Escolha a modalidade do serviço (Presencial, Online ou Presencial e Online).',
+      );
+    }
+    const advancePayment =
+      pricing === 'paid' && (body.advance_payment ?? before?.advance_payment) === true;
+    const methods =
+      body.payment_methods ?? (advancePayment ? before?.payment_methods : undefined) ?? [];
+    if (
+      methods.length > servicePaymentMethods.length ||
+      methods.some((method) => !servicePaymentMethods.some((option) => option === method))
+    ) {
+      throw new RuleInputError('Selecione formas de pagamento válidas para o serviço.');
+    }
+    return {
+      ...item,
+      duration: `${minutes} min`,
+      pricing: pricing === 'paid' || pricing === 'free' ? pricing : undefined,
+      modality,
+      ...(advancePayment
+        ? {
+            advance_payment: true,
+            payment_methods: [...new Set(methods)],
+            payment_instructions: text(
+              body.payment_instructions === undefined
+                ? before?.payment_instructions
+                : body.payment_instructions,
+              servicePaymentInstructionsLimit,
+              'os detalhes do pagamento antecipado',
+              true,
+            ),
+          }
+        : {}),
+      ...(pricing === 'free'
+        ? { price: undefined }
+        : validatedPrice(item.price, body.currency, before, pricing === 'paid')),
+    };
+  }
+  if (pricing && pricing !== 'paid' && pricing !== 'free')
+    throw new RuleInputError('Escolha uma condição de pagamento válida.');
+  const free = pricing === 'free';
+  const noCheckoutUrl = body.no_checkout_url === true;
+  const url = noCheckoutUrl ? undefined : text(body.checkout_url, 2048, 'o link', true);
+  const checkout_url = ruleWebUrl(url);
+  if (url && !checkout_url) throw new RuleInputError('Informe um link HTTP ou HTTPS válido.');
+  return {
+    ...item,
+    pricing: pricing === 'paid' || free ? pricing : undefined,
+    ...(free ? { price: undefined } : validatedPrice(item.price, body.currency, before)),
+    checkout_url,
+    ...(noCheckoutUrl
+      ? {
+          no_checkout_url: true,
+          payment_instructions: text(
+            body.payment_instructions,
+            productPaymentInstructionsLimit,
+            free ? 'como o cliente solicita o produto' : 'as instruções de pagamento',
+            true,
+          ),
+        }
+      : {}),
+    fulfillment: text(body.fulfillment, 1000, 'as informações de entrega ou acesso', true),
+  };
+}
+
+export function directory(
+  items: CatalogItem[],
+  all: ProfessionalRecord[],
+  agenda: boolean,
+  teamStructure: 'solo' | 'team' = 'team',
+  offerings?: BotConfig['offerings'],
+): CatalogDirectory {
+  const professionals = all.filter((item) => item.active === 1);
+  const scopes = professionals.map((item) => ({
+    id: item.id,
+    name: item.name,
+    scope: professionalScope(item),
+  }));
+  return {
+    agenda,
+    team_structure: teamStructure,
+    ...(offerings?.length ? { offerings } : {}),
+    professionals: scopes.map(({ id, name, scope }) => ({
+      id,
+      name,
+      all_services: scope.mode === 'all',
+    })),
+    items: items.flatMap((item) => {
+      if (!item?.id) return [];
+      const itemId = item.id;
+      const service = !item.kind || item.kind === 'service';
+      const professional_ids = service
+        ? scopes.filter((pro) => professionalOffers(pro.scope, itemId)).map((pro) => pro.id)
+        : [];
+      const pending = catalogPending(item);
+      if (service && !agenda) pending.push('Agenda');
+      if (service && !professional_ids.length)
+        pending.push(teamStructure === 'solo' ? 'Configurações do Negócio' : 'Profissionais');
+      return [
+        {
+          ...item,
+          id: itemId,
+          eligible: item.checked !== false && !pending.length,
+          pending,
+          professional_ids,
+        },
+      ];
+    }),
+  };
+}
+
+export const catalogRevision = (items: CatalogItem[], professionals: ProfessionalRecord[]) =>
+  ruleConfirmation([items, professionals.map((p) => [p.id, p.active, p.catalog_scope_json])]);
+
+export function removeProfessionalService(
+  pro: ProfessionalRecord,
+  serviceId: string,
+): ProfessionalRecord {
+  const scope = professionalScope(pro);
+  if (!scope.ids.includes(serviceId)) return pro;
+  return {
+    ...pro,
+    catalog_scope_json: JSON.stringify({
+      ...scope,
+      ids: scope.ids.filter((id) => id !== serviceId),
+    }),
+  };
+}
+
+async function loadCatalogState(db: D1Database, tenant: Tenant) {
+  const config = tenantConfig(tenant);
+  const teamStructure: 'solo' | 'team' | undefined =
+    config.team_structure === 'solo' || config.team_structure === 'team'
+      ? config.team_structure
+      : undefined;
+  const items = catalogItems(config);
+  const agenda = parseWorkspaceModules(tenant).agenda;
+  const professionals = await listProfessionals(db, tenant.id);
+  return { config, teamStructure, items, agenda, professionals };
+}
+
+export async function listCatalog(db: D1Database, tenant: Tenant): Promise<CatalogListResult> {
+  const { config, teamStructure, items, agenda, professionals } = await loadCatalogState(
+    db,
+    tenant,
+  );
+  return {
+    ...directory(items, professionals, agenda, teamStructure, config.offerings),
+    revision: await catalogRevision(items, professionals),
+  };
+}
+
+export async function saveCatalogItem(
+  params: SaveCatalogItemParams,
+): Promise<SaveCatalogItemResult> {
+  const { db, tenant, itemId, input, isUpdate = false } = params;
+  const { config, teamStructure, items, agenda, professionals } = await loadCatalogState(
+    db,
+    tenant,
+  );
+
+  const id = itemId !== undefined ? catalogId(itemId) : crypto.randomUUID();
+  const before = items.find((entry) => entry.id === id);
+  if (isUpdate && !before) throw new RuleInputError('Item não encontrado.', 404);
+  if (input.revision !== (await catalogRevision(items, professionals)))
+    throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
+
+  const item = parseItem(input, id, before);
+  const service = item.kind === 'service';
+  const wasService = before && (!before.kind || before.kind === 'service');
+  if (before && wasService !== service)
+    throw new RuleInputError('O tipo serviço ou produto é definido no cadastro.');
+  if (
+    items.some(
+      (other) =>
+        other.id !== id &&
+        (!other.kind || other.kind === 'service') === service &&
+        catalogName(other.name) === catalogName(item.name) &&
+        (!before || catalogName(before.name) !== catalogName(item.name)),
+    )
+  ) {
+    throw new RuleInputError('Já existe um item com este nome.');
+  }
+
+  const activeIds = new Set(professionals.filter((pro) => pro.active === 1).map((pro) => pro.id));
+  const professionalIds = input.professional_ids;
+  if (professionalIds?.some((proId) => !Number.isSafeInteger(proId) || proId <= 0)) {
+    throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
+  }
+  if (professionalIds?.some((proId) => !professionals.some((pro) => pro.id === proId)))
+    throw new RuleInputError('Profissional não encontrado.', 404);
+  const selected = teamStructure === 'solo' && service ? [...activeIds] : professionalIds;
+  if (selected?.some((proId) => !activeIds.has(proId)))
+    throw new RuleInputError('Selecione apenas profissionais ativos deste negócio.');
+
+  const scopeUpdates = professionals.flatMap((pro) => {
+    if (!service) return [];
+    const scope = professionalScope(pro);
+    const included = professionalOffers(scope, id);
+    const desired =
+      Array.isArray(selected) && pro.active === 1 ? selected.includes(pro.id) : included;
+    if (desired === included) return [];
+    const ids = scope.ids.filter((value) => value !== id);
+    if (scope.mode === 'all' ? !desired : desired) ids.push(id);
+    return [{ pro, scope: JSON.stringify({ mode: scope.mode, ids }) }];
+  });
+
+  const nextItems = before
+    ? items.map((other) => (other.id === id ? item : other))
+    : [...items, item];
+  const nextProfessionals = professionals.map((pro) => {
+    const change = scopeUpdates.find((update) => update.pro.id === pro.id);
+    return change ? { ...pro, catalog_scope_json: change.scope } : pro;
+  });
+  const nextDirectory = directory(
+    nextItems,
+    nextProfessionals,
+    agenda,
+    teamStructure,
+    config.offerings,
+  );
+  const currentItem = nextDirectory.items.find((entry) => entry.id === id);
+  if (!currentItem) throw new RuleInputError('Item não encontrado.', 404);
+
+  if (!service && currentItem.pending.length && input.confirm_incomplete !== true) {
+    throw new RuleInputError('Confirme o salvamento do produto com informações incompletas.', 409);
+  }
+  const invalidates = Boolean(before && !currentItem.eligible);
+  if (invalidates) {
+    const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+    if (rules.length)
+      throw new RuleInputError(
+        `Substitua ou retire o item destas regras antes de salvar: ${rules.join(', ')}.`,
+        409,
+      );
+  }
+  if (
+    !(await writeCatalog(db, tenant, id, nextItems, professionals, nextProfessionals, invalidates))
+  ) {
+    throw new RuleInputError(
+      'O catálogo ou a equipe mudou. Atualize a página antes de salvar.',
+      409,
+    );
+  }
+  return {
+    directory: nextDirectory,
+    item: currentItem,
+    revision: await catalogRevision(nextItems, nextProfessionals),
+    created: !before,
+  };
+}
+
+export async function deleteCatalogItem(
+  params: DeleteCatalogItemParams,
+): Promise<CatalogListResult> {
+  const { db, tenant, itemId, revision } = params;
+  const { config, teamStructure, items, agenda, professionals } = await loadCatalogState(
+    db,
+    tenant,
+  );
+
+  const id = catalogId(itemId);
+  const before = items.find((entry) => entry.id === id);
+  if (!before) throw new RuleInputError('Item não encontrado.', 404);
+  if (revision !== (await catalogRevision(items, professionals)))
+    throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
+
+  const service = !before.kind || before.kind === 'service';
+  const label = service ? 'serviço' : 'produto';
+  const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+  if (rules.length)
+    throw new RuleInputError(
+      `Retire o ${label} destas regras antes de excluir: ${rules.join(', ')}.`,
+      409,
+    );
+
+  const remaining = items.filter((entry) => entry.id !== id);
+  const nextProfessionals = service
+    ? professionals.map((pro) => removeProfessionalService(pro, id))
+    : professionals;
+  if (!(await writeCatalog(db, tenant, id, remaining, professionals, nextProfessionals, true))) {
+    throw new RuleInputError(
+      'O catálogo, as regras ou a equipe mudaram. Atualize a página antes de excluir.',
+      409,
+    );
+  }
+  return {
+    ...directory(remaining, nextProfessionals, agenda, teamStructure, config.offerings),
+    revision: await catalogRevision(remaining, nextProfessionals),
+  };
+}

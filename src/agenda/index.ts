@@ -43,7 +43,33 @@ export {
   parseAppointmentRange,
   updateAppointmentBody,
   updateProfessionalBody,
+  type AttendanceOutcomeInput,
+  type CreateAppointmentInput,
+  type CreateProfessionalInput,
+  type UpdateAppointmentInput,
+  type UpdateProfessionalInput,
 } from './agenda-contract';
+export {
+  checkAgendaConflict,
+  createAgendaAppointment,
+  listAgendaAppointments,
+  listPendingAgendaAttendance,
+  removeAgendaAppointment,
+  submitAttendanceOutcome,
+  updateAgendaAppointment,
+  type CreateAgendaAppointmentResult,
+  type UpdateAgendaAppointmentResult,
+} from './agenda-service';
+export {
+  assertTeamProfessionalsAllowed,
+  listProfessionalsDirectory,
+  modifyProfessional,
+  normalizeProfessionalTime,
+  professionalHoursError,
+  registerProfessional,
+  removeProfessional,
+  resolveCatalogScope,
+} from './professionals-service';
 export {
   attendanceOutcomes,
   concludeForgottenAttendance,

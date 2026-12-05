@@ -38,7 +38,22 @@ export {
   passwordResetBody,
   registrationBody,
   registrationVerifyBody,
+  type AuthEmailInput,
+  type LoginInput,
+  type PasswordResetInput,
+  type RegistrationInput,
+  type RegistrationVerificationInput,
 } from './auth-contract';
+export {
+  confirmPasswordReset,
+  getAdminOverview,
+  handleAdminRequest,
+  inspectAuthSession,
+  loginAccount,
+  logoutAllSessions,
+  logoutSession,
+  requestPasswordReset,
+} from './auth-service';
 export {
   businessConfigPatchBody,
   businessHasAddress,
@@ -89,6 +104,23 @@ export {
 export { loadWorkspaceAccess, publicWorkspaceAccess, registerAccount } from './onboarding';
 export { workspaceQuotaBody } from './overview-contract';
 export { accountOverview, periodRange, setMonthlyResponsesLimit } from './overview-repo';
+export {
+  loadPublishedPageOffers,
+  resolveCheckoutRedirect,
+  resolveHomeRedirect,
+  resolveLegacyInboxRedirect,
+  resolveLoginPage,
+  resolveOverviewPage,
+  resolvePageSession,
+  resolveRegisterPage,
+  resolveTeamRootRedirect,
+  resolveWorkspacePage,
+  type InboxPageContext,
+  type InboxPageResolution,
+  type LoginPageResolution,
+  type PublishedPageOffers,
+  type RegisterPageResolution,
+} from './pages-service';
 export {
   resolvePortalHost,
   teamPortalOrigin,

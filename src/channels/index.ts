@@ -45,6 +45,23 @@ export {
 } from './core/conversations';
 
 export {
+  getChannelSyncPayload,
+  searchChannelWhatsAppContacts,
+  openWhatsAppConversation,
+  listConversationsPage,
+  getChannelConversationSummary,
+  getConversationMessagesPayload,
+  getConversationSyncPayload,
+  updateConversationCustomerStatus,
+  setConversationAiPauseState,
+  sendInstagramConversationMedia,
+  sendInstagramConversationText,
+  sendChannelConversationText,
+  type ChannelConversationAccess,
+  type ConversationServiceResult,
+} from './core/conversations-service';
+
+export {
   openWhatsAppConversationBody,
   customerStatusBody,
   pauseConversationBody,
@@ -204,3 +221,12 @@ export {
   instagramWebhookStatus,
   instagramConversationStatus,
 } from './instagram/instagram-inbox';
+
+export {
+  consumeInstagramCallbackOAuthState,
+  completeInstagramOAuthCallback,
+  startInstagramOAuthConnection,
+  getInstagramConnectionState,
+  disconnectInstagramConnection,
+  type StartInstagramOAuthResult,
+} from './instagram/instagram-connect-service';

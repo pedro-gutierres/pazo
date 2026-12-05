@@ -1,85 +1,66 @@
-import { accountOverviewPath, connectionTab } from '../shared/dashboard-navigation';
-import { publishedOffers } from '../billing';
-import type { Env, PortalContextSummary, Tenant, WorkspaceRole } from '../shared/types';
-import { ensureUserSlug, getUserById, type UserRecord } from '../account';
 import {
-  getSessionFromRequest,
-  createSessionToken,
-  isSessionVersionValid,
-  makeSessionCookie,
-  makeLogoutCookie,
-  isSuperAdminAuthorized,
-  type SessionUser,
+  loadPublishedPageOffers,
+  requireSuperAdmin,
+  resolveCheckoutRedirect,
+  resolveHomeRedirect,
+  resolveLegacyInboxRedirect,
+  resolveLoginPage,
+  resolveOverviewPage,
+  resolveRegisterPage,
+  resolveTeamRootRedirect,
+  resolveWorkspacePage,
+  type InboxPageContext,
+  type RequestPortalContext,
 } from '../account';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
+import type { Env } from '../shared/types';
+import { ADMIN_HTML } from '../views/admin';
+import { inboxHtml } from '../views/inbox';
 import { landingHtml } from '../views/landing';
 import { legalPageHtml } from '../views/legal';
 import { LOGIN_HTML } from '../views/login';
 import { REGISTER_HTML } from '../views/register';
-import { inboxHtml } from '../views/inbox';
-import { ADMIN_HTML } from '../views/admin';
 import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
-import { authorizeWorkspace, requireSuperAdmin } from '../account';
-import { firstOwnedWorkspace } from '../account';
-import type { RequestPortalContext } from '../account';
-import {
-  findFirstAccessibleWorkspaceSlugInTeam,
-  resolvePortalLandingPath,
-  resolveUserTeamRole,
-} from '../account';
 
-async function resolvePageSession(
+function renderInboxPage(context: InboxPageContext): Response {
+  const response = htmlResponse(
+    inboxHtml(
+      context.offers,
+      context.userSlug,
+      context.activeWorkspaceSlug,
+      context.userName,
+      context.portalSummary,
+    ),
+    200,
+    { 'Set-Cookie': context.sessionCookie },
+  );
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+}
+
+export async function handleMainOnlyPageRoutes(
   request: Request,
   env: Env,
+  url: URL,
   portal: RequestPortalContext,
-): Promise<{ session: SessionUser; dbUser: UserRecord; teamRole: WorkspaceRole | null } | null> {
-  if (portal.kind === 'unknown_subdomain') return null;
-  const session = await getSessionFromRequest(request, env.AUTH_SECRET);
-  if (!session) return null;
-  const dbUser = await getUserById(env.DB, session.userId);
-  if (!dbUser || dbUser.active === 0 || !isSessionVersionValid(session, dbUser)) return null;
-
-  if (portal.kind === 'main') {
-    if (session.teamId) return null;
-    if (
-      dbUser.account_kind === 'team_only' &&
-      !isSuperAdminAuthorized(dbUser.email, dbUser.role, env)
-    )
-      return null;
-    return { session, dbUser, teamRole: null };
+): Promise<Response | null> {
+  if (url.pathname === '/checkout' && request.method === 'GET') {
+    return resolveCheckoutRedirect(url, portal);
   }
 
-  if (session.teamId !== portal.team.id) return null;
-  const teamRole = await resolveUserTeamRole(env.DB, portal.team, dbUser.id);
-  if (!teamRole) return null;
-  return { session, dbUser, teamRole };
-}
-
-function buildPortalSummary(
-  portal: RequestPortalContext,
-  teamRole: WorkspaceRole | null,
-): PortalContextSummary {
-  if (portal.kind === 'team') {
-    return {
-      kind: 'team',
-      teamId: portal.team.id,
-      teamName: portal.team.name,
-      teamSlug: portal.team.slug,
-      teamRole,
-    };
+  if (url.pathname === '/cadastro' || url.pathname === '/register') {
+    const result = await resolveRegisterPage(request, env, url, portal);
+    if (result.kind === 'response') return result.response;
+    return htmlResponse(REGISTER_HTML);
   }
-  return { kind: 'main' };
-}
 
-function redirectToLoginClearingCookie(url: URL, isSecure: boolean): Response {
-  return new Response(null, {
-    status: 302,
-    headers: {
-      ...SECURITY_HEADERS,
-      Location: `${url.origin}/login`,
-      'Set-Cookie': makeLogoutCookie(isSecure),
-    },
-  });
+  if (url.pathname === '/admin') {
+    const auth = await requireSuperAdmin(request, env, true, portal);
+    if ('response' in auth) return auth.response;
+    return htmlResponse(ADMIN_HTML);
+  }
+
+  return null;
 }
 
 export async function handlePageRoutes(
@@ -113,57 +94,21 @@ export async function handlePageRoutes(
     return htmlResponse(teamInviteHtml(portal.team, decodeURIComponent(inviteMatch[1])));
   }
 
-  if (url.pathname === '/checkout' && request.method === 'GET') {
-    if (portal.kind !== 'main') {
-      return htmlResponse(
-        '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
-        404,
-      );
-    }
-    const target = new URL('/inbox', url.origin);
-    const workspace = url.searchParams.get('workspace');
-    const plan = url.searchParams.get('plan');
-    const cycle = url.searchParams.get('cycle');
-    if (workspace) target.searchParams.set('w', workspace);
-    if (plan && /^[a-z][a-z0-9-]{0,38}$/.test(plan)) target.searchParams.set('checkout_plan', plan);
-    if (cycle === 'monthly' || cycle === 'yearly') target.searchParams.set('checkout_cycle', cycle);
-    target.searchParams.set('tab', 'plan');
-    target.hash = 'plan';
-    return Response.redirect(target.toString(), 302);
-  }
+  const mainOnly = await handleMainOnlyPageRoutes(request, env, url, portal);
+  if (mainOnly) return mainOnly;
 
-  // 1) PÁGINA INICIAL: Landing em pazo.dev; redireciona para login/painel no portal da equipe
+  // Landing em pazo.dev; redireciona para login/painel no portal da equipe
   if (url.pathname === '/') {
     if (portal.kind === 'team') {
-      const auth = await resolvePageSession(request, env, portal);
-      if (auth) {
-        await ensureUserSlug(env.DB, auth.dbUser);
-        const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-        return Response.redirect(url.origin + dest, 302);
-      }
-      return Response.redirect(`${url.origin}/login`, 302);
+      return resolveTeamRootRedirect(request, env, url, portal);
     }
-    return htmlResponse(landingHtml(await publishedOffers(env.DB)));
+    return htmlResponse(landingHtml(await loadPublishedPageOffers(env.DB)));
   }
 
-  // 2) TELA DE LOGIN
   if (url.pathname === '/login') {
-    const auth = await resolvePageSession(request, env, portal);
-    if (auth) {
-      if (
-        portal.kind === 'main' &&
-        isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)
-      ) {
-        return Response.redirect(`${url.origin}/admin`, 302);
-      }
-      await ensureUserSlug(env.DB, auth.dbUser);
-      const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-      return Response.redirect(url.origin + dest, 302);
-    }
-    if (portal.kind === 'team') {
-      return htmlResponse(teamLoginHtml(portal.team));
-    }
-    return htmlResponse(LOGIN_HTML);
+    const result = await resolveLoginPage(request, env, url, portal);
+    if (result.kind === 'response') return result.response;
+    return htmlResponse(result.kind === 'team_login' ? teamLoginHtml(result.team) : LOGIN_HTML);
   }
 
   if (
@@ -177,283 +122,33 @@ export async function handlePageRoutes(
     );
   }
 
-  // 2.1) TELA DE AUTO-CADASTRO PÚBLICO (/cadastro) — exclusiva do domínio principal
-  if (url.pathname === '/cadastro' || url.pathname === '/register') {
-    if (portal.kind !== 'main') {
-      return htmlResponse(
-        '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
-        404,
-      );
-    }
-    const auth = await resolvePageSession(request, env, portal);
-    if (auth) {
-      if (isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)) {
-        return Response.redirect(`${url.origin}/admin`, 302);
-      }
-      const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
-      return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
-    }
-    return htmlResponse(REGISTER_HTML);
-  }
-
-  // 2.2) REDIRECIONAMENTO DE CONVENIÊNCIA /home
   if (url.pathname === '/home') {
-    const auth = await resolvePageSession(request, env, portal);
-    if (!auth) {
-      return redirectToLoginClearingCookie(url, isSecure);
-    }
-    if (
-      portal.kind === 'main' &&
-      isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)
-    ) {
-      return Response.redirect(`${url.origin}/admin`, 302);
-    }
-    await ensureUserSlug(env.DB, auth.dbUser);
-    const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-    return Response.redirect(url.origin + dest, 302);
+    return resolveHomeRedirect(request, env, url, isSecure, portal);
   }
 
-  // 3) PAINEL - REDIRECIONAMENTO DE COMPATIBILIDADE /inbox E /painel
   if (url.pathname === '/inbox' || url.pathname === '/painel') {
-    const auth = await resolvePageSession(request, env, portal);
-    if (!auth) {
-      return redirectToLoginClearingCookie(url, isSecure);
-    }
-    if (
-      portal.kind === 'main' &&
-      isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)
-    ) {
-      return Response.redirect(url.origin + '/admin', 302);
-    }
-    const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
-
-    const queryWs = url.searchParams.get('w');
-    const targetWsIdentifier = queryWs || auth.session.activeWorkspaceSlug || auth.session.tenantId;
-    let targetWs: Tenant | null = null;
-    if (targetWsIdentifier) {
-      const context = await authorizeWorkspace(env.DB, targetWsIdentifier, auth.dbUser.id, portal);
-      if (!('response' in context)) targetWs = context.tenant;
-    }
-    if (targetWs?.active !== 1) {
-      if (portal.kind === 'team') {
-        const firstSlug = await findFirstAccessibleWorkspaceSlugInTeam(
-          env.DB,
-          portal.team,
-          auth.dbUser.id,
-        );
-        if (firstSlug) {
-          const ctx = await authorizeWorkspace(env.DB, firstSlug, auth.dbUser.id, portal);
-          if (!('response' in ctx)) targetWs = ctx.tenant;
-        }
-      } else {
-        targetWs = await firstOwnedWorkspace(env.DB, auth.dbUser.id);
-      }
-    }
-
-    if (targetWs && targetWs.active === 1) {
-      const target = new URL(`/${userSlug}/${targetWs.slug || targetWs.id}`, url.origin);
-      const instagramResult = url.searchParams.get('instagram_connection');
-      const checkoutSessionId = url.searchParams.get('checkout_session_id');
-      const checkoutPlan = url.searchParams.get('checkout_plan');
-      const checkoutCycle = url.searchParams.get('checkout_cycle');
-      if (portal.kind === 'team' && auth.teamRole === 'member') {
-        target.hash = 'conversas';
-      } else if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
-        target.searchParams.set('instagram_connection', instagramResult);
-        target.hash = connectionTab('instagram');
-      } else if (
-        portal.kind === 'main' &&
-        checkoutSessionId &&
-        /^cs_[A-Za-z0-9_]+$/.test(checkoutSessionId)
-      ) {
-        target.searchParams.set('checkout_session_id', checkoutSessionId);
-        target.hash = 'plan';
-      } else if (
-        portal.kind === 'main' &&
-        checkoutPlan &&
-        /^[a-z][a-z0-9-]{0,38}$/.test(checkoutPlan)
-      ) {
-        target.searchParams.set('checkout_plan', checkoutPlan);
-        if (checkoutCycle === 'monthly' || checkoutCycle === 'yearly') {
-          target.searchParams.set('checkout_cycle', checkoutCycle);
-        }
-        target.hash = 'plan';
-      } else if (portal.kind === 'main' && url.searchParams.get('tab') === 'plan') {
-        target.hash = 'plan';
-      }
-      return Response.redirect(target.toString(), 302);
-    }
-    const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-    return Response.redirect(url.origin + dest, 302);
+    return resolveLegacyInboxRedirect(request, env, url, isSecure, portal);
   }
 
-  // 4) PAINEL GLOBAL SUPER ADMIN (exclusivo do domínio principal)
-  if (url.pathname === '/admin') {
-    const auth = await requireSuperAdmin(request, env, true, portal);
-    if ('response' in auth) return auth.response;
-    return htmlResponse(ADMIN_HTML);
-  }
-
-  // 4.1) ROTEAMENTO DINÂMICO DE SLUGS: /:userSlug/dashboard E /:userSlug/:workspaceSlug
   const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/dashboard\/?$/);
-  if (overviewMatch) {
-    const routeUserSlug = overviewMatch[1];
-    const auth = await resolvePageSession(request, env, portal);
-    if (!auth) {
-      return redirectToLoginClearingCookie(url, isSecure);
-    }
-    if (
-      portal.kind === 'main' &&
-      isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)
-    ) {
-      return Response.redirect(`${url.origin}/admin`, 302);
-    }
-    const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
-
-    // Atendente no portal da equipe não acessa Visão geral: vai direto para Conversas do primeiro negócio
-    if (portal.kind === 'team' && auth.teamRole === 'member') {
-      const firstWs = await findFirstAccessibleWorkspaceSlugInTeam(
-        env.DB,
-        portal.team,
-        auth.dbUser.id,
-      );
-      if (firstWs) {
-        return Response.redirect(
-          `${url.origin}/${encodeURIComponent(userSlug)}/${encodeURIComponent(firstWs)}#conversas`,
-          302,
-        );
-      }
-      return htmlResponse(
-        `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:2rem;"><div><h2>Nenhum negócio liberado no momento</h2><p style="color:#94a3b8">Peça ao responsável da equipe para liberar acesso a pelo menos um negócio.</p></div></body></html>`,
-        200,
-      );
-    }
-
-    if (routeUserSlug !== userSlug) {
-      return Response.redirect(url.origin + accountOverviewPath(userSlug), 302);
-    }
-    const newToken = await createSessionToken(
-      {
-        userId: auth.dbUser.id,
-        userSlug,
-        tenantId: '',
-        activeWorkspaceSlug: '',
-        ...(portal.kind === 'team' ? { teamId: portal.team.id } : {}),
-        email: auth.dbUser.email,
-        name: auth.dbUser.name,
-        role: auth.dbUser.role,
-        sessionVersion: auth.dbUser.session_version ?? 1,
-      },
-      env.AUTH_SECRET,
-    );
-    const inbox = htmlResponse(
-      inboxHtml(
-        await publishedOffers(env.DB),
-        userSlug,
-        '',
-        auth.dbUser.name,
-        buildPortalSummary(portal, auth.teamRole),
-      ),
-      200,
-      { 'Set-Cookie': makeSessionCookie(newToken, isSecure) },
-    );
-    inbox.headers.set('Cache-Control', 'no-store');
-    return inbox;
+  if (overviewMatch?.[1]) {
+    const result = await resolveOverviewPage(request, env, url, isSecure, portal, overviewMatch[1]);
+    return result.kind === 'response' ? result.response : renderInboxPage(result.context);
   }
 
   const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);
   if (wsMatch?.[1] && wsMatch[2]) {
-    const routeUserSlug = wsMatch[1];
-    const routeWsSlug = wsMatch[2];
-    const reservedPrefixes = [
-      'api',
-      'r',
-      'js',
-      'css',
-      'admin',
-      'checkout',
-      'webhook',
-      'login',
-      'cadastro',
-      'register',
-      'health',
-      'esqueci-senha',
-      'recuperar-senha',
-      'reset-password',
-      'convite',
-    ];
-    if (
-      !reservedPrefixes.includes(routeUserSlug.toLowerCase()) &&
-      !['home', 'dashboard'].includes(routeWsSlug.toLowerCase())
-    ) {
-      const auth = await resolvePageSession(request, env, portal);
-      if (!auth) {
-        return redirectToLoginClearingCookie(url, isSecure);
-      }
-      if (
-        portal.kind === 'main' &&
-        isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)
-      ) {
-        return Response.redirect(`${url.origin}/admin`, 302);
-      }
-      const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
-
-      const context = await authorizeWorkspace(env.DB, routeWsSlug, auth.dbUser.id, portal);
-      if ('response' in context) {
-        const message =
-          context.response.status === 404
-            ? 'Negócio não encontrado ou inativo'
-            : 'Acesso não autorizado';
-        const fallbackHref =
-          portal.kind === 'team' && auth.teamRole === 'member'
-            ? await resolvePortalLandingPath(env.DB, auth.dbUser, portal)
-            : accountOverviewPath(userSlug);
-        return htmlResponse(
-          `<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2><a href="${fallbackHref}">Voltar ao painel</a></body></html>`,
-          context.response.status,
-        );
-      }
-      const { tenant: workspace } = context;
-
-      if (
-        routeUserSlug !== userSlug ||
-        url.pathname.endsWith('/inbox') ||
-        url.pathname.endsWith('/inbox/')
-      ) {
-        const target = new URL(`/${userSlug}/${workspace.slug || workspace.id}`, url.origin);
-        target.search = url.search;
-        return Response.redirect(target.toString(), 302);
-      }
-
-      const newToken = await createSessionToken(
-        {
-          userId: auth.dbUser.id,
-          userSlug,
-          tenantId: workspace.id,
-          activeWorkspaceSlug: workspace.slug || workspace.id,
-          ...(portal.kind === 'team' ? { teamId: portal.team.id } : {}),
-          email: auth.dbUser.email,
-          name: auth.dbUser.name,
-          role: auth.dbUser.role,
-          sessionVersion: auth.dbUser.session_version ?? 1,
-        },
-        env.AUTH_SECRET,
-      );
-
-      const inbox = htmlResponse(
-        inboxHtml(
-          await publishedOffers(env.DB),
-          userSlug,
-          workspace.slug || workspace.id,
-          auth.dbUser.name,
-          buildPortalSummary(portal, auth.teamRole),
-        ),
-        200,
-        { 'Set-Cookie': makeSessionCookie(newToken, isSecure) },
-      );
-      inbox.headers.set('Cache-Control', 'no-store');
-      return inbox;
-    }
+    const result = await resolveWorkspacePage(
+      request,
+      env,
+      url,
+      isSecure,
+      portal,
+      wsMatch[1],
+      wsMatch[2],
+    );
+    if (!result) return null;
+    return result.kind === 'response' ? result.response : renderInboxPage(result.context);
   }
 
   return null;

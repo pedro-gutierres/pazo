@@ -69,6 +69,9 @@ export const conversionBody = v.object({
   expected_count: v.optional(v.number()),
 });
 
+export type TrackingConfigPatchInput = v.InferOutput<typeof trackingConfigPatchBody>;
+export type WorkspaceWebhookInput = v.InferOutput<typeof workspaceWebhookBody>;
+export type CapiTestInput = v.InferOutput<typeof capiTestBody>;
 export type TrackingWebhookEvent = (typeof trackingWebhookEvents)[number];
 export type CapiEvents = typeof defaultCapiEvents;
 export type AttributionSource = 'meta_ctwa' | 'meta_instagram' | 'text_rule' | 'organic';

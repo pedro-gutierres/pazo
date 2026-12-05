@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { createSessionToken } from '../../src/account/auth';
+import { createSessionToken, getTenantById } from '../../src/account';
+import { deleteCatalogItem, listCatalog, saveCatalogItem } from '../../src/catalog';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
@@ -158,6 +159,45 @@ test('Catálogo mantém as regras de cada tipo de item e salva corpos válidos',
   const { items } = (await removed.json()) as { items: { id: string }[] };
   assert.equal(
     items.some((entry) => entry.id === item.id),
+    false,
+  );
+});
+
+test('Serviço do domínio salva e remove item do catálogo sem HTTP', async (t) => {
+  const { env, owner } = await tenantAccessFixture(t);
+  const tenant = await getTenantById(env.DB, owner.id);
+  assert.ok(tenant);
+
+  const initial = await listCatalog(env.DB, tenant);
+  const saved = await saveCatalogItem({
+    db: env.DB,
+    tenant,
+    input: {
+      kind: 'digital',
+      name: 'E-book Direto',
+      note: 'Importado sem HTTP',
+      pricing: 'paid',
+      price: '49.90',
+      currency: 'BRL',
+      checkout_url: 'https://loja.test/ebook',
+      fulfillment: 'Link imediato por e-mail.',
+      revision: initial.revision,
+    },
+  });
+  assert.equal(saved.created, true);
+  assert.equal(saved.item.name, 'E-book Direto');
+  assert.equal(saved.item.eligible, true);
+
+  const reloadedTenant = await getTenantById(env.DB, owner.id);
+  assert.ok(reloadedTenant);
+  const deleted = await deleteCatalogItem({
+    db: env.DB,
+    tenant: reloadedTenant,
+    itemId: saved.item.id,
+    revision: saved.revision,
+  });
+  assert.equal(
+    deleted.items.some((entry) => entry.id === saved.item.id),
     false,
   );
 });

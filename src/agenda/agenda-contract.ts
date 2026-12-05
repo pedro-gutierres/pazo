@@ -27,6 +27,7 @@ export const createProfessionalBody = v.object({
   endHour: optionalNullableText,
   workingDays: v.optional(v.array(v.union([v.number(), v.string()]))),
 });
+export type CreateProfessionalInput = v.InferOutput<typeof createProfessionalBody>;
 
 export const updateProfessionalBody = v.object({
   ...professionalFields,
@@ -34,6 +35,7 @@ export const updateProfessionalBody = v.object({
   workingDays: v.optional(v.array(v.number())),
   expectedCatalogScope: v.optional(v.object({ scope: v.nullable(v.string()) })),
 });
+export type UpdateProfessionalInput = v.InferOutput<typeof updateProfessionalBody>;
 
 export const agendaDeleteBody = v.object({ id: optionalId });
 
@@ -55,6 +57,7 @@ export const createAppointmentBody = v.object({
   professionalId: optionalProfessionalId,
   conversationId: optionalNullableText,
 });
+export type CreateAppointmentInput = v.InferOutput<typeof createAppointmentBody>;
 
 export const updateAppointmentBody = v.object({
   id: optionalId,
@@ -63,12 +66,14 @@ export const updateAppointmentBody = v.object({
   scheduledAt: optionalText,
   professionalId: optionalProfessionalId,
 });
+export type UpdateAppointmentInput = v.InferOutput<typeof updateAppointmentBody>;
 
 export const attendanceOutcomeBody = v.object({
   id: v.optional(numericId),
   outcome: optionalText,
   value: v.optional(v.nullable(v.number())),
 });
+export type AttendanceOutcomeInput = v.InferOutput<typeof attendanceOutcomeBody>;
 
 /** Corpo de POST /api/agenda/blocks. No modo solo, o profissional pode faltar. */
 export const agendaBlockBody = v.object({

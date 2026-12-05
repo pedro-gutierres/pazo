@@ -2,7 +2,7 @@ import * as v from 'valibot';
 
 // Corpos das rotas do Funil e do Follow-up. Roda no painel e no Worker: não importe nada que
 // dependa do Worker. O esquema confere o formato; limites, opções e vínculos com estágios
-// ficam em `crm-repo.ts` e `src/routes/crm.ts`.
+// ficam em `crm-repo.ts`, `crm-service.ts` e `followup-service.ts`.
 
 const optionalText = v.optional(v.string());
 const clearableText = v.optional(v.nullable(v.string()));
@@ -31,6 +31,7 @@ export type CrmStagesInput = v.InferOutput<typeof crmStagesBody>;
 
 /** Corpo de PUT /api/workspace/crm/lost-reasons. */
 export const lostReasonsBody = v.object({ lost_reasons: v.optional(v.array(v.string())) });
+export type LostReasonsInput = v.InferOutput<typeof lostReasonsBody>;
 
 /** Corpo de POST /api/workspace/crm/payment-claims: confirma ou descarta um pagamento informado. */
 export const paymentClaimBody = v.object({
@@ -38,6 +39,7 @@ export const paymentClaimBody = v.object({
   confirm: optionalFlag,
   value: v.optional(v.nullable(v.number())),
 });
+export type PaymentClaimInput = v.InferOutput<typeof paymentClaimBody>;
 
 /** Corpo de PATCH /api/channels/{canal}/conversations/{id}/crm: só os campos enviados mudam. */
 export const conversationCrmBody = v.object({
@@ -83,3 +85,4 @@ export type FollowupStepInput = v.InferOutput<typeof followupStep>;
 
 /** Corpo de PUT /api/workspace/followup/config: a sequência inteira de passos. */
 export const followupConfigBody = v.object({ steps: v.optional(v.array(followupStep)) });
+export type FollowupConfigInput = v.InferOutput<typeof followupConfigBody>;
