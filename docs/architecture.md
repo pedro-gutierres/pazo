@@ -106,6 +106,13 @@ consulta pausa e permissão de operação, monta o prompt com negócio, canal e 
 chama a IA e verifica a versão da regra antes de gravar ações ou enviar a resposta. Falhas transitórias retornam à fila. O mesmo
 histórico aparece no painel e pode ser pausado para atendimento humano.
 
+A IA não recebe a lista de agendamentos no prompt. Antes de oferecer horário, ela chama
+`consultar_horarios`, que calcula no domínio da agenda (`freeServiceSlots`, em
+`agenda/availability.ts`) os horários livres do dia pedido: expediente, intervalo,
+bloqueios, agendamentos não cancelados e duração do serviço, sem corte fixo. A ferramenta
+aceita os mesmos serviços e permissões de `agendar_horario`. O simulador usa a mesma
+consulta na agenda real; só a reserva dele é fictícia e não grava nada.
+
 As rotas `/webhook` e `/webhook/instagram` usam a mesma fila. O consumidor aceita jobs
 legados de WhatsApp e vincula os jobs do Instagram à versão da conexão. A IA responde
 em texto no Instagram. O painel envia texto, foto e áudio dentro da janela de 24 horas.

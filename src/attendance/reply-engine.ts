@@ -24,7 +24,6 @@ import {
   confirmUpcomingAppointmentForContact,
   createAppointment,
   findNextMeetingSlot,
-  getUpcomingAppointments,
   getAppointmentById,
   listProfessionals,
 } from '../db';
@@ -263,12 +262,7 @@ export async function generateReplyDelivery(
     const progress = qualify
       ? await readQualification(env.DB, tenant.id, job.conversationId, rule)
       : null;
-    const [appointments, professionals] = canBookAny
-      ? await Promise.all([
-          getUpcomingAppointments(env.DB, tenant.id),
-          listProfessionals(env.DB, tenant.id, true),
-        ])
-      : [[], []];
+    const professionals = canBookAny ? await listProfessionals(env.DB, tenant.id, true) : [];
     const runtime: AttendanceRuntime = {
       qualification:
         qualify && progress
@@ -506,13 +500,6 @@ export async function generateReplyDelivery(
         customerProfile: returningCustomer
           ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)
           : undefined,
-        nowBrasiliaStr: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
-        existingAppointments: appointments.map((item) => ({
-          scheduled_at: item.scheduled_at,
-          duration: item.duration || '30 min',
-          professional_id: item.professional_id,
-          professional_name: item.professional_name,
-        })),
         professionals,
         history,
         contactMessage: usefulText,

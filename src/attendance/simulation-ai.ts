@@ -9,7 +9,12 @@ import { listProfessionals } from '../agenda';
 import { formatBookingTime, professionalOffersService } from '../catalog/catalog';
 import type { SupportedChannel } from '../channels';
 import { channelConfig } from '../channels';
-import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../rules/contract';
+import {
+  ruleMeeting,
+  meetingAllowsProfessional,
+  resolveAttendance,
+  type RuleDefinition,
+} from '../rules/contract';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, Env, Tenant } from '../shared/types';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
@@ -139,14 +144,19 @@ export async function askPatientSimulation(
   );
 
   const meeting = ruleMeeting(selectedRule);
-  const professionals = meeting
-    ? (await listProfessionals(env.DB, tenant.id, true)).filter(
-        (professional) =>
-          meetingAllowsProfessional(meeting, professional.id) &&
-          professionalOffersService(professional, original, meeting.service_id),
-      )
-    : [];
-  const sampleProfessional = professionals[0]?.name ?? 'Especialista (exemplo)';
+  // Como na produção: a IA vê a equipe real e consulta a agenda real; só a reserva é fictícia.
+  const canBookAny =
+    resolveAttendance(selectedRule, modules.agenda).canSchedule ||
+    (allowCatalogActions && canBookCatalog);
+  const professionals = canBookAny ? await listProfessionals(env.DB, tenant.id, true) : [];
+  const sampleProfessional =
+    (meeting
+      ? professionals.find(
+          (professional) =>
+            meetingAllowsProfessional(meeting, professional.id) &&
+            professionalOffersService(professional, original, meeting.service_id),
+        )?.name
+      : undefined) ?? 'Especialista (exemplo)';
   const questionCount =
     selectedRule?.objective_type === 'qualify_handoff'
       ? selectedRule.steps.qualification_questions.length
@@ -182,19 +192,22 @@ export async function askPatientSimulation(
     },
     hasPreviousMeetingOffer: async () => Boolean(offeredSlot),
     proposeMeeting,
-    bookAppointment: async ({ offer, scheduledAt, isMeeting }) => {
+    bookAppointment: async ({ offer, scheduledAt, isMeeting, professionalId }) => {
       if (isMeeting && offeredSlot !== scheduledAt) {
         const nextOffer = await proposeMeeting({ preferredAt: scheduledAt });
         return { ok: false, message: nextOffer.message, nextOffer };
       }
       if (isMeeting) offeredSlot = undefined;
       const formattedTime = formatBookingTime(scheduledAt);
+      const professionalName =
+        professionals.find((professional) => professional.id === professionalId)?.name ??
+        sampleProfessional;
       return {
         ok: true,
         scheduledAt,
         formattedTime,
-        professionalName: sampleProfessional,
-        message: `📅 ${offer.name} · ${formattedTime} · com ${sampleProfessional} (simulação)`,
+        professionalName,
+        message: `📅 ${offer.name} · ${formattedTime} · com ${professionalName} (simulação)`,
       };
     },
     confirmAppointment: async () => ({

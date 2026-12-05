@@ -20,36 +20,31 @@ function buildSchedulingToolsGuide(
   const meeting = ruleMeeting(context?.rule);
   const simulation = context?.simulation === true;
 
-  if (simulation) {
-    return [
-      '',
-      'USO DE FERRAMENTAS DE AGENDA (SIMULAÇÃO)',
-      '- Use exemplos de horários claramente fictícios e chame agendar_horario apenas quando o contato confirmar dia e horário.',
-      '- Chame confirmar_agendamento quando o contato confirmar uma reserva fictícia anterior.',
-    ];
-  }
-
+  // Produção e simulador recebem a mesma orientação: os horários vêm da agenda real, pela
+  // ferramenta. No simulador, só a reserva é fictícia.
   return [
     '',
     'SISTEMA DE AGENDAMENTO AUTOMÁTICO & CONTROLE DE HORÁRIOS',
     meeting
       ? '- Registre uma reunião somente após qualificar o contato e obter o aceite da oferta de horário.'
       : '- Agende somente serviços agendáveis permitidos. Use o nome e a duração cadastrados.',
-    '- REGRA DE CONFLITO: Sempre consulte os horários ocupados informados no contexto dinâmico antes de sugerir ou aceitar um horário. Cada serviço ocupa o horário de início mais sua duração.',
+    '- HORÁRIOS LIVRES: antes de sugerir ou aceitar um horário de serviço, chame consultar_horarios com o dia (YYYY-MM-DD) e o serviço, e ofereça só horários devolvidos por ela. Se o dia estiver cheio, consulte o dia seguinte ou pergunte outro dia ao contato. Nunca invente horário livre.',
     meeting?.outside_hours_instruction
-      ? '- Ofereça o horário livre mais próximo quando houver conflito dentro do expediente. Fora do expediente ou no intervalo, siga a orientação específica da regra.'
-      : '- Se o horário solicitado estiver ocupado, fora do expediente ou no intervalo, ofereça a alternativa livre mais próxima.',
+      ? '- Para a reunião, use oferecer_horario_reuniao. Fora do expediente ou no intervalo, siga a orientação específica da regra.'
+      : '- Se o horário pedido não estiver entre os livres, ofereça os mais próximos devolvidos pela ferramenta.',
     '- Quando você e o contato alinharem e confirmarem nome, dia, horário e serviço, chame a ferramenta agendar_horario. Se a ferramenta retornar erro de conflito ou indisponibilidade, informe naturalmente ao cliente e ofereça alternativa.',
     '- Se o contato estiver confirmando um atendimento previamente agendado para amanhã, chame a ferramenta confirmar_agendamento e confirme amigavelmente.',
+    ...(simulation
+      ? [
+          '- Simulação: os horários livres são reais, mas a reserva é fictícia e não entra na agenda.',
+        ]
+      : []),
   ];
 }
 
-function buildDynamicContext(context: PromptContext | undefined, canBookAny: boolean): string {
+function buildDynamicContext(context: PromptContext | undefined): string {
   const lines: string[] = [];
-  if (!context?.simulation)
-    lines.push(
-      canBookAny ? 'CONTEXTO TEMPORAL E GRADE DE HORÁRIOS ATUALIZADA' : 'CONTEXTO TEMPORAL',
-    );
+  if (!context?.simulation) lines.push('CONTEXTO TEMPORAL');
   if (context?.nowBrasiliaStr) {
     lines.push(`- Data e Hora Atual de Brasília: ${context.nowBrasiliaStr}`);
   }
@@ -65,23 +60,6 @@ function buildDynamicContext(context: PromptContext | undefined, canBookAny: boo
     );
   }
   if (context?.simulation) return lines.join('\n');
-  if (canBookAny) {
-    if (context?.existingAppointments?.length) {
-      lines.push(
-        '- HORÁRIOS JÁ OCUPADOS NA GRADE (NÃO AGENDE NESTES HORÁRIOS PARA EVITAR CONFLITOS):',
-      );
-      for (const appt of context.existingAppointments) {
-        const profLabel = appt.professional_name
-          ? ` - Profissional: ${appt.professional_name}`
-          : '';
-        lines.push(
-          `  * ${appt.scheduled_at} (Ocupado - Duração: ${appt.duration || '30 min'}${profLabel})`,
-        );
-      }
-    } else {
-      lines.push('- Grade atual livre para novos agendamentos nos próximos dias.');
-    }
-  }
   if (context?.modules?.crm || context?.modules?.followup) {
     lines.push(
       '- Quando apropriado (sem mencionar ao cliente), use registrar_crm para classificar o assunto comercial em até 3 tags curtas ou sinalizar opt_out se o contato pedir explicitamente para parar de receber mensagens.',
@@ -130,6 +108,6 @@ export function buildSystemPromptParts(
 
   return {
     staticPrompt,
-    dynamicContext: buildDynamicContext(context, canBookAny),
+    dynamicContext: buildDynamicContext(context),
   };
 }

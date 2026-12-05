@@ -1,5 +1,5 @@
 import { ruleCanScheduleSql } from '../rules/repository';
-import { checkAppointmentConflict, agendaLocalMinute } from './availability';
+import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 
 export interface AppointmentRecord {
@@ -343,55 +343,6 @@ export async function createAppointmentFromConversation(
       return { success: false, conflict: true, message: 'O horário ficou indisponível.' };
     throw error;
   }
-}
-
-export async function getUpcomingAppointments(
-  db: D1Database,
-  tenantId: string,
-  days: number = 14,
-): Promise<AppointmentRecord[]> {
-  const start = agendaLocalMinute(Date.now());
-  const end = new Date(Date.parse(start.replace(' ', 'T') + ':00Z') + days * 86_400_000)
-    .toISOString()
-    .slice(0, 16)
-    .replace('T', ' ');
-  const { results } = await db
-    .prepare(
-      `SELECT * FROM appointments
-       WHERE tenant_id = ?1 AND status != 'cancelado' AND scheduled_at < ?3
-         AND (scheduled_at >= ?2 OR COALESCE(ends_at,datetime(scheduled_at,'+30 minutes')) > ?2)
-       ORDER BY scheduled_at ASC LIMIT 100`,
-    )
-    .bind(tenantId, start, end)
-    .all<AppointmentRecord>();
-  const { results: blocks } = await db
-    .prepare(`SELECT b.*,p.name AS professional_name FROM appointment_blocks b
-    JOIN professionals p ON p.id=b.professional_id AND p.tenant_id=b.tenant_id
-    WHERE b.tenant_id=?1 AND b.ends_at>?2 AND b.starts_at<?3 ORDER BY b.starts_at LIMIT 200`)
-    .bind(tenantId, start, end)
-    .all<{
-      id: number;
-      starts_at: string;
-      ends_at: string;
-      professional_id: number;
-      professional_name: string;
-    }>();
-  const occupations = (blocks || []).map((b) => ({
-    id: -b.id,
-    tenant_id: tenantId,
-    contact_wa_id: '',
-    patient_name: '',
-    service_id: null,
-    procedure: 'Horário bloqueado',
-    scheduled_at: b.starts_at,
-    status: 'agendado' as const,
-    notes: null,
-    duration: `${Math.round((Date.parse(b.ends_at.replace(' ', 'T') + 'Z') - Date.parse(b.starts_at.replace(' ', 'T') + 'Z')) / 60000)} min`,
-    professional_id: b.professional_id,
-    professional_name: b.professional_name,
-    created_at: '',
-  }));
-  return [...(results || []), ...occupations];
 }
 
 export async function deleteAppointment(

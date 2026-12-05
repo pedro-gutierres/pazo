@@ -8,7 +8,6 @@ export {
   type AppointmentService,
   createAppointment,
   createAppointmentFromConversation,
-  getUpcomingAppointments,
   deleteAppointment,
 } from './appointments-repo';
 export {
@@ -22,6 +21,7 @@ export {
   parseDurationMinutes,
   parseAppointmentTimeInterval,
   checkAppointmentConflict,
+  agendaLocalMinute,
   findNextMeetingSlot,
   freeServiceSlots,
   freeSlotsOnDay,

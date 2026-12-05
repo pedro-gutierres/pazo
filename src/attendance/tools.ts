@@ -157,6 +157,30 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
+  if ((canScheduleRule && !meeting) || (allowCatalogActions && canBookCatalog)) {
+    tools.push({
+      name: 'consultar_horarios',
+      description:
+        'Consulta na agenda real os horários livres de um serviço num dia, já descontando expediente, intervalo, bloqueios e agendamentos. Chame antes de sugerir ou aceitar um horário e ofereça só os horários devolvidos.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', description: 'Dia no formato YYYY-MM-DD.' },
+          service_id: {
+            type: 'string',
+            description: 'ID do serviço no catálogo (quando conhecido).',
+          },
+          service_name: { type: 'string', description: 'Nome do serviço.' },
+          professional_id: {
+            type: 'number',
+            description: 'ID do profissional, quando o contato escolheu um.',
+          },
+        },
+        required: ['date'],
+      },
+    });
+  }
+
   if (canScheduleAny) {
     tools.push({
       name: 'agendar_horario',

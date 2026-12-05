@@ -13,12 +13,6 @@ export interface PromptContext {
   customerProfile?: { name: string | null; tags: unknown; lastBooking: unknown };
   modules?: WorkspaceModules;
   agendaEnabled?: boolean;
-  existingAppointments?: {
-    scheduled_at: string;
-    duration?: string;
-    professional_id?: number | null;
-    professional_name?: string | null;
-  }[];
   professionals?: ProfessionalRecord[];
 }
 

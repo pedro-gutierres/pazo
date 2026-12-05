@@ -26,6 +26,7 @@ import {
   type ImageAttachment,
   type ToolResultBlock,
 } from '../shared/claude';
+import { agendaLocalMinute, freeServiceSlots } from '../agenda';
 import { validLocalDate } from '../shared/dates';
 import type { BotConfig, Env, ProfessionalRecord } from '../shared/types';
 import type { SimulationAction } from './actions';
@@ -48,6 +49,22 @@ import {
 import { logInfo } from '../shared/log';
 
 const MAX_TOOL_ROUNDS = 4;
+
+const weekdays = [
+  'domingo',
+  'segunda-feira',
+  'terça-feira',
+  'quarta-feira',
+  'quinta-feira',
+  'sexta-feira',
+  'sábado',
+];
+
+/** Agora no fuso da agenda, com o dia da semana, para a IA montar datas como `consultar_horarios` pede. */
+function brasiliaNow(now = Date.now()) {
+  const local = agendaLocalMinute(now);
+  return `${weekdays[new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay()]}, ${local}`;
+}
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
 const PAYMENT_CLAIM_REPLY = 'Obrigado! Vou pedir para a equipe conferir o pagamento e já te aviso.';
 
@@ -110,7 +127,7 @@ export interface AttendanceRuntime {
 
 export interface AttendanceEngineInput {
   env: Env;
-  tenantId?: string;
+  tenantId: string;
   mode: 'production' | 'simulation';
   channel: SupportedChannel;
   config: BotConfig;
@@ -123,13 +140,6 @@ export interface AttendanceEngineInput {
   scheduleMode?: string | null;
   returningCustomer?: boolean;
   customerProfile?: { name: string | null; tags: unknown; lastBooking: unknown };
-  nowBrasiliaStr?: string;
-  existingAppointments?: {
-    scheduled_at: string;
-    duration?: string;
-    professional_id?: number | null;
-    professional_name?: string | null;
-  }[];
   professionals?: ProfessionalRecord[];
   history: ChatTurn[];
   contactMessage?: string;
@@ -244,8 +254,6 @@ export async function runAttendanceEngine(
     canBookCatalog,
     scheduleMode,
     returningCustomer,
-    nowBrasiliaStr,
-    existingAppointments,
     professionals,
     history: inputHistory,
     attachments,
@@ -276,8 +284,7 @@ export async function runAttendanceEngine(
       customerProfile: input.customerProfile,
       modules,
       agendaEnabled: modules.agenda,
-      nowBrasiliaStr,
-      existingAppointments,
+      nowBrasiliaStr: brasiliaNow(),
       professionals,
     },
     channel,
@@ -298,6 +305,46 @@ export async function runAttendanceEngine(
     rule?.objective_type === 'qualify_handoff' ? rule.steps.qualification_questions : [];
   const answered = new Set(runtime.qualification?.answered);
   const missing = () => questions.findIndex((_, index) => !answered.has(index + 1));
+  // Serviço que agendar_horario e consultar_horarios aceitam, com as mesmas permissões.
+  const serviceToBook = (
+    args: Record<string, unknown>,
+  ):
+    | { service: CatalogItem; inRule: boolean; isMeeting: boolean }
+    | { error: Record<string, unknown> } => {
+    const { offer, inRule, isMeeting } = resolveServiceToBook(
+      config,
+      rule,
+      allowCatalogActions,
+      args,
+    );
+    if (!offer)
+      return {
+        error: {
+          ok: false,
+          error: 'service_not_found',
+          message: 'Informe um serviço agendável válido do catálogo.',
+        },
+      };
+    if (inRule && !canScheduleRule)
+      return {
+        error: { ok: false, error: 'scheduling_unavailable', message: SCHEDULING_UNAVAILABLE },
+      };
+    if (!inRule && (!allowCatalogActions || !canBookCatalog))
+      return {
+        error: {
+          ok: false,
+          error: 'outside_rule_not_allowed',
+          message:
+            'Agendamentos de serviços fora da regra não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
+        },
+      };
+    const service = inRule ? offer : catalogBookingService(config, offer.id);
+    if (!service?.duration)
+      return {
+        error: { ok: false, error: 'service_incomplete', message: SCHEDULING_UNAVAILABLE },
+      };
+    return { service, inRule, isMeeting };
+  };
   if (questions.length) {
     const promptQuestions =
       promptRule?.objective_type === 'qualify_handoff'
@@ -477,13 +524,62 @@ export async function runAttendanceEngine(
           break;
         }
 
-        case 'agendar_horario': {
-          const { offer, inRule, isMeeting } = resolveServiceToBook(
+        case 'consultar_horarios': {
+          const resolved = serviceToBook(args);
+          if ('error' in resolved) {
+            isError = true;
+            payload = resolved.error;
+            break;
+          }
+          if (resolved.isMeeting) {
+            isError = true;
+            payload = {
+              ok: false,
+              error: 'meeting_uses_offer',
+              message: 'Para a reunião, use oferecer_horario_reuniao.',
+            };
+            break;
+          }
+          const date = cleanString(args.date, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !validLocalDate(`${date} 00:00`)) {
+            isError = true;
+            payload = {
+              ok: false,
+              error: 'invalid_date',
+              message: 'Informe date no formato YYYY-MM-DD.',
+            };
+            break;
+          }
+          const professionalId =
+            typeof args.professional_id === 'number' && Number.isInteger(args.professional_id)
+              ? args.professional_id
+              : undefined;
+          const free = await freeServiceSlots(
+            env.DB,
+            input.tenantId,
             config,
-            rule,
-            allowCatalogActions,
-            args,
+            resolved.service,
+            date,
+            professionalId,
           );
+          payload = {
+            ok: true,
+            date,
+            service_name: resolved.service.name,
+            duration: resolved.service.duration,
+            free_slots: free.map((slot) => ({
+              professional_id: slot.professionalId,
+              professional_name: slot.professionalName,
+              times: slot.times,
+            })),
+            message: free.length
+              ? undefined
+              : 'Nenhum horário livre neste dia. Consulte outro dia ou pergunte ao contato.',
+          };
+          break;
+        }
+
+        case 'agendar_horario': {
           if (missing() >= 0) {
             offerBlocked = true;
             isError = true;
@@ -494,40 +590,13 @@ export async function runAttendanceEngine(
             };
             break;
           }
-          if (!offer) {
+          const resolved = serviceToBook(args);
+          if ('error' in resolved) {
             isError = true;
-            payload = {
-              ok: false,
-              error: 'service_not_found',
-              message: 'Informe um serviço agendável válido do catálogo.',
-            };
+            payload = resolved.error;
             break;
           }
-          if (inRule && !canScheduleRule) {
-            isError = true;
-            payload = {
-              ok: false,
-              error: 'scheduling_unavailable',
-              message: SCHEDULING_UNAVAILABLE,
-            };
-            break;
-          }
-          if (!inRule && (!allowCatalogActions || !canBookCatalog)) {
-            isError = true;
-            payload = {
-              ok: false,
-              error: 'outside_rule_not_allowed',
-              message:
-                'Agendamentos de serviços fora da regra não estão permitidos neste canal. Informe ao contato que a equipe humana pode ajudar por aqui.',
-            };
-            break;
-          }
-          const validService = inRule ? offer : catalogBookingService(config, offer.id);
-          if (!validService?.duration) {
-            isError = true;
-            payload = { ok: false, error: 'service_incomplete', message: SCHEDULING_UNAVAILABLE };
-            break;
-          }
+          const { service: validService, inRule, isMeeting } = resolved;
           const scheduledAt = cleanString(args.scheduled_at, 32).replace('T', ' ');
           if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(scheduledAt)) {
             isError = true;

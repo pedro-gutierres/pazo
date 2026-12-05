@@ -72,6 +72,8 @@ const env = {
           checked_at: '2026-11-13T12:00:00.000Z',
           checks_json: '{"waba_webhook":"warn","phone_number_id":"ok"}',
         }),
+        // O simulador lê a equipe como a produção; aqui o negócio não tem profissionais.
+        all: async () => ({ results: [] }),
       }),
     }),
   },
@@ -141,7 +143,9 @@ test('simulation shares unified engine with tools, fictional booking markers, an
     assert.match(prompt, /45 min/);
     assert.match(prompt, /Avaliação.*Pagamento antecipado.*Pix.*Pague metade antes da consulta/);
     assert.match(prompt, /contato fictício/);
-    assert.match(prompt, /horários claramente fictícios/);
+    // O simulador consulta a agenda real como a produção; só a reserva é fictícia.
+    assert.match(prompt, /consultar_horarios/);
+    assert.match(prompt, /os horários livres são reais, mas a reserva é fictícia/);
     assert.doesNotMatch(prompt, /GRADE DE HORÁRIOS ATUALIZADA|out-of-scope/);
     assert.equal(call, 1);
     return claudeToolUse(
@@ -441,19 +445,18 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
 
 test('real WhatsApp retains vision and booking protocol without patient procedure context', async () => {
   const config = JSON.parse(tenant.bot_config);
-  const appointments = [
-    { scheduled_at: '2026-11-24 14:00', duration: '45 min', procedure: 'PRIVATE PROCEDURE' },
-  ];
   const prompt = buildSystemPromptParts(config, {
-    existingAppointments: appointments,
+    nowBrasiliaStr: 'terça-feira, 2026-11-24 09:00',
     rule: serviceRule,
   });
   const network = mockClaude((body, headers) => {
     assert.equal(headers.get('x-api-key'), 'whatsapp-test-key');
     assert.equal(headers.get('anthropic-version'), '2023-06-01');
     assert.match(body.system[0].text, /agendar_horario/);
-    assert.match(body.system[1].text, /2026-11-24 14:00/);
-    assert.doesNotMatch(body.system[1].text, /PRIVATE PROCEDURE/);
+    // Os horários vêm da agenda real pela ferramenta; o prompt não lista agendamentos.
+    assert.match(body.system[0].text, /consultar_horarios/);
+    assert.match(body.system[1].text, /2026-11-24 09:00/);
+    assert.doesNotMatch(body.system[1].text, /OCUPADOS/);
     assert.equal(body.messages.at(-1).content[0].source.media_type, 'image/jpeg');
     return { content: [{ type: 'text', text: 'Recebido.' }] };
   });
@@ -673,7 +676,8 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
   assert.match(support, /transferir_para_equipe/);
 
   const simulated = build(serviceRule, true, true);
-  assert.match(simulated.staticPrompt, /horários claramente fictícios/);
+  assert.match(simulated.staticPrompt, /consultar_horarios/);
+  assert.match(simulated.staticPrompt, /os horários livres são reais, mas a reserva é fictícia/);
   assert.doesNotMatch(simulated.staticPrompt, /GRADE DE HORÁRIOS ATUALIZADA/);
   assert.equal(simulated.dynamicContext, '');
 });

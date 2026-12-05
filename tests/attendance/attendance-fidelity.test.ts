@@ -1485,6 +1485,96 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.equal(countAfterSim, countBeforeSim, 'Simulador nunca grava agendamentos reais no banco');
 });
 
+test('9. Horários livres: produção e simulador consultam a mesma agenda real, mesmo com o negócio cheio', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: {
+      business_name: 'Clínica Cheia',
+      hours: 'Todos os dias, 08h às 18h',
+      procedure_items: baseCatalog(),
+    },
+  });
+  const [proId] = ws.professionalIds;
+  const funnel = await createRule(env, ws.cookie, 'Funil Agenda Cheia', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['avaliacao'] },
+    behavior: { response_delay_seconds: 0 },
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', {
+    rule_id: funnel.id,
+    allow_catalog_actions: false,
+  });
+  const time = (minutes: number) =>
+    `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const book = (start: string, end: string) =>
+    db
+      .prepare(
+        `INSERT INTO appointments (tenant_id, patient_name, scheduled_at, ends_at, status, professional_id, professional_name)
+         VALUES (?1, 'Cliente', ?2, ?3, 'agendado', ?4, 'Dra. Ana')`,
+      )
+      .bind(ws.id, start, end, proId)
+      .run();
+  // 120 agendamentos nos dias anteriores (o antigo prompt só via 100) e o dia pedido quase cheio.
+  for (let index = 0; index < 120; index++) {
+    const date = `2030-01-0${1 + Math.floor(index / 20)}`;
+    const start = 8 * 60 + (index % 20) * 30;
+    await book(`${date} ${time(start)}`, `${date} ${time(start + 30)}`);
+  }
+  await book('2030-01-07 08:00', '2030-01-07 17:30');
+  const appointmentCount = () =>
+    db
+      .prepare('SELECT count(*) AS n FROM appointments WHERE tenant_id = ?1')
+      .bind(ws.id)
+      .first<number>('n');
+  const before = await appointmentCount();
+
+  const consult = async (run: () => Promise<unknown>) => {
+    const seen: { tools: string[]; system: string; outside?: string; free?: unknown } = {
+      tools: [],
+      system: '',
+    };
+    const mock = mockExternal((body, call) => {
+      if (call === 1) {
+        seen.tools = (body.tools ?? []).map((t: any) => t.name);
+        seen.system = (body.system ?? []).map((part: any) => part.text).join('\n');
+        return claudeToolUse('consultar_horarios', { date: '2030-01-07', service_id: 'limpeza' });
+      }
+      if (call === 2) {
+        seen.outside = lastToolResult(body)?.error;
+        return claudeToolUse('consultar_horarios', { date: '2030-01-07', service_id: 'avaliacao' });
+      }
+      seen.free = lastToolResult(body);
+      return claudeText('Tenho 17:30 livre no dia 07/01.');
+    });
+    try {
+      await run();
+      return seen;
+    } finally {
+      mock.restore();
+    }
+  };
+
+  const prod = await consult(() =>
+    runInbound(env, ws.id, 'Tem horário dia 07/01/2030?', '5511999990050'),
+  );
+  const sim = await consult(() =>
+    runSimulation(env, ws.cookie, funnel.id, 'Tem horário dia 07/01/2030?'),
+  );
+
+  for (const seen of [prod, sim]) {
+    assert.ok(seen.tools.includes('consultar_horarios'));
+    assert.match(seen.system, /consultar_horarios/);
+    assert.doesNotMatch(seen.system, /OCUPADOS/);
+    assert.equal(seen.outside, 'outside_rule_not_allowed');
+  }
+  assert.deepEqual(sim.free, prod.free);
+  assert.equal((prod.free as any)?.ok, true);
+  assert.deepEqual((prod.free as any)?.free_slots, [
+    { professional_id: proId, professional_name: 'Dra. Ana', times: ['17:30'] },
+  ]);
+  assert.equal(await appointmentCount(), before, 'Consultar horários não grava nada');
+});
+
 test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) molda o prompt e a agenda e preserva campos escondidos', async () => {
   const { businessDataBlockers } = await import('../../src/shared/business-rules');
   const { checkAppointmentConflict } = await import('../../src/agenda');
