@@ -72,4 +72,4 @@ export const LOGIN_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset
 
 <p id="authFooter" class="pazo-auth-footer">Ainda não tem conta? <a href="/cadastro">Crie sua conta grátis</a>.</p>
 </section></main>
-${PAZO_UI_SCRIPT}<script src="/js/auth-pages.js?v=1"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=2"></script></body></html>`;

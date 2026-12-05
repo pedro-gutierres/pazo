@@ -1,3 +1,6 @@
+import { isSoloWorkspace, workspaceTeamStructure } from '../core/workspace-permissions';
+import { selectNavigationTab } from '../core/router';
+import { refresh as refreshControls } from '../ui';
 import type { AttendanceObjective } from '../../rules/contract';
 import { formatOfferPrice } from '../../catalog/price';
 import { catalogApi } from '../catalog-api';
@@ -109,7 +112,7 @@ export function selectedMeetingClosers() {
 }
 
 function teamCopy(): TeamCopy {
-  const raw = window.workspaceTeamStructure?.() ?? (state.meeting.solo ? 'solo' : null);
+  const raw = workspaceTeamStructure() ?? (state.meeting.solo ? 'solo' : null);
   return raw === 'solo' ? 'solo' : raw === 'team' ? 'team' : 'neutral';
 }
 
@@ -127,7 +130,7 @@ function draw() {
     ...state,
     objective,
     teamCopy: teamCopy(),
-    soloWorkspace: window.isSoloWorkspace?.() === true,
+    soloWorkspace: isSoloWorkspace() === true,
   };
   setConfigState(state, version, configVisible);
 }
@@ -220,7 +223,7 @@ export const configActions: ConfigActions = {
     update({ mode });
     if (mode === 'local_agenda_with_room_link' && !state.meeting.loaded && !state.meeting.loading)
       void refreshMeetingOptions(state.meeting.serviceId, pendingClosers);
-    window.pazoUI?.refresh();
+    refreshControls();
   },
   onDigits: digitsOnly,
   onService: (serviceId: string) => {
@@ -421,7 +424,7 @@ export async function refreshMeetingOptions(
   meeting({
     loading: true,
     hint:
-      state.meeting.solo || window.isSoloWorkspace?.() === true
+      state.meeting.solo || isSoloWorkspace() === true
         ? 'Carregando serviços…'
         : 'Carregando serviços e profissionais…',
   });
@@ -448,7 +451,7 @@ export async function refreshMeetingOptions(
     };
     const { professionals, closers } = closersFor(serviceId, preferred);
     meeting({ serviceId, professionals, closers, hint: meetingHint(serviceId, professionals) });
-    window.pazoUI?.refresh();
+    refreshControls();
   } catch (error) {
     if (ruleWorkspace() === activeWorkspace && activeVersion === version)
       meeting({ loading: false, hint: error.message });

@@ -1,3 +1,8 @@
+import { workspaceTeamStructure } from './core/workspace-permissions';
+import { loadOnboarding } from './onboarding-page';
+import { showToast } from './core/feedback';
+import { selectNavigationTab } from './core/router';
+import { close as closeControls } from './ui';
 import { agendaHooks } from './core/agenda-hooks';
 import { registerScreen } from './core/screens';
 import { currentConfig } from './core/state';
@@ -210,7 +215,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
     advance: item?.advance_payment === true,
     professionals: professionalList(item ? new Set(item.professional_ids) : undefined),
     agenda: Boolean(data.agenda),
-    pricingHelp: serviceHelp.pricing(data.team_structure ?? window.workspaceTeamStructure?.()),
+    pricingHelp: serviceHelp.pricing(data.team_structure ?? workspaceTeamStructure()),
     error: '',
     writing: false,
   };
@@ -278,7 +283,7 @@ function remove(id: string, button: HTMLButtonElement) {
         )?.focus();
       }
       showToast(service ? 'Serviço excluído.' : 'Produto excluído.');
-      void window.loadOnboarding?.();
+      void loadOnboarding();
     } catch (err) {
       if (version === revision && workspace === ruleWorkspace()) setStatus((err as Error).message);
     } finally {
@@ -358,7 +363,7 @@ async function submit() {
     } else {
       showToast(savedMessage);
     }
-    void window.loadOnboarding?.();
+    void loadOnboarding();
     if (document.body.dataset.view?.startsWith('catalogo/')) leaveEditor();
   } catch (err) {
     if (version === revision && scope === ruleWorkspace()) showError((err as Error).message);
@@ -399,7 +404,7 @@ const actions: CatalogScreenActions = {
   onProductType: (type) => {
     if (!view.editor) return;
     // A ajuda aberta descreveria o tipo anterior.
-    window.pazoUI?.close();
+    closeControls();
     view.editor.productType = type;
     draw();
   },

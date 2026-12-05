@@ -1,3 +1,4 @@
+import { formError } from '../form-ui';
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { ProfessionalRecord } from '../../shared/types';
@@ -311,7 +312,7 @@ export function AppointmentModal({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (state.open && !dialog.open) {
-      if (formRef.current) window.pazoUI?.formError(formRef.current);
+      if (formRef.current) formError(formRef.current);
       dialog.showModal();
     } else if (!state.open && dialog.open) {
       dialog.close();
@@ -693,7 +694,7 @@ export function AppointmentDetailsModal({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (state.open && !dialog.open) {
-      if (contentRef.current) window.pazoUI?.formError(contentRef.current);
+      if (contentRef.current) formError(contentRef.current);
       dialog.showModal();
     } else if (!state.open && dialog.open) {
       dialog.close();

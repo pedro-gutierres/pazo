@@ -1,3 +1,10 @@
+import { loadBusinessConfig } from './business-page';
+import { loadOnboarding, loadAgendaBlocks } from './onboarding-page';
+import { runConfirmedAction } from './confirmation-ui';
+import { formError, showFieldErrors } from './form-ui';
+import { refresh as refreshControls, close as closeControls } from './ui';
+import { apiFetch } from './core/fetch';
+import { catalogServices, professionalOffers, professionalScope } from '../catalog/catalog';
 import { h } from 'preact';
 import type { ProfessionalRecord } from '../shared/types';
 import {
@@ -25,7 +32,7 @@ import {
 } from './core/agenda-hooks';
 import { showToast } from './core/feedback';
 import { registerScreen } from './core/screens';
-import { coreState, currentConfig, professionals } from './core/state';
+import { currentUser, currentConfig, professionals, currentAccess } from './core/state';
 
 const professionalsView = 'agenda/profissionais';
 let professionalLoad = 0;
@@ -58,7 +65,6 @@ const modal: ProfessionalModalState = {
 };
 
 function buildCards(): ProfessionalCard[] {
-  const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
   const services = catalogServices(currentConfig.value || { business_name: '' });
   return professionals.value.map((p) => {
     const days = parseProfWorkingDays(p.working_days)
@@ -99,9 +105,9 @@ function drawScreen() {
 function drawModal() {
   const root = document.getElementById('professionalsModalRoot');
   if (!root) return;
-  const access = window.currentAccess;
+  const access = currentAccess.value;
   const agendaAllowed = !access || access.modules?.agenda === true;
-  const canManage = !coreState.currentUser || coreState.currentUser.canManageWorkspace === true;
+  const canManage = !currentUser.value || currentUser.value.canManageWorkspace === true;
   modal.disabled = !agendaAllowed || !canManage;
   modal.healthModule = access?.modules?.health === true;
   mountScreen(
@@ -126,9 +132,9 @@ function drawModal() {
 
 export async function loadProfessionals() {
   const request = ++professionalLoad;
-  const scope = coreState.currentUser?.tenantId;
+  const scope = currentUser.value?.tenantId;
   const management = document.body.dataset.view === professionalsView;
-  const isCurrent = () => request === professionalLoad && scope === coreState.currentUser?.tenantId;
+  const isCurrent = () => request === professionalLoad && scope === currentUser.value?.tenantId;
 
   if (management) {
     screen.loading = true;
@@ -138,9 +144,9 @@ export async function loadProfessionals() {
   }
 
   try {
-    if (management) await window.loadBusinessConfig?.();
+    if (management) await loadBusinessConfig();
     if (!isCurrent()) return;
-    const res = await fetch('/api/professionals');
+    const res = await apiFetch('/api/professionals');
     if (!res.ok) throw new Error('Não foi possível carregar os profissionais.');
     const data = await res.json();
     if (!isCurrent()) return;
@@ -159,14 +165,14 @@ export async function loadProfessionals() {
       screen.items = buildCards();
       screen.status = professionals.value.length ? '' : 'Nenhum profissional cadastrado.';
       drawScreen();
-      void window.loadOnboarding?.();
+      void loadOnboarding();
       return;
     }
     if (document.body.dataset.view !== 'agenda') return;
-    await window.loadAgendaBlocks?.();
+    await loadAgendaBlocks();
     if (!isCurrent() || document.body.dataset.view !== 'agenda') return;
     agendaHooks.refreshAgenda();
-    await window.loadOnboarding?.();
+    await loadOnboarding();
   } catch (err) {
     if (isCurrent() && document.body.dataset.view === professionalsView) {
       screen.items = [];
@@ -179,7 +185,6 @@ export async function loadProfessionals() {
 }
 
 function buildModalInitial(prof?: ProfessionalRecord): ProfessionalModalInitial {
-  const { catalogServices, professionalOffers, professionalScope } = window.pazoData;
   const services = catalogServices(currentConfig.value || { business_name: '' });
   const scope = prof ? professionalScope(prof) : { mode: 'only' as const, ids: [] };
   return {
@@ -203,8 +208,8 @@ function buildModalInitial(prof?: ProfessionalRecord): ProfessionalModalInitial 
 
 export function openProfessionalsModal(options: ProfessionalDialogOptions) {
   if (
-    !coreState.currentUser?.canManageWorkspace ||
-    window.currentAccess?.modules?.agenda !== true ||
+    !currentUser.value?.canManageWorkspace ||
+    currentAccess.value?.modules?.agenda !== true ||
     activeDialog
   )
     return;
@@ -232,14 +237,14 @@ export function closeProfessionalsModal(restoreFocus = true) {
   modal.open = false;
   modal.saving = false;
   drawModal();
-  window.pazoUI?.close();
-  window.pazoUI?.refresh();
+  closeControls();
+  refreshControls();
   if (restoreFocus && dialog.opener.isConnected) dialog.opener.focus();
 }
 
 async function toggleProfessionalActive(id: number, nextActive: boolean) {
   try {
-    const res = await fetch('/api/professionals', {
+    const res = await apiFetch('/api/professionals', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: Number(id), active: Boolean(nextActive) }),
@@ -325,16 +330,16 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
       });
     }
   }
-  if (!window.pazoUI.showFieldErrors(issues)) return;
-  window.pazoUI.formError(values.form);
+  if (!showFieldErrors(issues)) return;
+  formError(values.form);
 
   dialog.saving = true;
   modal.saving = true;
   drawModal();
-  const workspace = coreState.currentUser?.tenantId;
+  const workspace = currentUser.value?.tenantId;
 
   try {
-    const res = await fetch('/api/professionals', {
+    const res = await apiFetch('/api/professionals', {
       method: id ? 'PATCH' : 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -357,7 +362,7 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
 
     dialog.saving = false;
     if (activeDialog === dialog) closeProfessionalsModal();
-    if (workspace !== coreState.currentUser?.tenantId) return;
+    if (workspace !== currentUser.value?.tenantId) return;
     if (dialog.onCreated) {
       await dialog.onCreated(data.id);
     } else if (document.body.dataset.view === professionalsView) {
@@ -377,7 +382,7 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
     showToast(id ? 'Profissional atualizado!' : 'Profissional cadastrado!', 'emerald');
   } catch (err) {
     if (activeDialog === dialog) {
-      window.pazoUI.formError(
+      formError(
         values.form,
         err instanceof Error ? err.message : 'Erro de comunicação ao salvar profissional.',
       );
@@ -394,7 +399,7 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
 }
 
 async function handleDeleteProfessional(id: number) {
-  await window.pazoUI.runConfirmedAction(
+  await runConfirmedAction(
     {
       title: 'Excluir profissional?',
       message: 'O cadastro será removido da equipe.',
@@ -403,7 +408,7 @@ async function handleDeleteProfessional(id: number) {
     },
     async () => {
       try {
-        const res = await fetch('/api/professionals?id=' + id, { method: 'DELETE' });
+        const res = await apiFetch('/api/professionals?id=' + id, { method: 'DELETE' });
         if (!res.ok)
           throw new Error(
             (await res.json().catch(() => ({}))).error || 'Falha ao excluir profissional.',

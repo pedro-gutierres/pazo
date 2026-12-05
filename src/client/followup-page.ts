@@ -1,3 +1,7 @@
+import { syncWorkspaceGatingUI } from './core/workspace-permissions';
+import { loadOnboarding } from './onboarding-page';
+import { apiFetch } from './core/fetch';
+import { currentAccess } from './core/state';
 import { h } from 'preact';
 import type { FollowupTemplate } from '../crm/followup-whatsapp';
 import { mountScreen } from './components';
@@ -76,7 +80,7 @@ async function loadAudit() {
 }
 
 export async function loadFollowupView() {
-  const enabled = window.currentAccess?.modules?.followup === true;
+  const enabled = currentAccess.value?.modules?.followup === true;
   const current = ++generation;
   if (!enabled) {
     update({ enabled: false, status: '' });
@@ -97,16 +101,16 @@ export async function loadFollowupView() {
 async function toggleModule(enabled: boolean) {
   update({ enabled, toggling: true });
   try {
-    const response = await fetch('/api/workspace/settings', {
+    const response = await apiFetch('/api/workspace/settings', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ modules: { followup: enabled } }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar o Follow-up.');
-    if (window.currentAccess?.modules) window.currentAccess.modules.followup = enabled;
-    await window.loadOnboarding?.();
-    window.syncWorkspaceGatingUI?.();
+    if (currentAccess.value?.modules) currentAccess.value.modules.followup = enabled;
+    await loadOnboarding();
+    syncWorkspaceGatingUI();
     await loadFollowupView();
     showToast(
       enabled ? 'Follow-up ativado neste negócio.' : 'Follow-up desativado neste negócio.',

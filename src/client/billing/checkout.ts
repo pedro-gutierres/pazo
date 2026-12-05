@@ -1,6 +1,8 @@
 import type { BillingPreviewData, BillingErrorLike, BillingPayload } from './types';
 import type { StripeCheckoutSdk, StripeElementHandle } from '../globals';
-import { latestBillingData, loadBilling } from './overview';
+import { latestBillingData, loadBilling, planCycle } from './overview';
+import { checkoutDialog, emptyCheckout } from './dialog-state';
+import { showToast } from '../core/feedback';
 import { billingPost } from './api';
 import { planMoney, planDate } from './format';
 import { loadStripeJs, stripeAppearance } from './stripe-elements';
@@ -35,104 +37,72 @@ function destroyCheckoutElement() {
   try {
     activeCheckoutState?.paymentElement?.unmount?.();
   } catch {}
-  const container = document.getElementById('billingPaymentElement');
-  if (container) container.replaceChildren();
 }
 
 export function closeBillingCheckoutModal(restoreFocus = true) {
   destroyCheckoutElement();
   activeCheckoutState = null;
   checkoutBusy = false;
-  document.getElementById('billingCheckoutModal')?.classList.add('hidden');
-  document.getElementById('billingPaymentElementWrap')?.classList.add('hidden');
-  document.getElementById('billingCheckoutSummaryBox')?.classList.add('hidden');
+  checkoutDialog.value = { ...emptyCheckout };
   if (restoreFocus && checkoutOpener?.isConnected) checkoutOpener.focus();
   checkoutOpener = null;
 }
 
 export async function openPazoCheckout(plan: string, opener?: HTMLElement | null) {
-  const modal = document.getElementById('billingCheckoutModal');
-  const titleEl = document.getElementById('billingCheckoutTitle');
-  const cycleBadge = document.getElementById('billingCheckoutCycleBadge');
-  const summaryBox = document.getElementById('billingCheckoutSummaryBox');
-  const summaryEl = document.getElementById('billingCheckoutSummary');
-  const effectiveEl = document.getElementById('billingCheckoutEffective');
-  const statusEl = document.getElementById('billingCheckoutStatus');
-  const paymentWrap = document.getElementById('billingPaymentElementWrap');
-  const submitBtn = document.getElementById('billingCheckoutSubmit') as HTMLButtonElement | null;
-  if (
-    !modal ||
-    !titleEl ||
-    !statusEl ||
-    !submitBtn ||
-    !summaryBox ||
-    !summaryEl ||
-    !effectiveEl ||
-    !paymentWrap
-  )
-    return;
-
   checkoutOpener = opener || (document.activeElement as unknown as HTMLElement | null);
   destroyCheckoutElement();
-  const cycle = document.getElementById('planOffers')?.dataset.cycle || 'yearly';
+  const cycle = planCycle;
   const planMeta = latestBillingData?.plans?.[plan];
   const planName = planMeta?.name || (plan === 'pro' ? 'Pro' : plan === 'ultra' ? 'Ultra' : 'Free');
 
-  titleEl.textContent = 'Plano ' + planName;
-  if (cycleBadge) {
-    cycleBadge.textContent = plan === 'free' ? 'Gratuito' : cycle === 'yearly' ? 'Anual' : 'Mensal';
-    cycleBadge.classList.remove('hidden');
-  }
-  summaryBox.classList.add('hidden');
-  paymentWrap.classList.add('hidden');
-  submitBtn.disabled = true;
-  submitBtn.classList.remove('hidden');
-  submitBtn.textContent = plan === 'free' ? 'Confirmar plano Free' : 'Concluir pagamento';
-  statusEl.textContent =
-    plan === 'free' ? 'Conferindo condições...' : 'Preparando pagamento seguro...';
-  modal.classList.remove('hidden');
-
-  activeCheckoutState = { plan, cycle };
-
+  const checkout: NonNullable<typeof activeCheckoutState> = { plan, cycle };
+  activeCheckoutState = checkout;
+  checkoutDialog.value = {
+    ...emptyCheckout,
+    open: true,
+    title: 'Plano ' + planName,
+    cycleLabel: plan === 'free' ? 'Gratuito' : cycle === 'yearly' ? 'Anual' : 'Mensal',
+    status: 'Preparando pagamento seguro...',
+  };
   if (plan === 'free') {
-    summaryEl.textContent = 'Grátis. Sem cobrança.';
-    effectiveEl.textContent = 'Ativação imediata do plano Free com renovação mensal de cotas.';
-    summaryBox.classList.remove('hidden');
-    statusEl.textContent = '';
-    submitBtn.disabled = false;
+    checkoutDialog.value = {
+      ...checkoutDialog.value,
+      summary: 'Grátis. Sem cobrança.',
+      effective: 'Ativação imediata do plano Free com renovação mensal de cotas.',
+      status: '',
+      canSubmit: true,
+      submitLabel: 'Confirmar plano Free',
+    };
+    checkoutBusy = false;
     return;
   }
-
   checkoutBusy = true;
   try {
     const conditions = await billingPost<BillingPreviewData>('/api/billing/preview', {
       plan,
       cycle,
     });
-    if (
-      !activeCheckoutState ||
-      activeCheckoutState.plan !== plan ||
-      activeCheckoutState.cycle !== cycle
-    )
-      return;
-    activeCheckoutState.preview = conditions;
-
-    summaryEl.textContent =
-      conditions.cycle === 'yearly'
-        ? `${planMoney(conditions.amount)} por ano (${planMoney(conditions.amount / 12)}/mês)`
-        : `${planMoney(conditions.amount)} por mês`;
-    effectiveEl.textContent = conditions.scheduled
-      ? `Seu plano atual permanece até ${planDate(conditions.effective_at ?? '')}. Próxima cobrança prevista: ${planMoney(conditions.next_amount ?? 0)} nessa data.`
-      : 'O plano começa após a confirmação do pagamento e renova automaticamente até o cancelamento.';
-    summaryBox.classList.remove('hidden');
-
+    if (activeCheckoutState !== checkout) return;
+    checkout.preview = conditions;
+    checkoutDialog.value = {
+      ...checkoutDialog.value,
+      summary:
+        conditions.cycle === 'yearly'
+          ? `${planMoney(conditions.amount)} por ano (${planMoney(conditions.amount / 12)}/mês)`
+          : `${planMoney(conditions.amount)} por mês`,
+      effective: conditions.scheduled
+        ? `Seu plano atual permanece até ${planDate(conditions.effective_at ?? '')}. Próxima cobrança prevista: ${planMoney(conditions.next_amount ?? 0)} nessa data.`
+        : 'O plano começa após a confirmação do pagamento e renova automaticamente até o cancelamento.',
+    };
     if (conditions.scheduled) {
-      submitBtn.textContent = 'Agendar troca de plano';
-      submitBtn.disabled = false;
-      statusEl.textContent = 'Confira os detalhes e confirme o agendamento para o próximo ciclo.';
+      checkoutDialog.value = {
+        ...checkoutDialog.value,
+        submitLabel: 'Agendar troca de plano',
+        canSubmit: true,
+        status: 'Confira os detalhes e confirme o agendamento para o próximo ciclo.',
+      };
       return;
     }
-
     const session = await billingPost<{
       sessionId: string;
       clientSecret: string;
@@ -143,7 +113,7 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
       cycle,
       ...(conditions.offer_id ? { offer_id: conditions.offer_id } : {}),
     });
-    if (!activeCheckoutState || activeCheckoutState.plan !== plan) return;
+    if (activeCheckoutState !== checkout) return;
     activeCheckoutState.sessionId = session.sessionId;
 
     await loadStripeJs();
@@ -153,38 +123,44 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
       clientSecret: session.clientSecret,
       elementsOptions: { appearance: stripeAppearance() },
     });
+    if (activeCheckoutState !== checkout) return;
     const paymentElement = sdk.createPaymentElement();
     paymentElement.mount('#billingPaymentElement');
     activeCheckoutState.sdk = sdk;
     activeCheckoutState.paymentElement = paymentElement;
-    paymentWrap.classList.remove('hidden');
-    statusEl.textContent =
-      session.environment === 'sandbox'
-        ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
-        : 'Informe os dados de pagamento para liberar seu plano na hora.';
-    submitBtn.disabled = false;
+    checkoutDialog.value = {
+      ...checkoutDialog.value,
+      showElement: true,
+      canSubmit: true,
+      status:
+        session.environment === 'sandbox'
+          ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
+          : 'Informe os dados de pagamento para liberar seu plano na hora.',
+    };
   } catch (error: unknown) {
+    if (activeCheckoutState !== checkout) return;
     if ((error as BillingErrorLike | null)?.code === 'PAYMENT_PENDING') {
-      statusEl.textContent = 'Pagamento já em processamento. Aguardando confirmação...';
+      updateStatus('Pagamento já em processamento. Aguardando confirmação...');
       void pollLocalConfirmation(plan, cycle);
       return;
     }
-    statusEl.textContent = errorMessage(error, 'Não foi possível preparar o pagamento.');
-    submitBtn.disabled = true;
+    updateStatus(errorMessage(error, 'Não foi possível preparar o pagamento.'));
   } finally {
-    checkoutBusy = false;
+    if (activeCheckoutState === checkout) checkoutBusy = false;
   }
 }
 
 async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: string) {
-  const statusEl = document.getElementById('billingCheckoutStatus');
+  const checkout = activeCheckoutState;
   for (let attempt = 0; attempt < 15; attempt++) {
+    if (activeCheckoutState !== checkout) return;
     try {
       if (sessionId) {
         const confirmed = await confirmStripeSessionOnServer(sessionId);
+        if (activeCheckoutState !== checkout) return;
         if (confirmed?.confirmed) {
           closeBillingCheckoutModal(false);
-          showToast?.('Plano confirmado e ativo!');
+          showToast('Plano confirmado e ativo!');
           await loadBilling();
           return;
         }
@@ -192,13 +168,14 @@ async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: st
       const res = await fetch('/api/billing', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as BillingPayload;
+        if (activeCheckoutState !== checkout) return;
         if (
           data.plan === plan &&
           data.ends_at &&
           (!data.billing_cycle || data.billing_cycle === cycle)
         ) {
           closeBillingCheckoutModal(false);
-          showToast?.('Plano confirmado e ativo!');
+          showToast('Plano confirmado e ativo!');
           await loadBilling();
           return;
         }
@@ -208,26 +185,22 @@ async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: st
     }
     await new Promise((resolve) => setTimeout(resolve, 2500));
   }
-  if (statusEl)
-    statusEl.textContent =
-      'O pagamento está em confirmação. Você pode acompanhar o status na página Plano.';
+  if (activeCheckoutState === checkout)
+    updateStatus('O pagamento está em confirmação. Você pode acompanhar o status na página Plano.');
 }
 
 export async function submitBillingCheckout() {
-  if (checkoutBusy || !activeCheckoutState) return;
-  const submitBtn = document.getElementById('billingCheckoutSubmit') as HTMLButtonElement | null;
-  const statusEl = document.getElementById('billingCheckoutStatus');
-  if (!submitBtn || !statusEl) return;
-
+  if (checkoutBusy || !activeCheckoutState || !checkoutDialog.value.canSubmit) return;
+  const checkout = activeCheckoutState;
   checkoutBusy = true;
-  submitBtn.disabled = true;
+  checkoutDialog.value = { ...checkoutDialog.value, canSubmit: false };
   const { plan, cycle, preview, sdk, sessionId } = activeCheckoutState;
 
   try {
     if (plan === 'free') {
       await billingPost('/api/billing/free', {});
-      closeBillingCheckoutModal(false);
-      showToast?.('Plano Free selecionado.');
+      if (activeCheckoutState === checkout) closeBillingCheckoutModal(false);
+      showToast('Plano Free selecionado.');
       await loadBilling();
       return;
     }
@@ -238,8 +211,8 @@ export async function submitBillingCheckout() {
         ...(preview.offer_id ? { offer_id: preview.offer_id } : {}),
         fingerprint: preview.fingerprint,
       });
-      closeBillingCheckoutModal(false);
-      showToast?.(
+      if (activeCheckoutState === checkout) closeBillingCheckoutModal(false);
+      showToast(
         result.effective_at
           ? 'Troca agendada para ' + planDate(result.effective_at) + '.'
           : 'Troca agendada.',
@@ -248,7 +221,7 @@ export async function submitBillingCheckout() {
       return;
     }
     if (!sdk || !sessionId) throw new Error('Sessão de pagamento não inicializada.');
-    statusEl.textContent = 'Processando pagamento...';
+    updateStatus('Processando pagamento...');
     const loaded = await sdk.loadActions();
     if (loaded?.type === 'error' || loaded?.error || !loaded?.actions) {
       throw new Error(loaded?.error?.message || 'Não foi possível preparar a confirmação.');
@@ -260,20 +233,29 @@ export async function submitBillingCheckout() {
           'Não foi possível concluir o pagamento. Confira os dados informados.',
       );
     }
-    statusEl.textContent = 'Verificando confirmação na Stripe...';
+    if (activeCheckoutState === checkout) updateStatus('Verificando confirmação na Stripe...');
     const confirmed = await confirmStripeSessionOnServer(sessionId);
     if (confirmed?.confirmed) {
-      closeBillingCheckoutModal(false);
-      showToast?.('Pagamento confirmado! Plano liberado.');
+      if (activeCheckoutState === checkout) closeBillingCheckoutModal(false);
+      showToast('Pagamento confirmado! Plano liberado.');
       await loadBilling();
       return;
     }
-    statusEl.textContent = 'Aguardando confirmação final do pagamento...';
+    if (activeCheckoutState !== checkout) return;
+    updateStatus('Aguardando confirmação final do pagamento...');
     await pollLocalConfirmation(plan, cycle, sessionId);
   } catch (error: unknown) {
-    statusEl.textContent = errorMessage(error, 'Não foi possível concluir o pagamento.');
-    submitBtn.disabled = false;
+    if (activeCheckoutState === checkout)
+      checkoutDialog.value = {
+        ...checkoutDialog.value,
+        canSubmit: true,
+        status: errorMessage(error, 'Não foi possível concluir o pagamento.'),
+      };
   } finally {
-    checkoutBusy = false;
+    if (activeCheckoutState === checkout) checkoutBusy = false;
   }
+}
+
+function updateStatus(status: string) {
+  checkoutDialog.value = { ...checkoutDialog.value, status };
 }

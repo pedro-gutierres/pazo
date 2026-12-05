@@ -1,3 +1,4 @@
+import { validateField, showFieldErrors } from './form-ui';
 import { errorMessage, getInput } from './dom';
 
 interface AuthPageContext {
@@ -187,7 +188,7 @@ function initLoginPage(context: AuthPageContext) {
     const newPassword = passwordField.value;
     hideAlerts();
     if (newPassword.length < 8) {
-      window.pazoUI?.showFieldErrors([
+      showFieldErrors([
         {
           field: passwordField,
           message: 'A senha deve ter no mínimo 8 caracteres.',
@@ -197,7 +198,7 @@ function initLoginPage(context: AuthPageContext) {
       return;
     }
     if (newPassword !== confirmField.value) {
-      window.pazoUI?.showFieldErrors([
+      showFieldErrors([
         {
           field: confirmField,
           message: 'As senhas digitadas não coincidem.',
@@ -252,17 +253,6 @@ function initLoginPage(context: AuthPageContext) {
   });
   document.querySelectorAll('[data-auth-action="show-login"]').forEach((btn) => {
     btn.addEventListener('click', showLogin);
-  });
-
-  Object.assign(window, {
-    togglePasswordVisibility: () => togglePasswordField('password', 'togglePassword'),
-    toggleNewPasswordVisibility: () => togglePasswordField('newPassword', 'toggleNewPassword'),
-    showLogin,
-    showForgotPassword,
-    showReset,
-    handleLogin,
-    handleForgotPassword,
-    handleResetPassword,
   });
 
   try {
@@ -323,7 +313,7 @@ function initRegisterPage() {
     const emailInput = getInput('email');
     if (!emailInput) return false;
     const email = emailInput.value.trim();
-    if (!window.pazoUI?.validateField(emailInput)) return false;
+    if (!validateField(emailInput)) return false;
     const response = await fetch('/api/auth/register/code', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'X-Requested-With': 'Pazo' },
@@ -367,7 +357,7 @@ function initRegisterPage() {
         const emailInput = getInput('email');
         if (!codeInput || !emailInput) return;
         const code = codeInput.value.trim();
-        if (!window.pazoUI?.validateField(codeInput)) return;
+        if (!validateField(codeInput)) return;
         const response = await fetch('/api/auth/register/verify', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'X-Requested-With': 'Pazo' },
@@ -376,7 +366,7 @@ function initRegisterPage() {
         const data = (await response.json()) as { error?: string; verificationToken?: string };
         if (!response.ok) {
           if (response.status === 400) {
-            window.pazoUI?.showFieldErrors([
+            showFieldErrors([
               {
                 field: codeInput,
                 message: data.error || 'Código inválido.',
@@ -417,7 +407,7 @@ function initRegisterPage() {
     if (!passwordField || !emailField) return;
     const password = passwordField.value;
     if (password.length < 8 || password.length > 256) {
-      window.pazoUI?.showFieldErrors([
+      showFieldErrors([
         {
           field: passwordField,
           message: 'Use uma senha com 8 a 256 caracteres.',
@@ -489,15 +479,6 @@ function initRegisterPage() {
   byId('quizBackBtn')?.addEventListener('click', previousQuizStep);
   byId('quizNextBtn')?.addEventListener('click', () => {
     void nextQuizStep();
-  });
-
-  Object.assign(window, {
-    togglePasswordVisibility: (id = 'password', buttonId = 'togglePassword') =>
-      togglePasswordField(id, buttonId),
-    resendCode,
-    nextQuizStep,
-    previousQuizStep,
-    handleRegister,
   });
 }
 

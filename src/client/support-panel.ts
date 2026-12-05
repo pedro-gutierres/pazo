@@ -1,3 +1,5 @@
+import { apiFetch } from './core/fetch';
+import { dashboardContext } from './core/context';
 import type {
   SupportConversation,
   SupportHistory,
@@ -76,7 +78,7 @@ const input = byId<HTMLInputElement>('supportMessageInput');
 const form = byId<HTMLFormElement>('supportForm');
 const historyTitle = byId('supportHistoryTitle');
 const historyList = byId('supportConversationList');
-const accountSlug = window.__PAZO_CONTEXT__?.userSlug;
+const accountSlug = dashboardContext?.userSlug;
 const openKey = accountSlug ? 'pazo_support_open:' + accountSlug : null;
 const selectionKey = accountSlug ? 'pazo_support_selection:' + accountSlug : null;
 
@@ -319,7 +321,7 @@ async function fetchSupport<T>(path: string, body?: SendAttempt): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), body ? 45_000 : 10_000);
   try {
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       signal: controller.signal,
       cache: 'no-store',
       ...(body

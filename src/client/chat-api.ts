@@ -1,3 +1,4 @@
+import { apiFetch } from './core/fetch';
 import type { SupportedChannel } from '../channels/core/channels';
 
 const base = (channel: SupportedChannel) => `/api/channels/${channel}/conversations`;
@@ -19,28 +20,28 @@ export const chatApi = {
     const params = new URLSearchParams();
     if (query) params.set('q', query);
     if (cursor) params.set('cursor', cursor);
-    return fetch(params.size ? `${base(channel)}?${params}` : base(channel));
+    return apiFetch(params.size ? `${base(channel)}?${params}` : base(channel));
   },
   messages: (
     id: string,
     channel: SupportedChannel = 'whatsapp',
     before?: number,
   ): Promise<Response> =>
-    fetch(`${conversationPath(channel, id)}/messages${before ? '?before=' + before : ''}`),
-  contacts: (q: string) => fetch(`${base('whatsapp')}/contacts?${new URLSearchParams({ q })}`),
+    apiFetch(`${conversationPath(channel, id)}/messages${before ? '?before=' + before : ''}`),
+  contacts: (q: string) => apiFetch(`${base('whatsapp')}/contacts?${new URLSearchParams({ q })}`),
   openContact: (contactId: string) =>
-    fetch(`${base('whatsapp')}/contacts`, {
+    apiFetch(`${base('whatsapp')}/contacts`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ contact_id: contactId }),
     }),
   openPhone: (phone: string) =>
-    fetch(`${base('whatsapp')}/contacts`, {
+    apiFetch(`${base('whatsapp')}/contacts`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ phone }),
     }),
-  conversation: (id: string, channel: SupportedChannel) => fetch(conversationPath(channel, id)),
+  conversation: (id: string, channel: SupportedChannel) => apiFetch(conversationPath(channel, id)),
   sync: (
     { conversationId, lastId = 0, activeMessageId = 0 }: ChatSyncParams,
     channel: SupportedChannel = 'whatsapp',
@@ -50,7 +51,7 @@ export const chatApi = {
       last_id: String(lastId),
       active_msg_id: String(activeMessageId),
     });
-    return fetch(`${base(channel)}/sync?${query}`);
+    return apiFetch(`${base(channel)}/sync?${query}`);
   },
   send: (
     id: string,
@@ -60,16 +61,16 @@ export const chatApi = {
     if (typeof input !== 'string') {
       const body = new FormData();
       body.set('file', input);
-      return fetch(`${conversationPath(channel, id)}/send`, { method: 'POST', body });
+      return apiFetch(`${conversationPath(channel, id)}/send`, { method: 'POST', body });
     }
-    return fetch(`${conversationPath(channel, id)}/send`, {
+    return apiFetch(`${conversationPath(channel, id)}/send`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text: input }),
     });
   },
   pause: (id: string, paused: boolean, channel: SupportedChannel = 'whatsapp'): Promise<Response> =>
-    fetch(`${conversationPath(channel, id)}/pause`, {
+    apiFetch(`${conversationPath(channel, id)}/pause`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ paused }),

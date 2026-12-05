@@ -76,3 +76,12 @@ export interface BillingErrorLike {
   name?: string;
   message?: string;
 }
+
+export type Cycle = 'yearly' | 'monthly';
+export type PlanCard = {
+  tier: string;
+  name: string;
+  yearly: number;
+  monthly: number;
+  features: string[];
+};

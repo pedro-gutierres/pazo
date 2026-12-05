@@ -37,82 +37,9 @@ export const currentConfig = signal<ClientBusinessConfig | null>(null);
 export const appointments = signal<ClientAppointment[]>([]);
 export const professionals = signal<ProfessionalRecord[]>([]);
 
-// ESTADO GLOBAL
-export const coreState = {
-  currentUser: null,
-};
-
-// Explicit bridge while the remaining dashboard pages migrate to modules.
-window.pazoState = {
-  get conversations() {
-    return conversations.value;
-  },
-  set conversations(v) {
-    conversations.value = v;
-  },
-  get activePhone() {
-    return activePhone.value;
-  },
-  set activePhone(v) {
-    activePhone.value = v;
-  },
-  get activeConversationId() {
-    return activeConversationId.value;
-  },
-  set activeConversationId(v) {
-    activeConversationId.value = v;
-  },
-  get activeChannel() {
-    return activeChannel.value;
-  },
-  set activeChannel(v: ChatChannel) {
-    setActiveChannel(v);
-  },
-  get channelRevision() {
-    return channelRevision.value;
-  },
-  get activeAiPaused() {
-    return activeAiPaused.value;
-  },
-  set activeAiPaused(v) {
-    activeAiPaused.value = v;
-  },
-  get appointments() {
-    return appointments.value;
-  },
-  set appointments(v) {
-    appointments.value = v;
-  },
-  get professionals() {
-    return professionals.value;
-  },
-  set professionals(v) {
-    professionals.value = v;
-  },
-  get currentConfig() {
-    return currentConfig.value;
-  },
-  set currentConfig(v) {
-    currentConfig.value = v;
-  },
-  get currentUser() {
-    return coreState.currentUser;
-  },
-  set currentUser(v) {
-    coreState.currentUser = v;
-  },
-  get highestKnownMsgId() {
-    return highestKnownMsgId.value;
-  },
-  set highestKnownMsgId(v) {
-    highestKnownMsgId.value = v;
-  },
-  get highestActiveMsgId() {
-    return highestActiveMsgId.value;
-  },
-  set highestActiveMsgId(v) {
-    highestActiveMsgId.value = v;
-  },
-};
-
-// Otimização de polling
+export const currentUser = signal<
+  (import('../types').ClientCurrentUser & { slug?: string; activeWorkspaceSlug?: string }) | null
+>(null);
+export const currentAccess = signal<ReturnType<
+  typeof import('../../account/onboarding').publicWorkspaceAccess
+> | null>(null);

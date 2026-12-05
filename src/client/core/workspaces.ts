@@ -1,4 +1,6 @@
-import { coreState } from './state';
+import { apiFetch } from './fetch';
+import { dashboardContext } from './context';
+import { currentUser } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { renderHtml, html, raw } from '../html';
 import { icon } from '../../shared/icons';
@@ -16,17 +18,14 @@ let currentActiveWorkspace: SidebarWorkspace | null = null;
 export let hasTeamDirectory = false;
 
 export function followupAvailable() {
-  return coreState.currentUser?.canManageWorkspace === true;
+  return currentUser.value?.canManageWorkspace === true;
 }
 
 export function isWorkspaceSelected() {
-  const user =
-    typeof coreState.currentUser !== 'undefined' && coreState.currentUser
-      ? coreState.currentUser
-      : window.currentUser || null;
-  if (window.__PAZO_CONTEXT__ && typeof window.__PAZO_CONTEXT__.workspaceSlug === 'string') {
-    if (window.__PAZO_CONTEXT__.workspaceSlug !== '') return true;
-    if (!window.__PAZO_CONTEXT__.userSlug && user?.tenantId) return true;
+  const user = currentUser.value;
+  if (dashboardContext && typeof dashboardContext.workspaceSlug === 'string') {
+    if (dashboardContext.workspaceSlug !== '') return true;
+    if (!dashboardContext.userSlug && user?.tenantId) return true;
     return false;
   }
   return Boolean(user?.activeWorkspaceSlug || user?.tenantId);
@@ -34,15 +33,15 @@ export function isWorkspaceSelected() {
 
 export async function loadSidebarWorkspaces() {
   try {
-    const res = await fetch('/api/workspaces');
+    const res = await apiFetch('/api/workspaces');
     if (!res.ok) throw new Error('Falha ao consultar os negócios (' + res.status + ').');
     const data = await res.json();
     if (!Array.isArray(data.workspaces))
       throw new Error('Resposta inválida ao consultar os negócios.');
     availableWorkspaces = data.workspaces;
     hasTeamDirectory = data.hasTeamDirectory === true;
-    if (data.userSlug && window.__PAZO_CONTEXT__) {
-      window.__PAZO_CONTEXT__.userSlug = data.userSlug;
+    if (data.userSlug && dashboardContext) {
+      dashboardContext.userSlug = data.userSlug;
     }
     syncWorkspaceGatingUI();
     renderSidebarWorkspaces();
@@ -55,7 +54,7 @@ export async function loadSidebarWorkspaces() {
 }
 
 function renderSidebarWorkspaces() {
-  const currentSlug = window.__PAZO_CONTEXT__?.workspaceSlug || '';
+  const currentSlug = dashboardContext?.workspaceSlug || '';
   currentActiveWorkspace = currentSlug
     ? (availableWorkspaces?.find((ws) => ws.slug === currentSlug || ws.id === currentSlug) ?? null)
     : null;
@@ -131,7 +130,7 @@ export function navigateToWorkspace(targetSlug: string, sectionHash = '') {
 }
 
 function workspacePage(slug, hash = '') {
-  const userSlug = window.__PAZO_CONTEXT__?.userSlug || coreState.currentUser?.slug;
+  const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
   return userSlug && slug
     ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(slug)}${hash}`
     : '';
@@ -187,7 +186,7 @@ export async function handleCreateWorkspaceSubmit(event) {
   }
 
   try {
-    const res = await fetch('/api/workspaces', {
+    const res = await apiFetch('/api/workspaces', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name, modules }),

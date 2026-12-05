@@ -1,13 +1,16 @@
+import { ruleObjectiveSummary } from '../../rules/contract';
+import { workspaceSettingsMissing } from '../../shared/business-rules';
+import { refresh as refreshControls } from '../ui';
 import { chatHooks } from './chat-hooks';
 import { isWorkspaceSelected, followupAvailable } from './workspaces';
-import { coreState, currentConfig } from './state';
+import { currentUser, currentConfig, currentAccess } from './state';
 import { isTeamPortal, isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
 import { syncConnectionStatus } from './navigation';
 import { refreshAttendance } from '../agenda/attendance-panel';
 import { refreshPaymentClaims } from '../crm/payment-claims-panel';
 
 export function workspaceTeamStructure(): 'solo' | 'team' | null {
-  const structure = window.currentAccess?.team_structure ?? currentConfig.value?.team_structure;
+  const structure = currentAccess.value?.team_structure ?? currentConfig.value?.team_structure;
   return structure === 'solo' || structure === 'team' ? structure : null;
 }
 
@@ -20,19 +23,13 @@ export function syncSettingsWarningBadge() {
   const btn = document.getElementById('workspaceSettingsIconBtn');
   if (!icon || !btn) return;
   const hasWs = isWorkspaceSelected();
-  const canManage = hasWs && coreState.currentUser?.canManageWorkspace === true;
+  const canManage = hasWs && currentUser.value?.canManageWorkspace === true;
   let missing: string[] = [];
   if (hasWs && canManage) {
-    if (Array.isArray(window.currentAccess?.settings_missing)) {
-      missing = window.currentAccess.settings_missing;
-    } else if (
-      currentConfig.value &&
-      typeof window.pazoData?.workspaceSettingsMissing === 'function'
-    ) {
-      missing = window.pazoData.workspaceSettingsMissing(
-        currentConfig.value,
-        window.currentAccess?.modules,
-      );
+    if (Array.isArray(currentAccess.value?.settings_missing)) {
+      missing = currentAccess.value.settings_missing;
+    } else if (currentConfig.value) {
+      missing = workspaceSettingsMissing(currentConfig.value, currentAccess.value?.modules);
     }
   }
   const incomplete = hasWs && canManage && missing.length > 0;
@@ -54,17 +51,15 @@ export function syncAdaptiveTeamCopy() {
   const solo = mode === 'solo';
   const team = mode === 'team';
 
-  if (typeof window.pazoData?.ruleObjectiveSummary === 'function') {
-    for (const btn of document.querySelectorAll('[data-rule-objective-help]')) {
-      const key = btn.dataset.ruleObjectiveHelp;
-      if (
-        key === 'schedule_service' ||
-        key === 'qualify_handoff' ||
-        key === 'sell_link' ||
-        key === 'support_triage'
-      ) {
-        btn.dataset.pazoHelp = window.pazoData.ruleObjectiveSummary(key, mode);
-      }
+  for (const btn of document.querySelectorAll('[data-rule-objective-help]')) {
+    const key = btn.dataset.ruleObjectiveHelp;
+    if (
+      key === 'schedule_service' ||
+      key === 'qualify_handoff' ||
+      key === 'sell_link' ||
+      key === 'support_triage'
+    ) {
+      btn.dataset.pazoHelp = ruleObjectiveSummary(key, mode);
     }
   }
 
@@ -96,7 +91,7 @@ export function syncAdaptiveTeamCopy() {
       fallbackChanged = true;
     }
   }
-  if (fallbackChanged) window.pazoUI?.refresh?.();
+  if (fallbackChanged) refreshControls();
 
   const agendaLockTitle = document.getElementById('agendaCrucialLockTitle');
   if (agendaLockTitle)
@@ -109,8 +104,8 @@ export function syncWorkspaceGatingUI() {
   const hasWs = isWorkspaceSelected();
   const teamPortal = isTeamPortal();
   const teamMember = isTeamMember();
-  const canManage = hasWs && coreState.currentUser?.canManageWorkspace === true;
-  const modules = window.currentAccess?.modules;
+  const canManage = hasWs && currentUser.value?.canManageWorkspace === true;
+  const modules = currentAccess.value?.modules;
   const trackingEnabled = canManage && modules?.tracking === true;
   const crmEnabled = modules?.crm === true;
   const followupEnabled = hasWs && followupAvailable();
@@ -119,8 +114,6 @@ export function syncWorkspaceGatingUI() {
   if (workspaceMenu) workspaceMenu.hidden = !hasWs;
   const createWsWrap = document.getElementById('sidebarCreateWorkspaceWrap');
   if (createWsWrap) createWsWrap.hidden = teamPortal;
-  const emailEdit = document.getElementById('accountEmailEdit');
-  if (emailEdit) emailEdit.hidden = teamPortal;
   syncConnectionStatus(hasWs, canManage);
   void refreshAttendance();
   void refreshPaymentClaims();
@@ -130,8 +123,7 @@ export function syncWorkspaceGatingUI() {
     const tab = item.dataset.navTab;
     if (tab === 'overview') item.hidden = teamMember;
     if (tab === 'equipe') item.hidden = !teamNavAvailable();
-    if (tab === 'plan')
-      item.hidden = teamPortal || !hasWs || !coreState.currentUser?.canManageBilling;
+    if (tab === 'plan') item.hidden = teamPortal || !hasWs || !currentUser.value?.canManageBilling;
     if (tab === 'agenda') item.hidden = hasWs && modules?.agenda !== true;
     if (tab === 'tracking') item.hidden = hasWs && !trackingEnabled;
     if (tab === 'crm') item.hidden = hasWs && !crmEnabled;

@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { mountScreen } from './components';
 import { openConversation } from './core/router';
 import { registerScreen } from './core/screens';
-import { coreState } from './core/state';
+import { currentUser, currentAccess } from './core/state';
 import {
   type CrmDialogState,
   type CrmPipeline,
@@ -35,7 +35,7 @@ const state: {
 let requestSeq = 0;
 let dialogSeq = 0;
 
-const trackingEnabled = () => window.currentAccess?.modules?.tracking === true;
+const trackingEnabled = () => currentAccess.value?.modules?.tracking === true;
 
 function screenState(): CrmScreenState {
   return {
@@ -44,7 +44,7 @@ function screenState(): CrmScreenState {
     stagePages: new Map(state.stagePages),
     filters: { ...state.filters },
     tracking: trackingEnabled(),
-    canManage: coreState.currentUser?.canManageWorkspace === true,
+    canManage: currentUser.value?.canManageWorkspace === true,
     status: state.status,
     pipeline: state.pipeline,
     dialog: state.dialog,

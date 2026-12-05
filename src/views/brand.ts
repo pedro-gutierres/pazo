@@ -14,4 +14,4 @@ export const PAZO_PUBLIC_THEME_BUTTON =
   `<svg class="pazo-theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>` +
   `</button>`;
 
-export const PAZO_UI_SCRIPT = '<script src="/js/ui.js?v=9"></script>';
+export const PAZO_UI_SCRIPT = '<script type="module" src="/js/ui.js?v=10"></script>';

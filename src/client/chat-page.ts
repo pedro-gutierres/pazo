@@ -1,3 +1,6 @@
+import { isCrucialTrainingComplete, goToTrainingAndHighlightMissing } from './business/readiness';
+import { applyCommercialLocks } from './onboarding-page';
+import { dashboardContext } from './core/context';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import type { SupportedChannel } from '../channels/core/channels';
@@ -35,10 +38,11 @@ import {
   activePhone,
   channelRevision,
   conversations,
-  coreState,
+  currentUser,
   highestActiveMsgId,
   highestKnownMsgId,
   setActiveChannel,
+  currentAccess,
 } from './core/state';
 import { type CrmDetail, type FollowupDetail, workspaceApi } from './crm/crm-shared';
 import type { ClientConversationSummary } from './types';
@@ -122,14 +126,12 @@ function updateConversation(id: string, changes: Partial<ClientConversationSumma
 }
 
 function chatAiAvailable() {
-  const access = window.currentAccess;
+  const access = currentAccess.value;
   return access?.channels?.[activeChatChannel()]?.can_operate ?? access?.can_operate === true;
 }
 
 function isTrainingComplete(channel: SupportedChannel) {
-  return typeof window.isCrucialTrainingComplete === 'function'
-    ? window.isCrucialTrainingComplete(channel)
-    : true;
+  return isCrucialTrainingComplete(channel);
 }
 
 function statusOf(c: ClientConversationSummary, available: boolean) {
@@ -146,7 +148,7 @@ function statusOf(c: ClientConversationSummary, available: boolean) {
 }
 
 function campaignOf(c: ClientConversationSummary) {
-  if (!window.currentAccess?.modules?.tracking) return undefined;
+  if (!currentAccess.value?.modules?.tracking) return undefined;
   return (
     c.attribution_campaign ||
     (c.attribution_source === 'meta_instagram'
@@ -174,8 +176,8 @@ function computeAiUi(
     : '';
 
   const disconnected = channel === 'instagram' && Boolean(target) && !target?.can_send;
-  const inactive = Boolean(window.currentAccess) && !chatAiAvailable();
-  const canManage = coreState.currentUser?.canManageWorkspace === true;
+  const inactive = Boolean(currentAccess.value) && !chatAiAvailable();
+  const canManage = currentUser.value?.canManageWorkspace === true;
 
   let activationNotice: ChatAiUiState['activationNotice'] = null;
   if (target && (disconnected || inactive)) {
@@ -324,7 +326,7 @@ function buildState(): ChatScreenState {
     : '';
   const active = target ? { id: target.id, name: target.contact_name || phone || '', phone } : null;
 
-  const modules = window.currentAccess?.modules;
+  const modules = currentAccess.value?.modules;
   const trackingEnabled = Boolean(
     activeId && (modules?.tracking || modules?.crm || modules?.followup),
   );
@@ -430,7 +432,7 @@ function resetChatChannel(channel: SupportedChannel) {
 
 export async function loadConversations(isAutoRefresh = false, more = false) {
   const query = ui.search.trim().toLowerCase();
-  const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
+  const workspace = dashboardContext?.workspaceSlug;
   const sameList = query === listQuery && workspace === listWorkspace;
   const cursor = more && sameList ? nextCursor : null;
   if (more && !cursor) return;
@@ -441,10 +443,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     const res = await chatApi.list(channel, query, cursor ?? undefined);
     const data = await res.json();
     if (request !== listRequest || revision !== channelRevision.value) return;
-    if (
-      query !== ui.search.trim().toLowerCase() ||
-      workspace !== window.__PAZO_CONTEXT__?.workspaceSlug
-    )
+    if (query !== ui.search.trim().toLowerCase() || workspace !== dashboardContext?.workspaceSlug)
       return;
     if (!res.ok) throw new Error(data.error || 'Conversas indisponíveis.');
     if (data.server_time) syncServerTime(data.server_time);
@@ -686,8 +685,8 @@ async function handleSendMessage() {
 async function handleToggleAi() {
   const conversationId = activeConversationId.value;
   if (!conversationId) return;
-  if (coreState.currentUser?.canManageWorkspace && !isTrainingComplete(activeChatChannel())) {
-    window.goToTrainingAndHighlightMissing?.();
+  if (currentUser.value?.canManageWorkspace && !isTrainingComplete(activeChatChannel())) {
+    goToTrainingAndHighlightMissing();
     return;
   }
   const targetState = !activeAiPaused.value;
@@ -742,7 +741,7 @@ function handleSearchInput(query: string) {
 async function openChannelChat(channel: SupportedChannel, conversationId?: string) {
   if (activeChatChannel() !== channel) resetChatChannel(channel);
   draw();
-  if (!window.currentAccess?.can_read_history) return;
+  if (!currentAccess.value?.can_read_history) return;
   const revision = channelRevision.value;
   await loadConversations(Boolean(conversationId));
   if (

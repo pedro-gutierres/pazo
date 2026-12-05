@@ -1,3 +1,4 @@
+import { apiFetch } from './core/fetch';
 import { h } from 'preact';
 import { mountScreen } from './components';
 import { registerScreen } from './core/screens';
@@ -8,14 +9,18 @@ import {
   OverviewScreen,
   type OverviewState,
 } from './overview/overview-screen';
+import { dashboardContext } from './core/context';
 
 // Molde das telas do painel: o estado mora aqui, a tela é desenhada só a partir dele, e o
 // núcleo chama o carregamento pela aba registrada.
-const state: OverviewState = { ...initialOverviewState };
+const state: OverviewState = {
+  ...initialOverviewState,
+  userSlug: dashboardContext.userSlug ?? '',
+};
 let overviewRequest: AbortController | null = null;
 
 async function request(path: string, options?: RequestInit) {
-  const response = await fetch(path, options);
+  const response = await apiFetch(path, options);
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.error || 'Não foi possível completar a solicitação.');

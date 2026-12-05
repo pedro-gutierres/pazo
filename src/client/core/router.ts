@@ -1,5 +1,19 @@
-import { conversationTab } from '../../shared/dashboard-navigation';
-import { type ChatChannel, activeChannel, coreState } from './state';
+import { pauseAttendanceSimulation } from '../simulation/simulation-hooks';
+import { loadBusinessSettingsView } from '../whatsapp-connect';
+import { loadInstagramStatus } from '../instagram-connect';
+import { loadBusinessConfig } from '../business-page';
+import { loadRuleChannels } from '../activation-channel-form';
+import { loadOnboarding, selectAttendanceChannel, leaveAttendancePage } from '../onboarding-page';
+import { refresh as refreshControls, close as closeControls } from '../ui';
+import { dashboardContext } from './context';
+import {
+  conversationTab,
+  canonicalDashboardTab,
+  accountOverviewPath,
+  isRetiredParameterTab,
+  channelNames,
+} from '../../shared/dashboard-navigation';
+import { type ChatChannel, activeChannel, currentUser, currentAccess } from './state';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
@@ -39,7 +53,6 @@ const pazoPages = {
   unavailable: { title: 'Página indisponível', view: 'viewUnavailable' },
 };
 function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
-  const { conversationTab } = window.pazoData.navigation;
   const whatsappChat = conversationTab('whatsapp');
   const instagramChat = conversationTab('instagram');
   const legacy = {
@@ -64,10 +77,10 @@ let isNavigating = false;
 const conversationChannel = document.getElementById('conversationChannel');
 
 export function isTeamPortal() {
-  return window.__PAZO_CONTEXT__?.portal?.kind === 'team';
+  return dashboardContext?.portal?.kind === 'team';
 }
 export function isTeamMember() {
-  return isTeamPortal() && window.__PAZO_CONTEXT__?.portal?.teamRole === 'member';
+  return isTeamPortal() && dashboardContext?.portal?.teamRole === 'member';
 }
 export function teamNavAvailable() {
   if (isTeamPortal()) return false;
@@ -83,25 +96,20 @@ conversationChannel?.addEventListener('change', () => {
     document.body.dataset.view === 'chat' &&
     (channel === 'whatsapp' || channel === 'instagram')
   ) {
-    selectNavigationTab(window.pazoData.navigation.conversationTab(channel));
+    selectNavigationTab(conversationTab(channel));
   }
 });
 
 export function navigationTabFromHash() {
-  const tab = window.pazoData.navigation.canonicalDashboardTab(location.hash.slice(1));
+  const tab = canonicalDashboardTab(location.hash.slice(1));
   if (!isWorkspaceSelected()) {
     if (tab === 'account') return 'account';
     if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
     return 'overview';
   }
   if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
-  if (
-    channelRoute(tab) ||
-    Object.hasOwn(pazoPages, tab) ||
-    window.pazoData.navigation.isRetiredParameterTab(tab)
-  )
-    return tab;
-  return coreState.currentUser?.canManageWorkspace ? 'regras' : 'conversas';
+  if (channelRoute(tab) || Object.hasOwn(pazoPages, tab) || isRetiredParameterTab(tab)) return tab;
+  return currentUser.value?.canManageWorkspace ? 'regras' : 'conversas';
 }
 
 function replaceNavigationHash(hash: string) {
@@ -116,12 +124,12 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
   isNavigating = true;
   try {
     const hasWorkspace = isWorkspaceSelected();
-    tabId = window.pazoData.navigation.canonicalDashboardTab(tabId, window.currentAccess);
+    tabId = canonicalDashboardTab(tabId, currentAccess.value);
     if (!hasWorkspace && tabId !== 'account' && (tabId !== 'equipe' || !teamNavAvailable()))
       tabId = 'overview';
     if (tabId === 'equipe' && !teamNavAvailable()) tabId = hasWorkspace ? 'chat' : 'overview';
     if (tabId === 'overview' && isTeamMember()) tabId = 'chat';
-    const retiredTab = window.pazoData.navigation.isRetiredParameterTab(tabId) ? tabId : null;
+    const retiredTab = isRetiredParameterTab(tabId) ? tabId : null;
     if (retiredTab) tabId = 'unavailable';
     const options = params[0] as
       | {
@@ -140,8 +148,8 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     const previousView = document.body.dataset.view;
     let route = channelRoute(tabId);
     if (tabId === 'overview' && hasWorkspace) {
-      const userSlug = window.__PAZO_CONTEXT__?.userSlug || coreState.currentUser?.slug;
-      location.assign(window.pazoData.navigation.accountOverviewPath(userSlug));
+      const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
+      location.assign(accountOverviewPath(userSlug));
       return;
     }
 
@@ -149,24 +157,21 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (!Object.hasOwn(pazoPages, tabId)) return;
     function fallback() {
       tabId = 'chat';
-      route = channelRoute(
-        window.pazoData.navigation.conversationTab(route?.channel || activeChannel.value),
-      );
+      route = channelRoute(conversationTab(route?.channel || activeChannel.value));
     }
-    if (tabId === 'plan' && (isTeamPortal() || !coreState.currentUser?.canManageBilling))
-      fallback();
+    if (tabId === 'plan' && (isTeamPortal() || !currentUser.value?.canManageBilling)) fallback();
     if (tabId === 'followup' && !followupAvailable()) {
       showToast('Você não tem acesso ao Follow-up deste negócio.', 'amber');
       fallback();
     }
     if (hasWorkspace) {
-      const modules = window.currentAccess?.modules;
+      const modules = currentAccess.value?.modules;
       if (tabId === 'agenda/profissionais') {
         if (modules?.agenda !== true) fallback();
-        else if (!coreState.currentUser?.canManageWorkspace || isSoloWorkspace()) tabId = 'agenda';
+        else if (!currentUser.value?.canManageWorkspace || isSoloWorkspace()) tabId = 'agenda';
       }
       if (
-        !coreState.currentUser?.canManageWorkspace &&
+        !currentUser.value?.canManageWorkspace &&
         !['chat', 'agenda', 'account', 'crm', 'unavailable'].includes(tabId)
       )
         fallback();
@@ -184,7 +189,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     const page = pazoPages[tabId];
     const visibleView =
       tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
-    const channelName = route && window.pazoData.navigation.channelNames[route.channel];
+    const channelName = route && channelNames[route.channel];
     const title = route && tabId !== 'chat' ? 'Conexão do ' + channelName : page.title;
     closeAccountMenu();
     closeHeaderPopover();
@@ -197,16 +202,16 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       .forEach((details) => {
         if (details instanceof HTMLDetailsElement) details.open = true;
       });
-    window.pazoUI?.close(previousView === tabId && tabId === 'chat');
+    closeControls(previousView === tabId && tabId === 'chat');
     document.getElementById('selectedMenuLabel').textContent = title;
     const pageHeader = document.getElementById('dashboardPageHeader');
     if (pageHeader) pageHeader.textContent = title;
     document.title = title + ' | Pazo';
     if (previousView === 'regras' && tabId !== 'regras') {
-      window.pauseAttendanceSimulation?.();
+      pauseAttendanceSimulation();
     }
     if (previousView !== tabId) agendaHooks.closeProfessionalsModal(false);
-    if (previousView === 'ativacao' && tabId !== 'ativacao') window.leaveAttendancePage?.();
+    if (previousView === 'ativacao' && tabId !== 'ativacao') leaveAttendancePage();
     document.body.dataset.view = tabId;
     if (route) document.body.dataset.channel = route.channel;
     else if (tabId === 'ativacao') {
@@ -253,16 +258,13 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     }
     let chatLoad: Promise<void> | undefined;
     if (tabId === 'plan') {
-      if (hasWorkspace) loadBilling();
+      if (hasWorkspace) void loadScreen('plan');
     } else if (tabId === 'equipe') {
-      void window.loadTeamView?.();
+      void loadScreen('equipe');
     } else if (tabId === 'account') {
-      const emailEdit = document.getElementById('accountEmailEdit');
-      if (emailEdit) emailEdit.hidden = isTeamPortal();
+      void loadScreen('account');
     } else if (tabId === 'agenda' && hasWorkspace) {
-      const config = coreState.currentUser?.canManageWorkspace
-        ? window.loadBusinessConfig?.()
-        : undefined;
+      const config = currentUser.value?.canManageWorkspace ? loadBusinessConfig() : undefined;
       void Promise.resolve(config).then(() => agendaHooks.loadProfessionals());
       void agendaHooks.loadAppointments();
       focusField();
@@ -273,29 +275,25 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     } else if (tabId === 'overview') {
       void loadScreen('overview');
     } else if (tabId === 'tracking') {
-      void window.loadTrackingView?.();
+      void loadScreen('tracking');
     } else if (tabId === 'crm') {
       void loadScreen('crm');
     } else if (tabId === 'followup') {
       void loadScreen('followup');
     } else if (tabId === 'settings' && hasWorkspace && route) {
       const loaded =
-        route.channel === 'instagram' ? window.loadInstagramStatus?.() : loadBusinessSettingsView();
+        route.channel === 'instagram' ? loadInstagramStatus() : loadBusinessSettingsView();
       void Promise.resolve(loaded).then(() => focusField());
     } else if (tabId === 'workspace-settings' && hasWorkspace) {
-      const settings = loadWorkspaceSettingsView();
-      const config = loadBusinessConfig();
-      void Promise.all([settings, config]).then(() => focusField());
+      void loadScreen('workspace-settings').then(() => focusField());
     } else if (tabId === 'regras' && hasWorkspace) {
       void Promise.all([
         loadScreen('regras', options),
-        previousView !== 'regras' ? window.loadRuleChannels?.() : undefined,
+        previousView !== 'regras' ? loadRuleChannels() : undefined,
       ]).then(() => focusField());
     } else if (tabId === 'ativacao' && hasWorkspace) {
-      if (options?.returnChannel) window.selectAttendanceChannel?.(options.returnChannel);
-      void Promise.all([window.loadRuleChannels?.(), window.loadOnboarding?.()]).then(() =>
-        focusField(),
-      );
+      if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
+      void Promise.all([loadRuleChannels(), loadOnboarding()]).then(() => focusField());
     } else if ((tabId === 'catalogo/produtos' || tabId === 'catalogo/servicos') && hasWorkspace) {
       void Promise.resolve(loadScreen(tabId, options)).then(() => focusField());
     } else if (tabId === 'chat' && route) {
@@ -303,7 +301,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       chatLoad = chatHooks.openChannel(route.channel, options?.conversationId);
     }
     syncWorkspaceGatingUI();
-    window.pazoUI?.refresh();
+    refreshControls();
     return chatLoad;
   } finally {
     isNavigating = false;
@@ -317,7 +315,7 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('hashchange', () => {
   if (location.hash === lastNavHash) return;
-  if (coreState.currentUser) selectNavigationTab(navigationTabFromHash());
+  if (currentUser.value) selectNavigationTab(navigationTabFromHash());
   else normalizeDashboardHash();
 });
 
@@ -326,8 +324,7 @@ export function openConversation(id: string, channel: ChatChannel = 'whatsapp') 
 }
 
 export function normalizeDashboardHash() {
-  const isAccountOverview =
-    window.__PAZO_CONTEXT__?.userSlug && window.__PAZO_CONTEXT__.workspaceSlug === '';
+  const isAccountOverview = dashboardContext?.userSlug && dashboardContext.workspaceSlug === '';
   const allowedOverviewHashes = isTeamPortal() ? ['#account'] : ['#account', '#equipe'];
   replaceNavigationHash(
     isAccountOverview && !allowedOverviewHashes.includes(location.hash) ? '' : location.hash,

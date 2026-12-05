@@ -1,4 +1,3 @@
-import type { SupportedChannel } from '../channels/core/channels';
 import type { AttributionSource } from '../crm/tracking-contract';
 import type {
   BotConfig,

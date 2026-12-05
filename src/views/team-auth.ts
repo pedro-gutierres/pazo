@@ -92,7 +92,7 @@ export function teamLoginHtml(team: AccountTeamRecord): string {
 </form>
 </section></main>
 <script id="pazo-auth-context" type="application/json">${authContext}</script>
-${PAZO_UI_SCRIPT}<script src="/js/auth-pages.js?v=1"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=2"></script></body></html>`;
 }
 
 export function teamInviteHtml(team: AccountTeamRecord, token: string): string {
@@ -143,5 +143,5 @@ export function teamInviteHtml(team: AccountTeamRecord, token: string): string {
   </section>
 </main>
 <script id="pazo-auth-context" type="application/json">${authContext}</script>
-${PAZO_UI_SCRIPT}<script src="/js/auth-pages.js?v=1"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=2"></script></body></html>`;
 }

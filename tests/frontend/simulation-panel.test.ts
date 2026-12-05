@@ -154,3 +154,30 @@ test('Gravação troca o microfone por concluir e trava o envio', () => {
     dom.cleanup();
   }
 });
+
+test('Simulador abre a foto com o mesmo endereço para visualizar e baixar', () => {
+  const dom = preactDom();
+  try {
+    let closed = false;
+    const actions = {} as SimulationPanelActions;
+    render(
+      h(SimulationPanel, {
+        state: base,
+        actions,
+        preview: 'blob:sim-image',
+        onClosePreview: () => {
+          closed = true;
+        },
+      }),
+      dom.container,
+    );
+    const modal = dom.container.querySelector('dialog')!;
+    assert.equal(modal.open, true);
+    assert.equal(modal.querySelector('img')?.getAttribute('src'), 'blob:sim-image');
+    assert.equal(modal.querySelector('a[download]')?.getAttribute('href'), 'blob:sim-image');
+    modal.querySelector<HTMLButtonElement>('button')!.click();
+    assert.equal(closed, true);
+  } finally {
+    dom.cleanup();
+  }
+});

@@ -98,7 +98,6 @@ ${INBOX_SUPPORT_PANEL_HTML}
 ${INBOX_MODALS_HTML}
   ${PAZO_UI_SCRIPT}
   <!-- Painel: módulos ES na ordem de execução; os pedaços compartilhados ficam em /js/inbox/chunks/. -->
-  <script type="module" src="/js/inbox/data.js?v=${ASSET_VERSION}"></script>
   <script type="module" src="/js/inbox/billing.js?v=${ASSET_VERSION}"></script>
   <script type="module" src="/js/inbox/onboarding.js?v=${ASSET_VERSION}"></script>
   <script type="module" src="/js/inbox/core.js?v=${ASSET_VERSION}"></script>

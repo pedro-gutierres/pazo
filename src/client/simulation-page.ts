@@ -1,4 +1,9 @@
-import { h } from 'preact';
+import { registerSimulationHooks } from './simulation/simulation-hooks';
+import { currentUser } from './core/state';
+import { dashboardContext } from './core/context';
+import { loadScreen } from './core/screens';
+import { apiFetch } from './core/fetch';
+import { createRef, h } from 'preact';
 import type { SimulationAction } from '../attendance/actions';
 import type { ListedRule, RuleDefinition } from '../rules/contract';
 import type { SupportedChannel } from '../channels/core/channels';
@@ -51,7 +56,10 @@ const newSession = (ruleVersion = ''): Session => ({
 
 const root = document.getElementById('attendanceSimulation');
 if (root) {
-  const field = (id: string) => document.getElementById(id);
+  const draftSlot = document.getElementById('draftSimulationSlot');
+  const input = createRef<HTMLInputElement>();
+  let preview = '';
+  const playing = new Set<HTMLMediaElement>();
   const home = root.parentElement;
   let draftRule: (RuleDefinition & { name: string }) | undefined;
   let draftError: ((fields: Record<string, string>) => void) | undefined;
@@ -166,6 +174,16 @@ if (root) {
           sending: state.sending,
         },
         actions,
+        inputRef: input,
+        preview,
+        onClosePreview: () => {
+          preview = '';
+          render();
+        },
+        onPlayback: (media, active) => {
+          if (active) playing.add(media);
+          else playing.delete(media);
+        },
       }),
     );
   }
@@ -228,7 +246,7 @@ if (root) {
       controller.abort();
     };
     try {
-      const response = await fetch('/api/attendance/simulation', {
+      const response = await apiFetch('/api/attendance/simulation', {
         method: 'POST',
         body,
         cache: 'no-store',
@@ -243,7 +261,7 @@ if (root) {
         state.retry =
           [409, 429, 500, 502, 503, 504].includes(response.status) &&
           result.code !== 'TRAINING_REQUIRED';
-        if (result.code === 'TRAINING_REQUIRED') void window.loadOnboarding?.();
+        if (result.code === 'TRAINING_REQUIRED') void loadScreen('ativacao');
         return;
       }
       if (typeof result.reply !== 'string' || !result.reply.trim())
@@ -330,20 +348,16 @@ if (root) {
   }
 
   const closeMedia = () => {
-    for (const audio of Array.from(root.querySelectorAll('audio'))) audio.pause();
-    const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
-    if (modal?.dataset.simulation === 'true') {
-      modal.close();
-      (field('lightboxImg') as HTMLImageElement).src = '';
-      delete modal.dataset.simulation;
-    }
+    for (const audio of playing) audio.pause();
+    playing.clear();
+    preview = '';
   };
 
   function refresh() {
-    const user = window.currentUser;
+    const user = currentUser.value;
     canManage = user?.canManageWorkspace === true;
     const scope = canManage
-      ? [user.userId ?? user.id, user.tenantId, window.__PAZO_CONTEXT__?.workspaceSlug].join(':')
+      ? [user.userId ?? user.id, user.tenantId, dashboardContext.workspaceSlug].join(':')
       : '';
     const workspaceChanged = scope !== workspace;
     if (workspaceChanged && workspace) {
@@ -397,7 +411,7 @@ if (root) {
       clearSession(active());
       sessions[channel] = newSession(active().ruleVersion);
       render();
-      field('simulationInput')?.focus();
+      input.current?.focus();
     },
     onMessage: (message: string) => {
       const state = active();
@@ -421,38 +435,38 @@ if (root) {
     onRetry: () => void submit(),
     onRemoveAttachment: () => setAttachment(undefined),
     onImage: (url: string) => {
-      const modal = document.querySelector<HTMLDialogElement>('#imageLightboxModal');
-      if (!modal) return;
-      (field('lightboxImg') as HTMLImageElement).src = url;
-      (field('lightboxDownloadBtn') as HTMLAnchorElement).href = url;
-      modal.dataset.simulation = 'true';
-      if (!modal.open) modal.showModal();
+      preview = url;
+      render();
     },
   };
 
-  window.setAttendanceSimulationDraft = (draft, onError) => {
-    if (!draft && !draftRule) return;
-    draftRule = draft;
-    draftError = onError;
-    (draft ? field('draftSimulationSlot') : home)?.append(root);
-    refresh();
-    if (draft) {
-      root.hidden = false;
-      field('simulationInput')?.focus();
-    }
-  };
-  window.refreshAttendanceSimulation = refresh;
-  window.pauseAttendanceSimulation = () => {
+  function pause() {
     discardRecording();
     closeMedia();
     render();
-  };
-  window.addEventListener('pagehide', window.pauseAttendanceSimulation);
-  window.refreshSimulationRules = (items) => {
-    refresh();
-    rules = items;
-    if (!items.some((item) => item.id === ruleId)) ruleId = '';
-    refresh();
-  };
+  }
+
+  registerSimulationHooks({
+    setDraft(draft, onError) {
+      if (!draft && !draftRule) return;
+      draftRule = draft;
+      draftError = onError;
+      (draft ? draftSlot : home)?.append(root);
+      refresh();
+      if (draft) {
+        root.hidden = false;
+        input.current?.focus();
+      }
+    },
+    refresh,
+    pause,
+    setRules(items) {
+      refresh();
+      rules = items;
+      if (!items.some((item) => item.id === ruleId)) ruleId = '';
+      refresh();
+    },
+  });
+  window.addEventListener('pagehide', pause);
   refresh();
 }

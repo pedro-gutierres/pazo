@@ -1,3 +1,5 @@
+import { syncAdaptiveTeamCopy } from '../core/workspace-permissions';
+import { currentAccess } from '../core/state';
 import { h } from 'preact';
 import { recommendedObjectives } from '../../account/business-profile-contract';
 import type { AttendanceObjective, RuleDetail } from '../../rules/contract';
@@ -67,7 +69,7 @@ export function drawEditor() {
     editorRoot,
     h(RuleEditorScreen, {
       state: {
-        shell: { ...shellState, recommended: recommendedObjectives(window.currentAccess) },
+        shell: { ...shellState, recommended: recommendedObjectives(currentAccess.value) },
         identity: identityState,
         configVisible,
         configVersion,
@@ -155,7 +157,7 @@ export function showStep(
     objective,
     pickerKey: step === 1 ? shellState.pickerKey + 1 : shellState.pickerKey,
   });
-  window.syncAdaptiveTeamCopy?.();
+  syncAdaptiveTeamCopy();
   if (step === 2) showSection('ruleConfig');
   const heading = editorRefs.header.heading;
   heading?.scrollIntoView({ block: 'start' });

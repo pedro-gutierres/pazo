@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
+import { TeamScreen } from '../../src/client/team/team-screen';
+import { preactDom } from '../helpers/preact-dom';
+
+type Props = Parameters<typeof TeamScreen>[0];
+
+const member = {
+  id: 'm1',
+  name: 'Marina',
+  email: 'marina@example.com',
+  role: 'member' as const,
+  workspaces: 'Todos os negócios',
+};
+
+function props(patch: Partial<Props> = {}) {
+  const calls: Array<[string, ...unknown[]]> = [];
+  const base: Props = {
+    active: true,
+    name: 'Estúdio',
+    slug: 'estudio',
+    suffix: '.pazo.dev',
+    status: '',
+    tone: 'neutral',
+    url: 'https://estudio.pazo.dev',
+    workspaces: [{ id: 'w1', name: 'Loja' }],
+    members: [member],
+    invites: [],
+    busy: { portal: false, invite: false, member: false },
+    onName: (value) => calls.push(['name', value]),
+    onSlug: (value) => calls.push(['slug', value]),
+    onPortal: () => calls.push(['portal']),
+    onCopy: (url) => calls.push(['copy', url]),
+    onInvite: async (draft) => {
+      calls.push(['invite', draft.name, draft.email]);
+      return true;
+    },
+    onEdit: (id) => calls.push(['edit', id]),
+    onClose: () => calls.push(['close']),
+    onAction: (action, id) => calls.push([action, id]),
+    ...patch,
+  };
+  return { calls, props: base };
+}
+
+test('Equipe sem portal bloqueia convites e mostra o aviso', () => {
+  const dom = preactDom();
+  try {
+    render(h(TeamScreen, props({ active: false, url: '' }).props), dom.container);
+    assert.ok(dom.document.getElementById('teamInviteForm')!.classList.contains('hidden'));
+    assert.ok(!dom.document.getElementById('teamInviteLockNotice')!.classList.contains('hidden'));
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Equipe envia o convite pelo formulário e limpa os campos depois', async () => {
+  const dom = preactDom();
+  try {
+    const { calls, props: base } = props();
+    render(h(TeamScreen, base), dom.container);
+    const field = (id: string) => dom.document.getElementById(id) as unknown as HTMLInputElement;
+    const type = (id: string, value: string) => {
+      field(id).value = value;
+      field(id).dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    };
+    await act(() => {
+      type('teamInviteName', 'Rafa');
+      type('teamInviteEmail', 'rafa@example.com');
+    });
+    await act(async () => {
+      dom.document
+        .getElementById('teamInviteForm')!
+        .dispatchEvent(
+          new dom.window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.deepEqual(calls, [['invite', 'Rafa', 'rafa@example.com']]);
+    assert.equal(field('teamInviteName').value, '');
+    assert.equal(field('teamInviteEmail').value, '');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Equipe devolve as ações da lista e abre a edição do membro', () => {
+  const dom = preactDom();
+  try {
+    const { calls, props: base } = props();
+    render(h(TeamScreen, base), dom.container);
+    dom.document.querySelector<HTMLButtonElement>('[data-team-action="edit-member"]')!.click();
+    (dom.document.getElementById('btnCopyTeamPortalUrl') as HTMLButtonElement).click();
+    assert.deepEqual(calls, [
+      ['edit-member', 'm1'],
+      ['copy', 'https://estudio.pazo.dev'],
+    ]);
+    assert.equal(dom.document.getElementById('teamEditMemberModal'), null);
+    const editing = {
+      id: 'm1',
+      name: 'Marina',
+      email: 'marina@example.com',
+      role: 'member',
+      all_workspaces: true,
+      workspace_ids: [],
+    } as unknown as NonNullable<Props['editing']>;
+    render(h(TeamScreen, { ...base, editing }), dom.container);
+    assert.ok(dom.document.getElementById('teamEditMemberModal'));
+    assert.match(dom.document.getElementById('teamEditMemberSubtitle')!.textContent!, /Marina/);
+  } finally {
+    dom.cleanup();
+  }
+});

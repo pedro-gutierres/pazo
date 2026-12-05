@@ -1,3 +1,5 @@
+import { connectionTab } from '../../shared/dashboard-navigation';
+import { currentAccess } from './state';
 import { icon } from '../../shared/icons';
 import { raw, renderHtml } from '../html';
 import { closeWorkspaceDropdown, closeCreateWorkspaceModal } from './workspaces';
@@ -178,7 +180,6 @@ document.addEventListener('keydown', (event) => {
     }
     closeWorkspaceDropdown();
     closeCreateWorkspaceModal();
-    window.closeTeamEditMemberModal?.();
   }
 });
 
@@ -338,7 +339,7 @@ for (const row of connectionRows) {
     closeHeaderPopover(true);
     const ch = row.dataset.connectionChannel;
     if (ch === 'whatsapp' || ch === 'instagram') {
-      selectNavigationTab(window.pazoData.navigation.connectionTab(ch));
+      selectNavigationTab(connectionTab(ch));
     }
   });
 }
@@ -349,7 +350,7 @@ export function syncConnectionStatus(hasWorkspace: boolean, canManage: boolean, 
   const channels = document.getElementById('connectionStatusChannels');
   if (!neutral || !message || !channels) return;
 
-  const status = hasWorkspace ? window.currentAccess?.channels : null;
+  const status = hasWorkspace ? currentAccess.value?.channels : null;
   neutral.hidden = hasWorkspace;
   channels.hidden = !status;
   message.hidden = Boolean(status);

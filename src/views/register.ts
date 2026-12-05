@@ -16,4 +16,4 @@ export const REGISTER_HTML = `<!DOCTYPE html><html lang="pt-BR"><head><meta char
 <section data-quiz-step="3" hidden><h1 tabindex="-1">Defina sua senha</h1><p>Use pelo menos 8 caracteres para proteger sua conta.</p><label class="pazo-field" for="password">Senha</label><div class="pazo-password-field"><input id="password" required type="password" minlength="8" maxlength="256" autocomplete="off"><button type="button" id="togglePassword" class="pazo-password-toggle" aria-label="Mostrar senha">Mostrar</button></div></section>
 <div id="quizNavigation" class="pazo-quiz-navigation"><button id="quizBackBtn" type="button" class="pazo-text-button" hidden>Voltar</button><button id="quizNextBtn" type="button" class="pazo-primary">Enviar código</button><button id="submitBtn" type="submit" class="pazo-primary" hidden>Criar conta</button></div>
 </form></section><p class="pazo-quiz-note">Sua conta começa vazia. Você configura seus negócios, catálogo e canais depois.</p></main>
-${PAZO_UI_SCRIPT}<script src="/js/auth-pages.js?v=1"></script></body></html>`;
+${PAZO_UI_SCRIPT}<script type="module" src="/js/auth-pages.js?v=2"></script></body></html>`;

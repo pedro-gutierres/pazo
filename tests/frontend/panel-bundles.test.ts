@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { INBOX_HTML } from '../../src/views/inbox';
-import { CLASSIC_ENTRIES, PANEL_ENTRIES } from '../../scripts/client-entries.mjs';
+import {
+  CLASSIC_ENTRIES,
+  PANEL_ENTRIES,
+  PUBLIC_MODULE_ENTRIES,
+} from '../../scripts/client-entries.mjs';
 
 const chunksDir = 'public/js/inbox/chunks';
 
@@ -33,7 +37,7 @@ test('Painel carrega o Preact uma vez só, num pedaço compartilhado', () => {
 
 test('Cada tela do painel é um módulo com o nome de sempre e todo pedaço compartilhado é usado', () => {
   const imported = new Set<string>();
-  for (const [name] of PANEL_ENTRIES) {
+  for (const [name] of [...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES]) {
     const file = path.join('public/js', name + '.js');
     assert.ok(fs.existsSync(file), file);
     for (const target of relativeImports(file)) imported.add(target);
@@ -65,6 +69,6 @@ test('Painel carrega os clássicos antes e as telas como módulos, na ordem do b
   }
   assert.deepEqual(
     tags.filter((tag) => !tag.module).map((tag) => tag.name),
-    ['theme-init', 'inbox/boot-body', 'ui'],
+    ['theme-init', 'inbox/boot-body'],
   );
 });

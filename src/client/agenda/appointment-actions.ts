@@ -1,10 +1,13 @@
+import { showToast } from '../core/feedback';
+import { runConfirmedAction } from '../confirmation-ui';
+import { apiFetch } from '../core/fetch';
 import { loadAppointments } from '../agenda-page';
 import { openConversation } from '../core/router';
 import { chatApi } from '../chat-api';
 
 export async function handleUpdateAppointmentStatus(id, newStatus) {
   try {
-    const response = await fetch('/api/appointments', {
+    const response = await apiFetch('/api/appointments', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id, status: newStatus }),
@@ -18,7 +21,7 @@ export async function handleUpdateAppointmentStatus(id, newStatus) {
 }
 
 export async function handleDeleteAppointment(id) {
-  await window.pazoUI.runConfirmedAction(
+  await runConfirmedAction(
     {
       title: 'Excluir consulta?',
       action: 'Excluir consulta',
@@ -26,7 +29,7 @@ export async function handleDeleteAppointment(id) {
     },
     async () => {
       try {
-        const response = await fetch('/api/appointments?id=' + id, { method: 'DELETE' });
+        const response = await apiFetch('/api/appointments?id=' + id, { method: 'DELETE' });
         if (!response.ok) throw new Error();
         await loadAppointments();
         showToast('Agendamento excluído!', 'emerald');

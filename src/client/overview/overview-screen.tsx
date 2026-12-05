@@ -28,6 +28,8 @@ export type OverviewQuota = {
 };
 
 export type OverviewState = {
+  /** Slug da conta, para montar os links de cada negócio. */
+  userSlug: string;
   overview: Overview | null;
   status: string;
   error: boolean;
@@ -48,6 +50,7 @@ export type OverviewActions = {
 };
 
 export const initialOverviewState: OverviewState = {
+  userSlug: '',
   overview: null,
   status: '',
   error: false,
@@ -92,18 +95,13 @@ const link =
   'font-medium text-pz-ink underline decoration-pz-control underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 const small = 'block text-[12px] text-pz-muted';
 
-export function workspacePath(slug: string, tab?: string) {
+export function workspacePath(userSlug: string, slug: string, tab?: string) {
   return (
-    '/' +
-    encodeURIComponent(window.__PAZO_CONTEXT__?.userSlug ?? '') +
-    '/' +
-    encodeURIComponent(slug) +
-    '#' +
-    (tab || 'regras')
+    '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug) + '#' + (tab || 'regras')
   );
 }
-const connectionPath = (slug: string, channel: SupportedChannel) =>
-  workspacePath(slug, connectionTab(channel));
+const connectionPath = (userSlug: string, slug: string, channel: SupportedChannel) =>
+  workspacePath(userSlug, slug, connectionTab(channel));
 
 function Panel({
   id,
@@ -268,7 +266,7 @@ export const firstStepList = [
 ] as const;
 
 /** Guia de primeiros passos de um negócio que ainda não está com a IA ligada. */
-function FirstSteps({ row }: { row: OverviewWorkspace }) {
+function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: string }) {
   const done = (key: (typeof firstStepList)[number]['key']) => key === 'created' || row.setup[key];
   const count = firstStepList.filter((step) => done(step.key)).length;
   const next = firstStepList.find((step) => !done(step.key));
@@ -325,7 +323,7 @@ function FirstSteps({ row }: { row: OverviewWorkspace }) {
                 <span class="sr-only">{complete ? ' — concluído' : ' — pendente'}</span>
               </span>
               {!complete && 'tab' in step && (
-                <a class={link} href={workspacePath(row.slug, step.tab)}>
+                <a class={link} href={workspacePath(userSlug, row.slug, step.tab)}>
                   {current ? 'Começar' : 'Abrir'}
                 </a>
               )}
@@ -409,7 +407,7 @@ export function OverviewScreen({
                   {states[alert.kind]}
                 </span>
                 {connection ? (
-                  <a class={link} href={connectionPath(row.slug, channel)}>
+                  <a class={link} href={connectionPath(state.userSlug, row.slug, channel)}>
                     Reconectar {channelNames[channel]}
                   </a>
                 ) : (
@@ -422,7 +420,7 @@ export function OverviewScreen({
       </section>
 
       {settingUp.map((row) => (
-        <FirstSteps key={row.slug} row={row} />
+        <FirstSteps key={row.slug} row={row} userSlug={state.userSlug} />
       ))}
 
       <Panel
@@ -520,7 +518,10 @@ export function OverviewScreen({
               {rows.map((row) => (
                 <tr key={row.slug} class="align-top hover:bg-pz-soft/60">
                   <th scope="row" class="px-3.5 py-3 font-normal">
-                    <a class={cx(link, 'font-semibold')} href={workspacePath(row.slug)}>
+                    <a
+                      class={cx(link, 'font-semibold')}
+                      href={workspacePath(state.userSlug, row.slug)}
+                    >
                       {row.name}
                     </a>
                     {row.ai_paused && (
@@ -534,7 +535,7 @@ export function OverviewScreen({
                       <a
                         data-pending-attendance={row.pending_attendance}
                         class={cx(link, 'mt-1 block text-[12px]')}
-                        href={workspacePath(row.slug, 'agenda')}
+                        href={workspacePath(state.userSlug, row.slug, 'agenda')}
                       >
                         {row.pending_attendance === 1
                           ? '1 pendência'
@@ -546,7 +547,7 @@ export function OverviewScreen({
                       <a
                         data-pending-claims={row.pending_claims}
                         class={cx(link, 'mt-1 block text-[12px]')}
-                        href={workspacePath(row.slug, 'crm')}
+                        href={workspacePath(state.userSlug, row.slug, 'crm')}
                       >
                         {row.pending_claims === 1
                           ? '1 pagamento'
@@ -598,7 +599,11 @@ export function OverviewScreen({
                               ? 'Ver conexão'
                               : 'Reconectar';
                         return (
-                          <a key={channel} class={link} href={connectionPath(row.slug, channel)}>
+                          <a
+                            key={channel}
+                            class={link}
+                            href={connectionPath(state.userSlug, row.slug, channel)}
+                          >
                             {label} {channelNames[channel]}
                           </a>
                         );

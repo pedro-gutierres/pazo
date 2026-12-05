@@ -1,3 +1,4 @@
+import type { Ref } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { SupportedChannel } from '../../channels/core/channels';
 import { SIMULATION_ATTACHMENT_ACCEPT } from '../../attendance/simulation-media';
@@ -115,10 +116,24 @@ function TurnBody({ turn, onImage }: { turn: SimulationTurn; onImage: (url: stri
 export function SimulationPanel({
   state,
   actions,
+  inputRef,
+  preview,
+  onClosePreview,
+  onPlayback,
 }: {
   state: SimulationPanelState;
   actions: SimulationPanelActions;
+  inputRef?: Ref<HTMLInputElement>;
+  preview?: string;
+  onClosePreview?: () => void;
+  onPlayback?: (media: HTMLMediaElement, playing: boolean) => void;
 }) {
+  const previewDialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = previewDialog.current;
+    if (preview && dialog && !dialog.open) dialog.showModal();
+    if (!preview && dialog?.open) dialog.close();
+  }, [preview]);
   const log = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const count = state.turns.length + (state.pending ? 1 : 0);
@@ -129,7 +144,11 @@ export function SimulationPanel({
   const turns = state.pending ? [...state.turns, state.pending] : state.turns;
   const ChannelIcon = state.channel === 'instagram' ? InstagramIcon : WhatsAppIcon;
   return (
-    <div class="flex h-[clamp(420px,70vh,680px)] min-w-0 flex-col overflow-hidden rounded-xl border border-pz-line bg-pz-panel">
+    <div
+      onPlayCapture={(event) => onPlayback?.(event.target as HTMLMediaElement, true)}
+      onPauseCapture={(event) => onPlayback?.(event.target as HTMLMediaElement, false)}
+      class="flex h-[clamp(420px,70vh,680px)] min-w-0 flex-col overflow-hidden rounded-xl border border-pz-line bg-pz-panel"
+    >
       <header class="flex flex-col gap-3 border-b border-pz-line px-4 py-3.5 sm:px-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex min-w-0 items-center gap-3">
@@ -245,6 +264,7 @@ export function SimulationPanel({
           <input
             type="text"
             id="simulationInput"
+            ref={inputRef}
             maxLength={2000}
             aria-label="Mensagem"
             placeholder={state.ready ? 'Escreva sua mensagem' : 'Selecione uma regra para começar'}
@@ -362,6 +382,33 @@ export function SimulationPanel({
           </Button>
         </div>
       </div>
+      <dialog
+        ref={previewDialog}
+        aria-label="Imagem da simulação"
+        class="pazo-native-modal"
+        onCancel={onClosePreview}
+      >
+        {preview && (
+          <div class="pz-root font-pz flex w-full max-w-4xl flex-col items-center gap-3">
+            <div class="flex w-full items-center justify-between gap-3 text-white">
+              <span>Imagem da conversa</span>
+              <div class="flex items-center gap-3">
+                <a href={preview} download class="text-white underline">
+                  Baixar foto
+                </a>
+                <button type="button" aria-label="Fechar imagem" onClick={onClosePreview}>
+                  Fechar
+                </button>
+              </div>
+            </div>
+            <img
+              src={preview}
+              alt="Foto ampliada"
+              class="max-h-[80vh] max-w-full rounded-xl object-contain"
+            />
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }

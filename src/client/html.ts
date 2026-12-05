@@ -1,3 +1,4 @@
+import { escapeHtml } from '../shared/http';
 const TRUSTED_HTML = Symbol.for('pazo.trustedHtml');
 
 export interface TrustedHtml {
@@ -24,30 +25,6 @@ export function isTrustedHtml(value: unknown): value is TrustedHtml {
 }
 
 /**
- * Escapa texto para HTML. No painel, delega à implementação única de `window.pazoData.escapeHtml`
- * (definida em `data.js`) para evitar duplicar a função nos bundles; em páginas públicas ou testes
- * isolados sem `data.js`, utiliza escape caractere a caractere equivalente.
- */
-function escapeHtmlValue(value: unknown): string {
-  if (value == null) return '';
-  const shared = (globalThis as { pazoData?: { escapeHtml?: (input: unknown) => string } }).pazoData
-    ?.escapeHtml;
-  if (typeof shared === 'function') return shared(value);
-  const text = String(value);
-  let out = '';
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '&') out += '&amp;';
-    else if (ch === '<') out += '&lt;';
-    else if (ch === '>') out += '&gt;';
-    else if (ch === '"') out += '&quot;';
-    else if (ch === "'") out += '&#39;';
-    else out += ch;
-  }
-  return out;
-}
-
-/**
  * Marca HTML estático já confiável (ex.: ícones SVG literais).
  * Nunca passe strings dinâmicas ou entradas de usuário para `raw()`.
  */
@@ -59,7 +36,7 @@ function serializePart(part: HtmlPart): string {
   if (part === null || part === undefined || part === false || part === true) return '';
   if (isTrustedHtml(part)) return part.value;
   if (Array.isArray(part)) return part.map(serializePart).join('');
-  return escapeHtmlValue(part);
+  return escapeHtml(part);
 }
 
 /**

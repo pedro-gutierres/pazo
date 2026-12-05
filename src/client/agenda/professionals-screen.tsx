@@ -1,3 +1,5 @@
+import { formError } from '../form-ui';
+import { refresh as refreshControls } from '../ui';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Button, cx } from '../components';
 import {
@@ -502,13 +504,13 @@ export function ProfessionalModal({
 
   useLayoutEffect(() => {
     if (!state.open) return;
-    if (formRef.current) window.pazoUI?.formError(formRef.current);
-    window.pazoUI?.refresh();
+    if (formRef.current) formError(formRef.current);
+    refreshControls();
     nameRef.current?.focus();
   }, [state.open, state.seq]);
 
   useLayoutEffect(() => {
-    if (state.open) window.pazoUI?.refresh();
+    if (state.open) refreshControls();
   }, [state.hasBreak]);
 
   const handleKeyDown = (event: KeyboardEvent) => {

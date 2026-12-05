@@ -120,7 +120,7 @@
 }
 
 /*
- * Seletores de data, hora e lista do pazoUI (src/client/ui.ts) dentro das telas novas.
+ * Seletores de data, hora e lista de src/client/ui.ts dentro das telas novas.
  * O campo nativo continua guardando o valor; só a aparência segue a identidade nova.
  * As janelas abrem no <body> e recebem `pz-popover` quando o campo está num `.pz-root`.
  */

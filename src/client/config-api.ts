@@ -1,10 +1,11 @@
+import { apiFetch } from './core/fetch';
 import type { SupportedChannel } from '../channels/core/channels';
 
 const business = '/api/business/config';
 const channelPath = (channel: SupportedChannel) => `/api/channels/${channel}/config`;
 
 const patch = (url: string, value: unknown, workspace?: string): Promise<Response> =>
-  fetch(url, {
+  apiFetch(url, {
     method: 'PATCH',
     headers: {
       'content-type': 'application/json',
@@ -14,9 +15,9 @@ const patch = (url: string, value: unknown, workspace?: string): Promise<Respons
   });
 
 export const configApi = {
-  business: (): Promise<Response> => fetch(business),
+  business: (): Promise<Response> => apiFetch(business),
   channel: (channel: SupportedChannel, workspace: string): Promise<Response> =>
-    fetch(channelPath(channel), { headers: { 'X-Workspace-Slug': workspace } }),
+    apiFetch(channelPath(channel), { headers: { 'X-Workspace-Slug': workspace } }),
   saveBusiness: (value: unknown): Promise<Response> => patch(business, value),
   saveChannel: (channel: SupportedChannel, value: unknown, workspace: string): Promise<Response> =>
     patch(channelPath(channel), value, workspace),

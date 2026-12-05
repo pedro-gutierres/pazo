@@ -1,3 +1,4 @@
+import { chatApi } from '../chat-api';
 import {
   activeAiPaused,
   activeChannel,
@@ -6,6 +7,7 @@ import {
   conversations,
   highestActiveMsgId,
   highestKnownMsgId,
+  currentAccess,
 } from './state';
 import { chatHooks } from './chat-hooks';
 import { syncServerTime } from './clock';
@@ -25,13 +27,13 @@ export function startPolling() {
 export async function checkSync() {
   if (pollingState.isPollingBusy || document.hidden || document.body.dataset.view !== 'chat')
     return;
-  if (!window.currentAccess?.can_read_history) return;
+  if (!currentAccess.value?.can_read_history) return;
   pollingState.isPollingBusy = true;
   try {
     const conversationId = activeConversationId.value;
     const channel = activeChannel.value;
     const revision = channelRevision.value;
-    const res = await window.pazoData.chat.sync(
+    const res = await chatApi.sync(
       {
         conversationId,
         lastId: highestKnownMsgId.value,

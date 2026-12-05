@@ -58,14 +58,13 @@ const noop: OverviewActions = {
 };
 const screen = (state: Partial<OverviewState>, actions: Partial<OverviewActions> = {}) =>
   h(OverviewScreen, {
-    state: { ...initialOverviewState, ...state },
+    state: { ...initialOverviewState, userSlug: 'u', ...state },
     actions: { ...noop, ...actions },
   });
 
 test('Visão geral mostra métricas, cota, alertas e as ações de cada workspace', () => {
   const dom = preactDom();
   const quotas: string[] = [];
-  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
   try {
     render(screen({ overview }, { onQuota: (slug) => quotas.push(slug) }), dom.container);
     const doc = dom.container;
@@ -114,7 +113,6 @@ test('Visão geral sem dados mostra o carregamento e esconde a cota e os alertas
 
 test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerados', () => {
   const dom = preactDom();
-  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
   const zero = Object.fromEntries(Object.keys(metrics).map((key) => [key, 0]));
   const starting = {
     totals: zero,
@@ -153,7 +151,6 @@ test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerad
 
 test('Visão geral filtra os negócios pelo estado e avisa cada troca de filtro', () => {
   const dom = preactDom();
-  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
   const calls: string[] = [];
   const actions = {
     onSearch: (value: string) => calls.push('search:' + value),
@@ -190,7 +187,6 @@ test('Visão geral filtra os negócios pelo estado e avisa cada troca de filtro'
 
 test('Janela de limite abre com o negócio, salva, mostra o erro e fecha pelo estado', () => {
   const dom = preactDom();
-  (globalThis as any).window.__PAZO_CONTEXT__ = { userSlug: 'u' };
   const calls: string[] = [];
   const actions = {
     onQuotaInput: (value: string) => calls.push('input:' + value),

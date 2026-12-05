@@ -3,8 +3,11 @@ import { billingPost } from './api';
 import { loadStripeJs, stripeAppearance } from './stripe-elements';
 import { errorMessage } from '../dom';
 import { loadBilling } from './overview';
+import { showToast } from '../core/feedback';
+import { paymentMethodDialog, emptyPaymentMethod } from './dialog-state';
 
-export let paymentMethodBusy = false;
+let revision = 0;
+let paymentMethodBusy = false;
 let paymentMethodOpener: HTMLElement | null = null;
 let activeSetupState: {
   setupIntentId: string;
@@ -20,35 +23,28 @@ function destroySetupElement() {
   try {
     activeSetupState?.paymentElement?.unmount?.();
   } catch {}
-  const container = document.getElementById('billingSetupElement');
-  if (container) container.replaceChildren();
 }
 
 export function closePaymentMethodModal(restoreFocus = true) {
   destroySetupElement();
   activeSetupState = null;
   paymentMethodBusy = false;
-  document.getElementById('billingPaymentMethodModal')?.classList.add('hidden');
-  document.getElementById('billingSetupElementWrap')?.classList.add('hidden');
+  revision++;
+  paymentMethodDialog.value = { ...emptyPaymentMethod };
   if (restoreFocus && paymentMethodOpener?.isConnected) paymentMethodOpener.focus();
   paymentMethodOpener = null;
 }
 
 export async function openPaymentMethodModal(opener?: HTMLElement | null) {
-  const modal = document.getElementById('billingPaymentMethodModal');
-  const statusEl = document.getElementById('billingPaymentMethodStatus');
-  const wrap = document.getElementById('billingSetupElementWrap');
-  const submitBtn = document.getElementById(
-    'billingPaymentMethodSubmit',
-  ) as HTMLButtonElement | null;
-  if (!modal || !statusEl || !wrap || !submitBtn) return;
-
+  const request = ++revision;
   paymentMethodOpener = opener || (document.activeElement as unknown as HTMLElement | null);
   destroySetupElement();
-  wrap.classList.add('hidden');
-  submitBtn.disabled = true;
-  statusEl.textContent = 'Preparando formulário seguro da Stripe...';
-  modal.classList.remove('hidden');
+  activeSetupState = null;
+  paymentMethodDialog.value = {
+    ...emptyPaymentMethod,
+    open: true,
+    status: 'Preparando formulário seguro da Stripe...',
+  };
   paymentMethodBusy = true;
 
   try {
@@ -59,6 +55,7 @@ export async function openPaymentMethodModal(opener?: HTMLElement | null) {
       environment?: string;
     }>('/api/billing/payment-method', {});
     await loadStripeJs();
+    if (request !== revision) return;
     const stripe = window.Stripe?.(data.publishableKey);
     if (!stripe) throw new Error('Stripe.js indisponível.');
     const elements = stripe.elements({
@@ -69,30 +66,35 @@ export async function openPaymentMethodModal(opener?: HTMLElement | null) {
     const paymentElement = elements.create('payment');
     paymentElement.mount('#billingSetupElement');
     activeSetupState = { setupIntentId: data.setupIntentId, stripe, elements, paymentElement };
-    wrap.classList.remove('hidden');
-    statusEl.textContent =
-      data.environment === 'sandbox'
-        ? 'Ambiente de testes da Stripe. Informe um cartão de teste.'
-        : 'Informe o novo cartão para futuras cobranças.';
-    submitBtn.disabled = false;
+    paymentMethodDialog.value = {
+      ...paymentMethodDialog.value,
+      showElement: true,
+      canSubmit: true,
+      status:
+        data.environment === 'sandbox'
+          ? 'Ambiente de testes da Stripe. Informe um cartão de teste.'
+          : 'Informe o novo cartão para futuras cobranças.',
+    };
   } catch (error: unknown) {
-    statusEl.textContent = errorMessage(error, 'Não foi possível carregar o formulário.');
+    if (request === revision)
+      paymentMethodDialog.value = {
+        ...paymentMethodDialog.value,
+        status: errorMessage(error, 'Não foi possível carregar o formulário.'),
+      };
   } finally {
-    paymentMethodBusy = false;
+    if (request === revision) paymentMethodBusy = false;
   }
 }
 
 export async function submitPaymentMethodModal() {
   if (paymentMethodBusy || !activeSetupState) return;
-  const submitBtn = document.getElementById(
-    'billingPaymentMethodSubmit',
-  ) as HTMLButtonElement | null;
-  const statusEl = document.getElementById('billingPaymentMethodStatus');
-  if (!submitBtn || !statusEl) return;
-
+  const request = revision;
   paymentMethodBusy = true;
-  submitBtn.disabled = true;
-  statusEl.textContent = 'Validando meio de pagamento...';
+  paymentMethodDialog.value = {
+    ...paymentMethodDialog.value,
+    canSubmit: false,
+    status: 'Validando meio de pagamento...',
+  };
   try {
     const { stripe, elements, setupIntentId } = activeSetupState;
     const result = await stripe.confirmSetup({
@@ -105,13 +107,17 @@ export async function submitPaymentMethodModal() {
     await billingPost('/api/billing/payment-method/confirm', {
       setup_intent_id: result?.setupIntent?.id || setupIntentId,
     });
-    closePaymentMethodModal(false);
-    showToast?.('Meio de pagamento atualizado.');
+    if (request === revision) closePaymentMethodModal(false);
+    showToast('Meio de pagamento atualizado.');
     await loadBilling();
   } catch (error: unknown) {
-    statusEl.textContent = errorMessage(error, 'Não foi possível salvar o cartão.');
-    submitBtn.disabled = false;
+    if (request === revision)
+      paymentMethodDialog.value = {
+        ...paymentMethodDialog.value,
+        canSubmit: true,
+        status: errorMessage(error, 'Não foi possível salvar o cartão.'),
+      };
   } finally {
-    paymentMethodBusy = false;
+    if (request === revision) paymentMethodBusy = false;
   }
 }

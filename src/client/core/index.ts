@@ -1,9 +1,7 @@
-import './fetch';
 import {
   isWorkspaceSelected,
   navigateToWorkspace,
   closeWorkspaceDropdown,
-  loadSidebarWorkspaces,
   toggleWorkspaceDropdown,
   triggerCreateWorkspaceFromSidebar,
   openCreateWorkspaceModal,
@@ -11,41 +9,16 @@ import {
   handleCreateWorkspaceSubmit,
 } from './workspaces';
 import { lastNavHash, selectNavigationTab } from './router';
-import { coreState } from './state';
-import { startPolling, checkSync, pollingState } from './polling';
-import { onboardingRefreshIntervalRef, loadCurrentUser, init, handleLogout } from './session';
-import { initTheme, toggleTheme, updateAccountThemeLabel } from './theme';
+import { init, handleLogout } from './session';
+import { toggleTheme, updateAccountThemeLabel } from './theme';
 import {
   toggleSidebarCollapse,
   toggleVerticalMenu,
   closeVerticalMenu,
-  revealAccountEntry,
   closeAccountMenu,
   toggleAccountMenu,
   accountMenuNavigate,
 } from './navigation';
-import { showToast } from './feedback';
-import {
-  syncServerTime,
-  getNowBrasilia,
-  parseIsoDate,
-  getBrasiliaDateParts,
-  getBrasiliaDateKey,
-  capitalizeFirst,
-  formatMessageTime,
-  formatConversationItemTime,
-  getWhatsAppDateDividerLabel,
-  startServerClockSync,
-  fetchServerTime,
-} from './clock';
-import {
-  workspaceTeamStructure,
-  isSoloWorkspace,
-  syncSettingsWarningBadge,
-  syncAdaptiveTeamCopy,
-  syncWorkspaceGatingUI,
-} from './workspace-permissions';
-
 document.getElementById('sidebarWorkspacesList')?.addEventListener('click', (event) => {
   const slug = event.target.closest('button[data-workspace-slug]')?.dataset.workspaceSlug;
   if (!slug) return;
@@ -61,76 +34,6 @@ document.addEventListener('click', (event) => {
   if (!event.target.closest('#sidebarWorkspaceWrapper')) {
     closeWorkspaceDropdown();
   }
-});
-
-Object.defineProperty(window, 'currentUser', {
-  configurable: true,
-  get: () => coreState.currentUser,
-  set: (value) => {
-    coreState.currentUser = value;
-  },
-});
-
-Object.assign(window, {
-  get isPollingBusy() {
-    return pollingState.isPollingBusy;
-  },
-  set isPollingBusy(v) {
-    pollingState.isPollingBusy = v;
-  },
-  get pollingInterval() {
-    return pollingState.pollingInterval;
-  },
-  set pollingInterval(v) {
-    pollingState.pollingInterval = v;
-  },
-  get onboardingRefreshInterval() {
-    return onboardingRefreshIntervalRef.value;
-  },
-  set onboardingRefreshInterval(v) {
-    onboardingRefreshIntervalRef.value = v;
-  },
-  initTheme,
-  toggleTheme,
-  toggleSidebarCollapse,
-  toggleVerticalMenu,
-  closeVerticalMenu,
-  selectNavigationTab,
-  loadCurrentUser,
-  init,
-  handleLogout,
-  startPolling,
-  checkSync,
-  showToast,
-  syncServerTime,
-  getNowBrasilia,
-  parseIsoDate,
-  getBrasiliaDateParts,
-  getBrasiliaDateKey,
-  capitalizeFirst,
-  formatMessageTime,
-  formatConversationItemTime,
-  getWhatsAppDateDividerLabel,
-  startServerClockSync,
-  fetchServerTime,
-  revealAccountEntry,
-  closeAccountMenu,
-  toggleAccountMenu,
-  accountMenuNavigate,
-  updateAccountThemeLabel,
-  isWorkspaceSelected,
-  workspaceTeamStructure,
-  isSoloWorkspace,
-  syncSettingsWarningBadge,
-  syncAdaptiveTeamCopy,
-  loadSidebarWorkspaces,
-  syncWorkspaceGatingUI,
-  toggleWorkspaceDropdown,
-  closeWorkspaceDropdown,
-  triggerCreateWorkspaceFromSidebar,
-  openCreateWorkspaceModal,
-  closeCreateWorkspaceModal,
-  handleCreateWorkspaceSubmit,
 });
 
 document.getElementById('navBackdrop')?.addEventListener('click', () => {

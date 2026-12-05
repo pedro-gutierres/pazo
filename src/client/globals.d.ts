@@ -1,34 +1,3 @@
-interface PazoDataApi {
-  readonly chat: typeof import('./chat-api').chatApi;
-  readonly config: typeof import('./config-api').configApi;
-  readonly catalogServices: typeof import('../catalog/catalog').catalogServices;
-  readonly professionalOffers: typeof import('../catalog/catalog').professionalOffers;
-  readonly professionalScope: typeof import('../catalog/catalog').professionalScope;
-  readonly ruleObjectiveSummary: typeof import('../rules/contract').ruleObjectiveSummary;
-  readonly workspaceSettingsMissing: typeof import('../shared/business-rules').workspaceSettingsMissing;
-  readonly escapeHtml: typeof import('../shared/http').escapeHtml;
-  readonly navigation: {
-    readonly canonicalDashboardTab: typeof import('../shared/dashboard-navigation').canonicalDashboardTab;
-    readonly accountOverviewPath: typeof import('../shared/dashboard-navigation').accountOverviewPath;
-    readonly channelNames: typeof import('../shared/dashboard-navigation').channelNames;
-    readonly connectionTab: typeof import('../shared/dashboard-navigation').connectionTab;
-    readonly conversationTab: typeof import('../shared/dashboard-navigation').conversationTab;
-    readonly isRetiredParameterTab: typeof import('../shared/dashboard-navigation').isRetiredParameterTab;
-  };
-}
-
-interface PazoUIApi {
-  refresh: () => void;
-  close: (restoreFocus?: boolean) => void;
-  today: () => string;
-  confirmAction: typeof import('./confirmation-ui').confirmAction;
-  runConfirmedAction: typeof import('./confirmation-ui').runConfirmedAction;
-  validateField: typeof import('./form-ui').validateField;
-  validateForm: typeof import('./form-ui').validateForm;
-  showFieldErrors: typeof import('./form-ui').showFieldErrors;
-  formError: typeof import('./form-ui').formError;
-}
-
 interface FacebookLoginResponse {
   authResponse?: {
     code?: string;
@@ -118,14 +87,6 @@ declare global {
   interface Ai {}
   interface Fetcher {}
 
-  var currentAccess: ReturnType<
-    typeof import('../account/onboarding').publicWorkspaceAccess
-  > | null;
-  const loadOnboarding: (options?: { background?: boolean }) => Promise<boolean>;
-  const loadBilling: (options?: { signal?: AbortSignal }) => Promise<void>;
-  const loadAgendaBlocks: () => Promise<void>;
-  const applyCommercialLocks: () => void;
-
   interface HTMLElement {
     value?: string;
     disabled?: boolean;
@@ -167,127 +128,18 @@ declare global {
   }
 
   interface Window {
-    pazoState?: import('./types').ClientDashboardState;
-    pazoData?: PazoDataApi;
-    pazoUI?: PazoUIApi;
-    __PAZO_CONTEXT__?: {
-      workspaceSlug?: string;
-      userSlug?: string;
-      userName?: string;
-      portal?: import('../shared/types').PortalContextSummary;
-    };
     FB?: FacebookSdk;
-    fbAsyncInit?: () => void;
     Stripe?: StripeJsFactory;
-    togglePublicTheme?: () => void;
+    /** Presente só nos testes (happy-dom): o painel não chama `init()` sozinho ali. */
     happyDOM?: unknown;
-    showToast?: (message: string, type?: string) => void;
-    syncWorkspaceGatingUI?: () => void;
-    escapeHtml?: (value: unknown) => string;
-    loadRuleChannels?: () => Promise<void>;
-    hasPendingRule?: (channel: import('../channels/core/channels').SupportedChannel) => boolean;
-    refreshSimulationRules?: (rules: import('../rules/contract').ListedRule[]) => void;
-    refreshRuleOptions?: (rules: import('../rules/contract').ListedRule[]) => void;
-    loadInstagramStatus?: () => Promise<void>;
-    selectNavigationTab?: (tab: string, ...rest: unknown[]) => void | Promise<void>;
-    currentUser?: import('./types').ClientCurrentUser & {
-      slug?: string;
-      [key: string]: unknown;
-    };
-    currentConfig?: import('../shared/types').BotConfig & {
-      name?: string;
-      [key: string]: unknown;
-    };
-    currentTenant?: import('./types').ClientAccountInfo['tenant'] | null;
-    currentWorkspaces?: import('../shared/types').WorkspaceSummary[];
-    currentWorkspace?: import('../shared/types').WorkspaceSummary | null;
-    appointments?: import('./types').ClientAppointment[];
-    professionals?: import('../shared/types').ProfessionalRecord[];
-    loadBusinessConfig?: () => Promise<void>;
-    loadBusinessSettingsView?: () => Promise<void>;
-    loadWorkspaceSettingsView?: () => Promise<void>;
-    loadTrackingView?: () => Promise<void>;
-    loadTeamView?: () => Promise<void>;
-    closeTeamEditMemberModal?: () => void;
-    leaveAttendancePage?: () => void;
-    refreshAttendanceControls?: () => void;
-    selectAttendanceChannel?: (
-      channel: import('../channels/core/channels').SupportedChannel,
-    ) => void;
-    setAttendanceSimulationDraft?: (
-      draft?: import('../rules/contract').RuleDefinition & { name: string },
-      onError?: (fields: Record<string, string>) => void,
-    ) => void;
-    refreshAttendanceSimulation?: () => void;
-    pauseAttendanceSimulation?: () => void;
-    loadSidebarWorkspaces?: () => Promise<void>;
-    loadOnboarding?: (opts?: { background?: boolean }) => Promise<boolean>;
-    loadAgendaBlocks?: () => Promise<void>;
-    renderOnboarding?: () => void;
-    loadBilling?: (opts?: { signal?: AbortSignal }) => Promise<void>;
-    setBusinessWorkspaceMeta?: (meta: {
-      name?: string;
-      health?: boolean;
-      activeProfessionalsCount?: number;
-    }) => void;
-    isSoloWorkspace?: () => boolean;
-    workspaceTeamStructure?: () => import('../shared/types').BusinessTeamStructure | null;
-    syncSettingsWarningBadge?: () => void;
-    syncAdaptiveTeamCopy?: () => void;
-    goToTrainingAndHighlightMissing?: () => void;
-    [key: string]: unknown;
   }
 
-  const workspaceDisplayName: (name?: string | null) => string;
-  const escapeHtml: (value: unknown) => string;
-  const formatWorkspaceDate: (dateStr?: string | null) => string;
-  const openModal: (id: string) => void;
-  const closeModal: (id: string) => void;
-  const formatDate: (dateStr?: string | null) => string;
-  const getMissingListFromConfig: (
-    cfg?: import('../shared/types').BotConfig | null,
-    agenda?: boolean,
-  ) => string[];
-  const isCrucialTrainingComplete: (
-    channel?: import('../channels/core/channels').SupportedChannel,
-  ) => boolean;
-  const goToTrainingAndHighlightMissing: () => void;
-  const formatAudioSeconds: (secs: number | string | null | undefined) => string;
-  const loadBusinessConfig: () => Promise<void>;
-  const saveAttendanceBaseConfig: () => Promise<void>;
-  const loadBusinessSettingsView: () => Promise<void>;
-  const loadWorkspaceSettingsView: () => Promise<void>;
-  const updateCrucialTrainingLockUI: () => void;
-  const showToast: (message: string, type?: string) => void;
-  const selectNavigationTab: (tab: string, ...rest: unknown[]) => void | Promise<void>;
-  const parseIsoDate: (iso?: string | null) => Date | null;
-  const syncServerTime: (serverIso?: string | null) => void;
-  const startPolling: () => void;
-  const getWhatsAppDateDividerLabel: (date: Date) => string;
-  const getBrasiliaDateKey: (date: Date) => string;
-  const getNowBrasilia: () => Date;
-  const formatMessageTime: (iso?: string | null) => string;
-  const formatConversationItemTime: (iso?: string | null) => string;
-  const loadSidebarWorkspaces: () => Promise<void>;
-
-  let currentUser:
-    | (import('./types').ClientCurrentUser & {
-        slug?: string;
-        [key: string]: unknown;
-      })
-    | null;
-  let currentTenant: import('./types').ClientAccountInfo['tenant'] | null;
-  let currentWorkspaces: import('../shared/types').WorkspaceSummary[];
-  let currentWorkspace: import('../shared/types').WorkspaceSummary | null;
-  let whatsappConnectionState: import('../shared/types').WhatsAppConnectionStatus | null;
   let FB: FacebookSdk | undefined;
 }
 
 export type {
   FacebookLoginResponse,
   FacebookSdk,
-  PazoDataApi,
-  PazoUIApi,
   StripeCheckoutSdk,
   StripeElementHandle,
   StripeElementsInstance,

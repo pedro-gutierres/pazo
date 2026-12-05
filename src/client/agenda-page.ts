@@ -1,3 +1,7 @@
+import { applyCommercialLocks, loadAgendaBlocks } from './onboarding-page';
+import { runConfirmedAction } from './confirmation-ui';
+import { formError, showFieldErrors } from './form-ui';
+import { apiFetch } from './core/fetch';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import {
@@ -22,21 +26,25 @@ import {
 import type { CalendarDay } from './agenda/agenda-views';
 import { goToChatWithPatient, handleDeleteAppointment } from './agenda/appointment-actions';
 import { refreshAttendance } from './agenda/attendance-panel';
+import { AgendaReadiness, NewAppointmentButton } from './business/agenda-readiness';
+import { agendaMissing, goToTrainingAndHighlightMissing } from './business/readiness';
 import { mountScreen } from './components';
 import { agendaHooks, registerAgendaHooks } from './core/agenda-hooks';
 import { getBrasiliaDateKey, getNowBrasilia } from './core/clock';
 import { showToast } from './core/feedback';
 import { openConversation } from './core/router';
-import { appointments, coreState, professionals } from './core/state';
+import {
+  activeChannel,
+  appointments,
+  currentAccess,
+  currentConfig,
+  currentUser,
+  professionals,
+} from './core/state';
 import { isSoloWorkspace } from './core/workspace-permissions';
 
-function nowBrasilia() {
-  const custom = (window as { getNowBrasilia?: () => Date }).getNowBrasilia;
-  return typeof custom === 'function' ? custom() : getNowBrasilia();
-}
-
 function todayInBrasilia() {
-  const key = getBrasiliaDateKey(nowBrasilia());
+  const key = getBrasiliaDateKey(getNowBrasilia());
   const [year, month] = key.split('-').map(Number);
   return { year, month: month - 1, selectedDate: key };
 }
@@ -105,7 +113,7 @@ function drawCalendarAndDaily() {
   const appList = appointments.value;
   const leading = new Date(ui.calYear, ui.calMonth, 1).getDay();
   const totalDays = new Date(ui.calYear, ui.calMonth + 1, 0).getDate();
-  const todayStr = getBrasiliaDateKey(nowBrasilia());
+  const todayStr = getBrasiliaDateKey(getNowBrasilia());
   const days: CalendarDay[] = [];
   for (let day = 1; day <= totalDays; day++) {
     const key = `${ui.calYear}-${String(ui.calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -221,7 +229,7 @@ function drawModals() {
   const root = document.getElementById('agendaModalsRoot');
   if (!root) return;
   const solo = isSoloWorkspace();
-  const canManage = coreState.currentUser?.canManageWorkspace === true;
+  const canManage = currentUser.value?.canManageWorkspace === true;
   mountScreen(
     root,
     h('div', { class: 'contents' }, [
@@ -306,7 +314,7 @@ export function openAppointmentModal(
   conversationId?: string,
   channel?: 'instagram',
 ) {
-  if (window.currentAccess?.modules?.agenda === false) {
+  if (currentAccess.value?.modules?.agenda === false) {
     showToast('A Agenda está desativada.', 'amber');
     return;
   }
@@ -381,15 +389,15 @@ async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
   ]
     .filter((issue) => issue.missing)
     .map(({ field, message }) => ({ field, message, resolved: () => !!field.value.trim() }));
-  if (!window.pazoUI.showFieldErrors(issues)) return;
-  window.pazoUI.formError(payload.form);
+  if (!showFieldErrors(issues)) return;
+  formError(payload.form);
 
   const scheduledAt = `${dateVal} ${newModal.hour}:${newModal.minute}`;
   newModal.saving = true;
   drawModals();
 
   try {
-    const res = await fetch('/api/appointments', {
+    const res = await apiFetch('/api/appointments', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -405,14 +413,14 @@ async function handleSaveAppointment(payload: NewAppointmentSubmitPayload) {
     });
     const data = await res.json();
     if (!res.ok) {
-      window.pazoUI.formError(payload.form, data.error || 'Erro ao salvar agendamento na grade.');
+      formError(payload.form, data.error || 'Erro ao salvar agendamento na grade.');
       return;
     }
     closeAppointmentModal();
     await loadAppointments();
     showToast('Agendamento salvo com sucesso!', 'emerald');
   } catch {
-    window.pazoUI.formError(payload.form, 'Erro de comunicação ao salvar agendamento.');
+    formError(payload.form, 'Erro de comunicação ao salvar agendamento.');
   } finally {
     newModal.saving = false;
     drawModals();
@@ -474,13 +482,13 @@ async function handleSaveAppointmentDetails(container: HTMLElement | null) {
   const id = detailsModal.appointmentId;
   if (!id) return;
   const professionalId = detailsModal.professionalId ? Number(detailsModal.professionalId) : null;
-  if (container) window.pazoUI.formError(container);
+  if (container) formError(container);
   detailsModal.saving = true;
   drawModals();
 
   try {
     const existing = appointments.value.find((a) => a.id === id);
-    const res = await fetch('/api/appointments', {
+    const res = await apiFetch('/api/appointments', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -498,7 +506,7 @@ async function handleSaveAppointmentDetails(container: HTMLElement | null) {
     showToast('Alterações salvas com sucesso!', 'emerald');
   } catch (err) {
     if (container) {
-      window.pazoUI.formError(
+      formError(
         container,
         err instanceof Error ? err.message : 'Erro ao salvar alterações da consulta.',
       );
@@ -512,7 +520,7 @@ async function handleSaveAppointmentDetails(container: HTMLElement | null) {
 async function handleDeleteDetailAppointment(container: HTMLElement | null) {
   const id = detailsModal.appointmentId;
   if (!id) return;
-  await window.pazoUI.runConfirmedAction(
+  await runConfirmedAction(
     {
       title: 'Excluir consulta?',
       action: 'Excluir consulta',
@@ -520,13 +528,13 @@ async function handleDeleteDetailAppointment(container: HTMLElement | null) {
     },
     async () => {
       try {
-        const response = await fetch('/api/appointments?id=' + id, { method: 'DELETE' });
+        const response = await apiFetch('/api/appointments?id=' + id, { method: 'DELETE' });
         if (!response.ok) throw new Error();
         await loadAppointments();
         if (detailsModal.appointmentId === id) closeAppointmentDetailsModal();
         showToast('Consulta excluída com sucesso!', 'emerald');
       } catch {
-        if (container) window.pazoUI.formError(container, 'Não foi possível excluir a consulta.');
+        if (container) formError(container, 'Não foi possível excluir a consulta.');
       }
     },
   );
@@ -534,29 +542,48 @@ async function handleDeleteDetailAppointment(container: HTMLElement | null) {
 
 export async function loadAppointments() {
   const request = ++appointmentRefresh;
-  const tenantId = coreState.currentUser?.tenantId;
+  const tenantId = currentUser.value?.tenantId;
   try {
-    const response = await fetch('/api/appointments');
+    const response = await apiFetch('/api/appointments');
     if (!response.ok) return;
     const data = await response.json();
-    if (request !== appointmentRefresh || tenantId !== coreState.currentUser?.tenantId) return;
+    if (request !== appointmentRefresh || tenantId !== currentUser.value?.tenantId) return;
     appointments.value = data.appointments || [];
     drawAll();
     void refreshAttendance(true);
-    if (coreState.currentUser?.canManageWorkspace && document.body.dataset.view === 'agenda')
-      await window.loadAgendaBlocks?.();
+    if (currentUser.value?.canManageWorkspace && document.body.dataset.view === 'agenda')
+      await loadAgendaBlocks();
     if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
   } catch (error) {
     console.error('Erro ao carregar agenda:', error);
   }
 }
 
-document.getElementById('btnNewAppointmentAgenda')?.addEventListener('click', () => {
-  openAppointmentModal();
-});
-document.getElementById('agendaCrucialLockBtn')?.addEventListener('click', () => {
-  window.goToTrainingAndHighlightMissing?.();
-});
+const newAppointmentRoot = document.getElementById('newAppointmentButtonRoot');
+const readinessRoot = document.getElementById('agendaReadinessRoot');
+if (newAppointmentRoot && readinessRoot) {
+  effect(() => {
+    const missing = agendaMissing(currentConfig.value, activeChannel.value);
+    const access = currentAccess.value;
+    mountScreen(
+      newAppointmentRoot,
+      h(NewAppointmentButton, {
+        enabled: !access || access.modules?.agenda === true,
+        complete: missing.length === 0,
+        onOpen: () => openAppointmentModal(),
+      }),
+    );
+    mountScreen(
+      readinessRoot,
+      h(AgendaReadiness, {
+        missing,
+        solo: isSoloWorkspace(),
+        canManage: currentUser.value?.canManageWorkspace === true,
+        onConfigure: goToTrainingAndHighlightMissing,
+      }),
+    );
+  });
+}
 window.addEventListener('hashchange', () => {
   if (newModal.open) closeAppointmentModal();
 });

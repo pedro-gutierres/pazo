@@ -3,7 +3,7 @@
 
 /** Scripts do painel, na ordem em que src/views/inbox.ts os carrega. */
 export const PANEL_ENTRIES = [
-  ['inbox/data', 'index.ts'],
+  ['ui', 'ui.ts'],
   ['inbox/billing', 'billing-page.ts'],
   ['inbox/onboarding', 'onboarding-page.ts'],
   ['inbox/core', 'core/index.ts'],
@@ -23,14 +23,18 @@ export const PANEL_ENTRIES = [
   ['inbox/team', 'team-page.ts'],
 ];
 
+/**
+ * Páginas públicas em módulo ES, no mesmo grafo do painel: dividem com o `ui.js` os módulos de
+ * estado compartilhado, como os avisos de campo de `form-ui.ts`.
+ */
+export const PUBLIC_MODULE_ENTRIES = [['auth-pages', 'auth-pages.ts']];
+
 /** Scripts clássicos: rodam antes da pintura da tela ou fora do painel. */
 export const CLASSIC_ENTRIES = [
   ['inbox/boot-body', 'inbox-boot-body.ts'],
   ['theme-init', 'theme-init.ts'],
-  ['auth-pages', 'auth-pages.ts'],
   ['admin', 'admin-page.ts'],
   ['landing', 'landing-page.ts'],
-  ['ui', 'ui.ts'],
 ];
 
 export const CLIENT_BUILD_OPTIONS = {

@@ -1,3 +1,13 @@
+import {
+  refreshSimulationRules,
+  pauseAttendanceSimulation,
+  setAttendanceSimulationDraft,
+} from './simulation/simulation-hooks';
+import { refreshRuleOptions } from './activation-channel-form';
+import { loadOnboarding } from './onboarding-page';
+import { showToast } from './core/feedback';
+import { selectNavigationTab } from './core/router';
+import { showFieldErrors, validateField } from './form-ui';
 import type { SupportedChannel } from '../channels/core/channels';
 import {
   type RuleDetail,
@@ -105,7 +115,7 @@ function setStep(step: 1 | 2) {
 }
 
 async function loadDirectory(focusId?: string) {
-  window.setAttendanceSimulationDraft?.();
+  setAttendanceSimulationDraft();
   const revision = ++requestVersion;
   const activeWorkspace = workspace;
   ++editorVersion;
@@ -122,8 +132,8 @@ async function loadDirectory(focusId?: string) {
   try {
     const result = await rulesApi.list(activeWorkspace);
     if (!current()) return;
-    window.refreshRuleOptions?.(result);
-    window.refreshSimulationRules?.(result);
+    refreshRuleOptions(result);
+    refreshSimulationRules(result);
     renderList(result);
   } catch (error) {
     if (current()) showDirectoryStatus((error as Error).message);
@@ -140,7 +150,7 @@ function inEditor(revision: number, activeWorkspace: string) {
 }
 
 async function openEditor(options: Entry = {}) {
-  window.setAttendanceSimulationDraft?.();
+  setAttendanceSimulationDraft();
   const activeWorkspace = workspace;
   const revision = ++editorVersion;
   ++requestVersion;
@@ -169,7 +179,7 @@ async function openEditor(options: Entry = {}) {
     }
     dirtyRef.value = false;
     showDirectoryStatus('');
-    window.pauseAttendanceSimulation?.();
+    pauseAttendanceSimulation();
     if (overview) overview.hidden = true;
     if (editor) editor.hidden = false;
     if (source) setStep(2);
@@ -184,7 +194,7 @@ function showObjectivePicker() {
 }
 
 function leaveEditor() {
-  window.setAttendanceSimulationDraft?.();
+  setAttendanceSimulationDraft();
   if (origin) {
     const channel = origin;
     ++editorVersion;
@@ -227,10 +237,8 @@ function validateDetailsForm() {
     const message = fieldProblem(field);
     if (field.validity.valid && !message) continue;
     showSection(field.closest('[role="tabpanel"]')!.id as EditorSection);
-    if (!field.validity.valid) return window.pazoUI.validateField(field);
-    return window.pazoUI.showFieldErrors([
-      { field, message, resolved: () => !fieldProblem(field) },
-    ]);
+    if (!field.validity.valid) return validateField(field);
+    return showFieldErrors([{ field, message, resolved: () => !fieldProblem(field) }]);
   }
   return true;
 }
@@ -315,7 +323,7 @@ if (overview) {
     showError('');
     if (writing || !validateDetailsForm()) return;
     try {
-      window.setAttendanceSimulationDraft?.(
+      setAttendanceSimulationDraft(
         {
           ...validateRuleDefinition(objective, readDetails()),
           behavior: readBehavior(),
@@ -326,7 +334,7 @@ if (overview) {
           if (errors.behavior) showSection('ruleBehavior');
           if (errors.name) {
             showSection('ruleConfig');
-            window.pazoUI.showFieldErrors([{ field: nameInput(), message: errors.name }]);
+            showFieldErrors([{ field: nameInput(), message: errors.name }]);
           }
           showError(Object.values(errors).join(' '));
         },

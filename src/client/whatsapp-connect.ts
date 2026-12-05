@@ -1,3 +1,7 @@
+import { applyCommercialLocks, loadOnboarding } from './onboarding-page';
+import { showToast } from './core/feedback';
+import { runConfirmedAction } from './confirmation-ui';
+import { apiFetch } from './core/fetch';
 import type { WhatsAppConnectionStatus } from '../shared/types';
 
 let whatsappConnectionState: WhatsAppConnectionStatus | null = null;
@@ -26,7 +30,7 @@ async function loadBusinessSettingsView() {
   const demoHint = document.getElementById('whatsappReviewDemoHint');
   if (demo) demo.hidden = true;
   try {
-    const res = await fetch('/api/channels/whatsapp/status');
+    const res = await apiFetch('/api/channels/whatsapp/status');
     if (res.status === 401) {
       window.location.href = '/login';
       return;
@@ -166,7 +170,7 @@ function renderSyncStatus(wa: WhatsAppConnectionStatus) {
     syncTimer = setTimeout(async () => {
       if (document.getElementById('viewSettings')?.classList.contains('hidden') || esBusy) return;
       try {
-        const response = await fetch('/api/channels/whatsapp/status');
+        const response = await apiFetch('/api/channels/whatsapp/status');
         if (response.ok && whatsappConnectionState === wa && !esBusy) {
           whatsappConnectionState = (await response.json()).whatsapp;
           renderWhatsappSettingsCard();
@@ -213,10 +217,10 @@ function ensureMetaSdkLoaded(appId: string, graphVersion?: string) {
       return;
     }
 
-    window.fbAsyncInit = finishInit;
     if (!document.getElementById('facebook-jssdk')) {
       const js = document.createElement('script');
       js.id = 'facebook-jssdk';
+      js.onload = finishInit;
       js.async = true;
       js.defer = true;
       js.crossOrigin = 'anonymous';
@@ -303,7 +307,7 @@ async function completeEmbeddedSignupExchange(
   esNotice = 'Concluindo conexão com a Meta…';
   renderWhatsappSettingsCard();
   try {
-    const res = await fetch('/api/channels/whatsapp/embedded-signup', {
+    const res = await apiFetch('/api/channels/whatsapp/embedded-signup', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ attempt_id: attemptId, code, ...session }),
@@ -322,10 +326,10 @@ async function completeEmbeddedSignupExchange(
     }
     esNotice = 'WhatsApp conectado.';
     showToast(esNotice, 'emerald');
-    await window.loadOnboarding?.();
+    await loadOnboarding();
   } catch {
     try {
-      const status = await fetch('/api/channels/whatsapp/status');
+      const status = await apiFetch('/api/channels/whatsapp/status');
       if (status.ok) whatsappConnectionState = (await status.json()).whatsapp;
     } catch {}
     esNotice = 'A conexão foi interrompida. Confira o status e tente novamente.';
@@ -360,7 +364,7 @@ async function launchMetaEmbeddedSignup() {
   renderWhatsappSettingsCard();
   try {
     const [response] = await Promise.all([
-      fetch('/api/channels/whatsapp/embedded-signup/start', { method: 'POST' }),
+      apiFetch('/api/channels/whatsapp/embedded-signup/start', { method: 'POST' }),
       ensureMetaSdkLoaded(es.app_id, es.graph_version).catch((error) => {
         esMetaSdkPromise = null;
         esInitializedAppId = null;
@@ -430,7 +434,7 @@ pinForm?.addEventListener('submit', async (event) => {
   const currentPassword = pinPassword.value;
   pinPassword.value = '';
   try {
-    const response = await fetch('/api/channels/whatsapp/registration-pin', {
+    const response = await apiFetch('/api/channels/whatsapp/registration-pin', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ currentPassword }),
@@ -449,7 +453,7 @@ pinForm?.addEventListener('submit', async (event) => {
 async function handleDisconnectWhatsApp() {
   if (!canManageWorkspaceState || esBusy) return;
   const opener = document.getElementById('btnDisconnectWhatsapp') || undefined;
-  await window.pazoUI.runConfirmedAction(
+  await runConfirmedAction(
     {
       title: 'Desconectar o WhatsApp?',
       message: whatsappConnectionState?.has_registration_pin
@@ -463,7 +467,7 @@ async function handleDisconnectWhatsApp() {
       esBusy = true;
       renderWhatsappSettingsCard();
       try {
-        const res = await fetch('/api/channels/whatsapp/disconnect', { method: 'POST' });
+        const res = await apiFetch('/api/channels/whatsapp/disconnect', { method: 'POST' });
         const data = await res.json();
         if (!res.ok || !data.success) {
           showToast(data.error || 'Erro ao desconectar WhatsApp.', 'rose');
@@ -475,7 +479,7 @@ async function handleDisconnectWhatsApp() {
         }
         esNotice = 'WhatsApp desconectado.';
         showToast(esNotice, 'emerald');
-        await window.loadOnboarding?.();
+        await loadOnboarding();
       } catch {
         showToast('Erro de conexão ao desconectar.', 'rose');
       } finally {
@@ -502,7 +506,7 @@ document.getElementById('btnWhatsAppReviewDemo')?.addEventListener('click', asyn
   button.disabled = true;
   result.textContent = 'Enviando mensagem de teste…';
   try {
-    const response = await fetch('/api/channels/whatsapp/review-demo', { method: 'POST' });
+    const response = await apiFetch('/api/channels/whatsapp/review-demo', { method: 'POST' });
     const data = await response.json();
     if (response.ok && data.messageId) {
       result.textContent =

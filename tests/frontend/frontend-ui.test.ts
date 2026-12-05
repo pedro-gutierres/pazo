@@ -21,7 +21,7 @@ import { workspaceSettingsMissing } from '../../src/shared/business-rules';
 import { ruleObjectiveSummary } from '../../src/rules/contract';
 import { PLANS } from '../../src/billing/plans';
 import { handoffRule, serviceRule, salesRule, triageRule } from '../helpers/rule-fixtures';
-import { loadScripts } from '../helpers/panel-scripts';
+import { loadScripts, panelModule } from '../helpers/panel-scripts';
 
 // DOM-only tests: no browser, network, external scripts, screenshots or layout rendering.
 async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
@@ -47,7 +47,7 @@ async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
   window.HTMLElement.prototype.getClientRects = () => [new window.DOMRect(30, 30, 220, 40)] as any;
   window.HTMLElement.prototype.getBoundingClientRect = () => new window.DOMRect(30, 30, 220, 40);
   window.HTMLElement.prototype.scrollIntoView = () => {};
-  loadScripts(window, ['inbox/data', ...scripts]);
+  loadScripts(window, scripts);
   window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
   await window.happyDOM.whenAsyncComplete();
   return window;
@@ -55,6 +55,54 @@ async function dom(html: string, scripts: string[] = ['public/js/ui.js']) {
 const source = 'public/js/ui.js';
 function trigger(window: Window, id: string) {
   return window.document.querySelector(`[data-for="${id}"] .pazo-control-trigger`) as any;
+}
+
+/**
+ * Coleta os avisos da tela como [mensagem, tom], lendo a própria caixa de aviso do painel.
+ * O tom segue as cores de `showToast`: 'amber' (aviso), 'rose' (erro) e undefined (concluído).
+ * Os avisos chegam no microtask seguinte, como qualquer MutationObserver.
+ */
+function watchToasts(window: Window, onToast?: (message: string, tone?: string) => void) {
+  const toasts: Array<[string, string | undefined]> = [];
+  const box = window.document.getElementById('toastNotification')!;
+  const message = window.document.getElementById('toastMsg')!;
+  const tones: Record<string, string | undefined> = { warning: 'amber', error: 'rose' };
+  new window.MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        const toast: [string, string | undefined] = [
+          node.textContent ?? '',
+          tones[box.dataset.toastTone ?? ''],
+        ];
+        toasts.push(toast);
+        onToast?.(...toast);
+      }
+  }).observe(message, { childList: true });
+  return toasts;
+}
+
+/**
+ * Acesso do negócio no formato de /api/onboarding, com os dois canais, para as respostas falsas.
+ * As telas importam `loadOnboarding` e desenham a Ativação a cada atualização.
+ */
+function workspaceAccess(overrides: Record<string, unknown> = {}) {
+  const channel = {
+    enabled: false,
+    ready: false,
+    can_operate: false,
+    connected: false,
+    requires_catalog: false,
+    requires_agenda: false,
+    account_label: '',
+    blockers: [],
+  };
+  return {
+    can_prepare: true,
+    can_read_history: false,
+    channels: { whatsapp: { ...channel }, instagram: { ...channel } },
+    modules: {},
+    ...overrides,
+  };
 }
 
 test('Os fluxos do Pazo não usam pop-ups nativos de confirmação, alerta ou validação', () => {
@@ -163,7 +211,7 @@ test('A confirmação do Pazo cancela sem executar e protege a ação durante o 
       requests++;
       await request;
     };
-    const cancel = window.pazoUI.runConfirmedAction(options, send);
+    const cancel = panelModule(window, 'confirmation-ui').runConfirmedAction(options, send);
     const dialog = document.getElementById('pazoConfirmDialog')!;
     assert.equal(document.activeElement?.textContent, 'Cancelar');
     dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
@@ -171,10 +219,10 @@ test('A confirmação do Pazo cancela sem executar e protege a ação durante o 
     await window.happyDOM.whenAsyncComplete();
     assert.equal(requests, 0);
     assert.equal(document.activeElement, opener);
-    const confirm = window.pazoUI.runConfirmedAction(options, send);
+    const confirm = panelModule(window, 'confirmation-ui').runConfirmedAction(options, send);
     dialog.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await window.pazoUI.runConfirmedAction(options, send);
+    await panelModule(window, 'confirmation-ui').runConfirmedAction(options, send);
     assert.equal(requests, 1);
     release();
     await confirm;
@@ -216,7 +264,7 @@ test('Dynamic dropdowns reflect loaded options, programmatic selection and disab
     assert.equal(trigger(window, 'choice').disabled, true);
     assert.equal(window.document.querySelectorAll('[data-for=choice]').length, 1);
     select.disabled = false;
-    window.pazoUI.refresh();
+    panelModule(window, 'ui').refresh();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(trigger(window, 'choice').disabled, false);
   } finally {
@@ -319,19 +367,19 @@ test('Block editor keeps day/time values and validates overnight periods', async
     field('blockDate').value = '2030-01-01';
     field('blockStartTime').value = '23:30';
     field('blockEndTime').value = '00:30';
-    assert.equal(window.syncBlockPeriod(), false);
+    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), false);
     field('blockMultipleDays').checked = true;
-    assert.equal(window.syncBlockPeriod(), false);
+    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), false);
     assert.equal(field('blockEndTime').disabled, true);
     assert.equal(field('blockEndDate').value, '2030-01-02');
     assert.equal(field('blockEndDayTime').required, true);
     field('blockEndDayTime').value = '00:45';
-    assert.equal(window.syncBlockPeriod(), true);
+    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), true);
     assert.equal(field('blockStart').value, '2030-01-01T23:30');
     assert.equal(field('blockEnd').value, '2030-01-02T00:45');
     field('blockMultipleDays').checked = false;
     field('blockEndTime').value = '23:50';
-    assert.equal(window.syncBlockPeriod(), true);
+    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), true);
     assert.equal(field('blockEnd').value, '2030-01-01T23:50');
     assert.equal(field('blockEndDayTime').disabled, true);
     assert.equal(window.document.getElementById('occupationCsv'), null);
@@ -366,14 +414,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'whatsappOperationalButton',
       'instagramOperationalButton',
       'conversationChannel',
-      'plano',
-      'checkout-free',
-      'checkout-pro',
-      'checkout-ultra',
-      'billingPortal',
-      'billingUpdatePaymentMethod',
-      'billingCheckoutModal',
-      'billingPaymentMethodModal',
+      'billingRoot',
       'businessSettingsRoot',
       'blockStart',
       'blockEnd',
@@ -392,8 +433,6 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
   try {
     let launch: any;
     let submitted: any;
-    window.applyCommercialLocks = () => {};
-    window.showToast = () => {};
     window.FB = {
       init() {},
       login(callback: (data: unknown) => void, config: unknown) {
@@ -437,13 +476,13 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
         },
       });
     }) as any;
-    await window.loadBusinessSettingsView();
+    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
     assert.equal(window.document.querySelectorAll('#btnLaunchEmbeddedSignup').length, 1);
     assert.equal(
       window.document.getElementById('btnLaunchEmbeddedSignup')!.textContent,
       'Conectar WhatsApp',
     );
-    await window.launchMetaEmbeddedSignup();
+    await panelModule(window, 'whatsapp-connect').launchMetaEmbeddedSignup();
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(JSON.parse(JSON.stringify(launch.extras)), { version: 'v5' });
     assert.deepEqual(submitted, {
@@ -504,7 +543,7 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     'public/js/inbox/settings.js',
   ]);
   const toasts: string[] = [];
-  window.showToast = (message: string) => toasts.push(message);
+  watchToasts(window, (message) => toasts.push(message));
   window.fetch = (async (url: string, init?: RequestInit) => {
     if (url === '/api/business/config' && init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body || '{}'));
@@ -553,8 +592,8 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     return okJson({});
   }) as any;
   try {
-    await window.loadBusinessConfig();
-    await window.loadWorkspaceSettingsView();
+    await panelModule(window, 'business-page').loadBusinessConfig();
+    await panelModule(window, 'settings-page').loadWorkspaceSettingsView();
     const doc = window.document;
     const root = doc.getElementById('businessSettingsRoot')!;
     const byId = (id: string) => doc.getElementById(id) as any;
@@ -633,7 +672,7 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     choose('offerings', 'online_services');
 
     // Salvar sem o essencial aponta o que falta e não envia nada.
-    await window.saveBusinessConfig();
+    await panelModule(window, 'business-page').saveBusinessConfig();
     assert.equal(saved.length, 0);
     assert.match(status(), /falta informar seu nome e o que o negócio faz/);
 
@@ -677,7 +716,7 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
 
     // Com mais de um profissional ativo, "Trabalho sozinho" mostra o aviso e trava o botão.
     choose('wsTeamStructure', 'team');
-    window.setBusinessWorkspaceMeta({ activeProfessionalsCount: 2 });
+    panelModule(window, 'business-page').setBusinessWorkspaceMeta({ activeProfessionalsCount: 2 });
     assert.equal(byId('wsSoloBlockedNotice'), null);
     choose('wsTeamStructure', 'solo');
     assert.ok(byId('wsSoloBlockedNotice'));
@@ -705,9 +744,15 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     'public/js/inbox/rules.js',
   ]);
   const savedCatalog: any[] = [];
-  window.__PAZO_CONTEXT__ = { workspaceSlug: 'solo-ws', userSlug: 'ana' };
-  window.currentUser = { canManageWorkspace: true, canManageBilling: true };
-  window.currentAccess = {
+  Object.assign(panelModule(window, 'core/context').dashboardContext, {
+    workspaceSlug: 'solo-ws',
+    userSlug: 'ana',
+  });
+  panelModule(window, 'core/state').currentUser.value = {
+    canManageWorkspace: true,
+    canManageBilling: true,
+  };
+  panelModule(window, 'core/state').currentAccess.value = {
     can_prepare: true,
     can_read_history: true,
     can_operate: true,
@@ -786,12 +831,13 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     if (url === '/api/agenda/blocks') return okJson({ blocks: [] });
     if (url === '/api/appointments') return okJson({ appointments: [] });
     if (url === '/api/rules') return okJson({ rules: [] });
-    if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
+    if (url === '/api/onboarding')
+      return okJson({ access: panelModule(window, 'core/state').currentAccess.value });
     return okJson({});
   }) as any;
   try {
     const doc = window.document;
-    window.syncWorkspaceGatingUI();
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
 
     for (const id of [
       'agendaProfessionalsLink',
@@ -804,12 +850,12 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     }
 
     // Tentar abrir rota de profissionais redireciona para Agenda
-    window.selectNavigationTab('agenda/profissionais');
+    panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
     assert.equal(doc.body.dataset.view, 'agenda');
 
     // Catálogo de serviços não mostra seletor de profissionais nem botão cadastrar profissional,
     // e traz Modalidade obrigatória com 3 opções e pré-selecionada para online
-    window.selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createService') as HTMLButtonElement).click();
     assert.equal(doc.getElementById('catalogProfessionals'), null);
@@ -826,7 +872,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     assert.equal(modalitySelect.value, 'online');
 
     // Funil de qualificação com reunião oculta o seletor de closers
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createRule') as HTMLButtonElement).click();
     (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
@@ -930,21 +976,30 @@ test('Registration sends a code, verifies email, then creates an empty account',
       });
     }) as any;
     field('email').value = 'invalido';
-    await window.nextQuizStep();
+    window.document.getElementById('quizNextBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(calls.length, 0);
     field('email').value = 'mariana@example.test';
-    await window.nextQuizStep();
+    window.document.getElementById('quizNextBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(calls[0].url, '/api/auth/register/code');
     assert.equal(field('quizStepLabel').textContent, 'Etapa 2 de 3');
     field('verificationCode').value = '123456';
-    await window.nextQuizStep();
+    window.document.getElementById('quizNextBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(calls[1].url, '/api/auth/register/verify');
     assert.equal(field('quizStepLabel').textContent, 'Etapa 3 de 3');
     field('password').value = 'curta';
-    await window.handleRegister({ preventDefault() {} });
+    window.document
+      .getElementById('registerQuiz')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(calls.length, 2);
     field('password').value = 'senha-segura';
-    await window.handleRegister({ preventDefault() {} });
+    window.document
+      .getElementById('registerQuiz')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(calls[2].url, '/api/auth/register');
     assert.deepEqual(Object.keys(calls[2].body).sort(), ['email', 'password', 'verificationToken']);
     assert.equal(window.location.pathname, '/u_test/dashboard');
@@ -967,13 +1022,16 @@ test('Login reports invalid credentials and restores its submit button', async (
         status: 401,
       });
     }) as any;
-    await window.handleLogin({ preventDefault() {} });
+    window.document
+      .getElementById('loginForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(
       window.document.getElementById('errorMessage')!.textContent,
       'Credenciais inválidas.',
     );
     assert.equal((window.document.getElementById('submitBtn') as any).disabled, false);
-    window.togglePasswordVisibility();
+    window.document.getElementById('togglePassword')!.click();
     assert.equal((window.document.getElementById('password') as any).type, 'text');
   } finally {
     await window.happyDOM.close();
@@ -989,7 +1047,7 @@ test('Login page supports forgot password and reset password transitions and val
     assert.equal(window.document.getElementById('resetForm')!.classList.contains('hidden'), true);
 
     // Click "Esqueci minha senha"
-    window.showForgotPassword();
+    window.document.getElementById('forgotPasswordBtn')!.click();
     assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), true);
     assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), false);
     assert.equal(window.document.getElementById('authTitle')!.textContent, 'Recuperar senha');
@@ -1002,7 +1060,10 @@ test('Login page supports forgot password and reset password transitions and val
       return new window.Response(JSON.stringify({ success: true }), { status: 200 });
     }) as any;
 
-    await window.handleForgotPassword({ preventDefault() {} });
+    window.document
+      .getElementById('forgotForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.getElementById('resetForm')!.classList.contains('hidden'), false);
     assert.equal((window.document.getElementById('resetEmail') as any).value, 'doutor@exemplo.com');
     assert.equal(
@@ -1014,7 +1075,10 @@ test('Login page supports forgot password and reset password transitions and val
     (window.document.getElementById('resetCode') as any).value = '123456';
     (window.document.getElementById('newPassword') as any).value = 'nova-senha-123';
     (window.document.getElementById('confirmNewPassword') as any).value = 'senha-diferente';
-    await window.handleResetPassword({ preventDefault() {} });
+    window.document
+      .getElementById('resetForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     const mismatch = window.document.getElementById('confirmNewPassword')!;
     assert.equal(
       window.document.getElementById(mismatch.getAttribute('aria-describedby')!)?.textContent,
@@ -1032,7 +1096,10 @@ test('Login page supports forgot password and reset password transitions and val
       return new window.Response(JSON.stringify({ success: true }), { status: 200 });
     }) as any;
 
-    await window.handleResetPassword({ preventDefault() {} });
+    window.document
+      .getElementById('resetForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), false);
     assert.equal((window.document.getElementById('email') as any).value, 'doutor@exemplo.com');
     assert.equal(
@@ -1046,7 +1113,10 @@ test('Login page supports forgot password and reset password transitions and val
 test('The actual dashboard initializes and navigates all eight pages with offline API fixtures', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), []);
   const errors: string[] = [];
-  window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'test' };
+  Object.assign(panelModule(window, 'core/context').dashboardContext, {
+    userSlug: 'u_test',
+    workspaceSlug: 'test',
+  });
   window.history.replaceState(null, '', '/u_test/test');
   window.console.error = (...values: any[]) =>
     errors.push(values.map((value) => value?.stack || String(value)).join(' '));
@@ -1190,7 +1260,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'inbox/simulation',
     ];
     loadScripts(window, scripts);
-    await window.init();
+    await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.title, 'Regras | Pazo');
     assert.equal(window.document.querySelector('h1')?.textContent, 'Regras');
@@ -1251,9 +1321,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     );
     // Sem regras salvas, o simulador da lista fica escondido.
     assert.equal(simulator.hidden, true);
-    window.refreshSimulationRules!([{ id: 'r1', name: 'Agendar' } as any]);
+    panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([
+      { id: 'r1', name: 'Agendar' } as any,
+    ]);
     assert.equal(simulator.hidden, false);
-    window.refreshSimulationRules!([]);
+    panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([]);
     assert.equal(simulator.hidden, true);
     assert.equal(form.hidden, false);
     assert.equal(doc.getElementById('simulationMessages')!.hidden, false);
@@ -1329,7 +1401,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'account',
       'chat',
     ]) {
-      window.selectNavigationTab(page);
+      panelModule(window, 'core/router').selectNavigationTab(page);
       await window.happyDOM.whenAsyncComplete();
       assert.equal(
         window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),
@@ -1347,7 +1419,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'), null);
     assert.ok(window.document.getElementById('conversationList'));
     assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Conversas');
-    window.toggleVerticalMenu({ stopPropagation() {} });
+    panelModule(window, 'core/navigation').toggleVerticalMenu({ stopPropagation() {} });
     assert.equal(
       window.document.getElementById('verticalMenuTrigger')!.getAttribute('aria-expanded'),
       'true',
@@ -1375,7 +1447,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'chat',
     ]) {
       window.history.replaceState(null, '', '#' + tab);
-      await window.init();
+      await panelModule(window, 'core/session').init();
       await window.happyDOM.whenAsyncComplete();
       assert.equal(
         window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),
@@ -1383,7 +1455,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       );
     }
     window.history.replaceState(null, '', '#config');
-    await window.init();
+    await panelModule(window, 'core/session').init();
     assert.equal(window.location.hash, '#config');
     assert.equal(
       window.document.getElementById('selectedMenuLabel')!.textContent,
@@ -1391,7 +1463,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     );
     for (const hash of ['#invalid', '#constructor', '#toString', '#support']) {
       window.history.replaceState(null, '', hash);
-      await window.init();
+      await panelModule(window, 'core/session').init();
       await window.happyDOM.whenAsyncComplete();
       assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Regras');
     }
@@ -1404,8 +1476,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       rule: { id: 'wa', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '1' },
       blockers: ['business_info'],
     });
-    await window.loadOnboarding();
-    window.refreshSimulationRules([
+    await panelModule(window, 'onboarding-page').loadOnboarding();
+    panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([
       { id: 'wa', name: 'Qualificar', updated_at: '1' },
       { id: 'ig', name: 'Enviar link', updated_at: '1' },
     ]);
@@ -1418,7 +1490,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     access.setup.has_business_info = true;
     instagram.blockers = ['rule'];
     Object.assign(whatsappState, { can_simulate: true, blockers: ['whatsapp_connection'] });
-    await window.loadOnboarding();
+    await panelModule(window, 'onboarding-page').loadOnboarding();
     assert.equal(form.hidden, false);
     simulationInput.value = 'Olá, quero pedir informações';
     simulationInput.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -1433,8 +1505,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       blockers: [],
       account_label: '5511000000000',
     });
-    await window.loadOnboarding();
-    window.selectNavigationTab('ativacao');
+    await panelModule(window, 'onboarding-page').loadOnboarding();
+    panelModule(window, 'core/router').selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('whatsappRuleCard')!.hidden, false);
     assert.equal(doc.getElementById('instagramRuleCard')!.hidden, true);
@@ -1480,7 +1552,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     ]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent, 'IA ativa');
 
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -1495,10 +1567,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       blockers: [],
       account_label: '@solar.norte',
     });
-    await window.loadOnboarding();
+    await panelModule(window, 'onboarding-page').loadOnboarding();
     assert.equal(doc.getElementById('simulationRule')!.textContent, 'Enviar link');
     assert.equal(form.hidden, false);
-    window.selectNavigationTab('ativacao');
+    panelModule(window, 'core/router').selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
     doc
       .getElementById('whatsappAttendanceTab')!
@@ -1546,21 +1618,25 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     );
     assert.deepEqual(simulatedChannels, ['whatsapp']);
     access.modules.agenda = false;
-    window.currentUser = { ...window.currentUser, workspaceRole: 'admin', canManageBilling: false };
-    await window.loadOnboarding();
+    panelModule(window, 'core/state').currentUser.value = {
+      ...panelModule(window, 'core/state').currentUser.value,
+      workspaceRole: 'admin',
+      canManageBilling: false,
+    };
+    await panelModule(window, 'onboarding-page').loadOnboarding();
     assert.equal((window.document.querySelector('[data-nav-tab="agenda"]') as any).hidden, true);
     assert.equal((window.document.querySelector('[data-nav-tab="plan"]') as any).hidden, true);
-    window.selectNavigationTab('plan');
+    panelModule(window, 'core/router').selectNavigationTab('plan');
     assert.equal(window.document.body.dataset.view, 'chat');
-    window.currentUser = {
-      ...window.currentUser,
+    panelModule(window, 'core/state').currentUser.value = {
+      ...panelModule(window, 'core/state').currentUser.value,
       workspaceRole: 'member',
       canManageWorkspace: false,
     };
-    window.renderOnboarding();
-    window.selectNavigationTab('regras');
+    panelModule(window, 'onboarding-page').renderOnboarding();
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     assert.equal(window.document.body.dataset.view, 'chat');
-    window.selectNavigationTab('ativacao');
+    panelModule(window, 'core/router').selectNavigationTab('ativacao');
     assert.equal(window.document.body.dataset.view, 'chat');
     assert.match(window.location.hash, /^#conversas/);
     assert.equal(simulator.hidden, true);
@@ -1594,9 +1670,9 @@ test('Falha ao carregar a conta interrompe a inicialização do painel', async (
       'inbox/settings',
       'inbox/support',
     ]);
-    window.showToast = (message: string) => toasts.push(message);
+    watchToasts(window, (message) => toasts.push(message));
     window.console.error = () => {};
-    await window.init();
+    await panelModule(window, 'core/session').init();
     assert.deepEqual(requests, ['/api/auth/me']);
     assert.equal(toasts.length, 1);
     assert.ok(toasts[0].includes('Não foi possível carregar sua conta'));
@@ -1847,9 +1923,12 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
       whatsapp: { can_simulate: true, rule: { id: 'wa', name: 'WhatsApp', updated_at: '1' } },
       instagram: { can_simulate: true, rule: { id: 'ig', name: 'Instagram', updated_at: '1' } },
     };
-    window.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { channels };
-    window.refreshSimulationRules([
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { channels };
+    panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([
       { id: 'wa', name: 'WhatsApp', updated_at: '1' },
       { id: 'ig', name: 'Instagram', updated_at: '1' },
     ]);
@@ -1976,7 +2055,7 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
     await respond(5, { reply: 'Áudio recebido', transcript: 'Oi, quero ajuda' });
     assert.match(field('simulationMessages').textContent, /Oi, quero ajuda/);
     assert.ok(field('simulationMessages').querySelector('[data-chat-action="play"]'));
-    window.refreshSimulationRules([
+    panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([
       { id: 'wa', name: 'WhatsApp', updated_at: '2' },
       { id: 'ig', name: 'Instagram', updated_at: '1' },
     ]);
@@ -2015,7 +2094,7 @@ test('Client sidebar separates operation and account controls without an adminis
       );
     }
     const toggle = footer.querySelector('button')!;
-    window.toggleSidebarCollapse();
+    panelModule(window, 'core/navigation').toggleSidebarCollapse();
     sidebar
       .querySelector('[data-nav-tab="agenda"]')!
       .dispatchEvent(
@@ -2027,7 +2106,7 @@ test('Client sidebar separates operation and account controls without an adminis
     );
     assert.ok(!sidebar.classList.contains('pazo-sidebar-peek'));
     assert.ok(window.document.body.classList.contains('pazo-sidebar-collapsed'));
-    window.toggleSidebarCollapse();
+    panelModule(window, 'core/navigation').toggleSidebarCollapse();
     assert.ok(!window.document.body.classList.contains('pazo-sidebar-collapsed'));
     assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 15);
   } finally {
@@ -2133,7 +2212,10 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
   assert.ok(html.includes('/js/inbox/boot-body.js'));
   const window = await dom(html, []);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'loja' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'loja',
+    });
     window.sessionStorage.setItem(key, '1');
     window.sessionStorage.setItem(
       'pazo_support_selection:u_test',
@@ -2246,13 +2328,14 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
     const requests: string[] = [];
     assert.equal(menu.hidden, true);
     assert.equal(doc.getElementById('viewWorkspaceRequired'), null);
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: '',
+    });
     window.setInterval = (() => 1) as typeof window.setInterval;
     window.location.assign = (url: string) => {
       destinations.push(url);
     };
-    window.loadAccountWorkspaces = () => {};
-    window.loadAccountInvites = () => {};
     window.fetch = (async (url: string) => {
       requests.push(url);
       if (url === '/api/auth/me') {
@@ -2278,7 +2361,7 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
     }) as any;
 
     window.history.replaceState(null, '', '/u_test/dashboard?origem=atalho#conversas');
-    await window.init();
+    await panelModule(window, 'core/session').init();
     assert.equal(
       window.location.pathname + window.location.search + window.location.hash,
       '/u_test/dashboard?origem=atalho',
@@ -2315,12 +2398,12 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
       assert.equal(window.location.hash, '', tab);
       assert.equal(doc.body.dataset.view, 'overview', tab);
     }
-    window.selectNavigationTab('agenda');
+    panelModule(window, 'core/router').selectNavigationTab('agenda');
     assert.equal(window.location.hash, '');
     assert.deepEqual(requests, ['/api/auth/me', '/api/time', '/api/workspaces']);
 
     window.history.replaceState(null, '', '#account');
-    await window.init();
+    await panelModule(window, 'core/session').init();
     assert.equal(doc.body.dataset.view, 'account');
     assert.equal(window.location.hash, '#account');
     assert.equal(menu.hidden, true);
@@ -2350,10 +2433,15 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
   try {
     const doc = window.document;
     assert.equal(doc.getElementById('verticalMenuDropdown')!.hidden, false);
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'consultorio' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'consultorio',
+    });
     window.history.replaceState(null, '', '/u_test/consultorio?origem=atalho');
-    window.pazoState.currentUser = { canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true, followup: true } };
+    panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
+    panelModule(window, 'core/state').currentAccess.value = {
+      modules: { agenda: true, followup: true },
+    };
     const destinations: string[] = [];
     window.location.assign = (url: string) => {
       destinations.push(url);
@@ -2365,14 +2453,14 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
           { id: 'b', slug: 'estudio', name: 'Estúdio', role: 'member' },
         ],
       })) as any;
-    await window.loadSidebarWorkspaces();
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
 
     const selector = doc.getElementById('sidebarWorkspaceBtn')!;
     const target = doc.querySelector<HTMLButtonElement>(
       '#sidebarWorkspacesList [data-workspace-slug="estudio"]',
     )!;
     for (const tab of ['conversas', 'conversas/instagram', 'agenda', 'followup']) {
-      window.selectNavigationTab(tab);
+      panelModule(window, 'core/router').selectNavigationTab(tab);
       selector.click();
       target.click();
       assert.equal(destinations.at(-1), '/u_test/estudio#' + tab);
@@ -2384,11 +2472,13 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
   }
 });
 
-test('O interceptor mantém método, corpo e cabeçalhos de Request no mesmo workspace', async () => {
+test('O cliente da API mantém método, corpo e cabeçalhos de Request no mesmo workspace', async () => {
   const window = await dom(INBOX_HTML, []);
   try {
-    const { transformSync } = await import('esbuild');
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'consultorio' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'consultorio',
+    });
     window.fetch = (async (input, init) =>
       window.Response.json({
         method: input.method,
@@ -2400,16 +2490,13 @@ test('O interceptor mantém método, corpo e cabeçalhos de Request no mesmo wor
           ]),
         ),
       })) as typeof window.fetch;
-    const { code } = transformSync(fs.readFileSync('src/client/core/fetch.ts', 'utf8'), {
-      loader: 'ts',
-    });
-    window.eval(code);
+    const { apiFetch } = panelModule(window, 'core/fetch');
     const request = new window.Request('https://unit.invalid/api/appointments', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{"id":1}',
     });
-    const result = await (await window.fetch(request)).json();
+    const result = await (await apiFetch(request)).json();
     assert.deepEqual(result, {
       method: 'POST',
       body: '{"id":1}',
@@ -2420,7 +2507,7 @@ test('O interceptor mantém método, corpo e cabeçalhos de Request no mesmo wor
       },
     });
     const external = await (
-      await window.fetch(new window.Request('https://elsewhere.invalid/api/appointments'))
+      await apiFetch(new window.Request('https://elsewhere.invalid/api/appointments'))
     ).json();
     assert.deepEqual(external.headers, {});
   } finally {
@@ -2431,14 +2518,17 @@ test('O interceptor mantém método, corpo e cabeçalhos de Request no mesmo wor
 test('Visão geral oferece o modal de primeiro workspace após confirmar a lista vazia', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: '',
+    });
     const doc = window.document;
     const empty = doc.getElementById('overviewEmptyState')!;
     window.fetch = (async () => new window.Response(null, { status: 503 })) as any;
-    await window.loadSidebarWorkspaces();
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
     assert.equal(empty.hidden, true);
     window.fetch = (async () => window.Response.json({ workspaces: [] })) as any;
-    await window.loadSidebarWorkspaces();
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
     assert.equal(empty.hidden, false);
     assert.equal(doc.getElementById('overviewContent')!.hidden, true);
     const create = empty.querySelector('button')!;
@@ -2469,7 +2559,7 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
     loadScripts(window, ['inbox/core']);
     window.sessionStorage.setItem('pazo_entry_reveal', '1');
     window.document.documentElement.classList.add('pazo-entry-pending');
-    window.revealAccountEntry();
+    panelModule(window, 'core/navigation').revealAccountEntry();
     assert.ok(window.document.documentElement.classList.contains('pazo-entry-revealing'));
     assert.equal(timers[0].delay, 550);
     timers[0].callback();
@@ -2480,7 +2570,7 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
     assert.ok(INBOX_HTML.includes('/js/theme-init.js'));
     loadScripts(window, ['theme-init']);
     assert.ok(!window.document.documentElement.classList.contains('pazo-entry-pending'));
-    window.revealAccountEntry();
+    panelModule(window, 'core/navigation').revealAccountEntry();
     assert.equal(window.sessionStorage.getItem('pazo_entry_reveal'), null);
   } finally {
     await window.happyDOM.close();
@@ -2538,12 +2628,15 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     let submitted: any;
     let writes = 0;
     const notifications: Array<[string, string?]> = [];
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
-    window.showToast = (message: string, color?: string) => {
-      notifications.push([message, color]);
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
     };
+    const workspace = workspaceAccess({ modules: { agenda: true } });
+    panelModule(window, 'core/state').currentAccess.value = workspace;
+    watchToasts(window, (message, color) => notifications.push([message, color]));
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/onboarding') return window.Response.json({ access: workspace });
       if (init?.method === 'DELETE') {
         if (path === '/api/catalog/revisao') {
           assert.deepEqual(JSON.parse(String(init.body)), { revision: 'primeira' });
@@ -2588,7 +2681,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       }
       return window.Response.json({ items, professionals, revision: 'primeira' });
     }) as any;
-    window.selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(
       Array.from(
@@ -2683,7 +2776,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     servicePricing.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(servicePrice.disabled, true);
     assert.equal(serviceCurrency.disabled, true);
-    window.selectNavigationTab('offers');
+    panelModule(window, 'core/router').selectNavigationTab('offers');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#catalogo/produtos');
     assert.equal(
@@ -2920,29 +3013,30 @@ test('Automatic status refresh handles transport failures without false save err
   const window = await dom(INBOX_HTML, []);
   try {
     const toasts: string[] = [];
-    window.showToast = (message: string) => toasts.push(message);
+    watchToasts(window, (message) => toasts.push(message));
     window.console.warn = () => {};
-    loadScripts(window, ['inbox/onboarding']);
-    window.renderOnboarding = () => {};
-    let billingCalls = 0;
-    window.loadBilling = async () => {
-      billingCalls++;
-    };
+    loadScripts(window, ['inbox/onboarding', 'inbox/settings']);
+    const access = workspaceAccess();
     window.fetch = (async () => new window.Response('{}', { status: 500 })) as any;
-    assert.equal(await window.loadOnboarding({ background: true }), false);
+    assert.equal(
+      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      false,
+    );
     assert.deepEqual(toasts, []);
     window.fetch = (async () =>
-      new window.Response(JSON.stringify({ access: { can_read_history: false } }), {
+      new window.Response(JSON.stringify({ access }), {
         status: 200,
       })) as any;
-    assert.equal(await window.loadOnboarding(), true);
-    billingCalls = 0;
+    assert.equal(await panelModule(window, 'onboarding-page').loadOnboarding(), true);
     const field = window.document.getElementById('spCurrentPassword') as any;
     field.value = 'Alteração ainda não salva';
     window.fetch = (async () => {
       throw new TypeError('Failed to fetch');
     }) as any;
-    assert.equal(await window.loadOnboarding({ background: true }), false);
+    assert.equal(
+      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      false,
+    );
     assert.deepEqual(toasts, []);
     assert.ok(
       window.document
@@ -2952,42 +3046,47 @@ test('Automatic status refresh handles transport failures without false save err
     assert.equal(field.value, 'Alteração ainda não salva');
     for (const status of [429, 503]) {
       window.fetch = (async () => new window.Response('{}', { status })) as any;
-      await window.loadOnboarding({ background: true });
+      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
       assert.equal(toasts.length, 0);
     }
     window.fetch = (async () => {
       throw new TypeError('Failed to fetch');
     }) as any;
-    await window.loadOnboarding();
+    await panelModule(window, 'onboarding-page').loadOnboarding();
     assert.equal(toasts.length, 1);
     assert.ok(toasts[0].includes('Verifique sua conexão'));
     assert.ok(!toasts[0].includes('Failed to fetch'));
     for (const status of [401, 403]) {
       window.fetch = (async () => new window.Response('{}', { status })) as any;
-      await window.loadOnboarding({ background: true });
+      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
       assert.equal(toasts.length, status === 401 ? 2 : 3);
     }
     window.fetch = (async () =>
-      new window.Response(JSON.stringify({ access: { can_read_history: false } }), {
+      new window.Response(JSON.stringify({ access }), {
         status: 200,
       })) as any;
-    assert.equal(await window.loadOnboarding({ background: true }), true);
+    assert.equal(
+      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      true,
+    );
     assert.ok(
       window.document.getElementById('onboardingRefreshNotice')!.classList.contains('hidden'),
     );
-    assert.equal(billingCalls, 0);
+    // A atualização do status não recarrega o Plano: a tela nem chegou a ser desenhada.
+    assert.equal(window.document.getElementById('billingRoot')!.childElementCount, 0);
     let resolve!: (response: any) => void,
       calls = 0;
     window.fetch = (() => {
       calls++;
       return new Promise((r) => (resolve = r));
     }) as any;
-    const pending = window.loadOnboarding({ background: true });
-    assert.equal(await window.loadOnboarding({ background: true }), false);
-    assert.equal(calls, 1);
-    resolve(
-      new window.Response(JSON.stringify({ access: { can_read_history: false } }), { status: 200 }),
+    const pending = panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
+    assert.equal(
+      await panelModule(window, 'onboarding-page').loadOnboarding({ background: true }),
+      false,
     );
+    assert.equal(calls, 1);
+    resolve(new window.Response(JSON.stringify({ access }), { status: 200 }));
     assert.equal(await pending, true);
     assert.equal(field.value, 'Alteração ainda não salva');
     const timers: (() => void)[] = [];
@@ -3002,7 +3101,7 @@ test('Automatic status refresh handles transport failures without false save err
           reject(new window.DOMException('Aborted', 'AbortError')),
         ),
       )) as any;
-    const timed = window.loadOnboarding({ background: true });
+    const timed = panelModule(window, 'onboarding-page').loadOnboarding({ background: true });
     timers[0]();
     assert.equal(await timed, false);
     window.setTimeout = originalTimeout;
@@ -3026,12 +3125,14 @@ test('Returning to email requires a new code before setting a password', async (
       )) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
     field('email').value = 'pessoa@example.test';
-    await window.nextQuizStep();
+    window.document.getElementById('quizNextBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
     field('verificationCode').value = '123456';
-    await window.nextQuizStep();
-    window.previousQuizStep();
+    window.document.getElementById('quizNextBtn')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    window.document.getElementById('quizBackBtn')!.click();
     assert.equal(field('quizStepLabel').textContent, 'Etapa 2 de 3');
-    window.previousQuizStep();
+    window.document.getElementById('quizBackBtn')!.click();
     assert.equal(field('quizStepLabel').textContent, 'Etapa 1 de 3');
     assert.equal(field('email').value, 'pessoa@example.test');
   } finally {
@@ -3046,7 +3147,7 @@ test('Account popover opens below the header button and contains the theme contr
     const menu = window.document.getElementById('accountQuickMenu') as any,
       trigger = window.document.getElementById('accountMenuTrigger') as any;
     trigger.getBoundingClientRect = () => new window.DOMRect(window.innerWidth - 60, 6, 48, 36);
-    window.toggleAccountMenu();
+    panelModule(window, 'core/navigation').toggleAccountMenu();
     assert.equal(menu.style.top, '50px');
     assert.equal(menu.style.right, '12px');
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
@@ -3055,10 +3156,10 @@ test('Account popover opens below the header button and contains the theme contr
       !window.document.querySelector('.pazo-sidebar-footer [data-account-action="toggle-theme"]'),
     );
     window.document.documentElement.classList.remove('dark');
-    window.updateAccountThemeLabel();
+    panelModule(window, 'core/theme').updateAccountThemeLabel();
     assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo escuro');
-    window.toggleTheme();
-    window.updateAccountThemeLabel();
+    panelModule(window, 'core/theme').toggleTheme();
+    panelModule(window, 'core/theme').updateAccountThemeLabel();
     assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo claro');
   } finally {
     await window.happyDOM.close();
@@ -3066,8 +3167,12 @@ test('Account popover opens below the header button and contains the theme contr
 });
 
 test('Plans and payment controls belong to their own page', async () => {
-  const window = await dom(INBOX_HTML, []);
+  const window = await dom(INBOX_HTML, ['public/js/inbox/billing.js']);
   try {
+    panelModule(window, 'core/state').currentUser.value = { canManageBilling: true };
+    window.fetch = (async () =>
+      new Response(JSON.stringify({ enabled: false, plan: 'free', plans: PLANS }))) as any;
+    await panelModule(window, 'billing/overview').loadBilling();
     const home = window.document.getElementById('viewRules')!,
       plan = window.document.getElementById('viewPlan')!;
     for (const id of [
@@ -3111,11 +3216,12 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
       ends_at: '2026-12-02T16:30:00Z',
       pending: null as any,
     };
-    window.eval(
-      'var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};',
-    );
+    panelModule(window, 'core/state').currentUser.value = {
+      canManageWorkspace: true,
+      canManageBilling: true,
+    };
     window.fetch = (async () => new Response(JSON.stringify(data))) as any;
-    await window.loadBilling();
+    await panelModule(window, 'billing/overview').loadBilling();
     const node = (id: string) => window.document.getElementById(id)!;
     assert.ok(node('checkout-pro').classList.contains('hidden'));
     assert.ok(node('checkout-free').classList.contains('hidden'));
@@ -3135,15 +3241,15 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
       return 1;
     };
     window.cancelAnimationFrame = () => {};
-    window.setPlanCycle('monthly');
-    await window.loadBilling();
+    panelModule(window, 'billing/overview').setPlanCycle('monthly');
+    await panelModule(window, 'billing/overview').loadBilling();
     assert.equal(node('planOffers').dataset.cycle, 'monthly');
     frame!(0);
     frame!(160);
     assert.ok(Number(ultraPrice.textContent) > 414 && Number(ultraPrice.textContent) < 497);
     frame!(320);
     assert.equal(ultraPrice.textContent, '497');
-    window.setPlanCycle('yearly');
+    panelModule(window, 'billing/overview').setPlanCycle('yearly');
     frame!(400);
     frame!(720);
     assert.equal(ultraPrice.textContent, '414,17');
@@ -3153,14 +3259,14 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     assert.equal(node('billingUpdatePaymentMethod').textContent, 'Alterar cartão');
     assert.equal(node('billingRenewalAction').textContent, 'Desativar renovação');
     data.pending = { plan: 'ultra', effective_at: data.ends_at, status: 'applied' };
-    await window.loadBilling();
+    await panelModule(window, 'billing/overview').loadBilling();
     assert.equal(node('billingNextLabel').textContent, 'Troca agendada para o Ultra');
     assert.ok(node('checkout-ultra').classList.contains('hidden'));
     assert.equal(node('plan-ultra-badge').textContent, 'Troca agendada');
     data.auto_renew = false;
     data.renewal_canceled = true;
     data.pending = null;
-    await window.loadBilling();
+    await panelModule(window, 'billing/overview').loadBilling();
     assert.equal(node('billingNextLabel').textContent, 'Renovação desativada');
     assert.match(node('billingNextDetails').textContent, /sem nova cobrança automática/);
     assert.equal(node('billingRenewalAction').textContent, 'Reativar renovação');
@@ -3190,9 +3296,10 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
     };
     let mountedTarget = '',
       confirmedCalls = 0;
-    window.eval(
-      'var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};',
-    );
+    panelModule(window, 'core/state').currentUser.value = {
+      canManageWorkspace: true,
+      canManageBilling: true,
+    };
     window.Stripe = (key: string) => ({
       initCheckoutElementsSdk: async ({ clientSecret }: any) => {
         assert.equal(key, 'pk_test_mock');
@@ -3255,8 +3362,8 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
       throw new Error('Unexpected fetch ' + url);
     }) as any;
 
-    await window.loadBilling();
-    await window.openPazoCheckout('pro');
+    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/checkout').openPazoCheckout('pro');
     const modal = window.document.getElementById('billingCheckoutModal')!;
     assert.ok(!modal.classList.contains('hidden'));
     assert.equal(mountedTarget, '#billingPaymentElement');
@@ -3268,7 +3375,7 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
       { url: '/api/billing/checkout', plan: 'pro', cycle: 'yearly', offer_id: 'pro-v1' },
     ]);
 
-    await window.submitBillingCheckout();
+    await panelModule(window, 'billing/checkout').submitBillingCheckout();
     assert.equal(confirmedCalls, 1);
     assert.deepEqual(requests.at(-1), { url: '/api/billing/confirm', session_id: 'cs_test_123' });
     assert.ok(modal.classList.contains('hidden'));
@@ -3300,9 +3407,10 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
       ends_at: '2026-12-30T12:00:00Z',
       pending: null,
     };
-    window.eval(
-      'var currentUser={canManageWorkspace:true,canManageBilling:true}; var showToast=()=>{};',
-    );
+    panelModule(window, 'core/state').currentUser.value = {
+      canManageWorkspace: true,
+      canManageBilling: true,
+    };
     window.Stripe = () => ({
       elements: () => ({ create: () => ({ mount() {}, destroy() {} }) }),
       confirmSetup: async ({ redirect }: any) => {
@@ -3346,15 +3454,15 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
       throw new Error('Unexpected fetch ' + url);
     }) as any;
 
-    await window.loadBilling();
-    await window.openPazoCheckout('ultra');
+    await panelModule(window, 'billing/overview').loadBilling();
+    await panelModule(window, 'billing/checkout').openPazoCheckout('ultra');
     assert.ok(
       !window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'),
     );
     assert.ok(
       window.document.getElementById('billingPaymentElementWrap')!.classList.contains('hidden'),
     );
-    await window.submitBillingCheckout();
+    await panelModule(window, 'billing/checkout').submitBillingCheckout();
     assert.deepEqual(requests.slice(0, 2), [
       { url: '/api/billing/preview', plan: 'ultra', cycle: 'yearly' },
       {
@@ -3367,10 +3475,10 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
     ]);
     assert.ok(window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'));
 
-    await window.openPaymentMethodModal();
+    await panelModule(window, 'billing/payment-method').openPaymentMethodModal();
     const pmModal = window.document.getElementById('billingPaymentMethodModal')!;
     assert.ok(!pmModal.classList.contains('hidden'));
-    await window.submitPaymentMethodModal();
+    await panelModule(window, 'billing/payment-method').submitPaymentMethodModal();
     assert.equal(setupConfirmed, 1);
     assert.deepEqual(requests.at(-1), {
       url: '/api/billing/payment-method/confirm',
@@ -3390,7 +3498,10 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     const invited = { id: 'member', slug: 'ws_member', is_owner: false };
     let workspaces = [other, own, invited];
     const sent: any[] = [];
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: own.slug };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: own.slug,
+    });
     window.fetch = (async (_input: unknown, init?: RequestInit) => {
       if (init?.method === 'POST') {
         sent.push(JSON.parse(String(init.body)));
@@ -3404,7 +3515,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
       }
       return new window.Response(JSON.stringify({ workspaces, userSlug: 'u_test' }));
     }) as any;
-    window.openCreateWorkspaceModal();
+    panelModule(window, 'core/workspaces').openCreateWorkspaceModal();
     const name = window.document.getElementById('newWorkspaceName') as any;
     const link = window.document.getElementById('createWsPlanLink') as any;
     assert.equal(
@@ -3413,7 +3524,7 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
       'Checkbox de saúde removido do modal de workspace',
     );
     name.value = 'Segundo negócio';
-    await window.handleCreateWorkspaceSubmit(null);
+    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit(null);
     assert.equal(name.value, 'Segundo negócio');
     assert.deepEqual(sent[0], {
       name: 'Segundo negócio',
@@ -3426,11 +3537,11 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     assert.equal(link.getAttribute('href'), '/u_test/ws_own#plan');
     assert.equal(link.classList.contains('hidden'), false);
 
-    window.__PAZO_CONTEXT__.workspaceSlug = invited.slug;
-    await window.handleCreateWorkspaceSubmit(null);
+    panelModule(window, 'core/context').dashboardContext.workspaceSlug = invited.slug;
+    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit(null);
     assert.equal(link.getAttribute('href'), '/u_test/ws_other#plan');
     workspaces = [invited];
-    await window.handleCreateWorkspaceSubmit(null);
+    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit(null);
     assert.equal(link.classList.contains('hidden'), true);
     assert.equal(
       !window.document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!.open,
@@ -3457,15 +3568,21 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       { id: 'suporte', name: 'Suporte', objective_type: 'support_triage', active: true },
       { id: 'inativo', name: 'Desativado', objective_type: 'schedule_service', active: false },
     ];
-    window.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    const whatsapp = { can_simulate: true, rule: funnels[0] };
-    window.currentAccess = { modules: { agenda: false }, channels: { whatsapp } };
-    window.loadOnboarding = async () => {
-      whatsapp.rule = funnels.find((funnel) => funnel.id === settings.rule_id)!;
-      window.refreshAttendanceSimulation();
-      return true;
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
     };
+    const workspace = workspaceAccess({ modules: { agenda: false } });
+    const whatsapp = Object.assign(workspace.channels.whatsapp, {
+      can_simulate: true,
+      rule: funnels[0],
+    });
+    panelModule(window, 'core/state').currentAccess.value = workspace;
     window.fetch = (async (url: string, init?: RequestInit) => {
+      if (url === '/api/onboarding') {
+        whatsapp.rule = funnels.find((funnel) => funnel.id === settings.rule_id)!;
+        return window.Response.json({ access: workspace });
+      }
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
         requests.push(patch);
@@ -3481,7 +3598,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       );
     }) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
-    await window.loadRuleChannels();
+    await panelModule(window, 'activation-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, '');
     assert.equal(field('whatsappSavedRule').hidden, true);
     assert.equal(field('ruleBindingHint').hidden, true);
@@ -3499,7 +3616,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     hasFunnels = true;
     settings.rule_id = 'vender';
     instagramSettings.rule_id = 'vender';
-    await window.loadRuleChannels();
+    await panelModule(window, 'activation-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions').checked, false);
     const catalogHelp = field('allowCatalogActions')
@@ -3519,7 +3636,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions-instagram').checked, false);
     assert.ok(field('channelRule').querySelector('option[value=inativo]'));
-    window.refreshSimulationRules(funnels);
+    panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules(funnels);
     field('simulationRuleSelect').value = 'vender';
     field('simulationRuleSelect').dispatchEvent(new window.Event('change'));
     assert.equal(field('simulationInput').disabled, false);
@@ -3528,8 +3645,8 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.match(field('ruleBindingHint').textContent, /Salve a seleção/);
     assert.match(field('whatsappSavedRule').textContent, /Em uso: Venda · Vender produto/);
     assert.match(field('instagramSavedRule').textContent, /Em uso: Venda · Vender produto/);
-    assert.equal(window.hasPendingRule('whatsapp'), true);
-    assert.equal(window.hasPendingRule('instagram'), false);
+    assert.equal(panelModule(window, 'activation-channel-form').hasPendingRule('whatsapp'), true);
+    assert.equal(panelModule(window, 'activation-channel-form').hasPendingRule('instagram'), false);
     assert.equal(field('simulationInput').disabled, false);
     assert.equal(field('simulationRule').textContent, 'Venda');
     field('ruleBindingForm').dispatchEvent(
@@ -3559,13 +3676,21 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
     'public/js/inbox/rules.js',
   ]);
   try {
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
     const state = { enabled: false, ready: false, connected: false, blockers: ['rule'] };
-    window.currentAccess = { modules: {}, channels: { whatsapp: state, instagram: state } };
-    window.loadOnboarding = async () => true;
+    const workspace = workspaceAccess({
+      channels: {
+        whatsapp: { ...workspaceAccess().channels.whatsapp, ...state },
+        instagram: { ...workspaceAccess().channels.instagram, ...state },
+      },
+    });
+    panelModule(window, 'core/state').currentAccess.value = workspace;
     let savedName: string;
-    window.showToast = () => {};
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/onboarding') return window.Response.json({ access: workspace });
       const rule = {
         id: 'f1',
         name: 'Regra',
@@ -3596,7 +3721,9 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
       return window.Response.json({ config: { rule_id: 'f1' } });
     }) as any;
     for (const channel of ['whatsapp', 'instagram']) {
-      window.selectNavigationTab('ativacao', { returnChannel: channel });
+      panelModule(window, 'core/router').selectNavigationTab('ativacao', {
+        returnChannel: channel,
+      });
       await window.happyDOM.whenAsyncComplete();
       const suffix = channel === 'instagram' ? '-instagram' : '';
       window.document
@@ -3611,7 +3738,8 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
       await window.happyDOM.whenAsyncComplete();
       assert.equal(window.location.hash, '#ativacao');
       assert.equal(window.document.getElementById(channel + 'RuleCard')!.hidden, false);
-      assert.equal(window.document.activeElement?.id, 'channelRule' + suffix);
+      // O <select> da regra é trocado pelo controle do painel (ui.ts): o foco vai ao botão dele.
+      assert.equal(window.document.activeElement, trigger(window, 'channelRule' + suffix));
     }
     window.document
       .querySelector<HTMLButtonElement>('#ruleBindingForm-instagram [data-edit-linked-rule]')!
@@ -3623,7 +3751,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
     await window.happyDOM.whenAsyncComplete();
     assert.equal(savedName, 'Consulta inicial');
     assert.equal(window.location.hash, '#ativacao');
-    assert.equal(window.document.activeElement?.id, 'channelRule-instagram');
+    assert.equal(window.document.activeElement, trigger(window, 'channelRule-instagram'));
   } finally {
     await window.happyDOM.close();
   }
@@ -3638,13 +3766,20 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     'public/js/inbox/simulation.js',
   ]);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'test' };
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
-    window.loadOnboarding = async () => true;
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'test',
+    });
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    const workspace = workspaceAccess();
+    panelModule(window, 'core/state').currentAccess.value = workspace;
     let rules: any[] = [];
     const writes: { path: string; method: string; body: any }[] = [];
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/onboarding') return window.Response.json({ access: workspace });
       if (path === '/api/catalog')
         return window.Response.json({
           items: [
@@ -3677,7 +3812,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       dismissToast = task;
       return 0;
     }) as typeof window.setTimeout;
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     const directory = field('ruleDirectory');
     assert.equal(directory.getAttribute('aria-labelledby'), 'ruleDirectoryHeading');
@@ -3794,10 +3929,14 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     const writes: any[] = [];
     const deletions: any[] = [];
     let refuseSave = true;
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
-    window.loadOnboarding = async () => true;
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    const workspace = workspaceAccess();
+    panelModule(window, 'core/state').currentAccess.value = workspace;
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/onboarding') return window.Response.json({ access: workspace });
       if (init?.method === 'DELETE') {
         const body = JSON.parse(String(init.body));
         deletions.push(body);
@@ -3836,7 +3975,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
       }
       return window.Response.json(path === '/api/rules' ? { rules: records } : { rule });
     }) as any;
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     const cards = [...field('ruleList').querySelectorAll<HTMLElement>('[data-rule-card]')];
     assert.deepEqual(
@@ -3977,10 +4116,11 @@ test('Duplicar regra abre o editor pré-preenchido como nova regra', async () =>
       channels: [],
     };
     let created: any;
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
-    window.loadOnboarding = async () => true;
-    window.showToast = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: {} };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         created = JSON.parse(String(init.body));
@@ -3990,7 +4130,7 @@ test('Duplicar regra abre o editor pré-preenchido como nova regra', async () =>
       return window.Response.json({ rules: [rule] });
     }) as any;
 
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     field('ruleList')
       .querySelector<HTMLButtonElement>('[data-duplicate-rule-id="implantes"]')!
@@ -4041,13 +4181,14 @@ test('Painel "O que a IA sabe" resume ofertas, políticas e o acesso fora da reg
         { channel: 'instagram', enabled: true, allow_catalog_actions: false },
       ],
     };
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
-    window.loadOnboarding = async () => true;
-    window.showToast = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: {} };
     window.fetch = (async (path: string) =>
       window.Response.json(path === '/api/rules' ? { rules: [rule] } : { rule })) as any;
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="implantes"]')!.click();
     await window.happyDOM.whenAsyncComplete();
@@ -4076,11 +4217,12 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
     const { document } = window;
     const field = (id: string) => document.getElementById(id)!;
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: {} };
     let saved: any;
-    window.showToast = () => {};
-    window.loadOnboarding = async () => true;
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/rules' && init?.method === 'POST') {
         saved = JSON.parse(String(init.body));
@@ -4103,7 +4245,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         ['[data-playbook-group="faq_items"] [data-playbook-field="answer"]'],
       ],
     ] as const;
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     for (const [objective, fields] of objectives) {
       click('createRule');
@@ -4222,10 +4364,11 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
       { id: 'guia', name: 'Guia', kind: 'digital', price: '20', currency: 'BRL', eligible: true },
     ];
     let saved: any;
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: {} };
-    window.loadOnboarding = async () => true;
-    window.showToast = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: {} };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         saved = { ...JSON.parse(String(init.body)), id: 'venda', updated_at: '1', channels: [] };
@@ -4236,7 +4379,7 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
       return window.Response.json({ rules: saved ? [saved] : [] });
     }) as any;
 
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await settle();
     click('createRule');
     const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
@@ -4365,11 +4508,16 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
 test('IA sem ativação mostra um só aviso com o caminho, e não no topo da conversa', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
-    window.currentUser = { ...window.currentUser, canManageWorkspace: true };
+    panelModule(window, 'core/state').currentUser.value = {
+      ...panelModule(window, 'core/state').currentUser.value,
+      canManageWorkspace: true,
+    };
     (window as any).isCrucialTrainingComplete = () => true;
-    window.currentAccess = { can_operate: false };
-    window.pazoState.activeConversationId = 'chat';
-    window.pazoState.conversations = [{ id: 'chat', ai_paused: 0, can_send: 1 }];
+    panelModule(window, 'core/state').currentAccess.value = { can_operate: false };
+    panelModule(window, 'core/state').activeConversationId.value = 'chat';
+    panelModule(window, 'core/state').conversations.value = [
+      { id: 'chat', ai_paused: 0, can_send: 1 },
+    ];
     const doc = window.document;
     const notice = doc.getElementById('chatActivationNotice')!;
     assert.equal(notice.hidden, false);
@@ -4386,8 +4534,8 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
     assert.equal(doc.getElementById('brasiliaTimeWidget'), null);
     assert.doesNotMatch(doc.body.textContent!, /indisponível neste canal/);
 
-    window.currentAccess = { can_operate: true };
-    window.syncWorkspaceGatingUI!();
+    panelModule(window, 'core/state').currentAccess.value = { can_operate: true };
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     assert.equal(notice.hidden, true);
   } finally {
     await window.happyDOM.close();
@@ -4397,12 +4545,12 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
 test('Transferência aparece uma vez, na conversa, e some ao reativar', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
-    window.currentAccess = { can_operate: true };
-    window.pazoState.activeConversationId = 'chat';
-    window.pazoState.conversations = [
+    panelModule(window, 'core/state').currentAccess.value = { can_operate: true };
+    panelModule(window, 'core/state').activeConversationId.value = 'chat';
+    panelModule(window, 'core/state').conversations.value = [
       { id: 'chat', ai_paused: 1, handoff_reason: '<b>Motivo</b>' },
     ];
-    window.pazoState.activeAiPaused = true;
+    panelModule(window, 'core/state').activeAiPaused.value = true;
     const notice = window.document.getElementById('chatHandoffNotice')!;
     assert.equal(notice.classList.contains('hidden'), false);
     assert.match(notice.textContent!, /Precisa de atendimento humano/);
@@ -4414,9 +4562,11 @@ test('Transferência aparece uma vez, na conversa, e some ao reativar', async ()
       window.document.getElementById('activeAiBadge')!.textContent,
       'Precisa de atendimento humano',
     );
-    window.pazoState.conversations = [{ id: 'chat', ai_paused: 1, handoff_reason: null }];
+    panelModule(window, 'core/state').conversations.value = [
+      { id: 'chat', ai_paused: 1, handoff_reason: null },
+    ];
     assert.equal(window.document.getElementById('activeAiBadge')!.textContent, 'IA pausada');
-    window.pazoState.activeAiPaused = false;
+    panelModule(window, 'core/state').activeAiPaused.value = false;
     assert.ok(notice.classList.contains('hidden'));
   } finally {
     await window.happyDOM.close();
@@ -4427,9 +4577,12 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
     window.document.body.dataset.view = 'chat';
-    window.currentAccess = { can_operate: true, can_read_history: true };
-    window.pazoState.activeConversationId = null;
-    window.pazoState.conversations = [
+    panelModule(window, 'core/state').currentAccess.value = {
+      can_operate: true,
+      can_read_history: true,
+    };
+    panelModule(window, 'core/state').activeConversationId.value = null;
+    panelModule(window, 'core/state').conversations.value = [
       {
         id: 'pending',
         contact_name: 'Contato 1',
@@ -4453,7 +4606,7 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
       window.Response.json({
         reply_states: [{ id: 'idle', ai_paused: 1, reply_scheduled_for: null }],
       })) as any;
-    await window.checkSync();
+    await panelModule(window, 'core/polling').checkSync();
     assert.match(label('pending'), /IA ativa/);
     assert.match(label('idle'), /IA pausada/);
   } finally {
@@ -4464,15 +4617,18 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
 test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para dois LeadSubmitted', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/tracking.js']);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_test' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'ws_test',
+    });
     const nav = window.document.querySelector('[data-nav-tab="tracking"]')! as any;
-    window.currentAccess = { modules: { tracking: true } };
-    window.pazoState.currentUser = { canManageWorkspace: false };
-    window.selectNavigationTab('tracking');
+    panelModule(window, 'core/state').currentAccess.value = { modules: { tracking: true } };
+    panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
+    panelModule(window, 'core/router').selectNavigationTab('tracking');
     assert.equal(window.document.body.dataset.view, 'chat');
     assert.equal(nav.hidden, true);
 
-    window.pazoState.currentUser = { canManageWorkspace: true };
+    panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
     window.fetch = (async () =>
       window.Response.json({
         meta_capi_enabled: true,
@@ -4499,7 +4655,7 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
           },
         ],
       })) as any;
-    window.selectNavigationTab('tracking');
+    panelModule(window, 'core/router').selectNavigationTab('tracking');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'tracking');
     assert.equal(nav.hidden, false);
@@ -4519,8 +4675,8 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
     field('schedule_on_appointment').dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(warning.hidden, false);
 
-    window.currentAccess.modules.tracking = false;
-    window.syncWorkspaceGatingUI();
+    panelModule(window, 'core/state').currentAccess.value.modules.tracking = false;
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     assert.equal(window.document.body.dataset.view, 'chat');
     assert.equal(nav.hidden, true);
   } finally {
@@ -4531,8 +4687,14 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
 test('Conversa mostra a origem do contato só para leitura, sem venda, agendamento nem apagar histórico', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { can_read_history: true, modules: { agenda: true, tracking: true } };
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = {
+      can_read_history: true,
+      modules: { agenda: true, tracking: true },
+    };
     window.fetch = (async (url: string) => {
       if (url.endsWith('/conversations'))
         return window.Response.json({
@@ -4555,7 +4717,9 @@ test('Conversa mostra a origem do contato só para leitura, sem venda, agendamen
         conversions: { count: 0, total_cents: 0, recent: [] },
       });
     }) as any;
-    await window.selectNavigationTab!('conversas', { conversationId: 'conversation-id' });
+    await panelModule(window, 'core/router').selectNavigationTab('conversas', {
+      conversationId: 'conversation-id',
+    });
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     assert.equal(doc.getElementById('chatTrackingCard')!.hidden, false);
@@ -4584,9 +4748,14 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     'public/js/inbox/followup.js',
   ]);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_test' };
-    window.currentAccess = { modules: { crm: true, followup: true } };
-    window.pazoState.currentUser = { canManageWorkspace: false };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'ws_test',
+    });
+    panelModule(window, 'core/state').currentAccess.value = {
+      modules: { crm: true, followup: true },
+    };
+    panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
     window.fetch = (async (raw: string) => {
       if (raw.includes('/pipeline'))
         return window.Response.json({
@@ -4604,17 +4773,17 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     }) as any;
     const nav = (tab: string) =>
       window.document.querySelector('[data-nav-tab="' + tab + '"]') as any;
-    window.selectNavigationTab('crm');
+    panelModule(window, 'core/router').selectNavigationTab('crm');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'crm');
     assert.match(window.document.getElementById('crmBoard')!.textContent, /Novo/);
     assert.equal(nav('crm').hidden, false);
     assert.equal(nav('followup').hidden, true);
     assert.ok(window.document.getElementById('crmManageStages')!.classList.contains('hidden'));
-    window.selectNavigationTab('followup');
+    panelModule(window, 'core/router').selectNavigationTab('followup');
     assert.equal(window.document.body.dataset.view, 'chat');
-    window.pazoState.currentUser = { canManageWorkspace: true };
-    window.selectNavigationTab('followup');
+    panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
+    panelModule(window, 'core/router').selectNavigationTab('followup');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'followup');
     assert.equal(nav('followup').hidden, false);
@@ -4624,7 +4793,7 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     toggle.checked = false;
     toggle.dispatchEvent(new window.Event('change'));
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.currentAccess.modules.followup, false);
+    assert.equal(panelModule(window, 'core/state').currentAccess.value.modules.followup, false);
     assert.equal(window.document.body.dataset.view, 'followup');
     assert.equal(nav('followup').hidden, false);
     assert.equal(window.document.getElementById('followupWorkspaceContent')!.hidden, true);
@@ -4636,7 +4805,10 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
 test('Negócio de destino carrega o canal solicitado e aplica as permissões dele', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'estudio'), []);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'estudio' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'estudio',
+    });
     window.setInterval = (() => 1) as typeof window.setInterval;
     const requests: string[] = [];
     let canManageWorkspace = false;
@@ -4647,7 +4819,10 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
       if (url === '/api/auth/me') {
         return window.Response.json({
           user: { slug: 'u_test', canManageWorkspace },
-          access: { can_read_history: true, modules: { agenda: false, followup: true } },
+          access: workspaceAccess({
+            can_read_history: true,
+            modules: { agenda: false, followup: true },
+          }),
         });
       }
       if (url === '/api/workspaces') return window.Response.json({ workspaces: [] });
@@ -4660,7 +4835,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     const doc = window.document;
     for (const tab of ['agenda', 'followup']) {
       window.history.replaceState(null, '', '/u_test/estudio#' + tab);
-      await window.init();
+      await panelModule(window, 'core/session').init();
       assert.equal(doc.body.dataset.view, 'chat');
       assert.equal(window.location.hash, '#conversas');
       assert.equal(
@@ -4678,7 +4853,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     ] as const) {
       canManageWorkspace = canManage;
       window.history.replaceState(null, '', '/u_test/estudio?origem=atalho#reports');
-      await window.init();
+      await panelModule(window, 'core/session').init();
       assert.equal(
         window.location.pathname + window.location.search + window.location.hash,
         '/u_test/estudio?origem=atalho#' + section,
@@ -4686,7 +4861,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     }
 
     window.history.replaceState(null, '', '/u_test/estudio#conversas/instagram');
-    await window.init();
+    await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.body.dataset.view, 'chat');
     assert.equal(doc.body.dataset.channel, 'instagram');
@@ -4700,7 +4875,10 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: '',
+    });
     window.history.replaceState(null, '', '/u_test/dashboard');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
@@ -4752,7 +4930,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
         alerts: [{ slug: 'ws_client', kind: 'disconnected' }],
       });
     }) as any;
-    await window.init();
+    await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     assert.equal(doc.body.dataset.view, 'overview');
@@ -4791,7 +4969,10 @@ test('Visão geral edita o teto de um negócio pela janela e recarrega a lista',
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: '',
+    });
     window.history.replaceState(null, '', '/u_test/dashboard');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
@@ -4842,7 +5023,7 @@ test('Visão geral edita o teto de um negócio pela janela e recarrega a lista',
         ],
       });
     }) as any;
-    await window.init();
+    await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     const dialog = () => doc.getElementById('overviewQuotaDialog') as HTMLDialogElement;
@@ -4895,14 +5076,12 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     'public/js/inbox/chat.js',
   ]);
   try {
-    window.currentAccess = {
+    panelModule(window, 'core/state').currentAccess.value = {
       can_read_history: true,
       can_operate: true,
       modules: { agenda: true },
       channels: { whatsapp: { can_operate: true }, instagram: { can_operate: true } },
     };
-    window.applyCommercialLocks = () => {};
-    window.isCrucialTrainingComplete = () => true;
     const requests: string[] = [];
     let completeOldPoll!: (response: unknown) => void;
     window.fetch = (async (url: string, init?: RequestInit) => {
@@ -4982,7 +5161,10 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       throw new Error('Unexpected request: ' + url);
     }) as any;
     const doc = window.document;
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
     const conversations = doc.querySelector<HTMLButtonElement>('[data-nav-tab="conversas"]')!;
     const selector = doc.querySelector<HTMLSelectElement>('#conversationChannel')!;
     conversations.click();
@@ -4990,10 +5172,10 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     assert.equal(doc.querySelector('h1')?.textContent, 'Conversas');
     assert.equal(window.location.hash, '#conversas');
     assert.equal(selector.value, 'whatsapp');
-    assert.equal(window.pazoState.activeConversationId, 'wa-convo');
+    assert.equal(panelModule(window, 'core/state').activeConversationId.value, 'wa-convo');
     doc.querySelector<HTMLInputElement>('#searchInput')!.value = 'Nome WhatsApp';
 
-    const poll = window.checkSync();
+    const poll = panelModule(window, 'core/polling').checkSync();
     assert.ok(completeOldPoll);
     const channelButton = (channel: string) =>
       doc.querySelector<HTMLButtonElement>(`[data-conversation-channel="${channel}"]`)!;
@@ -5014,9 +5196,9 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       window.Response.json({ has_new_global: true, latest_id: 999, active_ai_paused: true }),
     );
     await poll;
-    assert.equal(window.pazoState.activeChannel, 'instagram');
-    assert.equal(window.pazoState.activeConversationId, 'ig-convo');
-    assert.notEqual(window.pazoState.highestKnownMsgId, 999);
+    assert.equal(panelModule(window, 'core/state').activeChannel.value, 'instagram');
+    assert.equal(panelModule(window, 'core/state').activeConversationId.value, 'ig-convo');
+    assert.notEqual(panelModule(window, 'core/state').highestKnownMsgId.value, 999);
     assert.equal(window.document.getElementById('activeContactPhone')!.innerText, '@pazo.ig');
     assert.equal(window.document.getElementById('chatAttachButton')!.hidden, false);
     assert.ok(window.document.querySelector('#messagesArea audio[src*="attachment=1"]'));
@@ -5024,7 +5206,7 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     assert.match(area, /Minha foto/);
     assert.doesNotMatch(area, /\[Imagem recebida\]/);
     assert.equal(doc.getElementById('chatReturningCustomer'), null);
-    assert.equal(window.pazoState.activeAiPaused, false);
+    assert.equal(panelModule(window, 'core/state').activeAiPaused.value, false);
 
     const input = window.document.getElementById('messageInput') as any;
     input.value = 'Olá pelo Insta';
@@ -5034,14 +5216,14 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       .dispatchEvent(new window.Event('submit', { cancelable: true }));
     await window.happyDOM.whenAsyncComplete();
     assert.ok(requests.includes('/api/channels/instagram/conversations/ig-convo/send'));
-    await window.checkSync();
+    await panelModule(window, 'core/polling').checkSync();
     assert.equal(input.disabled, true);
 
     chooseChannel('WhatsApp');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#conversas');
-    assert.equal(window.pazoState.activeChannel, 'whatsapp');
-    assert.equal(window.pazoState.activeConversationId, 'wa-convo');
+    assert.equal(panelModule(window, 'core/state').activeChannel.value, 'whatsapp');
+    assert.equal(panelModule(window, 'core/state').activeConversationId.value, 'wa-convo');
     assert.equal(doc.getElementById('chatAttachButton')!.hidden, true);
 
     for (const hash of ['#instagram-conversas', '#whatsapp-conversas']) {
@@ -5079,7 +5261,10 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
       return window.Response.json({ rules: [] });
     }) as any;
     for (const canManageWorkspace of [true, false]) {
-      window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace };
+      panelModule(window, 'core/state').currentUser.value = {
+        tenantId: 'test',
+        canManageWorkspace,
+      };
       for (const tab of tabs) {
         const path = '/u_test/test?origem=atalho#' + tab;
         window.history.replaceState(null, '', path);
@@ -5097,14 +5282,18 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
       }
     }
     assert.equal(loadedFunnels, 0);
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(
       [...doc.querySelectorAll('main:not(.hidden)')].map((view) => view.id),
       ['viewRules'],
     );
-    assert.equal(loadedFunnels, 1);
+    // A aba Regras lê a lista para a tela e para os formulários de canal da Ativação.
+    assert.equal(loadedFunnels, 2);
   } finally {
     await window.happyDOM.close();
   }
@@ -5113,10 +5302,11 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
 test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do negócio', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/business.js']);
   try {
-    window.currentAccess = { modules: { agenda: false } };
-    window.loadOnboarding = async () => true;
+    const workspace = workspaceAccess({ modules: { agenda: false } });
+    panelModule(window, 'core/state').currentAccess.value = workspace;
     const calls: string[] = [];
     window.fetch = (async (url: string, init?: RequestInit) => {
+      if (url === '/api/onboarding') return window.Response.json({ access: workspace });
       calls.push(url);
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body));
@@ -5132,12 +5322,15 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
         });
       return window.Response.json({ config: {} });
     }) as any;
-    await window.loadBusinessConfig();
+    await panelModule(window, 'business-page').loadBusinessConfig();
     const field = (id: string) => window.document.getElementById(id) as any;
     field('wsEditName').value = 'Edição em andamento';
     field('wsEditName').dispatchEvent(new window.Event('input', { bubbles: true }));
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.selectNavigationTab('ativacao');
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/router').selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#ativacao');
     assert.equal(window.document.getElementById('studioChannel'), null);
@@ -5159,7 +5352,10 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: '' };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: '',
+    });
     window.history.replaceState(null, '', '/u_test/dashboard');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
@@ -5225,8 +5421,8 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
         ],
       });
     }) as any;
-    await window.loadSidebarWorkspaces();
-    window.selectNavigationTab('overview');
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
+    panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     const rowLinks = () =>
@@ -5267,8 +5463,8 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     assert.equal(window.location.href, 'https://unit.invalid/u_test/dashboard');
 
     onlyMember = true;
-    await window.loadSidebarWorkspaces();
-    window.selectNavigationTab('overview');
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
+    panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('overviewEmptyState')!.hidden, true);
     assert.match(
@@ -5285,12 +5481,18 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
 test('linhas de status de conexão abrem somente a página e o endpoint do canal clicado', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/settings.js']);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_a' };
-    window.pazoState.currentUser = { tenantId: 'ws_a', canManageWorkspace: true };
-    window.currentAccess = {
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'ws_a',
+    });
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'ws_a',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = {
       channels: { whatsapp: { connected: false }, instagram: { connected: true } },
     };
-    window.syncWorkspaceGatingUI();
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     const doc = window.document;
     const clickChannel = (channel: string) => {
       doc.getElementById('connectionStatusTrigger')!.click();
@@ -5370,7 +5572,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
     };
     window.fetch = (async () =>
       window.Response.json({ whatsapp: baseWa, canManageWorkspace: true })) as any;
-    await window.loadBusinessSettingsView();
+    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Conectado · +55 11 98765-4321 · Negócio A');
     assert.equal(connectBtn.hidden, true);
     assert.equal(disconnectBtn.hidden, false);
@@ -5380,7 +5582,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
         whatsapp: { ...baseWa, health_status: 'error' },
         canManageWorkspace: true,
       })) as any;
-    await window.loadBusinessSettingsView();
+    await panelModule(window, 'whatsapp-connect').loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Reconexão necessária');
     assert.equal(connectBtn.hidden, false);
     assert.equal(connectBtn.textContent, 'Reconectar WhatsApp');
@@ -5406,9 +5608,11 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     let items: any[] = [];
     let saved: any;
     const professionals = [{ id: 1, name: 'Ana', all_services: true }];
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
-    window.showToast = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/catalog') {
         if (init?.method === 'POST') {
@@ -5427,7 +5631,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
       }
       return window.Response.json({ rules: [] });
     }) as any;
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     click('createRule');
     field('ruleObjectiveForm').querySelector<HTMLInputElement>(
@@ -5497,12 +5701,15 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     let saveBody: any;
     let newProfessional: any;
     const notifications: Array<[string, string?]> = [];
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
-    window.showToast = (message: string, color?: string) => {
-      notifications.push([message, color]);
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
     };
+    const workspace = workspaceAccess({ modules: { agenda: true } });
+    panelModule(window, 'core/state').currentAccess.value = workspace;
+    watchToasts(window, (message, color) => notifications.push([message, color]));
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/onboarding') return window.Response.json({ access: workspace });
       if (path === '/api/professionals' && init?.method === 'POST') {
         newProfessional = JSON.parse(String(init.body));
         personnel.push({
@@ -5528,7 +5735,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
       return window.Response.json({ items: [], professionals: personnel, revision, agenda: true });
     }) as any;
 
-    window.selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
     await window.happyDOM.whenAsyncComplete();
     click('createService');
     const service = field('catalogForm');
@@ -5600,14 +5807,11 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     let failLoad = false;
     let failSave = true;
 
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
-    window.loadAppointments = async () => {};
-    window.loadAgendaBlocks = async () => {};
-    window.showToast = () => {};
-    window.loadOnboarding = async () => {};
-    window.renderCalendar = () => {};
-    window.renderAppointmentsTable = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
       assert.match(path, /^\/api\/professionals/);
       if (init?.method === 'DELETE') {
@@ -5646,7 +5850,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
       return window.Response.json({ professionals: team });
     }) as any;
 
-    window.selectNavigationTab('agenda');
+    panelModule(window, 'core/router').selectNavigationTab('agenda');
     await settle();
     failLoad = true;
     assert.equal(field('agendaProfessionalsLink').getAttribute('href'), '#agenda/profissionais');
@@ -5726,7 +5930,9 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     assert.equal(edited?.catalogScope, undefined);
     assert.doesNotMatch(list.textContent!, /Almoço/);
 
-    window.pazoState.currentConfig = { procedure_items: [{ id: 'consulta', name: 'Consulta' }] };
+    panelModule(window, 'core/state').currentConfig.value = {
+      procedure_items: [{ id: 'consulta', name: 'Consulta' }],
+    };
     click('editProfessional-1');
     const service = form.querySelector<HTMLInputElement>('input[data-service-id="consulta"]')!;
     assert.equal(service.checked, false);
@@ -5755,13 +5961,16 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     field('viewProfessionals').querySelector('a')!.click();
     await settle();
     assert.equal(document.body.dataset.view, 'agenda');
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: false };
-    window.selectNavigationTab('agenda/profissionais');
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: false,
+    };
+    panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
     assert.equal(document.body.dataset.view, 'agenda');
     assert.equal(field('agendaProfessionalsLink').classList.contains('hidden'), true);
-    window.pazoState.currentUser.canManageWorkspace = true;
-    window.currentAccess.modules.agenda = false;
-    window.selectNavigationTab('agenda/profissionais');
+    panelModule(window, 'core/state').currentUser.value.canManageWorkspace = true;
+    panelModule(window, 'core/state').currentAccess.value.modules.agenda = false;
+    panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
     assert.equal(document.body.dataset.view, 'chat');
   } finally {
     await window.happyDOM.close();
@@ -5772,7 +5981,7 @@ test('Agenda abre no dia de Brasília e só muda de ano na meia-noite local', as
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
   try {
     let instant = '2027-01-01T01:30:00Z';
-    window.getNowBrasilia = () => new window.Date(instant);
+    window.Date.now = () => new window.Date(instant).getTime();
     loadScripts(window, ['inbox/agenda']);
     const title = window.document.getElementById('calendarMonthTitle')!;
     const dec31 = () => window.document.querySelector('[data-cal-date="2026-12-31"]')!;
@@ -5807,11 +6016,11 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     ) as unknown as HTMLSelectElement;
     const day = document.getElementById('dailyScheduleList')!;
     const table = document.getElementById('appointmentTableBody')!;
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
-    window.loadAgendaBlocks = async () => {};
-    window.loadOnboarding = async () => {};
-    window.applyCommercialLocks = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     const team: Array<{ id: number; name: string; active: number }> = [];
     const appointment = (id: number, professionalId: number, patient: string, date: string) => ({
       id,
@@ -5832,7 +6041,7 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
         path === '/api/professionals' ? { professionals: team } : { appointments: bookings },
       )) as any;
 
-    window.selectNavigationTab('agenda');
+    panelModule(window, 'core/router').selectNavigationTab('agenda');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(select.value, '');
     assert.equal(select.options[1].textContent, 'Sem profissionais cadastrados');
@@ -5847,7 +6056,7 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     assert.equal(document.getElementById('agendaRefreshIcon'), null);
 
     team.push({ id: 1, name: 'Ana', active: 1 }, { id: 2, name: 'Gil', active: 1 });
-    window.selectNavigationTab('agenda');
+    panelModule(window, 'core/router').selectNavigationTab('agenda');
     await window.happyDOM.whenAsyncComplete();
     document.querySelector<HTMLButtonElement>(`[data-cal-date="${dayOne}"]`)!.click();
     assert.match(day.textContent!, /Joana/);
@@ -5886,8 +6095,11 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     let items: Record<string, unknown>[] = [];
     const writes: any[] = [];
     let professionals: { id: number; name: string; all_services: boolean }[] = [];
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/rules' && init?.method === 'POST') {
         const data = JSON.parse(String(init.body));
@@ -5901,7 +6113,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
       );
     }) as any;
 
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await settle();
     click('createRule');
     const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
@@ -6073,10 +6285,11 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
       },
     ];
     let saved: any;
-    window.pazoState.currentUser = { tenantId: 'test', canManageWorkspace: true };
-    window.currentAccess = { modules: { agenda: true } };
-    window.loadOnboarding = async () => true;
-    window.showToast = () => {};
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         saved = { ...JSON.parse(String(init.body)), id: 'misto', updated_at: '1', channels: [] };
@@ -6087,7 +6300,7 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
       return window.Response.json({ rules: saved ? [saved] : [] });
     }) as any;
 
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await settle();
     click('createRule');
     field('ruleObjectiveForm').querySelector<HTMLInputElement>(
@@ -6132,19 +6345,23 @@ test('paleta adaptável acompanha o canal em Ativação e no Simulador mantendo 
     'public/js/inbox/simulation.js',
   ]);
   try {
-    window.__PAZO_CONTEXT__ = { userSlug: 'u_test', workspaceSlug: 'ws_a' };
-    window.pazoState.currentUser = { tenantId: 'ws_a', canManageWorkspace: true };
-    window.loadRuleChannels = async () => {};
-    window.loadOnboarding = async () => true;
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'ws_a',
+    });
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'ws_a',
+      canManageWorkspace: true,
+    };
     const doc = window.document;
 
-    window.selectNavigationTab('ativacao');
+    panelModule(window, 'core/router').selectNavigationTab('ativacao');
     assert.equal(doc.body.dataset.channel, 'whatsapp');
 
     doc.getElementById('instagramAttendanceTab')!.click();
     assert.equal(doc.body.dataset.channel, 'instagram');
 
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     assert.equal(doc.body.dataset.channel, undefined);
 
     const simChannel = doc.getElementById('simulationChannel') as HTMLSelectElement;
@@ -6196,24 +6413,29 @@ test('escapeHtml é única, segura contra null/undefined/números e não duplica
 
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
-    assert.equal(typeof window.escapeHtml, 'function');
-    assert.equal(window.escapeHtml, window.pazoData.escapeHtml);
-    assert.equal(window.escapeHtml!(null), '');
-    assert.equal(window.escapeHtml!(undefined), '');
-    assert.equal(window.escapeHtml!(0), '0');
+    const { escapeHtml: panelEscape } = panelModule(window, '../shared/http');
+    assert.equal(typeof panelEscape, 'function');
+    assert.equal(window.pazoData, undefined);
+    assert.equal(window.escapeHtml, undefined);
+    assert.equal(panelEscape(null), '');
+    assert.equal(panelEscape(undefined), '');
+    assert.equal(panelEscape(0), '0');
     assert.equal(
-      window.escapeHtml!(`<script>'&"</script>`),
+      panelEscape(`<script>'&"</script>`),
       '&lt;script&gt;&#39;&amp;&quot;&lt;/script&gt;',
     );
   } finally {
     await window.happyDOM.close();
   }
 
-  const bundles = fs.readdirSync('public/js/inbox').filter((name) => name.endsWith('.js'));
+  const bundles = fs
+    .readdirSync('public/js/inbox', { recursive: true })
+    .filter((name: string) => name.endsWith('.js'));
   const bundlesWithEscapeRegex = bundles.filter((name) =>
     fs.readFileSync(`public/js/inbox/${name}`, 'utf8').includes('[&<>"\']'),
   );
-  assert.deepEqual(bundlesWithEscapeRegex, ['data.js']);
+  assert.equal(bundlesWithEscapeRegex.length, 1);
+  assert.match(bundlesWithEscapeRegex[0], /^chunks\//);
   for (const name of bundles) {
     assert.doesNotMatch(
       fs.readFileSync(`public/js/inbox/${name}`, 'utf8'),
@@ -6387,9 +6609,15 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     'public/js/inbox/catalog.js',
     'public/js/inbox/rules.js',
   ]);
-  window.__PAZO_CONTEXT__ = { workspaceSlug: 'ws-adapt', userSlug: 'ana' };
-  window.currentUser = { canManageWorkspace: true, canManageBilling: true };
-  window.currentAccess = {
+  Object.assign(panelModule(window, 'core/context').dashboardContext, {
+    workspaceSlug: 'ws-adapt',
+    userSlug: 'ana',
+  });
+  panelModule(window, 'core/state').currentUser.value = {
+    canManageWorkspace: true,
+    canManageBilling: true,
+  };
+  panelModule(window, 'core/state').currentAccess.value = {
     can_prepare: true,
     can_read_history: true,
     can_operate: false,
@@ -6443,12 +6671,13 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
       });
     }
     if (url === '/api/rules') return okJson({ rules: [] });
-    if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
+    if (url === '/api/onboarding')
+      return okJson({ access: panelModule(window, 'core/state').currentAccess.value });
     return okJson({});
   }) as any;
   try {
     const doc = window.document;
-    window.syncWorkspaceGatingUI();
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
 
     // Aviso amarelo no menu lateral listando o que falta
     const warnIcon = doc.getElementById('workspaceSettingsWarningIcon')!;
@@ -6457,8 +6686,8 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.match(settingsBtn.title, /Endereço completo.*Registro profissional \(CRO\/CRM\)/);
 
     // Sem pendências, aviso some (sem checkmark)
-    window.currentAccess.settings_missing = [];
-    window.syncSettingsWarningBadge!();
+    panelModule(window, 'core/state').currentAccess.value.settings_missing = [];
+    panelModule(window, 'core/workspace-permissions').syncSettingsWarningBadge();
     assert.equal(warnIcon.hidden, true);
     assert.equal(settingsBtn.title, 'Configurações');
 
@@ -6479,7 +6708,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     );
 
     // Ajuda de condição de pagamento no Catálogo de Serviços adapta para Solo
-    window.selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createService') as HTMLButtonElement).click();
     const pricingHelpBtn = doc.querySelector('[aria-label="Ajuda sobre condição de pagamento"]');
@@ -6490,7 +6719,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.doesNotMatch(pricingHelpBtn?.getAttribute('data-pazo-help') || '', /sua equipe/);
 
     // Editor da regra adapta ajudas internas para Solo
-    window.selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createRule') as HTMLButtonElement).click();
     (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
@@ -6503,8 +6732,8 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.doesNotMatch(roomHelp, /closers/);
 
     // Trocar para Equipe adapta todos os textos imediatamente
-    window.currentAccess.team_structure = 'team';
-    window.syncWorkspaceGatingUI();
+    panelModule(window, 'core/state').currentAccess.value.team_structure = 'team';
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     assert.match(
       doc
         .querySelector('[data-rule-objective-help="schedule_service"]')!
@@ -6544,9 +6773,15 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     'public/js/inbox/onboarding.js',
     'public/js/inbox/business.js',
   ]);
-  window.__PAZO_CONTEXT__ = { workspaceSlug: 'ws-toast', userSlug: 'ana' };
-  window.currentUser = { canManageWorkspace: true, canManageBilling: true };
-  window.currentAccess = {
+  Object.assign(panelModule(window, 'core/context').dashboardContext, {
+    workspaceSlug: 'ws-toast',
+    userSlug: 'ana',
+  });
+  panelModule(window, 'core/state').currentUser.value = {
+    canManageWorkspace: true,
+    canManageBilling: true,
+  };
+  panelModule(window, 'core/state').currentAccess.value = {
     can_prepare: true,
     can_read_history: true,
     can_operate: false,
@@ -6577,7 +6812,8 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
       return okJson({ success: true, config: { business_name: 'Ana', ...patch } });
     }
     if (url === '/api/workspace' && init?.method === 'PATCH') return okJson({ success: true });
-    if (url === '/api/onboarding') return okJson({ access: window.currentAccess });
+    if (url === '/api/onboarding')
+      return okJson({ access: panelModule(window, 'core/state').currentAccess.value });
     if (url === '/api/workspaces') return okJson({ workspaces: [] });
     return okJson({});
   }) as any;
@@ -6587,25 +6823,25 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     const icon = doc.getElementById('toastIcon')!;
 
     // Verde = concluído
-    window.showToast!('Operação concluída', 'emerald');
+    panelModule(window, 'core/feedback').showToast('Operação concluída', 'emerald');
     assert.equal(toast.dataset.toastTone, 'success');
     assert.match(icon.className, /fa-circle-check/);
     assert.match(icon.className, /is-success/);
 
     // Amarelo = aviso
-    window.showToast!('Revise os horários', 'amber');
+    panelModule(window, 'core/feedback').showToast('Revise os horários', 'amber');
     assert.equal(toast.dataset.toastTone, 'warning');
     assert.match(icon.className, /fa-triangle-exclamation/);
     assert.match(icon.className, /is-warning/);
 
     // Vermelho = erro
-    window.showToast!('Falha na operação', 'rose');
+    panelModule(window, 'core/feedback').showToast('Falha na operação', 'rose');
     assert.equal(toast.dataset.toastTone, 'error');
     assert.match(icon.className, /fa-circle-exclamation/);
     assert.match(icon.className, /is-error/);
 
     // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
-    await window.loadBusinessConfig();
+    await panelModule(window, 'business-page').loadBusinessConfig();
     const root = doc.getElementById('businessSettingsRoot')!;
     const pick = (name: string, value: string) =>
       (root.querySelector(`input[name="${name}"][value="${value}"]`) as any).click();
@@ -6620,7 +6856,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     pick('wsHoursMode', 'always');
     type('cfgSoloName', 'Ana Silva');
     type('cfgBusinessDescription', 'Cursos online de confeitaria.');
-    await window.saveBusinessConfig();
+    await panelModule(window, 'business-page').saveBusinessConfig();
     assert.equal(toast.dataset.toastTone, 'success');
     assert.match(icon.className, /fa-circle-check/);
     assert.match(icon.className, /is-success/);

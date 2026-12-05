@@ -1,6 +1,8 @@
 import { agendaHooks } from './core/agenda-hooks';
 import { currentConfig } from './core/state';
-import './activation-channel-form';
+import { loadOnboarding } from './onboarding-page';
+import { showToast } from './core/feedback';
+import { loadSidebarWorkspaces } from './core/workspaces';
 import { h } from 'preact';
 import type { BotConfig } from '../shared/types';
 import { configApi } from './config-api';
@@ -16,12 +18,7 @@ import {
   soloBlocker,
 } from './business/business-draft';
 import { BusinessSettingsScreen } from './business/business-screen';
-import {
-  getMissingListFromConfig,
-  goToTrainingAndHighlightMissing,
-  isCrucialTrainingComplete,
-  updateCrucialTrainingLockUI,
-} from './business/readiness';
+import { updateCrucialTrainingLockUI } from './business/readiness';
 
 // Página Configurações: o rascunho vive aqui, a tela (business-screen.tsx) só desenha.
 const root = document.getElementById('businessSettingsRoot');
@@ -46,7 +43,7 @@ function draw() {
           error = '';
           draw();
         },
-        onSave: () => void saveBusinessConfig(),
+        onSave: (focus) => void saveBusinessConfig(focus),
       },
     }),
   );
@@ -60,12 +57,7 @@ function rebuild() {
   draw();
 }
 
-function showBusinessName(name?: string) {
-  const badge = document.getElementById('topBusinessNameBadge');
-  if (badge && name) badge.textContent = name;
-}
-
-async function loadBusinessConfig() {
+export async function loadBusinessConfig() {
   try {
     const response = await configApi.business();
     if (!response.ok) throw new Error('Não foi possível carregar os dados do negócio.');
@@ -74,7 +66,6 @@ async function loadBusinessConfig() {
     currentConfig.value = data.config || { business_name: '' };
     dirty = false;
     error = '';
-    showBusinessName(config?.business_name);
     rebuild();
     updateCrucialTrainingLockUI();
   } catch (err) {
@@ -83,7 +74,7 @@ async function loadBusinessConfig() {
 }
 
 /** Chamado por settings-page.ts com os dados do negócio que não estão no `bot_config`. */
-function setBusinessWorkspaceMeta(next: {
+export function setBusinessWorkspaceMeta(next: {
   name?: string;
   health?: boolean;
   activeProfessionalsCount?: number;
@@ -96,23 +87,14 @@ function setBusinessWorkspaceMeta(next: {
   if (config) rebuild();
 }
 
-function focusField(id: string) {
-  const target = document.getElementById(id);
-  const control = target?.matches('input, button, select, textarea')
-    ? target
-    : target?.querySelector<HTMLElement>('input:not([type=hidden]), [role="combobox"], textarea');
-  (control ?? target)?.focus();
-  target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-}
-
-async function saveBusinessConfig() {
+export async function saveBusinessConfig(focusField?: (id: string) => void) {
   if (!draft || saving) return;
   const blocker = soloBlocker(draft, meta);
   const missing = draftMissing(draft);
   if (blocker || missing.length) {
     error = blocker || `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
     draw();
-    focusField(blocker ? 'wsStepTeam' : missing[0].field);
+    focusField?.(blocker ? 'wsStepTeam' : missing[0].field);
     return;
   }
   const sent = draft;
@@ -143,25 +125,14 @@ async function saveBusinessConfig() {
     saving = false;
     draw();
   }
-  showBusinessName(config?.business_name);
   showToast('Configurações salvas.', 'emerald');
   // O resto do painel (menu, alertas, Agenda) se atualiza depois; uma falha aqui não desfaz o salvo.
   try {
-    await window.loadOnboarding?.();
-    await window.loadSidebarWorkspaces?.();
+    await loadOnboarding();
+    await loadSidebarWorkspaces();
     await agendaHooks.loadProfessionals();
     updateCrucialTrainingLockUI();
   } catch (err) {
     console.error('Erro ao atualizar o painel depois de salvar as configurações:', err);
   }
 }
-
-Object.assign(window, {
-  getMissingListFromConfig,
-  isCrucialTrainingComplete,
-  goToTrainingAndHighlightMissing,
-  updateCrucialTrainingLockUI,
-  setBusinessWorkspaceMeta,
-  loadBusinessConfig,
-  saveBusinessConfig,
-});

@@ -1,26 +1,27 @@
 import { chatHooks } from './core/chat-hooks';
-import { activePhone, professionals } from './core/state';
+import { activePhone, currentAccess, currentUser, professionals } from './core/state';
+import { showToast } from './core/feedback';
+import { startPolling } from './core/polling';
+import { selectNavigationTab } from './core/router';
+import { isSoloWorkspace, syncWorkspaceGatingUI } from './core/workspace-permissions';
+import { hasPendingRule, loadRuleChannels } from './activation-channel-form';
+import { confirmAction } from './confirmation-ui';
+import { refreshAttendanceSimulation } from './simulation/simulation-hooks';
+import { refresh as refreshControls, today } from './ui';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
 import { h, render } from 'preact';
-import { type AgendaBlock, BlockList, formatBlockPeriod } from './agenda/blocks-list';
+import { type AgendaBlock, BlockList } from './agenda/blocks-list';
 import { ReadinessRows } from './activation/readiness-rows';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
 type ReadinessBlocker = ChannelAccess['blockers'][number];
-let currentAccess: WorkspaceAccess | null = null;
-const getCurrentUser = () =>
-  typeof window !== 'undefined' && window.currentUser
-    ? window.currentUser
-    : typeof currentUser !== 'undefined'
-      ? currentUser
-      : null;
 let onboardingBusy = false;
 let onboardingRequestId = 0;
 let onboardingRequests = 0;
-async function loadOnboarding({ background = false } = {}) {
+export async function loadOnboarding({ background = false } = {}) {
   if (background && (onboardingRequests || onboardingBusy)) return false;
   const requestId = ++onboardingRequestId;
   onboardingRequests++;
@@ -50,17 +51,11 @@ async function loadOnboarding({ background = false } = {}) {
     if (!response.ok) throw new Error(data.error);
     if (!data.access || typeof data.access !== 'object')
       throw new Error('INVALID_ONBOARDING_RESPONSE');
-    const hadHistory = currentAccess?.can_read_history;
-    currentAccess = data.access;
-    const renderFn =
-      typeof window !== 'undefined' &&
-      window.renderOnboarding &&
-      window.renderOnboarding !== renderOnboarding
-        ? window.renderOnboarding
-        : renderOnboarding;
-    renderFn();
+    const hadHistory = currentAccess.value?.can_read_history;
+    currentAccess.value = data.access;
+    renderOnboarding();
     setOnboardingRefreshNotice('');
-    if (!hadHistory && currentAccess.can_read_history && typeof startPolling === 'function') {
+    if (!hadHistory && currentAccess.value?.can_read_history) {
       startPolling();
       if (document.body.dataset.view === 'chat') {
         await chatHooks.loadConversations(false);
@@ -93,7 +88,7 @@ async function loadOnboarding({ background = false } = {}) {
     onboardingRequests--;
   }
 }
-function setOnboardingRefreshNotice(message) {
+function setOnboardingRefreshNotice(message: string) {
   const notice = document.getElementById('onboardingRefreshNotice');
   if (notice) {
     notice.textContent = message;
@@ -107,7 +102,7 @@ function readinessAction(
   channel: SupportedChannel,
 ): ReadinessAction {
   const focusRule = 'channelRule' + (channel === 'instagram' ? '-instagram' : '');
-  const solo = currentAccess?.team_structure === 'solo';
+  const solo = currentAccess.value?.team_structure === 'solo';
   const actions: Record<typeof blocker, ReadinessAction> = {
     business_info: { label: 'Abrir Configurações', tab: 'workspace-settings', focus: 'wsStepTeam' },
     bookable_offer: {
@@ -149,7 +144,7 @@ function readinessAction(
   return actions[blocker];
 }
 
-function selectAttendanceChannel(selected: SupportedChannel, focus = false) {
+export function selectAttendanceChannel(selected: SupportedChannel, focus = false) {
   for (const channel of attendanceChannels) {
     const active = channel === selected;
     const tab = document.getElementById(channel + 'AttendanceTab');
@@ -162,7 +157,6 @@ function selectAttendanceChannel(selected: SupportedChannel, focus = false) {
     document.body.dataset.channel = selected;
   }
 }
-window.selectAttendanceChannel = selectAttendanceChannel;
 for (const channel of attendanceChannels) {
   const tab = document.getElementById(channel + 'AttendanceTab');
   tab?.addEventListener('click', () => selectAttendanceChannel(channel));
@@ -184,7 +178,7 @@ for (const channel of attendanceChannels) {
 
 function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agendaEnabled: boolean) {
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
-  const solo = currentAccess?.team_structure === 'solo';
+  const solo = currentAccess.value?.team_structure === 'solo';
   const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
     {
       key: connection,
@@ -233,7 +227,7 @@ function renderReadiness(channel: SupportedChannel, state: ChannelAccess, agenda
       label: action.label,
       onClick: () => {
         if (action.tab === 'ativacao') {
-          const ruleId = currentAccess?.channels[channel].rule?.id;
+          const ruleId = currentAccess.value?.channels[channel].rule?.id;
           if ((key === 'catalog_items' || key === 'closer_professional') && ruleId) {
             selectNavigationTab('regras', { ruleId, returnChannel: channel });
           } else {
@@ -306,23 +300,22 @@ function renderChannelStatus(access: WorkspaceAccess, canManage: boolean) {
     button.textContent = state.enabled ? 'Pausar IA' : 'Ativar IA';
     button.disabled =
       onboardingBusy ||
-      (!state.enabled &&
-        (!state.ready || !access.can_prepare || window.hasPendingRule?.(channel) === true));
+      (!state.enabled && (!state.ready || !access.can_prepare || hasPendingRule(channel)));
     button.onclick = () => void operateChannel(channel, button);
   }
 }
 
-window.refreshAttendanceControls = () => {
-  if (currentAccess)
-    renderChannelStatus(currentAccess, getCurrentUser()?.canManageWorkspace === true);
-};
+export function refreshAttendanceControls() {
+  if (currentAccess.value)
+    renderChannelStatus(currentAccess.value, currentUser.value?.canManageWorkspace === true);
+}
 
-function renderOnboarding() {
-  const access = currentAccess;
-  window.refreshAttendanceSimulation?.();
+export function renderOnboarding() {
+  const access = currentAccess.value;
+  refreshAttendanceSimulation();
   if (!access) return;
   const profileLabel = access.modules?.health ? 'Saúde' : 'Negócio';
-  const canManage = getCurrentUser()?.canManageWorkspace === true;
+  const canManage = currentUser.value?.canManageWorkspace === true;
   const agenda = access.modules?.agenda === true;
   const lbl = document.getElementById('businessProfileLabel');
   if (lbl) lbl.textContent = profileLabel;
@@ -342,18 +335,19 @@ function renderOnboarding() {
     else if (!element.hasAttribute('data-manage-workspace')) element.classList.remove('hidden');
   }
   applyCommercialLocks();
-  if (typeof window.syncWorkspaceGatingUI === 'function') window.syncWorkspaceGatingUI();
+  syncWorkspaceGatingUI();
   if (activePhone.value) chatHooks.refresh();
 }
 
-window.leaveAttendancePage = () => {
+export function leaveAttendancePage() {
   attendanceVersion++;
-};
+}
 
 async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
-  if (trigger.disabled || onboardingBusy || !currentAccess || !getCurrentUser()?.canManageWorkspace)
+  const access = currentAccess.value;
+  if (trigger.disabled || onboardingBusy || !access || !currentUser.value?.canManageWorkspace)
     return;
-  const enabled = !currentAccess.channels[channel].enabled;
+  const enabled = !access.channels[channel].enabled;
   const workspace = ruleWorkspace();
   const version = attendanceVersion;
   const inWorkspace = () => workspace === ruleWorkspace();
@@ -374,13 +368,13 @@ async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
     const data = await response.json();
     if (data.access && inWorkspace()) {
       onboardingRequestId++;
-      currentAccess = data.access;
+      currentAccess.value = data.access;
       renderOnboarding();
     }
     if (!response.ok) {
       if (response.status === 409) {
         const state = data.access?.channels?.[channel];
-        if (isCurrent() && !window.hasPendingRule?.(channel)) void window.loadRuleChannels?.();
+        if (isCurrent() && !hasPendingRule(channel)) void loadRuleChannels();
         throw new Error(
           state?.blockers?.length
             ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'
@@ -403,14 +397,14 @@ async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
       reviewId = snapshot.review?.id;
       if (!reviewId || snapshot.review?.channel !== channel)
         throw new Error('Não foi possível confirmar a conta deste canal.');
-      const confirmed = await window.pazoUI.confirmAction({
+      const confirmed = await confirmAction({
         title: 'Ativar IA no ' + channelNames[channel] + '?',
         message: 'A IA começará a responder às próximas mensagens reais de ' + account + '.',
         action: 'Ativar IA',
         opener: trigger,
       });
       if (!confirmed || !isCurrent()) return;
-      if (window.hasPendingRule?.(channel)) {
+      if (hasPendingRule(channel)) {
         announce('Salve a regra escolhida antes de ativar a IA.');
         return;
       }
@@ -438,10 +432,11 @@ async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
   }
 }
 
-function applyCommercialLocks() {
-  if (!currentAccess) return;
-  const agenda = currentAccess.modules?.agenda === true;
-  const canManage = getCurrentUser()?.canManageWorkspace === true;
+export function applyCommercialLocks() {
+  const access = currentAccess.value;
+  if (!access) return;
+  const agenda = access.modules?.agenda === true;
+  const canManage = currentUser.value?.canManageWorkspace === true;
   const newAppointment = document.getElementById('btnNewAppointmentAgenda');
   if (newAppointment) newAppointment.disabled = !agenda;
   chatHooks.refresh();
@@ -452,7 +447,7 @@ function applyCommercialLocks() {
   }
 }
 let agendaBlocksRequest = 0;
-async function loadAgendaBlocks() {
+export async function loadAgendaBlocks() {
   const select = document.getElementById('blockProfessional');
   if (!select) return;
   const request = ++agendaBlocksRequest;
@@ -474,14 +469,14 @@ async function loadAgendaBlocks() {
   render(
     h(BlockList, {
       blocks: data.blocks,
-      solo: window.isSoloWorkspace?.() === true,
-      canRemove: Boolean(currentAccess?.can_prepare && getCurrentUser()?.canManageWorkspace),
+      solo: isSoloWorkspace(),
+      canRemove: Boolean(currentAccess.value?.can_prepare && currentUser.value?.canManageWorkspace),
       onRemove: (block) => void removeAgendaBlock(block),
     }),
     list,
   );
   applyCommercialLocks();
-  window.pazoUI?.refresh();
+  refreshControls();
 }
 async function removeAgendaBlock(block: AgendaBlock) {
   try {
@@ -523,20 +518,20 @@ function openBlockEditor() {
   const editor = document.getElementById('blockEditor');
   editor.open = true;
   if (!document.getElementById('blockDate').value)
-    document.getElementById('blockDate').value = window.pazoUI.today();
+    document.getElementById('blockDate').value = today();
   if (!document.getElementById('blockStartTime').value)
     document.getElementById('blockStartTime').value = '09:00';
   if (!document.getElementById('blockEndTime').value)
     document.getElementById('blockEndTime').value = '10:00';
   syncBlockPeriod();
-  window.pazoUI.refresh();
+  refreshControls();
   document
     .getElementById('agendaBlocksSection')
     .scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function syncBlockPeriod(
-  locked = currentAccess !== null &&
-    (!currentAccess.modules?.agenda || getCurrentUser()?.canManageWorkspace !== true),
+export function syncBlockPeriod(
+  locked = currentAccess.value !== null &&
+    (!currentAccess.value.modules?.agenda || currentUser.value?.canManageWorkspace !== true),
 ) {
   const date = document.getElementById('blockDate').value;
   const start = document.getElementById('blockStartTime').value;
@@ -573,7 +568,7 @@ function syncBlockPeriod(
         ? 'Escolha um dia de término posterior ao dia inicial.'
         : 'O término precisa ser depois do início.'
       : '';
-  window.pazoUI?.refresh();
+  refreshControls();
   return valid;
 }
 document.getElementById('btnOpenBlockEditor')?.addEventListener('click', () => {
@@ -594,23 +589,3 @@ for (const id of [
     syncBlockPeriod();
   });
 }
-
-Object.defineProperty(window, 'currentAccess', {
-  configurable: true,
-  get: () => currentAccess,
-  set: (value) => {
-    currentAccess = value;
-  },
-});
-
-Object.assign(window, {
-  loadOnboarding,
-  setOnboardingRefreshNotice,
-  renderOnboarding,
-  applyCommercialLocks,
-  loadAgendaBlocks,
-  saveAgendaBlock,
-  openBlockEditor,
-  syncBlockPeriod,
-  formatBlockPeriod,
-});

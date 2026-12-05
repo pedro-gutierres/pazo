@@ -1,3 +1,6 @@
+import { loadOnboarding } from './onboarding-page';
+import { runConfirmedAction } from './confirmation-ui';
+import { apiFetch } from './core/fetch';
 const instagramBase = '/api/channels/instagram';
 const connectionMessages: Record<string, string> = {
   connected: 'Instagram conectado.',
@@ -67,7 +70,7 @@ export async function loadInstagramStatus() {
   const message = notice();
   if (!message || busy) return;
   try {
-    const response = await fetch(instagramBase + '/status');
+    const response = await apiFetch(instagramBase + '/status');
     if (!response.ok) throw new Error();
     const data = await response.json();
     canConnectOAuth = data.canConnectOAuth !== false;
@@ -105,7 +108,7 @@ async function startConnection(start: HTMLButtonElement) {
   for (const button of connectButtons()) button.disabled = true;
   message.textContent = '';
   try {
-    const response = await fetch(
+    const response = await apiFetch(
       instagramBase + '/connect/start?login=' + encodeURIComponent(login),
     );
     const data = await response.json();
@@ -125,7 +128,7 @@ disconnect()?.addEventListener('click', async () => {
   const stop = disconnect(),
     message = notice();
   if (!stop || !message || busy) return;
-  await window.pazoUI.runConfirmedAction(
+  await runConfirmedAction(
     {
       title: 'Desconectar o Instagram?',
       message: 'O atendimento deste perfil pelo Pazo será interrompido.',
@@ -137,7 +140,7 @@ disconnect()?.addEventListener('click', async () => {
       busy = true;
       stop.disabled = true;
       try {
-        const response = await fetch(instagramBase + '/disconnect', { method: 'POST' });
+        const response = await apiFetch(instagramBase + '/disconnect', { method: 'POST' });
         const data = await response.json();
         if (!response.ok)
           throw new Error(data.error || 'Não foi possível desconectar o Instagram.');

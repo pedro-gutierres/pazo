@@ -1,6 +1,5 @@
 import { icon } from '../../shared/icons';
 import { pz } from './pz-classes';
-import { roleOption } from './team-view';
 
 export const INBOX_MODALS_HTML = `
   <!-- ======================================================================= -->
@@ -54,92 +53,6 @@ export const INBOX_MODALS_HTML = `
       </div>
     </div>
   </dialog>
-
-  <!-- Checkout do plano (Stripe Elements) -->
-  <div id="billingCheckoutModal" role="dialog" aria-modal="true" aria-labelledby="billingCheckoutTitle" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
-    <div class="${pz.dialogCard} max-w-lg">
-      <div class="${pz.dialogHead}">
-        <div class="flex min-w-0 items-center gap-2.5">
-          <h3 id="billingCheckoutTitle" class="${pz.dialogTitle} truncate">Confirmar plano</h3>
-          <span id="billingCheckoutCycleBadge" class="hidden inline-flex h-[22px] shrink-0 items-center rounded bg-pz-soft px-2 text-xs font-medium text-pz-muted"></span>
-        </div>
-        <button type="button" aria-label="Fechar pagamento" data-billing-close="checkout" class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
-      </div>
-      <div class="${pz.dialogBody}">
-        <div id="billingCheckoutSummaryBox" class="hidden flex flex-col gap-1 rounded-lg border border-pz-line bg-pz-soft p-3.5">
-          <p id="billingCheckoutSummary" class="m-0 text-sm font-semibold text-pz-ink"></p>
-          <p id="billingCheckoutEffective" class="m-0 text-[13px] text-pz-muted"></p>
-        </div>
-        <p id="billingCheckoutStatus" class="m-0 text-[13px] text-pz-muted empty:hidden" role="status"></p>
-        <div id="billingPaymentElementWrap" class="hidden">
-          <div id="billingPaymentElement" class="min-h-[140px]"></div>
-        </div>
-        <div class="${pz.dialogFoot}">
-          <button type="button" data-billing-close="checkout" class="${pz.secondary}">Cancelar</button>
-          <button type="button" id="billingCheckoutSubmit" class="${pz.primary}" disabled>Concluir pagamento</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Atualizar meio de pagamento (Stripe Setup Intent) -->
-  <div id="billingPaymentMethodModal" role="dialog" aria-modal="true" aria-labelledby="billingPaymentMethodTitle" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
-    <div class="${pz.dialogCard} max-w-lg">
-      <div class="${pz.dialogHead}">
-        <h3 id="billingPaymentMethodTitle" class="${pz.dialogTitle}">Atualizar meio de pagamento</h3>
-        <button type="button" aria-label="Fechar atualização de cartão" data-billing-close="payment-method" class="${pz.iconButton}">${icon('close', 'h-4 w-4')}</button>
-      </div>
-      <div class="${pz.dialogBody}">
-        <p id="billingPaymentMethodStatus" class="m-0 text-[13px] text-pz-muted empty:hidden" role="status">Carregando formulário seguro da Stripe…</p>
-        <div id="billingSetupElementWrap" class="hidden">
-          <div id="billingSetupElement" class="min-h-[140px]"></div>
-        </div>
-        <div class="${pz.dialogFoot}">
-          <button type="button" data-billing-close="payment-method" class="${pz.secondary}">Cancelar</button>
-          <button type="button" id="billingPaymentMethodSubmit" class="${pz.primary}" disabled>Salvar cartão</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Editar acesso de um membro da equipe -->
-  <div id="teamEditMemberModal" role="dialog" aria-modal="true" aria-labelledby="teamEditMemberTitle" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs hidden">
-    <div class="${pz.dialogCard} max-w-lg">
-      <div class="${pz.dialogHead}">
-        <div class="min-w-0">
-          <h3 id="teamEditMemberTitle" class="${pz.dialogTitle}">Editar acesso do membro</h3>
-          <p id="teamEditMemberSubtitle" class="m-0 mt-0.5 truncate text-[13px] text-pz-muted"></p>
-        </div>
-        <button type="button" class="${pz.iconButton}" aria-label="Fechar" data-close-team-edit-modal>${icon('close', 'h-4 w-4')}</button>
-      </div>
-
-      <form id="teamEditMemberForm" class="${pz.dialogBody}">
-        <input type="hidden" id="teamEditMemberId">
-
-        <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
-          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Papel</legend>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            ${roleOption('teamEditRole', 'member', 'Atendente', 'Conversas, Funil e Agenda')}
-            ${roleOption('teamEditRole', 'admin', 'Gestor', 'Gestão + Visão geral filtrada')}
-          </div>
-        </fieldset>
-
-        <fieldset class="m-0 flex flex-col gap-3 border-0 border-t border-pz-line p-0 pt-4">
-          <legend class="float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink">Negócios liberados</legend>
-          <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
-            <input type="checkbox" id="teamEditAllWorkspaces" class="${pz.checkbox}">
-            <span>Todos os negócios (inclui futuros)</span>
-          </label>
-          <div id="teamEditWorkspacesList" class="custom-scroll hidden grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"></div>
-        </fieldset>
-
-        <div class="${pz.dialogFoot}">
-          <button type="button" class="${pz.secondary}" data-close-team-edit-modal>Cancelar</button>
-          <button type="submit" id="btnSaveTeamMemberEdit" class="${pz.primary}">Salvar alterações</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <!-- TOAST DE NOTIFICAÇÃO FLUTUANTE -->
   <div id="toastNotification" class="pazo-toast font-pz fixed bottom-6 right-6 z-50 flex translate-y-20 transform items-center gap-3 px-4 py-3 text-[13px] font-medium opacity-0 transition-all duration-200">

@@ -1,9 +1,6 @@
 // 10. UTILITÁRIOS
 let toastTimer: ReturnType<typeof setTimeout>;
 export function showToast(msg, color = 'emerald') {
-  if (typeof window !== 'undefined' && window.showToast && window.showToast !== showToast) {
-    return window.showToast(msg, color);
-  }
   const toast = document.getElementById('toastNotification');
   const toastMsg = document.getElementById('toastMsg');
   const toastIcon = document.getElementById('toastIcon');

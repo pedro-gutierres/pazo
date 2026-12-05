@@ -53,7 +53,7 @@ export type BusinessScreenState = {
 
 export type BusinessScreenActions = {
   onChange: (patch: Partial<BusinessDraft>) => void;
-  onSave: () => void;
+  onSave: (focusField?: (id: string) => void) => void;
 };
 
 const HEALTH_HELP =
@@ -317,6 +317,7 @@ function ScheduleEditor({
             <label class="flex min-w-[9rem] cursor-pointer items-center gap-2 text-sm font-medium text-pz-ink">
               <input
                 type="checkbox"
+                id={`trainingDay-${dayNumber}`}
                 checked={day.enabled}
                 onChange={(event) => update(dayNumber, { enabled: event.currentTarget.checked })}
                 class={markClass}
@@ -953,6 +954,28 @@ function SaveBar({ state }: { state: BusinessScreenState }) {
   );
 }
 
+/** No envio inválido, focamos o primeiro controle da pergunta correspondente. */
+function focusMissingField(form: HTMLFormElement, field: string) {
+  const firstControl: Record<string, string> = {
+    wsStepTeam: 'wsTeamStructure',
+    wsStepOfferings: 'offerings',
+    wsStepHealth: 'wsHealthMode',
+    wsStepInPerson: 'wsInPersonLocation',
+    wsStepDelivery: 'wsProductDelivery',
+    wsStepHours: 'wsHoursMode',
+    trainingSchedule: `trainingDay-${scheduleOrder[0]}`,
+    cfgSoloBreakStart: 'cfgSoloBreakStart-hour',
+  };
+  const name = firstControl[field] ?? field;
+  const control = Array.from(form.elements).find(
+    (item) => item.id === name || item.getAttribute('name') === name,
+  );
+  if (control instanceof HTMLElement) {
+    control.focus();
+    control.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+}
+
 export function BusinessSettingsScreen({
   state,
   actions,
@@ -969,7 +992,8 @@ export function BusinessSettingsScreen({
       class="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        actions.onSave();
+        const form = event.currentTarget;
+        actions.onSave((field) => focusMissingField(form, field));
       }}
     >
       <PanelSection title="Nome no painel" help={PANEL_NAME_HELP} data-business-card="panel-name">

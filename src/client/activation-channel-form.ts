@@ -1,4 +1,9 @@
 import { currentConfig } from './core/state';
+import { showToast } from './core/feedback';
+import { selectNavigationTab } from './core/router';
+import { loadOnboarding, refreshAttendanceControls } from './onboarding-page';
+import { refreshAttendanceSimulation } from './simulation/simulation-hooks';
+import { refresh as refreshControls } from './ui';
 import type { SupportedChannel } from '../channels/core/channels';
 import { configApi } from './config-api';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from './rules-api';
@@ -39,8 +44,8 @@ function mountChannelForm(channel: SupportedChannel) {
     }
     const changed = pending();
     field('saveRuleBinding').disabled = saving || !hasChanges();
-    window.refreshAttendanceSimulation?.();
-    window.refreshAttendanceControls?.();
+    refreshAttendanceSimulation();
+    refreshAttendanceControls();
     const message = field('ruleBindingHint');
     if (message) {
       const hint = selected
@@ -177,7 +182,7 @@ function mountChannelForm(channel: SupportedChannel) {
     const selected = selector.value;
     availableRules = rules;
     renderOptions(selected);
-    window.pazoUI?.refresh();
+    refreshControls();
   }
   return {
     load: loadChannelConfig,
@@ -191,16 +196,19 @@ const channelForms = {
   instagram: mountChannelForm('instagram'),
 };
 
-window.loadRuleChannels = async () => {
+export async function loadRuleChannels() {
   const directory = rulesApi.list(ruleWorkspace());
   await Promise.all([
     channelForms.whatsapp?.load(directory),
     channelForms.instagram?.load(directory),
   ]);
-  window.pazoUI?.refresh();
-};
+  refreshControls();
+}
 
-window.hasPendingRule = (channel) => channelForms[channel]?.pending() === true;
-window.refreshRuleOptions = (rules) => {
+export function hasPendingRule(channel: SupportedChannel) {
+  return channelForms[channel]?.pending() === true;
+}
+
+export function refreshRuleOptions(rules: ListedRule[]) {
   for (const form of Object.values(channelForms)) form?.refreshOptions(rules);
-};
+}

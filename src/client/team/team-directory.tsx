@@ -24,10 +24,15 @@ function RoleBadge({ role }: { role: TeamRole }) {
   );
 }
 
-type Rows = { people: TeamPerson[]; kind: 'member' | 'invite' };
+export type DirectoryAction = 'edit-member' | 'revoke-member' | 'resend-invite' | 'cancel-invite';
+type Rows = {
+  people: TeamPerson[];
+  kind: 'member' | 'invite';
+  onAction?: (action: DirectoryAction, id: string) => void;
+};
 
 /** Linhas das tabelas de membros e de convites. Os cliques chegam pelo `data-team-action`. */
-export function TeamRows({ people, kind }: Rows) {
+export function TeamRows({ people, kind, onAction }: Rows) {
   if (!people.length)
     return (
       <tr>
@@ -59,10 +64,22 @@ export function TeamRows({ people, kind }: Rows) {
           <td class="px-4 py-3 text-pz-muted">{person.workspaces}</td>
           <td class="whitespace-nowrap px-4 py-3 text-right">
             <span class="inline-flex items-center gap-1.5">
-              <button type="button" class={secondary} data-team-action={first} {...data(person)}>
+              <button
+                type="button"
+                class={secondary}
+                onClick={() => onAction?.(first, person.id)}
+                data-team-action={first}
+                {...data(person)}
+              >
                 {kind === 'member' ? 'Editar' : 'Reenviar'}
               </button>
-              <button type="button" class={danger} data-team-action={second} {...data(person)}>
+              <button
+                type="button"
+                class={danger}
+                onClick={() => onAction?.(second, person.id)}
+                data-team-action={second}
+                {...data(person)}
+              >
                 {kind === 'member' ? 'Revogar' : 'Cancelar'}
               </button>
             </span>
@@ -78,10 +95,12 @@ export function WorkspaceChecks({
   workspaces,
   name,
   selected,
+  onChange,
 }: {
   workspaces: { id: string; name: string }[];
   name: string;
   selected: string[];
+  onChange?: (ids: string[]) => void;
 }) {
   if (!workspaces.length)
     return (
@@ -101,6 +120,13 @@ export function WorkspaceChecks({
             name={name}
             value={workspace.id}
             checked={selected.includes(workspace.id)}
+            onChange={(e) =>
+              onChange?.(
+                e.currentTarget.checked
+                  ? [...selected, workspace.id]
+                  : selected.filter((id) => id !== workspace.id),
+              )
+            }
             class="h-4 w-4 shrink-0 accent-pz-primary"
           />
           <span class="truncate">{workspace.name}</span>

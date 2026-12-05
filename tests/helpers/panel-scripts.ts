@@ -11,12 +11,51 @@ import {
   CLASSIC_ENTRIES,
   CLIENT_BUILD_OPTIONS,
   PANEL_ENTRIES,
+  PUBLIC_MODULE_ENTRIES,
 } from '../../scripts/client-entries.mjs';
 
 type ScriptWindow = { eval(code: string): unknown } & Record<string, any>;
 
-const panelEntries = new Map<string, string>(PANEL_ENTRIES);
+// Telas do painel e páginas públicas em módulo: rodam uma vez cada, na ordem pedida pelo teste.
+const moduleEntries = new Map<string, string>([...PANEL_ENTRIES, ...PUBLIC_MODULE_ENTRIES]);
 const classicEntries = new Set(CLASSIC_ENTRIES.map(([name]: [string, string]) => name));
+// Módulos que os testes leem diretamente com `panelModule`, pelo caminho em src/client sem
+// extensão. Ler um módulo roda o código dele (uma vez por janela), como um `import`.
+const readableModules = [
+  ...[...moduleEntries.values()].map((file) => file.replace(/\.tsx?$/, '')),
+  'core/context',
+  'core/state',
+  'core/navigation',
+  'core/session',
+  'core/workspaces',
+  'core/workspace-permissions',
+  'core/router',
+  'core/fetch',
+  'core/clock',
+  'core/theme',
+  'core/feedback',
+  'core/polling',
+  'core/screens',
+  'business/readiness',
+  'activation-channel-form',
+  'simulation/simulation-hooks',
+  'whatsapp-connect',
+  'confirmation-ui',
+  'form-ui',
+  'billing/overview',
+  'billing/checkout',
+  'billing/payment-method',
+  '../shared/http',
+];
+
+/** Devolve as exportações de um módulo do painel na janela do teste, no lugar das globais. */
+export function panelModule(window: ScriptWindow, name: string) {
+  if (!window.__pazoPanelModules) window.eval(panelRegistry());
+  const load = window.__pazoPanelModules['module:' + name];
+  if (!load) throw new Error(`Módulo fora da lista de panel-scripts.ts: ${name}`);
+  return load();
+}
+
 let registry: string | undefined;
 
 function panelRegistry() {
@@ -25,10 +64,15 @@ function panelRegistry() {
     stdin: {
       contents:
         'globalThis.__pazoPanelModules = {' +
-        PANEL_ENTRIES.map(
-          ([name, entry]: [string, string]) =>
-            `${JSON.stringify(name)}: () => require(${JSON.stringify('./src/client/' + entry)})`,
-        ).join(',') +
+        [
+          ...[...moduleEntries].map(([name, entry]) => [name, entry]),
+          ...readableModules.map((name) => ['module:' + name, name]),
+        ]
+          .map(
+            ([name, entry]) =>
+              `${JSON.stringify(name)}: () => require(${JSON.stringify('./src/client/' + entry)})`,
+          )
+          .join(',') +
         '};',
       resolveDir: process.cwd(),
       sourcefile: 'panel-registry.js',
@@ -48,13 +92,13 @@ export function scriptName(script: string) {
 }
 
 export function isPanelScript(script: string) {
-  return panelEntries.has(scriptName(script));
+  return moduleEntries.has(scriptName(script));
 }
 
 export function loadScripts(window: ScriptWindow, scripts: readonly string[]) {
   for (const script of scripts) {
     const name = scriptName(script);
-    if (panelEntries.has(name)) {
+    if (moduleEntries.has(name)) {
       if (!window.__pazoPanelModules) window.eval(panelRegistry());
       window.__pazoPanelLoaded ??= new Set<string>();
       const loaded: Set<string> = window.__pazoPanelLoaded;

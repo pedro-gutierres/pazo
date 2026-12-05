@@ -1,3 +1,4 @@
+import { dashboardContext } from '../core/context';
 import {
   formatMessageTime,
   getBrasiliaDateKey,
@@ -41,7 +42,7 @@ export function combineMessages(...pages: ChatMessage[][]): ChatMessage[] {
 
 export function mediaUrl(id: number, attachment?: number, download = false) {
   const query = new URLSearchParams({ msg_id: String(id) });
-  const workspace = window.__PAZO_CONTEXT__?.workspaceSlug;
+  const workspace = dashboardContext?.workspaceSlug;
   if (workspace) query.set('w', workspace);
   if (attachment !== undefined) query.set('attachment', String(attachment));
   if (download) query.set('download', '1');

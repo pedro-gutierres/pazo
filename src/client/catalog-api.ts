@@ -1,9 +1,10 @@
+import { apiFetch } from './core/fetch';
 import type { CatalogDirectory, CatalogEntry } from '../catalog/catalog';
 
 export type CatalogData = CatalogDirectory & { revision: string; item?: CatalogEntry };
 
 async function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogData> {
-  const response = await fetch('/api/catalog' + path, {
+  const response = await apiFetch('/api/catalog' + path, {
     ...init,
     headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
   });

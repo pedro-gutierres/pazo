@@ -1,3 +1,4 @@
+import { apiFetch } from './fetch';
 // -------------------------------------------------------------------------
 // 10. SINCRONIZAÇÃO E FORMATAÇÃO DE DATA E HORA (ESTILO WHATSAPP 24H BRASÍLIA)
 // -------------------------------------------------------------------------
@@ -126,7 +127,7 @@ export function startServerClockSync() {
 
 export async function fetchServerTime() {
   try {
-    const res = await fetch('/api/time');
+    const res = await apiFetch('/api/time');
     const data = await res.json();
     if (data.server_time) {
       syncServerTime(data.server_time);

@@ -1,3 +1,5 @@
+import { apiFetch } from '../core/fetch';
+import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button } from '../components';
@@ -226,7 +228,7 @@ function paint(busy: number | null = null, error = '') {
 async function answer(item: PendingAttendance, outcome: AttendanceOutcome, value?: number) {
   paint(item.id);
   try {
-    const response = await fetch('/api/appointments/attendance', {
+    const response = await apiFetch('/api/appointments/attendance', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: item.id, outcome, value }),
@@ -246,8 +248,8 @@ async function answer(item: PendingAttendance, outcome: AttendanceOutcome, value
 
 /** Busca as pendências do negócio aberto; sem `force`, só uma vez por negócio. */
 export async function refreshAttendance(force = false) {
-  const tenantId = window.currentUser?.tenantId;
-  const enabled = Boolean(tenantId) && window.currentAccess?.modules?.agenda === true;
+  const tenantId = currentUser.value?.tenantId;
+  const enabled = Boolean(tenantId) && currentAccess.value?.modules?.agenda === true;
   if (!enabled) {
     lists = { to_confirm: [], to_receive: [] };
     loadedTenant = undefined;
@@ -257,8 +259,8 @@ export async function refreshAttendance(force = false) {
   loadedTenant = tenantId;
   const current = ++request;
   try {
-    const response = await fetch('/api/appointments/attendance');
-    if (!response.ok || current !== request || tenantId !== window.currentUser?.tenantId) return;
+    const response = await apiFetch('/api/appointments/attendance');
+    if (!response.ok || current !== request || tenantId !== currentUser.value?.tenantId) return;
     lists = await response.json();
     paint();
   } catch {

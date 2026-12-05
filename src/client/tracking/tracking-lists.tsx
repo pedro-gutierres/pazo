@@ -10,9 +10,11 @@ const action =
 /** Webhooks cadastrados; cada ação devolve o botão para quem trata o clique desabilitá-lo. */
 export function TrackingHooks({
   hooks,
+  busy,
   onAction,
 }: {
   hooks: HookCard[];
+  busy?: ReadonlySet<string>;
   onAction: (kind: HookAction, id: string, button: HTMLButtonElement) => void;
 }) {
   if (!hooks.length)
@@ -20,6 +22,7 @@ export function TrackingHooks({
   const button = (kind: HookAction, id: string, label: string, tone = 'secondary') => (
     <button
       type="button"
+      disabled={busy?.has(kind + id)}
       onClick={(event) => onAction(kind, id, event.currentTarget)}
       class={cx(
         action,

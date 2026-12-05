@@ -1,5 +1,9 @@
+import { loadOnboarding, renderOnboarding } from '../onboarding-page';
+import { runConfirmedAction } from '../confirmation-ui';
+import { apiFetch } from './fetch';
+import { dashboardContext } from './context';
 import { agendaHooks } from './agenda-hooks';
-import { coreState } from './state';
+import { currentUser, currentAccess } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { syncConnectionStatus, revealAccountEntry } from './navigation';
 import { isWorkspaceSelected, loadSidebarWorkspaces } from './workspaces';
@@ -14,12 +18,12 @@ export const onboardingRefreshIntervalRef = { value: null };
 // 3. INICIALIZAÇÃO GERAL
 export async function loadCurrentUser() {
   try {
-    const workspaceSlug = window.__PAZO_CONTEXT__?.workspaceSlug;
+    const workspaceSlug = dashboardContext?.workspaceSlug;
     const options =
       typeof workspaceSlug === 'string'
         ? { headers: { 'X-Workspace-Slug': workspaceSlug } }
         : undefined;
-    const res = await fetch('/api/auth/me', options);
+    const res = await apiFetch('/api/auth/me', options);
     if (res.status === 401) {
       window.location.href = '/login';
       return false;
@@ -27,17 +31,17 @@ export async function loadCurrentUser() {
     if (!res.ok) throw new Error('Falha ao consultar a conta (' + res.status + ').');
     const data = await res.json();
     if (data?.user) {
-      coreState.currentUser = data.user;
-      if (data.portal && window.__PAZO_CONTEXT__) {
-        window.__PAZO_CONTEXT__.portal = data.portal;
+      currentUser.value = data.user;
+      if (data.portal && dashboardContext) {
+        dashboardContext.portal = data.portal;
       }
-      window.currentAccess = data.access || null;
-      if (data.access && typeof window.renderOnboarding === 'function') window.renderOnboarding();
+      currentAccess.value = data.access || null;
+      if (data.access) renderOnboarding();
       syncWorkspaceGatingUI();
       const nameEl = document.getElementById('topUserName');
       const emailEl = document.getElementById('topUserEmail');
 
-      if (nameEl) nameEl.innerText = data.user.name || 'Sua conta';
+      if (nameEl) nameEl.textContent = data.user.name || 'Sua conta';
       const accountName = document.getElementById('headerAccountName');
       if (accountName)
         accountName.textContent = (data.user.name || 'Sua conta')
@@ -46,14 +50,12 @@ export async function loadCurrentUser() {
           .slice(0, 2)
           .join(' ')
           .toLocaleUpperCase('pt-BR');
-      if (emailEl) emailEl.innerText = data.user.email || '';
-      const accountEmail = document.getElementById('accountEmail');
-      if (accountEmail) accountEmail.value = data.user.email || '';
+      if (emailEl) emailEl.textContent = data.user.email || '';
       return true;
     }
     throw new Error('Resposta inválida ao consultar a conta.');
   } catch (err) {
-    coreState.currentUser = null;
+    currentUser.value = null;
     syncConnectionStatus(isWorkspaceSelected(), false, true);
     console.error('Erro ao carregar usuário logado:', err);
     showToast(
@@ -73,7 +75,7 @@ export async function init() {
   startServerClockSync();
   await loadSidebarWorkspaces();
   if (isWorkspaceSelected()) {
-    if (window.currentAccess?.can_read_history) startPolling();
+    if (currentAccess.value?.can_read_history) startPolling();
   }
   const tab = navigationTabFromHash();
   const instagramReturn =
@@ -93,7 +95,7 @@ export async function init() {
 
 // 7. LOGOUT
 export async function handleLogout() {
-  await window.pazoUI.runConfirmedAction(
+  await runConfirmedAction(
     {
       title: 'Sair da conta?',
       action: 'Sair da conta',
@@ -101,9 +103,9 @@ export async function handleLogout() {
     },
     async () => {
       try {
-        const response = await fetch('/api/auth/logout', { method: 'POST' });
+        const response = await apiFetch('/api/auth/logout', { method: 'POST' });
         if (!response.ok) throw new Error();
-        const accountSlug = window.__PAZO_CONTEXT__?.userSlug;
+        const accountSlug = dashboardContext?.userSlug;
         if (accountSlug) {
           try {
             sessionStorage.removeItem('pazo_support_open:' + accountSlug);

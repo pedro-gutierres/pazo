@@ -1,3 +1,4 @@
+import { apiFetch } from '../core/fetch';
 export type Stage = {
   id: string;
   name: string;
@@ -56,7 +57,7 @@ export async function workspaceApi<T>(
   data?: object,
   key?: string,
 ): Promise<T> {
-  const result = await fetch(path, {
+  const result = await apiFetch(path, {
     method,
     headers: {
       ...(data ? { 'content-type': 'application/json' } : {}),

@@ -2,14 +2,6 @@
   const contextEl = document.getElementById('pazo-context');
   if (contextEl) {
     try {
-      const parsed = JSON.parse(contextEl.textContent || '{}') as NonNullable<
-        Window['__PAZO_CONTEXT__']
-      >;
-      window.__PAZO_CONTEXT__ = parsed;
-    } catch {
-      window.__PAZO_CONTEXT__ = {};
-    }
-    try {
       if (!localStorage.getItem('pazo_theme')) localStorage.setItem('pazo_theme', 'light');
       document.documentElement.classList.toggle(
         'dark',
@@ -67,7 +59,6 @@
     }
   }
 
-  window.togglePublicTheme = togglePublicTheme;
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bindPublicThemeToggle);
   } else {

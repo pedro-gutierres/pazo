@@ -1,3 +1,5 @@
+import { apiFetch } from '../core/fetch';
+import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button } from '../components';
@@ -144,7 +146,7 @@ function paint(busy: string | null = null, error = '') {
 async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
   paint(claim.id);
   try {
-    const response = await fetch('/api/workspace/crm/payment-claims', {
+    const response = await apiFetch('/api/workspace/crm/payment-claims', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: claim.id, confirm, value }),
@@ -164,8 +166,8 @@ async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
 
 /** Busca os pagamentos informados do negócio aberto; sem `force`, só uma vez por negócio. */
 export async function refreshPaymentClaims(force = false) {
-  const tenantId = window.currentUser?.tenantId;
-  const enabled = Boolean(tenantId) && window.currentAccess?.modules?.crm === true;
+  const tenantId = currentUser.value?.tenantId;
+  const enabled = Boolean(tenantId) && currentAccess.value?.modules?.crm === true;
   if (!enabled) {
     claims = [];
     loadedTenant = undefined;
@@ -175,8 +177,8 @@ export async function refreshPaymentClaims(force = false) {
   loadedTenant = tenantId;
   const current = ++request;
   try {
-    const response = await fetch('/api/workspace/crm/payment-claims');
-    if (!response.ok || current !== request || tenantId !== window.currentUser?.tenantId) return;
+    const response = await apiFetch('/api/workspace/crm/payment-claims');
+    if (!response.ok || current !== request || tenantId !== currentUser.value?.tenantId) return;
     claims = (await response.json()).claims ?? [];
     paint();
   } catch {
