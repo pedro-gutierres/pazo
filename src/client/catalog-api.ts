@@ -1,16 +1,17 @@
-import { apiFetch } from './core/fetch';
-import type { CatalogDirectory, CatalogEntry, CatalogItemInput } from '../catalog/catalog-contract';
+import { apiJson } from './core/fetch';
+import type { CatalogItemInput, CatalogResponse } from '../catalog/catalog-contract';
 
-export type CatalogData = CatalogDirectory & { revision: string; item?: CatalogEntry };
+export type CatalogData = CatalogResponse;
 
-async function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogData> {
-  const response = await apiFetch('/api/catalog' + path, {
-    ...init,
-    headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Não foi possível acessar o catálogo.');
-  return data;
+function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogResponse> {
+  return apiJson<CatalogResponse>(
+    '/api/catalog' + path,
+    {
+      ...init,
+      headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
+    },
+    'Não foi possível acessar o catálogo.',
+  );
 }
 
 export const catalogApi = {

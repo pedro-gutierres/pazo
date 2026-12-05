@@ -5,6 +5,7 @@ import {
   deleteCatalogItem,
   listCatalog,
   saveCatalogItem,
+  type CatalogResponse,
 } from '../catalog';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
@@ -26,18 +27,18 @@ export async function handleCatalogRoutes(
 
   const itemId = match[1];
   if (!itemId && request.method === 'GET') {
-    return jsonResponse(await listCatalog(env.DB, auth.tenant));
+    return jsonResponse((await listCatalog(env.DB, auth.tenant)) satisfies CatalogResponse);
   }
 
   if (itemId && request.method === 'DELETE') {
     const body = await readJsonBody(request, catalogDeleteBody, catalogBodyLimit);
     return jsonResponse(
-      await deleteCatalogItem({
+      (await deleteCatalogItem({
         db: env.DB,
         tenant: auth.tenant,
         itemId,
         revision: body.revision,
-      }),
+      })) satisfies CatalogResponse,
     );
   }
 
@@ -53,5 +54,8 @@ export async function handleCatalogRoutes(
     input: body,
     isUpdate: Boolean(itemId),
   });
-  return jsonResponse({ ...directory, item, revision }, created ? 201 : 200);
+  return jsonResponse(
+    { ...directory, item, revision } satisfies CatalogResponse,
+    created ? 201 : 200,
+  );
 }

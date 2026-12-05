@@ -72,3 +72,7 @@ export type Overview = {
   workspaces: OverviewWorkspace[];
   alerts: OverviewAlert[];
 };
+
+export type WorkspaceQuotaResponse = {
+  monthly_responses_limit: number | null;
+};

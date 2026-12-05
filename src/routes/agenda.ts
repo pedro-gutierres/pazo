@@ -21,6 +21,9 @@ import {
   updateAgendaAppointment,
   updateAppointmentBody,
   updateProfessionalBody,
+  type AppointmentConflictResponse,
+  type AppointmentsListResponse,
+  type ProfessionalsListResponse,
 } from '../agenda';
 import { startIntegrationDeliveries } from '../crm';
 import { AppError } from '../shared/errors';
@@ -72,7 +75,13 @@ export async function handleAgendaRoutes(
 
     if (request.method === 'GET') {
       const activeOnly = url.searchParams.get('active_only') === '1';
-      return jsonResponse(await listProfessionalsDirectory(env.DB, auth.tenant, activeOnly));
+      return jsonResponse(
+        (await listProfessionalsDirectory(
+          env.DB,
+          auth.tenant,
+          activeOnly,
+        )) satisfies ProfessionalsListResponse,
+      );
     }
     if (request.method === 'POST') {
       assertTeamProfessionalsAllowed(auth.tenant, 'create');
@@ -105,7 +114,9 @@ export async function handleAgendaRoutes(
 
     if (request.method === 'GET') {
       const range = parseAppointmentRange(url.searchParams);
-      return jsonResponse(await listAgendaAppointments(env.DB, tenantId, range));
+      return jsonResponse(
+        (await listAgendaAppointments(env.DB, tenantId, range)) satisfies AppointmentsListResponse,
+      );
     }
     if (request.method === 'POST') {
       const body = await readJsonBody(request, createAppointmentBody, agendaBodyLimit);
@@ -148,7 +159,9 @@ export async function handleAgendaRoutes(
     if ('response' in auth) return auth.response;
     if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido' }, 405);
     const query = parseAppointmentConflictQuery(url.searchParams);
-    return jsonResponse(await checkAgendaConflict(env.DB, auth.tenant, query));
+    return jsonResponse(
+      (await checkAgendaConflict(env.DB, auth.tenant, query)) satisfies AppointmentConflictResponse,
+    );
   }
 
   if (url.pathname === '/api/appointments/attendance') {

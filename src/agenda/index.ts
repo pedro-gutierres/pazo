@@ -43,9 +43,13 @@ export {
   parseAppointmentRange,
   updateAppointmentBody,
   updateProfessionalBody,
+  type AppointmentConflictResponse,
+  type AppointmentItem,
+  type AppointmentsListResponse,
   type AttendanceOutcomeInput,
   type CreateAppointmentInput,
   type CreateProfessionalInput,
+  type ProfessionalsListResponse,
   type UpdateAppointmentInput,
   type UpdateProfessionalInput,
 } from './agenda-contract';

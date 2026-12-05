@@ -19,6 +19,8 @@ import {
   normalizeBusinessSchedule,
   splitWorkspaceFields,
   type BusinessConfigPatch,
+  type BusinessConfigResponse,
+  type ChannelConfigResponse,
 } from '../account';
 import { syncSoloProfessional, validateSoloTransition } from '../agenda';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
@@ -49,8 +51,10 @@ export async function handleConfigRoutes(
     if (request.method === 'GET') {
       const cfg = (await getTenantConfig(env.DB, tenantId)) || { business_name: '' };
       return area === 'business'
-        ? jsonResponse({ config: cfg })
-        : jsonResponse({ config: channelConfig(cfg, channel, auth.tenant.phone_number_id) });
+        ? jsonResponse({ config: cfg } satisfies BusinessConfigResponse)
+        : jsonResponse({
+            config: channelConfig(cfg, channel, auth.tenant.phone_number_id),
+          } satisfies ChannelConfigResponse);
     }
     if (request.method !== 'PATCH') return jsonResponse({ error: 'Método não permitido' }, 405);
     let business: { config: BusinessConfigPatch; workspace: BusinessWorkspacePatch } | undefined;
@@ -159,14 +163,18 @@ export async function handleConfigRoutes(
         );
         soloProfessionalId = await syncSoloProfessional(env.DB, tenantId, config, isHealth);
       }
-      return jsonResponse({
-        success: true,
-        config:
-          area === 'business'
-            ? config
-            : channelConfig(config, channel, auth.tenant.phone_number_id),
-        ...(soloProfessionalId !== undefined ? { solo_professional_id: soloProfessionalId } : {}),
-      });
+      return area === 'business'
+        ? jsonResponse({
+            success: true,
+            config,
+            ...(soloProfessionalId !== undefined
+              ? { solo_professional_id: soloProfessionalId }
+              : {}),
+          } satisfies BusinessConfigResponse)
+        : jsonResponse({
+            success: true,
+            config: channelConfig(config, channel, auth.tenant.phone_number_id),
+          } satisfies ChannelConfigResponse);
     } catch (err) {
       if (err instanceof AppError) throw err;
       return jsonResponse(

@@ -4,7 +4,7 @@ import { requireSession } from '../account';
 import type { RequestPortalContext } from '../account';
 import { channelConfig } from '../channels';
 import { attendanceChannels, attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
-import type { RuleChannel, ResolvedRule } from '../rules';
+import type { ResolvedRule, RuleChannel, RuleDetailResponse, RulesListResponse } from '../rules';
 import { validateRuleBehavior, validateRuleDefinition, validRuleName } from '../rules';
 import { ruleDeleteBody, ruleSaveBody } from '../rules';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -65,9 +65,11 @@ export async function handleRuleRoutes(
     channels: uses(rule.id),
   });
   if (method === 'GET') {
-    if (previous) return jsonResponse({ rule: detail(previous) });
+    if (previous) return jsonResponse({ rule: detail(previous) } satisfies RuleDetailResponse);
     const rules = await listRules(db, tenant.id);
-    return jsonResponse({ rules: rules.map((rule) => ({ ...rule, channels: uses(rule.id) })) });
+    return jsonResponse({
+      rules: rules.map((rule) => ({ ...rule, channels: uses(rule.id) })),
+    } satisfies RulesListResponse);
   }
 
   const conflict = () =>

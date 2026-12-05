@@ -4,7 +4,8 @@ import { loadAgendaBlocks } from './agenda/blocks';
 import { runConfirmedAction } from './confirmation-ui';
 import { formError, showFieldErrors } from './form-ui';
 import { refresh as refreshControls, close as closeControls } from './ui';
-import { apiFetch } from './core/fetch';
+import { apiFetch, apiJson } from './core/fetch';
+import type { ProfessionalsListResponse } from '../agenda/agenda-contract';
 import {
   catalogServices,
   professionalOffers,
@@ -152,9 +153,11 @@ export async function loadProfessionals() {
   try {
     if (management) await loadBusinessConfig();
     if (!isCurrent()) return;
-    const res = await apiFetch('/api/professionals');
-    if (!res.ok) throw new Error('Não foi possível carregar os profissionais.');
-    const data = await res.json();
+    const data = await apiJson<ProfessionalsListResponse>(
+      '/api/professionals',
+      undefined,
+      'Não foi possível carregar os profissionais.',
+    );
     if (!isCurrent()) return;
     professionals.value = Array.isArray(data.professionals) ? data.professionals : [];
     agendaServices.value = Array.isArray(data.services) ? data.services : [];

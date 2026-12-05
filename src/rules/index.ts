@@ -17,6 +17,9 @@ export {
   type RuleBehavior,
   type RuleChannel,
   type RuleDefinition,
+  type RuleDetail,
+  type RuleDetailResponse,
+  type RulesListResponse,
   type RuleSummary,
 } from './contract';
 export { validateEffectiveRule } from './effective-rule';

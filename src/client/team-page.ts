@@ -1,30 +1,18 @@
-import { apiFetch } from './core/fetch';
-import { slugifyTeamName } from '../account/team-contract';
+import { ApiError, apiFetch, apiJson } from './core/fetch';
+import {
+  slugifyTeamName,
+  type TeamDetailsResponse,
+  type TeamSlugAvailabilityResponse,
+} from '../account/team-contract';
 import { h } from 'preact';
 import { mountScreen } from './components';
 import { TeamScreen, type Access, type InviteDraft } from './team/team-screen';
 import type { TeamPerson } from './team/team-directory';
-import type { AccountTeamRecord, TeamInviteSummary, TeamMemberSummary } from '../shared/types';
+import type { TeamInviteSummary, TeamMemberSummary } from '../shared/types';
 import { showToast } from './core/feedback';
 import { loadSidebarWorkspaces } from './core/workspaces';
 import { runConfirmedAction } from './confirmation-ui';
 import { registerScreen } from './core/screens';
-
-interface TeamWorkspaceOption {
-  id: string;
-  slug: string;
-  name: string;
-  created_at: string;
-}
-
-interface TeamDetailsResponse {
-  team: AccountTeamRecord | null;
-  portalUrl: string | null;
-  baseDomain: string;
-  workspaces: TeamWorkspaceOption[];
-  members: TeamMemberSummary[];
-  invites: (TeamInviteSummary & { expired?: boolean })[];
-}
 
 let teamState: TeamDetailsResponse | null = null;
 let slugEditedManually = false;
@@ -124,21 +112,11 @@ function setSlugStatus(message: string, tone: typeof statusTone = 'neutral') {
 
 async function loadTeamView() {
   try {
-    const res = await apiFetch('/api/team');
-    if (res.status === 401) {
-      window.location.href = '/login';
-      return;
-    }
-    if (res.status === 403) {
-      showToast(
-        'A gestão da equipe está disponível apenas para o titular no painel principal.',
-        'amber',
-      );
-      return;
-    }
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Não foi possível carregar os dados da equipe.');
-    teamState = data as TeamDetailsResponse;
+    teamState = await apiJson<TeamDetailsResponse>(
+      '/api/team',
+      undefined,
+      'Não foi possível carregar os dados da equipe.',
+    );
     slugEditedManually = Boolean(teamState.team);
     portalName = teamState.team?.name || '';
     portalSlug = teamState.team?.slug || '';
@@ -149,6 +127,17 @@ async function loadTeamView() {
       teamState.team ? 'ok' : 'neutral',
     );
   } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
+    if (err instanceof ApiError && err.status === 403) {
+      showToast(
+        'A gestão da equipe está disponível apenas para o titular no painel principal.',
+        'amber',
+      );
+      return;
+    }
     showToast(err instanceof Error ? err.message : 'Erro ao carregar a página Equipe.', 'rose');
   }
 }
@@ -167,8 +156,9 @@ function scheduleSlugCheck(slug: string) {
   setSlugStatus('Verificando disponibilidade…', 'neutral');
   slugCheckTimer = setTimeout(async () => {
     try {
-      const res = await apiFetch('/api/team/slug-check?slug=' + encodeURIComponent(clean));
-      const data = await res.json();
+      const data = await apiJson<TeamSlugAvailabilityResponse>(
+        '/api/team/slug-check?slug=' + encodeURIComponent(clean),
+      );
       const currentInput = portalSlug.trim().toLowerCase();
       if (currentInput !== clean) return;
       if (data.available) {

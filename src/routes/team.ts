@@ -27,7 +27,14 @@ import {
   upsertAccountTeam,
 } from '../account';
 
-import { teamInviteAcceptBody, teamInviteBody, teamMemberBody, teamPortalBody } from '../account';
+import {
+  teamInviteAcceptBody,
+  teamInviteBody,
+  teamMemberBody,
+  teamPortalBody,
+  type TeamDetailsResponse,
+  type TeamSlugAvailabilityResponse,
+} from '../account';
 import { logError } from '../shared/log';
 
 const noStore = { 'Cache-Control': 'no-store' };
@@ -112,7 +119,11 @@ export async function handleTeamRoutes(
 
     if (path === '/api/team') {
       if (request.method === 'GET') {
-        return jsonResponse(await listTeamDetails(env.DB, env, url, user.id), 200, noStore);
+        return jsonResponse(
+          (await listTeamDetails(env.DB, env, url, user.id)) satisfies TeamDetailsResponse,
+          200,
+          noStore,
+        );
       }
       if (request.method === 'PUT') {
         const body = await readJsonBody(request, teamPortalBody, teamBodyLimit);
@@ -134,7 +145,15 @@ export async function handleTeamRoutes(
 
     if (path === '/api/team/slug-check' && request.method === 'GET') {
       const slug = url.searchParams.get('slug') ?? '';
-      return jsonResponse(await checkTeamSlugAvailability(env.DB, user.id, slug), 200, noStore);
+      return jsonResponse(
+        (await checkTeamSlugAvailability(
+          env.DB,
+          user.id,
+          slug,
+        )) satisfies TeamSlugAvailabilityResponse,
+        200,
+        noStore,
+      );
     }
 
     if (path === '/api/team/invites' && request.method === 'POST') {

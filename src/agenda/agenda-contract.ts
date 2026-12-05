@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { AppError } from '../shared/errors';
+import type { ProfessionalRecord } from '../shared/types';
 
 const optionalText = v.optional(v.string());
 const optionalNullableText = v.optional(v.nullable(v.string()));
@@ -163,4 +164,43 @@ export function parseAppointmentConflictQuery(params: URLSearchParams): Appointm
       'Informe data, horário, serviço e profissional válidos para verificar disponibilidade.',
     );
   return parsed.output;
+}
+
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'canceled' | 'completed' | 'no_show';
+
+export interface AppointmentItem {
+  id: number;
+  tenant_id: string;
+  contact_name: string;
+  contact_phone?: string | null;
+  professional_id?: number | null;
+  professional_name?: string | null;
+  service_name?: string | null;
+  scheduled_at: string;
+  ends_at?: string | null;
+  status: AppointmentStatus;
+  notes?: string | null;
+  duration?: string | null;
+  created_at?: string;
+  service_id?: string | null;
+  confirmed_by?: string | null;
+  created_by_name?: string | null;
+  origin_conversation_id?: string | null;
+  origin_channel?: string | null;
+  payment_status?: string | null;
+}
+
+export interface AppointmentsListResponse {
+  appointments: AppointmentItem[];
+  truncated: boolean;
+}
+
+export interface ProfessionalsListResponse {
+  professionals: ProfessionalRecord[];
+  services?: Array<{
+    id: string;
+    name: string;
+    duration?: string;
+    professionalIds: number[];
+  }>;
 }

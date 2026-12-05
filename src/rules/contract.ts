@@ -258,3 +258,11 @@ export function resolveAttendance(rule: RuleDefinition | null | undefined, agend
       (rule?.objective_type === 'support_triage' && Boolean(rule.steps.escalation_rule)),
   };
 }
+
+export interface RulesListResponse {
+  rules: ListedRule[];
+}
+
+export interface RuleDetailResponse {
+  rule: RuleDetail;
+}

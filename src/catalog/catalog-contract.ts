@@ -102,6 +102,11 @@ export type CatalogDirectory = {
   offerings?: BusinessOffering[];
 };
 
+export type CatalogResponse = CatalogDirectory & {
+  revision: string;
+  item?: CatalogEntry;
+};
+
 export function catalogItems(config: BotConfig): CatalogItem[] {
   return Array.isArray(config.catalog_items) ? config.catalog_items : [];
 }

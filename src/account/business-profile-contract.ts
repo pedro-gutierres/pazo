@@ -384,6 +384,22 @@ export type BotConfigReadResult =
   | { ok: true; config: BotConfig }
   | { ok: false; reason: string; config: BotConfig };
 
+export type BusinessConfigResponse = {
+  success?: true;
+  config: BotConfig;
+  solo_professional_id?: number;
+};
+
+export type ChannelConfigResponse = {
+  success?: true;
+  config: {
+    rule_id?: string;
+    allow_catalog_actions?: boolean;
+    typing_indicator?: boolean;
+    typing_indicator_phone_id?: string;
+  };
+};
+
 /**
  * Valida o JSON de `tenants.bot_config` na leitura.
  * Quando o JSON está quebrado, não é um objeto ou traz campos com tipo errado,

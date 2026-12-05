@@ -1,13 +1,14 @@
-import type { AttributionSource } from '../crm/tracking-contract';
+import type { AppointmentItem } from '../agenda/agenda-contract';
+import type { ConversationSummary } from '../channels/core/conversation-contract';
 import type {
   BotConfig,
-  WhatsAppConnectionStatus,
-  WorkspaceSummary,
-  TeamMemberSummary,
-  TeamInviteSummary,
-  ProfessionalRecord,
   CatalogItem,
   ChannelAttendanceConfig,
+  ProfessionalRecord,
+  TeamInviteSummary,
+  TeamMemberSummary,
+  WhatsAppConnectionStatus,
+  WorkspaceSummary,
 } from '../shared/types';
 
 export type {
@@ -34,105 +35,9 @@ export interface ClientCurrentUser {
   isOwner?: boolean;
 }
 
-export interface ClientConversationSummary {
-  id: string;
-  contact_name?: string | null;
-  contact_username?: string | null;
-  can_send?: boolean | number;
-  external_contact_id?: string;
-  last_body?: string | null;
-  last_created_at?: string | null;
-  last_direction?: string | null;
-  last_status?: string | null;
-  unread_count?: number;
-  ai_paused?: number | boolean;
-  reply_scheduled_for?: number | null;
-  handoff_reason?: string | null;
-  handoff_at?: string | null;
-  ai_resume_at?: string | null;
-  ai_auto_resumed_at?: string | null;
-  channel?: string;
-  attribution_source?: AttributionSource | null;
-  attribution_campaign?: string | null;
-  [key: string]: unknown;
-}
+export type ClientConversationSummary = ConversationSummary;
 
-export interface ClientMessage {
-  id: string | number;
-  conversation_id: string;
-  direction: 'inbound' | 'outbound';
-  content?: string;
-  text?: string;
-  created_at: string;
-  media_type?: string | null;
-  media_url?: string | null;
-  status?: string;
-  [key: string]: unknown;
-}
-
-export interface ClientAppointment {
-  id: number;
-  tenant_id: string;
-  contact_name: string;
-  contact_phone?: string | null;
-  professional_id: number;
-  professional_name?: string;
-  service_name?: string | null;
-  start_time?: string;
-  end_time?: string;
-  status: 'scheduled' | 'confirmed' | 'canceled' | 'completed' | 'no_show';
-  notes?: string | null;
-  created_at?: string;
-  scheduled_at?: string;
-  service_id?: string | null;
-  duration?: string;
-  confirmed_by?: string;
-  created_by_name?: string;
-  origin_conversation_id?: string | null;
-  origin_channel?: string;
-}
-
-export interface ClientScheduleBlock {
-  id: number;
-  tenant_id: string;
-  professional_id?: number | null;
-  title: string;
-  start_time: string;
-  end_time: string;
-  all_day?: number;
-  reason?: string | null;
-}
-
-export interface ClientAccountInfo {
-  tenant: {
-    id: string;
-    name: string;
-    slug?: string;
-    legal_name?: string | null;
-    cnpj?: string | null;
-    admin_phone?: string | null;
-    responsible_name?: string | null;
-    contact_email?: string | null;
-    commercial_status?: string;
-    plan_tier?: 'free' | 'pro' | 'ultra' | null;
-    plan_status?: string;
-    subscription_ends_at?: string | null;
-    [key: string]: unknown;
-  };
-  user: ClientCurrentUser;
-  workspaces?: WorkspaceSummary[];
-}
+export type ClientAppointment = AppointmentItem;
 
 /** Configuração do negócio carregada no painel. */
-export type ClientBusinessConfig = BotConfig & { name?: string; [key: string]: unknown };
-
-export interface ClientDashboardState {
-  currentConfig?: ClientBusinessConfig;
-  currentUser?: ClientCurrentUser;
-  currentWorkspaces?: WorkspaceSummary[];
-  currentWorkspace?: WorkspaceSummary | null;
-  professionals?: ProfessionalRecord[];
-  appointments?: ClientAppointment[];
-  whatsappStatus?: WhatsAppConnectionStatus;
-  [key: string]: unknown;
-}
+export type ClientBusinessConfig = BotConfig & { name?: string };

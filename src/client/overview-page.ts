@@ -1,10 +1,10 @@
-import { apiFetch } from './core/fetch';
+import { apiJson } from './core/fetch';
+import type { Overview, WorkspaceQuotaResponse } from '../account/overview-contract';
 import { h } from 'preact';
 import { mountScreen } from './components';
 import { registerScreen } from './core/screens';
 import {
   initialOverviewState,
-  type Overview,
   type OverviewActions,
   OverviewScreen,
   type OverviewState,
@@ -15,15 +15,6 @@ import { dashboardContext } from './core/context';
 // núcleo chama o carregamento pela aba registrada.
 const state: OverviewState = { ...initialOverviewState };
 let overviewRequest: AbortController | null = null;
-
-async function request(path: string, options?: RequestInit) {
-  const response = await apiFetch(path, options);
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw new Error(error?.error || 'Não foi possível completar a solicitação.');
-  }
-  return response;
-}
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Falha na solicitação.';
@@ -69,11 +60,10 @@ export async function loadOverviewView(background = false) {
   overviewRequest = controller;
   if (!state.overview) update({ status: 'Carregando negócios…' });
   try {
-    const result: Overview = await (
-      await request('/api/overview?period=' + encodeURIComponent(state.period), {
-        signal: controller.signal,
-      })
-    ).json();
+    const result = await apiJson<Overview>(
+      '/api/overview?period=' + encodeURIComponent(state.period),
+      { signal: controller.signal },
+    );
     if (controller.signal.aborted) return;
     if (JSON.stringify(state.overview) !== JSON.stringify(result) || state.error)
       update({ overview: result, status: '', error: false });
@@ -89,13 +79,16 @@ async function saveQuota() {
   if (!quota) return;
   update({ quota: { ...quota, saving: true, error: '' } });
   try {
-    await request('/api/overview/workspaces/' + encodeURIComponent(quota.slug) + '/quota', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        monthly_responses_limit: quota.limit === '' ? null : Number(quota.limit),
-      }),
-    });
+    await apiJson<WorkspaceQuotaResponse>(
+      '/api/overview/workspaces/' + encodeURIComponent(quota.slug) + '/quota',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          monthly_responses_limit: quota.limit === '' ? null : Number(quota.limit),
+        }),
+      },
+    );
     update({ quota: null });
     await loadOverviewView();
   } catch (error) {

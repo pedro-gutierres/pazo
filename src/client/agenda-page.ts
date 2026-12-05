@@ -1,9 +1,12 @@
-import type { AppointmentConflictResponse } from '../agenda/agenda-contract';
+import type {
+  AppointmentConflictResponse,
+  AppointmentsListResponse,
+} from '../agenda/agenda-contract';
 import { applyCommercialLocks } from './onboarding-page';
 import { loadAgendaBlocks } from './agenda/blocks';
 import { runConfirmedAction } from './confirmation-ui';
 import { formError, showFieldErrors } from './form-ui';
-import { apiFetch } from './core/fetch';
+import { apiFetch, apiJson } from './core/fetch';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import {
@@ -290,19 +293,9 @@ function refreshSlotCheck(force = false) {
   });
   void (async () => {
     try {
-      const response = await apiFetch(`/api/appointments/conflict?${params.toString()}`);
-      if (reqSeq !== slotCheckSeq || !newModal.open || tenantId !== currentUser.value?.tenantId)
-        return;
-      if (!response.ok) {
-        newModal.slotCheck = {
-          state: 'error',
-          message:
-            'Não foi possível verificar disponibilidade agora. O horário será conferido ao salvar.',
-        };
-        drawModals();
-        return;
-      }
-      const data = (await response.json()) as AppointmentConflictResponse;
+      const data = await apiJson<AppointmentConflictResponse>(
+        `/api/appointments/conflict?${params.toString()}`,
+      );
       if (reqSeq !== slotCheckSeq || !newModal.open || tenantId !== currentUser.value?.tenantId)
         return;
       newModal.slotCheck = data.conflict
@@ -665,9 +658,9 @@ export async function loadAppointments() {
   const tenantId = currentUser.value?.tenantId;
   try {
     const range = visibleAgendaRange(ui);
-    const response = await apiFetch(`/api/appointments?from=${range.from}&to=${range.to}`);
-    if (!response.ok) return;
-    const data = await response.json();
+    const data = await apiJson<AppointmentsListResponse>(
+      `/api/appointments?from=${range.from}&to=${range.to}`,
+    );
     if (request !== appointmentRefresh || tenantId !== currentUser.value?.tenantId) return;
     appointments.value = data.appointments || [];
     if (data.truncated)

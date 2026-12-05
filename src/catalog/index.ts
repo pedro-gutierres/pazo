@@ -36,6 +36,7 @@ export {
   isCatalogCurrency,
   type CatalogEntry,
   type CatalogItemInput,
+  type CatalogResponse,
 } from './catalog-contract';
 export { rulesUsingCatalogItem, writeCatalog } from './catalog-repo';
 export {

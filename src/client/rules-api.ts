@@ -1,8 +1,14 @@
 import { confirmAction } from './confirmation-ui';
-import { apiFetch } from './core/fetch';
+import { apiFetch, apiJson } from './core/fetch';
 import { dashboardContext } from './core/context';
 import { currentUser } from './core/state';
-import type { RuleConfirmation, RuleDetail, ListedRule } from '../rules/contract';
+import type {
+  ListedRule,
+  RuleConfirmation,
+  RuleDetail,
+  RuleDetailResponse,
+  RulesListResponse,
+} from '../rules/contract';
 import { channelNames } from '../shared/dashboard-navigation';
 
 export function ruleWorkspace() {
@@ -17,17 +23,19 @@ const headers = (workspace: string) => ({
 
 export const rulesApi = {
   async list(workspace: string): Promise<ListedRule[]> {
-    const response = await apiFetch(path, { headers: headers(workspace) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Não foi possível carregar as regras.');
+    const result = await apiJson<RulesListResponse>(
+      path,
+      { headers: headers(workspace) },
+      'Não foi possível carregar as regras.',
+    );
     return result.rules;
   },
   async get(workspace: string, id: string): Promise<RuleDetail> {
-    const response = await apiFetch(path + '/' + encodeURIComponent(id), {
-      headers: headers(workspace),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Não foi possível carregar a regra.');
+    const result = await apiJson<RuleDetailResponse>(
+      path + '/' + encodeURIComponent(id),
+      { headers: headers(workspace) },
+      'Não foi possível carregar a regra.',
+    );
     return result.rule;
   },
   write(workspace: string, id: string | undefined, method: string, body: unknown) {

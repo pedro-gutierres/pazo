@@ -2,7 +2,7 @@ import { authenticateAccount, authorizeWorkspace } from '../account';
 import { isSuperAdminAuthorized } from '../account';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
-import { workspaceQuotaBody } from '../account';
+import { workspaceQuotaBody, type Overview, type WorkspaceQuotaResponse } from '../account';
 import { accountOverview, periodRange, setMonthlyResponsesLimit } from '../account';
 import type { RequestPortalContext } from '../account';
 import type { Env } from '../shared/types';
@@ -35,7 +35,13 @@ export async function handleOverviewRoutes(
       const now = Date.now();
       const period = periodRange(url.searchParams.get('period') ?? '30d', now);
       if (!period) return invalid('Período inválido.');
-      const result = await accountOverview(env.DB, user.id, period, now, auth.portal);
+      const result = (await accountOverview(
+        env.DB,
+        user.id,
+        period,
+        now,
+        auth.portal,
+      )) satisfies Overview;
       return jsonResponse(result, 200, noStore);
     }
     const quota = path.match(/^\/api\/overview\/workspaces\/([a-zA-Z0-9_-]+)\/quota$/);
@@ -54,7 +60,9 @@ export async function handleOverviewRoutes(
       if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0))
         return invalid('Informe um teto inteiro a partir de zero ou remova o teto.');
       const saved = await setMonthlyResponsesLimit(env.DB, workspace.tenant.id, user.id, limit);
-      return saved ? jsonResponse({ monthly_responses_limit: limit }) : denied();
+      return saved
+        ? jsonResponse({ monthly_responses_limit: limit } satisfies WorkspaceQuotaResponse)
+        : denied();
     }
     return invalid('Rota não encontrada.', 404);
   } catch (error) {

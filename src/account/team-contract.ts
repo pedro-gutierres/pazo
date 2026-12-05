@@ -1,4 +1,10 @@
 import * as v from 'valibot';
+import type {
+  AccountTeamRecord,
+  TeamInviteSummary,
+  TeamMemberSummary,
+  WorkspaceSummary,
+} from '../shared/types';
 
 // Corpos das rotas de Equipe. Roda no painel e no Worker: não importe nada que dependa do Worker.
 
@@ -37,4 +43,19 @@ export function slugifyTeamName(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/g, '');
+}
+
+export interface TeamDetailsResponse {
+  team: AccountTeamRecord | null;
+  portalUrl: string | null;
+  baseDomain: string;
+  members: TeamMemberSummary[];
+  invites: Array<TeamInviteSummary & { expired?: boolean }>;
+  workspaces: Array<Pick<WorkspaceSummary, 'id' | 'slug' | 'name' | 'created_at'>>;
+}
+
+export interface TeamSlugAvailabilityResponse {
+  available: boolean;
+  slug: string;
+  error?: string;
 }

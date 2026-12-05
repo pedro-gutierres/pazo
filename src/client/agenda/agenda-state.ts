@@ -1,14 +1,10 @@
 import { signal } from '@preact/signals';
+import type { ProfessionalsListResponse } from '../../agenda/agenda-contract';
 import type { ProfessionalRecord } from '../../shared/types';
 import type { ClientAppointment } from '../types';
 import type { AgendaItem, AgendaProfessional } from './agenda-views';
 
-export type AgendaService = {
-  id: string;
-  name: string;
-  duration: string;
-  professionalIds: number[];
-};
+export type AgendaService = NonNullable<ProfessionalsListResponse['services']>[number];
 
 export const agendaServices = signal<AgendaService[]>([]);
 
