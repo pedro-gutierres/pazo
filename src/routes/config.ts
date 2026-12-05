@@ -1,7 +1,7 @@
 import { isSupportedChannel } from '../channels';
 import type { Env } from '../shared/types';
-import { requireSession } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
+import { requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import {
   getTenantConfig,
   patchTenantConfig,
@@ -11,15 +11,15 @@ import {
 import { channelConfig, channelConfigPatchBody, validateConfigPatch } from '../channels';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import { tenantConfig } from '../account/access';
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { tenantConfig } from '../account';
+import { parseWorkspaceModules } from '../account';
 import {
   businessConfigPatchBody,
   healthAfterSave,
   normalizeBusinessSchedule,
   splitWorkspaceFields,
   type BusinessConfigPatch,
-} from '../account/business-profile-contract';
+} from '../account';
 import { syncSoloProfessional, validateSoloTransition } from '../agenda';
 import { attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
 import { findRule, ruleReference } from '../rules';

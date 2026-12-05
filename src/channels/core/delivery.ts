@@ -1,5 +1,5 @@
-import { commercialAccess } from '../../account/access';
-import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account/auth';
+import { commercialAccess } from '../../account';
+import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { generateReplyDelivery } from '../../attendance';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import type { ChannelReplyJob, Env } from '../../shared/types';
@@ -31,7 +31,6 @@ import {
 } from './reply-context';
 import { logInfo, logWarn } from '../../shared/log';
 
-const { sendText, sendAudio } = whatsappTransport;
 const MAX_REPLY_ATTEMPTS = 5;
 const FAILURE_NOTICE = 'Desculpe, ocorreu um problema e não consegui concluir este atendimento.';
 const FAILURE_PAUSE_REASON = 'Falha técnica no atendimento automático';
@@ -74,8 +73,8 @@ async function sendReplyPart(
     const recipient = wa_contact_bsuid ?? wa_contact_phone ?? external_contact_id;
     sent = await observeWhatsAppSend(env, context.tenant, () =>
       voiceBytes
-        ? sendAudio(env, job.phoneNumberId, token, recipient, voiceBytes)
-        : sendText(env, job.phoneNumberId, token, recipient, text),
+        ? whatsappTransport.sendAudio(env, job.phoneNumberId, token, recipient, voiceBytes)
+        : whatsappTransport.sendText(env, job.phoneNumberId, token, recipient, text),
     );
   }
   if (!sent) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');

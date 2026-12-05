@@ -1,4 +1,4 @@
-import { commercialAccess, tenantConfig } from '../account/access';
+import { commercialAccess, tenantConfig } from '../account';
 import { recordPaymentClaim } from '../crm';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
 import {

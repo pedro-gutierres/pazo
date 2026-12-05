@@ -1,9 +1,9 @@
 import type { WhatsAppConnectionStatus, Env, Tenant } from '../shared/types';
 import { jsonResponse } from '../shared/http';
-import { requireSession } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
+import { requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import { whatsappSignupEnabled } from '../channels';
-import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account/auth';
+import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account';
 import { isConfiguredPhoneNumberId, type UserRecord } from '../account';
 
 export interface ActiveWorkspaceAuth {

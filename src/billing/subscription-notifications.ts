@@ -1,5 +1,5 @@
 import type { Env } from '../shared/types';
-import { sendSubscriptionConfirmedEmail } from '../account/email';
+import { sendSubscriptionConfirmedEmail } from '../account';
 
 export async function notifySubscriptionConfirmation(
   env: Env,

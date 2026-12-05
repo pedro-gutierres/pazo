@@ -1,4 +1,4 @@
-import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account/auth';
+import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { buildMetaPayload, canSendInstagramCapi, processIntegrationDeliveries } from '../crm';
@@ -16,7 +16,7 @@ import {
 } from '../crm';
 import type { Env, Tenant } from '../shared/types';
 import { verifyWebhookDestination } from '../crm';
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { parseWorkspaceModules } from '../account';
 import {
   deleteWorkspaceWebhook,
   insertTestDelivery,

@@ -1,26 +1,17 @@
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import {
-  createSessionToken,
-  hashPassword,
-  makeSessionCookie,
-  verifyPassword,
-} from '../account/auth';
-import { authenticateAccount, workspacePermissions } from '../account/api-auth';
-import {
-  accountEmailBody,
-  accountPasswordBody,
-  businessProfileBody,
-} from '../account/profile-contract';
+import { createSessionToken, hashPassword, makeSessionCookie, verifyPassword } from '../account';
+import { authenticateAccount, workspacePermissions } from '../account';
+import { accountEmailBody, accountPasswordBody, businessProfileBody } from '../account';
 import {
   AUTH_RATE_LIMITS,
   consumeRateLimit,
   clearRateLimit,
   peekRateLimit,
   tooManyRequestsResponse,
-} from '../account/rate-limit';
-import type { RequestPortalContext } from '../account/portal-host';
+} from '../account';
+import type { RequestPortalContext } from '../account';
 import {
   getTenantById,
   updateBusinessProfile,

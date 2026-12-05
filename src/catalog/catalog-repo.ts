@@ -1,5 +1,5 @@
 import { refreshAgendaAfterProfessionalChange } from '../agenda';
-import { tenantConfig } from '../account/access';
+import { tenantConfig } from '../account';
 import type { CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
 
 const referencingRules = `SELECT r.name FROM rules r WHERE r.tenant_id=?1 AND (

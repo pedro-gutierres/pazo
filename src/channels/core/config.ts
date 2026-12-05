@@ -1,4 +1,4 @@
-import { validateBusinessPatch } from '../../account/business-profile-contract';
+import { validateBusinessPatch } from '../../account';
 import type { BotConfig, ChannelAttendanceConfig } from '../../shared/types';
 
 export function channelConfig(

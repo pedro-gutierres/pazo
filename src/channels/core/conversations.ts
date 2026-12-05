@@ -3,7 +3,7 @@ import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
 import { getTenantById, isConfiguredPhoneNumberId } from '../../account';
-import { resolveTenantAccessToken } from '../../account/auth';
+import { resolveTenantAccessToken } from '../../account';
 
 import {
   conversationForTenant,

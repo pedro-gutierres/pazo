@@ -2,7 +2,7 @@
 // (echo) tudo o que a conta envia, inclusive o que o próprio Pazo mandou; o echo chega à fila com
 // atraso, e o que já está gravado com o mesmo identificador é ignorado. Foto e áudio são copiados
 // como os do contato, e o áudio é transcrito para a IA saber o que foi combinado se voltar a atender.
-import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
+import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { getTenantById } from '../../account';
 import type { Env, InstagramInboundJob } from '../../shared/types';
 import { prepareInstagramMedia } from '../core/inbound';

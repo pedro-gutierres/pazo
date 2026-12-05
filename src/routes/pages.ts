@@ -10,7 +10,7 @@ import {
   makeLogoutCookie,
   isSuperAdminAuthorized,
   type SessionUser,
-} from '../account/auth';
+} from '../account';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
 import { landingHtml } from '../views/landing';
 import { legalPageHtml } from '../views/legal';
@@ -19,14 +19,14 @@ import { REGISTER_HTML } from '../views/register';
 import { inboxHtml } from '../views/inbox';
 import { ADMIN_HTML } from '../views/admin';
 import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
-import { authorizeWorkspace, requireSuperAdmin } from '../account/api-auth';
-import { firstOwnedWorkspace } from '../account/workspace';
-import type { RequestPortalContext } from '../account/portal-host';
+import { authorizeWorkspace, requireSuperAdmin } from '../account';
+import { firstOwnedWorkspace } from '../account';
+import type { RequestPortalContext } from '../account';
 import {
   findFirstAccessibleWorkspaceSlugInTeam,
   resolvePortalLandingPath,
   resolveUserTeamRole,
-} from '../account/team-access';
+} from '../account';
 
 async function resolvePageSession(
   request: Request,

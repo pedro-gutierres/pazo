@@ -13,7 +13,7 @@ import {
 } from '../channels';
 import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels';
 import { requireActiveWorkspaceUser, buildWhatsAppConnectionStatus } from './workspace-common';
-import type { RequestPortalContext } from '../account/portal-host';
+import type { RequestPortalContext } from '../account';
 import { logError } from '../shared/log';
 
 const base = '/api/channels/whatsapp/';

@@ -1,4 +1,4 @@
-import { decryptEncryptedTenantTokenForEnv } from '../account/auth';
+import { decryptEncryptedTenantTokenForEnv } from '../account';
 import type { Env, Tenant } from '../shared/types';
 import { isWhatsAppAccountError } from '../channels';
 import { whatsappRecipient } from '../channels';

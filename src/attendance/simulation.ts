@@ -12,7 +12,7 @@ import {
 import { isSupportedChannel } from '../channels';
 import { ClaudeRequestError, type ChatTurn } from '../shared/claude';
 import { AppError } from '../shared/errors';
-import { tenantConfig } from '../account/access';
+import { tenantConfig } from '../account';
 import { validateEffectiveRule } from '../rules';
 import {
   expectFields,
@@ -27,7 +27,7 @@ import { findRule, ruleReference } from '../rules';
 import { askContactSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
-import { teamMemberHasWorkspaceSql } from '../account/team-access';
+import { teamMemberHasWorkspaceSql } from '../account';
 import type { Env, Tenant } from '../shared/types';
 import { logError, logWarn } from '../shared/log';
 

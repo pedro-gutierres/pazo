@@ -1,4 +1,4 @@
-import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
+import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { AppError } from '../../shared/errors';
 import { instagramTransport } from '../core/transport';
 import {

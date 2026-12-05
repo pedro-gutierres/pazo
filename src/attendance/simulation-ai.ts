@@ -1,10 +1,6 @@
-import { tenantConfig } from '../account/access';
-import {
-  businessOfferings,
-  inPersonLocations,
-  productDeliveryModes,
-} from '../account/business-profile-contract';
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { tenantConfig } from '../account';
+import { businessOfferings, inPersonLocations, productDeliveryModes } from '../account';
+import { parseWorkspaceModules } from '../account';
 import { listProfessionals } from '../agenda';
 import { formatBookingTime, professionalOffersService } from '../catalog';
 import type { SupportedChannel } from '../channels';

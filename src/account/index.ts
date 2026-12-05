@@ -1,4 +1,63 @@
 export {
+  canStillOperate,
+  commercialAccess,
+  loadCommercialAccess,
+  parseTenantConfig,
+  tenantConfig,
+} from './access';
+export { preflightApi } from './api-access';
+export {
+  authenticateAccount,
+  authorizeWorkspace,
+  requireSession,
+  requireSuperAdmin,
+  selectedWorkspace,
+  workspacePermissions,
+} from './api-auth';
+export {
+  createSessionToken,
+  decryptEncryptedTenantTokenForEnv,
+  encryptTenantTokenForEnv,
+  getPrimaryMetaAppSecret,
+  getSessionFromRequest,
+  hasAuthSecret,
+  hashAuthSecret,
+  hashPassword,
+  isEncryptedTenantToken,
+  isSessionVersionValid,
+  isSuperAdminAuthorized,
+  makeLogoutCookie,
+  makeSessionCookie,
+  resolveTenantAccessToken,
+  verifyPassword,
+  type SessionUser,
+} from './auth';
+export {
+  authEmailBody,
+  loginBody,
+  passwordResetBody,
+  registrationBody,
+  registrationVerifyBody,
+} from './auth-contract';
+export {
+  businessConfigPatchBody,
+  businessHasAddress,
+  businessOfferings,
+  healthAfterSave,
+  inPersonLocations,
+  normalizeBusinessSchedule,
+  offers,
+  offersPickup,
+  offersServices,
+  offersShipping,
+  productDeliveryModes,
+  splitWorkspaceFields,
+  validateBusinessPatch,
+  type BusinessConfigPatch,
+  type BusinessOffering,
+  type InPersonLocation,
+} from './business-profile-contract';
+export {
   bookableOffers,
   businessDataBlockers,
   businessSetup,
@@ -21,6 +80,64 @@ export {
   type ChannelConfigGuard,
   type BusinessWorkspacePatch,
 } from './business-repo';
+export { enforceCsrfProtection } from './csrf';
+export {
+  sendPasswordResetEmail,
+  sendSubscriptionConfirmedEmail,
+  sendTransactionalEmail,
+} from './email';
+export { loadWorkspaceAccess, publicWorkspaceAccess, registerAccount } from './onboarding';
+export { workspaceQuotaBody } from './overview-contract';
+export { accountOverview, periodRange, setMonthlyResponsesLimit } from './overview-repo';
+export {
+  resolvePortalHost,
+  teamPortalOrigin,
+  type RequestPortalContext,
+} from './portal-host';
+export {
+  accountEmailBody,
+  accountPasswordBody,
+  businessProfileBody,
+} from './profile-contract';
+export {
+  AUTH_RATE_LIMITS,
+  MAX_PASSWORD_RESET_ATTEMPTS,
+  clearRateLimit,
+  consumeRateLimit,
+  extractClientIp,
+  peekRateLimit,
+  purgeExpiredAuthRateLimits,
+  releaseRateLimit,
+  tooManyRequestsResponse,
+} from './rate-limit';
+export { handleRegistrationVerification } from './registration-verification';
+export {
+  findFirstAccessibleWorkspaceSlugInTeam,
+  resolvePortalLandingPath,
+  resolveUserTeamRole,
+  teamMemberHasWorkspaceSql,
+} from './team-access';
+export { TeamError } from './team-common';
+export {
+  teamInviteAcceptBody,
+  teamInviteBody,
+  teamMemberBody,
+  teamPortalBody,
+} from './team-contract';
+export {
+  acceptTeamInvite,
+  cancelTeamInvite,
+  createTeamInvite,
+  inspectTeamInvite,
+  resendTeamInvite,
+} from './team-invites-repo';
+export {
+  checkTeamSlugAvailability,
+  listTeamDetails,
+  revokeTeamMember,
+  updateTeamMember,
+  upsertAccountTeam,
+} from './team-repo';
 export {
   getUserByEmail,
   getUserById,
@@ -37,18 +154,5 @@ export {
   type UserRecord,
   type PasswordResetRecord,
 } from './users-repo';
-export { TeamError } from './team-common';
-export {
-  acceptTeamInvite,
-  cancelTeamInvite,
-  createTeamInvite,
-  inspectTeamInvite,
-  resendTeamInvite,
-} from './team-invites-repo';
-export {
-  checkTeamSlugAvailability,
-  listTeamDetails,
-  revokeTeamMember,
-  updateTeamMember,
-  upsertAccountTeam,
-} from './team-repo';
+export { firstOwnedWorkspace, handleWorkspaceRoutes } from './workspace';
+export { parseWorkspaceModules, type WorkspaceModules } from './workspace-modules';

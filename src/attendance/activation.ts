@@ -2,16 +2,16 @@ import type { SupportedChannel } from '../channels';
 import { getTenantById } from '../account';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { attendanceActivationBody } from './activation-contract';
-import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account/onboarding';
+import { loadWorkspaceAccess, publicWorkspaceAccess } from '../account';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
-import { tenantConfig } from '../account/access';
+import { tenantConfig } from '../account';
 import {
   allRuleClosersActiveSql,
   channelRuleIdSql,
   ruleReference,
   loadWorkspaceRules,
 } from '../rules';
-import { teamMemberHasWorkspaceSql } from '../account/team-access';
+import { teamMemberHasWorkspaceSql } from '../account';
 import type { Env, Tenant } from '../shared/types';
 
 const noStore = { 'cache-control': 'no-store' };

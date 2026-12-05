@@ -12,7 +12,7 @@ import {
 import { catalogPriceCents, formatOfferPrice } from '../catalog';
 import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules';
 import { ruleWebUrl } from '../rules';
-import type { WorkspaceModules } from '../account/workspace-modules';
+import type { WorkspaceModules } from '../account';
 import type { ClaudeTool } from '../shared/claude';
 import type { BotConfig } from '../shared/types';
 import { redactSecrets, withoutActionTags } from './text';

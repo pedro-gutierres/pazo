@@ -1,6 +1,6 @@
 // Executor nomeado e resiliente das rotinas agendadas (Cloudflare Cron Triggers).
 // Camada de composição: única camada que orquestra tarefas periódicas entre domínios.
-import { purgeExpiredAuthRateLimits } from '../account/rate-limit';
+import { purgeExpiredAuthRateLimits } from '../account';
 import { purgeExpiredPasswordResets } from '../account';
 import { concludeForgottenAttendance } from '../agenda';
 import { runDayBeforeConfirmations } from '../agenda';

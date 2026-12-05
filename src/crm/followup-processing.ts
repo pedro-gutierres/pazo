@@ -1,4 +1,4 @@
-import { loadCommercialAccess } from '../account/access';
+import { loadCommercialAccess } from '../account';
 import { askClaude } from '../shared/claude';
 import { getTenantById } from '../account';
 import {

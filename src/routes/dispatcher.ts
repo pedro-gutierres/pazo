@@ -1,9 +1,9 @@
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
-import { preflightApi } from '../account/api-access';
-import { enforceCsrfProtection } from '../account/csrf';
-import { resolvePortalHost, type RequestPortalContext } from '../account/portal-host';
-import { handleWorkspaceRoutes } from '../account/workspace';
+import { preflightApi } from '../account';
+import { enforceCsrfProtection } from '../account';
+import { resolvePortalHost, type RequestPortalContext } from '../account';
+import { handleWorkspaceRoutes } from '../account';
 import { stripeWebhook } from '../billing';
 import { serveInstagramMedia } from '../channels';
 import { AppError } from '../shared/errors';

@@ -3,7 +3,7 @@ import {
   encryptTenantTokenForEnv,
   getPrimaryMetaAppSecret,
   verifyPassword,
-} from '../../account/auth';
+} from '../../account';
 import { AppError } from '../../shared/errors';
 import type { WhatsAppSignupInput } from './whatsapp-signup-contract';
 import type { Env, Tenant } from '../../shared/types';

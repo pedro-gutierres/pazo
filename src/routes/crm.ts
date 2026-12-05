@@ -34,7 +34,7 @@ import { startIntegrationDeliveries } from '../crm';
 import { followupAudit, followupRules, replaceFollowupRules } from '../crm';
 import { conversionKey, validReais } from '../crm';
 import type { Env, Tenant } from '../shared/types';
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { parseWorkspaceModules } from '../account';
 import { logError } from '../shared/log';
 
 function failure(error: unknown) {

@@ -1,5 +1,5 @@
 import type { RuleDefinition } from '../../rules';
-import type { WorkspaceModules } from '../../account/workspace-modules';
+import type { WorkspaceModules } from '../../account';
 import type { SystemPromptParts } from '../../shared/claude';
 import type { ProfessionalRecord } from '../../shared/types';
 

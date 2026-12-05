@@ -1,10 +1,10 @@
-import { authenticateAccount, authorizeWorkspace } from '../account/api-auth';
-import { isSuperAdminAuthorized } from '../account/auth';
+import { authenticateAccount, authorizeWorkspace } from '../account';
+import { isSuperAdminAuthorized } from '../account';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
-import { workspaceQuotaBody } from '../account/overview-contract';
-import { accountOverview, periodRange, setMonthlyResponsesLimit } from '../account/overview-repo';
-import type { RequestPortalContext } from '../account/portal-host';
+import { workspaceQuotaBody } from '../account';
+import { accountOverview, periodRange, setMonthlyResponsesLimit } from '../account';
+import type { RequestPortalContext } from '../account';
 import type { Env } from '../shared/types';
 import { logError } from '../shared/log';
 

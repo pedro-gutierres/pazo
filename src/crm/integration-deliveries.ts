@@ -1,5 +1,5 @@
 import { createRequestLimiter } from '../shared/limited-fetch';
-import { decryptEncryptedTenantTokenForEnv, getPrimaryMetaAppSecret } from '../account/auth';
+import { decryptEncryptedTenantTokenForEnv, getPrimaryMetaAppSecret } from '../account';
 import type { WorkspaceTrackingConfig, WorkspaceWebhook } from './tracking-contract';
 import type { Env } from '../shared/types';
 import {

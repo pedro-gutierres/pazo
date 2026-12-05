@@ -4,8 +4,6 @@ import { receiveWhatsAppCoexistence } from '../channels';
 import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
 import { logWarn } from '../shared/log';
 
-const { verifySignature, extractJobs } = whatsappTransport;
-
 export async function handleWhatsAppWebhook(
   request: Request,
   env: Env,
@@ -43,7 +41,7 @@ export async function handleWhatsAppWebhook(
       return new Response('invalid body', { status: 413, headers: SECURITY_HEADERS });
     }
 
-    const ok = await verifySignature(
+    const ok = await whatsappTransport.verifySignature(
       raw,
       request.headers.get('x-hub-signature-256'),
       [env.META_APP_SECRET, env.META_APP_SECRETS].filter(Boolean).join(','),
@@ -59,7 +57,7 @@ export async function handleWhatsAppWebhook(
 
     try {
       await receiveWhatsAppCoexistence(env, payload);
-      const jobs = extractJobs(payload);
+      const jobs = whatsappTransport.extractJobs(payload);
       for (let start = 0; start < jobs.length; start += 20) {
         await env.INBOX.sendBatch(
           jobs

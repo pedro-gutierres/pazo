@@ -1,11 +1,11 @@
 import { connectionTab } from '../shared/dashboard-navigation';
-import { authenticateAccount, authorizeWorkspace, requireSession } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
+import { authenticateAccount, authorizeWorkspace, requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import {
   encryptTenantTokenForEnv,
   getPrimaryMetaAppSecret,
   isSuperAdminAuthorized,
-} from '../account/auth';
+} from '../account';
 import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import {
   hexBytes,

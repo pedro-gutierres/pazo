@@ -1,6 +1,6 @@
-import { authenticateAccount } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
-import { isSuperAdminAuthorized } from '../account/auth';
+import { authenticateAccount } from '../account';
+import type { RequestPortalContext } from '../account';
+import { isSuperAdminAuthorized } from '../account';
 import {
   ASSISTANT_REQUEST_LEASE_MS,
   MAX_ASSISTANT_MESSAGE_LENGTH,

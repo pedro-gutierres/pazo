@@ -1,4 +1,4 @@
-import type { WorkspaceModules } from '../account/workspace-modules';
+import type { WorkspaceModules } from '../account';
 import {
   bookableCatalogServices,
   catalogBookingService,

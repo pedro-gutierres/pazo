@@ -1,5 +1,5 @@
-import { commercialAccess, tenantConfig } from '../../account/access';
-import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account/auth';
+import { commercialAccess, tenantConfig } from '../../account';
+import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import { getTenantById, getTenantByPhoneNumberId, isConfiguredPhoneNumberId } from '../../account';
 import { loadChannelRule } from '../../rules';
@@ -43,8 +43,6 @@ import {
   releaseMedia,
 } from '../whatsapp/whatsapp-replies-repo';
 import { logInfo, logWarn } from '../../shared/log';
-
-const { downloadMedia } = whatsappTransport;
 
 async function transcribeAudio(
   env: Env,
@@ -184,7 +182,12 @@ async function prepareInboundMedia(
   if ((!audio && !image) || !job.mediaId || !token) return { body, audioUnavailable: audio };
 
   try {
-    const media = await downloadMedia(env, token, job.mediaId, (image ? 5 : 10) * 1024 * 1024);
+    const media = await whatsappTransport.downloadMedia(
+      env,
+      token,
+      job.mediaId,
+      (image ? 5 : 10) * 1024 * 1024,
+    );
     const key = env.MEDIA_BUCKET
       ? `tenants/${tenant.id}/${new Date().toISOString().slice(0, 7)}/in-${messageId}.${mimeToExtension(media.mimeType)}`
       : undefined;

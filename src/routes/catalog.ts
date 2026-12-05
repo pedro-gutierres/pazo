@@ -1,6 +1,6 @@
-import { tenantConfig } from '../account/access';
-import { requireSession } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
+import { tenantConfig } from '../account';
+import { requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import { catalogPriceAmount, isCatalogCurrency } from '../catalog';
 import {
   catalogItems,
@@ -22,7 +22,7 @@ import { catalogDeleteBody, catalogItemBody, type CatalogItemInput } from '../ca
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { listProfessionals } from '../agenda';
 import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { parseWorkspaceModules } from '../account';
 
 const catalogBodyLimit = 32 * 1024;
 

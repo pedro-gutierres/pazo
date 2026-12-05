@@ -1,6 +1,6 @@
 import { connectionTab } from '../../shared/dashboard-navigation';
 import type { Env, Tenant } from '../../shared/types';
-import { sendTransactionalEmail } from '../../account/email';
+import { sendTransactionalEmail } from '../../account';
 import { escapeHtml } from '../../shared/http';
 import { isWhatsAppAccountError } from './whatsapp';
 import { logError } from '../../shared/log';

@@ -1,6 +1,6 @@
 import { catalogReady, catalogSelection, serviceIds } from '../catalog';
 import { listProfessionals } from '../agenda';
-import { getTenantConfig } from '../account/business-repo';
+import { getTenantConfig } from '../account';
 import { channelConfig } from '../channels';
 import type { Rule, RuleSummary, ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';

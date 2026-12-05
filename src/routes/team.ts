@@ -2,17 +2,17 @@
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import { authenticateAccount } from '../account/api-auth';
+import { authenticateAccount } from '../account';
 import {
   createSessionToken,
   hasAuthSecret,
   isSuperAdminAuthorized,
   makeSessionCookie,
-} from '../account/auth';
-import type { RequestPortalContext } from '../account/portal-host';
-import { teamPortalOrigin } from '../account/portal-host';
-import { resolvePortalLandingPath } from '../account/team-access';
-import { tooManyRequestsResponse } from '../account/rate-limit';
+} from '../account';
+import type { RequestPortalContext } from '../account';
+import { teamPortalOrigin } from '../account';
+import { resolvePortalLandingPath } from '../account';
+import { tooManyRequestsResponse } from '../account';
 import {
   acceptTeamInvite,
   cancelTeamInvite,
@@ -27,12 +27,7 @@ import {
   upsertAccountTeam,
 } from '../account';
 
-import {
-  teamInviteAcceptBody,
-  teamInviteBody,
-  teamMemberBody,
-  teamPortalBody,
-} from '../account/team-contract';
+import { teamInviteAcceptBody, teamInviteBody, teamMemberBody, teamPortalBody } from '../account';
 import { logError } from '../shared/log';
 
 const noStore = { 'Cache-Control': 'no-store' };

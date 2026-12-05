@@ -1,5 +1,5 @@
-import { isConfiguredPhoneNumberId } from '../../account/business-repo';
-import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
+import { isConfiguredPhoneNumberId } from '../../account';
+import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { mimeToExtension } from '../../shared/media';
 import { readBounded } from '../../shared/http';
 import type { Env, Tenant } from '../../shared/types';

@@ -2,13 +2,11 @@ import type { Env } from '../shared/types';
 import type { AppointmentRecord } from './appointments-repo';
 import { isConfiguredPhoneNumberId } from '../account';
 import { saveOutbound } from '../channels';
-import { canStillOperate } from '../account/access';
-import { resolveTenantAccessToken } from '../account/auth';
+import { canStillOperate } from '../account';
+import { resolveTenantAccessToken } from '../account';
 import { observeWhatsAppSend } from '../channels';
 import { whatsappTransport } from '../channels';
 import { logError, logWarn } from '../shared/log';
-
-const { sendText } = whatsappTransport;
 
 interface AppointmentWithTenant extends AppointmentRecord {
   phone_number_id: string;
@@ -114,7 +112,14 @@ export async function runDayBeforeConfirmations(
           phone_number_id: sendingAccount,
           access_token_enc: app.access_token_enc,
         },
-        () => sendText(env, sendingAccount, token, app.origin_recipient ?? contact, msgText),
+        () =>
+          whatsappTransport.sendText(
+            env,
+            sendingAccount,
+            token,
+            app.origin_recipient ?? contact,
+            msgText,
+          ),
       );
       await saveOutbound(env.DB, app.tenant_id, contact, msgText, sentId, sendingAccount);
       sent++;

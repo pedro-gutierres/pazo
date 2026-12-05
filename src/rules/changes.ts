@@ -1,4 +1,4 @@
-import { commercialAccess } from '../account/access';
+import { commercialAccess } from '../account';
 import type { SupportedChannel } from '../channels';
 import type { RuleImpact, ResolvedRule } from './contract';
 import type { InstagramAccount } from '../channels';

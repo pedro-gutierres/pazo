@@ -8,11 +8,11 @@ import test from 'node:test';
 // commit; o teste também falha quando a contagem fica abaixo do máximo, para a folga não
 // ser reaproveitada depois.
 const MAX = {
-  domainDeepImports: 107,
+  domainDeepImports: 0,
   sharedImportsDomain: 0,
   sqlOutsideRepos: 46,
   clientImportsWorker: 0,
-  routesImportRepos: 1,
+  routesImportRepos: 0,
   clinicVocabulary: 0,
   portugueseIdentifiers: 0,
   silentListLimits: 0,

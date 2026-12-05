@@ -1,7 +1,7 @@
 import { catalogSelection } from '../catalog';
-import { tenantConfig } from '../account/access';
-import { requireSession } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
+import { tenantConfig } from '../account';
+import { requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import { channelConfig } from '../channels';
 import { attendanceChannels, attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
 import type { RuleChannel, ResolvedRule } from '../rules';

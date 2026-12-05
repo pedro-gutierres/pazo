@@ -1,5 +1,5 @@
 import type { resolveAttendance } from '../../rules';
-import { offers } from '../../account/business-profile-contract';
+import { offers } from '../../account';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './types';
 

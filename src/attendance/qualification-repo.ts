@@ -1,4 +1,4 @@
-import { tenantConfig } from '../account/access';
+import { tenantConfig } from '../account';
 import { getTenantById } from '../account';
 import { loadChannelRule } from '../rules';
 import type { SupportedChannel } from '../channels';

@@ -15,7 +15,7 @@ import {
   offersPickup,
   offersServices,
   offersShipping,
-} from '../../account/business-profile-contract';
+} from '../../account';
 import type { PromptContext } from './types';
 
 function formatProfessionalServices(

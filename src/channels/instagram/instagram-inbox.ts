@@ -1,4 +1,4 @@
-import { decryptEncryptedTenantTokenForEnv } from '../../account/auth';
+import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import type { Env } from '../../shared/types';
 import type { InstagramAccount } from './instagram-accounts-repo';
 import { instagramGraphGet, instagramId } from './instagram';

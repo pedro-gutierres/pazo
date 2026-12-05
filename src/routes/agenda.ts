@@ -19,7 +19,7 @@ import {
   catalogServices,
   type ProfessionalScope,
 } from '../catalog';
-import { tenantConfig } from '../account/access';
+import { tenantConfig } from '../account';
 import type { Env, ProfessionalRecord } from '../shared/types';
 import { getUserById } from '../account';
 import {
@@ -36,8 +36,8 @@ import {
   updateProfessional,
   deleteProfessional,
 } from '../agenda';
-import { requireSession } from '../account/api-auth';
-import type { RequestPortalContext } from '../account/portal-host';
+import { requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import { runDayBeforeConfirmations } from '../agenda';
 import { attendanceOutcomes, pendingAttendance, recordAttendanceOutcome } from '../agenda';
 import { validReais } from '../crm';

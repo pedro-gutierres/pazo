@@ -3,16 +3,16 @@ import {
   authorizeWorkspace,
   requireSuperAdmin,
   selectedWorkspace,
-} from '../account/api-auth';
+} from '../account';
 import {
   authEmailBody,
   loginBody,
   passwordResetBody,
   registrationBody,
   registrationVerifyBody,
-} from '../account/auth-contract';
-import { loadWorkspaceAccess, registerAccount } from '../account/onboarding';
-import { handleRegistrationVerification } from '../account/registration-verification';
+} from '../account';
+import { loadWorkspaceAccess, registerAccount } from '../account';
+import { handleRegistrationVerification } from '../account';
 import type { Env } from '../shared/types';
 import {
   getUserByEmail,
@@ -25,7 +25,7 @@ import {
   revokeUserSessions,
   ensureUserSlug,
 } from '../account';
-import { sendPasswordResetEmail } from '../account/email';
+import { sendPasswordResetEmail } from '../account';
 import {
   createSessionToken,
   hasAuthSecret,
@@ -35,7 +35,7 @@ import {
   makeSessionCookie,
   makeLogoutCookie,
   isSuperAdminAuthorized,
-} from '../account/auth';
+} from '../account';
 import {
   AUTH_RATE_LIMITS,
   MAX_PASSWORD_RESET_ATTEMPTS,
@@ -45,13 +45,13 @@ import {
   extractClientIp,
   releaseRateLimit,
   tooManyRequestsResponse,
-} from '../account/rate-limit';
+} from '../account';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody, timingSafeEqual } from '../shared/http';
 import { billingAdmin } from '../billing';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
-import type { RequestPortalContext } from '../account/portal-host';
-import { resolvePortalLandingPath, resolveUserTeamRole } from '../account/team-access';
+import type { RequestPortalContext } from '../account';
+import { resolvePortalLandingPath, resolveUserTeamRole } from '../account';
 import { logError } from '../shared/log';
 
 export { runDayBeforeConfirmations } from '../agenda';

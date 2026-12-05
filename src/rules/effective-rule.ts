@@ -1,4 +1,4 @@
-import { parseWorkspaceModules } from '../account/workspace-modules';
+import { parseWorkspaceModules } from '../account';
 import {
   catalogItems,
   catalogReady,

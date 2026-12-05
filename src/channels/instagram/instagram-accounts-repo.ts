@@ -1,5 +1,5 @@
 import type { InstagramConnectionRef } from '../../shared/types';
-import { teamMemberHasWorkspaceSql } from '../../account/team-access';
+import { teamMemberHasWorkspaceSql } from '../../account';
 
 export interface InstagramAccount {
   id: number;
