@@ -1,5 +1,6 @@
 import { loadBusinessConfig } from './business-page';
-import { loadOnboarding, loadAgendaBlocks } from './onboarding-page';
+import { loadOnboarding } from './onboarding-page';
+import { loadAgendaBlocks } from './agenda/blocks';
 import { runConfirmedAction } from './confirmation-ui';
 import { formError, showFieldErrors } from './form-ui';
 import { refresh as refreshControls, close as closeControls } from './ui';

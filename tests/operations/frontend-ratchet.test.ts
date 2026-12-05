@@ -10,7 +10,7 @@ import path from 'node:path';
 const MAX = {
   windowAssignments: 0,
   dashboardState: 0,
-  domQueries: 294,
+  domQueries: 268,
 };
 
 const PATTERNS: Record<keyof typeof MAX, RegExp> = {

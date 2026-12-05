@@ -10,6 +10,14 @@ import {
 } from '../../src/client/agenda/agenda-views';
 import { BlockList, formatBlockPeriod } from '../../src/client/agenda/blocks-list';
 import {
+  type BlockDraft,
+  type BlocksState,
+  BlocksSection,
+  blockPeriod,
+  emptyBlockDraft,
+  updateBlockDraft,
+} from '../../src/client/agenda/blocks-section';
+import {
   AgendaCalendarSection,
   AgendaTableSection,
   AppointmentDetailsModal,
@@ -584,5 +592,88 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
     assert.deepEqual(events.slice(-3), [['detChat'], ['detSave'], ['detDelete']]);
   } finally {
     dom.cleanup();
+  }
+});
+
+test('Período do bloqueio valida a virada da noite e sugere o dia seguinte como término', () => {
+  let draft: BlockDraft = { ...emptyBlockDraft, date: '2030-01-01', start: '23:30', end: '00:30' };
+  assert.equal(blockPeriod(draft).valid, false);
+  assert.equal(blockPeriod(draft).error, 'O término precisa ser depois do início.');
+  draft = updateBlockDraft(draft, { multiple: true });
+  assert.equal(draft.endDate, '2030-01-02');
+  assert.equal(blockPeriod(draft).valid, false);
+  draft = updateBlockDraft(draft, { endTime: '00:45' });
+  assert.deepEqual(blockPeriod(draft), {
+    startsAt: '2030-01-01T23:30',
+    endsAt: '2030-01-02T00:45',
+    valid: true,
+    error: '',
+    endDateMin: '2030-01-02',
+  });
+  draft = updateBlockDraft(draft, { endDate: '2030-01-01' });
+  assert.equal(blockPeriod(draft).error, 'Escolha um dia de término posterior ao dia inicial.');
+  draft = updateBlockDraft(draft, { multiple: false, end: '23:50' });
+  assert.equal(blockPeriod(draft).endsAt, '2030-01-01T23:50');
+});
+
+test('Seção de bloqueios troca o término de um dia para vários, trava sem permissão e salva', () => {
+  const { container, document, cleanup } = preactDom();
+  try {
+    const calls: string[] = [];
+    const base: BlocksState = {
+      professionals: [{ id: 7, name: 'Ana' }],
+      blocks: [
+        {
+          id: 1,
+          professional_name: 'Ana',
+          starts_at: '2030-01-01 12:00',
+          ends_at: '2030-01-01 13:00',
+        },
+      ],
+      solo: false,
+      locked: false,
+      canRemove: true,
+      open: true,
+      draft: {
+        ...emptyBlockDraft,
+        professionalId: '7',
+        date: '2030-01-01',
+        start: '09:00',
+        end: '10:00',
+      },
+    };
+    const actions = {
+      onOpen: () => calls.push('open'),
+      onToggle: () => calls.push('toggle'),
+      onDraft: (patch: Partial<BlockDraft>) => calls.push('draft:' + Object.keys(patch).join()),
+      onSave: () => calls.push('save'),
+      onRemove: () => calls.push('remove'),
+    };
+    const draw = (patch: Partial<BlocksState>) =>
+      render(h(BlocksSection, { state: { ...base, ...patch }, actions }), container);
+    const field = (id: string) => document.getElementById(id) as unknown as HTMLInputElement;
+    draw({});
+    assert.match(field('agendaBlocksHint').textContent!, /almoço.*Horário de Brasília/);
+    assert.equal(field('blockStart').value, '2030-01-01T09:00');
+    assert.equal(field('blockEnd').value, '2030-01-01T10:00');
+    assert.equal(field('blockEndTime').disabled, false);
+    assert.equal(field('blockEndDayTime').disabled, true);
+    assert.ok(field('blockProfessional'));
+    document
+      .getElementById('agendaBlockForm')!
+      .dispatchEvent(new (document.defaultView as any).Event('submit', { cancelable: true }));
+    field('blockMultipleDays').click();
+    assert.deepEqual(calls, ['save', 'draft:multiple']);
+    draw({ draft: { ...base.draft, multiple: true, endDate: '2030-01-02', endTime: '' } });
+    assert.equal(field('blockEndTimeLabel').hidden, true);
+    assert.equal(field('blockEndTime').disabled, true);
+    assert.equal(field('blockEndDayTime').required, true);
+    assert.equal(field('blockEnd').value, '');
+    draw({ solo: true, locked: true });
+    assert.equal(field('blockProfessionalField').hidden, true);
+    assert.equal(field('blockDate').disabled, true);
+    assert.match(container.querySelector('#agendaBlocksList')!.textContent!, /2030/);
+  } finally {
+    cleanup();
   }
 });

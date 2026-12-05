@@ -360,33 +360,6 @@ test('Time picker accepts exact minutes without rounding and rejects invalid hou
     await window.happyDOM.close();
   }
 });
-test('Block editor keeps day/time values and validates overnight periods', async () => {
-  const window = await dom(INBOX_BLOCKS_VIEW_HTML, [source, 'public/js/inbox/onboarding.js']);
-  try {
-    const field = (id: string) => window.document.getElementById(id) as unknown as HTMLInputElement;
-    field('blockDate').value = '2030-01-01';
-    field('blockStartTime').value = '23:30';
-    field('blockEndTime').value = '00:30';
-    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), false);
-    field('blockMultipleDays').checked = true;
-    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), false);
-    assert.equal(field('blockEndTime').disabled, true);
-    assert.equal(field('blockEndDate').value, '2030-01-02');
-    assert.equal(field('blockEndDayTime').required, true);
-    field('blockEndDayTime').value = '00:45';
-    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), true);
-    assert.equal(field('blockStart').value, '2030-01-01T23:30');
-    assert.equal(field('blockEnd').value, '2030-01-02T00:45');
-    field('blockMultipleDays').checked = false;
-    field('blockEndTime').value = '23:50';
-    assert.equal(panelModule(window, 'onboarding-page').syncBlockPeriod(), true);
-    assert.equal(field('blockEnd').value, '2030-01-01T23:50');
-    assert.equal(field('blockEndDayTime').disabled, true);
-    assert.equal(window.document.getElementById('occupationCsv'), null);
-  } finally {
-    await window.happyDOM.close();
-  }
-});
 test('Dashboard has unique field IDs and preserves every view and critical action', async () => {
   const window = await dom(INBOX_HTML);
   try {
@@ -416,8 +389,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
       'conversationChannel',
       'billingRoot',
       'businessSettingsRoot',
-      'blockStart',
-      'blockEnd',
+      'agendaBlocksSection',
       'agendaModalsRoot',
     ]) {
       assert.ok(window.document.getElementById(id), id);
@@ -6884,11 +6856,8 @@ test('Todos os data-pazo-help em INBOX_HTML têm texto completo sem truncamento 
         `Tooltip muito curto/truncado em ${el.getAttribute('aria-label')}: ${JSON.stringify(text)}`,
       );
     }
+    // A seção de bloqueios é desenhada pelo Preact; a dica dela é conferida em agenda-views.
     assert.equal(doc.querySelector('#agendaBlocksSection [data-pazo-help]'), null);
-    assert.match(
-      doc.getElementById('agendaBlocksHint')?.textContent ?? '',
-      /almoço.*Horário de Brasília/,
-    );
   } finally {
     await window.happyDOM.close();
   }

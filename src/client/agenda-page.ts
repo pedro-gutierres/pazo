@@ -1,4 +1,5 @@
-import { applyCommercialLocks, loadAgendaBlocks } from './onboarding-page';
+import { applyCommercialLocks } from './onboarding-page';
+import { loadAgendaBlocks } from './agenda/blocks';
 import { runConfirmedAction } from './confirmation-ui';
 import { formError, showFieldErrors } from './form-ui';
 import { apiFetch } from './core/fetch';

@@ -1,19 +1,18 @@
 import { chatHooks } from './core/chat-hooks';
-import { activePhone, currentAccess, currentUser, professionals } from './core/state';
+import { activePhone, currentAccess, currentUser } from './core/state';
 import { showToast } from './core/feedback';
 import { startPolling } from './core/polling';
 import { selectNavigationTab } from './core/router';
-import { isSoloWorkspace, syncWorkspaceGatingUI } from './core/workspace-permissions';
+import { syncWorkspaceGatingUI } from './core/workspace-permissions';
 import { hasPendingRule, loadRuleChannels } from './activation-channel-form';
 import { confirmAction } from './confirmation-ui';
 import { refreshAttendanceSimulation } from './simulation/simulation-hooks';
-import { refresh as refreshControls, today } from './ui';
 import { channelNames } from '../shared/dashboard-navigation';
 import { ruleWorkspace } from './rules-api';
 import type { SupportedChannel } from '../channels/core/channels';
 import { h, render } from 'preact';
-import { type AgendaBlock, BlockList } from './agenda/blocks-list';
 import { ReadinessRows } from './activation/readiness-rows';
+import { renderAgendaBlocks } from './agenda/blocks';
 
 type WorkspaceAccess = ReturnType<typeof import('../account/onboarding').publicWorkspaceAccess>;
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
@@ -435,157 +434,8 @@ async function operateChannel(channel: SupportedChannel, trigger: HTMLElement) {
 export function applyCommercialLocks() {
   const access = currentAccess.value;
   if (!access) return;
-  const agenda = access.modules?.agenda === true;
-  const canManage = currentUser.value?.canManageWorkspace === true;
   const newAppointment = document.getElementById('btnNewAppointmentAgenda');
-  if (newAppointment) newAppointment.disabled = !agenda;
+  if (newAppointment) newAppointment.disabled = access.modules?.agenda !== true;
   chatHooks.refresh();
-  const form = document.getElementById('agendaBlockForm');
-  if (form) {
-    for (const control of form.elements) control.disabled = !agenda || !canManage;
-    syncBlockPeriod(!agenda || !canManage);
-  }
-}
-let agendaBlocksRequest = 0;
-export async function loadAgendaBlocks() {
-  const select = document.getElementById('blockProfessional');
-  if (!select) return;
-  const request = ++agendaBlocksRequest;
-  const selected = select.value;
-  select.replaceChildren();
-  for (const professional of professionals.value.filter((p) => p.active)) {
-    const option = document.createElement('option');
-    option.value = String(professional.id);
-    option.textContent = professional.name;
-    select.append(option);
-  }
-  if ([...select.options].some((option) => option.value === selected)) select.value = selected;
-  else if (select.options.length > 0) select.value = select.options[0].value;
-  const response = await fetch('/api/agenda/blocks');
-  if (!response.ok) return;
-  const data = await response.json();
-  if (request !== agendaBlocksRequest) return;
-  const list = document.getElementById('agendaBlocksList');
-  render(
-    h(BlockList, {
-      blocks: data.blocks,
-      solo: isSoloWorkspace(),
-      canRemove: Boolean(currentAccess.value?.can_prepare && currentUser.value?.canManageWorkspace),
-      onRemove: (block) => void removeAgendaBlock(block),
-    }),
-    list,
-  );
-  applyCommercialLocks();
-  refreshControls();
-}
-async function removeAgendaBlock(block: AgendaBlock) {
-  try {
-    const res = await fetch('/api/agenda/blocks', {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: block.id }),
-    });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.error);
-    await loadAgendaBlocks();
-  } catch (error) {
-    showToast(error.message, 'rose');
-  }
-}
-async function saveAgendaBlock(event) {
-  event.preventDefault();
-  if (!syncBlockPeriod()) return;
-  try {
-    const response = await fetch('/api/agenda/blocks', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        professionalId: Number(document.getElementById('blockProfessional').value),
-        startsAt: document.getElementById('blockStart').value,
-        endsAt: document.getElementById('blockEnd').value,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    await loadAgendaBlocks();
-    document.getElementById('blockEditor').open = false;
-    showToast('Horário bloqueado.', 'emerald');
-  } catch (error) {
-    showToast(error.message, 'rose');
-  }
-}
-function openBlockEditor() {
-  const editor = document.getElementById('blockEditor');
-  editor.open = true;
-  if (!document.getElementById('blockDate').value)
-    document.getElementById('blockDate').value = today();
-  if (!document.getElementById('blockStartTime').value)
-    document.getElementById('blockStartTime').value = '09:00';
-  if (!document.getElementById('blockEndTime').value)
-    document.getElementById('blockEndTime').value = '10:00';
-  syncBlockPeriod();
-  refreshControls();
-  document
-    .getElementById('agendaBlocksSection')
-    .scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-export function syncBlockPeriod(
-  locked = currentAccess.value !== null &&
-    (!currentAccess.value.modules?.agenda || currentUser.value?.canManageWorkspace !== true),
-) {
-  const date = document.getElementById('blockDate').value;
-  const start = document.getElementById('blockStartTime').value;
-  const sameDayEnd = document.getElementById('blockEndTime');
-  const multiple = document.getElementById('blockMultipleDays').checked;
-  const endDate = document.getElementById('blockEndDate');
-  const endTime = document.getElementById('blockEndDayTime');
-
-  document.getElementById('blockEndTimeLabel').hidden = multiple;
-  document.getElementById('blockEndPeriod').hidden = !multiple;
-  sameDayEnd.disabled = locked || multiple;
-  sameDayEnd.required = !multiple;
-  endDate.disabled = endTime.disabled = locked || !multiple;
-  endDate.required = endTime.required = multiple;
-  if (date) {
-    const next = new Date(date + 'T12:00:00Z');
-    next.setUTCDate(next.getUTCDate() + 1);
-    endDate.min = next.toISOString().slice(0, 10);
-    if (multiple && !endDate.value) endDate.value = endDate.min;
-  } else {
-    endDate.min = '';
-  }
-
-  const startsAt = date && start ? date + 'T' + start : '';
-  const finalDate = multiple ? endDate.value : date;
-  const finalTime = multiple ? endTime.value : sameDayEnd.value;
-  const endsAt = finalDate && finalTime ? finalDate + 'T' + finalTime : '';
-  const valid = Boolean(startsAt && endsAt && endsAt > startsAt && (!multiple || finalDate > date));
-  document.getElementById('blockStart').value = startsAt;
-  document.getElementById('blockEnd').value = valid ? endsAt : '';
-  document.getElementById('blockPeriodError').textContent =
-    startsAt && endsAt && !valid
-      ? multiple
-        ? 'Escolha um dia de término posterior ao dia inicial.'
-        : 'O término precisa ser depois do início.'
-      : '';
-  refreshControls();
-  return valid;
-}
-document.getElementById('btnOpenBlockEditor')?.addEventListener('click', () => {
-  openBlockEditor();
-});
-document.getElementById('agendaBlockForm')?.addEventListener('submit', (event) => {
-  void saveAgendaBlock(event);
-});
-for (const id of [
-  'blockDate',
-  'blockStartTime',
-  'blockEndTime',
-  'blockMultipleDays',
-  'blockEndDate',
-  'blockEndDayTime',
-]) {
-  document.getElementById(id)?.addEventListener('change', () => {
-    syncBlockPeriod();
-  });
+  renderAgendaBlocks();
 }
