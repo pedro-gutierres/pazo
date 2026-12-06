@@ -1,4 +1,5 @@
 import { type RequestPortalContext, requireSession } from '../account';
+import { buildCatalogDetailStatements } from '../app/catalog-details';
 import {
   catalogDeleteBody,
   catalogItemBody,
@@ -53,6 +54,8 @@ export async function handleCatalogRoutes(
     itemId,
     input: body,
     isUpdate: Boolean(itemId),
+    buildDetailStatements: (savedItem, rev) =>
+      buildCatalogDetailStatements(env.DB, auth.tenant.id, savedItem, rev),
   });
   return jsonResponse(
     { ...directory, item, revision } satisfies CatalogResponse,

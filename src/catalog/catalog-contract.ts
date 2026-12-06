@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { CATALOG_PRICE_TYPES } from '../shared/vertical-contract';
 import type {
   BusinessOffering,
   BusinessTeamStructure,
@@ -21,6 +22,8 @@ export const catalogItemBody = v.strictObject({
   name: text,
   note: text,
   price: text,
+  price_cents: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+  price_type: v.optional(v.picklist(CATALOG_PRICE_TYPES)),
   currency: text,
   category: text,
   checked: flag,
@@ -56,10 +59,44 @@ export function catalogPriceAmount(value: unknown): string | undefined {
   }
 }
 
-export function readCatalogPrice(item: { price?: string; currency?: CatalogCurrency }) {
+/** Converte texto de preço ("120", "19,90", "19.9") para inteiro em centavos. */
+export function parseCatalogPriceToCents(value: unknown): number | null {
+  const amount = catalogPriceAmount(value);
+  if (amount === undefined) return null;
+  const [whole = '0', frac = ''] = amount.split('.');
+  const cents = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+}
+
+/** Converte inteiro em centavos para texto decimal limpo ("120" ou "19.90"). */
+export function formatCentsAsDecimal(cents: number): string {
+  const whole = Math.floor(cents / 100);
+  const rem = cents % 100;
+  return rem === 0 ? String(whole) : `${whole}.${String(rem).padStart(2, '0')}`;
+}
+
+export function readCatalogPrice(item: {
+  price?: string;
+  price_cents?: number | null;
+  currency?: CatalogCurrency;
+}) {
   if (item.currency !== undefined && !isCatalogCurrency(item.currency)) return;
+  if (
+    typeof item.price_cents === 'number' &&
+    Number.isSafeInteger(item.price_cents) &&
+    item.price_cents > 0
+  ) {
+    return {
+      amount: formatCentsAsDecimal(item.price_cents),
+      cents: item.price_cents,
+      currency: item.currency ?? 'BRL',
+    };
+  }
   const amount = catalogPriceAmount(item.price);
-  if (amount !== undefined) return { amount, currency: item.currency ?? 'BRL' };
+  if (amount !== undefined) {
+    const cents = parseCatalogPriceToCents(amount);
+    if (cents !== null) return { amount, cents, currency: item.currency ?? 'BRL' };
+  }
 }
 
 export function formatCatalogPrice(
@@ -67,15 +104,16 @@ export function formatCatalogPrice(
 ): string | undefined {
   const price = readCatalogPrice(item);
   if (!price) return;
-  const [whole = '0', decimals = ''] = price.amount.split('.');
-  return `${price.currency} ${BigInt(whole).toLocaleString('pt-BR')},${decimals.padEnd(2, '0')}`;
+  const whole = Math.floor(price.cents / 100);
+  const decimals = String(price.cents % 100).padStart(2, '0');
+  return `${price.currency} ${BigInt(whole).toLocaleString('pt-BR')},${decimals}`;
 }
 
 /** Preço de um item do catálogo para exibir; serviço ou produto gratuito aparece como "Gratuito". */
 export function formatOfferPrice(
   item: Parameters<typeof readCatalogPrice>[0] & { pricing?: 'paid' | 'free' },
 ) {
-  if (item.pricing === 'free') return 'Gratuito';
+  if (item.pricing === 'free' || item.price_cents === 0) return 'Gratuito';
   return formatCatalogPrice(item);
 }
 
@@ -83,8 +121,7 @@ export function formatOfferPrice(
 export function catalogPriceCents(item: Parameters<typeof readCatalogPrice>[0]): number | null {
   const price = readCatalogPrice(item);
   if (price?.currency !== 'BRL') return null;
-  const cents = Math.round(Number.parseFloat(price.amount) * 100);
-  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+  return price.cents > 0 ? price.cents : null;
 }
 
 export type ProfessionalScope = { mode: 'all' | 'only'; ids: string[] };

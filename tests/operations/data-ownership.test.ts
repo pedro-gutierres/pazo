@@ -71,6 +71,8 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   whatsapp_health_alerts: { row: 'channels' },
   rules: { row: 'rules' },
   catalog_items: { row: 'catalog' },
+  agenda_service_details: { row: 'agenda' },
+  store_product_details: { row: 'store' },
   attendance_simulation_requests: { row: 'attendance' },
   attendance_simulation_attempts: { row: 'attendance' },
   attendance_qualification_evidence: { row: 'attendance' },

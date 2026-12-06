@@ -16,7 +16,9 @@ import {
   type CatalogEntry,
   type CatalogItemInput,
   catalogPriceAmount,
+  formatCentsAsDecimal,
   isCatalogCurrency,
+  parseCatalogPriceToCents,
   productPaymentInstructionsLimit,
   professionalOffers,
   professionalScope,
@@ -24,7 +26,11 @@ import {
   servicePaymentInstructionsLimit,
   servicePaymentMethods,
 } from './catalog-contract';
-import { rulesUsingCatalogItem, writeCatalog } from './catalog-repo';
+import {
+  type CatalogDetailStatementsBuilder,
+  rulesUsingCatalogItem,
+  writeCatalog,
+} from './catalog-repo';
 
 export interface CatalogListResult extends CatalogDirectory {
   revision: string;
@@ -36,6 +42,7 @@ export interface SaveCatalogItemParams {
   itemId?: string;
   input: CatalogItemInput;
   isUpdate?: boolean;
+  buildDetailStatements?: CatalogDetailStatementsBuilder;
 }
 
 export interface SaveCatalogItemResult {
@@ -57,14 +64,28 @@ export function validatedPrice(
   selectedCurrency: string | null | undefined,
   before?: CatalogItem,
   required = false,
+  centsInput?: number | null,
 ) {
   const currency = selectedCurrency === undefined ? (before?.currency ?? 'BRL') : selectedCurrency;
   if (!isCatalogCurrency(currency))
     throw new RuleInputError('Selecione BRL, USD ou EUR para a moeda.');
+  if (typeof centsInput === 'number' && Number.isSafeInteger(centsInput) && centsInput > 0) {
+    return {
+      price: formatCentsAsDecimal(centsInput),
+      price_cents: centsInput,
+      currency,
+    };
+  }
   const price = catalogPriceAmount(value);
   if ((required || value) && !price)
     throw new RuleInputError('Informe o preço com números e até duas casas decimais.');
-  return { price, currency };
+  const priceCents = price !== undefined ? parseCatalogPriceToCents(price) : null;
+  return {
+    ...(priceCents !== null && priceCents > 0
+      ? { price: formatCentsAsDecimal(priceCents), price_cents: priceCents }
+      : { price: undefined }),
+    currency,
+  };
 }
 
 export function parseItem(
@@ -80,6 +101,8 @@ export function parseItem(
     'name',
     'note',
     'price',
+    'price_cents',
+    'price_type',
     'currency',
     'category',
     'checked',
@@ -105,6 +128,7 @@ export function parseItem(
   ]);
   const item: StoredCatalogItem = {
     id,
+    vertical: before?.vertical ?? (kind === 'service' ? 'agenda' : 'store'),
     kind,
     checked: (body.checked ?? before?.checked) !== false,
     name: text(body.name, 120, 'o nome'),
@@ -157,8 +181,17 @@ export function parseItem(
           }
         : {}),
       ...(pricing === 'free'
-        ? { price: undefined }
-        : validatedPrice(item.price, body.currency, before, pricing === 'paid')),
+        ? { price: undefined, price_cents: 0, price_type: body.price_type ?? ('fixed' as const) }
+        : {
+            ...validatedPrice(
+              item.price,
+              body.currency,
+              before,
+              pricing === 'paid',
+              body.price_cents,
+            ),
+            price_type: body.price_type ?? (pricing === 'paid' ? 'fixed' : 'quote'),
+          }),
     };
   }
   if (pricing && pricing !== 'paid' && pricing !== 'free')
@@ -171,7 +204,12 @@ export function parseItem(
   return {
     ...item,
     pricing: pricing === 'paid' || free ? pricing : undefined,
-    ...(free ? { price: undefined } : validatedPrice(item.price, body.currency, before)),
+    ...(free
+      ? { price: undefined, price_cents: 0, price_type: body.price_type ?? ('fixed' as const) }
+      : {
+          ...validatedPrice(item.price, body.currency, before, false, body.price_cents),
+          price_type: body.price_type ?? (pricing === 'paid' ? 'fixed' : 'quote'),
+        }),
     checkout_url,
     ...(noCheckoutUrl
       ? {
@@ -367,6 +405,7 @@ export async function saveCatalogItem(
       professionals,
       nextProfessionals,
       invalidates,
+      params.buildDetailStatements,
     ))
   ) {
     throw new RuleInputError(

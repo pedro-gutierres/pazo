@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken, getTenantById } from '../../src/account';
+import { buildCatalogDetailStatements } from '../../src/app/catalog-details';
 import { deleteCatalogItem, listCatalog, saveCatalogItem } from '../../src/catalog';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
@@ -183,6 +184,7 @@ test('Serviço do domínio salva e remove item do catálogo sem HTTP', async (t)
       fulfillment: 'Link imediato por e-mail.',
       revision: initial.revision,
     },
+    buildDetailStatements: (item, rev) => buildCatalogDetailStatements(env.DB, owner.id, item, rev),
   });
   assert.equal(saved.created, true);
   assert.equal(saved.item.name, 'E-book Direto');

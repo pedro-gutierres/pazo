@@ -5,6 +5,11 @@ import {
   type VerticalPromptContext,
 } from '../../shared/vertical-contract';
 
+export {
+  upsertStoreProductDetailStatement,
+  type StoreProductDetailInput,
+} from './store-catalog-repo';
+
 export const storeAttendanceSchema = v.object({
   featured_product_ids: v.optional(v.array(v.string()), []),
   allow_catalog_actions: v.optional(v.boolean(), true),

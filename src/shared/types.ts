@@ -1,5 +1,5 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
-import type { AddonId, VerticalId } from './vertical-contract';
+import type { AddonId, CatalogPriceType, VerticalId } from './vertical-contract';
 
 export type SupportedChannel = 'whatsapp' | 'instagram';
 
@@ -343,11 +343,15 @@ export type ServiceModality = 'presencial' | 'online' | 'ambos';
 
 export interface CatalogItem {
   id?: string;
+  vertical?: VerticalId;
   name: string;
   checked: boolean;
   duration?: string;
   price?: string;
+  price_cents?: number | null;
+  price_type?: CatalogPriceType;
   currency?: CatalogCurrency;
+  photo_media_id?: string | null;
   note?: string;
   category?: string;
   kind?: OfferKind;

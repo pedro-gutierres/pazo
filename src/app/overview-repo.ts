@@ -170,7 +170,7 @@ export async function accountOverview(
       .prepare(`SELECT ${tenantOfferSelect}, ${businessAddonsJsonSql('tenants.id')} AS addons_json, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
-      EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.checked=1 AND trim(c.name)<>'') AS has_catalog,
+      EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,
       (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
       (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims

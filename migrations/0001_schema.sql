@@ -316,28 +316,45 @@ CREATE TABLE rules (
 CREATE TABLE catalog_items (
   id TEXT NOT NULL,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store')),
   kind TEXT NOT NULL DEFAULT 'service' CHECK(kind IN ('service','physical','digital')),
   name TEXT NOT NULL,
-  checked INTEGER NOT NULL DEFAULT 1 CHECK(checked IN (0,1)),
-  duration TEXT,
-  price TEXT,
-  currency TEXT CHECK(currency IS NULL OR currency IN ('BRL','USD','EUR')),
-  note TEXT,
   category TEXT,
-  pricing TEXT CHECK(pricing IS NULL OR pricing IN ('paid','free')),
-  modality TEXT CHECK(modality IS NULL OR modality IN ('presencial','online','ambos')),
-  checkout_url TEXT,
-  no_checkout_url INTEGER NOT NULL DEFAULT 0 CHECK(no_checkout_url IN (0,1)),
-  advance_payment INTEGER NOT NULL DEFAULT 0 CHECK(advance_payment IN (0,1)),
-  payment_methods_json TEXT CHECK(payment_methods_json IS NULL OR (json_valid(payment_methods_json) AND json_type(payment_methods_json)='array')),
-  payment_instructions TEXT,
-  fulfillment TEXT,
+  note TEXT,
+  photo_media_id TEXT,
+  available INTEGER NOT NULL DEFAULT 1 CHECK(available IN (0,1)),
+  price_cents INTEGER CHECK(price_cents IS NULL OR price_cents >= 0),
+  currency TEXT CHECK(currency IS NULL OR currency IN ('BRL','USD','EUR')),
+  price_type TEXT NOT NULL DEFAULT 'fixed' CHECK(price_type IN ('fixed','from','by_option','quote')),
   position INTEGER NOT NULL DEFAULT 0,
   revision TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (tenant_id, id)
 );
 CREATE INDEX idx_catalog_items_tenant_position ON catalog_items(tenant_id, position, id);
+-- [5. Agenda & Schedules]
+CREATE TABLE agenda_service_details (
+  tenant_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  duration TEXT,
+  modality TEXT CHECK(modality IS NULL OR modality IN ('presencial','online','ambos')),
+  advance_payment INTEGER NOT NULL DEFAULT 0 CHECK(advance_payment IN (0,1)),
+  payment_methods_json TEXT CHECK(payment_methods_json IS NULL OR (json_valid(payment_methods_json) AND json_type(payment_methods_json)='array')),
+  payment_instructions TEXT,
+  PRIMARY KEY (tenant_id, item_id),
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog_items(tenant_id, id) ON DELETE CASCADE
+);
+-- [4. Vertical Store]
+CREATE TABLE store_product_details (
+  tenant_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  checkout_url TEXT,
+  no_checkout_url INTEGER NOT NULL DEFAULT 0 CHECK(no_checkout_url IN (0,1)),
+  payment_instructions TEXT,
+  fulfillment TEXT,
+  PRIMARY KEY (tenant_id, item_id),
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog_items(tenant_id, id) ON DELETE CASCADE
+);
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE attendance_simulation_requests (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

@@ -7,43 +7,53 @@ import type {
   StoredCatalogItem,
   Tenant,
 } from '../shared/types';
+import type { CatalogPriceType, VerticalId } from '../shared/vertical-contract';
+import { formatCentsAsDecimal, parseCatalogPriceToCents } from './catalog-contract';
 
-// Catálogo do negócio em `catalog_items` (dono: catalog). A ordem dos itens segue `position, id`
-// e `revision` muda a cada escrita para a trava otimista de `professionals.catalog_scope_json`.
+// Catálogo comum em `catalog_items` (dono: catalog), com detalhes em tabelas das verticais
+// (`agenda_service_details` e `store_product_details`), lidos por JOIN e gravados no mesmo `batch`
+// usando as peças de gravação de cada dono.
 
 interface CatalogItemRow {
   id: string;
+  vertical: VerticalId;
   kind: OfferKind;
   name: string;
-  checked: number;
-  duration: string | null;
-  price: string | null;
-  currency: CatalogCurrency | null;
-  note: string | null;
   category: string | null;
-  pricing: 'paid' | 'free' | null;
+  note: string | null;
+  photo_media_id: string | null;
+  available: number;
+  price_cents: number | null;
+  currency: CatalogCurrency | null;
+  price_type: CatalogPriceType;
+  duration: string | null;
   modality: ServiceModality | null;
-  checkout_url: string | null;
-  no_checkout_url: number;
-  advance_payment: number;
+  advance_payment: number | null;
   payment_methods_json: string | null;
-  payment_instructions: string | null;
+  service_payment_instructions: string | null;
+  checkout_url: string | null;
+  no_checkout_url: number | null;
+  product_payment_instructions: string | null;
   fulfillment: string | null;
   revision?: string;
 }
 
-/** Coluna JSON com o catálogo do negócio, para ler junto com o negócio e comparar em travas otimistas. */
+/** Coluna JSON com o catálogo completo do negócio (comum + detalhes), para leitura e travas otimistas. */
 export function catalogItemsJsonSql(tenantExpr: string) {
   return `(SELECT json_group_array(json_object(
-    'id',c.id,'kind',c.kind,'name',c.name,'checked',c.checked,
-    'duration',c.duration,'price',c.price,'currency',c.currency,
-    'note',c.note,'category',c.category,'pricing',c.pricing,
-    'modality',c.modality,'checkout_url',c.checkout_url,
-    'no_checkout_url',c.no_checkout_url,'advance_payment',c.advance_payment,
-    'payment_methods_json',c.payment_methods_json,
-    'payment_instructions',c.payment_instructions,'fulfillment',c.fulfillment,
+    'id',c.id,'vertical',c.vertical,'kind',c.kind,'name',c.name,
+    'category',c.category,'note',c.note,'photo_media_id',c.photo_media_id,
+    'available',c.available,'price_cents',c.price_cents,'currency',c.currency,'price_type',c.price_type,
+    'duration',asd.duration,'modality',asd.modality,'advance_payment',asd.advance_payment,
+    'payment_methods_json',asd.payment_methods_json,'service_payment_instructions',asd.payment_instructions,
+    'checkout_url',spd.checkout_url,'no_checkout_url',spd.no_checkout_url,
+    'product_payment_instructions',spd.payment_instructions,'fulfillment',spd.fulfillment,
     'revision',c.revision
-  ) ORDER BY c.position, c.id) FROM catalog_items c WHERE c.tenant_id=${tenantExpr})`;
+  ) ORDER BY c.position, c.id)
+  FROM catalog_items c
+  LEFT JOIN agenda_service_details asd ON asd.tenant_id=c.tenant_id AND asd.item_id=c.id
+  LEFT JOIN store_product_details spd ON spd.tenant_id=c.tenant_id AND spd.item_id=c.id
+  WHERE c.tenant_id=${tenantExpr})`;
 }
 
 export function parseCatalogItems(json: unknown): StoredCatalogItem[] {
@@ -54,25 +64,45 @@ export function parseCatalogItems(json: unknown): StoredCatalogItem[] {
     const methods = row.payment_methods_json
       ? (JSON.parse(row.payment_methods_json) as string[])
       : undefined;
+    const isService = !row.kind || row.kind === 'service';
+    const paymentInstructions = isService
+      ? row.service_payment_instructions
+      : row.product_payment_instructions;
+    const pricing: 'paid' | 'free' | undefined =
+      row.price_cents === 0
+        ? 'free'
+        : row.price_type === 'quote'
+          ? undefined
+          : row.price_cents !== null && row.price_cents > 0
+            ? 'paid'
+            : row.price_type === 'fixed'
+              ? 'paid'
+              : undefined;
+    const price =
+      row.price_cents !== null && row.price_cents > 0
+        ? formatCentsAsDecimal(row.price_cents)
+        : undefined;
     return {
       id: row.id,
+      vertical: row.vertical ?? (isService ? 'agenda' : 'store'),
       kind: row.kind ?? 'service',
       name: row.name,
-      checked: row.checked !== 0,
-      ...(row.duration != null ? { duration: row.duration } : {}),
-      ...(row.price != null ? { price: row.price } : {}),
+      checked: row.available !== 0,
+      ...(row.price_cents !== null ? { price_cents: row.price_cents } : {}),
+      ...(row.price_type ? { price_type: row.price_type } : {}),
+      ...(price !== undefined ? { price } : {}),
       ...(row.currency != null ? { currency: row.currency } : {}),
+      ...(row.photo_media_id != null ? { photo_media_id: row.photo_media_id } : {}),
+      ...(row.duration != null ? { duration: row.duration } : {}),
       ...(row.note != null ? { note: row.note } : {}),
       ...(row.category != null ? { category: row.category } : {}),
-      ...(row.pricing != null ? { pricing: row.pricing } : {}),
+      ...(pricing != null ? { pricing } : {}),
       ...(row.modality != null ? { modality: row.modality } : {}),
       ...(row.checkout_url != null ? { checkout_url: row.checkout_url } : {}),
       ...(row.no_checkout_url === 1 ? { no_checkout_url: true } : {}),
       ...(row.advance_payment === 1 ? { advance_payment: true } : {}),
       ...(methods ? { payment_methods: methods } : {}),
-      ...(row.payment_instructions != null
-        ? { payment_instructions: row.payment_instructions }
-        : {}),
+      ...(paymentInstructions != null ? { payment_instructions: paymentInstructions } : {}),
       ...(row.fulfillment != null ? { fulfillment: row.fulfillment } : {}),
     };
   });
@@ -116,31 +146,39 @@ export type CatalogWriteAction =
   | { kind: 'update'; item: StoredCatalogItem }
   | { kind: 'delete'; itemId: string };
 
-function itemColumnValues(item: StoredCatalogItem) {
+export type CatalogDetailStatementsBuilder = (
+  item: StoredCatalogItem,
+  revision: string,
+) => D1PreparedStatement[];
+
+function commonItemColumnValues(item: StoredCatalogItem) {
+  const isService = !item.kind || item.kind === 'service';
+  const vertical: VerticalId = item.vertical ?? (isService ? 'agenda' : 'store');
+  const priceCents =
+    item.pricing === 'free'
+      ? 0
+      : typeof item.price_cents === 'number'
+        ? item.price_cents
+        : parseCatalogPriceToCents(item.price);
+  const priceType: CatalogPriceType =
+    item.price_type ?? (item.pricing === 'free' || item.pricing === 'paid' ? 'fixed' : 'quote');
   return [
+    vertical,
     item.kind ?? 'service',
     item.name,
-    item.checked === false ? 0 : 1,
-    item.duration ?? null,
-    item.price ?? null,
-    item.currency ?? null,
-    item.note ?? null,
     item.category ?? null,
-    item.pricing ?? null,
-    item.modality ?? null,
-    item.checkout_url ?? null,
-    item.no_checkout_url === true ? 1 : 0,
-    item.advance_payment === true ? 1 : 0,
-    item.payment_methods ? JSON.stringify(item.payment_methods) : null,
-    item.payment_instructions ?? null,
-    item.fulfillment ?? null,
+    item.note ?? null,
+    item.photo_media_id ?? null,
+    item.checked === false ? 0 : 1,
+    priceCents,
+    item.currency ?? null,
+    priceType,
   ];
 }
 
 /**
- * Grava o item em `catalog_items` e o escopo dos profissionais num lote só, se nada mudou desde
- * a leitura: o catálogo e o ativo/escopo de cada profissional. Com `rejectReferenced`, também
- * recusa se alguma regra passou a usar o item. Retorna se gravou.
+ * Grava o item comum em `catalog_items`, os detalhes na vertical dona e o escopo em
+ * `agenda_schedules` num lote só, se nada mudou desde a leitura. Retorna se gravou.
  */
 export async function writeCatalog(
   db: D1Database,
@@ -149,6 +187,7 @@ export async function writeCatalog(
   professionals: ProfessionalRecord[],
   nextProfessionals: ProfessionalRecord[],
   rejectReferenced: boolean,
+  buildDetailStatements?: CatalogDetailStatementsBuilder,
 ) {
   const itemId = action.kind === 'delete' ? action.itemId : action.item.id;
   const revision = crypto.randomUUID();
@@ -167,13 +206,12 @@ export async function writeCatalog(
     action.kind === 'create'
       ? db
           .prepare(`INSERT INTO catalog_items(
-              id,tenant_id,kind,name,checked,duration,price,currency,note,category,pricing,modality,
-              checkout_url,no_checkout_url,advance_payment,payment_methods_json,payment_instructions,
-              fulfillment,position,revision,updated_at
+              id,tenant_id,vertical,kind,name,category,note,photo_media_id,available,
+              price_cents,currency,price_type,position,revision,updated_at
             )
-            SELECT ?2,?1,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,
+            SELECT ?2,?1,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,
               COALESCE((SELECT max(position)+1 FROM catalog_items WHERE tenant_id=?1),0),
-              ?22,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+              ?16,strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE ${guard}`)
           .bind(
             tenant.id,
@@ -181,16 +219,15 @@ export async function writeCatalog(
             tenant.catalog_snapshot,
             Number(rejectReferenced),
             proSnapshot,
-            ...itemColumnValues(action.item),
+            ...commonItemColumnValues(action.item),
             revision,
           )
       : action.kind === 'update'
         ? db
             .prepare(`UPDATE catalog_items SET
-                kind=?6,name=?7,checked=?8,duration=?9,price=?10,currency=?11,note=?12,category=?13,
-                pricing=?14,modality=?15,checkout_url=?16,no_checkout_url=?17,advance_payment=?18,
-                payment_methods_json=?19,payment_instructions=?20,fulfillment=?21,
-                revision=?22,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                vertical=?6,kind=?7,name=?8,category=?9,note=?10,photo_media_id=?11,
+                available=?12,price_cents=?13,currency=?14,price_type=?15,
+                revision=?16,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
               WHERE tenant_id=?1 AND id=?2 AND ${guard}`)
             .bind(
               tenant.id,
@@ -198,7 +235,7 @@ export async function writeCatalog(
               tenant.catalog_snapshot,
               Number(rejectReferenced),
               proSnapshot,
-              ...itemColumnValues(action.item),
+              ...commonItemColumnValues(action.item),
               revision,
             )
         : db
@@ -210,6 +247,11 @@ export async function writeCatalog(
               Number(rejectReferenced),
               proSnapshot,
             );
+
+  const detailStatements =
+    action.kind !== 'delete' && buildDetailStatements
+      ? buildDetailStatements(action.item, revision)
+      : [];
 
   const scopeUpdates = nextProfessionals.flatMap((pro, index) => {
     const previous = professionals[index];
@@ -238,7 +280,7 @@ export async function writeCatalog(
     ];
   });
 
-  const statements = [primary, ...scopeUpdates];
+  const statements = [primary, ...detailStatements, ...scopeUpdates];
   if (scopeUpdates.length) statements.push(refreshAgendaAfterProfessionalChange(db, tenant.id));
   const [saved] = await db.batch(statements);
   return (saved?.meta.changes ?? 0) > 0;

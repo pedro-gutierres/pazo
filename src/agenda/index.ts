@@ -88,6 +88,10 @@ export {
   validAgendaAvailability,
 } from './readiness';
 export {
+  upsertAgendaServiceDetailStatement,
+  type AgendaServiceDetailInput,
+} from './service-details-repo';
+export {
   ensureSoloProfessionalId,
   formatProfessionalDailySchedule,
   syncSoloProfessional,

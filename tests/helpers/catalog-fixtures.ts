@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { parseCatalogPriceToCents } from '../../src/catalog';
 import type {
   CatalogItem,
   ChannelAttendanceConfig,
@@ -7,42 +8,75 @@ import type {
 
 export type CatalogItemFixture = Omit<CatalogItem, 'checked'> & { checked?: boolean };
 
-/** Grava os itens do catálogo do negócio de teste em `catalog_items` (substitui os anteriores). */
+/** Grava os itens do catálogo do negócio de teste em `catalog_items` e detalhes da vertical (substitui os anteriores). */
 export function seedCatalogFixture(
   sqlite: DatabaseSync,
   tenantId: string,
   items: readonly CatalogItemFixture[],
 ) {
   sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id = ?').run(tenantId);
-  const insert = sqlite.prepare(`INSERT INTO catalog_items(
-    id,tenant_id,kind,name,checked,duration,price,currency,note,category,pricing,modality,
-    checkout_url,no_checkout_url,advance_payment,payment_methods_json,payment_instructions,
-    fulfillment,position,revision
-  ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insertCommon = sqlite.prepare(`INSERT INTO catalog_items(
+    id,tenant_id,vertical,kind,name,category,note,photo_media_id,available,
+    price_cents,currency,price_type,position,revision
+  ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insertServiceDetail = sqlite.prepare(`INSERT INTO agenda_service_details(
+    tenant_id,item_id,duration,modality,advance_payment,payment_methods_json,payment_instructions
+  ) VALUES(?,?,?,?,?,?,?)`);
+  const insertProductDetail = sqlite.prepare(`INSERT INTO store_product_details(
+    tenant_id,item_id,checkout_url,no_checkout_url,payment_instructions,fulfillment
+  ) VALUES(?,?,?,?,?,?)`);
+
   items.forEach((item, index) => {
     const id = item.id ?? `item-${index + 1}`;
-    insert.run(
+    const kind = item.kind ?? 'service';
+    const isService = kind === 'service';
+    const vertical = item.vertical ?? (isService ? 'agenda' : 'store');
+    const priceCents =
+      item.pricing === 'free'
+        ? 0
+        : typeof item.price_cents === 'number'
+          ? item.price_cents
+          : parseCatalogPriceToCents(item.price);
+    const priceType =
+      item.price_type ?? (item.pricing === 'free' || item.pricing === 'paid' ? 'fixed' : 'quote');
+
+    insertCommon.run(
       id,
       tenantId,
-      item.kind ?? 'service',
+      vertical,
+      kind,
       item.name,
-      item.checked === false ? 0 : 1,
-      item.duration ?? null,
-      item.price ?? null,
-      item.currency ?? null,
-      item.note ?? null,
       item.category ?? null,
-      item.pricing ?? null,
-      item.modality ?? null,
-      item.checkout_url ?? null,
-      item.no_checkout_url === true ? 1 : 0,
-      item.advance_payment === true ? 1 : 0,
-      item.payment_methods ? JSON.stringify(item.payment_methods) : null,
-      item.payment_instructions ?? null,
-      item.fulfillment ?? null,
+      item.note ?? null,
+      item.photo_media_id ?? null,
+      item.checked === false ? 0 : 1,
+      priceCents,
+      item.currency ?? null,
+      priceType,
       index,
       `fixture-${index + 1}`,
     );
+
+    if (isService) {
+      insertServiceDetail.run(
+        tenantId,
+        id,
+        item.duration ?? null,
+        item.modality ?? null,
+        item.advance_payment === true ? 1 : 0,
+        item.payment_methods ? JSON.stringify(item.payment_methods) : null,
+        item.payment_instructions ?? null,
+      );
+    } else {
+      insertProductDetail.run(
+        tenantId,
+        id,
+        item.checkout_url ?? null,
+        item.no_checkout_url === true ? 1 : 0,
+        item.payment_instructions ?? null,
+        item.fulfillment ?? null,
+      );
+    }
   });
 }
 
