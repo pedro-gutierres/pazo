@@ -411,8 +411,9 @@ test('WhatsApp receives and replies to BSUIDs and reuses conversations when Meta
       assert.deepEqual(await queueJob(env, event[0]), { acked: true, retried: false });
     }
     const rows = await db
-      .prepare(`SELECT id,external_contact_id,wa_contact_phone,wa_contact_bsuid FROM conversations
-      WHERE tenant_id=?1 ORDER BY external_contact_id`)
+      .prepare(`SELECT c.id,c.external_contact_id,ct.phone AS wa_contact_phone,ct.whatsapp_bsuid AS wa_contact_bsuid
+      FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id
+      WHERE c.tenant_id=?1 ORDER BY c.external_contact_id`)
       .bind(user.id)
       .all();
     assert.equal(rows.results.length, 2);

@@ -25,7 +25,8 @@ import {
 } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/tenant-access';
-import { crmStages, recordPaymentClaim } from '../../src/crm';
+import { crmStages } from '../../src/crm';
+import { recordInformedCharge } from '../../src/payments';
 import type { Env, InboundJob } from '../../src/shared/types';
 import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
@@ -393,12 +394,12 @@ test('Pagamento informado só pode ser confirmado ou descartado pelo negócio qu
   const { db, env, owner, rejectForeignId } = await tenantAccessFixture(t);
   connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
   const conversation = await ensureConversation(env.DB, owner.id, 'whatsapp', '100200300', patient);
-  await recordPaymentClaim(env.DB, {
+  await recordInformedCharge(env.DB, {
     tenantId: owner.id,
     conversationId: conversation.id,
-    productId: 'guia',
-    productName: 'Guia',
-    valueCents: 1500,
+    subjectId: 'guia',
+    subjectName: 'Guia',
+    amountCents: 1500,
   });
   const route = crm + '/payment-claims';
   const list = await owner.call('GET', route);

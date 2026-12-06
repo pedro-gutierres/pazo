@@ -173,7 +173,7 @@ export async function accountOverview(
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.checked=1 AND trim(c.name)<>'') AS has_catalog,
       (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
-      (SELECT count(*) FROM payment_claims p WHERE p.tenant_id=tenants.id AND p.status='pending') AS pending_claims
+      (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims
       ${tenantOfferFrom}
       LEFT JOIN channel_accounts wa ON wa.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='whatsapp'

@@ -3,7 +3,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome';
 import { ensureConversation } from '../../src/channels';
-import { conversationCrm, recordPaymentClaim, resolvePaymentClaim } from '../../src/crm';
+import { conversationCrm } from '../../src/crm';
+import { recordInformedCharge, resolveInformedCharge } from '../../src/payments';
 import { expireStaleLeads } from '../../src/crm/stale-leads';
 import { MockD1Database } from '../helpers/d1-mock';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
@@ -109,19 +110,16 @@ test('Pagamento informado e qualificação de um cliente que já comprou reabrem
   const s = await setup();
   const paid = await s.conversation();
   s.sale(paid, 5000, '2026-01-10 10:00:00');
-  await recordPaymentClaim(s.d1, {
+  await recordInformedCharge(s.d1, {
     tenantId: 't',
     conversationId: paid,
-    productId: 'guia',
-    productName: 'Guia',
-    valueCents: 2900,
+    subjectId: 'guia',
+    subjectName: 'Guia',
+    amountCents: 2900,
   });
   assert.equal(s.lead(paid).slug, 'new');
-  const claim = s.row<{ id: string }>(
-    'SELECT id FROM payment_claims WHERE conversation_id=?',
-    paid,
-  );
-  await resolvePaymentClaim(s.d1, {
+  const claim = s.row<{ id: string }>('SELECT id FROM charges WHERE conversation_id=?', paid);
+  await resolveInformedCharge(s.d1, {
     tenantId: 't',
     id: claim.id,
     confirm: true,
@@ -184,12 +182,12 @@ test('Lead aberto sem resposta há 15 dias vai para Perdido; quem tem agenda, pa
     s.slug('qualifying'),
     booked,
   );
-  await recordPaymentClaim(s.d1, {
+  await recordInformedCharge(s.d1, {
     tenantId: 't',
     conversationId: claimed,
-    productId: 'guia',
-    productName: 'Guia',
-    valueCents: null,
+    subjectId: 'guia',
+    subjectName: 'Guia',
+    amountCents: null,
   });
   s.sql('UPDATE conversations SET stage_updated_at=? WHERE id=?', old, claimed);
 
@@ -242,19 +240,19 @@ test('Descartar e confirmar o mesmo pagamento ao mesmo tempo chega a um só resu
   const ana = actor('ana@pazo.example');
   const bia = actor('bia@pazo.example');
   const id = await s.conversation();
-  await recordPaymentClaim(s.d1, {
+  await recordInformedCharge(s.d1, {
     tenantId: 't',
     conversationId: id,
-    productId: 'guia',
-    productName: 'Guia',
-    valueCents: 2900,
+    subjectId: 'guia',
+    subjectName: 'Guia',
+    amountCents: 2900,
   });
-  const claim = s.row<{ id: string }>('SELECT id FROM payment_claims WHERE conversation_id=?', id);
+  const claim = s.row<{ id: string }>('SELECT id FROM charges WHERE conversation_id=?', id);
 
   // As duas pessoas abrem o aviso pendente; Ana descarta enquanto Bia confirma.
   const results = await Promise.allSettled([
-    resolvePaymentClaim(s.d1, { tenantId: 't', id: claim.id, confirm: false, actor: ana }),
-    resolvePaymentClaim(s.d1, { tenantId: 't', id: claim.id, confirm: true, actor: bia }),
+    resolveInformedCharge(s.d1, { tenantId: 't', id: claim.id, confirm: false, actor: ana }),
+    resolveInformedCharge(s.d1, { tenantId: 't', id: claim.id, confirm: true, actor: bia }),
   ]);
   assert.deepEqual(
     results.map((result) => result.status),
@@ -264,11 +262,8 @@ test('Descartar e confirmar o mesmo pagamento ao mesmo tempo chega a um só resu
   const late = results[1] as PromiseRejectedResult;
   assert.equal(late.reason.status, 409);
 
-  const status = s.row<{ status: string }>(
-    'SELECT status FROM payment_claims WHERE id=?',
-    claim.id,
-  );
-  assert.equal(status.status, 'rejected');
+  const status = s.row<{ status: string }>('SELECT status FROM charges WHERE id=?', claim.id);
+  assert.equal(status.status, 'discarded');
   const sales = s.row<{ total: number }>(
     'SELECT count(*) AS total FROM conversation_conversions WHERE conversation_id=?',
     id,
@@ -278,20 +273,17 @@ test('Descartar e confirmar o mesmo pagamento ao mesmo tempo chega a um só resu
 
   // Na ordem inversa, a confirmação vale e o descarte atrasado não apaga a venda.
   const other = await s.conversation();
-  await recordPaymentClaim(s.d1, {
+  await recordInformedCharge(s.d1, {
     tenantId: 't',
     conversationId: other,
-    productId: 'guia',
-    productName: 'Guia',
-    valueCents: 2900,
+    subjectId: 'guia',
+    subjectName: 'Guia',
+    amountCents: 2900,
   });
-  const second = s.row<{ id: string }>(
-    'SELECT id FROM payment_claims WHERE conversation_id=?',
-    other,
-  );
+  const second = s.row<{ id: string }>('SELECT id FROM charges WHERE conversation_id=?', other);
   const reversed = await Promise.allSettled([
-    resolvePaymentClaim(s.d1, { tenantId: 't', id: second.id, confirm: true, actor: bia }),
-    resolvePaymentClaim(s.d1, { tenantId: 't', id: second.id, confirm: false, actor: ana }),
+    resolveInformedCharge(s.d1, { tenantId: 't', id: second.id, confirm: true, actor: bia }),
+    resolveInformedCharge(s.d1, { tenantId: 't', id: second.id, confirm: false, actor: ana }),
   ]);
   assert.deepEqual(
     reversed.map((result) => result.status),

@@ -7,14 +7,15 @@ export async function returningCustomerProfile(
   conversationId: string,
 ) {
   const row = await db
-    .prepare(`SELECT c.contact_name,
+    .prepare(`SELECT ct.name AS contact_name,
     (SELECT json_group_array(t.name) FROM conversation_tags x JOIN crm_tags t ON t.id=x.tag_id AND t.tenant_id=x.tenant_id
       WHERE x.tenant_id=c.tenant_id AND x.conversation_id=c.id) AS tags,
     (SELECT json_object('service',a.service_name,'at',a.scheduled_at) FROM appointments a
       WHERE a.tenant_id=c.tenant_id AND a.status='completed'
       AND (a.origin_conversation_id=c.id OR (c.channel='whatsapp' AND a.contact_phone=c.external_contact_id))
       ORDER BY a.scheduled_at DESC,a.id DESC LIMIT 1) AS last_booking
-    FROM conversations c WHERE c.id=?2 AND c.tenant_id=?1 AND c.returning_customer=1`)
+    FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id
+    WHERE c.id=?2 AND c.tenant_id=?1 AND c.returning_customer=1`)
     .bind(tenantId, conversationId)
     .first<{ contact_name: string | null; tags: string; last_booking: string | null }>();
   if (!row) return;

@@ -62,7 +62,7 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 | 32b | `business_person_active_changed` | `business_people` | `AFTER UPDATE` | `account` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` quando uma pessoa do negócio é ativada ou pausada. |
 | 33 | `tracking_appointment_confirmed` | `appointments` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Emite evento `appointment.confirmed` na transição atômica para confirmado. |
 | 34 | `tracking_appointment_created` | `appointments` | `AFTER INSERT` | `crm` | `atomic_behavior` | Emite `appointment.created` (e `appointment.confirmed` se criado confirmado) e CAPI `LeadSubmitted`. |
-| 35 | `crm_claim_new_cycle` | `payment_claims` | `AFTER INSERT` | `crm` | `atomic_behavior` | Abre novo ciclo no Funil quando um cliente já ganho informa novo pagamento. |
+| 35 | `crm_charge_new_cycle` | `charges` | `AFTER INSERT` | `crm` | `atomic_behavior` | Abre novo ciclo no Funil quando um cliente já ganho informa novo pagamento. |
 | 36 | `crm_sale_stage` | `conversation_conversions` | `AFTER INSERT` | `crm` | `atomic_behavior` | Recalcula `deal_value_cents` do ciclo atual e move conversa aberta para Fechado. |
 | 37 | `tracking_conversion_recorded` | `conversation_conversions` | `AFTER INSERT` | `crm` | `atomic_behavior` | Emite `conversion.recorded` e CAPI `Purchase` na mesma gravação da venda. |
 | 38 | `crm_qualifying_stage` | `attendance_qualification_evidence` | `AFTER INSERT` | `crm` | `atomic_behavior` | Move lead inicial (ou abre novo ciclo de lead ganho) para Qualificando ao registrar evidência da IA. |

@@ -66,12 +66,6 @@ export {
   purgeIntegrationDeliveries,
   startIntegrationDeliveries,
 } from './integration-deliveries';
-export {
-  pendingPaymentClaims,
-  recordPaymentClaim,
-  resolvePaymentClaim,
-  type PaymentClaim,
-} from './payment-claims-repo';
 export { expireStaleLeads } from './stale-leads';
 export {
   capiTestBody,

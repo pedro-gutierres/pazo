@@ -16,7 +16,7 @@ import {
   type Input,
 } from './crm-repo';
 import { startIntegrationDeliveries } from './integration-deliveries';
-import { pendingPaymentClaims, resolvePaymentClaim } from './payment-claims-repo';
+import { pendingInformedCharges, resolveInformedCharge } from '../payments';
 import { validReais } from './tracking-repo';
 import type { Env } from '../shared/types';
 
@@ -108,7 +108,7 @@ export async function saveCrmLostReasons(
 }
 
 export function listPendingPaymentClaims(db: D1Database, tenantId: string) {
-  return pendingPaymentClaims(db, tenantId);
+  return pendingInformedCharges(db, tenantId);
 }
 
 export async function submitPaymentClaimResolution(
@@ -126,7 +126,7 @@ export async function submitPaymentClaimResolution(
   if (hasValue && valueCents === null) {
     throw new CrmInputError('Informe um valor positivo em reais.');
   }
-  const result = await resolvePaymentClaim(env.DB, {
+  const result = await resolveInformedCharge(env.DB, {
     tenantId,
     id,
     confirm,

@@ -1,3 +1,4 @@
+import { updateContactNameStatement } from '../../contacts';
 import { captureInboundTrackingStatement, explicitFollowupOptOut } from '../../crm';
 import type { ChannelReplyJob, InboundJob, InstagramInboundJob } from '../../shared/types';
 import type { ChannelConversation, StoredMedia } from '../core/channel-conversations-repo';
@@ -83,10 +84,21 @@ export async function recordWhatsAppInbound(
     db
       .prepare(`UPDATE conversations SET
       last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2),
-      reply_scheduled_for=?3,contact_name=COALESCE(?4,contact_name)
+      reply_scheduled_for=?3
       WHERE id=?1 AND EXISTS (SELECT 1 FROM messages WHERE conversation_id=?1 AND external_message_id=?2
         AND status='received' AND id>COALESCE(conversations.last_inbound_msg_id,0))`)
-      .bind(conversation.id, job.waMessageId, scheduledFor, job.contactName ?? null),
+      .bind(conversation.id, job.waMessageId, scheduledFor),
+    ...(job.contactName && conversation.contact_id
+      ? [
+          updateContactNameStatement(
+            db,
+            conversation.tenant_id,
+            conversation.contact_id,
+            job.contactName,
+            false,
+          ),
+        ]
+      : []),
   ]);
   return db
     .prepare(
@@ -112,9 +124,10 @@ export async function recordInstagramInbound(
       .prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,
         external_message_id,body,status,media_prepared,provider_received_at,inbound_image_count,ingested_at)
-      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,c.contact_name,'in',?2,?3,
+      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,ct.name,'in',?2,?3,
         CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6,?11,?12
         FROM conversations c JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id
+        LEFT JOIN contacts ct ON ct.id=c.contact_id
         WHERE c.id=?1 AND t.active=1 AND a.id=?7 AND a.tenant_id=?8 AND a.channel='instagram'
           AND a.status='connected' AND a.connection_version=?9`)
       .bind(

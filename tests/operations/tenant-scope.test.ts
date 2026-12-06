@@ -519,13 +519,13 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/channels/core/channel-conversations-repo.ts',
-    snippet: 'UPDATE conversations SET wa_contact_phone=COALESCE(?3,wa_contact_phone)',
+    snippet: 'UPDATE conversations SET contact_id=COALESCE(contact_id,?3)',
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'Subconsulta match filtra conversations por tenant_id=?1 AND channel_account_id=?2.',
   },
   {
     file: 'src/channels/core/channel-conversations-repo.ts',
-    snippet: `SELECT ${EXPR} FROM conversations WHERE id=(${EXPR})`,
+    snippet: `SELECT ${EXPR} FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE c.id=(${EXPR})`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'Subconsulta match filtra conversations por tenant_id=?1 AND channel_account_id=?2.',
   },
@@ -676,7 +676,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   {
     file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
     snippet:
-      'UPDATE conversations SET last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2), reply_scheduled_for=?3,contact_name=COALESCE(?4,contact_name) WHERE id=?1',
+      'UPDATE conversations SET last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2), reply_scheduled_for=?3 WHERE id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'conversation já foi localizada para tenantId antes de atualizar por conversation.id.',
   },
@@ -1143,13 +1143,15 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 44);
+  assert.equal(tenantTables.size, 46);
   for (const required of [
     'agenda_schedules',
     'appointments',
     'business_addons',
     'business_people',
     'catalog_items',
+    'contact_addresses',
+    'contacts',
     'channel_settings',
     'conversations',
     'rules',

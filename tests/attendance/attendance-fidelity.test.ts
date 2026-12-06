@@ -2128,9 +2128,8 @@ test('Debounce limita rajadas e o histórico preserva falantes, orçamento e men
   const two = await createWorkspace(env, db, { botConfig: { business_name: 'Outro negócio' } });
   await runInbound(env, one.id, 'oi');
   const contact = db.sqlite.prepare('SELECT * FROM conversations WHERE tenant_id=?').get(one.id)!;
-  db.sqlite
-    .prepare("UPDATE conversations SET contact_name='Marina',returning_customer=1 WHERE id=?")
-    .run(contact.id);
+  db.sqlite.prepare('UPDATE conversations SET returning_customer=1 WHERE id=?').run(contact.id);
+  db.sqlite.prepare("UPDATE contacts SET name='Marina' WHERE id=?").run(contact.contact_id);
   const statement = db.sqlite.prepare(
     'INSERT INTO messages(tenant_id,conversation_id,direction,body) VALUES(?,?,?,?)',
   );

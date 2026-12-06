@@ -418,16 +418,48 @@ CREATE TABLE crm_stages (
   UNIQUE(tenant_id,slug)
 );
 -- [3. Channels & Conversations]
+CREATE TABLE contacts (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name TEXT,
+  phone TEXT,
+  whatsapp_bsuid TEXT,
+  instagram_id TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_contacts_tenant_phone ON contacts(tenant_id, phone) WHERE phone IS NOT NULL;
+CREATE INDEX idx_contacts_tenant_bsuid ON contacts(tenant_id, whatsapp_bsuid) WHERE whatsapp_bsuid IS NOT NULL;
+CREATE INDEX idx_contacts_tenant_instagram ON contacts(tenant_id, instagram_id) WHERE instagram_id IS NOT NULL;
+CREATE TABLE contact_addresses (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+  label TEXT,
+  street TEXT NOT NULL,
+  number TEXT,
+  complement TEXT,
+  neighborhood TEXT,
+  city TEXT,
+  postal_code TEXT,
+  reference TEXT,
+  is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0,1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_contact_addresses_contact ON contact_addresses(tenant_id, contact_id);
+-- [3. Channels & Conversations]
 CREATE TABLE conversations (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   channel TEXT NOT NULL,
   channel_account_id INTEGER NOT NULL REFERENCES channel_accounts(id),
   external_contact_id TEXT NOT NULL,
-  contact_name TEXT,
+  contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
   ai_paused INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')), last_inbound_msg_id INTEGER, reply_scheduled_for INTEGER, handoff_reason TEXT, handoff_at TEXT, reply_epoch INTEGER NOT NULL DEFAULT 0, attribution_source TEXT, ad_source_id TEXT, ad_headline TEXT, ad_body TEXT, ad_source_url TEXT, ctwa_clid TEXT, attribution_campaign TEXT, attributed_at TEXT, tracking_inbound_seen INTEGER NOT NULL DEFAULT 1, tracking_text_seen INTEGER NOT NULL DEFAULT 1, crm_stage_id TEXT REFERENCES crm_stages(id), deal_value_cents INTEGER CHECK(deal_value_cents>=0), lost_reason TEXT, lost_notes TEXT, stage_updated_at TEXT, crm_entered_at TEXT, crm_ai_replied INTEGER NOT NULL DEFAULT 0, last_inbound_at TEXT, last_outbound_at TEXT, followup_anchor_msg_id INTEGER, followup_paused INTEGER NOT NULL DEFAULT 0 CHECK(followup_paused IN (0,1)), followup_opt_out INTEGER NOT NULL DEFAULT 0 CHECK(followup_opt_out IN (0,1)), followup_consent_at TEXT, followup_consent_source TEXT, followup_consent_by INTEGER REFERENCES users(id) ON DELETE SET NULL, followup_consent_waba_id TEXT, contact_username TEXT, returning_customer INTEGER NOT NULL DEFAULT 0
-  CHECK (returning_customer IN (0, 1)), wa_contact_phone TEXT, wa_contact_bsuid TEXT,
+  CHECK (returning_customer IN (0, 1)),
   attendance_voice TEXT, crm_cycle_started_at TEXT, ai_resume_at TEXT, ai_auto_resumed_at TEXT,
   UNIQUE(tenant_id, channel, channel_account_id, external_contact_id)
 );
@@ -561,6 +593,7 @@ CREATE TABLE whatsapp_history_media (
 CREATE TABLE appointments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
   contact_phone TEXT,
   contact_name TEXT NOT NULL,
   service_name TEXT,
@@ -611,21 +644,32 @@ CREATE TABLE conversation_conversions (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(tenant_id,conversation_id,idempotency_key)
 );
--- [6. CRM & Follow-up]
-CREATE TABLE payment_claims (
+-- [6. Payments]
+CREATE TABLE charges (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  product_id TEXT NOT NULL,
-  product_name TEXT NOT NULL,
-  value_cents INTEGER CHECK(value_cents>0),
-  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','confirmed','rejected')),
+  contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+  conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE,
+  subject_type TEXT NOT NULL CHECK(subject_type IN ('order','appointment','quote','reservation','product')),
+  subject_id TEXT NOT NULL,
+  subject_name TEXT NOT NULL,
+  amount_cents INTEGER CHECK(amount_cents IS NULL OR amount_cents > 0),
+  method TEXT NOT NULL DEFAULT 'pix' CHECK(method IN ('pix','card_on_delivery','cash','link','provider')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','informed','confirmed','discarded')),
+  proof_media_id TEXT,
+  proof_reference TEXT,
+  provider TEXT,
+  provider_ref TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  resolved_at TEXT,
-  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TEXT
 );
-CREATE UNIQUE INDEX payment_claims_pending ON payment_claims(tenant_id,conversation_id,product_id) WHERE status='pending';
-CREATE TRIGGER crm_claim_new_cycle AFTER INSERT ON payment_claims
+CREATE UNIQUE INDEX charges_informed_subject
+  ON charges(tenant_id, conversation_id, subject_type, subject_id)
+  WHERE status='informed';
+CREATE INDEX charges_tenant_status ON charges(tenant_id, status, created_at, id);
+CREATE TRIGGER crm_charge_new_cycle AFTER INSERT ON charges
+WHEN NEW.status='informed' AND NEW.conversation_id IS NOT NULL
 BEGIN
   UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL,
     crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1),
@@ -871,8 +915,7 @@ CREATE INDEX whatsapp_signup_expiry ON whatsapp_signup_attempts(expires_at);
 CREATE INDEX whatsapp_sync_pending ON whatsapp_sync(status,deadline);
 CREATE INDEX whatsapp_import_batch_expiry ON whatsapp_import_batches(expires_at);
 CREATE INDEX whatsapp_message_order ON messages(conversation_id,julianday(created_at),id);
-CREATE INDEX whatsapp_conversation_phone ON conversations(channel_account_id,wa_contact_phone) WHERE wa_contact_phone IS NOT NULL;
-CREATE INDEX whatsapp_conversation_bsuid ON conversations(channel_account_id,wa_contact_bsuid) WHERE wa_contact_bsuid IS NOT NULL;
+CREATE INDEX conversations_contact ON conversations(tenant_id,contact_id) WHERE contact_id IS NOT NULL;
 CREATE INDEX whatsapp_contact_bsuid ON whatsapp_contacts(tenant_id,phone_number_id,bsuid) WHERE bsuid IS NOT NULL;
 CREATE INDEX whatsapp_business_app_echoes ON messages(conversation_id,created_at)
   WHERE wa_origin='business_app' AND direction='out';

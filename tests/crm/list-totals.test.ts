@@ -3,7 +3,7 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ensureConversation } from '../../src/channels';
 import { followupAudit } from '../../src/crm/followup-repo';
-import { pendingPaymentClaims } from '../../src/crm/payment-claims-repo';
+import { pendingInformedCharges } from '../../src/payments';
 import { recentIntegrationDeliveries } from '../../src/crm/tracking-settings-repo';
 import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -30,12 +30,12 @@ async function setup(t: TestContext) {
 test('Pagamentos informados trazem os 100 mais antigos e o total pendente', async (t) => {
   const { db, conn, conversationId } = await setup(t);
   const insert =
-    db.sqlite.prepare(`INSERT INTO payment_claims(id,tenant_id,conversation_id,product_id,product_name,created_at)
-    VALUES(?,'t',?,?,'Guia',datetime('2026-12-01 08:00',? || ' minutes'))`);
+    db.sqlite.prepare(`INSERT INTO charges(id,tenant_id,conversation_id,subject_type,subject_id,subject_name,status,created_at)
+    VALUES(?,'t',?,'product',?,'Guia','informed',datetime('2026-12-01 08:00',? || ' minutes'))`);
   for (let index = 0; index < 101; index++)
     insert.run(`claim-${index}`, conversationId, `produto-${index}`, `+${index}`);
 
-  const { claims, total } = await pendingPaymentClaims(conn, 't');
+  const { claims, total } = await pendingInformedCharges(conn, 't');
   assert.equal(total, 101);
   assert.equal(claims.length, 100);
   assert.equal(claims[0]?.id, 'claim-0');

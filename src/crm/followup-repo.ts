@@ -120,9 +120,9 @@ export interface FollowupContext extends FollowupRule {
 
 export function followupContext(db: D1Database, job: FollowupJob) {
   return db
-    .prepare(`SELECT r.*,COALESCE(c.wa_contact_bsuid,c.wa_contact_phone,c.external_contact_id) AS contact_id,
-    c.contact_name,c.last_inbound_at,a.external_account_id AS phone_number_id,a.waba_id
-    ${cycleTables} JOIN followup_rules r ON r.id=?4 AND r.tenant_id=c.tenant_id
+    .prepare(`SELECT r.*,COALESCE(ct.whatsapp_bsuid,ct.phone,c.external_contact_id) AS contact_id,
+    ct.name AS contact_name,c.last_inbound_at,a.external_account_id AS phone_number_id,a.waba_id
+    ${cycleTables} LEFT JOIN contacts ct ON ct.id=c.contact_id JOIN followup_rules r ON r.id=?4 AND r.tenant_id=c.tenant_id
     WHERE ${cycleGuard} AND ${stageGuard} AND ${templateGuard} AND r.enabled=1
     AND c.id=?1 AND c.tenant_id=?2 AND c.followup_anchor_msg_id=?3`)
     .bind(job.conversation_id, job.tenant_id, job.cycle_anchor_msg_id, job.rule_id)
@@ -221,8 +221,9 @@ export async function followupAudit(db: D1Database, tenantId: string) {
     db
       .prepare(
         `SELECT j.id,j.conversation_id,j.step_position,j.scheduled_for,j.next_attempt_at,j.status,
-        j.cancel_reason,j.attempts,j.last_error,j.sent_message_id,j.updated_at,c.contact_name,${totalColumn}
+        j.cancel_reason,j.attempts,j.last_error,j.sent_message_id,j.updated_at,ct.name AS contact_name,${totalColumn}
         FROM followup_jobs j JOIN conversations c ON c.id=j.conversation_id AND c.tenant_id=j.tenant_id
+        LEFT JOIN contacts ct ON ct.id=c.contact_id
         WHERE j.tenant_id=?1 AND ${condition} ORDER BY ${order} LIMIT 30`,
       )
       .bind(tenantId)

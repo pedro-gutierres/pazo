@@ -205,8 +205,9 @@ test('overview reports the first steps of each business from its saved setup', a
 test('overview aggregates leads and sales in the selected São Paulo period', async () => {
   const { db, env } = setup();
   db.sqlite.exec(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES('clienta','whatsapp','account');
-    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_name,crm_entered_at,lost_reason)
-    SELECT 'private-conversation','clienta','whatsapp',id,'5511999998888','Nome Confidencial','2026-03-01T03:00:00.000Z','Texto privado'
+    INSERT INTO contacts(id,tenant_id,name,phone) VALUES('private-contact','clienta','Nome Confidencial','5511999998888');
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_id,crm_entered_at,lost_reason)
+    SELECT 'private-conversation','clienta','whatsapp',id,'5511999998888','private-contact','2026-03-01T03:00:00.000Z','Texto privado'
     FROM channel_accounts WHERE tenant_id='clienta';
     INSERT INTO conversation_attributions(id,tenant_id,conversation_id,source_type,source_message_id,ad_source_id,ctwa_clid,occurred_at)
     VALUES('private-attribution','clienta','private-conversation','meta_ctwa','private-message','private-campaign','private-click','2026-03-01T03:00:00.000Z');

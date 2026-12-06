@@ -230,8 +230,9 @@ export function whatsappCapiTestConversation(
   conversationId: string,
 ) {
   return db
-    .prepare(`SELECT COALESCE(wa_contact_phone,external_contact_id) AS contact_phone,ctwa_clid,unixepoch(attributed_at) AS click_time
-      FROM conversations WHERE tenant_id=?1 AND channel='whatsapp' AND id=?2`)
+    .prepare(`SELECT COALESCE(ct.phone,c.external_contact_id) AS contact_phone,c.ctwa_clid,unixepoch(c.attributed_at) AS click_time
+      FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id
+      WHERE c.tenant_id=?1 AND c.channel='whatsapp' AND c.id=?2`)
     .bind(tenantId, conversationId)
     .first<{ contact_phone: string; ctwa_clid: string | null; click_time: number | null }>();
 }

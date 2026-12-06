@@ -54,9 +54,10 @@ export function findWhatsAppMetaDeliveryCredentials(
   delivery: IntegrationDeliveryRecord,
 ) {
   return db
-    .prepare(`SELECT cfg.*,COALESCE(c.wa_contact_phone,c.external_contact_id) AS contact_phone,t.waba_id FROM workspace_tracking_configs cfg
+    .prepare(`SELECT cfg.*,COALESCE(ct.phone,c.external_contact_id) AS contact_phone,t.waba_id FROM workspace_tracking_configs cfg
       JOIN tracking_workspaces t ON t.id=cfg.tenant_id
       LEFT JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='whatsapp'
+      LEFT JOIN contacts ct ON ct.id=c.contact_id
       WHERE cfg.tenant_id=?1 AND cfg.meta_dataset_id=?3 AND (?4=1 OR cfg.meta_capi_enabled=1)
         AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?5 AND d.status='pending')`)
     .bind(

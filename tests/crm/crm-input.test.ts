@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
 import { ensureConversation } from '../../src/channels';
-import { crmStages, recordPaymentClaim } from '../../src/crm';
+import { crmStages } from '../../src/crm';
+import { recordInformedCharge } from '../../src/payments';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -225,16 +226,14 @@ test('Funil e Follow-up mantêm as regras de cada operação e salvam corpos vá
     [120],
   );
 
-  await recordPaymentClaim(env.DB, {
+  await recordInformedCharge(env.DB, {
     tenantId: owner.id,
     conversationId,
-    productId: 'guia',
-    productName: 'Guia',
-    valueCents: 1500,
+    subjectId: 'guia',
+    subjectName: 'Guia',
+    amountCents: 1500,
   });
-  const claim = db.sqlite
-    .prepare('SELECT id FROM payment_claims WHERE tenant_id=?')
-    .get(owner.id) as {
+  const claim = db.sqlite.prepare('SELECT id FROM charges WHERE tenant_id=?').get(owner.id) as {
     id: string;
   };
   const resolved = await owner.call('POST', claimsRoute, {

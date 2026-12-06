@@ -165,7 +165,9 @@ test('inbox cursor, search and direct lookup remain scoped to the workspace and 
     [...dated.slice(50), opened.conversation_id],
   );
   assert.equal(second.next_cursor, null);
-  await env.DB.prepare("UPDATE conversations SET contact_name='Ágata [*]' WHERE id=?1")
+  await env.DB.prepare(
+    "UPDATE contacts SET name='Ágata [*]' WHERE id=(SELECT contact_id FROM conversations WHERE id=?1)",
+  )
     .bind(opened.conversation_id)
     .run();
   const byName = (await (

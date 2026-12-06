@@ -21,7 +21,7 @@ import {
   type ReplyRun,
   type SupportedChannel,
 } from '../channels';
-import { recordPaymentClaim } from '../crm';
+import { recordInformedCharge } from '../payments';
 import { meetingAllowsProfessional, ruleMeeting, type ResolvedRule } from '../rules';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
@@ -344,12 +344,13 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
     },
 
     recordPaymentClaim: (claim) =>
-      recordPaymentClaim(env.DB, {
+      recordInformedCharge(env.DB, {
         tenantId: tenant.id,
         conversationId: job.conversationId,
-        productId: claim.productId,
-        productName: claim.productName,
-        valueCents: claim.valueCents,
+        subjectType: 'product',
+        subjectId: claim.productId,
+        subjectName: claim.productName,
+        amountCents: claim.valueCents,
       }),
   };
 }

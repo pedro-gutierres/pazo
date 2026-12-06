@@ -224,7 +224,7 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Auditoria recente do follow-up com total em count(*) OVER ().',
   },
   {
-    file: 'src/crm/payment-claims-repo.ts',
+    file: 'src/payments/charges-repo.ts',
     limit: 100,
     occurrences: 1,
     reason: 'Lista de pagamentos informados pendentes com total em count(*) OVER ().',
@@ -446,7 +446,7 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Emite appointment.created (e confirmed quando aplicável) e CAPI LeadSubmitted.',
   },
-  crm_claim_new_cycle: {
+  crm_charge_new_cycle: {
     domain: 'crm',
     category: 'atomic_behavior',
     reason: 'Abre novo ciclo no Funil quando um cliente já ganho informa novo pagamento.',
