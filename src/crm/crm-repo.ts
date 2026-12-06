@@ -475,8 +475,8 @@ export async function editCrmConversation(
   if (hasCadence) {
     statements.push(
       db
-        .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants WHERE id=?1 AND active=1
-      AND coalesce(json_extract(modules_json,'$.followup'),0)=1)`)
+        .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1
+      AND EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='followup'))`)
         .bind(tenantId),
     );
     if (data.followup_paused !== undefined) set('followup_paused', +data.followup_paused);

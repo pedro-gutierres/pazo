@@ -329,8 +329,12 @@ const DB_TRIGGER_REGISTRY: Record<
   followup_workspace_guard: {
     domain: 'crm',
     category: 'atomic_behavior',
-    reason:
-      'Cancela follow-ups pendentes ao desativar o negócio ou o módulo, ou sem IA no WhatsApp.',
+    reason: 'Cancela follow-ups pendentes ao desativar o negócio ou sem IA no WhatsApp.',
+  },
+  followup_addon_removed: {
+    domain: 'crm',
+    category: 'atomic_behavior',
+    reason: 'Cancela follow-ups pendentes ao remover a ferramenta followup em business_addons.',
   },
   followup_whatsapp_account_guard: {
     domain: 'crm',
@@ -340,7 +344,12 @@ const DB_TRIGGER_REGISTRY: Record<
   tracking_workspace_disabled: {
     domain: 'crm',
     category: 'atomic_behavior',
-    reason: 'Falha entregas de rastreamento pendentes ao desativar o módulo ou o negócio.',
+    reason: 'Falha entregas de rastreamento pendentes ao desativar o negócio.',
+  },
+  tracking_addon_removed: {
+    domain: 'crm',
+    category: 'atomic_behavior',
+    reason: 'Falha entregas de rastreamento pendentes ao remover tracking em business_addons.',
   },
   whatsapp_health_alert: {
     domain: 'channels',

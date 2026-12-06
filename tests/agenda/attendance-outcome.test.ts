@@ -40,8 +40,9 @@ async function setup() {
     AUTH_SECRET: 'auth-for-attendance-tests-32-chars',
   } as Env;
   db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,modules_json,bot_config) VALUES('t','Studio',?,?)`)
-    .run(JSON.stringify({ agenda: true, crm: true }), JSON.stringify(config));
+    .prepare(`INSERT INTO tenants(id,name,vertical,bot_config) VALUES('t','Studio','agenda',?)`)
+    .run(JSON.stringify(config));
+  db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
   seedCatalogFixture(db.sqlite, 't', catalog);
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const userId = Number(

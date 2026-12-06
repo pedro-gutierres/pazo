@@ -7,7 +7,13 @@ import { authenticateAccount, requireSession } from './api-auth';
 import { isSuperAdminAuthorized } from './auth';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { accountOffer } from '../billing';
-import { defaultWorkspaceModules, parseWorkspaceModules } from './workspace-modules';
+import type { AddonId, VerticalId } from '../shared/vertical-contract';
+import {
+  defaultWorkspaceModules,
+  parseBusinessAddons,
+  parseWorkspaceModules,
+  type WorkspaceModules,
+} from './workspace-modules';
 import { workspaceBody, type WorkspaceInput } from './workspace-contract';
 import { tenantConfig } from './access';
 import { syncSoloProfessional } from '../agenda';
@@ -16,11 +22,11 @@ import { hasAccountTeamMembersOrInvites } from './team-access-repo';
 import {
   countActiveWorkspaceProfessionals,
   findFirstOwnedWorkspace,
-  findWorkspaceConfigAndModules,
+  findWorkspaceConfigAndNiche,
   insertWorkspaceWithinPlanLimit,
   listOwnedWorkspaceRows,
   listTeamMemberWorkspaceRows,
-  updateWorkspaceMetadataAndModules,
+  updateWorkspaceMetadataAndAddons,
   type WorkspaceRow,
 } from './workspaces-repo';
 
@@ -43,20 +49,52 @@ function workspaceInput(body: WorkspaceInput) {
   const name = body.name?.trim();
   if (name !== undefined && (name.length < 2 || name.length > 120))
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
-  return { name, modules: body.modules };
+  return {
+    name,
+    vertical: body.vertical,
+    niche_template: body.niche_template,
+    addons: body.addons,
+    modules: body.modules,
+  };
+}
+
+function modulesToVerticalAndAddons(
+  modules: WorkspaceModules,
+  explicitVertical?: VerticalId,
+): { vertical: VerticalId; addons: AddonId[]; nicheTemplate: string | null } {
+  const vertical: VerticalId =
+    explicitVertical ?? (modules.agenda ? 'agenda' : modules.crm ? 'consultive' : 'store');
+  const addons: AddonId[] = [];
+  if (modules.agenda && vertical !== 'agenda') addons.push('agenda');
+  if (modules.crm) addons.push('crm');
+  if (modules.followup) addons.push('followup');
+  if (modules.tracking) addons.push('tracking');
+  return {
+    vertical,
+    addons,
+    nicheTemplate: modules.health ? 'health_clinic' : null,
+  };
 }
 
 function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
   const isOwner = r.owner_user_id === userId || r.role === 'owner';
+  const addons = parseBusinessAddons(r.addons_json);
   return {
     id: r.id,
     slug: r.slug || r.id,
     name: r.name,
+    vertical: r.vertical,
+    niche_template: r.niche_template,
+    addons,
     is_owner: isOwner,
     role: r.owner_user_id === userId ? 'owner' : r.role,
     team_structure:
       r.team_structure === 'solo' || r.team_structure === 'team' ? r.team_structure : null,
-    modules: parseWorkspaceModules(r),
+    modules: parseWorkspaceModules({
+      vertical: r.vertical,
+      niche_template: r.niche_template,
+      addons,
+    }),
     owner_name: r.owner_name ?? undefined,
     owner_email: r.owner_email ?? undefined,
     wa_configured: Boolean(r.phone_number_id),
@@ -99,13 +137,22 @@ export async function listUserWorkspaces(
 }
 
 export async function createWorkspace(db: D1Database, userId: number, body: WorkspaceInput) {
-  const { name, modules } = workspaceInput(body);
+  const { name, vertical, niche_template, addons, modules } = workspaceInput(body);
   if (!name) throw new Error('Informe o nome do negócio.');
   const user = await getUserById(db, userId);
   if (user?.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
   const config = { business_name: name };
   const workspaceModules = { ...defaultWorkspaceModules, agenda: false, ...modules };
+  const derived = modulesToVerticalAndAddons(workspaceModules, vertical);
+  const nextVertical = vertical ?? derived.vertical;
+  const nextAddons = addons ? [...new Set(addons)] : derived.addons;
+  const nextNiche = niche_template !== undefined ? niche_template : derived.nicheTemplate;
+  const finalModules = parseWorkspaceModules({
+    vertical: nextVertical,
+    niche_template: nextNiche,
+    addons: nextAddons,
+  });
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
@@ -114,7 +161,9 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
     slug,
     name,
     botConfigJson: JSON.stringify(config),
-    modulesJson: JSON.stringify(workspaceModules),
+    vertical: nextVertical,
+    nicheTemplate: nextNiche,
+    addons: nextAddons,
     createdAt: now,
     ownerUserId: userId,
   });
@@ -131,9 +180,12 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
       id,
       slug,
       name,
+      vertical: nextVertical,
+      niche_template: nextNiche,
+      addons: nextAddons,
       is_owner: true,
       role: 'owner' as const,
-      modules: workspaceModules,
+      modules: finalModules,
       owner_name: user.name,
       owner_email: user.email,
       wa_configured: false,
@@ -153,6 +205,9 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
       id: tenant.id,
       slug: tenant.slug,
       name: tenant.name,
+      vertical: tenant.vertical ?? 'agenda',
+      niche_template: tenant.niche_template ?? null,
+      addons: tenant.addons ?? [],
       created_at: tenant.created_at,
       modules: parseWorkspaceModules(tenant),
       is_owner: isOwner,
@@ -164,22 +219,60 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
 }
 
 async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceInput) {
-  const { name, modules } = workspaceInput(body);
-  const updated = await updateWorkspaceMetadataAndModules(
-    db,
-    tenant.id,
-    name ?? null,
-    modules ? JSON.stringify(modules) : null,
-    JSON.stringify(defaultWorkspaceModules),
-  );
+  const { name, vertical, niche_template, addons, modules } = workspaceInput(body);
+  const currentModules = parseWorkspaceModules(tenant);
+  const currentAddons = new Set<AddonId>(tenant.addons ?? []);
+  let nextVertical: VerticalId | null = vertical ?? null;
+  let updateNicheTemplate = niche_template !== undefined;
+  let nextNicheTemplate: string | null = niche_template ?? null;
+  const addonsToEnable = new Set<AddonId>();
+  const addonsToDisable = new Set<AddonId>();
+
+  if (addons !== undefined) {
+    const target = new Set<AddonId>(addons);
+    for (const addon of target) {
+      if (!currentAddons.has(addon)) addonsToEnable.add(addon);
+    }
+    for (const addon of currentAddons) {
+      if (!target.has(addon)) addonsToDisable.add(addon);
+    }
+  } else if (modules) {
+    const nextModules = { ...currentModules, ...modules };
+    const derived = modulesToVerticalAndAddons(nextModules, vertical);
+    nextVertical = derived.vertical;
+    const target = new Set<AddonId>(derived.addons);
+    for (const addon of target) {
+      if (!currentAddons.has(addon)) addonsToEnable.add(addon);
+    }
+    for (const addon of currentAddons) {
+      if (!target.has(addon)) addonsToDisable.add(addon);
+    }
+    if (Object.hasOwn(modules, 'health')) {
+      updateNicheTemplate = true;
+      nextNicheTemplate = modules.health
+        ? 'health_clinic'
+        : tenant.niche_template === 'health_clinic'
+          ? null
+          : (tenant.niche_template ?? null);
+    }
+  }
+
+  const updated = await updateWorkspaceMetadataAndAddons(db, {
+    tenantId: tenant.id,
+    name: name ?? null,
+    vertical: nextVertical,
+    nicheTemplate: nextNicheTemplate,
+    updateNicheTemplate,
+    addonsToEnable: [...addonsToEnable],
+    addonsToDisable: [...addonsToDisable],
+  });
   if (!updated) throw new Error('Negócio inativo ou não encontrado.');
-  if (modules && Object.hasOwn(modules, 'health')) {
-    const freshRow = await findWorkspaceConfigAndModules(db, tenant.id);
+  if ((modules && Object.hasOwn(modules, 'health')) || niche_template !== undefined) {
+    const freshRow = await findWorkspaceConfigAndNiche(db, tenant.id);
     if (freshRow) {
       const cfg = tenantConfig({ ...tenant, bot_config: freshRow.bot_config });
       if (cfg.team_structure === 'solo') {
-        const nextHealth =
-          parseWorkspaceModules({ modules_json: freshRow.modules_json }).health === true;
+        const nextHealth = freshRow.niche_template === 'health_clinic';
         try {
           await syncSoloProfessional(db, tenant.id, cfg, nextHealth);
         } catch {}

@@ -113,7 +113,11 @@ export async function handleAttendanceActivation(
     tenant.bot_config,
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
-    tenant.modules_json ?? null,
+    JSON.stringify([
+      tenant.vertical ?? 'agenda',
+      tenant.niche_template ?? null,
+      tenant.addons_snapshot ?? '[]',
+    ]),
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
   ];

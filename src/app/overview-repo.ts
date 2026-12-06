@@ -2,6 +2,7 @@ import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import {
+  businessAddonsJsonSql,
   parseWorkspaceModules,
   teamMemberHasWorkspaceSql,
   tenantConfig,
@@ -125,6 +126,7 @@ type InstagramHealth = {
   updated_at: string | null;
 };
 type OverviewTenant = TenantRow & {
+  addons_json: string | null;
   whatsapp_status: 'connected' | 'disconnected' | 'error' | null;
   whatsapp_token: string | null;
   whatsapp_health: 'unknown' | 'connected' | 'disconnected' | 'error' | null;
@@ -165,7 +167,7 @@ export async function accountOverview(
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
+      .prepare(`SELECT ${tenantOfferSelect}, ${businessAddonsJsonSql('tenants.id')} AS addons_json, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.checked=1 AND trim(c.name)<>'') AS has_catalog,

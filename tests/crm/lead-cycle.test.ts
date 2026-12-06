@@ -13,9 +13,8 @@ const day = 86_400_000;
 async function setup() {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,modules_json) VALUES('t','Studio',?)`)
-    .run(JSON.stringify({ agenda: true, crm: true }));
+  db.sqlite.prepare(`INSERT INTO tenants(id,name,vertical) VALUES('t','Studio','agenda')`).run();
+  db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const professional = Number(
     db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,active) VALUES('t','Bia',1)`).run()

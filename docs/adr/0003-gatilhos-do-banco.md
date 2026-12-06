@@ -39,8 +39,10 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 | 12 | `support_chat_attempt_limit` | `support_chat_attempts` | `BEFORE INSERT` | `support` | `guard` | Trava atômica de 1 requisição pendente por usuário e rate limit de 12/min no suporte. |
 | 13 | `crm_assert_edit` | `crm_assert` | `INSTEAD OF INSERT` | `crm` | `guard` | Asserção atômica de pré-condição dentro de lotes `db.batch` (`CRM_EDIT_CONFLICT`). |
 | 14 | `crm_seed_workspace` | `tenants` | `AFTER INSERT` | `crm` | `atomic_behavior` | Garante as 5 etapas padrão e configurações do Funil em qualquer criação de negócio. |
-| 15 | `followup_workspace_guard` | `tenants` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Cancela follow-ups pendentes na mesma gravação em que o negócio é desativado ou o módulo de follow-up é desligado. |
-| 16 | `tracking_workspace_disabled` | `tenants` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Falha entregas pendentes de rastreamento no instante em que o módulo/negócio é desativado. |
+| 15 | `followup_workspace_guard` | `tenants` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Cancela follow-ups pendentes na mesma gravação em que o negócio é desativado ou sem IA no WhatsApp. |
+| 15b | `followup_addon_removed` | `business_addons` | `AFTER DELETE` | `crm` | `atomic_behavior` | Cancela follow-ups pendentes ao remover a ferramenta `followup` em `business_addons`. |
+| 16 | `tracking_workspace_disabled` | `tenants` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Falha entregas pendentes de rastreamento no instante em que o negócio é desativado. |
+| 16b | `tracking_addon_removed` | `business_addons` | `AFTER DELETE` | `crm` | `atomic_behavior` | Falha entregas pendentes de rastreamento ao remover a ferramenta `tracking` em `business_addons`. |
 | 17 | `channel_cancel_paused_replies` | `channel_accounts` | `AFTER UPDATE` | `channels` | `atomic_behavior` | Ao pausar a IA ou desconectar uma conta (WhatsApp ou Instagram), cancela respostas pendentes daquela conta, encerra runs e libera cota. |
 | 18 | `whatsapp_health_alert` | `channel_accounts` | `AFTER UPDATE` | `channels` | `atomic_behavior` | Enfileira alerta ao dono na transição atômica `health_status -> disconnected` com erro da conta WhatsApp. |
 | 19 | `channel_revoke_ai_connection` | `channel_accounts` | `AFTER UPDATE` | `channels` | `atomic_behavior` | Desliga `ai_enabled` e avança `ai_version` ao trocar a conexão (versão ou WABA), desconectar ou perder a saúde da conta. |

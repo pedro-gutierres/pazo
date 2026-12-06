@@ -1,12 +1,16 @@
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
+import type { AddonId, VerticalId } from '../shared/vertical-contract';
 import { teamMemberHasWorkspaceSql } from './team-access-repo';
+import { businessAddonsJsonSql } from './workspace-modules';
 
 export type WorkspaceRow = {
   id: string;
   slug: string | null;
   name: string;
-  modules_json: string | null;
+  vertical: VerticalId;
+  niche_template: string | null;
+  addons_json: string | null;
   team_structure: string | null;
   owner_user_id: number | null;
   phone_number_id: string | null;
@@ -34,7 +38,8 @@ export async function listOwnedWorkspaceRows(
   const { results } = await db
     .prepare(`
     SELECT
-      t.id, t.slug, t.name, t.modules_json,
+      t.id, t.slug, t.name, t.vertical, t.niche_template,
+      ${businessAddonsJsonSql('t.id')} AS addons_json,
       CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
       t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
       'owner' AS role,
@@ -59,7 +64,8 @@ export async function listTeamMemberWorkspaceRows(
   const { results } = await db
     .prepare(`
       SELECT
-        t.id, t.slug, t.name, t.modules_json,
+        t.id, t.slug, t.name, t.vertical, t.niche_template,
+        ${businessAddonsJsonSql('t.id')} AS addons_json,
         CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
         t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
         tm.role AS role,
@@ -84,18 +90,20 @@ export async function insertWorkspaceWithinPlanLimit(
     slug: string;
     name: string;
     botConfigJson: string;
-    modulesJson: string;
+    vertical: VerticalId;
+    nicheTemplate: string | null;
+    addons: readonly AddonId[];
     createdAt: string;
     ownerUserId: number;
   },
 ): Promise<boolean> {
-  const created = await db
+  const insertTenant = db
     .prepare(`
-    INSERT INTO tenants (id,slug,name,contact_email,bot_config,modules_json,
+    INSERT INTO tenants (id,slug,name,contact_email,bot_config,vertical,niche_template,
       schedule_mode,owner_user_id,created_at)
-    SELECT ?1,?2,?3,u.email,?4,?5,'pazo',u.id,?6
+    SELECT ?1,?2,?3,u.email,?4,?5,?6,'pazo',u.id,?7
     FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
-    WHERE u.id=?7 AND u.active=1 AND (o.workspaces IS NULL OR
+    WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
       (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
   `)
     .bind(
@@ -103,12 +111,19 @@ export async function insertWorkspaceWithinPlanLimit(
       params.slug,
       params.name,
       params.botConfigJson,
-      params.modulesJson,
+      params.vertical,
+      params.nicheTemplate,
       params.createdAt,
       params.ownerUserId,
-    )
-    .run();
-  return Boolean(created.meta.changes);
+    );
+  const addonStatements = params.addons.map((addon) =>
+    db
+      .prepare(`INSERT OR IGNORE INTO business_addons(tenant_id,addon)
+        SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`)
+      .bind(params.id, addon),
+  );
+  const [created] = await db.batch([insertTenant, ...addonStatements]);
+  return Boolean(created?.meta.changes);
 }
 
 export async function countActiveWorkspaceProfessionals(
@@ -122,33 +137,68 @@ export async function countActiveWorkspaceProfessionals(
   return Number(proRow?.total ?? 0);
 }
 
-export async function updateWorkspaceMetadataAndModules(
+/**
+ * Atualiza nome, vertical, modelo de nicho e ferramentas (`business_addons`) num lote só.
+ * Remover `followup` ou `tracking` aciona `followup_addon_removed` / `tracking_addon_removed`.
+ */
+export async function updateWorkspaceMetadataAndAddons(
   db: D1Database,
-  tenantId: string,
-  name: string | null,
-  modulesJson: string | null,
-  defaultModulesJson: string,
+  params: {
+    tenantId: string;
+    name: string | null;
+    vertical: VerticalId | null;
+    nicheTemplate?: string | null;
+    updateNicheTemplate: boolean;
+    addonsToEnable: readonly AddonId[];
+    addonsToDisable: readonly AddonId[];
+  },
 ): Promise<boolean> {
-  const result = await db
+  const updateTenant = db
     .prepare(`
-    UPDATE tenants SET name=COALESCE(?1,name),
-      modules_json=CASE WHEN ?2 IS NULL THEN modules_json ELSE json_patch(
-        json_patch(?3,CASE WHEN json_valid(modules_json) THEN modules_json ELSE '{}' END),?2) END
-    WHERE id=?4 AND active=1
+    UPDATE tenants SET
+      name=COALESCE(?1,name),
+      vertical=COALESCE(?2,vertical),
+      niche_template=CASE WHEN ?3=1 THEN ?4 ELSE niche_template END
+    WHERE id=?5 AND active=1
   `)
-    .bind(name, modulesJson, defaultModulesJson, tenantId)
-    .run();
-  return Boolean(result.meta.changes);
+    .bind(
+      params.name,
+      params.vertical,
+      params.updateNicheTemplate ? 1 : 0,
+      params.nicheTemplate ?? null,
+      params.tenantId,
+    );
+  const statements: D1PreparedStatement[] = [updateTenant];
+  for (const addon of params.addonsToEnable) {
+    statements.push(
+      db
+        .prepare(`INSERT OR IGNORE INTO business_addons(tenant_id,addon)
+          SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1 AND active=1)`)
+        .bind(params.tenantId, addon),
+    );
+  }
+  for (const addon of params.addonsToDisable) {
+    statements.push(
+      db
+        .prepare(
+          `DELETE FROM business_addons WHERE tenant_id=?1 AND addon=?2
+           AND EXISTS (SELECT 1 FROM tenants WHERE id=?1 AND active=1)`,
+        )
+        .bind(params.tenantId, addon),
+    );
+  }
+  const [result] = await db.batch(statements);
+  return Boolean(result?.meta.changes);
 }
 
-export async function findWorkspaceConfigAndModules(
+export async function findWorkspaceConfigAndNiche(
   db: D1Database,
   tenantId: string,
-): Promise<{ bot_config: string; modules_json: string } | null> {
+): Promise<{ bot_config: string; niche_template: string | null } | null> {
   return db
-    .prepare('SELECT bot_config, modules_json FROM tenants WHERE id = ?1')
+    .prepare('SELECT bot_config, niche_template FROM tenants WHERE id = ?1')
     .bind(tenantId)
-    .first<{ bot_config: string; modules_json: string }>();
+    .first<{ bot_config: string; niche_template: string | null }>();
 }
 
 export function findFirstOwnedWorkspace(db: D1Database, userId: number): Promise<Tenant | null> {

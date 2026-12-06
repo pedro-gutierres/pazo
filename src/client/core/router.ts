@@ -67,7 +67,7 @@ type DashboardScreen = {
   title: string;
   view: string;
   managerOnly?: boolean;
-  requiredModule?: 'agenda' | 'crm' | 'tracking';
+  requiredAddon?: 'agenda' | 'crm' | 'tracking';
   permitted?: () => boolean;
   deniedMessage?: string;
   loadModule?: () => Promise<unknown>;
@@ -114,7 +114,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
   agenda: {
     title: 'Agenda',
     view: 'viewAgenda',
-    requiredModule: 'agenda',
+    requiredAddon: 'agenda',
     enter: ({ focusField }) => {
       const config = currentUser.value?.canManageWorkspace ? loadBusinessConfig() : undefined;
       void Promise.resolve(config).then(() => agendaHooks.loadProfessionals());
@@ -125,13 +125,13 @@ const dashboardScreens: Record<string, DashboardScreen> = {
   'agenda/profissionais': {
     title: 'Profissionais',
     view: 'viewProfessionals',
-    requiredModule: 'agenda',
+    requiredAddon: 'agenda',
     enter: enterAndFocus,
   },
   crm: {
     title: 'Funil',
     view: 'viewCrm',
-    requiredModule: 'crm',
+    requiredAddon: 'crm',
     loadModule: () => import('../crm/crm-page'),
   },
   followup: {
@@ -146,7 +146,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     title: 'Tráfego & Integrações',
     view: 'viewTracking',
     managerOnly: true,
-    requiredModule: 'tracking',
+    requiredAddon: 'tracking',
     loadModule: () => import('../tracking/tracking-page'),
   },
   settings: {
@@ -311,8 +311,8 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       !permitted ||
       (hasWorkspace && requested.managerOnly && !canManage) ||
       (hasWorkspace &&
-        requested.requiredModule &&
-        currentAccess.value?.modules?.[requested.requiredModule] !== true)
+        requested.requiredAddon &&
+        currentAccess.value?.modules?.[requested.requiredAddon] !== true)
     ) {
       tabId = 'chat';
       route = channelRoute(conversationTab(route?.channel || activeChannel.value));

@@ -9,7 +9,7 @@ import {
 } from './followup-contract';
 
 export const followupWorkspaceEnabled =
-  "t.active=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.followup'),0)=1";
+  "t.active=1 AND EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='followup')";
 
 const cycleTables = `FROM conversations c JOIN tenants t ON t.id=c.tenant_id
   JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id AND a.channel='whatsapp'
@@ -173,7 +173,7 @@ export async function replaceFollowupRules(
     db
       .prepare(`INSERT INTO crm_assert(ok) SELECT EXISTS(SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1
       AND (SELECT w.waba_id FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ?2
-      AND coalesce(json_extract(t.modules_json,'$.followup'),0)=1)
+      AND EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='followup'))
       AND NOT EXISTS(SELECT 1 FROM json_each(?3) WHERE value NOT IN (SELECT id FROM crm_stages WHERE tenant_id=?1 AND kind='open'))
       AND coalesce((SELECT json_group_array(id) FROM (SELECT id FROM followup_rules WHERE tenant_id=?1 ORDER BY position)),'[]')=?4`)
       .bind(

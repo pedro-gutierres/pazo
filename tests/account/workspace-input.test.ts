@@ -35,10 +35,19 @@ async function workspaceFixture(t: TestContext) {
   const call = (method: string, route: string, body: unknown) =>
     raw(method, route, JSON.stringify(body));
   const changes = db.sqlite.prepare('SELECT total_changes() AS total');
-  const tenant = () =>
-    ({
-      ...db.sqlite.prepare('SELECT name, modules_json FROM tenants WHERE id=?').get(owner.id),
-    }) as { name: string; modules_json: string };
+  const tenant = () => {
+    const row = {
+      ...db.sqlite
+        .prepare('SELECT name, vertical, niche_template FROM tenants WHERE id=?')
+        .get(owner.id),
+    } as { name: string; vertical: string; niche_template: string | null };
+    const addons = (
+      db.sqlite
+        .prepare('SELECT addon FROM business_addons WHERE tenant_id=? ORDER BY addon')
+        .all(owner.id) as { addon: string }[]
+    ).map((r) => r.addon);
+    return { ...row, addons };
+  };
   return { db, owner, call, raw, tenant, totalChanges: () => changes.get()?.total };
 }
 
@@ -134,7 +143,7 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
   });
   assert.equal(renamed.status, 200);
   assert.equal(tenant().name, 'Negócio Renomeado');
-  assert.equal(JSON.parse(tenant().modules_json).followup, true);
+  assert.ok(tenant().addons.includes('followup'));
 
   connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990000', aiEnabled: true });
   const disabled = await call('POST', operational, { channel: 'whatsapp', enabled: false });

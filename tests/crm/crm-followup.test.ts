@@ -56,12 +56,18 @@ async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
     hours: 'Segunda 09h',
   };
   db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,modules_json,bot_config) VALUES(?,'Estúdio',?,?)`)
-    .run(
-      id,
-      JSON.stringify({ agenda: false, crm: true, followup: true, tracking }),
-      JSON.stringify(config),
-    );
+    .prepare(`INSERT INTO tenants(id,name,vertical,bot_config) VALUES(?,'Estúdio','consultive',?)`)
+    .run(id, JSON.stringify(config));
+  db.sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'followup')`,
+    )
+    .run(id, id);
+  if (tracking) {
+    db.sqlite
+      .prepare(`INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES(?,'tracking')`)
+      .run(id);
+  }
   seedCatalogFixture(db.sqlite, id, [
     { id: 'consulta', name: 'Consulta', duration: '30 min', note: 'Primeiro atendimento.' },
   ]);

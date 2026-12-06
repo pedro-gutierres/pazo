@@ -30,8 +30,10 @@ const step = {
 async function crmFixture(t: TestContext) {
   const { db, env, owner } = await tenantAccessFixture(t);
   db.sqlite
-    .prepare('UPDATE tenants SET modules_json=? WHERE id=?')
-    .run(JSON.stringify({ crm: true, followup: true }), owner.id);
+    .prepare(
+      `INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'followup')`,
+    )
+    .run(owner.id, owner.id);
   connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
   const conversation = await ensureConversation(
     env.DB,

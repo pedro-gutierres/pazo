@@ -42,6 +42,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
       agenda: ['agenda_ready_at', 'schedule_mode', 'agenda_reviewed_at'],
     },
   },
+  business_addons: { row: 'account' },
   auth_rate_limits: { row: 'account' },
   password_resets: { row: 'account' },
   registration_verifications: { row: 'account' },

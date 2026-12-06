@@ -1,3 +1,10 @@
+import {
+  isAddonId,
+  isVerticalId,
+  type AddonId,
+  type VerticalId,
+} from '../shared/vertical-contract';
+
 export const defaultWorkspaceModules = {
   agenda: true,
   crm: true,
@@ -24,10 +31,35 @@ export function validModulePatch(value: unknown): value is Partial<WorkspaceModu
   );
 }
 
-export function parseWorkspaceModules(tenant: { modules_json?: string | null }): WorkspaceModules {
+/** Subconsulta JSON ordenada das ferramentas ligadas em `business_addons`. */
+export function businessAddonsJsonSql(tenantExpr: string) {
+  return `(SELECT coalesce(json_group_array(a.addon ORDER BY a.addon),'[]') FROM business_addons a WHERE a.tenant_id=${tenantExpr})`;
+}
+
+export function parseBusinessAddons(raw: unknown): AddonId[] {
+  if (Array.isArray(raw)) return raw.filter(isAddonId);
+  if (typeof raw !== 'string' || !raw) return [];
   try {
-    const modules: unknown = JSON.parse(tenant.modules_json || '{}');
-    if (validModulePatch(modules)) return { ...defaultWorkspaceModules, ...modules };
-  } catch {}
-  return { ...defaultWorkspaceModules };
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isAddonId) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function parseWorkspaceModules(tenant: {
+  vertical?: VerticalId | string | null;
+  niche_template?: string | null;
+  addons?: readonly AddonId[] | null;
+  addons_json?: string | null;
+}): WorkspaceModules {
+  const vertical: VerticalId = isVerticalId(tenant.vertical) ? tenant.vertical : 'agenda';
+  const addons = tenant.addons ?? parseBusinessAddons(tenant.addons_json);
+  return {
+    agenda: vertical === 'agenda' || addons.includes('agenda'),
+    crm: vertical === 'consultive' || addons.includes('crm'),
+    followup: addons.includes('followup'),
+    tracking: addons.includes('tracking'),
+    health: tenant.niche_template === 'health_clinic',
+  };
 }

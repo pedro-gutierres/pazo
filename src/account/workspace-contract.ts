@@ -1,5 +1,11 @@
 import * as v from 'valibot';
 import type { RuleSummary } from '../rules/contract';
+import {
+  GROWTH_ADDON_IDS,
+  VERTICAL_IDS,
+  type AddonId,
+  type VerticalId,
+} from '../shared/vertical-contract';
 import type {
   BusinessOffering,
   BusinessTeamStructure,
@@ -11,10 +17,14 @@ import type {
 // dependa do Worker.
 
 const moduleToggle = v.optional(v.boolean());
+const addonValues = [...GROWTH_ADDON_IDS, ...VERTICAL_IDS] as const;
 
 /** Corpo de POST /api/workspaces e PATCH /api/workspace/settings. */
 export const workspaceBody = v.object({
   name: v.optional(v.string()),
+  vertical: v.optional(v.picklist(VERTICAL_IDS)),
+  niche_template: v.nullish(v.string()),
+  addons: v.optional(v.array(v.picklist(addonValues))),
   modules: v.optional(
     v.strictObject({
       agenda: moduleToggle,
@@ -63,6 +73,9 @@ export interface WorkspaceAccess {
   can_read_history: boolean;
   can_operate: boolean;
   readiness: WorkspaceReadiness;
+  vertical?: VerticalId;
+  niche_template?: string | null;
+  addons?: AddonId[];
   modules: WorkspaceModules;
   team_structure: BusinessTeamStructure | null;
   offerings: BusinessOffering[];

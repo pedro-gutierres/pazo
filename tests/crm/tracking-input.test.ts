@@ -14,8 +14,8 @@ async function trackingFixture(t: TestContext) {
   const { db, env, owner } = await tenantAccessFixture(t);
   env.TOKEN_ENCRYPTION_KEY = 'token-key-for-tracking-input-tests';
   db.sqlite
-    .prepare('UPDATE tenants SET modules_json=? WHERE id=?')
-    .run(JSON.stringify({ tracking: true }), owner.id);
+    .prepare(`INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES(?,'tracking')`)
+    .run(owner.id);
   db.sqlite
     .prepare(
       `INSERT INTO workspace_webhooks(id,tenant_id,name,url,events_json,active)

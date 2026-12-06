@@ -70,10 +70,18 @@ CREATE TABLE tenants (
   schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),
   is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT,
   slug TEXT, owner_user_id INTEGER REFERENCES users(id),
-  modules_json TEXT NOT NULL DEFAULT '{"agenda":true,"crm":true,"followup":false,"tracking":true}',
+  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store')),
+  niche_template TEXT,
   monthly_responses_limit INTEGER
     CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)),
   agenda_reviewed_at TEXT
+);
+-- [1. Account & Workspaces]
+CREATE TABLE business_addons (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  addon TEXT NOT NULL CHECK(addon IN ('crm','followup','tracking','agenda','consultive','store')),
+  enabled_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (tenant_id, addon)
 );
 -- [1. Account & Workspaces]
 CREATE TABLE account_teams (
@@ -920,15 +928,15 @@ SELECT 1,'Qualificando','qualifying','open','#2563eb' UNION ALL
 SELECT 2,'Agendado','booked','open','#7c3aed' UNION ALL
 SELECT 3,'Fechado','won','won','#15803d' UNION ALL
 SELECT 4,'Perdido','lost','lost','#b91c1c';
-CREATE VIEW crm_workspaces AS SELECT id FROM tenants WHERE active=1
-  AND coalesce(json_extract(CASE WHEN json_valid(modules_json) THEN modules_json END,'$.crm'),1)=1;
+CREATE VIEW crm_workspaces AS SELECT t.id FROM tenants t WHERE t.active=1
+  AND (t.vertical='consultive' OR EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='crm'));
 CREATE VIEW tracking_events(tenant_id,conversation_id,event_key,occurred_at,webhook_event,data_json,capi_event,capi_flag,requires_click)
 AS SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL WHERE 0;
 CREATE VIEW tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
 AS SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL WHERE 0;
 CREATE VIEW tracking_workspaces AS
 SELECT t.id,w.waba_id FROM tenants t LEFT JOIN whatsapp_accounts w ON w.tenant_id=t.id
-WHERE t.active=1 AND coalesce(json_extract(CASE WHEN json_valid(t.modules_json) THEN t.modules_json END,'$.tracking'),1)=1;
+WHERE t.active=1 AND EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='tracking');
 -- Conexão atual do WhatsApp de cada negócio (só leitura). A geração da conexão é o maior
 -- connection_version das contas WhatsApp do negócio; a conta atual sempre tem o maior.
 CREATE VIEW whatsapp_accounts AS
@@ -949,22 +957,34 @@ BEGIN
   SELECT lower(hex(randomblob(16))),NEW.id,name,slug,position,kind,color,position=0,position=1,position=2 FROM crm_seed_stages;
   INSERT INTO crm_settings(tenant_id) VALUES(NEW.id);
 END;
-CREATE TRIGGER followup_workspace_guard AFTER UPDATE OF active,modules_json ON tenants
-WHEN NEW.active<>1 OR coalesce(json_extract(
-  CASE WHEN json_valid(NEW.modules_json) THEN NEW.modules_json END,'$.followup'),0)<>1
+CREATE TRIGGER followup_workspace_guard AFTER UPDATE OF active ON tenants
+WHEN NEW.active<>1
   OR NOT EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=NEW.id AND w.ai_enabled=1)
 BEGIN
-  UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END, cancel_reason=CASE
-    WHEN NEW.active<>1 OR NOT EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=NEW.id AND w.ai_enabled=1)
-    THEN 'workspace_paused' ELSE 'module_disabled' END,
+  UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END,
+    cancel_reason='workspace_paused',
     stop_after_send=1,updated_at=unixepoch('now')*1000
   WHERE tenant_id=NEW.id AND status IN ('pending','processing');
 END;
-CREATE TRIGGER tracking_workspace_disabled AFTER UPDATE OF modules_json,active ON tenants
-WHEN NOT EXISTS (SELECT 1 FROM tracking_workspaces WHERE id=NEW.id)
+CREATE TRIGGER followup_addon_removed AFTER DELETE ON business_addons
+WHEN OLD.addon='followup'
+BEGIN
+  UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END,
+    cancel_reason='module_disabled',
+    stop_after_send=1,updated_at=unixepoch('now')*1000
+  WHERE tenant_id=OLD.tenant_id AND status IN ('pending','processing');
+END;
+CREATE TRIGGER tracking_workspace_disabled AFTER UPDATE OF active ON tenants
+WHEN NEW.active<>1
 BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='WORKSPACE_DISABLED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
   WHERE tenant_id=NEW.id AND status='pending';
+END;
+CREATE TRIGGER tracking_addon_removed AFTER DELETE ON business_addons
+WHEN OLD.addon='tracking'
+BEGIN
+  UPDATE integration_deliveries SET status='failed',error_code='WORKSPACE_DISABLED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
+  WHERE tenant_id=OLD.tenant_id AND status='pending';
 END;
 -- --- 2. Billing & Plans ---
 CREATE TRIGGER plan_usage_limit BEFORE INSERT ON plan_usage BEGIN

@@ -1,4 +1,4 @@
-import { commercialAccess } from '../account';
+import { businessAddonsJsonSql, commercialAccess } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type InstagramAccount, type SupportedChannel } from '../channels';
 import type { RuleImpact, ResolvedRule } from './contract';
@@ -48,7 +48,11 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
     tenant.bot_config,
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
-    tenant.modules_json ?? null,
+    JSON.stringify([
+      tenant.vertical ?? 'agenda',
+      tenant.niche_template ?? null,
+      tenant.addons_snapshot ?? '[]',
+    ]),
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
     whatsapp
@@ -79,7 +83,7 @@ export function sameAttendanceSnapshot(start: number) {
   return `t.bot_config IS ${parameter(0)}
     AND ${catalogItemsJsonSql('t.id')} IS ${parameter(1)}
     AND ${channelSettingsJsonSql('t.id')} IS ${parameter(2)}
-    AND t.modules_json IS ${parameter(3)}
+    AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ${parameter(3)}
     AND t.agenda_ready_at IS ${parameter(4)} AND t.schedule_mode IS ${parameter(5)}
     AND (SELECT json_array(w.account_id,w.ai_version,w.ai_enabled,w.generation,w.access_token_enc,
       w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(6)}

@@ -8,9 +8,10 @@ import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 async function setup(modules = { crm: true }) {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,modules_json) VALUES('t','Studio',?)`)
-    .run(JSON.stringify(modules));
+  db.sqlite.prepare(`INSERT INTO tenants(id,name,vertical) VALUES('t','Studio','agenda')`).run();
+  if (modules.crm) {
+    db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
+  }
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const d1 = db as unknown as D1Database;
   let question = 0;

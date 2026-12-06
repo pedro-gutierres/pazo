@@ -1,4 +1,4 @@
-import { teamMemberHasWorkspaceSql } from '../account';
+import { businessAddonsJsonSql, teamMemberHasWorkspaceSql } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelRuleIdSql, channelSettingsJsonSql, type SupportedChannel } from '../channels';
 import { allRuleClosersActiveSql } from '../rules';
@@ -6,7 +6,7 @@ import { allRuleClosersActiveSql } from '../rules';
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
 const sameConfig = () =>
   `t.bot_config IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
-    AND t.modules_json IS ?6 AND t.agenda_ready_at IS ?7 AND t.schedule_mode IS ?8`;
+    AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6 AND t.agenda_ready_at IS ?7 AND t.schedule_mode IS ?8`;
 
 /** Campos da conta conectada que a revisão de ativação compara antes de ligar a IA. */
 export const activationConnectionFields = [

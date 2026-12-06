@@ -116,7 +116,7 @@ export const currentAiWindow = (
       AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
         AND a.status='connected' AND a.ai_enabled=1)
       AND t.schedule_mode IS NOT 'request'
-      AND COALESCE(json_extract(t.modules_json,'$.agenda'),1)=1
+      AND (t.vertical='agenda' OR EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='agenda'))
       AND (${
         booking
           ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL

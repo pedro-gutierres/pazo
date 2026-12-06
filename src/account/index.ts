@@ -184,4 +184,9 @@ export {
   type PasswordResetRecord,
 } from './users-repo';
 export { firstOwnedWorkspace, handleWorkspaceRoutes } from './workspace';
-export { parseWorkspaceModules, type WorkspaceModules } from './workspace-modules';
+export {
+  businessAddonsJsonSql,
+  parseBusinessAddons,
+  parseWorkspaceModules,
+  type WorkspaceModules,
+} from './workspace-modules';

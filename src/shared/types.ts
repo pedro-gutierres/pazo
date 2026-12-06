@@ -1,4 +1,5 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
+import type { AddonId, VerticalId } from './vertical-contract';
 
 export type SupportedChannel = 'whatsapp' | 'instagram';
 
@@ -198,7 +199,10 @@ export interface Tenant {
   plan_price_id?: string | null;
   auto_renew?: number;
   commercial_status?: 'free' | 'active' | 'ended';
-  modules_json?: string;
+  vertical?: VerticalId;
+  niche_template?: string | null;
+  addons?: AddonId[];
+  addons_snapshot?: string;
   agenda_ready_at?: string | null;
   agenda_reviewed_at?: string | null;
   schedule_mode?: 'pazo' | 'dedicated' | 'external_manual' | 'request' | null;
@@ -236,7 +240,13 @@ export interface Tenant {
 /** Linha base de `tenants` (com plano) sem as subconsultas de conexão, catálogo e canais. */
 export type TenantRow = Omit<
   Tenant,
-  'whatsapp' | 'catalog' | 'catalog_snapshot' | 'channels' | 'channels_snapshot'
+  | 'whatsapp'
+  | 'catalog'
+  | 'catalog_snapshot'
+  | 'channels'
+  | 'channels_snapshot'
+  | 'addons'
+  | 'addons_snapshot'
 >;
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member';
@@ -245,6 +255,9 @@ export interface WorkspaceSummary {
   id: string;
   slug: string;
   name: string;
+  vertical?: VerticalId;
+  niche_template?: string | null;
+  addons?: AddonId[];
   is_owner: boolean;
   role: WorkspaceRole;
   team_structure?: BusinessTeamStructure | null;

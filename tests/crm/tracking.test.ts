@@ -45,6 +45,9 @@ const rules = [
 
 function seedWorkspace(db: MockD1Database, id = 'a') {
   db.sqlite.prepare('INSERT INTO tenants(id,name) VALUES(?,?)').run(id, id);
+  db.sqlite
+    .prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'tracking')`)
+    .run(id, id);
   connectWhatsAppFixture(db.sqlite, id, {
     phone: id === 'a' ? phoneId : '987654321',
     waba: '55555',
@@ -487,10 +490,10 @@ test('captures only the first text, suppresses leads from existing and cleared c
     2,
   );
 
-  db.sqlite.exec(`UPDATE tenants SET modules_json='{"tracking":false}' WHERE id='a'`);
+  db.sqlite.exec(`DELETE FROM business_addons WHERE tenant_id='a' AND addon='tracking'`);
   const disabled = { from: '5511999887778' };
   const disabledId = await inbound(env, 'disabled', { ...disabled, text: 'código 42' });
-  db.sqlite.exec(`UPDATE tenants SET modules_json='{"tracking":true}' WHERE id='a'`);
+  db.sqlite.exec(`INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES('a','tracking')`);
   await inbound(env, 'after-enable', { ...disabled, text: 'código 42' });
   assert.equal(
     db.sqlite.prepare('SELECT attribution_source FROM conversations WHERE id=?').get(disabledId)

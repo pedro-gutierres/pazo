@@ -11,32 +11,39 @@ import type { BotConfig, Tenant, TenantRow } from '../shared/types';
 import { parseTenantConfig } from './access';
 import { healthAfterSave, validateBusinessPatch } from './business-profile-contract';
 import { isCrucialConfigComplete } from './business-rules-contract';
-import { parseWorkspaceModules } from './workspace-modules';
+import {
+  businessAddonsJsonSql,
+  parseBusinessAddons,
+  parseWorkspaceModules,
+} from './workspace-modules';
 
 // Função (não constante): account, channels e catalog se importam, e o SQL só é montado no uso.
 const tenantSelect = () =>
   `SELECT ${tenantOfferSelect},
     ${whatsappAccountJsonSql('tenants.id')} AS whatsapp,
     ${catalogItemsJsonSql('tenants.id')} AS catalog_json,
-    ${channelSettingsJsonSql('tenants.id')} AS channels_json
+    ${channelSettingsJsonSql('tenants.id')} AS channels_json,
+    ${businessAddonsJsonSql('tenants.id')} AS addons_json
     ${tenantOfferFrom}`;
 
 type RawTenantRow = TenantRow & {
   whatsapp: string | null;
   catalog_json: string | null;
   channels_json: string | null;
+  addons_json: string | null;
 };
 
-/** Negócio com plano, conexão atual do WhatsApp, catálogo e canais, numa consulta só. */
+/** Negócio com plano, conexão atual do WhatsApp, catálogo, canais e ferramentas, numa consulta só. */
 export async function getTenantById(db: D1Database, tenantId: string): Promise<Tenant | null> {
   const row = await db
     .prepare(`${tenantSelect()} WHERE tenants.id = ?1`)
     .bind(tenantId)
     .first<RawTenantRow>();
   if (!row) return null;
-  const { whatsapp, catalog_json, channels_json, ...base } = row;
+  const { whatsapp, catalog_json, channels_json, addons_json, ...base } = row;
   const catalogSnapshot = catalog_json ?? '[]';
   const channelsSnapshot = channels_json ?? '[]';
+  const addonsSnapshot = addons_json ?? '[]';
   return {
     ...base,
     whatsapp: parseWhatsAppAccount(whatsapp),
@@ -44,6 +51,8 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
     catalog_snapshot: catalogSnapshot,
     channels: parseChannelSettings(channelsSnapshot),
     channels_snapshot: channelsSnapshot,
+    addons: parseBusinessAddons(addonsSnapshot),
+    addons_snapshot: addonsSnapshot,
   };
 }
 
@@ -76,12 +85,12 @@ export async function patchTenantConfig(
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare('SELECT name,bot_config,modules_json FROM tenants WHERE id=?1')
+      .prepare('SELECT name,bot_config,niche_template FROM tenants WHERE id=?1')
       .bind(tenantId)
       .first<{
         name: string;
         bot_config: string;
-        modules_json: string;
+        niche_template: string | null;
       }>();
     if (!row) throw new Error('Negócio não encontrado.');
     const old = parseTenantConfig(row.bot_config, tenantId, row.name);
@@ -104,22 +113,24 @@ export async function patchTenantConfig(
         ? next.business_name.trim()
         : row.name;
     next.business_name = businessName;
-    let modulesJson = row.modules_json;
+    let nextNiche = row.niche_template;
     if (workspace.health !== undefined || Object.hasOwn(patch, 'offerings')) {
-      // Saúde só vale para quem oferece serviços; sem serviços, o módulo desliga.
-      const modules = parseWorkspaceModules({ modules_json: row.modules_json });
-      const health = healthAfterSave(next, workspace.health, modules.health === true);
-      if (health !== modules.health) modulesJson = JSON.stringify({ ...modules, health });
+      // Saúde só vale para quem oferece serviços; sem serviços, o modelo de saúde desliga.
+      const currentHealth = row.niche_template === 'health_clinic';
+      const health = healthAfterSave(next, workspace.health, currentHealth);
+      if (health !== currentHealth) {
+        nextNiche = health ? 'health_clinic' : null;
+      }
     }
     const result = await db
-      .prepare(`UPDATE tenants SET bot_config=?1,modules_json=?5,name=COALESCE(?6,name)
-      WHERE id=?2 AND bot_config=?3 AND modules_json=?4`)
+      .prepare(`UPDATE tenants SET bot_config=?1,niche_template=?5,name=COALESCE(?6,name)
+      WHERE id=?2 AND bot_config=?3 AND niche_template IS ?4`)
       .bind(
         JSON.stringify(next),
         tenantId,
         row.bot_config,
-        row.modules_json,
-        modulesJson,
+        row.niche_template,
+        nextNiche,
         workspace.name?.trim() ?? null,
       )
       .run();
@@ -134,7 +145,9 @@ export async function patchTenantConfig(
 interface AdminOverviewRow {
   id: string;
   name: string;
-  modules_json: string | null;
+  vertical: string;
+  niche_template: string | null;
+  addons_json: string | null;
   schedule_mode: string | null;
   is_test: number;
   test_label: string | null;
@@ -152,7 +165,8 @@ interface AdminOverviewRow {
 export async function listAdminOverview(db: D1Database) {
   const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
     db
-      .prepare(`SELECT t.id,t.name,t.modules_json,t.schedule_mode,
+      .prepare(`SELECT t.id,t.name,t.vertical,t.niche_template,
+    ${businessAddonsJsonSql('t.id')} AS addons_json,t.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.bot_config,
     ${catalogItemsJsonSql('t.id')} AS catalog_json,
     EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=t.id) AS whatsapp_configured,
@@ -166,9 +180,13 @@ export async function listAdminOverview(db: D1Database) {
     summarizeDeadLetters(db),
   ]);
   const tenants = results.map(
-    ({ bot_config, catalog_json, whatsapp_configured, modules_json, ...row }) => {
+    ({ bot_config, catalog_json, whatsapp_configured, addons_json, ...row }) => {
       const config = parseTenantConfig(bot_config, row.id);
-      const modules = parseWorkspaceModules({ modules_json });
+      const modules = parseWorkspaceModules({
+        vertical: row.vertical,
+        niche_template: row.niche_template,
+        addons_json,
+      });
       const catalog = parseCatalogItems(catalog_json);
       return {
         ...row,
