@@ -36,7 +36,7 @@ const RULES: Record<MetricKey, string> = {
   sharedImportsDomain:
     'AGENTS.md (Mapa dos domínios): src/shared/ é infraestrutura transversal e não pode importar domínios, app, routes, views ou client.',
   coreImportsVertical:
-    'AGENTS.md (Mapa dos domínios): o núcleo nunca importa src/verticals/; só src/app/ acessa as verticais pelo registro.',
+    'AGENTS.md (Regra 1): só src/app/verticals-registry.ts pode importar src/verticals/; o núcleo, rotas, views e o restante de src/app/ acessam verticais pelo registro único.',
   verticalImportsVertical:
     'AGENTS.md (Mapa dos domínios): uma vertical em src/verticals/<id>/ nunca importa outra vertical.',
   sqlOutsideRepos:
@@ -642,11 +642,11 @@ function collectMetrics() {
               detail: `vertical '${sourceVertical}' importa vertical '${targetVertical}'`,
             });
           }
-        } else if (BUSINESS_DOMAINS.has(topDir) || topDir === 'shared') {
+        } else if (topDir !== 'client' && relFromSrc !== 'app/verticals-registry.ts') {
           findings.coreImportsVertical.push({
             file: normalizedFile,
             line: imp.line,
-            detail: `núcleo '${topDir}' importa '${target}'`,
+            detail: `'${relFromSrc}' importa '${target}' fora de app/verticals-registry.ts`,
           });
         } else if (topDir !== 'client' && targetVertical && !isVerticalIndex) {
           findings.domainDeepImports.push({
@@ -676,9 +676,7 @@ function collectMetrics() {
 
       if (topDir === 'client' && targetTop !== 'client') {
         const allowedClientTarget =
-          (isContract && targetTop !== 'verticals') ||
-          targetTop === 'shared' ||
-          target === 'views/inbox/pz-classes';
+          (isContract && targetTop !== 'verticals') || targetTop === 'shared';
         if (!allowedClientTarget) {
           findings.clientImportsWorker.push({
             file: normalizedFile,

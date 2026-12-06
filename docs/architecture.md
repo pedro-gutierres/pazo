@@ -2,9 +2,12 @@
 
 ## Estado operacional
 
-O Atendimento suporta WhatsApp e Instagram Direct. O negócio tem uma agenda compartilhada
-e conversas independentes por canal, conta e contato. Cada canal usa uma regra escolhida
-manualmente pelo titular ou administrador e tem sua própria prontidão e ativação.
+O Atendimento suporta WhatsApp e Instagram Direct. O negócio tem pessoas (`business_people`),
+contatos (`contacts`), cobranças (`charges`), agenda compartilhada (`agenda_config` e
+`agenda_schedules`) quando usa Agenda, e conversas independentes por canal, conta e contato.
+Cada canal tem sua própria prontidão e ativação. No Consultivo, cada canal usa uma regra de
+qualificação escolhida pelo titular ou administrador; na Agenda e na Loja, as ofertas em
+atendimento são compartilhadas entre os canais em Ativação.
 
 Os dois canais guardam a conexão em `channel_accounts`, dono `channels`: no máximo uma conta
 `connected` por negócio e canal (`idx_connected_workspace_channel`) e um número ou perfil
@@ -24,11 +27,14 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `src/account/access.ts`, com o esquema Valibot `storedBotConfigSchema` em
   `src/account/business-profile-contract.ts`); JSON quebrado ou campo de tipo errado é registrado
   com `BOT_CONFIG_INVALID` e devolve o padrão seguro `{ business_name: '' }`.
-- O catálogo de serviços e produtos vive na tabela `catalog_items` (dono: `catalog`), carregado
-  em `Tenant.catalog` junto com o negócio. As preferências de atendimento por canal (`rule_id`,
-  `allow_catalog_actions`) vivem em `consultive_channel_rules` (dono: `rules`). O indicador de
-  digitação vive em `channel_settings` (dono: `channels`). `Tenant.channels` reúne os dois para
-  leitura e para a revisão de ativação.
+- O catálogo de serviços e produtos vive na tabela `catalog_items` (dono: `catalog`, com
+  `price_cents` inteiro e `price_type`), carregado em `Tenant.catalog` junto com o negócio;
+  os detalhes específicos de cada tipo de negócio vivem na tabela da vertical dona
+  (`agenda_service_details`, `store_product_details`), operados via `VerticalDefinition.catalog`
+  no registro único (`src/app/verticals-registry.ts`). As preferências de atendimento por canal
+  do Consultivo (`rule_id`, `allow_catalog_actions`) vivem em `consultive_channel_rules` (dono:
+  `rules`). O indicador de digitação vive em `channel_settings` (dono: `channels`).
+  `Tenant.channels` reúne os dois para leitura e para a revisão de ativação.
 - A assinatura, o plano, o ciclo, os bloqueios de cobrança e o estado da Stripe vivem apenas
   em `users` (colunas de dono `billing`, com índice único `idx_stripe_subscription`), sem
   espelho em `tenants`. `tenants.monthly_responses_limit` (dono: `account`) guarda apenas a
@@ -38,21 +44,23 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   a equipe em casos de suporte. Ambas as operações exigem permissão de administração no
   negócio. Envie o `updated_at` da leitura ao gravar, ou `null` para criar. Uma versão diferente
   retorna 409. Alterações invalidam a revisão de ativação anterior e a resposta em andamento.
+- O estado operacional da ferramenta de Agenda (`schedule_mode`, `agenda_ready_at`,
+  `agenda_reviewed_at`, `confirm_eve`) vive em `agenda_config` (dono: `agenda`), separado da
+  seleção de ofertas da vertical Agenda (`agenda_attendance`).
 - Agenda e Loja escolhem as ofertas uma vez em Ativação. O
   `GET /api/attendance/selection` lê a seleção e o `PUT` grava em `agenda_attendance` ou
-  `store_attendance`, com o `updated_at` retornado pela leitura e validação do catálogo.
+  `store_attendance` pelo adaptador `VerticalDefinition.attendance`, com o `updated_at`
+  retornado pela leitura e validação do catálogo.
   A mesma seleção vale no WhatsApp, Instagram e simulador. A gravação pausa os canais no mesmo
   lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
-- O motor combina `attendance_settings` (dono: `attendance`) com as ofertas em uso.
-  Ele reconhece agendamento, venda e qualificação pelos passos cadastrados. O D1 valida esse
-  formato em `rules.steps_json`. O editor e o simulador enviam os passos diretamente.
-  A listagem de regras deriva dos passos o rótulo que o painel exibe.
-  A configuração da Agenda e da Loja e a qualificação do Consultivo recebem as instruções e
-  ferramentas do registro de tipos. As permissões para agir fora das ofertas continuam
-  validadas em cada ação.
-  Regras de qualificação e seleção de regra por canal pertencem ao Consultivo.
-  Agenda e Loja configuram as ofertas compartilhadas em Ativação. Sem uma seleção de
-  ofertas do negócio, esses canais aguardam a revisão em Ativação.
+- O motor combina `attendance_settings` (dono: `attendance`) com a vertical principal e os
+  complementos ativos (`business_addons`) resolvidos por `src/app/attendance-registration.ts`
+  a partir de `src/app/verticals-registry.ts`. As regras em `rules` pertencem exclusivamente à
+  qualificação do Consultivo (`rules.steps_json` validado pelo D1). Ferramentas extras,
+  ferramentas silenciosas, executores e instruções de cada vertical entram pelo registro único,
+  sem alterar `src/attendance/`. As permissões para agir fora das ofertas continuam validadas
+  em cada ação.
+  Sem uma seleção de ofertas do negócio, Agenda e Loja aguardam a revisão em Ativação.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
   aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
   Modos de atendimento e tipos de produto vêm dos itens disponíveis do Catálogo.
@@ -72,9 +80,10 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `truncated: true` quando o período tem mais. O modal de novo agendamento confere
   disponibilidade no servidor (`GET /api/appointments/conflict`) ao escolher data, hora,
   serviço e profissional, sem depender dos meses carregados no calendário.
-- Um pagamento informado na conversa só vira venda se a confirmação dele entrar no banco:
-  quem descarta ou confirma um aviso já resolvido por outra pessoa recebe 409, e a venda
-  confirmada exige o aviso em `confirmed` (`src/payments/charges-repo.ts`).
+- Um pagamento informado na conversa vive em `charges` (dono: `payments`, rotas em
+  `/api/payments/charges`), independente do CRM estar ligado. Só vira venda se a confirmação
+  entrar no banco: quem descarta ou confirma um aviso já resolvido por outra pessoa recebe 409,
+  e a venda confirmada exige o aviso em `confirmed` (`src/payments/charges-repo.ts`).
 - Depois do término, um agendamento aberto aparece em `/api/appointments/attendance`
   para o negócio confirmar o atendimento (`src/agenda/attendance-outcome.ts`). "Pago"
   e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço
@@ -103,7 +112,7 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   inicial quando o contato escreve de novo; um lead Fechado abre novo ciclo com um novo
   agendamento, uma resposta de qualificação ou um pagamento informado. O valor do lead e as
   vendas do cartão contam só o ciclo atual; as anteriores aparecem como "Já comprou".
-- A manutenção de hora em hora (`src/shared/scheduler.ts`) move para Perdido, com o motivo
+- A manutenção de hora em hora (`src/app/scheduler.ts`) move para Perdido, com o motivo
   "Sem resposta", o lead aberto fora do estágio de agendamento sem mensagem do contato há 15
   dias, sem agendamento aberto e sem pagamento informado (`src/crm/stale-leads.ts`), e conclui
   sem venda o atendimento não confirmado 14 dias depois do término, com uma nota.
@@ -183,7 +192,7 @@ Exceção documentada: termos do módulo opcional de saúde (`health: true`, `cl
 O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](../AGENTS.md). Detalhes que não estão lá:
 
 - `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/account/csrf.ts`), filas a `src/app/queue.ts` e crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/app/scheduler.ts`. Cada domínio expõe sua fronteira pública pelo próprio `index.ts`.
-- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`), sempre com o sufixo `-routes.ts`, para o nome não se confundir com o módulo do domínio. `dispatcher.ts` e `workspace-common.ts` são a tabela de rotas e os auxiliares comuns.
+- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`), sempre com o sufixo `-routes.ts`, para o nome não se confundir com o módulo do domínio. `dispatcher.ts` e `workspace-common.ts` são a tabela de rotas e os auxiliares comuns.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O painel e as páginas públicas carregam a fonte Onest em WOFF2 de `public/fonts/`, com licença OFL, e usam ícones SVG do Pazo. A CSP limita estilos e fontes à origem do Pazo. `style-src` ainda permite estilos inline para o fallback de erro do Worker e as páginas de acesso restrito.
 - O dashboard usa Preact com JSX automático. O Worker entrega `#dashboardRoot` e o contexto de conta e negócio em `#pazo-context`. A entrada `src/client/dashboard/dashboard-entry.ts` monta a moldura e carrega os controladores do painel. `src/client/dashboard/shell.tsx` declara os pontos de montagem (expostos por referências em `src/client/dashboard/mounts.ts`, sem buscas por ID) e renderiza a seção ativa, avisos (`core/feedback.ts`) e a janela de foto a partir dos sinais do painel. Os testes de componentes usam `tests/helpers/preact-dom.ts`.
@@ -260,11 +269,14 @@ Contratos existentes:
 | `src/account/team-contract.ts` | Portal da equipe, convites, membros e aceite de convite. O aceite só grava se o convite ainda existir no momento da gravação: um convite revogado durante o aceite, ou aceito em outra aba, responde 404. |
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos) e teto mensal de respostas na Visão geral. |
 | `src/attendance/activation-contract.ts` | Ativação da IA por canal. |
+| `src/attendance/attendance-settings-contract.ts` | Configuração comum de atendimento (`/api/attendance/settings`). |
+| `src/app/attendance-selection-contract.ts` | Seleção compartilhada de ofertas de Agenda e Loja (`/api/attendance/selection`). |
+| `src/payments/charges-contract.ts` | Confirmação e descarte de pagamentos informados (`/api/payments/charges`). |
 | `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
-| `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/validation.ts`, que o painel também usa. |
-| `src/crm/crm-contract.ts` | Estágios e motivos de perda do Funil, pagamentos informados, edição do cartão de uma conversa e sequência do Follow-up (64 KiB). |
+| `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/rule-validation-contract.ts`, que o painel também usa. |
+| `src/crm/crm-contract.ts` | Estágios e motivos de perda do Funil, edição do cartão de uma conversa e sequência do Follow-up (64 KiB). |
 | `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
-| `src/catalog/catalog-contract.ts` | Cadastro e exclusão de serviços e produtos. Quais campos valem para cada tipo, os limites e as opções ficam em `src/routes/catalog-routes.ts`. |
+| `src/catalog/catalog-contract.ts` | Cadastro e exclusão de serviços e produtos. Quais campos valem para cada tipo, os limites e as opções ficam em `src/catalog/catalog-service.ts`. |
 | `src/channels/whatsapp/whatsapp-signup-contract.ts` | Conclusão da conexão com a Meta e consulta do PIN (16 KiB). Os identificadores da Meta e a tentativa em andamento mantêm os códigos de erro do fluxo, como `SIGNUP_EXPIRED`. |
 
 Ficam fora desse caminho, de propósito, as leituras que precisam dos bytes originais ou de

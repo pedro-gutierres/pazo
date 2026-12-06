@@ -154,27 +154,49 @@ function walk(dir: string): string[] {
   });
 }
 
-/** Colunas do SET de um UPDATE, no nível de topo (ignora vírgulas e `=` dentro de parênteses). */
+/** Colunas do SET de um UPDATE ou ON CONFLICT DO UPDATE, no nível de topo. */
 function setColumns(sql: string): string[] | null {
   const parts: string[] = [];
   let depth = 0;
+  let braceDepth = 0;
   let current = '';
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]!;
-    if (ch === '(') depth++;
-    if (ch === ')') depth--;
-    if (depth < 0) break;
-    if (depth === 0 && /^\s+WHERE\b/i.test(sql.slice(i))) break;
-    if (depth === 0 && /^\s+RETURNING\b/i.test(sql.slice(i))) break;
-    if (depth === 0 && ch === '`') break;
-    if (depth === 0 && ch === ',') {
-      parts.push(current);
-      current = '';
-    } else current += ch;
+    if (ch === '$' && sql[i + 1] === '{') {
+      braceDepth++;
+      current += '${';
+      i++;
+      continue;
+    }
+    if (ch === '}' && braceDepth > 0) {
+      braceDepth--;
+      current += ch;
+      continue;
+    }
+    if (braceDepth === 0) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (depth < 0) break;
+      if (depth === 0 && /^\s+WHERE\b/i.test(sql.slice(i))) break;
+      if (depth === 0 && /^\s+RETURNING\b/i.test(sql.slice(i))) break;
+      if (depth === 0 && ch === '`') break;
+      if (depth === 0 && ch === ',') {
+        parts.push(current);
+        current = '';
+        continue;
+      }
+    }
+    current += ch;
   }
   parts.push(current);
-  if (parts.some((part) => part.includes('${'))) return null;
-  return parts.map((part) => /^\s*(?:\w+\.)?(\w+)\s*=/.exec(part)?.[1] ?? '').filter(Boolean);
+  const cols: string[] = [];
+  for (const part of parts) {
+    if (!part.trim()) continue;
+    const match = /^\s*(?:\w+\.)?(\w+)\s*=/.exec(part);
+    if (!match) return null;
+    cols.push(match[1]!);
+  }
+  return cols;
 }
 
 export function foreignWrites() {
@@ -194,18 +216,38 @@ export function foreignWrites() {
           unknown.push(`${at} ${table}`);
         continue;
       }
-      const verb = match[1]!.split(/\s/)[0]!.toUpperCase();
-      if (verb !== 'UPDATE') {
-        if (owner.row !== domain) found.push(`${at} ${verb} ${table} (dono: ${owner.row})`);
-        continue;
-      }
-      const rest = source.slice(match.index + match[0].length);
-      const set = /^\s+SET\b/i.exec(rest);
-      if (!set) continue;
-      const columns = setColumns(rest.slice(set[0].length));
       const ownerOf = (column: string) =>
         Object.entries(owner.columns ?? {}).find(([, cols]) => cols.includes(column))?.[0] ??
         owner.row;
+      const verb = match[1]!.split(/\s/)[0]!.toUpperCase();
+      const rest = source.slice(match.index + match[0].length);
+      if (verb !== 'UPDATE') {
+        if (owner.row !== domain) found.push(`${at} ${verb} ${table} (dono: ${owner.row})`);
+        if (verb === 'INSERT') {
+          const quoteEnd = rest.indexOf('`');
+          const stmtBody = quoteEnd === -1 ? rest : rest.slice(0, quoteEnd);
+          const conflictUpdate = /\bON\s+CONFLICT\b[\s\S]*?\bDO\s+UPDATE\s+SET\b/i.exec(stmtBody);
+          if (conflictUpdate) {
+            const cols = setColumns(
+              stmtBody.slice(conflictUpdate.index + conflictUpdate[0].length),
+            );
+            if (cols === null) {
+              if (owner.columns)
+                found.push(`${at} UPSERT ${table} (dinâmico em tabela com colunas divididas)`);
+            } else {
+              const outside = cols.filter((column) => ownerOf(column) !== domain);
+              if (outside.length)
+                found.push(
+                  `${at} UPSERT ${table} (${outside.map((c) => `${c} → ${ownerOf(c)}`).join(', ')})`,
+                );
+            }
+          }
+        }
+        continue;
+      }
+      const set = /^\s+SET\b/i.exec(rest);
+      if (!set) continue;
+      const columns = setColumns(rest.slice(set[0].length));
       if (columns === null) {
         const domains = new Set([owner.row, ...Object.keys(owner.columns ?? {})]);
         if (!domains.has(domain))

@@ -120,7 +120,7 @@ FROM tenants t
 JOIN consultive_channel_rules c ON c.tenant_id=t.id
 JOIN rules r ON r.id=c.rule_id AND r.tenant_id=t.id
 WHERE (t.vertical='agenda' AND NOT EXISTS (
-  SELECT 1 FROM agenda_attendance a WHERE a.tenant_id=t.id AND a.selection_version IS NOT NULL))
+  SELECT 1 FROM agenda_attendance a WHERE a.tenant_id=t.id))
    OR (t.vertical='store' AND NOT EXISTS (
   SELECT 1 FROM store_attendance s WHERE s.tenant_id=t.id))
 ORDER BY t.name, t.id, c.channel;
@@ -137,15 +137,18 @@ acima. Primeiro ensaie a carga em uma cópia isolada. Preserve IDs e compare con
 antes de usar o banco convertido.
 
 - Derive o tipo principal, o modelo de nicho e as ferramentas dos dados antigos do negócio.
-  Mova os horários e o estado de prontidão para `agenda_attendance`. Aplique a limpeza do perfil
-  depois de mover o JSON para `business_profile`.
+  Mova o modo, o estado de prontidão e a confirmação de véspera para `agenda_config`, e a
+  seleção de serviços da Agenda para `agenda_attendance`. Aplique a limpeza do perfil depois de
+  mover o JSON para `business_profile`.
 - Preserve o ID de cada pessoa nas referências existentes de agenda e mantenha o horário associado.
-  Preserve a identidade dos contatos e as referências das conversas e dos agendamentos.
+  Preserve a identidade dos contatos (com unicidade por telefone, BSUID e Instagram por negócio)
+  e as referências das conversas e dos agendamentos.
 - Converta o valor do catálogo em centavos e preserve moeda, disponibilidade e detalhes dos itens.
   Conserve comprovantes, valores, vínculos e o desfecho dos pagamentos informados em `charges`.
-- Converta os vínculos e confira as seleções em Ativação antes de retirar a leitura antiga. Uma
-  regra que só responde dúvidas fornece preferências comuns. Quando faltarem serviços ou
-  produtos, deixe o canal pausado até o dono conferir as ofertas.
+- Converta os vínculos e confira as seleções em Ativação: apenas o Consultivo mantém regras de
+  qualificação em `rules` e vínculos por canal em `consultive_channel_rules`. Uma regra antiga
+  que só respondia dúvidas fornece preferências comuns para `attendance_settings`. Quando
+  faltarem serviços ou produtos, deixe o canal pausado até o dono conferir as ofertas.
 
 Confira `PRAGMA foreign_key_check` depois da carga. Compare o schema convertido com
 `migrations/0001_schema.sql` e ensaie a ativação e o simulador na cópia.
