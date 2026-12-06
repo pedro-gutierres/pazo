@@ -1,7 +1,7 @@
 import { catalogItemsJsonSql } from '../catalog';
 import { ensureContact } from '../contacts';
 import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
-import { businessAttendanceId } from '../app/attendance-selection-contract';
+import { businessAttendanceId } from '../shared/vertical-contract';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 

@@ -24,7 +24,7 @@ import {
 import type { ResolvedRule } from '../rules';
 import { findRule, qualificationSteps, ruleReference } from '../rules';
 import { loadBusinessAttendance } from '../app/attendance-selection';
-import { businessAttendanceId } from '../app/attendance-selection-contract';
+import { businessAttendanceId } from '../shared/vertical-contract';
 import { askContactSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';

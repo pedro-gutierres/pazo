@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { upsertAgendaServiceDetailStatement } from '../../agenda';
-import { consultiveCatalogReferenceSql } from '../../rules';
+import { consultiveCatalogReferenceSql, consultiveConfiguredSql } from '../../rules';
 import {
   VERTICAL_CLIENT_REGISTRY,
   type VerticalDefinition,
@@ -32,6 +32,7 @@ export const consultiveVertical: VerticalDefinition = {
     {
       name: 'registrar_evidencia_qualificacao',
       description: 'Registra evidência de qualificação do lead.',
+      silent: true,
     },
     {
       name: 'oferecer_horario_reuniao',
@@ -53,6 +54,10 @@ export const consultiveVertical: VerticalDefinition = {
             }),
           ]
         : [],
-    referencingSql: consultiveCatalogReferenceSql,
+    referencingSql: () => consultiveCatalogReferenceSql,
+  },
+  attendance: {
+    selectionSql: () => 'NULL',
+    configuredSql: consultiveConfiguredSql,
   },
 };

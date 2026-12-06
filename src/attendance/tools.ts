@@ -32,6 +32,7 @@ export interface AttendanceToolOptions {
   canBookCatalog: boolean;
   scheduleMode?: string | null;
   registeredTools?: readonly string[];
+  extraTools?: readonly ClaudeTool[];
   simulation: boolean;
 }
 
@@ -276,14 +277,21 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  if (!options.registeredTools) return tools;
-  const allowed = new Set([
-    ...options.registeredTools,
-    'consultar_catalogo',
-    'transferir_para_equipe',
-    'registrar_crm',
-  ]);
-  return tools.filter(({ name }) => allowed.has(name));
+  const filtered = !options.registeredTools
+    ? tools
+    : (() => {
+        const allowed = new Set([
+          ...options.registeredTools,
+          'consultar_catalogo',
+          'transferir_para_equipe',
+          'registrar_crm',
+        ]);
+        return tools.filter(({ name }) => allowed.has(name));
+      })();
+
+  if (!options.extraTools?.length) return filtered;
+  const existing = new Set(filtered.map(({ name }) => name));
+  return [...filtered, ...options.extraTools.filter(({ name }) => !existing.has(name))];
 }
 
 export function executeCatalogLookup(

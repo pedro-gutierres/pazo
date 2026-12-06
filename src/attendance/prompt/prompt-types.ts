@@ -12,6 +12,7 @@ export interface PromptContext {
   simulation?: boolean;
   support?: boolean;
   instructions?: string;
+  addonInstructions?: readonly string[];
   rule?: AttendanceDefinition | null;
   settings?: AttendanceSettings;
   catalog?: readonly CatalogItem[];

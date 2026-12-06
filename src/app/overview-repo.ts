@@ -13,6 +13,7 @@ import {
 } from '../account';
 import type { TenantRow } from '../shared/types';
 import type { Overview, OverviewMetrics, OverviewPeriod } from './overview-contract';
+import { listVerticals } from './verticals-registry';
 
 type Period = OverviewPeriod;
 
@@ -178,13 +179,13 @@ export async function accountOverview(
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,
       CASE tenants.vertical
-        WHEN 'agenda' THEN EXISTS (
-          SELECT 1 FROM agenda_attendance aa WHERE aa.tenant_id=tenants.id)
-        WHEN 'store' THEN EXISTS (
-          SELECT 1 FROM store_attendance sa WHERE sa.tenant_id=tenants.id AND json_array_length(sa.featured_products_json)>0)
-        ELSE EXISTS (
-          SELECT 1 FROM rules r WHERE r.tenant_id=tenants.id
-            AND json_type(r.steps_json,'$.qualification_questions')='array')
+        ${listVerticals()
+          .map(
+            (vertical) =>
+              `WHEN '${vertical.id}' THEN (${vertical.attendance.configuredSql('tenants.id')})`,
+          )
+          .join('\n        ')}
+        ELSE 0
       END AS has_attendance,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
       (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims

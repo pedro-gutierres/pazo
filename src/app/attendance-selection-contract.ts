@@ -35,4 +35,5 @@ export type AttendanceSelectionInput = v.InferOutput<typeof attendanceSelectionB
 export type AttendanceSelection = AttendanceSelectionInput;
 export type AttendanceSelectionResponse = { selection: AttendanceSelection | null };
 
-export const businessAttendanceId = 'attendance:business';
+import { businessAttendanceId } from '../shared/vertical-contract';
+export { businessAttendanceId };

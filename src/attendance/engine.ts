@@ -72,14 +72,8 @@ export async function runAttendanceEngine(
 
     if (state.canonicalReply) break;
 
-    // If the model already returned visible text alongside only non-error terminal/CRM calls and stopped naturally, no extra round needed.
-    const onlySilentTools = turn.toolUses.every(
-      (t) =>
-        t.name === 'registrar_crm' ||
-        t.name === 'registrar_pagamento_informado' ||
-        t.name === 'transferir_para_equipe' ||
-        t.name === 'registrar_evidencia_qualificacao',
-    );
+    // If the model already returned visible text alongside only non-error terminal/silent calls and stopped naturally, no extra round needed.
+    const onlySilentTools = turn.toolUses.every((t) => ctx.silentToolNames.has(t.name));
     const anyError = toolResults.some((res) => res.is_error === true);
     if (turn.stopReason !== 'tool_use' && turn.text && onlySilentTools && !anyError) {
       break;

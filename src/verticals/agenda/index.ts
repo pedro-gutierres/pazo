@@ -1,5 +1,11 @@
 import * as v from 'valibot';
-import { agendaCatalogReferenceSql, upsertAgendaServiceDetailStatement } from '../../agenda';
+import {
+  agendaCatalogReferenceSql,
+  agendaConfiguredSql,
+  agendaSelectionJsonSql,
+  upsertAgendaServiceDetailStatement,
+  writeAgendaAttendanceSelection,
+} from '../../agenda';
 import {
   VERTICAL_CLIENT_REGISTRY,
   type VerticalDefinition,
@@ -48,6 +54,22 @@ export const agendaVertical: VerticalDefinition = {
         paymentInstructions: item.payment_instructions ?? null,
       }),
     ],
-    referencingSql: agendaCatalogReferenceSql,
+    referencingSql: () => agendaCatalogReferenceSql,
+  },
+  attendance: {
+    selectionSql: agendaSelectionJsonSql,
+    configuredSql: agendaConfiguredSql,
+    writeSelectionStatement: (db, input) => {
+      const parsed = v.parse(agendaAttendanceSchema, input.selection);
+      return writeAgendaAttendanceSelection(db, {
+        tenantId: input.tenantId,
+        serviceIds: parsed.service_ids,
+        delayTolerance: parsed.delay_tolerance?.trim() || null,
+        allowCatalogActions: parsed.allow_catalog_actions,
+        version: input.version,
+        previous: input.previous,
+        expectedCatalog: input.expectedCatalog,
+      });
+    },
   },
 };

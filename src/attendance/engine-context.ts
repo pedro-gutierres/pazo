@@ -278,7 +278,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
   const promptConfig = input.promptConfig ?? config;
   const promptCatalog = input.promptCatalog ?? catalog;
   const promptRule = input.promptRule !== undefined ? input.promptRule : rule;
-  const attendance = resolveAttendance(rule, modules.agenda);
+  const attendance = resolveAttendance(rule, modules.agenda, Boolean(input.settings?.escalation));
   const meeting = ruleMeeting(rule);
   const canScheduleRule = attendance.canSchedule && scheduleMode !== 'request';
 
@@ -296,6 +296,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
       modules,
       agendaEnabled: modules.agenda && scheduleMode !== 'request',
       instructions: input.registered?.instructions,
+      addonInstructions: input.registered?.addonInstructions,
       nowBrasiliaStr: brasiliaNow(),
       professionals,
     },
@@ -310,8 +311,17 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     canBookCatalog,
     scheduleMode,
     registeredTools: input.registered?.toolNames,
+    extraTools: input.registered?.extraTools,
     simulation,
   });
+
+  const silentToolNames = new Set<string>([
+    'registrar_crm',
+    'transferir_para_equipe',
+    ...(input.registered
+      ? input.registered.silentToolNames
+      : ['registrar_pagamento_informado', 'registrar_evidencia_qualificacao']),
+  ]);
 
   const questions = qualificationSteps(rule)?.qualification_questions ?? [];
   const answered = new Set(runtime.qualification?.answered);
@@ -383,6 +393,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     canScheduleRule,
     system,
     tools,
+    silentToolNames,
     messages,
     questions,
     answered,

@@ -6,6 +6,17 @@ export const storeCatalogReferenceSql = `SELECT 'Atendimento da Loja' AS name FR
   WHERE s.tenant_id=?1 AND EXISTS (
     SELECT 1 FROM json_each(s.featured_products_json) WHERE json_extract(value,'$.id')=?2)`;
 
+export function storeSelectionJsonSql(tenant: string) {
+  return `(SELECT json_object(
+      'vertical','store','updated_at',s.updated_at,'products',json(s.featured_products_json),
+      'allow_catalog_actions',json(CASE s.allow_catalog_actions WHEN 1 THEN 'true' ELSE 'false' END))
+      FROM store_attendance s WHERE s.tenant_id=${tenant})`;
+}
+
+export function storeConfiguredSql(tenant: string) {
+  return `EXISTS (SELECT 1 FROM store_attendance sa WHERE sa.tenant_id=${tenant} AND json_array_length(sa.featured_products_json)>0)`;
+}
+
 export function writeStoreAttendanceSelection(
   db: D1Database,
   input: {

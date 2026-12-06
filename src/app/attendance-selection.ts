@@ -1,6 +1,6 @@
+import * as v from 'valibot';
+import { listProfessionals } from '../agenda';
 import { pauseChannelAiAfterStatement } from '../attendance';
-import { saveBusinessAttendance } from './attendance-selection-repo';
-import { listProfessionals, writeAgendaAttendanceSelection } from '../agenda';
 import { catalogReady } from '../catalog';
 import {
   loadChannelRule,
@@ -11,13 +11,13 @@ import {
 } from '../rules';
 import { AppError } from '../shared/errors';
 import type { SupportedChannel, Tenant } from '../shared/types';
-import { writeStoreAttendanceSelection } from '../verticals/store';
 import {
   businessAttendanceId,
   type AttendanceSelection,
   type AttendanceSelectionInput,
 } from './attendance-selection-contract';
-import { readAttendanceSelection } from './attendance-selection-repo';
+import { readAttendanceSelection, saveBusinessAttendance } from './attendance-selection-repo';
+import { getVertical } from './verticals-registry';
 
 export { attendanceSelectionJsonSql, readAttendanceSelection } from './attendance-selection-repo';
 
@@ -74,23 +74,20 @@ export async function saveAttendanceSelection(
 ): Promise<AttendanceSelection> {
   if (selection.vertical !== tenant.vertical)
     throw new AppError(409, undefined, 'O tipo de negócio mudou. Atualize a página.');
+  const verticalDef = getVertical(selection.vertical);
+  if (!verticalDef.attendance.writeSelectionStatement)
+    throw new AppError(400, undefined, 'Este tipo de negócio não usa seleção compartilhada.');
+  if (!v.safeParse(verticalDef.attendanceSchema, selection).success)
+    throw new AppError(400, undefined, 'Revise as ofertas selecionadas antes de salvar.');
   await validateEffectiveRule(db, tenant, asRule(selection));
   const version = ruleVersion(selection.updated_at ?? undefined);
-  const input = {
+  const statement = verticalDef.attendance.writeSelectionStatement(db, {
     tenantId: tenant.id,
-    allowCatalogActions: selection.allow_catalog_actions,
+    selection,
     version,
     previous: selection.updated_at,
     expectedCatalog: tenant.catalog_snapshot,
-  };
-  const statement =
-    selection.vertical === 'agenda'
-      ? writeAgendaAttendanceSelection(db, {
-          ...input,
-          serviceIds: selection.service_ids,
-          delayTolerance: selection.delay_tolerance || null,
-        })
-      : writeStoreAttendanceSelection(db, { ...input, products: selection.products });
+  });
   const saved = await saveBusinessAttendance(db, [
     statement,
     pauseChannelAiAfterStatement(db, tenant.id, { whatsapp: true, instagram: 'all' }),

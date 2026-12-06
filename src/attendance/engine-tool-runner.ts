@@ -44,6 +44,22 @@ export async function executeEngineTool(
   if (input.registered && !ctx.tools.some(({ name }) => name === toolName))
     return { payload: { ok: false, error: 'tool_unavailable' }, isError: true };
 
+  if (input.registered?.executeTool) {
+    const verticalOutcome = await input.registered.executeTool(toolName, args, {
+      db: env.DB,
+      tenantId: input.tenantId,
+      channel,
+      mode,
+    });
+    if (verticalOutcome) {
+      return {
+        payload: verticalOutcome.payload,
+        isError: Boolean(verticalOutcome.isError),
+        ...(verticalOutcome.aborted ? { aborted: true } : {}),
+      };
+    }
+  }
+
   let payload: Record<string, unknown>;
   let isError = false;
   let aborted = false;

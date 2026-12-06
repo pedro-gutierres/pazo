@@ -23,7 +23,7 @@ export function buildCatalogDetailStatements(
  */
 export function catalogReferencingSql(): string {
   return listVerticals()
-    .map((vertical) => vertical.catalog.referencingSql)
+    .map((vertical) => vertical.catalog.referencingSql())
     .filter(Boolean)
     .join('\n  UNION ALL ');
 }

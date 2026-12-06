@@ -4,6 +4,9 @@ import type { StoredCatalogItem } from './types';
 export const VERTICAL_IDS = ['agenda', 'consultive', 'store'] as const;
 export type VerticalId = (typeof VERTICAL_IDS)[number];
 
+/** Identificador estável usado para o atendimento compartilhado de negócio fora do Consultivo. */
+export const businessAttendanceId = 'attendance:business' as const;
+
 export const GROWTH_ADDON_IDS = ['crm', 'followup', 'tracking'] as const;
 export type GrowthAddonId = (typeof GROWTH_ADDON_IDS)[number];
 
@@ -75,11 +78,52 @@ export interface VerticalReadinessItem {
 export interface VerticalAiToolSpec {
   name: string;
   description: string;
+  /** true quando a ferramenta não exige nova rodada do modelo após resposta visível. */
+  silent?: boolean;
+  /** Esquema JSON de entrada para ferramentas plugáveis registradas pela vertical. */
+  schema?: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
 }
 
+export interface VerticalToolContext {
+  db: D1Database;
+  tenantId: string;
+  channel: string;
+  mode: 'production' | 'simulation';
+}
+
+export interface VerticalToolOutcome {
+  payload: Record<string, unknown>;
+  isError?: boolean;
+  aborted?: boolean;
+}
+
+export type VerticalToolExecutor = (
+  toolName: string,
+  args: Record<string, unknown>,
+  ctx: VerticalToolContext,
+) => Promise<VerticalToolOutcome | null>;
+
 export interface RegisteredAttendance {
+  vertical: VerticalId;
+  activeVerticals: readonly VerticalId[];
   instructions: string;
+  addonInstructions?: readonly string[];
   toolNames: readonly string[];
+  silentToolNames: readonly string[];
+  extraTools?: ReadonlyArray<{
+    name: string;
+    description: string;
+    input_schema: {
+      type: 'object';
+      properties: Record<string, unknown>;
+      required?: string[];
+    };
+  }>;
+  executeTool?: VerticalToolExecutor;
 }
 
 export interface VerticalPromptContext {
@@ -95,7 +139,25 @@ export interface VerticalCatalogAdapter {
     item: StoredCatalogItem,
     revision: string,
   ) => D1PreparedStatement[];
-  referencingSql: string;
+  referencingSql: () => string;
+}
+
+export interface VerticalAttendanceAdapter {
+  /** Expressão SQL que projeta o JSON de seleção desta vertical, ou `'NULL'` se usa regras por canal. */
+  selectionSql: (tenantExpr: string) => string;
+  /** Expressão SQL booleana (`EXISTS (...)`) indicando que o atendimento desta vertical está configurado. */
+  configuredSql: (tenantExpr: string) => string;
+  /** Peça de gravação da seleção de ofertas da vertical no mesmo lote da pausa de canais. */
+  writeSelectionStatement?: (
+    db: D1Database,
+    input: {
+      tenantId: string;
+      selection: Record<string, unknown>;
+      version: string;
+      previous: string | null;
+      expectedCatalog: string;
+    },
+  ) => D1PreparedStatement;
 }
 
 export interface VerticalDefinition extends VerticalClientDefinition {
@@ -104,6 +166,9 @@ export interface VerticalDefinition extends VerticalClientDefinition {
   buildPromptInstructions: (ctx: VerticalPromptContext) => string;
   readinessItems: readonly string[];
   catalog: VerticalCatalogAdapter;
+  attendance: VerticalAttendanceAdapter;
+  /** Executor de ferramentas plugáveis da vertical (usado em produção e simulação). */
+  executeTool?: VerticalToolExecutor;
 }
 
 export interface GrowthAddonDefinition {

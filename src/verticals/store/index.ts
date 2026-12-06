@@ -4,7 +4,12 @@ import {
   type VerticalDefinition,
   type VerticalPromptContext,
 } from '../../shared/vertical-contract';
-import { storeCatalogReferenceSql, writeStoreAttendanceSelection } from './store-attendance-repo';
+import {
+  storeCatalogReferenceSql,
+  storeConfiguredSql,
+  storeSelectionJsonSql,
+  writeStoreAttendanceSelection,
+} from './store-attendance-repo';
 import {
   upsertStoreProductDetailStatement,
   type StoreProductDetailInput,
@@ -41,6 +46,7 @@ export const storeVertical: VerticalDefinition = {
     {
       name: 'registrar_pagamento_informado',
       description: 'Registra pagamento informado pelo cliente para conferência.',
+      silent: true,
     },
   ],
   buildPromptInstructions: buildStorePromptInstructions,
@@ -54,6 +60,21 @@ export const storeVertical: VerticalDefinition = {
         fulfillment: item.fulfillment ?? null,
       }),
     ],
-    referencingSql: storeCatalogReferenceSql,
+    referencingSql: () => storeCatalogReferenceSql,
+  },
+  attendance: {
+    selectionSql: storeSelectionJsonSql,
+    configuredSql: storeConfiguredSql,
+    writeSelectionStatement: (db, input) => {
+      const parsed = v.parse(storeAttendanceSchema, input.selection);
+      return writeStoreAttendanceSelection(db, {
+        tenantId: input.tenantId,
+        products: parsed.products,
+        allowCatalogActions: parsed.allow_catalog_actions,
+        version: input.version,
+        previous: input.previous,
+        expectedCatalog: input.expectedCatalog,
+      });
+    },
   },
 };

@@ -1,17 +1,13 @@
 import type { AttendanceSelection } from './attendance-selection-contract';
+import { listVerticals } from './verticals-registry';
 
 export function attendanceSelectionJsonSql(tenant: string, vertical: string) {
-  return `CASE ${vertical}
-    WHEN 'agenda' THEN (SELECT json_object(
-      'vertical','agenda','updated_at',a.updated_at,
-      'service_ids',json(a.service_ids_json),'delay_tolerance',coalesce(a.delay_tolerance,''),
-      'allow_catalog_actions',json(CASE a.allow_catalog_actions WHEN 1 THEN 'true' ELSE 'false' END))
-      FROM agenda_attendance a WHERE a.tenant_id=${tenant})
-    WHEN 'store' THEN (SELECT json_object(
-      'vertical','store','updated_at',s.updated_at,'products',json(s.featured_products_json),
-      'allow_catalog_actions',json(CASE s.allow_catalog_actions WHEN 1 THEN 'true' ELSE 'false' END))
-      FROM store_attendance s WHERE s.tenant_id=${tenant})
-    END`;
+  const branches = listVerticals()
+    .map((entry) => ({ id: entry.id, sql: entry.attendance.selectionSql(tenant) }))
+    .filter(({ sql }) => sql !== 'NULL')
+    .map(({ id, sql }) => `WHEN '${id}' THEN ${sql}`);
+  if (!branches.length) return 'NULL';
+  return `CASE ${vertical}\n    ${branches.join('\n    ')}\n    END`;
 }
 
 export function readAttendanceSelection(snapshot?: string | null): AttendanceSelection | null {

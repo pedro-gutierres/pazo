@@ -5,6 +5,18 @@ export const agendaCatalogReferenceSql = `SELECT 'Atendimento da Agenda' AS name
   WHERE a.tenant_id=?1
     AND EXISTS (SELECT 1 FROM json_each(a.service_ids_json) WHERE value=?2)`;
 
+export function agendaSelectionJsonSql(tenant: string) {
+  return `(SELECT json_object(
+      'vertical','agenda','updated_at',a.updated_at,
+      'service_ids',json(a.service_ids_json),'delay_tolerance',coalesce(a.delay_tolerance,''),
+      'allow_catalog_actions',json(CASE a.allow_catalog_actions WHEN 1 THEN 'true' ELSE 'false' END))
+      FROM agenda_attendance a WHERE a.tenant_id=${tenant})`;
+}
+
+export function agendaConfiguredSql(tenant: string) {
+  return `EXISTS (SELECT 1 FROM agenda_attendance aa WHERE aa.tenant_id=${tenant})`;
+}
+
 export function writeAgendaAttendanceSelection(
   db: D1Database,
   input: {

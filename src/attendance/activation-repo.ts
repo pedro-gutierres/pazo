@@ -3,7 +3,7 @@ import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type SupportedChannel } from '../channels';
 import { allRuleClosersActiveSql, channelRuleIdSql } from '../rules';
 import { attendanceSelectionJsonSql } from '../app/attendance-selection';
-import { businessAttendanceId } from '../app/attendance-selection-contract';
+import { businessAttendanceId } from '../shared/vertical-contract';
 import { attendanceSettingsJsonSql } from './attendance-settings-repo';
 
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;

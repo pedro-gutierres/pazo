@@ -271,7 +271,11 @@ export function isServiceBooking(rule?: AttendanceDefinition | null) {
   return Boolean(bookingSteps(rule));
 }
 
-export function resolveAttendance(rule: AttendanceDefinition | null | undefined, agenda: boolean) {
+export function resolveAttendance(
+  rule: AttendanceDefinition | null | undefined,
+  agenda: boolean,
+  hasEscalation = false,
+) {
   const attendance = rule?.behavior;
   const delay = attendance?.response_delay_seconds;
   const meeting = ruleMeeting(rule);
@@ -284,7 +288,8 @@ export function resolveAttendance(rule: AttendanceDefinition | null | undefined,
     canSchedule: agenda && requiresAgenda,
     canHandoff:
       qualificationSteps(rule)?.attendance_mode === 'chat' ||
-      Boolean(supportSteps(rule)?.escalation_rule),
+      Boolean(supportSteps(rule)?.escalation_rule) ||
+      hasEscalation,
   };
 }
 

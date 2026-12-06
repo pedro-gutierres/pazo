@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as v from 'valibot';
+import { registeredAttendance } from '../../src/app/attendance-registration';
 import {
   getGrowthAddon,
   getVertical,
@@ -8,7 +9,10 @@ import {
   listVerticals,
   VERTICALS_REGISTRY,
 } from '../../src/app/verticals-registry';
+import { runAttendanceEngine } from '../../src/attendance/engine';
+import type { Env, Tenant } from '../../src/shared/types';
 import {
+  businessAttendanceId,
   GROWTH_ADDON_IDS,
   getClientVertical,
   isAddonId,
@@ -42,9 +46,11 @@ test('Registro de verticais: todo tipo declarado em VERTICAL_IDS cumpre o contra
     assert.ok(def.aiTools.length > 0);
     assert.ok(def.readinessItems.length > 0);
     assert.equal(typeof def.catalog.buildDetailStatements, 'function');
-    assert.ok(
-      def.catalog.referencingSql.includes('?1') && def.catalog.referencingSql.includes('?2'),
-    );
+    const refSql = def.catalog.referencingSql();
+    assert.ok(refSql.includes('?1') && refSql.includes('?2'));
+    assert.equal(typeof def.attendance.selectionSql, 'function');
+    assert.equal(typeof def.attendance.configuredSql, 'function');
+    assert.ok(def.attendance.configuredSql('tenants.id').includes('tenants.id'));
     assert.equal(typeof def.asksSoloOrTeam, 'boolean');
 
     // Esquema Valibot aceita o objeto vazio (padrões do tipo)
@@ -95,4 +101,120 @@ test('Registro de verticais: ferramentas de crescimento e type guards', () => {
 
   assert.equal(isVerticalId('unknown'), false);
   assert.equal(isAddonId('unknown'), false);
+});
+
+test('Registro de verticais: soma complementos operacionais e executa ferramenta plugável no motor', async () => {
+  const tenant = {
+    id: 't-combo',
+    name: 'Loja com Agenda',
+    vertical: 'store',
+    niche_template: null,
+    addons: ['agenda'],
+    agenda_ready_at: '2026-12-06T00:00:00Z',
+    schedule_mode: 'pazo',
+  } as unknown as Tenant;
+  const combo = registeredAttendance(
+    tenant,
+    {
+      id: businessAttendanceId,
+      name: 'Atendimento da Loja',
+      updated_at: '2026-12-06T00:00:00Z',
+      professional_active: false,
+      allow_catalog_actions: false,
+      steps: { products: [{ id: 'p1' }] },
+    },
+    { business_name: 'Loja com Agenda' },
+    false,
+  );
+  assert.ok(combo);
+  assert.deepEqual(combo.activeVerticals, ['store', 'agenda']);
+  assert.ok(combo.toolNames.includes('obter_link_compra'));
+  assert.ok(combo.toolNames.includes('agendar_horario'));
+  assert.ok(combo.silentToolNames.includes('registrar_pagamento_informado'));
+  assert.equal(combo.addonInstructions?.length, 1);
+
+  // Prova que uma futura vertical (ex.: Pedidos) pluga tool + executor + instruções no motor sem editar src/attendance/
+  const executed: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async (_url, init) => {
+    calls++;
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    if (calls === 1) {
+      assert.ok(body.tools.some((t: { name: string }) => t.name === 'fechar_pedido'));
+      const prompt = body.system.map((part: { text: string }) => part.text).join('\n');
+      assert.match(prompt, /Monte o pedido do cardápio/);
+      assert.doesNotMatch(prompt, /Evite oferecer, registrar ou confirmar horários/);
+      return new Response(
+        JSON.stringify({
+          stop_reason: 'tool_use',
+          content: [
+            {
+              type: 'tool_use',
+              id: 'order_1',
+              name: 'fechar_pedido',
+              input: { sabor: 'calabresa' },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        stop_reason: 'end_turn',
+        content: [{ type: 'text', text: 'Pedido anotado! Previsão de 40 minutos.' }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const result = await runAttendanceEngine({
+      env: { ANTHROPIC_API_KEY: 'test-key', CLAUDE_MODEL: 'mock', DB: {} as D1Database } as Env,
+      tenantId: 't-orders',
+      mode: 'simulation',
+      channel: 'whatsapp',
+      config: { business_name: 'Pizzaria Teste' },
+      catalog: [],
+      rule: null,
+      registered: {
+        vertical: 'store',
+        activeVerticals: ['store'],
+        instructions: 'Monte o pedido do cardápio com sabores e endereço.',
+        toolNames: ['fechar_pedido'],
+        silentToolNames: [],
+        extraTools: [
+          {
+            name: 'fechar_pedido',
+            description: 'Fecha o pedido montado.',
+            input_schema: {
+              type: 'object',
+              properties: { sabor: { type: 'string' } },
+              required: ['sabor'],
+            },
+          },
+        ],
+        executeTool: async (name, args) => {
+          if (name !== 'fechar_pedido') return null;
+          executed.push({ name, args });
+          return { payload: { ok: true, order_id: 'ord-1' } };
+        },
+      },
+      modules: { agenda: false, crm: false, followup: false, tracking: false, health: false },
+      allowCatalogActions: false,
+      canBookCatalog: false,
+      history: [{ role: 'user', content: 'Quero uma pizza de calabresa' }],
+      runtime: {
+        proposeMeeting: async () => ({ ok: false, message: '' }),
+        bookAppointment: async () => ({ ok: false, message: '' }),
+        confirmAppointment: async () => ({ ok: false, message: '' }),
+      },
+    });
+    assert.equal(executed.length, 1);
+    assert.deepEqual(executed[0], { name: 'fechar_pedido', args: { sabor: 'calabresa' } });
+    assert.equal(result?.reply, 'Pedido anotado! Previsão de 40 minutos.');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

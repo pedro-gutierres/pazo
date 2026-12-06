@@ -54,13 +54,18 @@ export function buildAttendanceTaskSection(
     lines.push(
       '- Objetivo da regra: Prestar suporte geral usando os dados do negócio, o catálogo completo e as perguntas frequentes.',
     );
-  } else {
+  } else if (!context?.instructions) {
     lines.push(
       '- Encaminhe dúvidas de disponibilidade à equipe. Evite oferecer, registrar ou confirmar horários.',
     );
   }
 
   if (context?.instructions && !context.support) lines.push(`- ${context.instructions}`);
+  if (context?.addonInstructions?.length && !context.support) {
+    for (const addonInstruction of context.addonInstructions) {
+      lines.push(`- ${addonInstruction}`);
+    }
+  }
 
   if (booking) {
     if (booking.delay_tolerance) {
