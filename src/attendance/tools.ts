@@ -10,7 +10,14 @@ import {
   type StoredCatalogItem,
 } from '../catalog';
 import { catalogPriceCents, formatOfferPrice } from '../catalog';
-import { ruleMeeting, resolveAttendance, type RuleDefinition } from '../rules';
+import {
+  productSteps,
+  qualificationSteps,
+  supportSteps,
+  ruleMeeting,
+  resolveAttendance,
+  type AttendanceDefinition,
+} from '../rules';
 import { ruleWebUrl } from '../rules';
 import type { WorkspaceModules } from '../account';
 import type { ClaudeTool } from '../shared/claude';
@@ -19,11 +26,12 @@ import { redactSecrets, withoutActionTags } from './text';
 
 export interface AttendanceToolOptions {
   catalog: readonly CatalogItem[];
-  rule: RuleDefinition | null;
+  rule: AttendanceDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
   canBookCatalog: boolean;
   scheduleMode?: string | null;
+  registeredTools?: readonly string[];
   simulation: boolean;
 }
 
@@ -69,7 +77,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  if (rule?.objective_type === 'sell_link' || (allowCatalogActions && hasProducts)) {
+  if (productSteps(rule) || (allowCatalogActions && hasProducts)) {
     tools.push({
       name: 'obter_link_compra',
       description:
@@ -93,11 +101,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   const hasPaidProducts = catalogProducts(catalog).some(
     (item) => item.checked !== false && item.pricing !== 'free',
   );
-  if (
-    modules.crm &&
-    hasPaidProducts &&
-    (rule?.objective_type === 'sell_link' || allowCatalogActions)
-  ) {
+  if (modules.crm && hasPaidProducts && (productSteps(rule) || allowCatalogActions)) {
     tools.push({
       name: 'registrar_pagamento_informado',
       description:
@@ -118,7 +122,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  if (rule?.objective_type === 'qualify_handoff') {
+  if (qualificationSteps(rule)) {
     tools.push({
       name: 'registrar_evidencia_qualificacao',
       description:
@@ -214,7 +218,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  if (modules.agenda && (canScheduleAny || rule?.objective_type === 'support_triage')) {
+  if (modules.agenda && (canScheduleAny || supportSteps(rule))) {
     tools.push({
       name: 'confirmar_agendamento',
       description: 'Confirma um agendamento previamente marcado pelo contato.',
@@ -272,12 +276,19 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     });
   }
 
-  return tools;
+  if (!options.registeredTools) return tools;
+  const allowed = new Set([
+    ...options.registeredTools,
+    'consultar_catalogo',
+    'transferir_para_equipe',
+    'registrar_crm',
+  ]);
+  return tools.filter(({ name }) => allowed.has(name));
 }
 
 export function executeCatalogLookup(
   catalog: readonly CatalogItem[],
-  rule: RuleDefinition | null,
+  rule: AttendanceDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
@@ -360,7 +371,7 @@ export function executeCatalogLookup(
 
 export function executeGetCheckoutLink(
   catalog: readonly CatalogItem[],
-  rule: RuleDefinition | null,
+  rule: AttendanceDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {
@@ -380,7 +391,7 @@ export function executeGetCheckoutLink(
         (' ' + normalizeCatalogText(entry.name) + ' ').includes(' ' + query + ' '),
       );
   }
-  if (!item && rule?.objective_type === 'sell_link') {
+  if (!item && productSteps(rule)) {
     const selected = selectedCatalogItems(catalog, rule);
     if (selected?.length === 1) item = selected[0];
   }
@@ -457,7 +468,7 @@ export function executeGetCheckoutLink(
 /** Produto que o contato diz ter pago: precisa ser pago, do catálogo e permitido pela regra. */
 export function executePaymentClaim(
   catalog: readonly CatalogItem[],
-  rule: RuleDefinition | null,
+  rule: AttendanceDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ) {

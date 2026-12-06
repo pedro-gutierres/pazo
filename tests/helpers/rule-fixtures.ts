@@ -58,13 +58,12 @@ export async function seedRule(
 ) {
   const id = tenantId + '-' + label;
   await db
-    .prepare(`INSERT INTO rules(id,tenant_id,name,objective_type,steps_json,behavior_json) VALUES(?1,?2,?3,?4,?5,?6)
+    .prepare(`INSERT INTO rules(id,tenant_id,name,steps_json,behavior_json) VALUES(?1,?2,?3,?4,?5)
     ON CONFLICT(id) DO NOTHING`)
     .bind(
       id,
       tenantId,
       label,
-      definition.objective_type,
       JSON.stringify(definition.steps),
       JSON.stringify(definition.behavior ?? {}),
     )

@@ -1,4 +1,3 @@
-import { businessAttendanceId } from '../../app/attendance-selection-contract';
 import { batch, effect, type ReadonlySignal, signal } from '@preact/signals';
 
 import type {
@@ -54,7 +53,8 @@ export const currentAccess = signal<
 >(null);
 
 export function usesBusinessAttendance() {
-  return currentAccess.value?.channels?.whatsapp?.rule?.id === businessAttendanceId;
+  const vertical = currentAccess.value?.vertical;
+  return vertical === 'agenda' || vertical === 'store';
 }
 
 export const sidebarWorkspaceOpen = signal(false);

@@ -7,12 +7,19 @@ import {
   itemBelongsToRule,
   normalizeCatalogText,
   selectedCatalogItems,
+  serviceIds,
   type StoredCatalogItem,
 } from '../catalog';
 import type { MeetingOffer, SupportedChannel } from '../channels';
-import { resolveAttendance, ruleMeeting, type RuleDefinition } from '../rules';
+import {
+  qualificationSteps,
+  resolveAttendance,
+  ruleMeeting,
+  type AttendanceDefinition,
+} from '../rules';
 import { buildClaudeMessages, type ChatTurn, type ImageAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
+import type { RegisteredAttendance } from '../shared/vertical-contract';
 import type { AttendanceSettings } from './attendance-settings-contract';
 import type { SimulationAction } from './actions';
 import { buildSystemPromptParts } from './prompt';
@@ -107,10 +114,11 @@ export interface AttendanceEngineInput {
   promptConfig?: BotConfig;
   catalog: readonly CatalogItem[];
   promptCatalog?: readonly CatalogItem[];
-  rule: RuleDefinition | null;
+  rule: AttendanceDefinition | null;
+  registered?: RegisteredAttendance;
   settings?: AttendanceSettings;
   promptSettings?: AttendanceSettings;
-  promptRule?: RuleDefinition | null;
+  promptRule?: AttendanceDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
   canBookCatalog: boolean;
@@ -168,7 +176,7 @@ export function cleanString(value: unknown, max = 160): string {
 
 function resolveServiceToBook(
   catalog: readonly CatalogItem[],
-  rule: RuleDefinition | null,
+  rule: AttendanceDefinition | null,
   allowCatalogActions: boolean,
   input: Record<string, unknown>,
 ): { offer?: StoredCatalogItem; inRule: boolean; isMeeting: boolean } {
@@ -177,10 +185,7 @@ function resolveServiceToBook(
   const serviceName = cleanString(input.service_name, 160);
   const normalizedName = normalizeCatalogText(serviceName);
   const allBookable = bookableCatalogServices(catalog);
-  const ruleServices =
-    rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
-      ? (selectedCatalogItems(catalog, rule) ?? [])
-      : [];
+  const ruleServices = serviceIds(rule) ? (selectedCatalogItems(catalog, rule) ?? []) : [];
 
   const findIn = (list: StoredCatalogItem[]) =>
     (serviceId ? list.find((item) => item.id === serviceId) : undefined) ??
@@ -266,7 +271,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
   const effort =
     selectedEffort && selectedEffort !== 'auto'
       ? selectedEffort
-      : rule?.objective_type === 'qualify_handoff'
+      : qualificationSteps(rule)
         ? 'medium'
         : env.CLAUDE_EFFORT;
   const simulation = mode === 'simulation';
@@ -289,7 +294,8 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
       returningCustomer,
       customerProfile: input.customerProfile,
       modules,
-      agendaEnabled: modules.agenda,
+      agendaEnabled: modules.agenda && scheduleMode !== 'request',
+      instructions: input.registered?.instructions,
       nowBrasiliaStr: brasiliaNow(),
       professionals,
     },
@@ -303,11 +309,11 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     allowCatalogActions,
     canBookCatalog,
     scheduleMode,
+    registeredTools: input.registered?.toolNames,
     simulation,
   });
 
-  const questions =
-    rule?.objective_type === 'qualify_handoff' ? rule.steps.qualification_questions : [];
+  const questions = qualificationSteps(rule)?.qualification_questions ?? [];
   const answered = new Set(runtime.qualification?.answered);
   const missing = () => questions.findIndex((_, index) => !answered.has(index + 1));
 
@@ -353,10 +359,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
   };
 
   if (questions.length) {
-    const promptQuestions =
-      promptRule?.objective_type === 'qualify_handoff'
-        ? promptRule.steps.qualification_questions
-        : questions;
+    const promptQuestions = qualificationSteps(promptRule)?.qualification_questions ?? questions;
     const checklist = promptQuestions
       .map(
         (question, index) =>

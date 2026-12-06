@@ -20,7 +20,7 @@ import {
   type ProfessionalScope,
   type StoredCatalogItem,
 } from './catalog-contract';
-import { ruleMeeting, type RuleDefinition } from '../rules';
+import { bookingSteps, productSteps, ruleMeeting, type AttendanceDefinition } from '../rules';
 import { ruleWebUrl } from '../rules';
 import type { CatalogItem, ProfessionalRecord } from '../shared/types';
 
@@ -128,33 +128,30 @@ export function serviceAdvancePayment(item: CatalogItem) {
     .join(' ');
 }
 
-export function serviceIds(rule?: RuleDefinition | null) {
+export function serviceIds(rule?: AttendanceDefinition | null) {
   const meeting = ruleMeeting(rule);
   if (meeting) return [meeting.service_id];
-  return rule?.objective_type === 'schedule_service' ? rule.steps.service_ids : undefined;
+  return bookingSteps(rule)?.service_ids;
 }
 
-export function catalogSelection(rule?: RuleDefinition | null) {
-  return (
-    serviceIds(rule) ??
-    (rule?.objective_type === 'sell_link' ? rule.steps.products.map((item) => item.id) : undefined)
-  );
+export function catalogSelection(rule?: AttendanceDefinition | null) {
+  return serviceIds(rule) ?? productSteps(rule)?.products.map((item) => item.id);
 }
 
-export function itemBelongsToRule(rule: RuleDefinition | null | undefined, id: string) {
+export function itemBelongsToRule(rule: AttendanceDefinition | null | undefined, id: string) {
   const selection = catalogSelection(rule);
   return Boolean(selection?.includes(id));
 }
 
 export function selectedCatalogItems(
   items: readonly CatalogItem[],
-  rule?: RuleDefinition | null,
+  rule?: AttendanceDefinition | null,
 ): StoredCatalogItem[] | undefined {
   const ids = catalogSelection(rule);
   if (!ids) return;
   const list = catalogItems(items);
   const selected = ids.map((id) => list.find((item): item is StoredCatalogItem => item?.id === id));
-  const isProduct = rule?.objective_type === 'sell_link';
+  const isProduct = Boolean(productSteps(rule));
   return selected.filter((item): item is StoredCatalogItem =>
     Boolean(
       item &&
@@ -167,15 +164,18 @@ export function selectedCatalogItems(
   );
 }
 
-export function allRuleServicesFree(items: readonly CatalogItem[], rule?: RuleDefinition | null) {
-  if (rule?.objective_type !== 'schedule_service') return false;
+export function allRuleServicesFree(
+  items: readonly CatalogItem[],
+  rule?: AttendanceDefinition | null,
+) {
+  if (!bookingSteps(rule)) return false;
   const selected = selectedCatalogItems(items, rule);
   return Boolean(selected?.length && selected.every((item) => item.pricing === 'free'));
 }
 
 export function catalogReady(
   items: readonly CatalogItem[],
-  rule: RuleDefinition,
+  rule: AttendanceDefinition,
   professionals?: ProfessionalRecord[],
 ) {
   const selected = selectedCatalogItems(items, rule);
@@ -205,12 +205,12 @@ export function catalogReady(
 export function catalogCheckoutReply(
   text: string,
   items: readonly CatalogItem[],
-  rule?: RuleDefinition | null,
+  rule?: AttendanceDefinition | null,
   options?: { allowCatalogActions?: boolean; extraAllowedUrls?: Iterable<string> },
 ) {
   const links = text.match(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`]+/gi) ?? [];
   if (!links.length) return text;
-  const sales = rule?.objective_type === 'sell_link' ? rule : undefined;
+  const sales = productSteps(rule) ? rule : undefined;
   const allowed = new Set<string>();
   if (sales) {
     for (const item of selectedCatalogItems(items, sales) ?? []) {

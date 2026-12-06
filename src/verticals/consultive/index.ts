@@ -18,15 +18,23 @@ function buildConsultivePromptInstructions(ctx: VerticalPromptContext): string {
   const handoffTarget = ctx.isTeam
     ? 'a pessoa responsável na equipe'
     : 'o responsável pelo negócio';
-  return `Qualifique o ${ctx.vocabulary.customerSingular} com as perguntas definidas e encaminhe para ${handoffTarget} quando estiver pronto.`;
+  return ctx.attendanceConfig.meeting === true
+    ? `Qualifique o ${ctx.vocabulary.customerSingular} antes de oferecer a reunião.`
+    : `Qualifique o ${ctx.vocabulary.customerSingular} com as perguntas definidas e encaminhe para ${handoffTarget} quando estiver pronto.`;
 }
 
 export const consultiveVertical: VerticalDefinition = {
   ...VERTICAL_CLIENT_REGISTRY.consultive,
   attendanceSchema: consultiveAttendanceSchema,
   aiTools: [
-    { name: 'record_qualification', description: 'Registra evidência de qualificação do lead.' },
-    { name: 'handoff_conversation', description: 'Encaminha a conversa para atendimento humano.' },
+    {
+      name: 'registrar_evidencia_qualificacao',
+      description: 'Registra evidência de qualificação do lead.',
+    },
+    {
+      name: 'oferecer_horario_reuniao',
+      description: 'Sugere um horário de reunião ao lead qualificado.',
+    },
   ],
   buildPromptInstructions: buildConsultivePromptInstructions,
   readinessItems: ['consultive_rule', 'channel_connected'],

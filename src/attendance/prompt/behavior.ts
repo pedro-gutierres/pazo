@@ -1,4 +1,4 @@
-import type { resolveAttendance } from '../../rules';
+import { bookingSteps, productSteps, type resolveAttendance } from '../../rules';
 import { offers } from '../../account';
 import type { BotConfig } from '../../shared/types';
 import type { PromptContext } from './prompt-types';
@@ -21,8 +21,8 @@ export function buildBehaviorSection(
 ): string[] {
   const health = context?.modules?.health === true;
   const rule = context?.rule;
-  const selling = rule?.objective_type === 'sell_link';
-  const scheduling = rule?.objective_type === 'schedule_service';
+  const selling = Boolean(productSteps(rule));
+  const scheduling = Boolean(bookingSteps(rule));
   const agenda = attendance.canSchedule;
   const businessName = cfg.business_name || 'nosso negócio';
 

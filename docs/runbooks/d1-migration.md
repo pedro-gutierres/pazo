@@ -82,3 +82,13 @@ Nos pilotos, acompanhe `ATTENDANCE_FIRST_REPLY`, `ATTENDANCE_OFFER_BLOCKED`, `AT
 `ATTENDANCE_VOICE_TEXT_FALLBACK` e `WHATSAPP_TYPING_INDICATOR`.
 Compare Baixo e Médio em fluxos equivalentes de qualificação e reunião. Registre taxa de conclusão correta,
 latência e consumo de tokens em `CLAUDE_USAGE` antes de habilitar mais canais.
+
+### Estrutura das regras e vínculos de canal
+
+Para uma cópia de pré-lançamento que já tenha `rules.objective_type` e
+`consultive_channel_rules`, ensaie o [ajuste da estrutura das regras](d1-updates/attendance-03-rule-shape.sql)
+em uma transação única. O ajuste preserva IDs, passos, preferências e vínculos. Uma regra
+cujo tipo anterior não corresponda aos passos interrompe a transação. Confira esses dados
+na cópia antes de reaplicar o ajuste. Compare os vínculos por negócio e canal e rode
+`PRAGMA foreign_key_check` após o ensaio. Para bancos com outras diferenças, compare o
+schema do alvo e ensaie o conjunto completo de mudanças antes da publicação.

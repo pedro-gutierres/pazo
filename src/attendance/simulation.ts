@@ -111,7 +111,7 @@ async function simulateAttendance(
       field = 'behavior';
       const behavior = validateRuleBehavior(draft.behavior);
       rule = {
-        ...definition,
+        steps: definition.steps,
         behavior,
         name,
         id: 'draft',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildCatalogSection } from '../../src/attendance/prompt/prompt-catalog';
-import { buildObjectiveSection } from '../../src/attendance/prompt/objectives';
+import { buildAttendanceTaskSection } from '../../src/attendance/prompt/attendance-task-prompt';
 import { buildAttendanceTools } from '../../src/attendance/tools';
 import { resolveAttendance } from '../../src/rules/contract';
 import type { CatalogItem } from '../../src/shared/types';
@@ -28,7 +28,7 @@ test('Produto gratuito chega à IA como gratuito, com link de entrega e sem fala
   const catalog = buildCatalogSection(items, { rule } as any, false, false).join('\n');
   assert.match(catalog, /E-book de cuidados \(Produto digital\) \[Preço: Gratuito\]/);
   assert.match(catalog, /Link de entrega: https:\/\/example\.test\/ebook/);
-  const objective = buildObjectiveSection(
+  const objective = buildAttendanceTaskSection(
     items,
     { rule } as any,
     resolveAttendance(rule, false),

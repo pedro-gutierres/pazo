@@ -65,9 +65,23 @@ export const firstStepList = [
 
 /** Guia de primeiros passos de um negócio que ainda não está com a IA ligada. */
 function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: string }) {
+  const shared = row.vertical === 'agenda' || row.vertical === 'store';
+  const steps = firstStepList.map((step) => {
+    if (!shared) return step;
+    if (step.key === 'rule')
+      return {
+        key: step.key,
+        label: 'Escolher o que a IA oferece e testar',
+        where: 'Ativação',
+        tab: 'ativacao',
+      };
+    if (step.key === 'catalog' && row.vertical === 'store')
+      return { ...step, where: 'Produtos', tab: 'catalogo/produtos' };
+    return step;
+  });
   const done = (key: (typeof firstStepList)[number]['key']) => key === 'created' || row.setup[key];
-  const count = firstStepList.filter((step) => done(step.key)).length;
-  const next = firstStepList.find((step) => !done(step.key));
+  const count = steps.filter((step) => done(step.key)).length;
+  const next = steps.find((step) => !done(step.key));
   const heading = 'overviewFirstSteps-' + row.slug;
   return (
     <section
@@ -80,7 +94,7 @@ function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: strin
           Primeiros passos · {row.name}
         </h2>
         <span class="text-[13px] tabular-nums text-pz-muted">
-          {count} de {firstStepList.length}
+          {count} de {steps.length}
         </span>
       </div>
       <p class="m-0 text-[13px] text-pz-muted">
@@ -88,7 +102,7 @@ function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: strin
         ligada.
       </p>
       <ol class="m-0 flex list-none flex-col divide-y divide-pz-line p-0">
-        {firstStepList.map((step) => {
+        {steps.map((step) => {
           const complete = done(step.key);
           const current = step === next;
           return (

@@ -4,7 +4,7 @@ import type { BotConfig } from '../../shared/types';
 import { buildBehaviorSection } from './behavior';
 import { buildBusinessSection } from './business';
 import { buildCatalogSection, resolveSingleSalesLink } from './prompt-catalog';
-import { buildObjectiveSection } from './objectives';
+import { buildAttendanceTaskSection } from './attendance-task-prompt';
 import { buildPlaybookSection } from './prompt-playbook';
 import { buildMediaConductSection, buildSecuritySection } from './security';
 import type { PromptContext, SystemPromptParts } from './prompt-types';
@@ -100,7 +100,7 @@ export function buildSystemPromptParts(
     '',
     context?.support ? 'O QUE FAZER NESTA CONVERSA (SUPORTE)' : 'O QUE FAZER NESTA CONVERSA',
     'Siga o expediente, os preços cadastrados e as políticas do negócio acima.',
-    ...buildObjectiveSection(catalog, context, attendance),
+    ...buildAttendanceTaskSection(catalog, context, attendance),
     ...buildBehaviorSection(cfg, context, attendance, allFree, singleLink),
     '',
     ...buildMediaConductSection(health),

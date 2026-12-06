@@ -5,7 +5,7 @@ import {
   serviceAdvancePayment,
 } from '../../catalog';
 import { formatOfferPrice } from '../../catalog';
-import type { RuleDefinition } from '../../rules';
+import { productSteps, type AttendanceDefinition } from '../../rules';
 import type { CatalogItem } from '../../shared/types';
 import type { PromptContext } from './prompt-types';
 
@@ -85,11 +85,8 @@ export function buildCatalogSection(
   const otherItems = selected
     ? activeItems.filter((item) => !item.id || !selectedIds.has(item.id))
     : [];
-  const productGuidance = new Map(
-    rule?.objective_type === 'sell_link'
-      ? rule.steps.products.map((entry) => [entry.id, entry.guidance])
-      : [],
-  );
+  const products = productSteps(rule)?.products;
+  const productGuidance = new Map(products?.map((entry) => [entry.id, entry.guidance]));
 
   const lines: string[] = [];
   const hasAdvancePayment = activeItems.some(serviceAdvancePayment);
@@ -107,7 +104,7 @@ export function buildCatalogSection(
           hidePrice,
           includeDetails: true,
           guidance: productGuidance.get(item.id),
-          includeCheckout: rule?.objective_type === 'sell_link',
+          includeCheckout: Boolean(products),
         }),
       );
     }
@@ -160,10 +157,11 @@ export function buildCatalogSection(
 
 export function resolveSingleSalesLink(
   catalog: readonly CatalogItem[],
-  rule?: RuleDefinition | null,
+  rule?: AttendanceDefinition | null,
 ): string {
-  if (rule?.objective_type !== 'sell_link' || rule.steps.products.length !== 1) return '';
-  const firstProduct = rule.steps.products[0];
+  const products = productSteps(rule)?.products;
+  if (products?.length !== 1) return '';
+  const firstProduct = products[0];
   if (!firstProduct) return '';
   const item = catalogItems(catalog).find((entry) => entry.id === firstProduct.id);
   if (!item || item.no_checkout_url === true) return '';

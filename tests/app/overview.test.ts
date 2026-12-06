@@ -193,8 +193,13 @@ test('overview reports the first steps of each business from its saved setup', a
   );
   seedCatalogFixture(db.sqlite, 'clienta', [{ id: 'corte', name: 'Corte', kind: 'service' }]);
   db.sqlite.exec(
-    `INSERT INTO rules(id,tenant_id,name,objective_type) VALUES('r1','clienta','Agendar','schedule_service')`,
+    `INSERT INTO rules(id,tenant_id,name,steps_json) VALUES('r1','clienta','Agendar','{"service_ids":["corte"]}')`,
   );
+  assert.equal((await steps()).rule, false);
+  db.sqlite.exec(`INSERT INTO agenda_attendance(tenant_id,service_ids_json,selection_version)
+    VALUES('clienta','["corte"]','2026-12-06T00:00:00.000Z')
+    ON CONFLICT(tenant_id) DO UPDATE SET
+      service_ids_json=excluded.service_ids_json,selection_version=excluded.selection_version`);
   const after = await steps();
   assert.equal(after.catalog, true);
   assert.equal(after.rule, true);

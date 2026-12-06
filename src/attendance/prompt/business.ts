@@ -4,8 +4,14 @@ import {
   professionalOffers,
   professionalScope,
   selectedCatalogItems,
+  serviceIds,
 } from '../../catalog';
-import { ruleMeeting, meetingAllowsProfessional, type RuleDefinition } from '../../rules';
+import {
+  bookingSteps,
+  ruleMeeting,
+  meetingAllowsProfessional,
+  type AttendanceDefinition,
+} from '../../rules';
 import type { BotConfig, CatalogItem, ProfessionalRecord } from '../../shared/types';
 import {
   type BusinessOffering,
@@ -21,14 +27,11 @@ import type { PromptContext } from './prompt-types';
 function formatProfessionalServices(
   professional: ProfessionalRecord,
   catalog: readonly CatalogItem[],
-  rule: RuleDefinition | null | undefined,
+  rule: AttendanceDefinition | null | undefined,
   allowCatalogActions: boolean,
 ): string {
   const scope = professionalScope(professional);
-  const ruleServices =
-    rule && rule.objective_type !== 'sell_link' && rule.objective_type !== 'support_triage'
-      ? selectedCatalogItems(catalog, rule)
-      : undefined;
+  const ruleServices = serviceIds(rule) ? selectedCatalogItems(catalog, rule) : undefined;
   const candidateServices =
     allowCatalogActions || !ruleServices?.length ? bookableCatalogServices(catalog) : ruleServices;
   if (candidateServices.length > 0) {
@@ -85,7 +88,7 @@ export function buildBusinessSection(
 ): string[] {
   const health = context?.modules?.health === true;
   const rule = context?.rule;
-  const scheduling = rule?.objective_type === 'schedule_service';
+  const scheduling = Boolean(bookingSteps(rule));
   const meeting = ruleMeeting(rule);
   const businessName = cfg.business_name || 'nosso negócio';
   const isSolo = cfg.team_structure === 'solo';

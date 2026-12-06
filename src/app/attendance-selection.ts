@@ -40,13 +40,11 @@ function asRule(selection: AttendanceSelection): ResolvedRule {
     ? {
         ...info,
         name: 'Atendimento da Agenda',
-        objective_type: 'schedule_service',
         steps: { service_ids: selection.service_ids, delay_tolerance: selection.delay_tolerance },
       }
     : {
         ...info,
         name: 'Atendimento da Loja',
-        objective_type: 'sell_link',
         steps: { products: selection.products },
       };
 }

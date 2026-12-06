@@ -6,7 +6,12 @@ export {
   sameAttendanceSnapshot,
 } from './changes';
 export {
+  bookingSteps,
+  productSteps,
+  qualificationSteps,
+  supportSteps,
   isServiceBooking,
+  type AttendanceDefinition,
   meetingAllowsProfessional,
   resolveAttendance,
   ruleMeeting,
@@ -41,6 +46,8 @@ export {
   ruleCanScheduleSql,
   ruleReference,
   ruleSummary,
+  ruleEditorDefinition,
+  ruleObjectiveFromSteps,
   ruleVersion,
   updateRuleAndPause,
 } from './rules-repo';

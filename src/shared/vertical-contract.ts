@@ -76,6 +76,11 @@ export interface VerticalAiToolSpec {
   description: string;
 }
 
+export interface RegisteredAttendance {
+  instructions: string;
+  toolNames: readonly string[];
+}
+
 export interface VerticalPromptContext {
   isTeam: boolean;
   vocabulary: VerticalVocabulary;

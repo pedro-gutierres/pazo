@@ -48,10 +48,16 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   gravação confere a versão dessa origem e mantém os campos comuns já preenchidos, incluindo
   listas de perguntas ou objeções que já tenham conteúdo.
 - O motor combina `attendance_settings` (dono: `attendance`) com as ofertas em uso.
+  Ele reconhece agendamento, venda e qualificação pelos passos cadastrados. O D1 valida esse
+  formato em `rules.steps_json`. O editor antigo ainda recebe o tipo inferido nos contratos HTTP.
+  A configuração da Agenda e da Loja e a qualificação do Consultivo recebem as instruções e
+  ferramentas do registro de tipos. As permissões para agir fora das ofertas continuam
+  validadas em cada ação.
   Consultivo usa a regra do canal. Durante a migração, um negócio Agenda ou Loja que ainda
   não salvou suas ofertas usa o vínculo atual. Depois da primeira gravação, o negócio
   edita as ofertas, o jeito de falar e as respostas em Ativação. Os vínculos antigos
-  ficam fora do atendimento e das edições desse negócio.
+  ficam fora do atendimento e das edições desse negócio. O menu e os primeiros passos de
+  Agenda e Loja levam à Ativação para escolher ofertas, enquanto o Consultivo abre Regras.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
   aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
   O perfil (`offerings`, `business_description`, `in_person_location`, `product_delivery`

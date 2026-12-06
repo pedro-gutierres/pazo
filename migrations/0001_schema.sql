@@ -325,10 +325,20 @@ CREATE TABLE rules (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  objective_type TEXT NOT NULL CHECK(objective_type IN (
-    'schedule_service','qualify_handoff','sell_link','support_triage'
-  )),
-  steps_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(steps_json) AND json_type(steps_json)='object'),
+  steps_json TEXT NOT NULL CHECK(json_valid(steps_json) AND json_type(steps_json)='object' AND
+    CASE
+      WHEN json_type(steps_json,'$.service_ids') IS NOT NULL THEN
+        json_type(steps_json,'$.service_ids') IS 'array'
+        AND json_type(steps_json,'$.products') IS NULL
+        AND json_type(steps_json,'$.qualification_questions') IS NULL
+      WHEN json_type(steps_json,'$.products') IS NOT NULL THEN
+        json_type(steps_json,'$.products') IS 'array'
+        AND json_type(steps_json,'$.qualification_questions') IS NULL
+      WHEN json_type(steps_json,'$.qualification_questions') IS NOT NULL THEN
+        json_type(steps_json,'$.qualification_questions') IS 'array'
+        AND coalesce(json_extract(steps_json,'$.attendance_mode') IN ('chat','local_agenda_with_room_link'),0)
+      ELSE json_type(steps_json,'$.faq_items') IS 'array'
+    END),
   behavior_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(behavior_json) AND json_type(behavior_json)='object'),
   active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

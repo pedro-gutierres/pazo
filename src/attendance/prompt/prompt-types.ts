@@ -1,4 +1,4 @@
-import type { RuleDefinition } from '../../rules';
+import type { AttendanceDefinition } from '../../rules';
 import type { WorkspaceModules } from '../../account';
 import type { SystemPromptParts } from '../../shared/claude';
 import type { CatalogItem, ProfessionalRecord } from '../../shared/types';
@@ -11,7 +11,8 @@ export interface PromptContext {
   nowBrasiliaStr?: string;
   simulation?: boolean;
   support?: boolean;
-  rule?: RuleDefinition | null;
+  instructions?: string;
+  rule?: AttendanceDefinition | null;
   settings?: AttendanceSettings;
   catalog?: readonly CatalogItem[];
   allowCatalogActions?: boolean;

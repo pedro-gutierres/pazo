@@ -1,6 +1,6 @@
 import { freeServiceSlots } from '../agenda';
 import { formatBookingTime } from '../catalog';
-import { ruleWhatsAppLink } from '../rules';
+import { qualificationSteps, ruleWhatsAppLink, supportSteps } from '../rules';
 import { validLocalDate } from '../shared/dates';
 import { logInfo } from '../shared/log';
 import {
@@ -40,6 +40,9 @@ export async function executeEngineTool(
     fallback,
     safeLink,
   } = ctx;
+
+  if (input.registered && !ctx.tools.some(({ name }) => name === toolName))
+    return { payload: { ok: false, error: 'tool_unavailable' }, isError: true };
 
   let payload: Record<string, unknown>;
   let isError = false;
@@ -345,7 +348,7 @@ export async function executeEngineTool(
         };
         break;
       }
-      if (rule?.objective_type === 'qualify_handoff' && !isSupport && missing() >= 0) {
+      if (qualificationSteps(rule) && !isSupport && missing() >= 0) {
         state.offerBlocked = true;
         isError = true;
         payload = {
@@ -359,8 +362,8 @@ export async function executeEngineTool(
       const canFallbackHandoff =
         !isSupport &&
         attendance.unfilled_fallback === 'aguardar_especialista' &&
-        rule?.objective_type !== 'qualify_handoff';
-      const canSupportHandoff = isSupport || rule?.objective_type === 'support_triage';
+        !qualificationSteps(rule);
+      const canSupportHandoff = isSupport || Boolean(supportSteps(rule));
 
       if (!canCommercialHandoff && !canFallbackHandoff && !canSupportHandoff) {
         isError = true;

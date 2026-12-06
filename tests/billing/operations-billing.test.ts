@@ -185,11 +185,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   )
     .bind(insertedPro.meta.last_row_id, workspace.id)
     .run();
-  const rulesSql = await env.DB.prepare(
-    "SELECT sql FROM sqlite_master WHERE type='table' AND name='rules'",
-  ).first<string>('sql');
-  const defaultRule =
-    workspace.modules.agenda && rulesSql?.includes('schedule_service') ? serviceRule : handoffRule;
+  const defaultRule = workspace.modules.agenda ? serviceRule : handoffRule;
   const rule = await seedRule(env.DB, workspace.id, { ...defaultRule, behavior: immediate });
   await env.DB.prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
     .bind(workspace.id, JSON.stringify(businessConfig))
@@ -2681,11 +2677,20 @@ test('Schema e sequência de migrações garantem integridade, chaves estrangeir
     0,
   );
   db.sqlite.exec("INSERT INTO tenants(id,name) VALUES('t-check','Negócio')");
-  for (const legacyObjective of ['schedule_free', 'schedule_paid']) {
-    assert.throws(() =>
-      db.sqlite.exec(
-        `INSERT INTO rules(id,tenant_id,name,objective_type,steps_json) VALUES('bad','t-check','Legado','${legacyObjective}','{}')`,
-      ),
+  const ruleColumns = db.sqlite
+    .prepare("PRAGMA table_info('rules')")
+    .all()
+    .map((column) => column.name);
+  assert.ok(!ruleColumns.includes('objective_type'));
+  for (const steps of [{}, { service_ids: [], products: [] }, { qualification_questions: [] }]) {
+    assert.throws(
+      () =>
+        db.sqlite
+          .prepare(
+            "INSERT INTO rules(id,tenant_id,name,steps_json) VALUES('bad','t-check','Formato inválido',?)",
+          )
+          .run(JSON.stringify(steps)),
+      /CHECK constraint failed/,
     );
   }
 });

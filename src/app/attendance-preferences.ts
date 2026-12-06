@@ -3,7 +3,13 @@ import {
   readAttendanceSettings,
   type AttendanceSettings,
 } from '../attendance';
-import { loadWorkspaceRules, type ResolvedRule } from '../rules';
+import {
+  bookingSteps,
+  productSteps,
+  supportSteps,
+  loadWorkspaceRules,
+  type ResolvedRule,
+} from '../rules';
 import { AppError } from '../shared/errors';
 import type { Tenant } from '../shared/types';
 import type {
@@ -72,10 +78,12 @@ export function suggestedAttendanceSelection(
   if (!source) return null;
   const { rule } = source;
   const common = { updated_at: null, allow_catalog_actions: source.allow };
-  if (tenant.vertical === 'agenda' && rule.objective_type === 'schedule_service')
-    return { ...common, vertical: 'agenda', ...pickAgendaOffers(rule.steps) };
-  if (tenant.vertical === 'store' && rule.objective_type === 'sell_link')
-    return { ...common, vertical: 'store', products: rule.steps.products };
+  const booking = bookingSteps(rule);
+  const sales = productSteps(rule);
+  if (tenant.vertical === 'agenda' && booking)
+    return { ...common, vertical: 'agenda', ...pickAgendaOffers(booking) };
+  if (tenant.vertical === 'store' && sales)
+    return { ...common, vertical: 'store', products: sales.products };
   return null;
 }
 
@@ -87,13 +95,12 @@ export function applyAttendanceOfferPreferences(
   selection: AttendanceSelection,
   rule?: ResolvedRule,
 ): AttendanceSelection {
-  if (selection.vertical === 'agenda' && rule?.objective_type === 'schedule_service')
-    return {
-      ...selection,
-      delay_tolerance: selection.delay_tolerance ?? rule.steps.delay_tolerance,
-    };
-  if (selection.vertical === 'store' && rule?.objective_type === 'sell_link') {
-    const guidance = new Map(rule.steps.products.map((item) => [item.id, item.guidance]));
+  const booking = bookingSteps(rule);
+  const sales = productSteps(rule);
+  if (selection.vertical === 'agenda' && booking)
+    return { ...selection, delay_tolerance: selection.delay_tolerance ?? booking.delay_tolerance };
+  if (selection.vertical === 'store' && sales) {
+    const guidance = new Map(sales.products.map((item) => [item.id, item.guidance]));
     return {
       ...selection,
       products: selection.products.map((item) => ({
@@ -126,8 +133,6 @@ export function importAttendancePreferences(
       : 'objections' in rule.steps
         ? (rule.steps.objections ?? [])
         : [],
-    escalation:
-      stored?.escalation ??
-      (rule.objective_type === 'support_triage' ? rule.steps.escalation_rule : undefined),
+    escalation: stored?.escalation ?? supportSteps(rule)?.escalation_rule,
   };
 }

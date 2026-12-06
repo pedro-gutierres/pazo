@@ -547,6 +547,19 @@ for (const vertical of ['agenda', 'store'] as const) {
         if (call === 1) {
           const prompt = body.system.map((item: { text: string }) => item.text).join('\n');
           assert.match(prompt, vertical === 'agenda' ? /Limpeza Profunda/ : /Kit Cuidados/);
+          assert.match(
+            prompt,
+            vertical === 'agenda'
+              ? /Conduza o cliente até escolher um serviço/
+              : /Apresente os produtos como parte do time de atendimento/,
+          );
+          const toolNames = body.tools.map((tool: { name: string }) => tool.name);
+          assert.ok(
+            toolNames.includes(vertical === 'agenda' ? 'agendar_horario' : 'obter_link_compra'),
+          );
+          assert.ok(
+            !toolNames.includes(vertical === 'agenda' ? 'obter_link_compra' : 'agendar_horario'),
+          );
           return vertical === 'agenda'
             ? claudeToolUse('agendar_horario', {
                 service_id: 'limpeza',

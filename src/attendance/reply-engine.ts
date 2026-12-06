@@ -1,4 +1,5 @@
 import { commercialAccess, tenantConfig } from '../account';
+import { registeredAttendance } from '../app/attendance-registration';
 import { listProfessionals } from '../agenda';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
 import {
@@ -14,7 +15,7 @@ import {
   type MeetingOffer,
   type ReplyRun,
 } from '../channels';
-import { resolveAttendance, type ResolvedRule } from '../rules';
+import { qualificationSteps, resolveAttendance, type ResolvedRule } from '../rules';
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { logInfo, logWarn } from '../shared/log';
 import type { ChannelReplyJob, Env, Tenant } from '../shared/types';
@@ -148,16 +149,15 @@ export async function generateReplyDelivery(
       });
     }
 
-    const qualify = rule?.objective_type === 'qualify_handoff';
+    const qualify = Boolean(qualificationSteps(rule));
     const currentText = qualify
       ? rows.flatMap((row) => (row.body ? [`[Mensagem ${row.id}] ${row.body}`] : [])).join('\n\n')
       : usefulText;
     const firstRow = rows[0];
     if (!firstRow) return null;
     const history = await replyHistory(env, job, firstRow.id, currentText, qualify);
-    const progress = qualify
-      ? await readQualification(env.DB, tenant.id, job.conversationId, rule)
-      : null;
+    const progress =
+      qualify && rule ? await readQualification(env.DB, tenant.id, job.conversationId, rule) : null;
     const professionals = canBookAny ? await listProfessionals(env.DB, tenant.id, true) : [];
     const runtime = createProductionRuntime({
       env,
@@ -186,6 +186,7 @@ export async function generateReplyDelivery(
         allowCatalogActions,
         canBookCatalog,
         scheduleMode: tenant.schedule_mode,
+        registered: registeredAttendance(tenant, rule, config, allowCatalogActions),
         returningCustomer,
         customerProfile: returningCustomer
           ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)

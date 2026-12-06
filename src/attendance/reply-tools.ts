@@ -22,7 +22,12 @@ import {
   type SupportedChannel,
 } from '../channels';
 import { recordInformedCharge } from '../payments';
-import { meetingAllowsProfessional, ruleMeeting, type ResolvedRule } from '../rules';
+import {
+  meetingAllowsProfessional,
+  ruleMeeting,
+  qualificationSteps,
+  type ResolvedRule,
+} from '../rules';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import type { AttendanceRuntime, MeetingProposalOutcome } from './engine';
@@ -134,7 +139,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
 
   return {
     qualification:
-      rule?.objective_type === 'qualify_handoff' && answeredQuestionIds
+      rule && qualificationSteps(rule) && answeredQuestionIds
         ? {
             answered: answeredQuestionIds,
             save: (evidence) => saveQualification(env.DB, job, rule, evidence),

@@ -1,21 +1,22 @@
 import { catalogItems } from '../../catalog';
-import type { RuleDefinition } from '../../rules';
+import { qualificationSteps, type AttendanceDefinition } from '../../rules';
 import type { CatalogItem } from '../../shared/types';
 import { redactSecrets, withoutActionTags } from '../text';
 import type { AttendanceSettings } from '../attendance-settings-contract';
 
 export function buildPlaybookSection(
   catalog: readonly CatalogItem[],
-  rule?: RuleDefinition | null,
+  rule?: AttendanceDefinition | null,
   settings?: AttendanceSettings,
 ): string[] {
   const items = catalogItems(catalog);
   const targetName = (id?: string) => (id ? items.find((item) => item.id === id)?.name || id : '');
   const lines: string[] = [];
 
-  if (rule?.objective_type === 'qualify_handoff' && rule.steps.qualification_questions.length > 0) {
+  const questions = qualificationSteps(rule)?.qualification_questions ?? [];
+  if (questions.length) {
     lines.push('', 'PERGUNTAS DE QUALIFICAÇÃO');
-    for (const question of rule.steps.qualification_questions) {
+    for (const question of questions) {
       lines.push(`- ${question}`);
     }
   }

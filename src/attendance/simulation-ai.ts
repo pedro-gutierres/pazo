@@ -1,15 +1,17 @@
 import { tenantConfig } from '../account';
 import { businessOfferings, inPersonLocations, productDeliveryModes } from '../account';
 import { parseWorkspaceModules } from '../account';
+import { registeredAttendance } from '../app/attendance-registration';
 import { listProfessionals } from '../agenda';
 import { formatBookingTime, professionalOffersService } from '../catalog';
 import type { SupportedChannel } from '../channels';
 import { channelConfig } from '../channels';
 import {
   ruleMeeting,
+  qualificationSteps,
   meetingAllowsProfessional,
   resolveAttendance,
-  type RuleDefinition,
+  type AttendanceDefinition,
   type ResolvedRule,
 } from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
@@ -152,10 +154,7 @@ export async function askContactSimulation(
             professionalOffersService(professional, meeting.service_id),
         )?.name
       : undefined) ?? 'Especialista (exemplo)';
-  const questionCount =
-    selectedRule?.objective_type === 'qualify_handoff'
-      ? selectedRule.steps.qualification_questions.length
-      : 0;
+  const questionCount = qualificationSteps(selectedRule)?.qualification_questions.length ?? 0;
   const evidence = new Set(previous.qualification);
   let offeredSlot = previous.offeredSlot;
   const sources = new Map<number, string>();
@@ -224,11 +223,12 @@ export async function askContactSimulation(
     rule: selectedRule,
     settings,
     promptSettings: sanitizeSimulationPrompt(settings) as AttendanceSettings | undefined,
-    promptRule: sanitizeSimulationPrompt(selectedRule) as RuleDefinition | null,
+    promptRule: sanitizeSimulationPrompt(selectedRule) as AttendanceDefinition | null,
     modules,
     allowCatalogActions,
     canBookCatalog,
     scheduleMode: tenant.schedule_mode,
+    registered: registeredAttendance(tenant, selectedRule, original, allowCatalogActions),
     professionals,
     returningCustomer,
     customerProfile: returningCustomer

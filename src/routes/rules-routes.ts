@@ -12,6 +12,8 @@ import {
   deleteRuleAndUnlink,
   findRule,
   ruleVersion,
+  ruleEditorDefinition,
+  ruleObjectiveFromSteps,
   listRules,
   updateRuleAndPause,
   validateEffectiveRule,
@@ -62,8 +64,12 @@ export async function handleRuleRoutes(
           channelConfig(tenant.channels, channel).allow_catalog_actions === true,
       }));
   }
-  const detail = ({ professional_active: _, ...rule }: ResolvedRule) => ({
-    ...rule,
+  const detail = (rule: ResolvedRule) => ({
+    ...ruleEditorDefinition(rule),
+    id: rule.id,
+    name: rule.name,
+    updated_at: rule.updated_at,
+    ...(rule.catalog_ready === undefined ? {} : { catalog_ready: rule.catalog_ready }),
     channels: uses(rule.id),
   });
   if (method === 'GET') {
@@ -109,11 +115,11 @@ export async function handleRuleRoutes(
   const input = await readJsonBody(request, ruleSaveBody, ruleBodyLimit);
   if (previous && input.updated_at !== previous.updated_at) return conflict();
   const definition = validateRuleDefinition(
-    input.objective_type ?? previous?.objective_type,
+    input.objective_type ?? (previous && ruleObjectiveFromSteps(previous.steps)),
     input.steps ?? previous?.steps,
   );
   const rule: ResolvedRule = {
-    ...definition,
+    steps: definition.steps,
     behavior:
       input.behavior === undefined ? previous?.behavior : validateRuleBehavior(input.behavior),
     id: previous?.id ?? crypto.randomUUID(),
@@ -135,7 +141,6 @@ export async function handleRuleRoutes(
   const channels = uses(previous.id);
   if (
     rule.name === previous.name &&
-    rule.objective_type === previous.objective_type &&
     JSON.stringify(rule.steps) === JSON.stringify(previous.steps) &&
     JSON.stringify(rule.behavior ?? {}) === JSON.stringify(previous.behavior ?? {})
   ) {
@@ -151,7 +156,6 @@ export async function handleRuleRoutes(
         previous.updated_at,
         snapshot,
         rule.name,
-        rule.objective_type,
         rule.steps,
         rule.behavior,
         impact,

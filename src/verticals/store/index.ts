@@ -30,7 +30,11 @@ export const storeVertical: VerticalDefinition = {
   attendanceSchema: storeAttendanceSchema,
   aiTools: [
     {
-      name: 'report_payment_claim',
+      name: 'obter_link_compra',
+      description: 'Obtém o link ou as instruções de compra do produto.',
+    },
+    {
+      name: 'registrar_pagamento_informado',
       description: 'Registra pagamento informado pelo cliente para conferência.',
     },
   ],

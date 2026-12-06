@@ -136,7 +136,7 @@ type OverviewTenant = TenantRow & {
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
   has_catalog: number;
-  rule_count: number;
+  has_attendance: number;
   pending_attendance: number;
   pending_claims: number;
 };
@@ -151,7 +151,7 @@ function firstSteps(tenant: OverviewTenant, whatsappHealth?: string | null) {
   return {
     settings: workspaceSettingsMissing(config, parseWorkspaceModules(tenant)).length === 0,
     catalog: Number(tenant.has_catalog) === 1,
-    rule: Number(tenant.rule_count) > 0,
+    rule: Number(tenant.has_attendance) === 1,
     channel: whatsapp || tenant.instagram_status === 'connected',
     active: tenant.whatsapp_ai_enabled === 1 || tenant.instagram_ai_enabled === 1,
   };
@@ -171,7 +171,15 @@ export async function accountOverview(
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,
-      (SELECT count(*) FROM rules r WHERE r.tenant_id=tenants.id) AS rule_count,
+      CASE tenants.vertical
+        WHEN 'agenda' THEN EXISTS (
+          SELECT 1 FROM agenda_attendance aa WHERE aa.tenant_id=tenants.id AND aa.selection_version IS NOT NULL)
+        WHEN 'store' THEN EXISTS (
+          SELECT 1 FROM store_attendance sa WHERE sa.tenant_id=tenants.id AND json_array_length(sa.featured_products_json)>0)
+        ELSE EXISTS (
+          SELECT 1 FROM rules r WHERE r.tenant_id=tenants.id AND r.active=1
+            AND json_type(r.steps_json,'$.qualification_questions')='array')
+      END AS has_attendance,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
       (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims
       ${tenantOfferFrom}
@@ -229,6 +237,7 @@ export async function accountOverview(
     return {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
+      vertical: tenant.vertical,
       owns,
       metrics: rowMetrics,
       agenda: parseWorkspaceModules(tenant).agenda,

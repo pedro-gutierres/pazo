@@ -188,18 +188,47 @@ export type RuleBehavior = Partial<Record<keyof typeof ruleBehaviorTextLimits, s
   unfilled_fallback?: (typeof ruleFallbacks)[number];
 };
 
+type ServiceBooking = Playbook & { service_ids: string[]; delay_tolerance?: string };
+type Qualification =
+  | (Qualifying & { attendance_mode: 'chat'; whatsapp_phone?: string })
+  | MeetingSteps;
+type ProductSales = Playbook & { products: CatalogProductSelection[] };
+type SupportPlaybook = { faq_items: FaqItem[]; escalation_rule?: string };
+
+export type AttendanceDefinition = {
+  behavior?: RuleBehavior;
+  steps: ServiceBooking | Qualification | ProductSales | SupportPlaybook;
+};
+
 export type RuleDefinition = { behavior?: RuleBehavior } & (
-  | {
-      objective_type: 'schedule_service';
-      steps: Playbook & { service_ids: string[]; delay_tolerance?: string };
-    }
-  | {
-      objective_type: 'qualify_handoff';
-      steps: (Qualifying & { attendance_mode: 'chat'; whatsapp_phone?: string }) | MeetingSteps;
-    }
-  | { objective_type: 'sell_link'; steps: Playbook & { products: CatalogProductSelection[] } }
-  | { objective_type: 'support_triage'; steps: { faq_items: FaqItem[]; escalation_rule?: string } }
+  | { objective_type: 'schedule_service'; steps: ServiceBooking }
+  | { objective_type: 'qualify_handoff'; steps: Qualification }
+  | { objective_type: 'sell_link'; steps: ProductSales }
+  | { objective_type: 'support_triage'; steps: SupportPlaybook }
 );
+
+export function bookingSteps(attendance?: AttendanceDefinition | null) {
+  const steps = attendance?.steps;
+  return steps && 'service_ids' in steps ? steps : undefined;
+}
+
+export function qualificationSteps(attendance?: AttendanceDefinition | null) {
+  const steps = attendance?.steps;
+  return steps && 'qualification_questions' in steps ? steps : undefined;
+}
+
+export function productSteps(attendance?: AttendanceDefinition | null) {
+  const steps = attendance?.steps;
+  return steps && 'products' in steps ? steps : undefined;
+}
+
+export function supportSteps(attendance?: AttendanceDefinition | null) {
+  const steps = attendance?.steps;
+  return steps &&
+    !('service_ids' in steps || 'qualification_questions' in steps || 'products' in steps)
+    ? steps
+    : undefined;
+}
 
 export type Rule = RuleDefinition & { id: string; name: string; updated_at: string };
 export type RuleSummary = Pick<Rule, 'id' | 'name' | 'updated_at' | 'objective_type'>;
@@ -210,19 +239,18 @@ export type RuleChannel = {
 };
 export type ListedRule = RuleSummary & { channels: RuleChannel[] };
 export type RuleDetail = Rule & { channels: RuleChannel[] };
-export type ResolvedRule = Rule & {
-  professional_active: boolean;
-  catalog_ready?: boolean;
-  allow_catalog_actions?: boolean;
-};
+export type ResolvedRule = AttendanceDefinition &
+  Pick<RuleSummary, 'id' | 'name' | 'updated_at'> & {
+    professional_active: boolean;
+    catalog_ready?: boolean;
+    allow_catalog_actions?: boolean;
+  };
 export type RuleImpact = { channel: SupportedChannel; pauses: boolean };
 export type RuleConfirmation = { confirmation: string; impact: RuleImpact[] };
 
-export function ruleMeeting(rule?: RuleDefinition | null) {
-  return rule?.objective_type === 'qualify_handoff' &&
-    rule.steps.attendance_mode === 'local_agenda_with_room_link'
-    ? rule.steps
-    : null;
+export function ruleMeeting(rule?: AttendanceDefinition | null) {
+  const steps = qualificationSteps(rule);
+  return steps?.attendance_mode === 'local_agenda_with_room_link' ? steps : null;
 }
 
 export function meetingAllowsProfessional(meeting: ReturnType<typeof ruleMeeting>, id: number) {
@@ -237,16 +265,16 @@ export function whatsAppContactLink(raw?: string, message?: string) {
   return 'https://wa.me/' + phone + (message ? '?text=' + encodeURIComponent(message) : '');
 }
 
-export function ruleWhatsAppLink(rule?: RuleDefinition | null) {
-  if (rule?.objective_type !== 'qualify_handoff' || rule.steps.attendance_mode !== 'chat') return;
-  return whatsAppContactLink(rule.steps.whatsapp_phone);
+export function ruleWhatsAppLink(rule?: AttendanceDefinition | null) {
+  const steps = qualificationSteps(rule);
+  if (steps?.attendance_mode === 'chat') return whatsAppContactLink(steps.whatsapp_phone);
 }
 
-export function isServiceBooking(rule?: RuleDefinition | null) {
-  return rule?.objective_type === 'schedule_service';
+export function isServiceBooking(rule?: AttendanceDefinition | null) {
+  return Boolean(bookingSteps(rule));
 }
 
-export function resolveAttendance(rule: RuleDefinition | null | undefined, agenda: boolean) {
+export function resolveAttendance(rule: AttendanceDefinition | null | undefined, agenda: boolean) {
   const attendance = rule?.behavior;
   const delay = attendance?.response_delay_seconds;
   const meeting = ruleMeeting(rule);
@@ -258,8 +286,8 @@ export function resolveAttendance(rule: RuleDefinition | null | undefined, agend
     requiresAgenda,
     canSchedule: agenda && requiresAgenda,
     canHandoff:
-      (rule?.objective_type === 'qualify_handoff' && rule.steps.attendance_mode === 'chat') ||
-      (rule?.objective_type === 'support_triage' && Boolean(rule.steps.escalation_rule)),
+      qualificationSteps(rule)?.attendance_mode === 'chat' ||
+      Boolean(supportSteps(rule)?.escalation_rule),
   };
 }
 

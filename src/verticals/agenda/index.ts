@@ -19,6 +19,8 @@ export const agendaAttendanceSchema = v.object({
 export type AgendaAttendanceConfig = v.InferOutput<typeof agendaAttendanceSchema>;
 
 function buildAgendaPromptInstructions(ctx: VerticalPromptContext): string {
+  if (ctx.attendanceConfig.canBook === false)
+    return 'Ajude a escolher o serviço e oriente o contato a confirmar a disponibilidade com a equipe.';
   const scope = ctx.isTeam
     ? 'Mostre os horários livres da equipe e agende com uma pessoa disponível que faça o serviço.'
     : 'Mostre os horários livres e agende o atendimento diretamente na agenda.';
@@ -29,10 +31,9 @@ export const agendaVertical: VerticalDefinition = {
   ...VERTICAL_CLIENT_REGISTRY.agenda,
   attendanceSchema: agendaAttendanceSchema,
   aiTools: [
-    { name: 'list_available_slots', description: 'Consulta horários livres na agenda.' },
-    { name: 'book_appointment', description: 'Cria um agendamento na agenda.' },
-    { name: 'reschedule_appointment', description: 'Remarca um agendamento existente.' },
-    { name: 'cancel_appointment', description: 'Cancela um agendamento existente.' },
+    { name: 'consultar_horarios', description: 'Consulta horários livres na agenda.' },
+    { name: 'agendar_horario', description: 'Cria um agendamento na agenda.' },
+    { name: 'confirmar_agendamento', description: 'Confirma um agendamento existente.' },
   ],
   buildPromptInstructions: buildAgendaPromptInstructions,
   readinessItems: ['catalog_services', 'people_schedules', 'channel_connected'],

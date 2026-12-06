@@ -144,6 +144,21 @@ test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerad
     assert.equal(next.getAttribute('href'), '/u/lumi#catalogo/servicos');
     assert.equal(guide.querySelector('[data-step="settings"] a'), null);
     assert.equal(dom.container.querySelector<HTMLElement>('#overviewResults')!.hidden, true);
+    starting.workspaces[0].vertical = 'store';
+    render(screen({ overview: starting }), dom.container);
+    const storeGuide = dom.container.querySelector('[data-first-steps="lumi"]')!;
+    assert.equal(
+      storeGuide.querySelector('[data-step="catalog"] a')?.getAttribute('href'),
+      '/u/lumi#catalogo/produtos',
+    );
+    assert.equal(
+      storeGuide.querySelector('[data-step="rule"] a')?.getAttribute('href'),
+      '/u/lumi#ativacao',
+    );
+    assert.match(
+      storeGuide.querySelector('[data-step="rule"]')!.textContent!,
+      /Escolher o que a IA oferece/,
+    );
   } finally {
     dom.cleanup();
   }

@@ -9,41 +9,43 @@ import { listProfessionals } from '../agenda';
 import { pauseChannelAiAfterStatement } from '../attendance';
 import { channelConfig, type SupportedChannel } from '../channels';
 import { channelRuleIdSql } from './consultive-channel-repo';
-import type { Rule, RuleSummary, ResolvedRule } from './contract';
+import type { RuleDefinition, RuleSummary, ResolvedRule, AttendanceObjective } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
 import type { ChannelAttendanceConfig } from '../shared/types';
 import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
 
-type RuleRow = RuleSummary & {
-  active: number;
+type RuleRow = Omit<RuleSummary, 'objective_type'> & {
   steps_json: string;
   behavior_json: string;
   professional_active: number;
 };
 
-const summary = ({
+export function ruleObjectiveFromSteps(steps: object): AttendanceObjective {
+  if ('service_ids' in steps) return 'schedule_service';
+  if ('products' in steps) return 'sell_link';
+  if ('qualification_questions' in steps) return 'qualify_handoff';
+  return 'support_triage';
+}
+
+export const ruleSummary = ({ id, name, steps, updated_at }: ResolvedRule): RuleSummary => ({
   id,
   name,
-  objective_type,
-  updated_at,
-}: Omit<RuleRow, 'steps_json' | 'behavior_json' | 'professional_active'>): RuleSummary => ({
-  id,
-  name,
-  objective_type,
-  updated_at,
-});
-export const ruleSummary = ({ id, name, objective_type, updated_at }: Rule): RuleSummary => ({
-  id,
-  name,
-  objective_type,
+  objective_type: ruleObjectiveFromSteps(steps),
   updated_at,
 });
 
+export function ruleEditorDefinition({ steps, behavior }: ResolvedRule): RuleDefinition {
+  return { steps, behavior, objective_type: ruleObjectiveFromSteps(steps) } as RuleDefinition;
+}
+
 function decode(row: RuleRow): ResolvedRule {
-  const definition = validateRuleDefinition(row.objective_type, JSON.parse(row.steps_json));
+  const steps = JSON.parse(row.steps_json);
+  const definition = validateRuleDefinition(ruleObjectiveFromSteps(steps), steps);
   return {
-    ...summary(row),
-    ...definition,
+    id: row.id,
+    name: row.name,
+    updated_at: row.updated_at,
+    steps: definition.steps,
     behavior: validateRuleBehavior(JSON.parse(row.behavior_json)),
     professional_active: row.professional_active === 1,
   };
@@ -51,15 +53,18 @@ function decode(row: RuleRow): ResolvedRule {
 
 export async function listRules(db: D1Database, tenantId: string) {
   const { results } = await db
-    .prepare(
-      'SELECT id,name,objective_type,active,updated_at FROM rules WHERE tenant_id=?1 ORDER BY name COLLATE NOCASE,id',
-    )
+    .prepare(`SELECT id,name,updated_at,CASE
+        WHEN json_type(steps_json,'$.service_ids') IS 'array' THEN 'schedule_service'
+        WHEN json_type(steps_json,'$.products') IS 'array' THEN 'sell_link'
+        WHEN json_type(steps_json,'$.qualification_questions') IS 'array' THEN 'qualify_handoff'
+        ELSE 'support_triage'
+      END AS objective_type FROM rules WHERE tenant_id=?1 ORDER BY name COLLATE NOCASE,id`)
     .bind(tenantId)
-    .all<Omit<RuleRow, 'steps_json' | 'behavior_json' | 'professional_active'>>();
-  return results.map(summary);
+    .all<RuleSummary>();
+  return results;
 }
 
-const meetingModeSql = `r.objective_type='qualify_handoff'
+const meetingModeSql = `json_type(r.steps_json,'$.qualification_questions')='array'
   AND json_extract(r.steps_json,'$.attendance_mode')='local_agenda_with_room_link'`;
 
 export const allRuleClosersActiveSql = (steps: string, tenantId: string) => `NOT EXISTS (
@@ -125,17 +130,15 @@ export async function createRule(
   expectedCatalogSnapshot?: string,
 ) {
   const result = await db
-    .prepare(`INSERT INTO rules(id,tenant_id,name,objective_type,steps_json,active,created_at,updated_at,behavior_json)
-    SELECT ?1,?2,?3,?4,?5,?6,?7,?7,?8
-    WHERE ${allRuleClosersActiveSql('?5', '?2')}
-    AND (?9 IS NULL OR ${catalogItemsJsonSql('?2')} IS ?9)`)
+    .prepare(`INSERT INTO rules(id,tenant_id,name,steps_json,active,created_at,updated_at,behavior_json)
+    SELECT ?1,?2,?3,?4,1,?5,?5,?6
+    WHERE ${allRuleClosersActiveSql('?4', '?2')}
+    AND (?7 IS NULL OR ${catalogItemsJsonSql('?2')} IS ?7)`)
     .bind(
       rule.id,
       tenantId,
       rule.name,
-      rule.objective_type,
       JSON.stringify(rule.steps),
-      1,
       rule.updated_at,
       JSON.stringify(rule.behavior ?? {}),
       expectedCatalogSnapshot ?? null,
@@ -174,7 +177,7 @@ export const ruleCanScheduleSql = (options: {
   const { channel, tenant, id, version, service, professional } = options;
   return `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=${tenant}.id AND r.id=${id} AND r.updated_at=${version}
     AND r.id=${channelRuleIdSql(channel, `${tenant}.id`)}
-    AND ((r.objective_type='schedule_service'
+    AND ((json_type(r.steps_json,'$.service_ids')='array'
         ${service ? `AND ${service} IS NOT NULL AND EXISTS(SELECT 1 FROM json_each(r.steps_json,'$.service_ids') WHERE value=${service})` : ''})
       OR (${meetingModeSql}
         AND json_type(r.steps_json,'$.service_id')='text'
@@ -194,7 +197,7 @@ type AttendanceSnapshot = ReturnType<typeof attendanceSnapshot>;
 export async function deleteRuleAndUnlink(
   db: D1Database,
   tenantId: string,
-  previous: Pick<Rule, 'id' | 'updated_at'>,
+  previous: Pick<ResolvedRule, 'id' | 'updated_at'>,
   snapshot: AttendanceSnapshot,
   channels: { whatsapp: boolean; instagram: boolean },
 ) {
@@ -221,7 +224,7 @@ export async function deleteRuleAndUnlink(
 export async function updateRuleAndPause(
   db: D1Database,
   tenantId: string,
-  previous: Pick<Rule, 'id' | 'updated_at'>,
+  previous: Pick<ResolvedRule, 'id' | 'updated_at'>,
   rule: ResolvedRule,
   snapshot: AttendanceSnapshot,
   options: {
@@ -232,18 +235,16 @@ export async function updateRuleAndPause(
 ) {
   const statements = [
     db
-      .prepare(`UPDATE rules SET name=?4,objective_type=?5,steps_json=?6,active=?7,updated_at=?8,behavior_json=?9
+      .prepare(`UPDATE rules SET name=?4,steps_json=?5,active=1,updated_at=?6,behavior_json=?7
         WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-        ${options.stepsChanged ? `AND ${allRuleClosersActiveSql('?6', '?1')}` : ''}
-        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(10)})`)
+        ${options.stepsChanged ? `AND ${allRuleClosersActiveSql('?5', '?1')}` : ''}
+        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(8)})`)
       .bind(
         tenantId,
         previous.id,
         previous.updated_at,
         rule.name,
-        rule.objective_type,
         JSON.stringify(rule.steps),
-        1,
         rule.updated_at,
         JSON.stringify(rule.behavior ?? {}),
         ...snapshot,
