@@ -1,5 +1,5 @@
 import { tenantConfig } from '../account';
-import { businessOfferings, inPersonLocations, productDeliveryModes } from '../account';
+import { businessOfferings } from '../account';
 import { parseWorkspaceModules } from '../account';
 import { registeredAttendance } from '../app/attendance-registration';
 import { listProfessionals } from '../agenda';
@@ -67,17 +67,8 @@ function simulationConfig(config: BotConfig): BotConfig {
     offerings: Array.isArray(config.offerings)
       ? config.offerings.filter((item) => (businessOfferings as readonly string[]).includes(item))
       : undefined,
-    in_person_location: (inPersonLocations as readonly unknown[]).includes(
-      config.in_person_location,
-    )
-      ? config.in_person_location
-      : undefined,
-    product_delivery: Array.isArray(config.product_delivery)
-      ? config.product_delivery.filter((item) =>
-          (productDeliveryModes as readonly string[]).includes(item),
-        )
-      : undefined,
-    delivery_details: shorten(config.delivery_details, 600),
+    service_location_details: shorten(config.service_location_details, 600),
+    delivery_details: shorten(config.delivery_details, 800),
     hours_mode:
       config.hours_mode === 'scheduled' || config.hours_mode === 'always'
         ? config.hours_mode

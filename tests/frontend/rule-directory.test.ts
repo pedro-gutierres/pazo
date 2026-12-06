@@ -9,14 +9,14 @@ const rules: ListedRule[] = [
   {
     id: 'venda',
     name: 'Kits home care',
-    objective_type: 'sell_link',
+    kind: 'sales',
     updated_at: '2026-12-01 10:30:00',
     channels: [],
   },
   {
     id: 'agenda',
     name: 'Agendar limpeza',
-    objective_type: 'schedule_service',
+    kind: 'booking',
     updated_at: '2026-12-02T09:00:00',
     channels: [
       { channel: 'whatsapp', enabled: true, allow_catalog_actions: false },

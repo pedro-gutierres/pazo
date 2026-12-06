@@ -52,9 +52,9 @@ test('Regras indicam o campo com tipo inválido ou que não se aplica sem altera
   const before = totalChanges();
 
   for (const [method, path, body, field] of [
-    ['POST', rules, { name: 5, objective_type: 'support_triage', steps: faq }, 'name'],
+    ['POST', rules, { name: 5, steps: faq }, 'name'],
     ['POST', rules, { name: 'Dúvidas', objective_type: ['support_triage'] }, 'objective_type'],
-    ['POST', rules, { name: 'Dúvidas', objective_type: 'support_triage', steps: [] }, 'steps'],
+    ['POST', rules, { name: 'Dúvidas', steps: [] }, 'steps'],
     ['POST', rules, { name: 'Dúvidas', behavior: 'calmo' }, 'behavior'],
     ['POST', rules, { name: 'Dúvidas', extra: true }, 'extra'],
     ['PATCH', route, { name: 'Dúvidas', updated_at: 1 }, 'updated_at'],
@@ -113,14 +113,14 @@ test('Regras mantêm as conferências de cada objetivo e salvam corpos válidos'
     [
       'POST',
       rules,
-      { name: 'Dúvidas', objective_type: 'outro', steps: faq },
+      { name: 'Dúvidas', steps: { ...faq, service_ids: [], products: [] } },
       400,
-      'Escolha um objetivo válido.',
+      'Há campos que não se aplicam a esta configuração.',
     ],
     [
       'POST',
       rules,
-      { name: 'Dúvidas', objective_type: 'support_triage', steps: { ...faq, extra: 1 } },
+      { name: 'Dúvidas', steps: { ...faq, extra: 1 } },
       400,
       'Há campos que não se aplicam a esta configuração.',
     ],
@@ -129,7 +129,6 @@ test('Regras mantêm as conferências de cada objetivo e salvam corpos válidos'
       rules,
       {
         name: 'Dúvidas',
-        objective_type: 'support_triage',
         steps: faq,
         behavior: { tone: 'bravo' },
       },
@@ -152,7 +151,6 @@ test('Regras mantêm as conferências de cada objetivo e salvam corpos válidos'
 
   const created = await owner.call('POST', rules, {
     name: ' Dúvidas ',
-    objective_type: 'support_triage',
     steps: faq,
     behavior: { tone: 'acolhedor' },
   });

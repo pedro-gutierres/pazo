@@ -34,7 +34,7 @@ export async function loadWorkspaceSettingsView() {
     setBusinessWorkspaceMeta({
       name: ws.name || '',
       health: ws.modules?.health === true,
-      activeProfessionalsCount: Number(ws.active_professionals_count ?? 0),
+      services: ws.vertical !== 'store',
     });
   } catch (err) {
     reportError('Erro ao carregar configurações do negócio:', err);

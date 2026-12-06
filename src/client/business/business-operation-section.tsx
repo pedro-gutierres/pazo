@@ -1,22 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import {
-  type InPersonLocation,
-  type ProductDelivery,
   type ScheduleDay,
-  businessHasAddress,
   businessTextLimits,
-  offers,
-  offersShipping,
   weekdayNames,
 } from '../../account/business-profile-contract';
 import { cx, PanelSection } from '../components';
-import {
-  delayOptions,
-  draftOffersServices,
-  draftProfile,
-  parkingOptions,
-  scheduleOrder,
-} from './business-draft';
+import { delayOptions, parkingOptions, scheduleOrder } from './business-draft';
 import {
   type BusinessScreenActions,
   type BusinessScreenState,
@@ -101,94 +90,66 @@ export function BusinessOperationSection({
   const { draft } = state;
   const set = actions.onChange;
   const solo = draft.team === 'solo';
-  const profile = draftProfile(draft);
-  const inPerson = offers(profile, 'in_person_services');
-  const online = offers(profile, 'online_services');
-  const physical = offers(profile, 'physical_products');
   const parts: ComponentChildren[] = [];
   const divided = () => parts.length > 0;
 
-  if (inPerson)
+  if (!draft.services || draft.offerings.includes('physical_products') || draft.deliveryDetails)
     parts.push(
-      <Question
-        key="in-person"
-        id="wsStepInPerson"
-        title="Onde acontece o atendimento presencial?"
-        divided={divided()}
-      >
-        <Choices<InPersonLocation>
-          name="wsInPersonLocation"
-          value={draft.inPersonLocation}
-          options={[
-            { value: 'own_place', label: solo ? 'No meu endereço' : 'No endereço do negócio' },
-            { value: 'client_place', label: 'Vou até o cliente' },
-            { value: 'both', label: 'Nos dois' },
-          ]}
-          onChange={(inPersonLocation) => set({ inPersonLocation })}
-        />
-      </Question>,
-    );
-  if (physical)
-    parts.push(
-      <Question
-        key="delivery"
-        id="wsStepDelivery"
-        title="Como o cliente recebe os produtos físicos?"
-        divided={divided()}
-      >
-        <Checks<ProductDelivery>
-          name="wsProductDelivery"
-          values={draft.delivery}
-          options={[
-            { value: 'shipping', label: 'Envio ou entrega' },
-            { value: 'pickup', label: 'Retirada no local' },
-          ]}
-          onChange={(delivery) => set({ delivery })}
-        />
-        {offersShipping(profile) && (
-          <TextArea
-            id="cfgDeliveryDetails"
-            label="Área de entrega, prazo e frete"
-            hint="Vale para todos os produtos. Se algum for diferente, diga no cadastro dele no Catálogo."
-            value={draft.deliveryDetails}
-            placeholder="Ex.: Entregamos em Curitiba e região em até 2 dias; enviamos para todo o Brasil pelos Correios (3 a 7 dias úteis). Frete grátis acima de R$ 200."
-            maxLength={businessTextLimits.delivery_details}
-            onInput={(deliveryDetails) => set({ deliveryDetails })}
-          />
-        )}
-      </Question>,
-    );
-  if (businessHasAddress(profile))
-    parts.push(
-      <div
-        key="address"
-        class={cx(
-          'grid grid-cols-1 gap-4 md:grid-cols-2',
-          divided() && 'border-t border-pz-line pt-5',
-        )}
-      >
+      <div key="delivery">
         <TextArea
-          id="cfgAddress"
-          label="Endereço completo"
-          value={draft.address}
-          placeholder="Rua, número, bairro, cidade e um ponto de referência."
-          maxLength={businessTextLimits.address}
-          onInput={(address) => set({ address })}
+          id="cfgDeliveryDetails"
+          label="Entrega e retirada"
+          value={draft.deliveryDetails}
+          placeholder="Ex.: Entregamos em Curitiba ou você pode retirar na loja."
+          maxLength={businessTextLimits.delivery_details}
+          onInput={(deliveryDetails) => set({ deliveryDetails })}
         />
-        <Question id="businessParking" title="Como chegar" divided={false}>
-          <Checks
-            name="cfgParking"
-            values={draft.parking}
-            options={[
-              ...parkingOptions,
-              ...draft.parking.filter((item) => !parkingOptions.includes(item)),
-            ].map((value) => ({ value, label: value }))}
-            onChange={(parking) => set({ parking })}
-          />
-        </Question>
       </div>,
     );
-  if (online)
+  parts.push(
+    <div
+      key="address"
+      class={cx(
+        'grid grid-cols-1 gap-4 md:grid-cols-2',
+        divided() && 'border-t border-pz-line pt-5',
+      )}
+    >
+      <TextArea
+        id="cfgAddress"
+        label="Endereço para informar aos clientes"
+        value={draft.address}
+        placeholder="Rua, número, bairro, cidade e um ponto de referência."
+        maxLength={businessTextLimits.address}
+        onInput={(address) => set({ address })}
+      />
+      <Question id="businessParking" title="Como chegar" divided={false}>
+        <Checks
+          name="cfgParking"
+          values={draft.parking}
+          options={[
+            ...parkingOptions,
+            ...draft.parking.filter((item) => !parkingOptions.includes(item)),
+          ].map((value) => ({ value, label: value }))}
+          onChange={(parking) => set({ parking })}
+        />
+      </Question>
+    </div>,
+  );
+  if (draft.services || draft.serviceLocationDetails) {
+    parts.push(
+      <div key="service-location" class={cx(divided() && 'border-t border-pz-line pt-5')}>
+        <TextArea
+          id="cfgServiceLocationDetails"
+          label="Detalhes do atendimento presencial (opcional)"
+          value={draft.serviceLocationDetails}
+          placeholder="Ex.: Atendemos a domicílio em Curitiba."
+          maxLength={businessTextLimits.service_location_details}
+          onInput={(serviceLocationDetails) => set({ serviceLocationDetails })}
+        />
+      </div>,
+    );
+  }
+  if (draft.services || draft.onlineDetails)
     parts.push(
       <div key="online" class={cx(divided() && 'border-t border-pz-line pt-5')}>
         <TextArea
@@ -293,7 +254,7 @@ export function BusinessOperationSection({
         </p>
       </div>,
     );
-  if (draftOffersServices(draft))
+  if (draft.services)
     parts.push(
       <div key="delay" class="max-w-md border-t border-pz-line pt-5">
         <Select

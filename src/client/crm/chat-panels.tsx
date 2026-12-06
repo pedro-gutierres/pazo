@@ -44,7 +44,7 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
           {purchaseHistory(crm)}
         </p>
       )}
-      {crm.payment_claims?.map((claim) => (
+      {crm.reported_payments?.map((claim) => (
         <p
           key={claim.product_name}
           data-payment-claim

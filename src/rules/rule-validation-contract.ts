@@ -1,6 +1,6 @@
 import { AppError } from '../shared/errors';
 import {
-  ruleObjectives,
+  attendanceFormKind,
   ruleTextLimits as limits,
   playbookLimits,
   ruleBehaviorTextLimits,
@@ -190,14 +190,12 @@ export function validateAttendancePlaybook(steps: Record<string, unknown>) {
   return { objections, faq_items: faq(steps.faq_items) };
 }
 
-export function validateRuleDefinition(objective: unknown, value: unknown): RuleDefinition {
-  const objective_type = ruleObjectives.find((candidate) => candidate === objective);
-  if (!objective_type) throw new RuleInputError('Escolha um objetivo válido.');
+export function validateRuleDefinition(value: unknown): RuleDefinition {
   const steps = inputObject(value, 'Formulário da regra');
   const playbookFields = ['objections', 'faq_items'];
 
-  switch (objective_type) {
-    case 'schedule_service': {
+  switch (attendanceFormKind(steps)) {
+    case 'booking': {
       expectFields(steps, [...playbookFields, 'service_ids', 'delay_tolerance']);
       const delay_tolerance = text(
         steps.delay_tolerance,
@@ -206,7 +204,6 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         true,
       );
       return {
-        objective_type,
         steps: {
           ...validateAttendancePlaybook(steps),
           service_ids: uniqueSelection(steps.service_ids, 'serviços', catalogId, (id) => id),
@@ -214,7 +211,7 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         },
       };
     }
-    case 'qualify_handoff': {
+    case 'qualification': {
       const { attendance_mode } = steps;
       if (attendance_mode !== 'chat' && attendance_mode !== 'local_agenda_with_room_link') {
         throw new RuleInputError('Escolha como encaminhar ou agendar.');
@@ -236,7 +233,6 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
           'o número de WhatsApp para encaminhamento',
         );
         return {
-          objective_type,
           steps: { ...base, attendance_mode, ...(whatsapp_phone ? { whatsapp_phone } : {}) },
         };
       }
@@ -271,7 +267,6 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         true,
       );
       return {
-        objective_type,
         steps: {
           ...base,
           attendance_mode,
@@ -283,7 +278,7 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         },
       };
     }
-    case 'sell_link': {
+    case 'sales': {
       expectFields(steps, [...playbookFields, 'products']);
       const products = uniqueSelection(
         steps.products,
@@ -296,9 +291,9 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         },
         (item) => item.id,
       );
-      return { objective_type, steps: { ...validateAttendancePlaybook(steps), products } };
+      return { steps: { ...validateAttendancePlaybook(steps), products } };
     }
-    case 'support_triage': {
+    case 'support': {
       expectFields(steps, ['faq_items', 'escalation_rule']);
       const escalation_rule = text(
         steps.escalation_rule,
@@ -307,7 +302,6 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         true,
       );
       return {
-        objective_type,
         steps: {
           faq_items: faq(steps.faq_items, true),
           ...(escalation_rule ? { escalation_rule } : {}),

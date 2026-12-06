@@ -4,7 +4,13 @@ import type { RequestPortalContext } from '../account';
 import { channelConfig } from '../channels';
 import { attendanceChannels, attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
 import type { ResolvedRule, RuleChannel, RuleDetailResponse, RulesListResponse } from '../rules';
-import { validateRuleBehavior, validateRuleDefinition, validRuleName } from '../rules';
+import {
+  qualificationSteps,
+  RuleInputError,
+  validateRuleBehavior,
+  validateRuleDefinition,
+  validRuleName,
+} from '../rules';
 import { ruleDeleteBody, ruleSaveBody } from '../rules';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import {
@@ -12,8 +18,6 @@ import {
   deleteRuleAndUnlink,
   findRule,
   ruleVersion,
-  ruleEditorDefinition,
-  ruleObjectiveFromSteps,
   listRules,
   updateRuleAndPause,
   validateEffectiveRule,
@@ -41,7 +45,7 @@ export async function handleRuleRoutes(
   const db = env.DB;
   const id = match[1];
   const method = request.method;
-  if (tenant.attendance_selection_snapshot && method !== 'GET')
+  if (tenant.attendance_selection_snapshot)
     return jsonResponse({ error: 'Edite as preferências do atendimento na página Ativação.' }, 409);
   if (!(id ? ['GET', 'PATCH', 'DELETE'] : ['GET', 'POST']).includes(method)) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
@@ -51,7 +55,6 @@ export async function handleRuleRoutes(
 
   const instagram = await instagramAccountForWorkspace(db, tenant.id);
   function uses(ruleId: string): RuleChannel[] {
-    if (tenant.attendance_selection_snapshot) return [];
     return attendanceChannels
       .filter((channel) => channelConfig(tenant.channels, channel).rule_id === ruleId)
       .map((channel) => ({
@@ -65,7 +68,8 @@ export async function handleRuleRoutes(
       }));
   }
   const detail = (rule: ResolvedRule) => ({
-    ...ruleEditorDefinition(rule),
+    steps: rule.steps,
+    behavior: rule.behavior,
     id: rule.id,
     name: rule.name,
     updated_at: rule.updated_at,
@@ -114,10 +118,14 @@ export async function handleRuleRoutes(
 
   const input = await readJsonBody(request, ruleSaveBody, ruleBodyLimit);
   if (previous && input.updated_at !== previous.updated_at) return conflict();
-  const definition = validateRuleDefinition(
-    input.objective_type ?? (previous && ruleObjectiveFromSteps(previous.steps)),
-    input.steps ?? previous?.steps,
-  );
+  const definition = validateRuleDefinition(input.steps ?? previous?.steps);
+  if (
+    tenant.vertical === 'consultive' &&
+    !qualificationSteps(definition) &&
+    (!previous || qualificationSteps(previous))
+  ) {
+    throw new RuleInputError('Inclua as perguntas de qualificação da regra.');
+  }
   const rule: ResolvedRule = {
     steps: definition.steps,
     behavior:

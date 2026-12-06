@@ -61,7 +61,8 @@ O workflow de publicação por tag não aplica migrações por padrão. Na execu
 
 ### Confirmação de atendimento, etapa de qualificação e pagamentos informados
 
-O schema consolidado já inclui a coluna `appointments.payment_status`, o estado `nao_compareceu`, a etapa de qualificação automática (`crm_stages.is_system_qualifying`) , a tabela `payment_claims` , o ciclo do lead (`conversations.crm_cycle_started_at`) e a volta automática da IA (`conversations.ai_resume_at` e `ai_auto_resumed_at`). Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez e nesta ordem, antes do deploy, [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) [o ajuste da etapa de qualificação](d1-updates/crm-01-qualifying-stage.sql), que também marca a etapa "Qualificando" já existente, [o ajuste dos pagamentos informados](d1-updates/crm-02-payment-claims.sql), [o ajuste do ciclo do lead](d1-updates/crm-03-lead-cycle.sql) e [o ajuste da volta automática da IA](d1-updates/channels-01-ai-auto-resume.sql). Depois rode `npm run db:check:remote`.
+Os scripts abaixo descrevem versões anteriores à adoção de `charges`. Use-os apenas na cópia
+de um D1 que ainda precise passar por essas versões no roteiro de conversão. Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez e nesta ordem, antes do deploy, [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) [o ajuste da etapa de qualificação](d1-updates/crm-01-qualifying-stage.sql), que também marca a etapa "Qualificando" já existente, [o ajuste dos pagamentos informados](d1-updates/crm-02-payment-claims.sql), [o ajuste do ciclo do lead](d1-updates/crm-03-lead-cycle.sql) e [o ajuste da volta automática da IA](d1-updates/channels-01-ai-auto-resume.sql). Depois rode `npm run db:check:remote`.
 
 ### Atendimento com Claude
 
@@ -92,3 +93,61 @@ cujo tipo anterior não corresponda aos passos interrompe a transação. Confira
 na cópia antes de reaplicar o ajuste. Compare os vínculos por negócio e canal e rode
 `PRAGMA foreign_key_check` após o ensaio. Para bancos com outras diferenças, compare o
 schema do alvo e ensaie o conjunto completo de mudanças antes da publicação.
+
+### Perfil do negócio e dados derivados
+
+Em um banco de pré-lançamento que já usa `tenants.business_profile`, ensaie o
+[ajuste dos dados do perfil](d1-updates/account-01-business-profile.sql) antes de publicar
+a versão que usa o Catálogo e Pessoas. O script converte as respostas de local de atendimento
+e entrega em texto. Endereços e instruções que o atendimento escondia ficam guardados como
+dados internos. Perfis com JSON inválido ficam disponíveis para correção.
+
+Depois do ensaio, confira o texto que a IA recebe em negócios que atendem a domicílio, oferecem
+retirada ou fazem envios. Confira a quantidade de pessoas ativas e a modalidade dos serviços.
+
+### Conferir a migração da Agenda e da Loja
+
+Depois de aplicar os ajustes de schema necessários, execute o
+[ajuste dos vínculos já substituídos](d1-updates/attendance-04-unlink-selected.sql) na
+cópia do banco. O arquivo solta apenas vínculos de Agenda e Loja que já têm ofertas compartilhadas
+e conserva as regras de origem para conferência.
+
+A consulta abaixo lista os vínculos antigos que ainda exigem revisão em Ativação.
+
+```sql
+SELECT t.id, t.name, t.vertical, c.channel, r.name AS rule_name
+FROM tenants t
+JOIN consultive_channel_rules c ON c.tenant_id=t.id
+JOIN rules r ON r.id=c.rule_id AND r.tenant_id=t.id
+WHERE (t.vertical='agenda' AND NOT EXISTS (
+  SELECT 1 FROM agenda_attendance a WHERE a.tenant_id=t.id AND a.selection_version IS NOT NULL))
+   OR (t.vertical='store' AND NOT EXISTS (
+  SELECT 1 FROM store_attendance s WHERE s.tenant_id=t.id))
+ORDER BY t.name, t.id, c.channel;
+```
+
+Em cada negócio listado, confira as ofertas e aproveite as preferências da origem em Ativação.
+Se os canais usavam regras diferentes, escolha qual representa o atendimento compartilhado.
+A primeira gravação solta os vínculos antigos no mesmo lote e pausa o atendimento para que as
+ofertas novas sejam revistas antes de religar cada canal. Repita a consulta para conferir se
+todos os vínculos foram substituídos antes de retirar a leitura antiga do Worker.
+
+### Conversão da base anterior ao Marco 1
+
+Para uma base com o schema de `351afd2`, a conversão tem mais etapas que os ajustes pontuais
+acima. Primeiro ensaie a carga em uma cópia isolada. Preserve IDs e compare contagens e vínculos
+antes de usar o banco convertido.
+
+- Derive o tipo principal, o modelo de nicho e as ferramentas dos dados antigos do negócio.
+  Mova os horários e o estado de prontidão para `agenda_attendance`. Aplique a limpeza do perfil
+  depois de mover o JSON para `business_profile`.
+- Preserve o ID de cada pessoa nas referências existentes de agenda e mantenha o horário associado.
+  Preserve a identidade dos contatos e as referências das conversas e dos agendamentos.
+- Converta o valor do catálogo em centavos e preserve moeda, disponibilidade e detalhes dos itens.
+  Conserve comprovantes, valores, vínculos e o desfecho dos pagamentos informados em `charges`.
+- Converta os vínculos e confira as seleções em Ativação antes de retirar a leitura antiga. Uma
+  regra que só responde dúvidas fornece preferências comuns. Quando faltarem serviços ou
+  produtos, deixe o canal pausado até o dono conferir as ofertas.
+
+Confira `PRAGMA foreign_key_check` depois da carga. Compare o schema convertido com
+`migrations/0001_schema.sql` e ensaie a ativação e o simulador na cópia.

@@ -8,10 +8,12 @@ import { refreshRuleOptions } from '../activation/activation-channel-form';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
+import { currentAccess } from '../core/state';
 import { showFieldErrors, validateField } from '../ui/form-ui';
 import type { SupportedChannel } from '../../shared/types';
 import {
   type RuleDetail,
+  attendanceFormKind,
   type AttendanceObjective,
   ruleDescriptions,
   ruleTextLimits,
@@ -164,14 +166,20 @@ async function openEditor(options: Entry = {}) {
     const duplicating = Boolean(options.duplicateRuleId && source);
     existing = duplicating ? undefined : source;
     origin = existing ? options.returnChannel : undefined;
-    objective = source?.objective_type;
+    const consultive = currentAccess.value?.vertical === 'consultive';
+    objective = source
+      ? attendanceFormKind(source.steps)
+      : consultive
+        ? 'qualification'
+        : undefined;
     catalogFieldsState.serviceCondition = 'paid';
-    catalogFieldsState.inferServiceCondition = source?.objective_type === 'schedule_service';
+    catalogFieldsState.inferServiceCondition = objective === 'booking';
     nameInput().value = duplicating
       ? ('Cópia de ' + source!.name).slice(0, ruleTextLimits.name)
       : existing?.name || '';
     loadBehavior(source?.behavior);
     if (source) renderDetails(source.steps);
+    else if (consultive) renderDetails({});
     else {
       clearPlaybooks();
       setRepliesVisible(false);
@@ -182,7 +190,7 @@ async function openEditor(options: Entry = {}) {
     pauseAttendanceSimulation();
     if (overview) overview.hidden = true;
     if (editor) editor.hidden = false;
-    if (source) setStep(2);
+    if (source || consultive) setStep(2);
     else showObjectivePicker();
   } catch (error) {
     if (inEditor(revision, activeWorkspace)) showDirectoryStatus((error as Error).message);
@@ -190,7 +198,7 @@ async function openEditor(options: Entry = {}) {
 }
 
 function showObjectivePicker() {
-  setStep(1);
+  if (currentAccess.value?.vertical !== 'consultive') setStep(1);
 }
 
 function leaveEditor() {
@@ -325,7 +333,7 @@ if (overview) {
     try {
       setAttendanceSimulationDraft(
         {
-          ...validateRuleDefinition(objective, readDetails()),
+          ...validateRuleDefinition(readDetails()),
           behavior: readBehavior(),
           name: validRuleName(nameInput().value),
         },
@@ -357,7 +365,7 @@ if (overview) {
       const losesValues = Object.entries(draft).some(
         ([key, value]) =>
           key !== 'faq_items' &&
-          (key !== 'objections' || choice === 'support_triage') &&
+          (key !== 'objections' || choice === 'support') &&
           (Array.isArray(value) ? value.length > 0 : Boolean(value)),
       );
       if (
@@ -368,9 +376,7 @@ if (overview) {
           'Os campos específicos de “' +
             ruleDescriptions[objective].label +
             '” serão descartados. O nome, as perguntas frequentes e os ajustes da IA serão mantidos.' +
-            (choice === 'support_triage' &&
-            Array.isArray(draft.objections) &&
-            draft.objections.length
+            (choice === 'support' && Array.isArray(draft.objections) && draft.objections.length
               ? ' As objeções também serão descartadas.'
               : ''),
           'Trocar objetivo',
@@ -403,7 +409,7 @@ if (overview) {
     writing = true;
     setWriting(true);
     try {
-      const definition = validateRuleDefinition(objective, readDetails());
+      const definition = validateRuleDefinition(readDetails());
       const payload = {
         ...definition,
         behavior: readBehavior(),

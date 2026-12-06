@@ -1,3 +1,4 @@
+import { bookingSteps } from '../../rules/contract';
 import type { RuleBehavior } from '../../rules/contract';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { existing, objective } from './rules-page';
@@ -34,12 +35,12 @@ const schedulingPolicyLabels: Record<string, string> = {
 
 function offerContent(): KnowledgeOffers {
   const snapshot = getConfigKnowledgeSnapshot();
-  if (objective === 'support_triage')
+  if (objective === 'support')
     return {
       kind: 'note',
       text: 'Sem ofertas fixas: a IA usa o catálogo completo do negócio e as perguntas frequentes desta regra para responder.',
     };
-  if (objective === 'qualify_handoff') {
+  if (objective === 'qualification') {
     if (snapshot.mode === 'local_agenda_with_room_link') {
       const [name, duration] = snapshot.selectedServiceText.split(' · ');
       return {
@@ -77,9 +78,8 @@ function offerContent(): KnowledgeOffers {
     kind: 'ranked',
     items: ids.map((id) => {
       const choice = snapshot.choiceById.get(id);
-      const guidance = objective === 'sell_link' ? snapshot.guidanceFor(id) : '';
-      const free =
-        objective === 'schedule_service' && Boolean(choice?.details.includes('Gratuito'));
+      const guidance = objective === 'sales' ? snapshot.guidanceFor(id) : '';
+      const free = objective === 'booking' && Boolean(choice?.details.includes('Gratuito'));
       return {
         name: choice?.name ?? id,
         note: free ? 'Gratuito' : undefined,
@@ -116,9 +116,9 @@ function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
       : defaultFallbackLabel,
   });
   if (behavior.voice_replies) items.push({ label: 'Respostas em áudio', value: 'Ativadas' });
-  if (existing?.objective_type === 'schedule_service' && existing.steps.delay_tolerance)
-    items.push({ label: 'Tolerância de atraso', value: existing.steps.delay_tolerance });
-  if (objective === 'qualify_handoff' && snapshot.mode === 'local_agenda_with_room_link') {
+  const delayTolerance = bookingSteps(existing)?.delay_tolerance;
+  if (delayTolerance) items.push({ label: 'Tolerância de atraso', value: delayTolerance });
+  if (objective === 'qualification' && snapshot.mode === 'local_agenda_with_room_link') {
     const policy = snapshot.schedulingPolicy;
     items.push({
       label: 'Como marca a reunião',
@@ -128,7 +128,7 @@ function behaviorContent(behavior: RuleBehavior): KnowledgeFact[] {
           : 'Ainda não definido',
     });
   }
-  if (objective === 'support_triage' && snapshot.escalationRule) {
+  if (objective === 'support' && snapshot.escalationRule) {
     items.push({ label: 'Encaminhar quando', value: snapshot.escalationRule });
   }
   return items;

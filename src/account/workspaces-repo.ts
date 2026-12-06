@@ -3,6 +3,7 @@ import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
 import type { AddonId, VerticalId } from '../shared/vertical-contract';
 import { teamMemberHasWorkspaceSql } from './team-access-repo';
+import { activePeopleCountSql } from './people-repo';
 import { businessAddonsJsonSql } from './workspace-modules';
 
 export type WorkspaceRow = {
@@ -12,7 +13,7 @@ export type WorkspaceRow = {
   vertical: VerticalId;
   niche_template: string | null;
   addons_json: string | null;
-  team_structure: string | null;
+  active_people_count: number;
   owner_user_id: number | null;
   phone_number_id: string | null;
   display_phone: string | null;
@@ -41,7 +42,7 @@ export async function listOwnedWorkspaceRows(
     SELECT
       t.id, t.slug, t.name, t.vertical, t.niche_template,
       ${businessAddonsJsonSql('t.id')} AS addons_json,
-      CASE WHEN json_valid(t.business_profile) THEN json_extract(t.business_profile, '$.team_structure') ELSE NULL END AS team_structure,
+      ${activePeopleCountSql('t.id')} AS active_people_count,
       t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
       'owner' AS role,
       u.name AS owner_name, u.email AS owner_email
@@ -67,7 +68,7 @@ export async function listTeamMemberWorkspaceRows(
       SELECT
         t.id, t.slug, t.name, t.vertical, t.niche_template,
         ${businessAddonsJsonSql('t.id')} AS addons_json,
-        CASE WHEN json_valid(t.business_profile) THEN json_extract(t.business_profile, '$.team_structure') ELSE NULL END AS team_structure,
+        ${activePeopleCountSql('t.id')} AS active_people_count,
         t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
         tm.role AS role,
         u.name AS owner_name, u.email AS owner_email
@@ -131,17 +132,6 @@ export async function insertWorkspaceWithinPlanLimit(
   return Boolean(created?.meta.changes);
 }
 
-export async function countActiveWorkspaceProfessionals(
-  db: D1Database,
-  tenantId: string,
-): Promise<number> {
-  const proRow = await db
-    .prepare('SELECT COUNT(*) AS total FROM business_people WHERE tenant_id = ?1 AND active = 1')
-    .bind(tenantId)
-    .first<{ total: number }>();
-  return Number(proRow?.total ?? 0);
-}
-
 /**
  * Atualiza nome, vertical, modelo de nicho e ferramentas (`business_addons`) num lote só.
  * Remover `followup` ou `tracking` aciona `followup_addon_removed` / `tracking_addon_removed`.
@@ -194,16 +184,6 @@ export async function updateWorkspaceMetadataAndAddons(
   }
   const [result] = await db.batch(statements);
   return Boolean(result?.meta.changes);
-}
-
-export async function findWorkspaceConfigAndNiche(
-  db: D1Database,
-  tenantId: string,
-): Promise<{ business_profile: string; niche_template: string | null } | null> {
-  return db
-    .prepare('SELECT business_profile, niche_template FROM tenants WHERE id = ?1')
-    .bind(tenantId)
-    .first<{ business_profile: string; niche_template: string | null }>();
 }
 
 export function findFirstOwnedWorkspace(db: D1Database, userId: number): Promise<Tenant | null> {

@@ -61,7 +61,12 @@ test('Identidade mostra o objetivo e só oferece a troca ao editar', () => {
     let changed = 0;
     const draw = (editing: boolean) =>
       render(
-        h(RuleIdentity, { objective: 'sell_link', editing, onChangeObjective: () => changed++ }),
+        h(RuleIdentity, {
+          objective: 'sales',
+          editing,
+          allowChangeObjective: true,
+          onChangeObjective: () => changed++,
+        }),
         dom.container,
       );
     draw(false);
@@ -85,7 +90,7 @@ test('Identidade mostra o objetivo e só oferece a troca ao editar', () => {
 
 test('Catálogo lista itens, guarda a ordem e oferece cadastro quando falta item', () => {
   const sale = setup({
-    objective: 'sell_link',
+    objective: 'sales',
     catalog: {
       status: 'ready',
       message: '',
@@ -123,7 +128,7 @@ test('Catálogo lista itens, guarda a ordem e oferece cadastro quando falta item
     sale.cleanup();
   }
   const empty = setup({
-    objective: 'schedule_service',
+    objective: 'booking',
     condition: 'free',
     catalog: { status: 'ready', message: '', choices: [], canCreate: true },
   });
@@ -139,7 +144,7 @@ test('Catálogo lista itens, guarda a ordem e oferece cadastro quando falta item
 
 test('Encaminhamento mostra telefone no chat e reunião no agendamento', () => {
   const chat = setup({
-    objective: 'qualify_handoff',
+    objective: 'qualification',
     mode: 'chat',
     optionalPhone: true,
     teamCopy: 'solo',
@@ -157,7 +162,7 @@ test('Encaminhamento mostra telefone no chat e reunião no agendamento', () => {
     chat.cleanup();
   }
   const online = setup({
-    objective: 'qualify_handoff',
+    objective: 'qualification',
     mode: 'local_agenda_with_room_link',
     meeting: {
       ...base.meeting,
@@ -192,7 +197,7 @@ test('Encaminhamento mostra telefone no chat e reunião no agendamento', () => {
 });
 
 test('Suporte pede as perguntas frequentes e as situações de encaminhamento', () => {
-  const support = setup({ objective: 'support_triage' });
+  const support = setup({ objective: 'support' });
   try {
     assert.ok(support.find('[data-playbook-mount="faq_items"]'));
     assert.ok(support.find('textarea[name="escalation_rule"]'));

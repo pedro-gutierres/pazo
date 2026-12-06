@@ -20,7 +20,7 @@ import { canonicalDashboardTab } from '../../src/shared/dashboard-navigation';
 import type { BotConfig } from '../../src/shared/types';
 import { preactDom } from '../helpers/preact-dom';
 
-const meta: BusinessMeta = { panelName: 'Painel', health: false, activeProfessionalsCount: 1 };
+const meta: BusinessMeta = { panelName: 'Painel', health: false };
 const draft = (patch: Partial<BusinessDraft> = {}, cfg: BotConfig | null = null) => ({
   ...draftFromConfig(cfg, meta),
   ...patch,
@@ -34,7 +34,7 @@ test('O rascunho lê o business_profile e volta para ele sem perder registro, co
     solo_identity_mode: 'personal',
     solo_profile_name: 'Dra. Ana',
     offerings: ['in_person_services'],
-    in_person_location: 'own_place',
+    service_location_details: 'No endereço do negócio.',
     address: 'Rua das Flores, 10',
     parking: 'Estacionamento conveniado | Vaga própria',
     hours_mode: 'scheduled',
@@ -68,54 +68,49 @@ test('O rascunho lê o business_profile e volta para ele sem perder registro, co
   assert.equal(payload.doctor_cro, 'CRO-RJ 12345');
   assert.equal(payload.insurance, 'Atendemos planos e convênios: Amil, SulAmérica');
   assert.equal(payload.parking, 'Estacionamento conveniado | Vaga própria');
-  assert.equal(payload.in_person_location, 'own_place');
+  assert.equal(payload.service_location_details, 'No endereço do negócio.');
   assert.deepEqual(payload.schedule_days, cfg.schedule_days);
 
   // Sem um tipo de serviço, a saúde some do envio, mesmo marcada antes.
-  const products = businessPayload({ ...read, offerings: ['digital_products'] });
+  const products = businessPayload({ ...read, services: false, offerings: ['digital_products'] });
   assert.equal(products.health, false);
-  for (const key of ['doctor_name', 'doctor_cro', 'insurance', 'address', 'in_person_location'])
+  for (const key of ['doctor_name', 'doctor_cro', 'insurance', 'team_structure', 'offerings'])
     assert.equal(Object.hasOwn(products, key), false, key);
 });
 
-test('Só envia os blocos que estão à vista: o resto fica guardado no negócio', () => {
-  const base = draft({
-    team: 'team',
-    businessName: 'Loja Bela',
-    description: 'Cosméticos naturais.',
-    offerings: ['physical_products'],
-    delivery: ['pickup'],
-    deliveryDetails: 'Texto que não vale para retirada',
-    address: '  Rua A, 1  ',
-    hoursMode: 'always',
-    holiday: true,
-  });
-  const pickup = businessPayload(base);
-  assert.deepEqual(pickup.product_delivery, ['pickup']);
-  assert.equal(pickup.address, 'Rua A, 1');
-  assert.equal(Object.hasOwn(pickup, 'delivery_details'), false);
-  assert.equal(Object.hasOwn(pickup, 'delay_tolerance'), false, 'só produto não tem atraso');
-  assert.equal(Object.hasOwn(pickup, 'hours_mode'), false, 'equipe usa a agenda de cada um');
-  assert.equal(pickup.holiday_service, true);
-
-  const shipping = businessPayload({ ...base, delivery: ['shipping'], deliveryDetails: '  ' });
-  assert.equal(shipping.delivery_details, null);
-  assert.equal(Object.hasOwn(shipping, 'address'), false);
+test('Loja salva endereço e entrega sem pedir classificação das ofertas', () => {
+  const payload = businessPayload(
+    draft({
+      team: 'team',
+      services: false,
+      businessName: 'Loja Bela',
+      description: 'Cosméticos naturais.',
+      offerings: ['physical_products'],
+      deliveryDetails: 'Retirada na loja ou envio pelos Correios.',
+      address: '  Rua A, 1  ',
+      holiday: true,
+    }),
+  );
+  assert.equal(payload.address, 'Rua A, 1');
+  assert.equal(payload.delivery_details, 'Retirada na loja ou envio pelos Correios.');
+  assert.equal(payload.holiday_service, true);
+  for (const key of [
+    'offerings',
+    'product_delivery',
+    'team_structure',
+    'delay_tolerance',
+    'hours_mode',
+  ])
+    assert.equal(Object.hasOwn(payload, key), false, key);
 });
 
-test('O que falta para salvar segue a ordem das perguntas e o resto vira recomendação', () => {
+test('O rascunho pede os dados do negócio e verifica intervalos inválidos', () => {
   assert.deepEqual(
-    draftMissing(draft()).map((item) => item.field),
-    ['wsStepTeam'],
+    draftMissing(draft()).map(({ field }) => field),
+    ['cfgBusinessName', 'cfgBusinessDescription'],
   );
-  const solo = draft({ team: 'solo' });
-  assert.deepEqual(
-    draftMissing(solo).map((item) => item.label),
-    ['o que o negócio oferece', 'seu nome', 'o que o negócio faz', 'como funcionam seus horários'],
-  );
-  const services = draft({
+  const solo = draft({
     team: 'solo',
-    offerings: ['in_person_services', 'physical_products'],
     soloName: 'Ana',
     description: 'Estúdio de pilates.',
     hoursMode: 'scheduled',
@@ -124,18 +119,11 @@ test('O que falta para salvar segue a ordem das perguntas e o resto vira recomen
     breakEnd: '12:00',
   });
   assert.deepEqual(
-    draftMissing(services).map((item) => item.field),
-    ['wsStepHealth', 'wsStepInPerson', 'wsStepDelivery', 'cfgSoloBreakStart'],
+    draftMissing(solo).map(({ field }) => field),
+    ['cfgSoloBreakStart'],
   );
-  const ready = {
-    ...services,
-    health: 'no' as const,
-    inPersonLocation: 'own_place' as const,
-    delivery: ['shipping' as const],
-    breakEnabled: false,
-  };
-  assert.deepEqual(draftMissing(ready), []);
-  assert.deepEqual(draftRecommended(ready), ['área de entrega', 'endereço completo']);
+  assert.deepEqual(draftMissing({ ...solo, breakEnabled: false }), []);
+  assert.deepEqual(draftRecommended({ ...solo, breakEnabled: false }), []);
   assert.equal(joinPt(['a', 'b', 'c']), 'a, b e c');
 });
 
@@ -170,26 +158,13 @@ function screen(initial: BusinessDraft, metaPatch: Partial<BusinessMeta> = {}) {
   return { ...dom, byId, pick, saves, value: () => current };
 }
 
-test('A tela abre pergunta por pergunta e adapta os textos a quem trabalha sozinho', () => {
-  const dom = screen(draft());
+test('A tela adapta os campos à pessoa da Agenda e aos itens do Catálogo', () => {
+  const dom = screen(
+    draft({ team: 'solo', offerings: ['in_person_services', 'physical_products'] }),
+  );
   try {
-    assert.ok(dom.byId('wsStepTeam'));
-    assert.equal(dom.byId('wsStepOfferings'), null);
-    assert.equal(dom.container.querySelector('[data-business-card="operation"]'), null);
-    dom.pick('wsTeamStructure', 'team');
-    assert.match(dom.byId('wsStepOfferings').textContent, /O que o seu negócio oferece\?/);
-    dom.pick('wsTeamStructure', 'solo');
-    assert.match(dom.byId('wsStepOfferings').textContent, /O que você oferece aos seus clientes\?/);
-
-    // Os cartões guardam a ordem oficial, não a ordem dos cliques.
-    dom.pick('offerings', 'digital_products');
-    dom.pick('offerings', 'in_person_services');
-    assert.deepEqual(dom.value().offerings, ['in_person_services', 'digital_products']);
-    assert.ok(
-      dom.container
-        .querySelector('[data-offering="in_person_services"]')!
-        .className.includes('border-pz-primary'),
-    );
+    for (const id of ['wsStepTeam', 'wsStepOfferings', 'wsStepInPerson', 'wsStepDelivery'])
+      assert.equal(dom.byId(id), null);
     assert.match(dom.byId('wsStepHealth').textContent, /Você atua na área da saúde\?/);
     assert.ok(dom.byId('wsStepHealth').querySelector('[data-pazo-help]'));
     assert.match(dom.byId('cfgBusinessDescription').placeholder, /Estúdio de pilates/);
@@ -197,19 +172,13 @@ test('A tela abre pergunta por pergunta e adapta os textos a quem trabalha sozin
     dom.pick('wsSoloIdentityMode', 'brand');
     assert.ok(dom.byId('cfgBusinessName'));
 
-    dom.pick('wsInPersonLocation', 'both');
-    assert.ok(dom.byId('cfgAddress'));
-    assert.ok(dom.byId('businessParking'));
-    dom.pick('wsInPersonLocation', 'client_place');
-    assert.equal(dom.byId('cfgAddress'), null);
-
-    dom.pick('offerings', 'physical_products');
-    dom.pick('wsProductDelivery', 'pickup');
-    assert.ok(dom.byId('cfgAddress'), 'retirada precisa do endereço');
-    assert.equal(dom.byId('cfgDeliveryDetails'), null);
-    dom.pick('wsProductDelivery', 'shipping');
-    assert.match(dom.byId('cfgDeliveryDetails-hint').textContent, /cadastro dele no Catálogo/);
-
+    for (const id of [
+      'cfgAddress',
+      'businessParking',
+      'cfgServiceLocationDetails',
+      'cfgDeliveryDetails',
+    ])
+      assert.ok(dom.byId(id));
     dom.pick('wsHoursMode', 'scheduled');
     assert.deepEqual(
       Array.from(dom.container.querySelectorAll('[data-training-day] label'), (label) =>
@@ -268,27 +237,6 @@ test('Saúde da equipe pede responsável e registro; convênios só pedem nomes 
   }
 });
 
-test('A barra de salvar explica o que falta e trava o solo com mais de um profissional', () => {
-  const dom = screen(draft({ team: 'solo' }), { activeProfessionalsCount: 3 });
-  try {
-    assert.match(dom.byId('wsSoloBlockedNotice').textContent, /Agenda → Profissionais/);
-    assert.equal(dom.byId('btnSaveBusinessConfig').disabled, true);
-    assert.equal(dom.byId('businessSaveStatus').textContent, 'Resolva o aviso acima para salvar.');
-    dom.pick('wsTeamStructure', 'team');
-    assert.equal(dom.byId('btnSaveBusinessConfig').disabled, false);
-    assert.equal(
-      dom.byId('businessSaveStatus').textContent,
-      'Para salvar, falta informar o que o negócio oferece, o nome do negócio e o que o negócio faz.',
-    );
-    dom
-      .byId('businessConfigForm')
-      .dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
-    assert.equal(dom.saves.length, 1);
-  } finally {
-    dom.cleanup();
-  }
-});
-
 test('As ofertas sugerem a seção do Catálogo, o tipo do produto e os objetivos de regra', () => {
   const services = { offerings: ['in_person_services' as const] };
   const digital = { offerings: ['digital_products' as const] };
@@ -300,7 +248,7 @@ test('As ofertas sugerem a seção do Catálogo, o tipo do produto e os objetivo
   assert.equal(canonicalDashboardTab('offers'), 'catalogo/produtos');
   assert.equal(defaultProductKind(digital), 'digital');
   assert.equal(defaultProductKind(mixed), 'physical');
-  assert.deepEqual(recommendedObjectives(services), ['schedule_service']);
-  assert.deepEqual(recommendedObjectives(mixed), ['schedule_service', 'sell_link']);
+  assert.deepEqual(recommendedObjectives(services), ['booking']);
+  assert.deepEqual(recommendedObjectives(mixed), ['booking', 'sales']);
   assert.deepEqual(recommendedObjectives(undefined), []);
 });

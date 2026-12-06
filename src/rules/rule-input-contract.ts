@@ -9,7 +9,6 @@ const version = v.optional(v.string());
 /** Corpo de POST /api/rules e de PATCH /api/rules/{id}: só os campos enviados mudam. */
 export const ruleSaveBody = v.strictObject({
   name: v.optional(v.string()),
-  objective_type: v.optional(v.string()),
   steps: v.optional(v.record(v.string(), v.unknown())),
   behavior: v.optional(v.record(v.string(), v.unknown())),
   updated_at: version,

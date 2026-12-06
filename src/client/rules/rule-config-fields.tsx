@@ -40,11 +40,13 @@ export type {
 export function RuleIdentity({
   objective,
   editing,
+  allowChangeObjective,
   onChangeObjective,
   nameInputRef,
 }: {
   objective?: AttendanceObjective;
   editing: boolean;
+  allowChangeObjective: boolean;
   onChangeObjective: () => void;
   nameInputRef?: (el: HTMLInputElement | null) => void;
 }) {
@@ -71,7 +73,7 @@ export function RuleIdentity({
         <Button
           id="changeRuleObjective"
           variant="ghost"
-          hidden={!editing}
+          hidden={!editing || !allowChangeObjective}
           onClick={onChangeObjective}
         >
           Alterar objetivo
@@ -90,7 +92,7 @@ function CatalogPicker({
   actions: ConfigActions;
   refs?: ConfigRefs;
 }) {
-  const service = state.objective === 'schedule_service';
+  const service = state.objective === 'booking';
   const { catalog } = state;
   const names = new Map(catalog.choices.map((item) => [item.id, item.name]));
   return (
@@ -249,7 +251,7 @@ function CatalogSection({
   actions: ConfigActions;
   refs?: ConfigRefs;
 }) {
-  const service = state.objective === 'schedule_service';
+  const service = state.objective === 'booking';
   return (
     <PanelSection
       title={
@@ -295,10 +297,10 @@ export function RuleConfigFields({
 }) {
   return (
     <div class="flex flex-col gap-4">
-      {(state.objective === 'schedule_service' || state.objective === 'sell_link') && (
+      {(state.objective === 'booking' || state.objective === 'sales') && (
         <CatalogSection state={state} actions={actions} refs={refs} />
       )}
-      {state.objective === 'qualify_handoff' && (
+      {state.objective === 'qualification' && (
         <QualifySections
           state={state}
           actions={actions}
@@ -306,7 +308,7 @@ export function RuleConfigFields({
           renderPlaybook={renderPlaybook}
         />
       )}
-      {state.objective === 'support_triage' && (
+      {state.objective === 'support' && (
         <SupportSections refs={refs} renderPlaybook={renderPlaybook} />
       )}
     </div>

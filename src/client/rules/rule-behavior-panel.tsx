@@ -30,11 +30,11 @@ export function RuleBehaviorPanel({
   actions: BehaviorPanelActions;
 }) {
   const solo = state.teamStructure === 'solo';
-  const hideCard = state.objective === 'qualify_handoff';
-  const support = state.objective === 'support_triage';
+  const hideCard = state.objective === 'qualification';
+  const support = state.objective === 'support';
   const hidePricing =
-    hideCard || support || (state.objective === 'schedule_service' && state.onlyFreeServices);
-  const productPricing = state.objective === 'sell_link';
+    hideCard || support || (state.objective === 'booking' && state.onlyFreeServices);
+  const productPricing = state.objective === 'sales';
   const showPhone = !hideCard && state.fallback === 'contato_suporte';
   return (
     <div class="flex flex-col gap-4">

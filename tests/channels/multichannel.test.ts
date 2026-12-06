@@ -73,8 +73,7 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   });
   await patchChannelConfig(db as any, 'a', 'whatsapp', { rule_id: ruleId });
   const afterBusiness = await patchTenantConfig(db as any, 'a', {
-    offerings: ['in_person_services'],
-    in_person_location: 'own_place',
+    service_location_details: 'No endereço do negócio.',
     address: 'Rua Nova',
     business_name: 'Novo nome',
   });
@@ -849,7 +848,6 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       VALUES (1,'a','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE agenda_attendance SET agenda_ready_at=datetime('now') WHERE tenant_id='a';`);
   await seedRule(db as unknown as D1Database, 'a', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['consulta'] },
     behavior: {
       custom_instructions: 'MARCADOR_INSTAGRAM',
@@ -1340,8 +1338,7 @@ test('3-screen independent configuration generates accurate prompt', async () =>
 
   // 1. Tela 1 (Dados do Negócio): atualiza dados factuais sem alterar catálogo, playbook nem canal
   const afterTela1 = await patchTenantConfig(db as any, 't-3telas', {
-    offerings: ['in_person_services'],
-    in_person_location: 'own_place',
+    service_location_details: 'No endereço do negócio.',
     address: 'Av. Paulista, 1000',
     parking: 'Serviço de Valet / Manobrista',
   });

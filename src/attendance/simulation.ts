@@ -103,11 +103,11 @@ async function simulateAttendance(
     let field = 'draftRule';
     try {
       const draft = inputObject(body.draftRule, 'Rascunho');
-      expectFields(draft, ['name', 'objective_type', 'steps', 'behavior']);
+      expectFields(draft, ['name', 'steps', 'behavior']);
       field = 'name';
       const name = validRuleName(draft.name);
       field = 'steps';
-      const definition = validateRuleDefinition(draft.objective_type, draft.steps);
+      const definition = validateRuleDefinition(draft.steps);
       field = 'behavior';
       const behavior = validateRuleBehavior(draft.behavior);
       rule = {
@@ -174,6 +174,7 @@ async function simulateAttendance(
         tenant.channels_snapshot,
         tenant.attendance_settings_snapshot,
         tenant.attendance_selection_snapshot,
+        tenant.active_people_count,
       ]),
     ),
   );

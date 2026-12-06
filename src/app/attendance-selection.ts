@@ -6,6 +6,7 @@ import {
   loadChannelRule,
   loadWorkspaceRules,
   ruleVersion,
+  unlinkImportedChannelRulesStatement,
   validateEffectiveRule,
   type ResolvedRule,
 } from '../rules';
@@ -142,6 +143,7 @@ export async function saveAttendanceSelection(
   statements.push(
     pauseChannelAiAfterStatement(db, tenant.id, { whatsapp: true, instagram: 'all' }),
   );
+  if (firstSelection) statements.push(unlinkImportedChannelRulesStatement(db, tenant.id, version));
   const saved = await saveBusinessAttendance(db, statements);
   if (!saved)
     throw new AppError(409, undefined, 'As ofertas mudaram. Atualize a página antes de salvar.');

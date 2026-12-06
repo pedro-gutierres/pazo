@@ -1,4 +1,4 @@
-import { businessAddonsJsonSql, teamMemberHasWorkspaceSql } from '../account';
+import { activePeopleCountSql, businessAddonsJsonSql, teamMemberHasWorkspaceSql } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type SupportedChannel } from '../channels';
 import { allRuleClosersActiveSql, channelRuleIdSql } from '../rules';
@@ -13,7 +13,8 @@ const sameConfig = () =>
     AND (SELECT aa.agenda_ready_at FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?7
     AND (SELECT aa.schedule_mode FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?8
     AND ${attendanceSettingsJsonSql('t.id')} IS ?9
-    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ?10`;
+    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ?10
+    AND ${activePeopleCountSql('t.id')} IS ?11`;
 
 /** Campos da conta conectada que a revisão de ativação compara antes de ligar a IA. */
 export const activationConnectionFields = [
@@ -71,7 +72,7 @@ export async function enableChannelAttendance(
     ruleUpdatedAt: string;
   },
 ): Promise<boolean> {
-  const connectionStart = 11;
+  const connectionStart = params.configuration.length + 1;
   const first = connectionStart + activationConnectionFields.length;
   const selectedRule =
     params.ruleId === businessAttendanceId

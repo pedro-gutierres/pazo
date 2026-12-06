@@ -1,4 +1,3 @@
-import { tenantConfig } from '../account';
 import {
   bookableCatalogServices,
   catalogServices,
@@ -17,15 +16,6 @@ import {
 } from './professionals-repo';
 
 const professionalTime = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
-
-const soloModeErrors = {
-  create:
-    'Este negócio está configurado como atendimento individual. Altere seus dados em Configurações do Negócio ou mude para equipe.',
-  update:
-    'Este negócio está configurado como atendimento individual. Altere seus dados e horários em Configurações do Negócio.',
-  delete:
-    'Este negócio está configurado como atendimento individual. Mude para equipe em Configurações do Negócio para gerenciar profissionais.',
-} as const;
 
 export function normalizeProfessionalTime(value: string | null | undefined) {
   return typeof value === 'string' ? value.trim() || null : value;
@@ -73,15 +63,6 @@ export function resolveCatalogScope(
   return { mode, ids: [...new Set(ids)] };
 }
 
-export function assertTeamProfessionalsAllowed(
-  tenant: Tenant,
-  action: keyof typeof soloModeErrors,
-) {
-  if (tenantConfig(tenant).team_structure === 'solo') {
-    throw new AppError(409, undefined, soloModeErrors[action]);
-  }
-}
-
 export async function listProfessionalsDirectory(
   db: D1Database,
   tenant: Tenant,
@@ -105,7 +86,6 @@ export async function registerProfessional(
   tenant: Tenant,
   input: CreateProfessionalInput,
 ) {
-  assertTeamProfessionalsAllowed(tenant, 'create');
   const name = input.name?.trim();
   if (!name) {
     throw new AppError(400, undefined, 'Nome do profissional é obrigatório.');
@@ -146,7 +126,6 @@ export async function modifyProfessional(
   tenant: Tenant,
   input: UpdateProfessionalInput,
 ) {
-  assertTeamProfessionalsAllowed(tenant, 'update');
   const { id, ...fields } = input;
   if (!id) {
     throw new AppError(400, undefined, 'id obrigatório');
@@ -198,7 +177,6 @@ export async function modifyProfessional(
 }
 
 export async function removeProfessional(db: D1Database, tenant: Tenant, id: number) {
-  assertTeamProfessionalsAllowed(tenant, 'delete');
   try {
     if (!(await deleteProfessional(db, tenant.id, id))) {
       throw new AppError(404, undefined, 'Profissional não encontrado.');

@@ -227,7 +227,7 @@ function readinessRows(
     items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
   if (
     state.requires_catalog ||
-    state.rule?.objective_type === 'sell_link' ||
+    state.rule?.kind === 'sales' ||
     state.blockers.includes('catalog_items')
   ) {
     items.push({
@@ -242,7 +242,7 @@ function readinessRows(
       detail: agendaEnabled ? undefined : 'Desativada neste negócio',
     });
     if (
-      state.rule?.objective_type === 'qualify_handoff' &&
+      state.rule?.kind === 'qualification' &&
       (!solo || state.blockers.includes('closer_professional'))
     ) {
       items.push({

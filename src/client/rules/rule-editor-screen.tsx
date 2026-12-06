@@ -140,6 +140,7 @@ export function RuleEditorScreen({
             <RuleIdentity
               objective={state.identity.objective}
               editing={state.identity.editing}
+              allowChangeObjective={!state.shell.consultive}
               onChangeObjective={actions.shell.onChangeObjective}
               nameInputRef={(el) => {
                 if (refs) refs.nameInput = el;

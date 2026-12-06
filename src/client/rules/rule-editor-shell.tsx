@@ -21,6 +21,7 @@ export type EditorFooterRefs = {
 export type EditorShellState = {
   step: 1 | 2;
   editing: boolean;
+  consultive?: boolean;
   name: string;
   section: EditorSection;
   showReplies: boolean;
@@ -69,7 +70,11 @@ export function EditorHeader({
   return (
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="flex min-w-0 flex-col gap-1">
-        <p id="ruleStep" class="m-0 text-xs font-medium text-pz-muted" hidden={state.editing}>
+        <p
+          id="ruleStep"
+          class="m-0 text-xs font-medium text-pz-muted"
+          hidden={state.editing || state.consultive}
+        >
           Passo {state.step} de 2
         </p>
         <h2
@@ -265,7 +270,12 @@ export function EditorFooter({
       </p>
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-4">
         <div class="flex flex-wrap gap-2">
-          <Button id="ruleBack" variant="ghost" hidden={state.editing} onClick={actions.onBack}>
+          <Button
+            id="ruleBack"
+            variant="ghost"
+            hidden={state.editing || state.consultive}
+            onClick={actions.onBack}
+          >
             Voltar
           </Button>
           <Button id="cancelRuleDetails" variant="ghost" onClick={actions.onCancel}>

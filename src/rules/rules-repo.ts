@@ -9,38 +9,27 @@ import { listProfessionals } from '../agenda';
 import { pauseChannelAiAfterStatement } from '../attendance';
 import { channelConfig, type SupportedChannel } from '../channels';
 import { channelRuleIdSql } from './consultive-channel-repo';
-import type { RuleDefinition, RuleSummary, ResolvedRule, AttendanceObjective } from './contract';
+import { attendanceFormKind, type RuleSummary, type ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
 import type { ChannelAttendanceConfig } from '../shared/types';
 import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
 
-type RuleRow = Omit<RuleSummary, 'objective_type'> & {
+type RuleRow = Omit<RuleSummary, 'kind'> & {
   steps_json: string;
   behavior_json: string;
   professional_active: number;
 };
 
-export function ruleObjectiveFromSteps(steps: object): AttendanceObjective {
-  if ('service_ids' in steps) return 'schedule_service';
-  if ('products' in steps) return 'sell_link';
-  if ('qualification_questions' in steps) return 'qualify_handoff';
-  return 'support_triage';
-}
-
 export const ruleSummary = ({ id, name, steps, updated_at }: ResolvedRule): RuleSummary => ({
   id,
   name,
-  objective_type: ruleObjectiveFromSteps(steps),
+  kind: attendanceFormKind(steps),
   updated_at,
 });
 
-export function ruleEditorDefinition({ steps, behavior }: ResolvedRule): RuleDefinition {
-  return { steps, behavior, objective_type: ruleObjectiveFromSteps(steps) } as RuleDefinition;
-}
-
 function decode(row: RuleRow): ResolvedRule {
   const steps = JSON.parse(row.steps_json);
-  const definition = validateRuleDefinition(ruleObjectiveFromSteps(steps), steps);
+  const definition = validateRuleDefinition(steps);
   return {
     id: row.id,
     name: row.name,
@@ -54,11 +43,11 @@ function decode(row: RuleRow): ResolvedRule {
 export async function listRules(db: D1Database, tenantId: string) {
   const { results } = await db
     .prepare(`SELECT id,name,updated_at,CASE
-        WHEN json_type(steps_json,'$.service_ids') IS 'array' THEN 'schedule_service'
-        WHEN json_type(steps_json,'$.products') IS 'array' THEN 'sell_link'
-        WHEN json_type(steps_json,'$.qualification_questions') IS 'array' THEN 'qualify_handoff'
-        ELSE 'support_triage'
-      END AS objective_type FROM rules WHERE tenant_id=?1 ORDER BY name COLLATE NOCASE,id`)
+        WHEN json_type(steps_json,'$.service_ids') IS 'array' THEN 'booking'
+        WHEN json_type(steps_json,'$.products') IS 'array' THEN 'sales'
+        WHEN json_type(steps_json,'$.qualification_questions') IS 'array' THEN 'qualification'
+        ELSE 'support'
+      END AS kind FROM rules WHERE tenant_id=?1 ORDER BY name COLLATE NOCASE,id`)
     .bind(tenantId)
     .all<RuleSummary>();
   return results;

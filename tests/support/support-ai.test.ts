@@ -165,7 +165,7 @@ test('simulation shares unified engine with tools, fictional booking markers, an
         [{ role: 'user', content: 'Quero agendar' }],
         'whatsapp',
         undefined,
-        { objective_type: 'schedule_service', steps: { service_ids: ['avaliacao'] } },
+        { steps: { service_ids: ['avaliacao'] } },
       ),
       {
         reply: '📅 Avaliação · 05/01/2030 às 10:00 · com Especialista (exemplo) (simulação)',
@@ -231,7 +231,6 @@ test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado
     },
   ];
   const sellFunnel: RuleDefinition = {
-    objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }, { id: 'guia' }] },
   };
   const listed = executeCatalogLookup(catalog, sellFunnel, false, { kind: 'product' });
@@ -617,14 +616,12 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
   assert.match(withOutsideActions, /Ações fora da regra ATIVADAS/);
 
   const freeOnly = build({
-    objective_type: 'schedule_service',
     steps: { service_ids: ['cortesia'] },
   }).staticPrompt;
   assert.match(freeOnly, /Apresente o atendimento como cortesia/);
   assert.doesNotMatch(freeOnly, /COMO FALAR DE PREÇO/);
 
   const mixed = build({
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao', 'cortesia'] },
   }).staticPrompt;
   assert.match(mixed, /ordem de preferência configurada na regra/);

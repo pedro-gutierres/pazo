@@ -16,8 +16,6 @@ import {
 import type { Env } from '../shared/types';
 import {
   businessConfigPatchBody,
-  getTenantConfig,
-  healthAfterSave,
   normalizeBusinessSchedule,
   parseWorkspaceModules,
   patchTenantConfig,
@@ -32,7 +30,7 @@ import {
 } from '../account';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import { syncSoloProfessional, validateSoloTransition } from '../agenda';
+import { syncSoloProfessional } from '../agenda';
 import {
   attendanceSnapshot,
   findRule,
@@ -92,7 +90,7 @@ export async function handleConfigRoutes(
     if (!isSupportedChannel(channel)) return jsonResponse({ error: 'Canal indisponível.' }, 404);
     if (request.method === 'GET') {
       if (area === 'business') {
-        const cfg = (await getTenantConfig(env.DB, tenantId)) || { business_name: '' };
+        const cfg = tenantConfig(auth.tenant);
         return jsonResponse({ config: cfg } satisfies BusinessConfigResponse);
       }
       return jsonResponse({
@@ -111,9 +109,6 @@ export async function handleConfigRoutes(
     const workspace = business?.workspace ?? {};
     try {
       if (business) {
-        const nextTeamStructure =
-          business.config.team_structure ?? tenantConfig(auth.tenant).team_structure;
-        if (nextTeamStructure === 'solo') await validateSoloTransition(env.DB, tenantId);
         normalizeBusinessSchedule(business.config);
       }
       let guard: ChannelConfigGuard | undefined;
@@ -195,12 +190,13 @@ export async function handleConfigRoutes(
       if (area === 'business') {
         const config = await patchTenantConfig(env.DB, tenantId, patch, workspace);
         let soloProfessionalId: number | undefined;
-        if (config.team_structure === 'solo') {
-          const isHealth = healthAfterSave(
-            config,
-            workspace.health,
-            parseWorkspaceModules(auth.tenant).health === true,
-          );
+        if (
+          config.team_structure === 'solo' &&
+          (Object.hasOwn(patch, 'hours_mode') || Object.hasOwn(patch, 'schedule_days'))
+        ) {
+          const isHealth =
+            auth.tenant.vertical !== 'store' &&
+            (workspace.health ?? parseWorkspaceModules(auth.tenant).health === true);
           soloProfessionalId = await syncSoloProfessional(env.DB, tenantId, config, isHealth);
         }
         return jsonResponse({

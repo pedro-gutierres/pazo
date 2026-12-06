@@ -75,6 +75,7 @@ export function drawEditor() {
           ...shellState,
           recommended: recommendedObjectives(currentAccess.value),
           teamStructure: mode,
+          consultive: currentAccess.value?.vertical === 'consultive',
         },
         identity: identityState,
         configVisible,

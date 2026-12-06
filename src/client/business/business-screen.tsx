@@ -5,7 +5,6 @@ import {
   draftRecommended,
   joinPt,
   scheduleOrder,
-  soloBlocker,
 } from './business-draft';
 import type { BusinessScreenActions, BusinessScreenState } from './business-form-controls';
 import { BusinessHealthSection } from './business-health-section';
@@ -17,9 +16,8 @@ export type { BusinessScreenActions, BusinessScreenState };
 const PANEL_NAME_HELP =
   'Como este negócio aparece no seletor de negócios e na Visão geral. Só você e sua equipe veem esse nome.';
 
-function saveStatus({ draft, meta, dirty, error }: BusinessScreenState) {
+function saveStatus({ draft, dirty, error }: BusinessScreenState) {
   if (error) return error;
-  if (soloBlocker(draft, meta)) return 'Resolva o aviso acima para salvar.';
   const missing = draftMissing(draft);
   if (missing.length)
     return `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
@@ -30,8 +28,7 @@ function saveStatus({ draft, meta, dirty, error }: BusinessScreenState) {
 }
 
 function SaveBar({ state }: { state: BusinessScreenState }) {
-  const { draft, meta, saving, error } = state;
-  const blocker = soloBlocker(draft, meta);
+  const { saving, error } = state;
   const status = saveStatus(state);
   return (
     <div
@@ -45,12 +42,7 @@ function SaveBar({ state }: { state: BusinessScreenState }) {
       >
         {status}
       </p>
-      <Button
-        id="btnSaveBusinessConfig"
-        type="submit"
-        variant="primary"
-        disabled={saving || Boolean(blocker)}
-      >
+      <Button id="btnSaveBusinessConfig" type="submit" variant="primary" disabled={saving}>
         {saving ? 'Salvando…' : 'Salvar configurações'}
       </Button>
     </div>
@@ -60,11 +52,7 @@ function SaveBar({ state }: { state: BusinessScreenState }) {
 /** No envio inválido, focamos o primeiro controle da pergunta correspondente. */
 function focusMissingField(form: HTMLFormElement, field: string) {
   const firstControl: Record<string, string> = {
-    wsStepTeam: 'wsTeamStructure',
-    wsStepOfferings: 'offerings',
     wsStepHealth: 'wsHealthMode',
-    wsStepInPerson: 'wsInPersonLocation',
-    wsStepDelivery: 'wsProductDelivery',
     wsStepHours: 'wsHoursMode',
     trainingSchedule: `trainingDay-${scheduleOrder[0]}`,
     cfgSoloBreakStart: 'cfgSoloBreakStart-hour',
@@ -87,7 +75,6 @@ export function BusinessSettingsScreen({
   actions: BusinessScreenActions;
 }) {
   const { draft } = state;
-  const ready = Boolean(draft.team) && draft.offerings.length > 0;
   return (
     <form
       id="businessConfigForm"
@@ -111,8 +98,8 @@ export function BusinessSettingsScreen({
         />
       </PanelSection>
       <BusinessProfileSection state={state} actions={actions} />
-      {ready && <BusinessOperationSection state={state} actions={actions} />}
-      {ready && draftIsHealth(draft) && <BusinessHealthSection state={state} actions={actions} />}
+      <BusinessOperationSection state={state} actions={actions} />
+      {draftIsHealth(draft) && <BusinessHealthSection state={state} actions={actions} />}
       <SaveBar state={state} />
     </form>
   );

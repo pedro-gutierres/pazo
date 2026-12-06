@@ -991,11 +991,9 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(ownerAWsBefore.hasTeamDirectory, false);
   assert.equal(ownerAWsBefore.workspaces[0].team_structure, null);
 
-  // Classifying a workspace as team exposes team_structure='team' in /api/workspaces
+  // Duas pessoas ativas aparecem como equipe em /api/workspaces.
   await db
-    .prepare(
-      "UPDATE tenants SET business_profile = json_set(business_profile, '$.team_structure', 'team') WHERE id = ?1",
-    )
+    .prepare("INSERT INTO business_people(tenant_id,name) VALUES (?1,'Ana'),(?1,'Téo')")
     .bind(wsA1.id)
     .run();
   const ownerAWsAfter = (await (

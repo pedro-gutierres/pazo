@@ -56,23 +56,17 @@ export {
 } from './auth-service';
 export {
   businessConfigPatchBody,
-  businessHasAddress,
   businessOfferings,
-  healthAfterSave,
-  inPersonLocations,
   normalizeBusinessSchedule,
   offers,
-  offersPickup,
   offersServices,
-  offersShipping,
-  productDeliveryModes,
   splitWorkspaceFields,
   validateBusinessPatch,
   type BusinessConfigPatch,
   type BusinessConfigResponse,
   type BusinessOffering,
   type ChannelConfigResponse,
-  type InPersonLocation,
+  teamStructureForPeople,
 } from './business-profile-contract';
 export {
   bookableOffers,
@@ -84,7 +78,6 @@ export {
 } from './business-rules-contract';
 export {
   getTenantById,
-  getTenantConfig,
   patchTenantConfig,
   listAdminOverview,
   updateBusinessProfile,

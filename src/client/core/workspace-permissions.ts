@@ -46,7 +46,6 @@ export function syncWorkspaceGatingUI() {
   const trackingEnabled = canManage && modules?.tracking === true;
   const crmEnabled = modules?.crm === true;
   const followupEnabled = hasWs && followupAvailable();
-  const solo = hasWs && isSoloWorkspace();
   connectionCheckFailed.value = false;
   void refreshAttendance();
   void refreshPaymentClaims();
@@ -72,11 +71,7 @@ export function syncWorkspaceGatingUI() {
       (!canManage && activeTab === 'workspace-settings'))
   )
     selectNavigationTab('chat');
-  if (
-    hasWs &&
-    activeTab === 'agenda/profissionais' &&
-    (!canManage || modules?.agenda !== true || solo)
-  ) {
+  if (hasWs && activeTab === 'agenda/profissionais' && (!canManage || modules?.agenda !== true)) {
     selectNavigationTab('agenda');
   }
   chatHooks.refresh();

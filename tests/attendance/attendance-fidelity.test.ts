@@ -155,7 +155,6 @@ async function createWorkspace(
 async function createRule(env: Env, cookie: string, name: string, definition: RuleDefinition) {
   const response = await api(env, '/api/rules', cookie, {
     name,
-    objective_type: definition.objective_type,
     steps: definition.steps,
     behavior: { ...immediate, ...(definition.behavior ?? {}) },
   });
@@ -163,7 +162,6 @@ async function createRule(env: Env, cookie: string, name: string, definition: Ru
   assert.equal(response.status, 201, JSON.stringify(payload));
   return payload.rule as {
     id: string;
-    objective_type: RuleDefinition['objective_type'];
     steps: any;
     behavior: any;
   };
@@ -371,7 +369,6 @@ test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteir
     },
   });
   const rule = await createRule(env, ws.cookie, 'Venda do kit', {
-    objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { ...immediate, voice_replies: true },
   });
@@ -399,7 +396,6 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
   });
 
   const funnel = await createRule(env, ws.cookie, 'Agendamento Sofisticado', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { tone: 'sofisticado', response_delay_seconds: 0 },
   });
@@ -448,7 +444,6 @@ test('Atendimento comum é lido na produção e no simulador junto com a oferta 
     },
   });
   const rule = await createRule(env, ws.cookie, 'Agendamento', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { tone: 'sofisticado' },
   });
@@ -599,6 +594,59 @@ for (const vertical of ['agenda', 'store'] as const) {
   });
 }
 
+test('Consultivo combina preferências comuns e qualificação na produção e no simulador', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    vertical: 'consultive',
+    modules: { agenda: false, crm: true },
+    botConfig: { business_name: 'Consultoria', business_description: 'Consultoria para equipes.' },
+  });
+  const rulesPath = '/api/rules';
+  const invalid = await api(env, rulesPath, ws.cookie, {
+    name: 'Somente dúvidas',
+    steps: { faq_items: [{ question: 'Quando abre?', answer: 'Às 9h.' }] },
+  });
+  assert.equal(invalid.status, 400);
+  const rule = await createRule(env, ws.cookie, 'Primeira conversa', {
+    steps: { qualification_questions: ['Como sua equipe trabalha hoje?'], attendance_mode: 'chat' },
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const saved = await api(
+    env,
+    '/api/attendance/settings',
+    ws.cookie,
+    {
+      updated_at: null,
+      behavior: { response_delay_seconds: 0 },
+      faq_items: [{ question: 'Atende equipes distantes?', answer: 'Atendemos em todo o Brasil.' }],
+      objections: [],
+    },
+    'PUT',
+  );
+  assert.equal(saved.status, 200);
+
+  const message = 'Vocês atendem equipes de outros estados?';
+  const network = mockExternal((body) => {
+    const prompt = body.system.map((item: { text: string }) => item.text).join('\n');
+    assert.match(prompt, /Atendemos em todo o Brasil/);
+    assert.match(prompt, /Como sua equipe trabalha hoje/);
+    assert.match(prompt, /Qualifique o .* com as perguntas definidas/);
+    assert.ok(
+      body.tools.some(({ name }: { name: string }) => name === 'registrar_evidencia_qualificacao'),
+    );
+    return claudeText('Atendemos em todo o Brasil.');
+  });
+  try {
+    await runInbound(env, ws.id, message);
+    assert.equal(network.whatsappMessages.length, 1);
+    const result = await runSimulation(env, ws.cookie, rule.id, message);
+    assert.equal(result.reply, 'Como sua equipe trabalha hoje?');
+    assert.equal(network.aiCalls.length, 2);
+  } finally {
+    network.restore();
+  }
+});
+
 test('Primeira seleção da Agenda aproveita o canal escolhido e mantém preferências comuns', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
@@ -606,7 +654,6 @@ test('Primeira seleção da Agenda aproveita o canal escolhido e mantém prefer�
     botConfig: { business_name: 'Clínica', hours: 'Todos os dias', catalog_items: baseCatalog() },
   });
   const whatsapp = await createRule(env, ws.cookie, 'Horários da clínica', {
-    objective_type: 'schedule_service',
     behavior: { tone: 'tecnico', price_strategy: 'direto', prices_note: 'Inclui avaliação.' },
     steps: {
       service_ids: ['limpeza'],
@@ -616,7 +663,6 @@ test('Primeira seleção da Agenda aproveita o canal escolhido e mantém prefer�
     },
   });
   const instagram = await createRule(env, ws.cookie, 'Dúvidas no Instagram', {
-    objective_type: 'support_triage',
     steps: { faq_items: [{ question: 'Qual o endereço?', answer: 'Rua Exemplo.' }] },
   });
   await setChannelFunnel(db, ws.id, 'whatsapp', {
@@ -669,8 +715,21 @@ test('Primeira seleção da Agenda aproveita o canal escolhido e mantém prefer�
     ).status,
     409,
   );
+  const links = () =>
+    db.sqlite
+      .prepare('SELECT channel FROM consultive_channel_rules WHERE tenant_id=? ORDER BY channel')
+      .all(ws.id);
+  assert.deepEqual(
+    links().map(({ channel }) => channel),
+    ['instagram', 'whatsapp'],
+  );
   const saved = await api(env, endpoint, ws.cookie, { ...input, source }, 'PUT');
   assert.equal(saved.status, 200, await saved.clone().text());
+  assert.deepEqual(links(), []);
+  assert.equal(
+    db.sqlite.prepare('SELECT count(*) AS total FROM rules WHERE tenant_id=?').get(ws.id)?.total,
+    2,
+  );
   const { selection } = (await saved.json()) as any;
   assert.deepEqual(selection.service_ids, ['avaliacao']);
   assert.equal(selection.allow_catalog_actions, false);
@@ -703,7 +762,6 @@ test('Loja confere a versão da origem no mesmo lote antes de aproveitar as pref
     botConfig: { business_name: 'Loja', hours: 'Todos os dias', catalog_items: baseCatalog() },
   });
   const rule = await createRule(env, ws.cookie, 'Venda do Kit', {
-    objective_type: 'sell_link',
     behavior: { custom_instructions: 'Confirme se é para presente.' },
     steps: { products: [{ id: 'kit', guidance: 'Ofereça a embalagem.' }] },
   });
@@ -714,7 +772,7 @@ test('Loja confere a versão da origem no mesmo lote antes de aproveitar as pref
   const batch = db.batch.bind(db);
   let pending = true;
   db.batch = async (statements) => {
-    if (pending && statements.length === 3) {
+    if (pending) {
       pending = false;
       db.sqlite
         .prepare("UPDATE rules SET updated_at='2031-01-02T00:00:00.000Z' WHERE id=?")
@@ -763,7 +821,6 @@ test('Resposta vazia pede reformulação e só anuncia transferência quando a f
     },
   });
   const funnel = await createRule(env, ws.cookie, 'Agendamento', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: immediate,
   });
@@ -817,7 +874,6 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
   });
 
   const funnel = await createRule(env, ws.cookie, 'Serviços Pagos e Gratuitos', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['limpeza', 'cortesia'] },
     behavior: { price_strategy: 'direto', response_delay_seconds: 0 },
   });
@@ -921,7 +977,6 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
   });
 
   const scheduleFunnel = await createRule(env, ws.cookie, 'Só Avaliação', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { tone: 'acolhedor', response_delay_seconds: 0 },
   });
@@ -984,7 +1039,6 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
 
   // Também valida sell_link com allow_catalog_actions=false bloqueando obter_link_compra para produto fora da regra
   const sellFunnel = await createRule(env, ws.cookie, 'Venda Só Kit', {
-    objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
   });
@@ -1037,7 +1091,6 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
     .run();
 
   const funnel = await createRule(env, ws.cookie, 'Funil Avaliação', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { response_delay_seconds: 0 },
   });
@@ -1157,7 +1210,6 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
 
   // A) nunca: esconde valores monetários no prompt e no consultar_catalogo, preservando 'Gratuito' em serviço gratuito
   const neverFunnel: RuleDefinition = {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['limpeza', 'cortesia'] },
     behavior: { price_strategy: 'nunca' },
   };
@@ -1191,7 +1243,6 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
 
   // B) direto: mostra valores formatados no prompt e no consultar_catalogo
   const directFunnel: RuleDefinition = {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['limpeza'] },
     behavior: { price_strategy: 'direto' },
   };
@@ -1212,7 +1263,6 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
 
   // C) avaliacao: instrui avaliação presencial
   const evalFunnel: RuleDefinition = {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { price_strategy: 'avaliacao' },
   };
@@ -1225,7 +1275,6 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
 
   // D) valor_produto (sell_link): instrui destacar benefícios do catálogo sem inventar promessas
   const valueFunnel: RuleDefinition = {
-    objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { price_strategy: 'valor_produto' },
   };
@@ -1268,7 +1317,6 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
     'Nosso closer atende das 09h às 17h; deixe seu melhor horário dentro desse expediente.';
 
   const meetingFunnel = await createRule(env, ws.cookie, 'Qualificação Reunião +3h', {
-    objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é o tamanho da sua empresa?', 'Qual problema quer resolver?'],
       attendance_mode: 'local_agenda_with_room_link',
@@ -1406,7 +1454,6 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
 
   // Estratégia customer_preference: exige preferred_at válido
   const prefFunnel = await createRule(env, ws.cookie, 'Qualificação Preferência', {
-    objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é seu objetivo?'],
       attendance_mode: 'local_agenda_with_room_link',
@@ -1473,7 +1520,6 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
     .run();
 
   const sellFunnel = await createRule(env, ws.cookie, 'Venda Kit', {
-    objective_type: 'sell_link',
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
   });
@@ -1529,7 +1575,6 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
 
   // Também confirma que em funil qualify_handoff, support=true NÃO fica bloqueado pela exigência de qualified=true
   const qualifyFunnel = await createRule(env, ws.cookie, 'Qualificação Chat', {
-    objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é seu faturamento?'],
       attendance_mode: 'chat',
@@ -1588,7 +1633,6 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   const [proId] = ws.professionalIds;
 
   const schedFunnel = await createRule(env, ws.cookie, 'Funil Paridade Agenda', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { response_delay_seconds: 0 },
   });
@@ -1706,7 +1750,6 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
 
   // C) Qualificação com reunião: ambos exigem evidências igualmente e anexam link (real vs exemplo fictício) ao confirmar
   const qualifyMeeting = await createRule(env, ws.cookie, 'Funil Paridade Reunião', {
-    objective_type: 'qualify_handoff',
     steps: {
       qualification_questions: ['Qual é sua necessidade?'],
       attendance_mode: 'local_agenda_with_room_link',
@@ -1814,7 +1857,6 @@ test('9. Horários livres: produção e simulador consultam a mesma agenda real,
   });
   const [proId] = ws.professionalIds;
   const funnel = await createRule(env, ws.cookie, 'Funil Agenda Cheia', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { response_delay_seconds: 0 },
   });
@@ -1893,7 +1935,7 @@ test('9. Horários livres: produção e simulador consultam a mesma agenda real,
   assert.equal(await appointmentCount(), before, 'Consultar horários não grava nada');
 });
 
-test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) molda o prompt e a agenda e preserva campos escondidos', async () => {
+test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', async () => {
   const { businessDataBlockers } = await import('../../src/account');
   const { checkAppointmentConflict } = await import('../../src/agenda');
 
@@ -1906,8 +1948,8 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
     business_description: 'Mentoria de carreira para quem está mudando de área.',
     hours_mode: 'always',
     online_service_details: 'Atendimento 100% online para todo o Brasil via Google Meet.',
-    address: 'Rua Presencial Antiga, 999',
-    parking: 'Estacionamento próprio gratuito',
+    internal_address: 'Rua Presencial Antiga, 999',
+    internal_parking: 'Estacionamento próprio gratuito',
     doctor_name: 'Dr. Oculto',
     clinical_rules: 'Regra clínica antiga',
   };
@@ -1931,7 +1973,7 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
         business_name: 'Clínica Equipe',
         team_structure: 'team',
         offerings: ['in_person_services'],
-        in_person_location: 'own_place',
+        service_location_details: 'No endereço do negócio.',
       },
       true,
       [
@@ -1972,7 +2014,6 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
       },
     ],
     rule: {
-      objective_type: 'schedule_service',
       steps: { service_ids: ['srv-1'] },
       behavior: { unfilled_fallback: 'aguardar_especialista', price_strategy: 'a_partir_de' },
     },
@@ -2003,35 +2044,35 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
   const pickupPrompt = promptFor({
     ...onlineSoloCfg,
     offerings: ['online_services', 'physical_products'],
-    product_delivery: ['pickup'],
-    delivery_details: 'Entrega oculta',
+    address: 'Rua Presencial Antiga, 999',
+    parking: 'Estacionamento próprio gratuito',
+    delivery_details: 'Retirada no endereço do negócio. Não fazemos envio.',
+    internal_delivery_details: 'Entrega oculta',
   });
   assert.match(pickupPrompt, /serviços online e produtos físicos/);
   assert.match(pickupPrompt, /Endereço: Rua Presencial Antiga, 999/);
   assert.match(pickupPrompt, /Como chegar e estacionar: Estacionamento próprio gratuito/);
-  assert.match(pickupPrompt, /retirada no endereço do negócio \(não há envio\)/);
+  assert.match(pickupPrompt, /Retirada no endereço do negócio. Não fazemos envio/);
   assert.doesNotMatch(pickupPrompt, /Entrega oculta/);
 
   // 2c. Atendimento presencial no local do cliente: sem endereço nem estacionamento
   const mobilePrompt = promptFor({
     ...onlineSoloCfg,
     offerings: ['in_person_services'],
-    in_person_location: 'client_place',
+    service_location_details:
+      'No local do cliente. O negócio não recebe clientes num endereço fixo.',
   });
   assert.match(mobilePrompt, /não recebe clientes num endereço fixo/);
   assert.doesNotMatch(mobilePrompt, /Rua Presencial Antiga, 999/);
   assert.doesNotMatch(mobilePrompt, /Estacionamento próprio gratuito/);
 
-  // 2c'. Envio: a área de entrega entra no prompt; produto com condição própria prevalece
+  // 2c'. O prompt usa a informação de envio editada pelo dono.
   const shippingPrompt = promptFor({
     ...onlineSoloCfg,
     offerings: ['physical_products'],
-    product_delivery: ['shipping'],
     delivery_details: 'Enviamos para todo o Brasil em até 7 dias úteis.',
   });
-  assert.match(shippingPrompt, /envio \(não há retirada no local\)/);
-  assert.match(shippingPrompt, /Área de entrega, prazo e frete: Enviamos para todo o Brasil/);
-  assert.match(shippingPrompt, /exceto quando o produto tiver uma condição de entrega própria/);
+  assert.match(shippingPrompt, /Entrega de produtos: Enviamos para todo o Brasil/);
   assert.doesNotMatch(shippingPrompt, /Rua Presencial Antiga, 999/);
 
   // 2d. Solo com marca comercial (solo_identity_mode = 'brand'): exibe nome da marca e responsável pelo atendimento
@@ -2050,12 +2091,12 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
   assert.match(soloBrandPrompt, /Nome da marca \/ negócio: Estúdio Zen/);
   assert.match(soloBrandPrompt, /responsável pelo atendimento: Carla Souza/);
 
-  // 3. API PATCH /api/business/config em modo solo sincroniza registro único com horários por dia + almoço e bloqueia criação de profissionais extras
+  // O perfil atualiza o horário quando a Agenda tem uma pessoa ativa.
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
-    professionals: [],
     botConfig: {
       business_name: 'Estúdio Híbrido',
+      catalog_items: onlineSoloCatalog.map((item) => ({ ...item, modality: 'online' })),
       address: 'Av. Paulista, 1000',
       parking: 'Valet',
     },
@@ -2066,10 +2107,8 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
     '/api/business/config',
     ws.cookie,
     {
-      team_structure: 'solo',
       solo_profile_name: 'Carla Solo',
-      offerings: ['in_person_services'],
-      in_person_location: 'own_place',
+      service_location_details: 'No endereço do negócio.',
       hours_mode: 'scheduled',
       solo_break_enabled: true,
       solo_break_start: '12:00',
@@ -2176,25 +2215,13 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
   assert.equal(monLunch.conflict, true);
   assert.match(monLunch.reason || '', /12:00 às 13:00/);
 
-  // Bloqueia POST /api/professionals em modo solo
-  const blockedAddPro = await api(
-    env,
-    '/api/professionals',
-    ws.cookie,
-    { name: 'Extra', workingDays: [1, 2], startHour: '08:00', endHour: '18:00' },
-    'POST',
-  );
-  assert.equal(blockedAddPro.status, 409);
-
   // Alterna para online + always preservando endereço e schedule_days anteriores
   const patchRes = await api(
     env,
     '/api/business/config',
     ws.cookie,
     {
-      team_structure: 'solo',
       solo_profile_name: 'Carla Solo',
-      offerings: ['online_services'],
       hours_mode: 'always',
       online_service_details: 'Via Zoom',
     },
@@ -2213,15 +2240,6 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
   );
   assert.equal(patchData.config.schedule_days?.length, 7, 'Grade anterior preservada no banco');
 
-  // Muda para equipe, adiciona 2º profissional e confirma bloqueio 409 ao tentar voltar para solo
-  const toTeam = await api(
-    env,
-    '/api/business/config',
-    ws.cookie,
-    { team_structure: 'team' },
-    'PATCH',
-  );
-  assert.equal(toTeam.status, 200);
   const addSecond = await api(
     env,
     '/api/professionals',
@@ -2230,14 +2248,16 @@ test('Perfil do negócio (ofertas, solo, 24h, grade por dia, travas do solo) mol
     'POST',
   );
   assert.equal(addSecond.status, 200);
-  const blockedBackToSolo = await api(
+  const nowTeam = await api(env, '/api/business/config', ws.cookie);
+  assert.equal(((await nowTeam.json()) as { config: BotConfig }).config.team_structure, 'team');
+  const oldField = await api(
     env,
     '/api/business/config',
     ws.cookie,
-    { team_structure: 'solo', solo_profile_name: 'Carla Solo' },
+    { team_structure: 'solo' },
     'PATCH',
   );
-  assert.equal(blockedBackToSolo.status, 409);
+  assert.equal(oldField.status, 400);
 });
 
 test('Preço proibido é substituído antes da entrega e o servidor codifica o contato de suporte', async () => {
@@ -2250,7 +2270,6 @@ test('Preço proibido é substituído antes da entrega e o servidor codifica o c
     },
   });
   const rule = await createRule(env, ws.cookie, 'Suporte sem preço', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: {
       ...immediate,
@@ -2312,7 +2331,6 @@ test('Qualificação pendente mantém a pergunta natural da IA quando ela não t
     botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
   const rule = await createRule(env, ws.cookie, 'Qualificação natural', {
-    objective_type: 'qualify_handoff',
     steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
     behavior: immediate,
   });
@@ -2341,7 +2359,6 @@ test('Evidência de outro cliente e oferta comercial livre são bloqueadas no me
     botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
   const rule = await createRule(env, ws.cookie, 'Qualificação por evidência', {
-    objective_type: 'qualify_handoff',
     steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
     behavior: immediate,
   });
@@ -2493,7 +2510,6 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
     botConfig: { business_name: 'Atelier Aurora', catalog_items: baseCatalog() },
   });
   const rule = await createRule(env, ws.cookie, 'Regra salva', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: { price_strategy: 'direto' },
   });
@@ -2503,7 +2519,6 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
     message: 'Qual é o valor?',
     draftRule: {
       name: 'Rascunho',
-      objective_type: 'schedule_service',
       steps: { service_ids: ['avaliacao'] },
       behavior: { price_strategy: 'nunca', effort: 'medium' },
     },
@@ -2552,7 +2567,6 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
   env.MEDIA_BUCKET = { put: async () => {} } as unknown as R2Bucket;
   env.AI = { run: async () => ({ text: 'Qual é o preço?' }) } as unknown as Ai;
   const rule = await createRule(env, ws.cookie, 'Voz sem preço', {
-    objective_type: 'schedule_service',
     steps: { service_ids: ['avaliacao'] },
     behavior: {
       ...immediate,
@@ -2630,7 +2644,6 @@ test('Falha no indicador de leitura não interfere no envio e não repete por lo
     botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
   const rule = await createRule(env, ws.cookie, 'Suporte', {
-    objective_type: 'support_triage',
     steps: { faq_items: [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }] },
     behavior: immediate,
   });
@@ -2675,7 +2688,6 @@ test('Simulador continua a qualificação somente a partir de sessão da mesma p
   const two = await createWorkspace(env, db, { botConfig: { business_name: 'Negócio Dois' } });
   const draftRule = {
     name: 'Rascunho de qualificação',
-    objective_type: 'qualify_handoff',
     steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
   };
   const network = mockExternal((body, call) => {
@@ -2746,7 +2758,6 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
     },
   });
   const rule = await createRule(env, ws.cookie, 'Venda do Guia', {
-    objective_type: 'sell_link',
     steps: { products: [{ id: 'guia' }] },
     behavior: { response_delay_seconds: 0 },
   });
@@ -2792,7 +2803,7 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
     ws.cookie,
   );
   const detail = (await conversation.json()) as any;
-  assert.deepEqual(detail.crm.payment_claims, [
+  assert.deepEqual(detail.crm.reported_payments, [
     { product_name: 'Guia Digital', value_cents: 2900 },
   ]);
 

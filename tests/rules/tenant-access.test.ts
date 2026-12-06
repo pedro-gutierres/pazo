@@ -20,7 +20,6 @@ test('Regra não pode associar serviço, produto ou profissional de outro negóc
   const route = '/api/rules';
   const appointmentRule = {
     name: 'Agenda',
-    objective_type: 'schedule_service',
     steps: { service_ids: [other.serviceId] },
   };
   const created = await other.call('POST', route, appointmentRule);
@@ -47,13 +46,11 @@ test('Regra não pode associar serviço, produto ou profissional de outro negóc
   const { item } = (await product.json()) as { item: { id: string } };
   await rejectForeignId('POST', route, {
     name: 'Vendas',
-    objective_type: 'sell_link',
     steps: { products: [{ id: item.id }] },
   });
 
   await rejectForeignId('POST', route, {
     name: 'Reunião',
-    objective_type: 'qualify_handoff',
     steps: {
       attendance_mode: 'local_agenda_with_room_link',
       service_id: other.serviceId,

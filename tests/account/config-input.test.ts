@@ -173,7 +173,10 @@ test('O domínio das Configurações confere o formato com o mesmo esquema da ro
   for (const patch of [
     { business_name: 5 },
     { schedule_days: 'segunda a sexta' },
-    { offerings: 'services' },
+    { offerings: ['online_services'] },
+    { team_structure: 'solo' },
+    { in_person_location: 'own_place' },
+    { product_delivery: ['pickup'] },
     { holiday_service: 'sim' },
     { campo_novo: 'x' },
   ]) {
@@ -182,8 +185,6 @@ test('O domínio das Configurações confere o formato com o mesmo esquema da ro
     });
   }
   for (const [patch, message] of [
-    [{ offerings: ['services', 'services'] }, 'Marque o que o seu negócio oferece.'],
-    [{ product_delivery: ['drone'] }, 'Informe como o cliente recebe os produtos.'],
     [{ solo_break_start: '25:00' }, 'Informe um horário válido de início do almoço.'],
     [
       { solo_break_enabled: true, solo_break_start: '13:00', solo_break_end: '12:00' },

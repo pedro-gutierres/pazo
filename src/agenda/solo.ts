@@ -1,11 +1,5 @@
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
-import { AppError } from '../shared/errors';
-import {
-  countActiveProfessionals,
-  createProfessional,
-  listProfessionals,
-  updateProfessional,
-} from './professionals-repo';
+import { listProfessionals, updateProfessional } from './professionals-repo';
 
 export interface DailyShift {
   start: string;
@@ -16,12 +10,6 @@ export type DailyHoursMap = Partial<Record<number, DailyShift>>;
 
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const DAY_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-
-export class SoloTransitionError extends AppError {
-  constructor(message: string) {
-    super(409, undefined, message);
-  }
-}
 
 export function parseDailyHours(raw?: string | null): DailyHoursMap | null {
   if (!raw) return null;
@@ -89,23 +77,15 @@ export function formatProfessionalDailySchedule(
   return `${daysLabel} das ${professional.start_hour} às ${professional.end_hour}`;
 }
 
-export async function validateSoloTransition(db: D1Database, tenantId: string): Promise<void> {
-  const activeCount = await countActiveProfessionals(db, tenantId);
-
-  if (activeCount > 1) {
-    throw new SoloTransitionError(
-      'Este negócio possui mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda → Profissionais antes de mudar para "Trabalho sozinho".',
-    );
-  }
-}
-
 export async function syncSoloProfessional(
   db: D1Database,
   tenantId: string,
   config: BotConfig,
   isHealth: boolean,
-): Promise<number> {
-  await validateSoloTransition(db, tenantId);
+): Promise<number | undefined> {
+  const active = await listProfessionals(db, tenantId, true);
+  const [person] = active;
+  if (active.length !== 1 || !person) return;
 
   const name = (
     config.solo_profile_name ||
@@ -165,26 +145,7 @@ export async function syncSoloProfessional(
     }
   }
 
-  const all = await listProfessionals(db, tenantId, false);
-  const active = all.filter((pro) => pro.active === 1);
-  const singleActive = active.length === 1 ? active[0] : undefined;
-  if (singleActive) {
-    await updateProfessional(db, tenantId, singleActive.id, {
-      name,
-      croCrm,
-      workingDays,
-      startHour,
-      endHour,
-      breakStart,
-      breakEnd,
-      dailyHoursJson,
-      catalogScope: { mode: 'all', ids: [] },
-      active: true,
-    });
-    return singleActive.id;
-  }
-
-  return createProfessional(db, tenantId, {
+  await updateProfessional(db, tenantId, person.id, {
     name,
     croCrm,
     workingDays,
@@ -193,12 +154,9 @@ export async function syncSoloProfessional(
     breakStart,
     breakEnd,
     dailyHoursJson,
-    catalogScope: { mode: 'all', ids: [] },
-    color: '#10b981',
-    active: true,
   });
+  return person.id;
 }
-
 export async function ensureSoloProfessionalId(
   db: D1Database,
   tenantId: string,

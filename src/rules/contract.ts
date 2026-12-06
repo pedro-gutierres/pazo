@@ -1,12 +1,7 @@
 import type { SupportedChannel } from '../shared/types';
 import type { BusinessTeamStructure } from '../shared/types';
 
-export const ruleObjectives = [
-  'schedule_service',
-  'qualify_handoff',
-  'sell_link',
-  'support_triage',
-] as const;
+export const ruleObjectives = ['booking', 'qualification', 'sales', 'support'] as const;
 export type AttendanceObjective = (typeof ruleObjectives)[number];
 
 /** Ajuda de cada objetivo: o que a IA faz, para quem serve e o que precisa estar pronto. */
@@ -25,7 +20,7 @@ export const ruleAdaptiveSummaries: Record<
   AttendanceObjective,
   { solo: string; team: string; neutral: string }
 > = {
-  schedule_service: {
+  booking: {
     solo: objectiveHelp(
       'A IA tira dúvidas, mostra os seus horários livres e marca o atendimento com você direto na sua Agenda.',
       'salão, clínica, estúdio, aulas',
@@ -42,7 +37,7 @@ export const ruleAdaptiveSummaries: Record<
       'serviços com duração no Catálogo e horários na Agenda',
     ),
   },
-  qualify_handoff: {
+  qualification: {
     solo: objectiveHelp(
       'A IA faz as perguntas que você definir. Se o contato tiver o perfil, ela passa a conversa para você ou marca uma reunião com você.',
       'consultoria, imóveis, serviços sob orçamento',
@@ -59,7 +54,7 @@ export const ruleAdaptiveSummaries: Record<
       qualificationNeeds,
     ),
   },
-  sell_link: {
+  sales: {
     solo: objectiveHelp(
       confirmsPayment('você confirma'),
       'cursos, infoprodutos, produtos físicos',
@@ -76,7 +71,7 @@ export const ruleAdaptiveSummaries: Record<
       'produtos no Catálogo, com link ou instruções de pagamento',
     ),
   },
-  support_triage: {
+  support: {
     solo: objectiveHelp(
       'A IA tira as dúvidas dos seus clientes com base nas suas Configurações e no seu Catálogo e indica o próximo passo de cada conversa.',
       'atendimento geral, pós-venda',
@@ -104,21 +99,21 @@ export function ruleObjectiveSummary(
 }
 
 export const ruleDescriptions = {
-  schedule_service: {
+  booking: {
     label: 'Agendar serviço',
-    summary: ruleAdaptiveSummaries.schedule_service.neutral,
+    summary: ruleAdaptiveSummaries.booking.neutral,
   },
-  qualify_handoff: {
+  qualification: {
     label: 'Qualificar e encaminhar',
-    summary: ruleAdaptiveSummaries.qualify_handoff.neutral,
+    summary: ruleAdaptiveSummaries.qualification.neutral,
   },
-  sell_link: {
+  sales: {
     label: 'Vender produto',
-    summary: ruleAdaptiveSummaries.sell_link.neutral,
+    summary: ruleAdaptiveSummaries.sales.neutral,
   },
-  support_triage: {
+  support: {
     label: 'Prestar suporte geral',
-    summary: ruleAdaptiveSummaries.support_triage.neutral,
+    summary: ruleAdaptiveSummaries.support.neutral,
   },
 } satisfies Record<AttendanceObjective, { label: string; summary: string }>;
 
@@ -200,12 +195,14 @@ export type AttendanceDefinition = {
   steps: ServiceBooking | Qualification | ProductSales | SupportPlaybook;
 };
 
-export type RuleDefinition = { behavior?: RuleBehavior } & (
-  | { objective_type: 'schedule_service'; steps: ServiceBooking }
-  | { objective_type: 'qualify_handoff'; steps: Qualification }
-  | { objective_type: 'sell_link'; steps: ProductSales }
-  | { objective_type: 'support_triage'; steps: SupportPlaybook }
-);
+export type RuleDefinition = AttendanceDefinition;
+
+export function attendanceFormKind(steps: object): AttendanceObjective {
+  if ('service_ids' in steps) return 'booking';
+  if ('products' in steps) return 'sales';
+  if ('qualification_questions' in steps || 'attendance_mode' in steps) return 'qualification';
+  return 'support';
+}
 
 export function bookingSteps(attendance?: AttendanceDefinition | null) {
   const steps = attendance?.steps;
@@ -231,7 +228,7 @@ export function supportSteps(attendance?: AttendanceDefinition | null) {
 }
 
 export type Rule = RuleDefinition & { id: string; name: string; updated_at: string };
-export type RuleSummary = Pick<Rule, 'id' | 'name' | 'updated_at' | 'objective_type'>;
+export type RuleSummary = Pick<Rule, 'id' | 'name' | 'updated_at'> & { kind: AttendanceObjective };
 export type RuleChannel = {
   channel: SupportedChannel;
   enabled: boolean;

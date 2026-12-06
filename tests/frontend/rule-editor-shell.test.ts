@@ -67,18 +67,18 @@ test('Cabeçalho do editor mostra o passo só ao criar e o excluir só ao editar
 });
 
 test('Seletor de objetivo marca o objetivo atual e adapta os botões à edição', () => {
-  const dom = setup(ObjectivePicker, { editing: true, objective: 'sell_link' });
+  const dom = setup(ObjectivePicker, { editing: true, objective: 'sales' });
   try {
     const radios = [...dom.container.querySelectorAll<HTMLInputElement>('input[name="objective"]')];
     assert.equal(radios.length, 4);
     assert.deepEqual(
       radios.filter((radio) => radio.checked).map((radio) => radio.value),
-      ['sell_link'],
+      ['sales'],
     );
     const row = radios[2].closest('.pz-rule-objective')!;
     assert.equal(row.querySelector('strong')!.textContent, 'Vender produto');
     assert.match(
-      row.querySelector('[data-rule-objective-help="sell_link"]')!.getAttribute('data-pazo-help')!,
+      row.querySelector('[data-rule-objective-help="sales"]')!.getAttribute('data-pazo-help')!,
       /envia o link ou as instruções de pagamento/,
     );
     assert.equal(dom.byId('cancelRuleObjective').textContent, 'Voltar');
@@ -129,13 +129,13 @@ test('Rodapé do editor mostra o erro e trava o salvar durante a gravação', ()
 });
 
 test('Seletor de objetivo destaca o que combina com o que o negócio oferece', () => {
-  const dom = setup(ObjectivePicker, { recommended: ['schedule_service', 'sell_link'] });
+  const dom = setup(ObjectivePicker, { recommended: ['booking', 'sales'] });
   try {
     const marked = Array.from(
       dom.container.querySelectorAll('[data-rule-objective-recommended]'),
       (badge) => badge.closest('.pz-rule-objective')!.querySelector('input')!.value,
     );
-    assert.deepEqual(marked, ['schedule_service', 'sell_link']);
+    assert.deepEqual(marked, ['booking', 'sales']);
     assert.match(
       dom.container.querySelector('[data-rule-objective-recommended]')!.textContent!,
       /Combina com o seu negócio/,
@@ -238,7 +238,7 @@ test('Editor unificado alterna passos, abas e popula referências sem buscas no 
     );
     draw({
       shell: { ...base, step: 2, editing: true, name: 'Consulta', section: 'ruleKnowledge' },
-      identity: { objective: 'schedule_service', editing: true },
+      identity: { objective: 'booking', editing: true },
       configVisible: true,
       repliesVisible: true,
       knowledge: {

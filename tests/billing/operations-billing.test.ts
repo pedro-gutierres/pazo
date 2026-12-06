@@ -797,7 +797,6 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
     (
       await saveWhatsApp({
         rule_id: await seedRule(env.DB, workspace.id, {
-          objective_type: 'schedule_service',
           steps: { service_ids: ['consultoria'] },
         }),
       })
@@ -1908,6 +1907,8 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
     .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<number>('id'))!;
+  const teammate = await api(env, '/api/professionals', user.cookie, { name: 'Outra pessoa' });
+  assert.equal(teammate.status, 200);
   const url = '/api/appointments';
   const booking = {
     contactName: 'Pessoa',
@@ -5080,23 +5081,20 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
     400,
   );
   for (const definition of [
-    { objective_type: 'sell_link', steps: { products: [] } },
+    { steps: { products: [] } },
     {
-      objective_type: 'sell_link',
       steps: { conversion_offers: [{ name: 'Kit', url: 'https://example.test/kit' }] },
     },
-    { objective_type: 'schedule_paid', steps: { service_ids: ['avaliacao'] } },
-    { objective_type: 'schedule_free', steps: { invite_text: 'Cortesia' } },
-    { objective_type: 'schedule_service', steps: { service_ids: [] } },
+    { steps: { service_ids: ['avaliacao'], price: 'R$ 100' } },
+    { steps: { invite_text: 'Cortesia' } },
+    { steps: { service_ids: [] } },
     {
-      objective_type: 'qualify_handoff',
       steps: { attendance_mode: 'local_agenda', qualification_questions: ['Pergunta'] },
     },
     {
-      objective_type: 'qualify_handoff',
       steps: { attendance_mode: 'chat', qualification_questions: Array(11).fill('Pergunta') },
     },
-    { objective_type: 'support_triage', steps: { faq_items: [{ question: 'Prazo', answer: '' }] } },
+    { steps: { ...handoffRule.steps, faq_items: [{ question: 'Prazo', answer: '' }] } },
   ])
     assert.equal((await create(definition)).status, 400);
   const channelConfigs = () =>
@@ -5106,15 +5104,15 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
       ),
     );
   const previousChannelConfigs = await channelConfigs();
-  assert.equal((await create({ ...triageRule, channel: 'whatsapp' })).status, 400);
+  assert.equal((await create({ ...handoffRule, channel: 'whatsapp' })).status, 400);
   assert.equal(
-    (await create({ ...triageRule, behavior: { response_delay_seconds: 180.5 } })).status,
+    (await create({ ...handoffRule, behavior: { response_delay_seconds: 180.5 } })).status,
     400,
   );
-  assert.equal((await create({ ...triageRule, behavior: { voice_replies: 'true' } })).status, 400);
+  assert.equal((await create({ ...handoffRule, behavior: { voice_replies: 'true' } })).status, 400);
   const response = await create({
-    ...triageRule,
-    steps: { faq_items: [{ question: ' Prazo? ', answer: ' Dois dias. ' }] },
+    ...handoffRule,
+    steps: { ...handoffRule.steps, faq_items: [{ question: ' Prazo? ', answer: ' Dois dias. ' }] },
     behavior: { response_delay_seconds: 180, message_style: ' Mensagens breves. ' },
   });
   assert.equal(response.status, 201);
@@ -5456,7 +5454,6 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
   ) =>
     api(env, '/api/rules', user.cookie, {
       name: 'Reunião com sala',
-      objective_type: 'qualify_handoff',
       behavior: immediate,
       steps: {
         qualification_questions: ['Qual é o objetivo?'],
@@ -5648,7 +5645,6 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   ) =>
     api(env, '/api/rules', user.cookie, {
       name: 'Reunião',
-      objective_type: 'qualify_handoff',
       behavior: immediate,
       steps: {
         qualification_questions: ['Qual é o objetivo?'],
@@ -6281,7 +6277,6 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const create = (objective_type: string, steps: object, cookie = owner.cookie) =>
     api(env, '/api/rules', cookie, {
       name: 'Catálogo ' + objective_type,
-      objective_type,
       steps,
       behavior: immediate,
     });
@@ -6305,7 +6300,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     () => create('schedule_service', paidSteps, other.cookie),
     'POST /api/rules',
   );
-  assert.equal((await create('schedule_paid', paidSteps)).status, 400);
+  assert.equal((await create('schedule_paid', { ...paidSteps, products: [] })).status, 400);
   assert.equal((await create('schedule_service', { price: 'R$ 100' })).status, 400);
   const paid = await create('schedule_service', paidSteps);
   assert.equal(paid.status, 201);
@@ -6313,7 +6308,6 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const paidFunnelId = paidFunnel.id;
   const mixed = await api(env, '/api/rules', owner.cookie, {
     name: 'Serviços mistos',
-    objective_type: 'schedule_service',
     steps: { service_ids: [item.id, firstFree.id] },
     behavior: immediate,
   });
@@ -6340,7 +6334,6 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   ];
   const sell = await api(env, '/api/rules', owner.cookie, {
     name: 'Catálogo sell_link',
-    objective_type: 'sell_link',
     steps: { products, faq_items, objections },
     behavior: { ...immediate, price_strategy: 'valor_produto' },
   });

@@ -39,7 +39,7 @@ import {
   followupAvailable,
   closeWorkspaceDropdown,
 } from './workspaces';
-import { isSoloWorkspace, syncWorkspaceGatingUI } from './workspace-permissions';
+import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { showToast } from './feedback';
 import { closeVerticalMenu } from './navigation';
 import { closeHeaderMenus } from './header-state';
@@ -330,7 +330,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     ) {
       tabId = 'chat';
       route = channelRoute(conversationTab(route?.channel || activeChannel.value));
-    } else if (tabId === 'agenda/profissionais' && (!canManage || isSoloWorkspace())) {
+    } else if (tabId === 'agenda/profissionais' && !canManage) {
       tabId = 'agenda';
     }
     const currentTab = retiredTab || route?.tab || tabId;

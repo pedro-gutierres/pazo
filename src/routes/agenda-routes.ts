@@ -1,7 +1,6 @@
 import { type RequestPortalContext, requireSession } from '../account';
 import {
   agendaDeleteBody,
-  assertTeamProfessionalsAllowed,
   attendanceOutcomeBody,
   checkAgendaConflict,
   createAgendaAppointment,
@@ -84,22 +83,21 @@ export async function handleAgendaRoutes(
         )) satisfies ProfessionalsListResponse,
       );
     }
+    if (!auth.canManageWorkspace)
+      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     if (request.method === 'POST') {
-      assertTeamProfessionalsAllowed(auth.tenant, 'create');
       const body = await readJsonBody(request, createProfessionalBody, agendaBodyLimit);
       return guardRoute(tenantId, request, url, 'Erro ao cadastrar profissional.', async () =>
         jsonResponse(await registerProfessional(env.DB, auth.tenant, body)),
       );
     }
     if (request.method === 'PATCH') {
-      assertTeamProfessionalsAllowed(auth.tenant, 'update');
       const body = await readJsonBody(request, updateProfessionalBody, agendaBodyLimit);
       return guardRoute(tenantId, request, url, 'Erro ao atualizar profissional.', async () =>
         jsonResponse(await modifyProfessional(env.DB, auth.tenant, body)),
       );
     }
     if (request.method === 'DELETE') {
-      assertTeamProfessionalsAllowed(auth.tenant, 'delete');
       const id = await readDeleteId(request, url);
       return guardRoute(tenantId, request, url, 'Erro ao excluir profissional.', async () =>
         jsonResponse(await removeProfessional(env.DB, auth.tenant, id)),

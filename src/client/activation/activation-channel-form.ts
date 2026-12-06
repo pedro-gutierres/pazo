@@ -67,7 +67,7 @@ export function channelFormView(channel: SupportedChannel): ChannelFormView {
   const form = forms[channel];
   const selected = form.rules.find((rule) => rule.id === form.selected);
   const hint = selected
-    ? ruleDescriptions[selected.objective_type].label
+    ? ruleDescriptions[selected.kind].label
     : form.rules.length
       ? 'Selecione uma regra para preparar o atendimento.'
       : '';
@@ -89,9 +89,7 @@ export function channelFormView(channel: SupportedChannel): ChannelFormView {
 export function savedRuleLabel(channel: SupportedChannel) {
   const form = forms[channel];
   const saved = form.loaded ? form.rules.find((rule) => rule.id === form.savedRule) : undefined;
-  return saved
-    ? 'Em uso: ' + saved.name + ' · ' + ruleDescriptions[saved.objective_type].label
-    : '';
+  return saved ? 'Em uso: ' + saved.name + ' · ' + ruleDescriptions[saved.kind].label : '';
 }
 
 export function hasChannelRules(channel: SupportedChannel) {

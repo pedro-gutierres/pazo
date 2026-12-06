@@ -24,7 +24,7 @@ function behavior(state: Partial<BehaviorPanelState>) {
 }
 
 test('Comportamento troca as opções de preço conforme o objetivo', () => {
-  const product = behavior({ objective: 'sell_link' });
+  const product = behavior({ objective: 'sales' });
   try {
     const enabled = product.container.querySelectorAll('[name="price_strategy"]:not(:disabled)');
     assert.equal(enabled.length, 1);
@@ -40,7 +40,7 @@ test('Comportamento troca as opções de preço conforme o objetivo', () => {
   } finally {
     product.cleanup();
   }
-  const support = behavior({ objective: 'support_triage' });
+  const support = behavior({ objective: 'support' });
   try {
     assert.equal(support.find<HTMLElement>('[data-pricing-behavior-field]').hidden, true);
     assert.equal(support.find('[data-pricing-handoff-card] legend').textContent, 'Encaminhamento');
@@ -48,7 +48,7 @@ test('Comportamento troca as opções de preço conforme o objetivo', () => {
   } finally {
     support.cleanup();
   }
-  const qualify = behavior({ objective: 'qualify_handoff' });
+  const qualify = behavior({ objective: 'qualification' });
   try {
     assert.equal(qualify.find<HTMLElement>('[data-pricing-handoff-card]').hidden, true);
     assert.equal(qualify.find<HTMLSelectElement>('[name="unfilled_fallback"]').disabled, true);
@@ -58,7 +58,7 @@ test('Comportamento troca as opções de preço conforme o objetivo', () => {
 });
 
 test('Comportamento mostra o telefone só quando o cliente deve procurar o suporte', () => {
-  const waiting = behavior({ objective: 'schedule_service', onlyFreeServices: true });
+  const waiting = behavior({ objective: 'booking', onlyFreeServices: true });
   try {
     assert.equal(waiting.find<HTMLElement>('[data-pricing-behavior-field]').hidden, true);
     assert.equal(waiting.find<HTMLElement>('[data-handoff-phone-field]').hidden, true);
@@ -72,7 +72,7 @@ test('Comportamento mostra o telefone só quando o cliente deve procurar o supor
   } finally {
     waiting.cleanup();
   }
-  const support = behavior({ objective: 'schedule_service', fallback: 'contato_suporte' });
+  const support = behavior({ objective: 'booking', fallback: 'contato_suporte' });
   try {
     assert.equal(support.find<HTMLElement>('[data-handoff-phone-field]').hidden, false);
     assert.equal(support.find<HTMLInputElement>('[name="handoff_phone"]').disabled, false);

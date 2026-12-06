@@ -46,10 +46,12 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   Na primeira gravação, o painel sugere as ofertas anteriores do mesmo tipo e aproveita
   as preferências do canal de origem. Se os canais divergem, o dono escolhe um deles. A
   gravação confere a versão dessa origem e mantém os campos comuns já preenchidos, incluindo
-  listas de perguntas ou objeções que já tenham conteúdo.
+  listas de perguntas ou objeções que já tenham conteúdo. O mesmo lote solta os
+  vínculos substituídos por essa seleção e conserva as regras de origem.
 - O motor combina `attendance_settings` (dono: `attendance`) com as ofertas em uso.
   Ele reconhece agendamento, venda e qualificação pelos passos cadastrados. O D1 valida esse
-  formato em `rules.steps_json`. O editor antigo ainda recebe o tipo inferido nos contratos HTTP.
+  formato em `rules.steps_json`. O editor e o simulador enviam os passos diretamente.
+  A listagem de regras deriva dos passos o rótulo que o painel exibe.
   A configuração da Agenda e da Loja e a qualificação do Consultivo recebem as instruções e
   ferramentas do registro de tipos. As permissões para agir fora das ofertas continuam
   validadas em cada ação.
@@ -60,9 +62,10 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   Agenda e Loja levam à Ativação para escolher ofertas, enquanto o Consultivo abre Regras.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
   aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
-  O perfil (`offerings`, `business_description`, `in_person_location`, `product_delivery`
-  e `delivery_details`) e seus limites ficam em `src/account/business-profile-contract.ts`,
-  que também decide o que cada tipo de oferta exige (endereço, entrega, saúde).
+  Modos de atendimento e tipos de produto vêm dos itens disponíveis do Catálogo.
+  Uma pessoa ativa indica atendimento individual, duas ou mais indicam equipe.
+  Esses dados derivados aparecem na leitura e não fazem parte do JSON gravado pelo `PATCH`.
+  Endereço, horários e detalhes de atendimento continuam editáveis no perfil.
   `GET`/`PATCH /api/channels/<canal>/config` lê e grava os parâmetros de WhatsApp ou Instagram.
 - `/api/channels/<canal>/conversations` lista conversas. A identidade persistida
   combina negócio, canal, conta conectada e contato externo. Mensagens, polling,

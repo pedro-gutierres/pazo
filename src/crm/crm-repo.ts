@@ -359,7 +359,7 @@ export async function conversationCrm(
                 stages,
                 lost_reasons: settings?.lost_reasons ?? [],
                 tags: tags?.results ?? [],
-                payment_claims: claims?.results ?? [],
+                reported_payments: claims?.results ?? [],
               }
             : null,
         }

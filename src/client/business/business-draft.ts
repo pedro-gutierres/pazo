@@ -1,13 +1,7 @@
 import {
   type BusinessOffering,
-  type InPersonLocation,
-  type ProductDelivery,
   type ScheduleDay,
-  businessHasAddress,
   businessTextLimits,
-  offers,
-  offersServices,
-  offersShipping,
 } from '../../account/business-profile-contract';
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
 import type { BotConfig } from '../../shared/types';
@@ -21,13 +15,13 @@ export type BusinessDraft = {
   panelName: string;
   team: '' | 'solo' | 'team';
   offerings: BusinessOffering[];
+  services: boolean;
   health: '' | 'yes' | 'no';
   identity: 'personal' | 'brand';
   soloName: string;
   businessName: string;
   description: string;
-  inPersonLocation: '' | InPersonLocation;
-  delivery: ProductDelivery[];
+  serviceLocationDetails: string;
   deliveryDetails: string;
   address: string;
   parking: string[];
@@ -52,7 +46,7 @@ export type BusinessDraft = {
 export type BusinessMeta = {
   panelName: string;
   health: boolean;
-  activeProfessionalsCount: number;
+  services?: boolean;
 };
 
 export const councilTypes = ['CRO', 'CRM', 'CRBM', 'COREN', 'COFFITO'] as const;
@@ -106,18 +100,18 @@ export function draftFromConfig(
   const insurance = text(config.insurance);
   const insuranceMode = insuranceOptions.find((option) => insurance.startsWith(option)) ?? '';
   const solo = config.team_structure === 'solo';
-  const services = offersServices(config);
+  const services = meta.services !== false;
   return {
     panelName: meta.panelName,
     team: config.team_structure ?? '',
     offerings: [...(config.offerings ?? [])],
+    services,
     health: services ? (meta.health ? 'yes' : 'no') : '',
     identity: config.solo_identity_mode === 'brand' ? 'brand' : 'personal',
     soloName: text(config.solo_profile_name),
     businessName: solo && config.solo_identity_mode !== 'brand' ? '' : text(config.business_name),
     description: text(config.business_description),
-    inPersonLocation: config.in_person_location ?? '',
-    delivery: [...(config.product_delivery ?? [])],
+    serviceLocationDetails: text(config.service_location_details),
     deliveryDetails: text(config.delivery_details),
     address: text(config.address),
     parking: text(config.parking)
@@ -144,25 +138,7 @@ export function draftFromConfig(
   };
 }
 
-/** Perfil no formato do `business_profile`, para reaproveitar as regras do contrato. */
-export function draftProfile(draft: BusinessDraft) {
-  return {
-    offerings: draft.offerings,
-    in_person_location: draft.inPersonLocation || undefined,
-    product_delivery: draft.delivery,
-  };
-}
-
-export const draftOffersServices = (draft: BusinessDraft) => offersServices(draftProfile(draft));
-export const draftIsHealth = (draft: BusinessDraft) =>
-  draftOffersServices(draft) && draft.health === 'yes';
-
-/** Mensagem que impede mudar para "Trabalho sozinho" com mais de um profissional ativo. */
-export function soloBlocker(draft: BusinessDraft, meta: BusinessMeta) {
-  return draft.team === 'solo' && meta.activeProfessionalsCount > 1
-    ? 'Este negócio tem mais de 1 profissional ativo na Agenda. Desative os profissionais extras em Agenda → Profissionais antes de mudar para "Trabalho sozinho".'
-    : '';
-}
+export const draftIsHealth = (draft: BusinessDraft) => draft.services && draft.health === 'yes';
 
 export type DraftProblem = { field: string; label: string };
 
@@ -170,13 +146,8 @@ export type DraftProblem = { field: string; label: string };
 export function draftMissing(draft: BusinessDraft): DraftProblem[] {
   const missing: DraftProblem[] = [];
   const solo = draft.team === 'solo';
-  const profile = draftProfile(draft);
   const name = (value: string) => value.trim().length >= 2;
-  if (!draft.team)
-    return [{ field: 'wsStepTeam', label: 'se você trabalha sozinho ou com equipe' }];
-  if (!draft.offerings.length)
-    missing.push({ field: 'wsStepOfferings', label: 'o que o negócio oferece' });
-  if (draftOffersServices(draft) && !draft.health)
+  if (draft.services && !draft.health)
     missing.push({ field: 'wsStepHealth', label: 'se é da área da saúde' });
   if (solo) {
     if (!name(draft.soloName)) missing.push({ field: 'cfgSoloName', label: 'seu nome' });
@@ -186,10 +157,6 @@ export function draftMissing(draft: BusinessDraft): DraftProblem[] {
     missing.push({ field: 'cfgBusinessName', label: 'o nome do negócio' });
   if (!draft.description.trim())
     missing.push({ field: 'cfgBusinessDescription', label: 'o que o negócio faz' });
-  if (offers(profile, 'in_person_services') && !draft.inPersonLocation)
-    missing.push({ field: 'wsStepInPerson', label: 'onde acontece o atendimento presencial' });
-  if (offers(profile, 'physical_products') && !draft.delivery.length)
-    missing.push({ field: 'wsStepDelivery', label: 'como o cliente recebe os produtos' });
   if (solo) {
     if (!draft.hoursMode)
       missing.push({ field: 'wsStepHours', label: 'como funcionam seus horários' });
@@ -215,7 +182,10 @@ export function draftMissing(draft: BusinessDraft): DraftProblem[] {
  * a mesma regra do alerta de Configurações no menu, aplicada ao que está na tela.
  */
 export function draftRecommended(draft: BusinessDraft): string[] {
-  const config = businessPayload(draft) as unknown as BotConfig;
+  const config: BotConfig = {
+    ...(businessPayload(draft) as unknown as BotConfig),
+    team_structure: draft.team || undefined,
+  };
   return workspaceSettingsMissing(config, { health: draftIsHealth(draft) }).map(
     (label) => label.charAt(0).toLocaleLowerCase('pt-BR') + label.slice(1),
   );
@@ -234,8 +204,7 @@ const trimmed = (value: string, limit: number) => value.trim().slice(0, limit) |
  */
 export function businessPayload(draft: BusinessDraft): Record<string, unknown> {
   const solo = draft.team === 'solo';
-  const profile = draftProfile(draft);
-  const services = draftOffersServices(draft);
+  const services = draft.services;
   const health = draftIsHealth(draft);
   const scheduled = solo && draft.hoursMode === 'scheduled';
   const limits = businessTextLimits;
@@ -246,8 +215,6 @@ export function businessPayload(draft: BusinessDraft): Record<string, unknown> {
       : draft.businessName
     ).trim(),
     business_description: draft.description.trim().slice(0, limits.business_description),
-    team_structure: draft.team,
-    offerings: draft.offerings,
   };
   if (draft.panelName.trim()) payload.workspace_name = draft.panelName.trim();
   if (solo) {
@@ -261,18 +228,17 @@ export function businessPayload(draft: BusinessDraft): Record<string, unknown> {
   if (!solo || scheduled) payload.holiday_service = draft.holiday;
   if (scheduled) payload.schedule_days = draft.schedule;
   if (services) payload.delay_tolerance = draft.delayTolerance || null;
-  if (offers(profile, 'in_person_services')) payload.in_person_location = draft.inPersonLocation;
-  if (offers(profile, 'online_services'))
+  if (services || draft.onlineDetails)
     payload.online_service_details = trimmed(draft.onlineDetails, limits.online_service_details);
-  if (offers(profile, 'physical_products')) {
-    payload.product_delivery = draft.delivery;
-    if (offersShipping(profile))
-      payload.delivery_details = trimmed(draft.deliveryDetails, limits.delivery_details);
-  }
-  if (businessHasAddress(profile)) {
-    payload.address = trimmed(draft.address, limits.address);
-    payload.parking = draft.parking.length ? draft.parking.join(' | ') : null;
-  }
+  if (services || draft.serviceLocationDetails)
+    payload.service_location_details = trimmed(
+      draft.serviceLocationDetails,
+      limits.service_location_details,
+    );
+  if (!services || draft.offerings.includes('physical_products') || draft.deliveryDetails)
+    payload.delivery_details = trimmed(draft.deliveryDetails, limits.delivery_details);
+  payload.address = trimmed(draft.address, limits.address);
+  payload.parking = draft.parking.length ? draft.parking.join(' | ') : null;
   if (health) {
     payload.doctor_name = solo
       ? draft.soloName.trim()

@@ -1,3 +1,4 @@
+import { supportSteps } from '../../rules/contract';
 import type { RuleBehavior } from '../../rules/contract';
 import { validateRuleBehavior } from '../../rules/rule-validation-contract';
 import { syncSelects } from '../components';
@@ -58,14 +59,14 @@ export function loadBehavior(behavior: RuleBehavior = {}) {
 export function readBehavior() {
   const saved = existing?.behavior;
   const values: Parts =
-    objective === 'qualify_handoff' && saved
+    objective === 'qualification' && saved
       ? {
           price_strategy: saved.price_strategy,
           unfilled_fallback: saved.unfilled_fallback,
           handoff_phone: saved.handoff_phone,
         }
       : {};
-  if (objective === 'support_triage' && existing?.objective_type === objective)
+  if (objective === 'support' && supportSteps(existing))
     values.price_strategy = saved?.price_strategy;
   for (const field of editableFields(editorRefs.behaviorContainer)) {
     if (field.disabled) continue;

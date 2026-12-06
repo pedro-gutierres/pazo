@@ -14,15 +14,12 @@ import {
   parseWorkspaceModules,
   type WorkspaceModules,
 } from './workspace-modules';
+import { teamStructureForPeople } from './business-profile-contract';
 import { workspaceBody, type WorkspaceInput } from './workspace-contract';
-import { tenantConfig } from './access';
-import { syncSoloProfessional } from '../agenda';
 import type { RequestPortalContext } from './portal-host';
 import { hasAccountTeamMembersOrInvites } from './team-access-repo';
 import {
-  countActiveWorkspaceProfessionals,
   findFirstOwnedWorkspace,
-  findWorkspaceConfigAndNiche,
   insertWorkspaceWithinPlanLimit,
   listOwnedWorkspaceRows,
   listTeamMemberWorkspaceRows,
@@ -88,8 +85,7 @@ function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
     addons,
     is_owner: isOwner,
     role: r.owner_user_id === userId ? 'owner' : r.role,
-    team_structure:
-      r.team_structure === 'solo' || r.team_structure === 'team' ? r.team_structure : null,
+    team_structure: teamStructureForPeople(r.active_people_count) ?? null,
     modules: parseWorkspaceModules({
       vertical: r.vertical,
       niche_template: r.niche_template,
@@ -196,10 +192,7 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
 }
 
 async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
-  const [owner, activeProfessionalsCount] = await Promise.all([
-    tenant.owner_user_id ? getUserById(db, tenant.owner_user_id) : null,
-    countActiveWorkspaceProfessionals(db, tenant.id),
-  ]);
+  const owner = tenant.owner_user_id ? await getUserById(db, tenant.owner_user_id) : null;
   return {
     workspace: {
       id: tenant.id,
@@ -213,7 +206,7 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
       is_owner: isOwner,
       owner_name: owner?.name,
       owner_email: owner?.email,
-      active_professionals_count: activeProfessionalsCount,
+      active_professionals_count: tenant.active_people_count,
     },
   };
 }
@@ -267,18 +260,6 @@ async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceIn
     addonsToDisable: [...addonsToDisable],
   });
   if (!updated) throw new Error('Negócio inativo ou não encontrado.');
-  if ((modules && Object.hasOwn(modules, 'health')) || niche_template !== undefined) {
-    const freshRow = await findWorkspaceConfigAndNiche(db, tenant.id);
-    if (freshRow) {
-      const cfg = tenantConfig({ ...tenant, business_profile: freshRow.business_profile });
-      if (cfg.team_structure === 'solo') {
-        const nextHealth = freshRow.niche_template === 'health_clinic';
-        try {
-          await syncSoloProfessional(db, tenant.id, cfg, nextHealth);
-        } catch {}
-      }
-    }
-  }
   return { success: true };
 }
 

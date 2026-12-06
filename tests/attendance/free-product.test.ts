@@ -19,7 +19,6 @@ const items: CatalogItem[] = [
   },
 ];
 const rule = {
-  objective_type: 'sell_link',
   steps: { products: [{ id: 'ebook' }] },
   behavior: {},
 } as any;

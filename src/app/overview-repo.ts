@@ -2,10 +2,12 @@ import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import {
+  activePeopleCountSql,
   businessAddonsJsonSql,
+  teamStructureForPeople,
   parseWorkspaceModules,
   teamMemberHasWorkspaceSql,
-  tenantConfig,
+  parseTenantConfig,
   workspaceSettingsMissing,
   type RequestPortalContext,
 } from '../account';
@@ -126,6 +128,7 @@ type InstagramHealth = {
   updated_at: string | null;
 };
 type OverviewTenant = TenantRow & {
+  active_people_count: number;
   addons_json: string | null;
   whatsapp_status: 'connected' | 'disconnected' | 'error' | null;
   whatsapp_token: string | null;
@@ -143,7 +146,10 @@ type OverviewTenant = TenantRow & {
 
 /** Progresso dos primeiros passos de um negócio, a partir dos dados que a Ativação já usa. */
 function firstSteps(tenant: OverviewTenant, whatsappHealth?: string | null) {
-  const config = tenantConfig(tenant);
+  const config = {
+    ...parseTenantConfig(tenant.business_profile, tenant.id),
+    team_structure: teamStructureForPeople(tenant.active_people_count),
+  };
   const whatsapp =
     tenant.whatsapp_status === 'connected' &&
     Boolean(tenant.whatsapp_token?.trim()) &&
@@ -167,7 +173,7 @@ export async function accountOverview(
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, ${businessAddonsJsonSql('tenants.id')} AS addons_json, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
+      .prepare(`SELECT ${tenantOfferSelect}, ${activePeopleCountSql('tenants.id')} AS active_people_count, ${businessAddonsJsonSql('tenants.id')} AS addons_json, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,

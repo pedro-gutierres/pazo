@@ -116,3 +116,115 @@ COMMIT;`);
     database.close();
   }
 });
+
+test('Ajuste do perfil preserva a finalidade dos dados antigos e pode ser reaplicado', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('CREATE TABLE tenants (id TEXT PRIMARY KEY, business_profile TEXT)');
+    const save = db.prepare('INSERT INTO tenants VALUES (?, ?)');
+    save.run(
+      'mobile',
+      JSON.stringify({
+        business_name: 'Estúdio',
+        team_structure: 'team',
+        offerings: ['in_person_services'],
+        in_person_location: 'client_place',
+        address: 'Endereço antigo',
+        parking: 'Como chegar ao endereço antigo',
+        online_service_details: 'Link de uma época anterior',
+        delivery_details: 'Envio de uma época anterior',
+      }),
+    );
+    save.run(
+      'pickup',
+      JSON.stringify({
+        business_name: 'Loja',
+        offerings: ['physical_products'],
+        product_delivery: ['pickup'],
+        address: 'Endereço da loja',
+        delivery_details: 'Frete de uma época anterior',
+      }),
+    );
+    save.run(
+      'shipping',
+      JSON.stringify({
+        business_name: 'Loja',
+        offerings: ['physical_products'],
+        product_delivery: ['shipping', 'pickup'],
+        delivery_details: 'Entregas nas quartas.',
+      }),
+    );
+    save.run('invalid', '{quebrado');
+
+    const adjustment = readFileSync(
+      'docs/runbooks/d1-updates/account-01-business-profile.sql',
+      'utf8',
+    );
+    db.exec(adjustment);
+    const read = db.prepare('SELECT business_profile AS profile FROM tenants WHERE id = ?');
+    const profile = (id: string) => JSON.parse(String(read.get(id)?.profile));
+    assert.deepEqual(profile('mobile'), {
+      business_name: 'Estúdio',
+      service_location_details:
+        'No local do cliente. O negócio não recebe clientes em um endereço fixo.',
+      internal_address: 'Endereço antigo',
+      internal_parking: 'Como chegar ao endereço antigo',
+      internal_online_service_details: 'Link de uma época anterior',
+      internal_delivery_details: 'Envio de uma época anterior',
+    });
+    assert.deepEqual(profile('pickup'), {
+      business_name: 'Loja',
+      address: 'Endereço da loja',
+      delivery_details: 'Retirada no endereço do negócio. Não fazemos envio.',
+      internal_delivery_details: 'Frete de uma época anterior',
+    });
+    assert.match(
+      profile('shipping').delivery_details,
+      /retirada no endereço do negócio\.\nEntregas nas quartas\./,
+    );
+    assert.equal(read.get('invalid')?.profile, '{quebrado');
+    const after = db.prepare('SELECT * FROM tenants ORDER BY id').all();
+    db.exec(adjustment);
+    assert.deepEqual(db.prepare('SELECT * FROM tenants ORDER BY id').all(), after);
+  } finally {
+    db.close();
+  }
+});
+
+test('Limpeza dos vínculos deixa Consultivo e negócios que ainda precisam migrar', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(readFileSync('migrations/0001_schema.sql', 'utf8'));
+    db.exec(`
+      INSERT INTO tenants(id,name,vertical) VALUES
+        ('agenda-new','Agenda revisada','agenda'), ('agenda-old','Agenda a revisar','agenda'),
+        ('store-new','Loja revisada','store'), ('store-old','Loja a revisar','store'),
+        ('consultive','Consultoria','consultive');
+      INSERT INTO agenda_attendance(tenant_id,selection_version) VALUES
+        ('agenda-new','seleção'), ('agenda-old',NULL);
+      INSERT INTO store_attendance(tenant_id) VALUES ('store-new');
+      INSERT INTO rules(id,tenant_id,name,steps_json)
+        SELECT id,id,name,'{"faq_items":[]}' FROM tenants
+        WHERE id IN ('agenda-new','agenda-old','store-new','store-old','consultive');
+      INSERT INTO consultive_channel_rules(tenant_id,channel,rule_id)
+        SELECT tenant_id,'whatsapp',id FROM rules;
+    `);
+    const adjustment = readFileSync(
+      'docs/runbooks/d1-updates/attendance-04-unlink-selected.sql',
+      'utf8',
+    );
+    db.exec(adjustment);
+    db.exec(adjustment);
+    assert.deepEqual(
+      db
+        .prepare('SELECT tenant_id FROM consultive_channel_rules ORDER BY tenant_id')
+        .all()
+        .map(({ tenant_id }) => tenant_id),
+      ['agenda-old', 'consultive', 'store-old'],
+    );
+    assert.equal(db.prepare('SELECT count(*) AS total FROM rules').get()?.total, 5);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});

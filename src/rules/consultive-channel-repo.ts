@@ -59,3 +59,20 @@ export function upsertConsultiveChannelRuleStatement(
         : []),
     );
 }
+
+/** Solta os vínculos importados só quando o negócio já tem a seleção gravada pelo mesmo lote. */
+export function unlinkImportedChannelRulesStatement(
+  db: D1Database,
+  tenantId: string,
+  selectionVersion: string,
+): D1PreparedStatement {
+  return db
+    .prepare(`DELETE FROM consultive_channel_rules WHERE tenant_id=?1 AND EXISTS (
+      SELECT 1 FROM tenants t WHERE t.id=?1 AND (
+        (t.vertical='agenda' AND EXISTS (
+          SELECT 1 FROM agenda_attendance aa WHERE aa.tenant_id=t.id AND aa.selection_version=?2))
+        OR (t.vertical='store' AND EXISTS (
+          SELECT 1 FROM store_attendance sa WHERE sa.tenant_id=t.id AND sa.updated_at=?2))
+      ))`)
+    .bind(tenantId, selectionVersion);
+}

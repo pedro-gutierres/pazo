@@ -1,3 +1,4 @@
+import { qualificationSteps } from '../../rules/contract';
 import { isSoloWorkspace } from '../core/workspace-permissions';
 import { workspaceTeamStructure } from '../core/state';
 import { selectNavigationTab } from '../core/router';
@@ -61,7 +62,7 @@ let pricingById = new Map<string, string>();
 let allProfessionals: { id: number; name: string }[] = [];
 
 export function catalogObjective(key?: AttendanceObjective) {
-  return key === 'schedule_service' || key === 'sell_link';
+  return key === 'booking' || key === 'sales';
 }
 
 export function catalogOrder() {
@@ -147,7 +148,7 @@ function meeting(next: Partial<MeetingView>) {
 
 /** Sincroniza comportamento, assuntos das dúvidas e resumo com os itens marcados. */
 function syncCatalogChoices() {
-  const service = objective === 'schedule_service';
+  const service = objective === 'booking';
   const checked = state.checked;
   catalogFieldsState.hasOnlyFreeServices =
     service &&
@@ -213,7 +214,7 @@ export const configActions: ConfigActions = {
     update({ order });
   },
   onCreateItem: () => {
-    const service = objective === 'schedule_service';
+    const service = objective === 'booking';
     selectNavigationTab(service ? 'catalogo/servicos' : 'catalogo/produtos', {
       createCatalogItem: true,
       returnToRule: true,
@@ -259,18 +260,17 @@ export function startConfig(saved: Parts) {
   pendingClosers = Array.isArray(saved.professional_ids)
     ? (saved.professional_ids as number[])
     : null;
+  const configuredQualification = qualificationSteps(existing);
   const optionalPhone =
-    existing?.objective_type === 'qualify_handoff' &&
-    existing.steps.attendance_mode === 'chat' &&
-    !existing.steps.whatsapp_phone;
-  if (objective === 'qualify_handoff')
+    configuredQualification?.attendance_mode === 'chat' && !configuredQualification.whatsapp_phone;
+  if (objective === 'qualification')
     registerPlaybook({
       key: 'qualification_questions',
       title: 'Perguntas de qualificação',
       action: 'Adicionar pergunta',
       required: true,
     });
-  if (objective === 'support_triage')
+  if (objective === 'support')
     registerPlaybook({
       key: 'faq_items',
       title: 'Perguntas frequentes',
@@ -328,7 +328,7 @@ export function readCatalogChoice(): Parts {
   }
   const ordered = state.order.filter((id) => checked.has(id));
   for (const id of checked) if (!ordered.includes(id)) ordered.push(id);
-  if (objective === 'schedule_service') return { service_ids: ordered };
+  if (objective === 'booking') return { service_ids: ordered };
   return {
     products: ordered.map((id) => ({
       id,
@@ -339,7 +339,7 @@ export function readCatalogChoice(): Parts {
 
 export async function renderCatalogChoices(saved: Parts) {
   if (!catalogObjective(objective)) return;
-  const service = objective === 'schedule_service';
+  const service = objective === 'booking';
   const selected = new Map<string, string>(
     service
       ? ((saved.service_ids as string[]) ?? []).map((id) => [id, ''])

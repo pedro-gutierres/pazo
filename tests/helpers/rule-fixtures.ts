@@ -1,19 +1,15 @@
-import type { RuleDefinition } from '../../src/rules/contract';
+import { attendanceFormKind, type RuleDefinition } from '../../src/rules/contract';
 
 export const serviceRule = {
-  objective_type: 'schedule_service',
   steps: { service_ids: ['avaliacao'] },
 } satisfies RuleDefinition;
 export const handoffRule = {
-  objective_type: 'qualify_handoff',
   steps: { attendance_mode: 'chat', qualification_questions: ['Qual é sua meta?'] },
 } satisfies RuleDefinition;
 export const salesRule = {
-  objective_type: 'sell_link',
   steps: { products: [{ id: 'kit' }] },
 } satisfies RuleDefinition;
 export const triageRule = {
-  objective_type: 'support_triage',
   steps: { faq_items: [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }] },
 } satisfies RuleDefinition;
 
@@ -54,7 +50,12 @@ export async function seedRule(
   db: D1Database,
   tenantId: string,
   definition: RuleDefinition,
-  label = definition.objective_type,
+  label: string = {
+    booking: 'schedule_service',
+    qualification: 'qualify_handoff',
+    sales: 'sell_link',
+    support: 'support_triage',
+  }[attendanceFormKind(definition.steps)],
 ) {
   const id = tenantId + '-' + label;
   await db

@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import type { AttendanceObjective } from '../rules/contract';
-import type { BotConfig } from '../shared/types';
+import type { BotConfig, BusinessTeamStructure, CatalogItem } from '../shared/types';
 
 // Contrato do perfil do negócio (página Configurações). Roda no painel e no Worker:
 // não importe nada que dependa do ambiente do Worker.
@@ -13,21 +13,6 @@ export const businessOfferings = [
 ] as const;
 export type BusinessOffering = (typeof businessOfferings)[number];
 
-export const businessOfferingLabels: Record<BusinessOffering, { title: string; hint: string }> = {
-  in_person_services: { title: 'Serviços presenciais', hint: 'Consultas, aulas, procedimentos…' },
-  online_services: { title: 'Serviços online', hint: 'Sessões e reuniões por vídeo ou chat' },
-  physical_products: { title: 'Produtos físicos', hint: 'Itens enviados ou retirados' },
-  digital_products: { title: 'Produtos digitais', hint: 'Cursos, e-books, acessos' },
-};
-
-/** Onde acontece o atendimento presencial. */
-export const inPersonLocations = ['own_place', 'client_place', 'both'] as const;
-export type InPersonLocation = (typeof inPersonLocations)[number];
-
-/** Como o cliente recebe os produtos físicos. */
-export const productDeliveryModes = ['shipping', 'pickup'] as const;
-export type ProductDelivery = (typeof productDeliveryModes)[number];
-
 export const businessTextLimits = {
   business_name: 120,
   solo_profile_name: 120,
@@ -35,7 +20,8 @@ export const businessTextLimits = {
   address: 500,
   parking: 600,
   online_service_details: 600,
-  delivery_details: 600,
+  delivery_details: 800,
+  service_location_details: 600,
   delay_tolerance: 200,
   doctor_name: 120,
   doctor_cro: 60,
@@ -54,12 +40,9 @@ const clearableText = v.nullish(v.string());
 const businessConfigFieldSchemas = {
   business_name: clearableText,
   business_description: clearableText,
-  team_structure: clearableText,
   solo_identity_mode: clearableText,
-  offerings: v.nullish(v.array(v.string())),
-  in_person_location: clearableText,
-  product_delivery: v.nullish(v.array(v.string())),
   delivery_details: clearableText,
+  service_location_details: clearableText,
   hours_mode: clearableText,
   online_service_details: clearableText,
   solo_profile_name: clearableText,
@@ -100,7 +83,36 @@ export const businessConfigPatchBody = v.strictObject({
   health: v.optional(v.boolean()),
 });
 
-type Profile = Pick<BotConfig, 'offerings' | 'in_person_location' | 'product_delivery'> | null;
+type Profile = Pick<BotConfig, 'offerings'> | null;
+
+export function teamStructureForPeople(activePeople: number): BusinessTeamStructure | undefined {
+  if (!activePeople) return;
+  return activePeople > 1 ? 'team' : 'solo';
+}
+
+export function catalogOfferings(items: readonly CatalogItem[]): BusinessOffering[] {
+  const active = items.filter((item) => item.checked !== false);
+  return businessOfferings.filter((kind) =>
+    active.some((item) => {
+      switch (kind) {
+        case 'in_person_services':
+          return (
+            item.kind === 'service' && (item.modality === 'presencial' || item.modality === 'ambos')
+          );
+        case 'online_services':
+          return (
+            item.kind === 'service' && (item.modality === 'online' || item.modality === 'ambos')
+          );
+        case 'physical_products':
+          return item.kind === 'physical';
+        case 'digital_products':
+          return item.kind === 'digital';
+        default:
+          return false;
+      }
+    }),
+  );
+}
 
 export function offers(cfg: Profile | undefined, offering: BusinessOffering) {
   return Array.isArray(cfg?.offerings) && cfg.offerings.includes(offering);
@@ -117,8 +129,8 @@ export function offersProducts(cfg: Profile | undefined) {
 /** Objetivos de regra que combinam com o que o negócio oferece (destacados ao criar uma regra). */
 export function recommendedObjectives(cfg: Profile | undefined): AttendanceObjective[] {
   return [
-    ...(offersServices(cfg) ? (['schedule_service'] as const) : []),
-    ...(offersProducts(cfg) ? (['sell_link'] as const) : []),
+    ...(offersServices(cfg) ? (['booking'] as const) : []),
+    ...(offersProducts(cfg) ? (['sales'] as const) : []),
   ];
 }
 
@@ -134,26 +146,6 @@ export function defaultProductKind(cfg: Profile | undefined): 'physical' | 'digi
     : 'physical';
 }
 
-/** Presencial no próprio endereço: quando o atendimento é só na casa do cliente, não há endereço. */
-/** Recebe clientes no próprio endereço (só depois de responder onde atende). */
-export function servesAtOwnPlace(cfg: Profile | undefined) {
-  const location = cfg?.in_person_location;
-  return offers(cfg, 'in_person_services') && (location === 'own_place' || location === 'both');
-}
-
-export function offersPickup(cfg: Profile | undefined) {
-  return offers(cfg, 'physical_products') && Boolean(cfg?.product_delivery?.includes('pickup'));
-}
-
-export function offersShipping(cfg: Profile | undefined) {
-  return offers(cfg, 'physical_products') && Boolean(cfg?.product_delivery?.includes('shipping'));
-}
-
-/** O negócio recebe clientes num endereço: atendimento presencial no local ou retirada. */
-export function businessHasAddress(cfg: Profile | undefined) {
-  return servesAtOwnPlace(cfg) || offersPickup(cfg);
-}
-
 /** Modalidade sugerida para um serviço novo no Catálogo. */
 export function defaultServiceModality(cfg: Profile | undefined) {
   const inPerson = offers(cfg, 'in_person_services');
@@ -165,14 +157,6 @@ export function defaultServiceModality(cfg: Profile | undefined) {
 }
 
 const TIME_HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-
-function validChoices(value: string[], allowed: readonly string[]) {
-  return (
-    value.length > 0 &&
-    value.every((item) => allowed.includes(item)) &&
-    new Set(value).size === value.length
-  );
-}
 
 /**
  * Valida um PATCH da página Configurações. `null` apaga o campo. O formato é conferido pelo
@@ -189,19 +173,8 @@ export function validateBusinessPatch(input: Record<string, unknown>) {
   }
   if (patch.business_description != null && !patch.business_description.trim())
     throw new Error('Conte em uma frase o que o negócio faz.');
-  if (patch.team_structure != null && !['solo', 'team'].includes(patch.team_structure))
-    throw new Error('Informe se você trabalha sozinho ou possui equipe.');
   if (patch.solo_identity_mode != null && !['personal', 'brand'].includes(patch.solo_identity_mode))
     throw new Error('Informe se você atende com seu próprio nome ou com uma marca.');
-  if (patch.offerings != null && !validChoices(patch.offerings, businessOfferings))
-    throw new Error('Marque o que o seu negócio oferece.');
-  if (
-    patch.in_person_location != null &&
-    !(inPersonLocations as readonly string[]).includes(patch.in_person_location)
-  )
-    throw new Error('Informe onde acontece o atendimento presencial.');
-  if (patch.product_delivery != null && !validChoices(patch.product_delivery, productDeliveryModes))
-    throw new Error('Informe como o cliente recebe os produtos.');
   if (patch.hours_mode != null && !['scheduled', 'always'].includes(patch.hours_mode))
     throw new Error('Informe um modo de horários válido.');
   if (patch.solo_profile_name != null && patch.solo_profile_name.trim().length < 2)
@@ -229,6 +202,7 @@ const fieldNames: Record<string, string> = {
   parking: 'Como chegar',
   online_service_details: 'Atendimento online',
   delivery_details: 'Entrega',
+  service_location_details: 'Atendimento presencial',
   delay_tolerance: 'Tolerância para atrasos',
   doctor_name: 'Responsável técnico',
   doctor_cro: 'Registro profissional',
@@ -236,15 +210,6 @@ const fieldNames: Record<string, string> = {
   clinical_rules: 'Regras clínicas',
   hours: 'Horários',
 };
-
-/** Saúde só vale para quem oferece serviços. */
-export function healthAfterSave(
-  cfg: Profile | undefined,
-  requested: boolean | undefined,
-  current: boolean,
-) {
-  return offersServices(cfg) && (requested ?? current);
-}
 
 /**
  * Separa do PATCH da página os campos que não vão para o `business_profile`: o nome no painel
@@ -326,12 +291,9 @@ const storedScheduleDaySchema = v.object({
 export const storedBotConfigSchema = v.object({
   business_name: v.optional(v.string()),
   business_description: v.optional(v.string()),
-  team_structure: v.optional(v.picklist(['solo', 'team'])),
   solo_identity_mode: v.optional(v.picklist(['personal', 'brand'])),
-  offerings: v.optional(v.array(v.picklist(businessOfferings))),
-  in_person_location: v.optional(v.picklist(inPersonLocations)),
-  product_delivery: v.optional(v.array(v.picklist(productDeliveryModes))),
   delivery_details: v.optional(v.string()),
+  service_location_details: v.optional(v.string()),
   hours_mode: v.optional(v.picklist(['scheduled', 'always'])),
   online_service_details: v.optional(v.string()),
   solo_profile_name: v.optional(v.string()),
@@ -343,6 +305,10 @@ export const storedBotConfigSchema = v.object({
   schedule_days: v.optional(v.array(storedScheduleDaySchema)),
   insurance: v.optional(v.string()),
   address: v.optional(v.string()),
+  internal_address: v.optional(v.string()),
+  internal_parking: v.optional(v.string()),
+  internal_delivery_details: v.optional(v.string()),
+  internal_online_service_details: v.optional(v.string()),
   parking: v.optional(v.string()),
   hours: v.optional(v.string()),
   holiday_service: v.optional(v.boolean()),

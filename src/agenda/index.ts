@@ -66,7 +66,6 @@ export {
   type UpdateAgendaAppointmentResult,
 } from './agenda-service';
 export {
-  assertTeamProfessionalsAllowed,
   listProfessionalsDirectory,
   modifyProfessional,
   normalizeProfessionalTime,
@@ -97,5 +96,4 @@ export {
   ensureSoloProfessionalId,
   formatProfessionalDailySchedule,
   syncSoloProfessional,
-  validateSoloTransition,
 } from './solo';

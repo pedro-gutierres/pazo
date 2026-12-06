@@ -16,7 +16,6 @@ import {
   draftIsHealth,
   draftMissing,
   joinPt,
-  soloBlocker,
 } from './business-draft';
 import { BusinessSettingsScreen } from './business-screen';
 import { updateCrucialTrainingLockUI } from './business-readiness';
@@ -24,7 +23,7 @@ import { reportError } from '../core/report';
 
 // Página Configurações: o rascunho vive aqui, a tela (business-screen.tsx) só desenha.
 const root = dashboardMounts.businessSettingsRoot;
-let meta: BusinessMeta = { panelName: '', health: false, activeProfessionalsCount: 0 };
+let meta: BusinessMeta = { panelName: '', health: false };
 let config: BotConfig | null = null;
 let draft: BusinessDraft | null = null;
 /** A pessoa mexeu no formulário: dados que chegam depois não sobrescrevem o que ela digitou. */
@@ -79,26 +78,24 @@ export async function loadBusinessConfig() {
 export function setBusinessWorkspaceMeta(next: {
   name?: string;
   health?: boolean;
-  activeProfessionalsCount?: number;
+  services?: boolean;
 }) {
   meta = {
     panelName: next.name ?? meta.panelName,
     health: next.health ?? meta.health,
-    activeProfessionalsCount: next.activeProfessionalsCount ?? meta.activeProfessionalsCount,
+    services: next.services ?? meta.services,
   };
   if (config) rebuild();
 }
 
 export async function saveBusinessConfig(focusField?: (id: string) => void) {
   if (!draft || saving) return;
-  const blocker = soloBlocker(draft, meta);
   const missing = draftMissing(draft);
   const firstMissing = missing[0];
-  if (blocker || firstMissing) {
-    error = blocker || `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
+  if (firstMissing) {
+    error = `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
     draw();
-    if (blocker) focusField?.('wsStepTeam');
-    else if (firstMissing) focusField?.(firstMissing.field);
+    focusField?.(firstMissing.field);
     return;
   }
   const sent = draft;
@@ -115,7 +112,6 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
     meta = {
       panelName: sent.panelName.trim() || meta.panelName,
       health: draftIsHealth(sent),
-      activeProfessionalsCount: sent.team === 'solo' ? 1 : meta.activeProfessionalsCount,
     };
     // Volta a ler o salvo, a não ser que a pessoa tenha mexido enquanto salvava.
     if (draft === sent) {

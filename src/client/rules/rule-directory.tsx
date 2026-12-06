@@ -55,7 +55,7 @@ function RuleCard({
       data-rule-card={rule.id}
     >
       <div class="flex flex-col items-start gap-2">
-        <Badge tone="ai">{ruleDescriptions[rule.objective_type].label}</Badge>
+        <Badge tone="ai">{ruleDescriptions[rule.kind].label}</Badge>
         <button
           type="button"
           data-rule-id={rule.id}

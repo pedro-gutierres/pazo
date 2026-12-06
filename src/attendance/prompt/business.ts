@@ -13,15 +13,7 @@ import {
   type AttendanceDefinition,
 } from '../../rules';
 import type { BotConfig, CatalogItem, ProfessionalRecord } from '../../shared/types';
-import {
-  type BusinessOffering,
-  type InPersonLocation,
-  businessHasAddress,
-  offers,
-  offersPickup,
-  offersServices,
-  offersShipping,
-} from '../../account';
+import { type BusinessOffering, offersServices } from '../../account';
 import type { PromptContext } from './prompt-types';
 
 function formatProfessionalServices(
@@ -55,32 +47,6 @@ function listPt(items: string[]) {
   return items.length > 1 ? `${items.slice(0, -1).join(', ')} e ${items.at(-1)}` : items[0];
 }
 
-const inPersonPromptLines: Record<InPersonLocation, string> = {
-  own_place: '- Atendimento presencial: no endereço do negócio.',
-  client_place:
-    '- Atendimento presencial: no local do cliente (a domicílio ou no lugar combinado). O negócio não recebe clientes num endereço fixo.',
-  both: '- Atendimento presencial: no endereço do negócio ou no local do cliente (pergunte a preferência).',
-};
-
-function deliveryLines(cfg: BotConfig): string[] {
-  if (!offers(cfg, 'physical_products')) return [];
-  const shipping = offersShipping(cfg);
-  const pickup = offersPickup(cfg);
-  if (!shipping && !pickup) return [];
-  const lines = [
-    `- Entrega dos produtos físicos: ${
-      shipping && pickup
-        ? 'envio ou retirada no endereço do negócio'
-        : shipping
-          ? 'envio (não há retirada no local)'
-          : 'retirada no endereço do negócio (não há envio)'
-    }. Vale para todos os produtos físicos, exceto quando o produto tiver uma condição de entrega própria no catálogo.`,
-  ];
-  if (shipping && cfg.delivery_details?.trim())
-    lines.push(`- Área de entrega, prazo e frete: ${cfg.delivery_details.trim()}`);
-  return lines;
-}
-
 export function buildBusinessSection(
   cfg: BotConfig,
   context: PromptContext | undefined,
@@ -93,7 +59,6 @@ export function buildBusinessSection(
   const businessName = cfg.business_name || 'nosso negócio';
   const isSolo = cfg.team_structure === 'solo';
   const hoursMode = cfg.hours_mode;
-  const hasAddress = businessHasAddress(cfg);
   const offerings = (cfg.offerings ?? []).filter((item) => item in offeringPromptNames);
   const hoursLabel = isSolo
     ? 'Horários em que o responsável pode assumir conversas'
@@ -123,9 +88,9 @@ export function buildBusinessSection(
       '- Estrutura de atendimento: Atendimento individual (o responsável trabalha sozinho, sem equipe). Refira-se ao atendimento humano de forma individual, sem dizer "nossa equipe" ou "um de nossos atendentes".',
     );
   }
-  if (offers(cfg, 'in_person_services') && cfg.in_person_location)
-    lines.push(inPersonPromptLines[cfg.in_person_location]);
-  if (offers(cfg, 'online_services') && cfg.online_service_details?.trim())
+  if (cfg.service_location_details?.trim())
+    lines.push(`- Atendimento presencial: ${cfg.service_location_details.trim()}`);
+  if (cfg.online_service_details?.trim())
     lines.push(`- Atendimento online e abrangência: ${cfg.online_service_details.trim()}`);
 
   if (health && cfg.doctor_name) {
@@ -133,9 +98,12 @@ export function buildBusinessSection(
       `- Responsável Técnico: ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`,
     );
   }
-  if (hasAddress && cfg.address) lines.push(`- Endereço: ${cfg.address}`);
-  if (hasAddress && cfg.parking) lines.push(`- Como chegar e estacionar: ${cfg.parking}`);
-  lines.push(...deliveryLines(cfg));
+  if (cfg.address) lines.push(`- Endereço: ${cfg.address}`);
+  if (cfg.address && cfg.parking) lines.push(`- Como chegar e estacionar: ${cfg.parking}`);
+  if (cfg.delivery_details?.trim())
+    lines.push(
+      `- Entrega de produtos: ${cfg.delivery_details.trim()} Siga as condições do Catálogo quando o produto tiver instruções próprias.`,
+    );
   if (cfg.team_structure === 'team') {
     if (cfg.holiday_service !== undefined) {
       lines.push(

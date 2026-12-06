@@ -1,3 +1,4 @@
+import { bookingSteps } from '../../rules/contract';
 import { type Parts, objective, editableFields, existing } from './rules-page';
 import { syncBehaviorVisibility } from './behavior-form';
 import {
@@ -14,9 +15,9 @@ import { syncSelects } from '../components';
 import { clearPlaybooks, loadPlaybook, readPlaybook, registerPlaybook } from './playbook';
 
 export function renderDetails(saved: Parts) {
-  const supportsReplies = objective !== 'support_triage';
+  const supportsReplies = objective !== 'support';
   catalogFieldsState.hasOnlyFreeServices =
-    objective === 'schedule_service' && catalogFieldsState.serviceCondition === 'free';
+    objective === 'booking' && catalogFieldsState.serviceCondition === 'free';
   syncBehaviorVisibility();
   setRepliesAvailable(supportsReplies);
   clearPlaybooks();
@@ -58,13 +59,8 @@ export function readDetails() {
     if (field.disabled || field.name === 'professional_ids') continue;
     steps[field.name] = field.value.trim();
   }
-  if (
-    objective === 'schedule_service' &&
-    existing?.objective_type === 'schedule_service' &&
-    existing.steps.delay_tolerance
-  ) {
-    steps.delay_tolerance = existing.steps.delay_tolerance;
-  }
+  const configuredDelay = bookingSteps(existing)?.delay_tolerance;
+  if (objective === 'booking' && configuredDelay) steps.delay_tolerance = configuredDelay;
   if (steps.attendance_mode === 'local_agenda_with_room_link')
     steps.professional_ids = selectedMeetingClosers();
   return steps;

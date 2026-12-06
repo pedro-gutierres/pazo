@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseTenantConfig, tenantConfig } from '../../src/account/access';
 import { validateStoredBotConfig } from '../../src/account/business-profile-contract';
-import { getTenantConfig } from '../../src/account/business-repo';
+import { getTenantById } from '../../src/account/business-repo';
 import { MockD1Database } from '../helpers/d1-mock';
 
 function captureConsoleErrors(run: () => void): string[] {
@@ -20,7 +20,7 @@ function captureConsoleErrors(run: () => void): string[] {
   }
 }
 
-test('Leitor do perfil do negócio aceita business_profile válido com ofertas e horários e ignora chaves fora do perfil', () => {
+test('Leitor do perfil do negócio aceita business_profile válido com horários e ignora chaves fora do perfil', () => {
   const raw = JSON.stringify({
     business_name: 'Estúdio Aurora',
     business_description: 'Aulas e mentorias presenciais e online.',
@@ -45,12 +45,22 @@ test('Leitor do perfil do negócio aceita business_profile válido com ofertas e
   const checked = validateStoredBotConfig(raw);
   assert.equal(checked.ok, true);
   assert.equal(checked.config.business_name, 'Estúdio Aurora');
-  assert.deepEqual(checked.config.offerings, ['in_person_services', 'online_services']);
+  assert.equal('offerings' in checked.config, false);
+  assert.equal('team_structure' in checked.config, false);
   assert.equal('catalog_items' in checked.config, false);
   assert.equal('channels' in checked.config, false);
 
   const logs = captureConsoleErrors(() => {
-    const loaded = tenantConfig({ id: 'tenant-ok', business_profile: raw });
+    const loaded = tenantConfig({
+      id: 'tenant-ok',
+      business_profile: raw,
+      active_people_count: 1,
+      catalog: [
+        { id: 'consulta', checked: true, name: 'Consulta', kind: 'service', modality: 'online' },
+      ],
+    });
+    assert.deepEqual(loaded.offerings, ['online_services']);
+    assert.equal(loaded.team_structure, 'solo');
     assert.equal(loaded.business_name, 'Estúdio Aurora');
   });
   assert.deepEqual(logs, []);
@@ -58,9 +68,7 @@ test('Leitor do perfil do negócio aceita business_profile válido com ofertas e
 
 test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão seguro quando um campo tem tipo errado', () => {
   const cases = [
-    { label: 'offerings como string', raw: JSON.stringify({ offerings: 'in_person_services' }) },
     { label: 'business_name numérico', raw: JSON.stringify({ business_name: 123 }) },
-    { label: 'team_structure desconhecida', raw: JSON.stringify({ team_structure: 'enterprise' }) },
     {
       label: 'schedule_days com dia string',
       raw: JSON.stringify({ schedule_days: [{ day: '1', enabled: true }] }),
@@ -100,8 +108,9 @@ test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão
       logs.push(args.map((arg) => String(arg)).join(' '));
     };
     try {
-      const loaded = await getTenantConfig(db as unknown as D1Database, 'tenant-broken');
-      assert.deepEqual(loaded, { business_name: '' });
+      const tenant = await getTenantById(db as unknown as D1Database, 'tenant-broken');
+      assert.ok(tenant);
+      assert.equal(tenantConfig(tenant).business_name, '');
     } finally {
       console.error = original;
     }

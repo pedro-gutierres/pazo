@@ -5,7 +5,11 @@ import { bookableCatalogServices } from '../catalog';
 import { effectivePlan } from '../billing';
 import type { SupportedChannel } from '../channels';
 import { parseWorkspaceModules } from './workspace-modules';
-import { validateStoredBotConfig } from './business-profile-contract';
+import {
+  catalogOfferings,
+  teamStructureForPeople,
+  validateStoredBotConfig,
+} from './business-profile-contract';
 import { logError } from '../shared/log';
 import { resolveAttendance, ruleMeeting, isServiceBooking, type ResolvedRule } from '../rules';
 import { loadChannelAttendance } from '../app/attendance-selection';
@@ -50,8 +54,14 @@ export function parseTenantConfig(
   return result.config;
 }
 
-export function tenantConfig(tenant: Pick<Tenant, 'id' | 'business_profile'>): BotConfig {
-  return parseTenantConfig(tenant.business_profile, tenant.id);
+export function tenantConfig(
+  tenant: Pick<Tenant, 'id' | 'business_profile' | 'catalog' | 'active_people_count'>,
+): BotConfig {
+  return {
+    ...parseTenantConfig(tenant.business_profile, tenant.id),
+    offerings: catalogOfferings(tenant.catalog),
+    team_structure: teamStructureForPeople(tenant.active_people_count),
+  };
 }
 
 export function commercialAccess(

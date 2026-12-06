@@ -1,5 +1,4 @@
 import {
-  countActiveBusinessPeople,
   deleteBusinessPersonStatement,
   insertBusinessPersonStatement,
   updateBusinessPersonStatement,
@@ -27,10 +26,6 @@ const personScheduleSelect = `
     s.daily_hours_json
   FROM business_people p
   JOIN agenda_schedules s ON s.person_id = p.id AND s.tenant_id = p.tenant_id`;
-
-export async function countActiveProfessionals(db: D1Database, tenantId: string): Promise<number> {
-  return countActiveBusinessPeople(db, tenantId);
-}
 
 export async function listProfessionals(
   db: D1Database,

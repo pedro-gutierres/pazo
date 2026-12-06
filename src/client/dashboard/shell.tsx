@@ -7,7 +7,7 @@ import { ImageLightbox, lightboxPhoto } from '../chat/image-lightbox';
 import { mountScreen } from '../components/mount';
 import { dashboardContext } from '../core/context';
 import { effect } from '@preact/signals';
-import { sidebarPage, sidebarVisibility, teamStructure } from '../core/state';
+import { sidebarPage, sidebarVisibility } from '../core/state';
 import { InstagramConnectionView, WhatsappConnectionView } from './channel-views';
 import { OverviewView } from './overview-view';
 
@@ -16,13 +16,11 @@ function DashboardShell({
   photo,
   notification,
   canManage,
-  solo,
 }: {
   view: string;
   photo: typeof lightboxPhoto.value;
   notification: typeof toast.value;
   canManage: boolean;
-  solo: boolean;
 }) {
   const hidden = (section: string) => (view === section ? '' : 'hidden ');
   const offers = JSON.stringify(dashboardContext.billingOffers ?? []);
@@ -109,10 +107,8 @@ function DashboardShell({
                   <a
                     id="agendaProfessionalsLink"
                     data-manage-workspace
-                    data-team-only
-                    hidden={solo}
                     href="#agenda/profissionais"
-                    class={cx(pz.secondary, (solo || !canManage) && 'hidden')}
+                    class={cx(pz.secondary, !canManage && 'hidden')}
                   >
                     Profissionais{' '}
                     <span
@@ -324,7 +320,6 @@ export function mountDashboardShell() {
         photo={lightboxPhoto.value}
         notification={toast.value}
         canManage={sidebarVisibility.value?.canManage ?? true}
-        solo={teamStructure.value === 'solo'}
       />,
     );
   });

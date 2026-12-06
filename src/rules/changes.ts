@@ -1,6 +1,6 @@
 import { attendanceSelectionJsonSql } from '../app/attendance-selection';
 import { attendanceSettingsJsonSql } from '../attendance';
-import { businessAddonsJsonSql, commercialAccess } from '../account';
+import { activePeopleCountSql, businessAddonsJsonSql, commercialAccess } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type InstagramAccount, type SupportedChannel } from '../channels';
 import type { RuleImpact, ResolvedRule } from './contract';
@@ -79,6 +79,7 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
       : null,
     tenant.attendance_settings_snapshot ?? null,
     tenant.attendance_selection_snapshot ?? null,
+    tenant.active_people_count,
   ] as const;
 }
 
@@ -95,5 +96,6 @@ export function sameAttendanceSnapshot(start: number) {
     AND (SELECT json_array(a.id,a.ai_version,a.ai_enabled,a.connection_version,a.access_token_enc)
       FROM channel_accounts a WHERE a.tenant_id=t.id AND a.channel='instagram' AND a.status='connected') IS ${parameter(7)}
     AND ${attendanceSettingsJsonSql('t.id')} IS ${parameter(8)}
-    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ${parameter(9)}`;
+    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ${parameter(9)}
+    AND ${activePeopleCountSql('t.id')} IS ${parameter(10)}`;
 }

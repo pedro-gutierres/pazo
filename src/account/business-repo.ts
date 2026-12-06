@@ -11,7 +11,12 @@ import {
 } from '../channels';
 import type { BotConfig, Tenant, TenantRow } from '../shared/types';
 import { parseTenantConfig } from './access';
-import { healthAfterSave, validateBusinessPatch } from './business-profile-contract';
+import {
+  catalogOfferings,
+  teamStructureForPeople,
+  validateBusinessPatch,
+} from './business-profile-contract';
+import { activePeopleCountSql } from './people-repo';
 import { isCrucialConfigComplete } from './business-rules-contract';
 import {
   businessAddonsJsonSql,
@@ -23,6 +28,7 @@ import {
 const tenantSelect = () =>
   `SELECT ${tenantOfferSelect},
     ${whatsappAccountJsonSql('tenants.id')} AS whatsapp,
+    ${activePeopleCountSql('tenants.id')} AS active_people_count,
     ${catalogItemsJsonSql('tenants.id')} AS catalog_json,
     ${attendanceSettingsJsonSql('tenants.id')} AS attendance_settings_snapshot,
     ${attendanceSelectionJsonSql('tenants.id', 'tenants.vertical')} AS attendance_selection_snapshot,
@@ -32,6 +38,7 @@ const tenantSelect = () =>
 
 type RawTenantRow = TenantRow & {
   whatsapp: string | null;
+  active_people_count: number;
   catalog_json: string | null;
   channels_json: string | null;
   attendance_settings_snapshot: string | null;
@@ -62,15 +69,6 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
   };
 }
 
-export async function getTenantConfig(db: D1Database, tenantId: string): Promise<BotConfig | null> {
-  const row = await db
-    .prepare('SELECT business_profile FROM tenants WHERE id = ?1')
-    .bind(tenantId)
-    .first<{ business_profile: string }>();
-  if (!row?.business_profile) return null;
-  return parseTenantConfig(row.business_profile, tenantId);
-}
-
 /** Nome no painel e módulo de saúde, salvos junto com a página Configurações. */
 export interface BusinessWorkspacePatch {
   name?: string;
@@ -91,12 +89,17 @@ export async function patchTenantConfig(
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare('SELECT name,business_profile,niche_template FROM tenants WHERE id=?1')
+      .prepare(`SELECT name,business_profile,niche_template,vertical,
+        ${activePeopleCountSql('tenants.id')} AS active_people_count,
+        ${catalogItemsJsonSql('tenants.id')} AS catalog_json FROM tenants WHERE id=?1`)
       .bind(tenantId)
       .first<{
         name: string;
         business_profile: string;
         niche_template: string | null;
+        vertical: string;
+        active_people_count: number;
+        catalog_json: string | null;
       }>();
     if (!row) throw new Error('Negócio não encontrado.');
     const old = parseTenantConfig(row.business_profile, tenantId, row.name);
@@ -119,15 +122,13 @@ export async function patchTenantConfig(
         ? next.business_name.trim()
         : row.name;
     next.business_name = businessName;
-    let nextNiche = row.niche_template;
-    if (workspace.health !== undefined || Object.hasOwn(patch, 'offerings')) {
-      // Saúde só vale para quem oferece serviços; sem serviços, o modelo de saúde desliga.
-      const currentHealth = row.niche_template === 'health_clinic';
-      const health = healthAfterSave(next, workspace.health, currentHealth);
-      if (health !== currentHealth) {
-        nextNiche = health ? 'health_clinic' : null;
-      }
-    }
+    const canOfferServices = row.vertical !== 'store';
+    const nextNiche =
+      workspace.health === true && canOfferServices
+        ? 'health_clinic'
+        : workspace.health === false && row.niche_template === 'health_clinic'
+          ? null
+          : row.niche_template;
     const result = await db
       .prepare(`UPDATE tenants SET business_profile=?1,niche_template=?5,name=COALESCE(?6,name)
       WHERE id=?2 AND business_profile=?3 AND niche_template IS ?4`)
@@ -140,7 +141,12 @@ export async function patchTenantConfig(
         workspace.name?.trim() ?? null,
       )
       .run();
-    if ((result.meta?.changes ?? 0) === 1) return next;
+    if ((result.meta?.changes ?? 0) === 1)
+      return {
+        ...next,
+        offerings: catalogOfferings(parseCatalogItems(row.catalog_json)),
+        team_structure: teamStructureForPeople(row.active_people_count),
+      };
   }
   throw new Error('Configuração alterada por outra sessão. Tente novamente.');
 }

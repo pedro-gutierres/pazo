@@ -9,10 +9,6 @@ export type BusinessOffering =
   | 'physical_products'
   | 'digital_products';
 
-export type InPersonLocation = 'own_place' | 'client_place' | 'both';
-
-export type ProductDelivery = 'shipping' | 'pickup';
-
 export type CatalogCurrency = 'BRL' | 'USD' | 'EUR';
 
 export interface WorkspaceModules {
@@ -220,6 +216,7 @@ export interface Tenant {
   whatsapp: WhatsAppAccount | null;
   /** Itens do catálogo (`catalog_items`), lidos junto com o negócio. */
   catalog: StoredCatalogItem[];
+  active_people_count: number;
   /** Snapshot JSON cru de `catalog_items` para travas otimistas no SQL. */
   catalog_snapshot: string;
   /** Configurações de canal e seleção de regra, lidas junto com o negócio. */
@@ -246,6 +243,7 @@ export type TenantRow = Omit<
   | 'whatsapp'
   | 'catalog'
   | 'catalog_snapshot'
+  | 'active_people_count'
   | 'channels'
   | 'channels_snapshot'
   | 'attendance_settings_snapshot'
@@ -398,8 +396,11 @@ export interface BotConfig {
   team_structure?: BusinessTeamStructure;
   solo_identity_mode?: SoloIdentityMode;
   offerings?: BusinessOffering[];
-  in_person_location?: InPersonLocation;
-  product_delivery?: ProductDelivery[];
+  service_location_details?: string;
+  internal_address?: string;
+  internal_parking?: string;
+  internal_delivery_details?: string;
+  internal_online_service_details?: string;
   /** Área de entrega, prazo e frete dos produtos físicos. */
   delivery_details?: string;
   hours_mode?: BusinessHoursMode;

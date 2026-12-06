@@ -2,12 +2,6 @@
 // Contrato compartilhado entre Worker e painel: não importe dependências do Worker.
 import { durationMinutes } from '../shared/dates';
 import type { BotConfig, CatalogItem, WorkspaceModules } from '../shared/types';
-import {
-  businessHasAddress,
-  offers,
-  offersServices,
-  offersShipping,
-} from './business-profile-contract';
 
 const DEFAULT_MODULES: WorkspaceModules = {
   agenda: true,
@@ -29,18 +23,17 @@ function hasBusinessHours(cfg: BotConfig | null | undefined): boolean {
 export type BusinessDataBlocker = 'business_data' | 'business_hours' | 'bookable_offer';
 
 export function businessSetup(config: BotConfig, catalog: readonly CatalogItem[] = []) {
-  const hasProfile = Boolean(config.team_structure && config.offerings?.length);
   return {
     has_offer: catalog.some(
       (offer) => offer && offer.checked !== false && hasText(offer.name) && hasText(offer.note),
     ),
     has_business_info:
-      hasProfile ||
       hasBusinessHours(config) ||
       [
         config.business_description,
         config.address,
         config.online_service_details,
+        config.service_location_details,
         config.delivery_details,
       ].some(hasText),
   };
@@ -84,15 +77,7 @@ export function workspaceSettingsMissing(
   const teamStructure = cfg?.team_structure;
   const hoursMode = cfg?.hours_mode;
 
-  if (!teamStructure) missing.push('Estrutura (trabalho sozinho ou equipe)');
-  if (!cfg?.offerings?.length) missing.push('O que o negócio oferece');
   if (!hasText(cfg?.business_description)) missing.push('O que o negócio faz');
-  if (offers(cfg, 'in_person_services') && !cfg?.in_person_location)
-    missing.push('Onde acontece o atendimento presencial');
-  if (offers(cfg, 'physical_products') && !cfg?.product_delivery?.length)
-    missing.push('Como o cliente recebe os produtos');
-  if (offersShipping(cfg) && !hasText(cfg?.delivery_details)) missing.push('Área de entrega');
-
   if (teamStructure === 'solo') {
     if (!hoursMode) missing.push('Como funcionam seus horários');
     const identityMode = cfg?.solo_identity_mode === 'brand' ? 'brand' : 'personal';
@@ -108,15 +93,11 @@ export function workspaceSettingsMissing(
         hasText(cfg?.hours);
       if (!hasDays) missing.push('Seus horários de atendimento');
     }
-  } else if (teamStructure === 'team') {
+  } else {
     if (!hasText(cfg?.business_name)) missing.push('Nome do negócio');
   }
 
-  if (businessHasAddress(cfg) && !hasText(cfg?.address)) {
-    missing.push('Endereço completo');
-  }
-
-  if (modules.health === true && offersServices(cfg)) {
+  if (modules.health === true) {
     if (teamStructure !== 'solo' && !hasText(cfg?.doctor_name)) {
       missing.push('Responsável técnico');
     }

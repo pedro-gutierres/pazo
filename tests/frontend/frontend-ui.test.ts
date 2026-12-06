@@ -21,7 +21,7 @@ import { html as safeHtml, raw as rawHtml, renderHtml } from '../../src/client/u
 import { workspaceSettingsMissing } from '../../src/account/business-rules-contract';
 import { ruleObjectiveSummary } from '../../src/rules/contract';
 import { PLANS } from '../../src/billing/plans';
-import { handoffRule, serviceRule, salesRule, triageRule } from '../helpers/rule-fixtures';
+import { handoffRule, serviceRule, triageRule } from '../helpers/rule-fixtures';
 import { loadScripts, panelModule } from '../helpers/panel-scripts';
 
 // DOM-only tests: no browser, network, external scripts, screenshots or layout rendering.
@@ -537,7 +537,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
   }
 });
 
-test('Configurações revelam as perguntas pela resposta, salvam tudo num só pedido e travam o solo com equipe ativa', async () => {
+test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedido', async () => {
   const saved: any[] = [];
   const okJson = (payload: unknown) =>
     ({ ok: true, status: 200, json: async () => payload }) as any;
@@ -558,13 +558,22 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
         success: true,
         config: {
           business_name: 'Consultoria Nova',
+          team_structure: 'solo',
+          offerings: ['online_services'],
           address: 'Rua guardada, 10',
           ...body,
         },
       });
     }
     if (url === '/api/business/config')
-      return okJson({ config: { business_name: 'Consultoria Nova', address: 'Rua guardada, 10' } });
+      return okJson({
+        config: {
+          business_name: 'Consultoria Nova',
+          team_structure: 'solo',
+          offerings: ['online_services'],
+          address: 'Rua guardada, 10',
+        },
+      });
     if (url === '/api/workspace/settings')
       return okJson({
         workspace: {
@@ -614,43 +623,11 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     };
     const status = () => byId('businessSaveStatus').textContent;
 
-    // 1ª abertura: só o nome no painel e a pergunta sobre equipe.
     assert.equal(byId('wsEditName').value, 'Consultoria Nova');
-    assert.ok(byId('wsStepTeam'));
-    for (const id of ['wsStepOfferings', 'wsStepHealth', 'cfgBusinessDescription', 'wsStepHours'])
+    for (const id of ['wsStepTeam', 'wsStepOfferings', 'wsStepInPerson', 'wsStepDelivery'])
       assert.equal(byId(id), null, id);
-    assert.match(status(), /falta informar se você trabalha sozinho ou com equipe/);
-    assert.equal(root.querySelector('input[name="wsHoursMode"][value="on_demand"]'), null);
-
-    // Sozinho → aparecem os 4 tipos de oferta.
-    choose('wsTeamStructure', 'solo');
-    assert.deepEqual(
-      Array.from(root.querySelectorAll('[data-offering]'), (card: any) => card.dataset.offering),
-      ['in_person_services', 'online_services', 'physical_products', 'digital_products'],
-    );
-    assert.equal(byId('wsStepHealth'), null);
-
-    // Só produto digital: sem pergunta de saúde, sem endereço, sem tolerância a atrasos.
-    choose('offerings', 'digital_products');
-    assert.equal(byId('wsStepHealth'), null);
-    assert.equal(byId('cfgAddress'), null);
-    assert.equal(byId('cfgDelayTolerance'), null);
     assert.ok(byId('cfgSoloName'));
-    assert.match(byId('cfgBusinessDescription').placeholder, /Cursos online/);
-
-    // Serviço online liga a pergunta de saúde e os detalhes do online.
-    choose('offerings', 'online_services');
-    assert.ok(byId('wsStepHealth'));
     assert.ok(byId('cfgOnlineServiceDetails'));
-    assert.ok(byId('cfgDelayTolerance'));
-    assert.equal(byId('cfgAddress'), null);
-
-    // Presencial pergunta onde; no local do cliente não pede endereço, no próprio endereço pede.
-    choose('offerings', 'in_person_services');
-    assert.ok(byId('wsStepInPerson'));
-    choose('wsInPersonLocation', 'client_place');
-    assert.equal(byId('cfgAddress'), null);
-    choose('wsInPersonLocation', 'own_place');
     assert.equal(byId('cfgAddress').value, 'Rua guardada, 10');
 
     // Saúde sim abre o cartão clínico; no solo o nome do responsável é o da própria pessoa.
@@ -669,13 +646,6 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     choose('wsHoursMode', 'always');
     assert.ok(byId('wsHoursAlwaysWarning'));
     assert.equal(root.querySelectorAll('[data-training-day]').length, 0);
-
-    // Tirar o presencial e o online volta a esconder o que dependia deles.
-    choose('offerings', 'in_person_services');
-    choose('offerings', 'online_services');
-    assert.equal(byId('wsStepHealth'), null);
-    assert.equal(root.querySelector('[data-business-card="health"]'), null);
-    choose('offerings', 'online_services');
 
     // Salvar sem o essencial aponta o que falta e não envia nada.
     await panelModule(window, 'business/business-page').saveBusinessConfig();
@@ -702,16 +672,15 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
     assert.equal(payload.health, true);
     assert.equal(payload.business_name, 'Estúdio Clara');
     assert.equal(payload.business_description, 'Psicoterapia online para adultos.');
-    assert.equal(payload.team_structure, 'solo');
     assert.equal(payload.solo_identity_mode, 'brand');
-    assert.deepEqual(payload.offerings, ['online_services', 'digital_products']);
     assert.equal(payload.hours_mode, 'always');
     assert.equal(payload.solo_profile_name, 'Dra. Clara');
     assert.equal(payload.doctor_name, 'Dra. Clara');
     assert.equal(payload.online_service_details, 'Atendimento para todo o Brasil via Google Meet.');
+    assert.equal(payload.address, 'Rua guardada, 10');
     for (const hidden of [
-      'address',
-      'parking',
+      'offerings',
+      'team_structure',
       'schedule_days',
       'in_person_location',
       'product_delivery',
@@ -719,27 +688,12 @@ test('Configurações revelam as perguntas pela resposta, salvam tudo num só pe
       assert.equal(Object.hasOwn(payload, hidden), false, `não sobrescreve ${hidden} escondido`);
     assert.deepEqual(toasts, ['Configurações salvas.']);
     assert.match(status(), /complete também: registro profissional \(CRO\/CRM\)/);
-
-    // Com mais de um profissional ativo, "Trabalho sozinho" mostra o aviso e trava o botão.
-    choose('wsTeamStructure', 'team');
-    panelModule(window, 'business/business-page').setBusinessWorkspaceMeta({
-      activeProfessionalsCount: 2,
-    });
-    assert.equal(byId('wsSoloBlockedNotice'), null);
-    choose('wsTeamStructure', 'solo');
-    assert.ok(byId('wsSoloBlockedNotice'));
-    assert.equal(byId('btnSaveBusinessConfig').disabled, true);
-    choose('wsTeamStructure', 'team');
-    assert.equal(byId('btnSaveBusinessConfig').disabled, false);
-    assert.equal(byId('cfgSoloName'), null);
-    assert.equal(byId('cfgBusinessName').value, 'Estúdio Clara');
-    assert.ok(byId('cfgDoctorName'));
   } finally {
     await window.happyDOM.close();
   }
 });
 
-test('Solo workspace hides professional controls across agenda, blocks, catalog and funnels and redirects professionals route', async () => {
+test('Agenda individual simplifica os formulários e mantém aberta a gestão de pessoas', async () => {
   const okJson = (payload: unknown) =>
     ({ ok: true, status: 200, json: async () => payload }) as any;
   const window = await dom(INBOX_HTML, [
@@ -848,7 +802,6 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
 
     for (const id of [
-      'agendaProfessionalsLink',
       'dailyProfessionalFilterWrap',
       'blockProfessionalField',
       'appProfessionalField',
@@ -857,9 +810,9 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
       assert.equal(doc.getElementById(id)!.hidden, true, `${id} deve ficar oculto no modo solo`);
     }
 
-    // Tentar abrir rota de profissionais redireciona para Agenda
+    assert.equal(doc.getElementById('agendaProfessionalsLink')!.hidden, false);
     panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
-    assert.equal(doc.body.dataset.view, 'agenda');
+    assert.equal(doc.body.dataset.view, 'agenda/profissionais');
 
     // Catálogo de serviços não mostra seletor de profissionais nem botão cadastrar profissional,
     // e traz Modalidade obrigatória com 3 opções e pré-selecionada para online
@@ -883,7 +836,7 @@ test('Solo workspace hides professional controls across agenda, blocks, catalog 
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createRule') as HTMLButtonElement).click();
-    (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
+    (doc.querySelector('input[name="objective"][value="qualification"]') as any).checked = true;
     (doc.getElementById('continueRuleObjective') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
     const modeSelect = doc.getElementById('ruleAttendanceMode') as any;
@@ -1678,7 +1631,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
     assert.equal(window.location.hash, '#regras');
     Object.assign(whatsappState, {
-      rule: { id: 'wa', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '1' },
+      rule: { id: 'wa', name: 'Qualificar', kind: 'qualification', updated_at: '1' },
       blockers: ['business_info'],
     });
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
@@ -1689,14 +1642,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         {
           id: 'wa',
           name: 'Qualificar',
-          objective_type: 'qualify_handoff',
+          kind: 'qualification',
           updated_at: '1',
           channels: [],
         },
         {
           id: 'ig',
           name: 'Enviar link',
-          objective_type: 'sell_link',
+          kind: 'sales',
           updated_at: '1',
           channels: [],
         },
@@ -1786,7 +1739,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     simulationRule.dispatchEvent(new window.Event('change'));
     assert.equal(window.location.hash, '#regras');
     Object.assign(instagram, {
-      rule: { id: 'ig', name: 'Enviar link', objective_type: 'sell_link', updated_at: '1' },
+      rule: { id: 'ig', name: 'Enviar link', kind: 'sales', updated_at: '1' },
       can_simulate: true,
       ready: true,
       blockers: [],
@@ -3805,9 +3758,9 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     const instagramSettings = { ...settings };
     let hasFunnels = false;
     const funnels = [
-      { id: 'vender', name: 'Venda', objective_type: 'sell_link', active: true },
-      { id: 'suporte', name: 'Suporte', objective_type: 'support_triage', active: true },
-      { id: 'inativo', name: 'Desativado', objective_type: 'schedule_service', active: false },
+      { id: 'vender', name: 'Venda', kind: 'sales', active: true },
+      { id: 'suporte', name: 'Suporte', kind: 'support', active: true },
+      { id: 'inativo', name: 'Desativado', kind: 'booking', active: false },
     ];
     panelModule(window, 'core/state').currentUser.value = {
       tenantId: 'test',
@@ -3941,7 +3894,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
       const rule = {
         id: 'f1',
         name: 'Regra',
-        objective_type: 'schedule_service',
+        kind: 'booking',
         updated_at: '1',
         channels: [],
         steps: { service_ids: ['avaliacao'] },
@@ -4043,7 +3996,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       if (init?.method) {
         const body = JSON.parse(String(init.body));
         writes.push({ path, method: init.method, body });
-        const rule = { ...body, id: 'novo', channels: [] };
+        const rule = { ...body, id: 'novo', kind: 'booking', channels: [] };
         rules = [rule];
         return window.Response.json({ rule }, { status: 201 });
       }
@@ -4079,7 +4032,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.equal(window.location.hash, '#regras');
     assert.equal(field('ruleStep').textContent, 'Passo 1 de 2');
     const objective = field('ruleObjectiveForm').querySelector(
-      'input[value="schedule_service"]',
+      'input[value="booking"]',
     ) as HTMLInputElement;
     objective.checked = true;
     click('continueRuleObjective');
@@ -4128,7 +4081,6 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       method: 'POST',
       body: {
         name: 'Avaliação gratuita',
-        objective_type: 'schedule_service',
         steps: { service_ids: ['avaliacao'], objections: [], faq_items: [] },
         behavior: {
           tone: 'tecnico',
@@ -4155,6 +4107,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     const click = (id: string) => (field(id) as HTMLButtonElement).click();
     const rule = {
       ...handoffRule,
+      kind: 'qualification',
       id: 'implantes',
       name: 'Implantes',
       updated_at: '1',
@@ -4169,9 +4122,9 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
       ],
     };
     const records = [
-      { ...serviceRule, id: 'particular', name: 'Particular', channels: [] },
+      { ...serviceRule, kind: 'booking', id: 'particular', name: 'Particular', channels: [] },
       rule,
-      { ...triageRule, id: 'suporte', name: 'Ágil', channels: [] },
+      { ...triageRule, kind: 'support', id: 'suporte', name: 'Ágil', channels: [] },
     ];
     const writes: any[] = [];
     const deletions: any[] = [];
@@ -4356,6 +4309,7 @@ test('Duplicar regra abre o editor pré-preenchido como nova regra', async () =>
     const field = (id: string) => document.getElementById(id)!;
     const rule = {
       ...handoffRule,
+      kind: 'qualification',
       id: 'implantes',
       name: 'Implantes',
       updated_at: '1',
@@ -4396,7 +4350,7 @@ test('Duplicar regra abre o editor pré-preenchido como nova regra', async () =>
       new window.Event('submit', { bubbles: true, cancelable: true }),
     );
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(created.objective_type, 'qualify_handoff');
+    assert.ok(Array.isArray(created.steps.qualification_questions));
     assert.equal(created.name, 'Cópia de Implantes');
     assert.equal('updated_at' in created, false);
     assert.equal(created.steps.attendance_mode, 'chat');
@@ -4418,6 +4372,7 @@ test('Painel "O que a IA sabe" resume ofertas, políticas e o acesso fora da reg
     const field = (id: string) => document.getElementById(id)!;
     const rule = {
       ...handoffRule,
+      kind: 'qualification',
       id: 'implantes',
       name: 'Implantes',
       updated_at: '1',
@@ -4481,16 +4436,13 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
       return window.Response.json({ rules: [], items: [] });
     }) as any;
     const objectives = [
-      [serviceRule.objective_type, ['#ruleServicePricing', '[data-catalog-picker]']],
+      ['booking', ['#ruleServicePricing', '[data-catalog-picker]']],
       [
-        handoffRule.objective_type,
+        'qualification',
         ['[name="attendance_mode"]', '[data-playbook-group="qualification_questions"]'],
       ],
-      [salesRule.objective_type, ['[data-catalog-picker]']],
-      [
-        triageRule.objective_type,
-        ['[data-playbook-group="faq_items"] [data-playbook-field="answer"]'],
-      ],
+      ['sales', ['[data-catalog-picker]']],
+      ['support', ['[data-playbook-group="faq_items"] [data-playbook-field="answer"]']],
     ] as const;
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
@@ -4503,16 +4455,16 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
       click('continueRuleObjective');
       for (const selector of fields)
         assert.ok(field('ruleConfig').querySelector(selector), selector);
-      assert.equal(field('ruleRepliesTab').hidden, objective === 'support_triage');
+      assert.equal(field('ruleRepliesTab').hidden, objective === 'support');
       const behaviorCard = field('ruleBehavior').querySelector<HTMLElement>(
         '[data-pricing-handoff-card]',
       )!;
-      assert.equal(behaviorCard.hidden, objective === handoffRule.objective_type);
+      assert.equal(behaviorCard.hidden, objective === 'qualification');
       assert.equal(
         behaviorCard.querySelector('legend')!.textContent,
-        objective === 'support_triage' ? 'Encaminhamento' : 'Preços e encaminhamento',
+        objective === 'support' ? 'Encaminhamento' : 'Preços e encaminhamento',
       );
-      if (objective === 'schedule_service') {
+      if (objective === 'booking') {
         assert.equal(
           field('ruleConfig').querySelector(
             '[name="charge_timing"], [name="payment_methods"], [name="price"]',
@@ -4536,7 +4488,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.equal(field('ruleConfig').querySelector('[name="invite_text"]'), null);
         assert.match(field('ruleConfig').textContent!, /Nenhum serviço desse tipo no catálogo/);
       }
-      if (objective === 'support_triage') {
+      if (objective === 'support') {
         const optionRow = option.closest('.pz-rule-objective')!;
         assert.equal(optionRow.querySelector('strong')!.textContent, 'Prestar suporte geral');
         assert.equal(optionRow.querySelector('.pz-description'), null);
@@ -4573,7 +4525,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         assert.ok(behaviorCard.querySelector('[name="unfilled_fallback"]:not(:disabled)'));
         click('saveRule');
         await window.happyDOM.whenAsyncComplete();
-        assert.equal(saved.objective_type, 'support_triage');
+        assert.ok(Array.isArray(saved.steps.faq_items));
         assert.equal(saved.steps.faq_items.length, 2);
         assert.equal(saved.steps.escalation_rule, escalation.value);
         assert.deepEqual(saved.behavior, { unfilled_fallback: 'aguardar_especialista' });
@@ -4618,7 +4570,13 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     panelModule(window, 'core/state').currentAccess.value = { modules: {} };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
-        saved = { ...JSON.parse(String(init.body)), id: 'venda', updated_at: '1', channels: [] };
+        saved = {
+          ...JSON.parse(String(init.body)),
+          id: 'venda',
+          kind: 'sales',
+          updated_at: '1',
+          channels: [],
+        };
         return window.Response.json({ rule: saved }, { status: 201 });
       }
       if (path === '/api/catalog') return window.Response.json({ items });
@@ -4629,9 +4587,8 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await settle();
     click('createRule');
-    const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
-      'input[value="sell_link"]',
-    )!;
+    const objective =
+      field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="sales"]')!;
     const objectiveRow = objective.closest('.pz-rule-objective')!;
     assert.equal(objectiveRow.querySelector('strong')?.textContent, 'Vender produto');
     assert.equal(objectiveRow.querySelector('.pz-description'), null);
@@ -5568,7 +5525,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
         return window.Response.json({ config: { business_name: 'Negócio' } });
       if (url === '/api/rules')
         return window.Response.json({
-          rules: [{ id: 'ig', name: 'Instagram', objective_type: 'sell_link', active: true }],
+          rules: [{ id: 'ig', name: 'Instagram', kind: 'sales', active: true }],
         });
       return window.Response.json({ config: {} });
     }) as any;
@@ -5887,9 +5844,8 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     click('createRule');
-    field('ruleObjectiveForm').querySelector<HTMLInputElement>(
-      'input[value="schedule_service"]',
-    )!.checked = true;
+    field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="booking"]')!.checked =
+      true;
     click('continueRuleObjective');
     const name = field('ruleConfig').querySelector<HTMLInputElement>('[name="name"]')!;
     name.value = 'Agendamento inicial';
@@ -6375,7 +6331,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     await settle();
     click('createRule');
     const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
-      'input[value="qualify_handoff"]',
+      'input[value="qualification"]',
     )!;
     const objectiveRow = objective.closest('.pz-rule-objective')!;
     assert.equal(objectiveRow.querySelector('.pz-description'), null);
@@ -6550,7 +6506,13 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
     panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
-        saved = { ...JSON.parse(String(init.body)), id: 'misto', updated_at: '1', channels: [] };
+        saved = {
+          ...JSON.parse(String(init.body)),
+          id: 'misto',
+          kind: 'booking',
+          updated_at: '1',
+          channels: [],
+        };
         return window.Response.json({ rule: saved }, { status: 201 });
       }
       if (path === '/api/catalog') return window.Response.json({ items });
@@ -6561,9 +6523,8 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await settle();
     click('createRule');
-    field('ruleObjectiveForm').querySelector<HTMLInputElement>(
-      'input[value="schedule_service"]',
-    )!.checked = true;
+    field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="booking"]')!.checked =
+      true;
     click('continueRuleObjective');
     await settle();
     const pricing = field('ruleServicePricing') as HTMLSelectElement;
@@ -6581,7 +6542,7 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
     );
     click('saveRule');
     await settle();
-    assert.equal(saved.objective_type, 'schedule_service');
+    assert.ok(Array.isArray(saved.steps.service_ids));
     assert.deepEqual(saved.steps.service_ids, ['limpeza', 'avaliacao']);
 
     field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="misto"]')!.click();
@@ -6752,15 +6713,12 @@ test('Telas sob demanda não têm <script> no painel e são baixadas pelo import
   assert.ok(INBOX_HTML.includes(assetPath('js/inbox/dashboard.js')));
 });
 
-test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferece', () => {
-  // Negócio novo: estrutura, ofertas e a frase sobre o negócio.
+test('workspaceSettingsMissing pede dados do perfil sem repetir perguntas do Catálogo e de Pessoas', () => {
   assert.deepEqual(workspaceSettingsMissing({ business_name: '' }, { health: false }), [
-    'Estrutura (trabalho sozinho ou equipe)',
-    'O que o negócio oferece',
     'O que o negócio faz',
+    'Nome do negócio',
   ]);
 
-  // Solo, só online, 24h: completo sem endereço nem campos opcionais.
   const onlineSolo = {
     business_name: 'Ana Silva',
     business_description: 'Mentoria de carreira.',
@@ -6771,44 +6729,15 @@ test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferec
     hours_mode: 'always' as const,
   };
   assert.deepEqual(workspaceSettingsMissing(onlineSolo, { health: false }), []);
-
-  // Saúde só vale quando há serviço: com saúde ligada, pede o registro.
   assert.deepEqual(workspaceSettingsMissing(onlineSolo, { health: true }), [
     'Registro profissional (CRO/CRM)',
   ]);
   assert.deepEqual(
-    workspaceSettingsMissing({ ...onlineSolo, offerings: ['digital_products'] }, { health: true }),
-    [],
-  );
-
-  // Presencial pergunta onde; no endereço próprio exige o endereço, no local do cliente não.
-  const inPerson = { ...onlineSolo, offerings: ['in_person_services' as const] };
-  assert.deepEqual(workspaceSettingsMissing(inPerson, { health: false }), [
-    'Onde acontece o atendimento presencial',
-  ]);
-  assert.deepEqual(
-    workspaceSettingsMissing({ ...inPerson, in_person_location: 'own_place' }, { health: false }),
-    ['Endereço completo'],
-  );
-  assert.deepEqual(
     workspaceSettingsMissing(
-      { ...inPerson, in_person_location: 'client_place' },
+      { ...onlineSolo, offerings: ['in_person_services', 'physical_products'] },
       { health: false },
     ),
     [],
-  );
-
-  // Produto físico: forma de entrega; envio pede a área, retirada pede o endereço.
-  const products = { ...onlineSolo, offerings: ['physical_products' as const] };
-  assert.deepEqual(workspaceSettingsMissing(products, { health: false }), [
-    'Como o cliente recebe os produtos',
-  ]);
-  assert.deepEqual(
-    workspaceSettingsMissing(
-      { ...products, product_delivery: ['shipping', 'pickup'] },
-      { health: false },
-    ),
-    ['Área de entrega', 'Endereço completo'],
   );
 
   // Solo com marca e horários definidos pede a marca e a grade.
@@ -6828,7 +6757,6 @@ test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferec
         business_description: 'Clínica odontológica.',
         team_structure: 'team',
         offerings: ['in_person_services'],
-        in_person_location: 'own_place',
         address: 'Av. Brasil, 200',
       },
       { health: true },
@@ -6839,29 +6767,21 @@ test('workspaceSettingsMissing cobra só o que vale para o que o negócio oferec
 
 test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis, catálogo, atendimento e aviso amarelo em Configurações', async () => {
   assert.match(
-    ruleObjectiveSummary('schedule_service', 'solo'),
+    ruleObjectiveSummary('booking', 'solo'),
     /seus horários livres.*com você direto na sua Agenda.*seus horários de atendimento/s,
   );
-  assert.doesNotMatch(ruleObjectiveSummary('schedule_service', 'solo'), /equipe|profissional/);
+  assert.doesNotMatch(ruleObjectiveSummary('booking', 'solo'), /equipe|profissional/);
   assert.match(
-    ruleObjectiveSummary('schedule_service', 'team'),
+    ruleObjectiveSummary('booking', 'team'),
     /horários livres da equipe.*profissional que faz o serviço.*Agenda > Profissionais/s,
   );
-  assert.match(ruleObjectiveSummary('schedule_service', null), /com você ou com um profissional/);
-  assert.match(ruleObjectiveSummary('qualify_handoff', 'solo'), /reunião com você\./);
-  assert.doesNotMatch(ruleObjectiveSummary('qualify_handoff', 'solo'), /equipe/);
-  assert.match(ruleObjectiveSummary('sell_link', 'solo'), /você confirma o pagamento/);
-  assert.match(
-    ruleObjectiveSummary('support_triage', 'solo'),
-    /suas Configurações e no seu Catálogo/,
-  );
+  assert.match(ruleObjectiveSummary('booking', null), /com você ou com um profissional/);
+  assert.match(ruleObjectiveSummary('qualification', 'solo'), /reunião com você\./);
+  assert.doesNotMatch(ruleObjectiveSummary('qualification', 'solo'), /equipe/);
+  assert.match(ruleObjectiveSummary('sales', 'solo'), /você confirma o pagamento/);
+  assert.match(ruleObjectiveSummary('support', 'solo'), /suas Configurações e no seu Catálogo/);
   for (const mode of ['solo', 'team', null] as const)
-    for (const key of [
-      'schedule_service',
-      'qualify_handoff',
-      'sell_link',
-      'support_triage',
-    ] as const)
+    for (const key of ['booking', 'qualification', 'sales', 'support'] as const)
       assert.match(
         ruleObjectiveSummary(key, mode),
         /\n\nIdeal para: .+\.\n\nVocê vai precisar: .+\.$/,
@@ -6901,7 +6821,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
         enabled: false,
         requires_catalog: false,
         requires_agenda: true,
-        rule: { id: 'f1', name: 'Qualificar', objective_type: 'qualify_handoff', updated_at: '' },
+        rule: { id: 'f1', name: 'Qualificar', kind: 'qualification', updated_at: '' },
         readiness: { training: false, agenda: true, whatsapp: false },
         blockers: [],
       },
@@ -6963,7 +6883,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
 
     // Ajudas ? de objetivos de funil e Ativação adaptam para Solo
     const scheduleHelp = doc
-      .querySelector('[data-rule-objective-help="schedule_service"]')!
+      .querySelector('[data-rule-objective-help="booking"]')!
       .getAttribute('data-pazo-help')!;
     assert.match(scheduleHelp, /marca o atendimento com você/);
     assert.doesNotMatch(scheduleHelp, /equipe/);
@@ -6992,7 +6912,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     panelModule(window, 'core/router').selectNavigationTab('regras');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createRule') as HTMLButtonElement).click();
-    (doc.querySelector('input[name="objective"][value="qualify_handoff"]') as any).checked = true;
+    (doc.querySelector('input[name="objective"][value="qualification"]') as any).checked = true;
     (doc.getElementById('continueRuleObjective') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
     const roomHelp = doc
@@ -7005,9 +6925,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     panelModule(window, 'core/state').currentAccess.value.team_structure = 'team';
     panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     assert.match(
-      doc
-        .querySelector('[data-rule-objective-help="schedule_service"]')!
-        .getAttribute('data-pazo-help')!,
+      doc.querySelector('[data-rule-objective-help="booking"]')!.getAttribute('data-pazo-help')!,
       /horários livres da equipe/,
     );
     assert.match(
@@ -7112,19 +7030,13 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
 
     // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
     await panelModule(window, 'business/business-page').loadBusinessConfig();
-    const root = doc.getElementById('businessSettingsRoot')!;
-    const pick = (name: string, value: string) =>
-      (root.querySelector(`input[name="${name}"][value="${value}"]`) as any).click();
     const type = (id: string, value: string) => {
       const input = doc.getElementById(id) as HTMLInputElement;
       input.value = value;
       input.dispatchEvent(new window.Event('input', { bubbles: true }));
     };
     type('wsEditName', 'Workspace Ana');
-    pick('wsTeamStructure', 'solo');
-    pick('offerings', 'digital_products');
-    pick('wsHoursMode', 'always');
-    type('cfgSoloName', 'Ana Silva');
+    type('cfgBusinessName', 'Ana Silva');
     type('cfgBusinessDescription', 'Cursos online de confeitaria.');
     await panelModule(window, 'business/business-page').saveBusinessConfig();
     assert.equal(toast.dataset.toastTone, 'success');
