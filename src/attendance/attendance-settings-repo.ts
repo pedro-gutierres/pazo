@@ -37,17 +37,19 @@ export function attendanceBehavior(
   return { ...rule, ...settings?.behavior };
 }
 
-export async function upsertAttendanceSettings(
+export function writeAttendanceSettings(
   db: D1Database,
   tenantId: string,
   input: AttendanceSettings,
-): Promise<AttendanceSettings | null> {
+  afterSelection = false,
+) {
   const updated_at = ruleVersion(input.updated_at ?? undefined);
-  const result = await db
+  const statement = db
     .prepare(`INSERT INTO attendance_settings
         (tenant_id,behavior_json,faq_items_json,objections_json,escalation_rule,updated_at)
       SELECT ?1,?2,?3,?4,?5,?6 FROM tenants t WHERE t.id=?1 AND t.active=1
         AND (SELECT s.updated_at FROM attendance_settings s WHERE s.tenant_id=t.id) IS ?7
+        ${afterSelection ? 'AND changes()=1' : ''}
       ON CONFLICT(tenant_id) DO UPDATE SET
         behavior_json=excluded.behavior_json,
         faq_items_json=excluded.faq_items_json,
@@ -62,7 +64,16 @@ export async function upsertAttendanceSettings(
       input.escalation ?? null,
       updated_at,
       input.updated_at,
-    )
-    .run();
+    );
+  return { statement, updated_at };
+}
+
+export async function upsertAttendanceSettings(
+  db: D1Database,
+  tenantId: string,
+  input: AttendanceSettings,
+): Promise<AttendanceSettings | null> {
+  const { statement, updated_at } = writeAttendanceSettings(db, tenantId, input);
+  const result = await statement.run();
   return result.meta.changes ? { ...input, updated_at } : null;
 }

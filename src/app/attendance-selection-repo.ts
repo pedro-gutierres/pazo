@@ -1,4 +1,9 @@
-import type { AttendanceSelection } from './attendance-selection-contract';
+import { attendanceSettingsJsonSql } from '../attendance';
+import { channelSettingsJsonSql } from '../channels';
+import type {
+  AttendanceSelection,
+  AttendanceSelectionSource,
+} from './attendance-selection-contract';
 
 export function attendanceSelectionJsonSql(tenant: string, vertical: string) {
   return `CASE ${vertical}
@@ -18,11 +23,31 @@ export function readAttendanceSelection(snapshot?: string | null): AttendanceSel
   return snapshot ? (JSON.parse(snapshot) as AttendanceSelection) : null;
 }
 
-export async function saveBusinessAttendance(
-  db: D1Database,
-  write: D1PreparedStatement,
-  pause: D1PreparedStatement,
-) {
-  const [result] = await db.batch([write, pause]);
+export type AttendanceImportGuard = {
+  settings: string | null;
+  channels: string;
+  source?: AttendanceSelectionSource;
+};
+
+export function attendanceImportGuardSql(start: number) {
+  return `AND ${attendanceSettingsJsonSql('t.id')} IS ?${start}
+    AND ${channelSettingsJsonSql('t.id')} IS ?${start + 1}
+    AND (?${start + 2} IS NULL OR EXISTS (SELECT 1 FROM rules r
+      WHERE r.tenant_id=t.id AND r.id=?${start + 2} AND r.updated_at=?${start + 3}))`;
+}
+
+export function attendanceImportGuardValues(guard?: AttendanceImportGuard) {
+  return guard
+    ? [
+        guard.settings,
+        guard.channels,
+        guard.source?.rule_id ?? null,
+        guard.source?.updated_at ?? null,
+      ]
+    : [];
+}
+
+export async function saveBusinessAttendance(db: D1Database, statements: D1PreparedStatement[]) {
+  const [result] = await db.batch(statements);
   return result?.meta.changes === 1;
 }

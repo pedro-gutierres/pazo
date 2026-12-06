@@ -27,6 +27,7 @@ import {
   currentAccess,
   sidebarPage,
   workspaceTeamStructure,
+  usesBusinessAttendance,
 } from './state';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
@@ -277,7 +278,11 @@ export function navigationTabFromHash() {
   if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
   if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
     return tab;
-  return currentUser.value?.canManageWorkspace ? 'regras' : 'conversas';
+  return currentUser.value?.canManageWorkspace
+    ? usesBusinessAttendance()
+      ? 'ativacao'
+      : 'regras'
+    : 'conversas';
 }
 
 function replaceNavigationHash(hash: string) {
@@ -293,6 +298,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
   try {
     const hasWorkspace = isWorkspaceSelected();
     tabId = canonicalDashboardTab(tabId, currentAccess.value);
+    if (tabId === 'regras' && usesBusinessAttendance()) tabId = 'ativacao';
     if (!hasWorkspace && tabId !== 'account' && (tabId !== 'equipe' || !teamNavAvailable()))
       tabId = 'overview';
     if (tabId === 'equipe' && !teamNavAvailable()) tabId = hasWorkspace ? 'chat' : 'overview';

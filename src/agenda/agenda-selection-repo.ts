@@ -1,3 +1,8 @@
+import {
+  attendanceImportGuardSql,
+  attendanceImportGuardValues,
+  type AttendanceImportGuard,
+} from '../app/attendance-selection-repo';
 import { catalogItemsJsonSql } from '../catalog';
 export function writeAgendaAttendanceSelection(
   db: D1Database,
@@ -9,6 +14,7 @@ export function writeAgendaAttendanceSelection(
     version: string;
     previous: string | null;
     expectedCatalog: string;
+    importGuard?: AttendanceImportGuard;
   },
 ) {
   return db
@@ -17,6 +23,7 @@ export function writeAgendaAttendanceSelection(
       SELECT t.id,?2,?3,?4,?5 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.vertical='agenda'
         AND (SELECT selection_version FROM agenda_attendance WHERE tenant_id=t.id) IS ?6
         AND ${catalogItemsJsonSql('t.id')} IS ?7
+        ${input.importGuard ? attendanceImportGuardSql(8) : ''}
       ON CONFLICT(tenant_id) DO UPDATE SET
         service_ids_json=excluded.service_ids_json,
         delay_tolerance=excluded.delay_tolerance,
@@ -30,5 +37,6 @@ export function writeAgendaAttendanceSelection(
       input.version,
       input.previous,
       input.expectedCatalog,
+      ...attendanceImportGuardValues(input.importGuard),
     );
 }

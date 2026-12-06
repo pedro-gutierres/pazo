@@ -109,6 +109,7 @@ export interface AttendanceEngineInput {
   promptCatalog?: readonly CatalogItem[];
   rule: RuleDefinition | null;
   settings?: AttendanceSettings;
+  promptSettings?: AttendanceSettings;
   promptRule?: RuleDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
@@ -282,7 +283,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
       simulation,
       catalog: promptCatalog,
       rule: promptRule,
-      settings: input.settings,
+      settings: input.promptSettings ?? input.settings,
       allowCatalogActions,
       canBookCatalog,
       returningCustomer,

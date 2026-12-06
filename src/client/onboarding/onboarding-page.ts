@@ -35,8 +35,14 @@ import {
   activationOffersVertical,
   activationOffersView,
   changeActivationOffers,
+  chooseActivationOffersSource,
   saveActivationOffers,
 } from '../activation/activation-offers';
+import {
+  activationPreferencesView,
+  changeActivationPreferences,
+  saveActivationPreferences,
+} from '../activation/activation-preferences';
 import type { ReadinessRow } from '../activation/readiness-rows';
 import {
   type ActivationActions,
@@ -340,6 +346,9 @@ const activationActions: ActivationActions = {
   onSave: channelFormActions.save,
   onEditRule: channelFormActions.editRule,
   onOffersChange: changeActivationOffers,
+  onOffersSource: chooseActivationOffersSource,
+  onPreferencesChange: changeActivationPreferences,
+  onPreferencesSave: () => void saveActivationPreferences(),
   onOffersSave: () => void saveActivationOffers(),
 };
 
@@ -361,6 +370,9 @@ export function refreshAttendanceControls() {
           : '',
         selected: attendanceChannel.value,
         teamStructure: teamStructure.value,
+        preferences: activationOffersView()?.selection.updated_at
+          ? activationPreferencesView()
+          : undefined,
         ...(activationOffersVertical()
           ? {
               offers: {

@@ -1,4 +1,4 @@
-import { pauseChannelAiAfterStatement } from '../attendance';
+import { pauseChannelAiAfterStatement, writeAttendanceSettings } from '../attendance';
 import { saveBusinessAttendance } from './attendance-selection-repo';
 import { listProfessionals, writeAgendaAttendanceSelection } from '../agenda';
 import { catalogReady } from '../catalog';
@@ -12,7 +12,19 @@ import {
 import { AppError } from '../shared/errors';
 import type { SupportedChannel, Tenant } from '../shared/types';
 import { writeStoreAttendanceSelection } from '../verticals/store';
-import { businessAttendanceId, type AttendanceSelection } from './attendance-selection-contract';
+import {
+  businessAttendanceId,
+  type AttendanceSelection,
+  type AttendanceSelectionInput,
+  type AttendanceSelectionResponse,
+} from './attendance-selection-contract';
+import {
+  applyAttendanceOfferPreferences,
+  availableAttendanceSources,
+  chooseAttendanceSource,
+  importAttendancePreferences,
+  suggestedAttendanceSelection,
+} from './attendance-preferences';
 import { readAttendanceSelection } from './attendance-selection-repo';
 
 export { attendanceSelectionJsonSql, readAttendanceSelection } from './attendance-selection-repo';
@@ -67,13 +79,38 @@ export async function loadWorkspaceAttendance(db: D1Database, tenant: Tenant) {
     : loadWorkspaceRules(db, tenant.id, tenant.channels);
 }
 
+export async function describeAttendanceSelection(
+  db: D1Database,
+  tenant: Tenant,
+): Promise<AttendanceSelectionResponse> {
+  const selection = readAttendanceSelection(tenant.attendance_selection_snapshot);
+  if (selection) return { selection };
+  const sources = await availableAttendanceSources(db, tenant);
+  if (!sources.length) return { selection: null };
+  return {
+    selection: null,
+    sources: sources.map((candidate) => ({
+      ...candidate.source,
+      suggestion: suggestedAttendanceSelection(tenant, candidate),
+    })),
+  };
+}
+
 export async function saveAttendanceSelection(
   db: D1Database,
   tenant: Tenant,
-  selection: AttendanceSelection,
+  { source: requested, ...submitted }: AttendanceSelectionInput,
 ): Promise<AttendanceSelection> {
-  if (selection.vertical !== tenant.vertical)
+  const selectionType = submitted.vertical;
+  if (selectionType !== tenant.vertical)
     throw new AppError(409, undefined, 'O tipo de negócio mudou. Atualize a página.');
+  if (requested && submitted.updated_at !== null)
+    throw new AppError(409, undefined, 'As preferências já foram escolhidas. Atualize a página.');
+  const firstSelection = submitted.updated_at === null && !tenant.attendance_selection_snapshot;
+  const source = firstSelection
+    ? chooseAttendanceSource(await availableAttendanceSources(db, tenant), requested)
+    : undefined;
+  const selection = applyAttendanceOfferPreferences(submitted, source?.rule);
   await validateEffectiveRule(db, tenant, asRule(selection));
   const version = ruleVersion(selection.updated_at ?? undefined);
   const input = {
@@ -82,6 +119,13 @@ export async function saveAttendanceSelection(
     version,
     previous: selection.updated_at,
     expectedCatalog: tenant.catalog_snapshot,
+    importGuard: firstSelection
+      ? {
+          channels: tenant.channels_snapshot,
+          settings: tenant.attendance_settings_snapshot ?? null,
+          source: source?.source,
+        }
+      : undefined,
   };
   const statement =
     selection.vertical === 'agenda'
@@ -91,11 +135,16 @@ export async function saveAttendanceSelection(
           delayTolerance: selection.delay_tolerance || null,
         })
       : writeStoreAttendanceSelection(db, { ...input, products: selection.products });
-  const saved = await saveBusinessAttendance(
-    db,
-    statement,
+  const statements = [statement];
+  if (source)
+    statements.push(
+      writeAttendanceSettings(db, tenant.id, importAttendancePreferences(tenant, source.rule), true)
+        .statement,
+    );
+  statements.push(
     pauseChannelAiAfterStatement(db, tenant.id, { whatsapp: true, instagram: 'all' }),
   );
+  const saved = await saveBusinessAttendance(db, statements);
   if (!saved)
     throw new AppError(409, undefined, 'As ofertas mudaram. Atualize a página antes de salvar.');
   return selection.vertical === 'agenda'

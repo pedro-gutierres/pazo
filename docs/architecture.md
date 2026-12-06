@@ -43,10 +43,15 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `store_attendance`, com o `updated_at` retornado pela leitura e validação do catálogo.
   A mesma seleção vale no WhatsApp, Instagram e simulador. A gravação pausa os canais no mesmo
   lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
+  Na primeira gravação, o painel sugere as ofertas anteriores do mesmo tipo e aproveita
+  as preferências do canal de origem. Se os canais divergem, o dono escolhe um deles. A
+  gravação confere a versão dessa origem e mantém os campos comuns já preenchidos, incluindo
+  listas de perguntas ou objeções que já tenham conteúdo.
 - O motor combina `attendance_settings` (dono: `attendance`) com as ofertas em uso.
   Consultivo usa a regra do canal. Durante a migração, um negócio Agenda ou Loja que ainda
-  não salvou suas ofertas usa o vínculo atual. Depois da primeira gravação, a seleção do negócio
-  prevalece e o vínculo antigo deixa de aceitar alterações pelos canais.
+  não salvou suas ofertas usa o vínculo atual. Depois da primeira gravação, o negócio
+  edita as ofertas, o jeito de falar e as respostas em Ativação. Os vínculos antigos
+  ficam fora do atendimento e das edições desse negócio.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
   aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
   O perfil (`offerings`, `business_description`, `in_person_location`, `product_delivery`

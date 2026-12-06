@@ -1,4 +1,9 @@
-export { attendanceSettingsBody, validateAttendanceSettings } from './attendance-settings-contract';
+export {
+  attendanceSettingsBody,
+  emptyAttendanceSettings,
+  validateAttendanceSettings,
+  type AttendanceSettings,
+} from './attendance-settings-contract';
 export { handleAttendanceActivation } from './activation';
 export { pauseChannelAiAfterStatement } from './activation-repo';
 export {
@@ -6,6 +11,7 @@ export {
   attendanceSettingsJsonSql,
   readAttendanceSettings,
   upsertAttendanceSettings,
+  writeAttendanceSettings,
 } from './attendance-settings-repo';
 export { conversationQualification } from './qualification-repo';
 export { generateReplyDelivery } from './reply-engine';

@@ -1,5 +1,6 @@
 import {
   attendanceSettingsBody,
+  emptyAttendanceSettings,
   readAttendanceSettings,
   upsertAttendanceSettings,
   validateAttendanceSettings,
@@ -61,7 +62,7 @@ export async function handleConfigRoutes(
     if (request.method === 'GET') {
       const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
       return jsonResponse({
-        settings: settings ?? { updated_at: null, behavior: {}, faq_items: [], objections: [] },
+        settings: settings ?? emptyAttendanceSettings,
       });
     }
     if (request.method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405);

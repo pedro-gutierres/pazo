@@ -14,6 +14,7 @@ import {
 } from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
+import type { AttendanceSettings } from './attendance-settings-contract';
 import { readAttendanceSettings } from './attendance-settings-repo';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
 import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
@@ -98,21 +99,14 @@ function simulationConfig(config: BotConfig): BotConfig {
   };
 }
 
-function simulationRule(rule: RuleDefinition | null): RuleDefinition | null {
-  if (!rule) return null;
-  const sanitize = (value: unknown): unknown => {
-    if (typeof value === 'string') return withoutActionTags(redactAssistantText(value));
-    if (Array.isArray(value)) return value.map(sanitize);
-    if (value && typeof value === 'object') {
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitize(item)]));
-    }
-    return value;
-  };
-  return {
-    objective_type: rule.objective_type,
-    steps: sanitize(rule.steps),
-    behavior: sanitize(rule.behavior),
-  } as RuleDefinition;
+function sanitizeSimulationPrompt(value: unknown): unknown {
+  if (typeof value === 'string') return withoutActionTags(redactAssistantText(value));
+  if (Array.isArray(value)) return value.map(sanitizeSimulationPrompt);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, sanitizeSimulationPrompt(item)]),
+    );
+  return value;
 }
 
 export async function askContactSimulation(
@@ -217,6 +211,7 @@ export async function askContactSimulation(
     }),
   };
 
+  const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
   const result = await runAttendanceEngine({
     env,
     mode: 'simulation',
@@ -227,8 +222,9 @@ export async function askContactSimulation(
     catalog: tenant.catalog,
     promptCatalog: simulationCatalog(tenant.catalog),
     rule: selectedRule,
-    settings: readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id),
-    promptRule: simulationRule(selectedRule),
+    settings,
+    promptSettings: sanitizeSimulationPrompt(settings) as AttendanceSettings | undefined,
+    promptRule: sanitizeSimulationPrompt(selectedRule) as RuleDefinition | null,
     modules,
     allowCatalogActions,
     canBookCatalog,

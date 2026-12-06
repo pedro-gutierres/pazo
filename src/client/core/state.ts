@@ -1,3 +1,4 @@
+import { businessAttendanceId } from '../../app/attendance-selection-contract';
 import { batch, effect, type ReadonlySignal, signal } from '@preact/signals';
 
 import type {
@@ -51,6 +52,10 @@ export const currentUser = signal<
 export const currentAccess = signal<
   import('../../account/workspace-contract').WorkspaceAccess | null
 >(null);
+
+export function usesBusinessAttendance() {
+  return currentAccess.value?.channels?.whatsapp?.rule?.id === businessAttendanceId;
+}
 
 export const sidebarWorkspaceOpen = signal(false);
 

@@ -92,6 +92,12 @@ async function simulateAttendance(
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
     return assistantResponse({ error: 'Canal indisponível para simulação.' }, 400);
   }
+  if (
+    tenant.attendance_selection_snapshot &&
+    (body.draftRule !== undefined ||
+      (body.ruleId !== undefined && body.ruleId !== businessAttendanceId))
+  )
+    return assistantResponse({ error: 'Abra Ativação para testar as ofertas atuais.' }, 409);
   let rule: ResolvedRule | null;
   if (body.draftRule !== undefined) {
     let field = 'draftRule';

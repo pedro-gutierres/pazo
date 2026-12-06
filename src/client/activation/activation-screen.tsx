@@ -2,6 +2,11 @@ import type { SupportedChannel } from '../../shared/types';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { pz } from '../../shared/pz-classes';
 import { cx, InstagramIcon, WhatsAppIcon } from '../components';
+import type { AttendanceSettings } from '../../attendance/attendance-settings-contract';
+import {
+  ActivationPreferencesForm,
+  type ActivationPreferencesView,
+} from './activation-preferences-form';
 import { ActivationOffersForm, type ActivationOffersView } from './activation-offers-form';
 import type { AttendanceSelection } from '../../app/attendance-selection-contract';
 import { type ReadinessRow, ReadinessRows } from './readiness-rows';
@@ -36,6 +41,7 @@ export type ActivationState = {
   statusText: string;
   selected: SupportedChannel;
   offers?: { view: ActivationOffersView | null; error: string; active?: boolean };
+  preferences?: ActivationPreferencesView;
   teamStructure?: 'solo' | 'team' | null;
   channels: Record<SupportedChannel, ChannelView>;
 };
@@ -49,7 +55,10 @@ export type ActivationActions = {
   onSave: (channel: SupportedChannel) => void;
   onEditRule: (channel: SupportedChannel) => void;
   onOffersChange?: (selection: AttendanceSelection) => void;
+  onOffersSource?: (channel: SupportedChannel) => void;
   onOffersSave?: () => void;
+  onPreferencesChange?: (settings: AttendanceSettings) => void;
+  onPreferencesSave?: () => void;
 };
 
 export type ActivationRefs = {
@@ -270,7 +279,15 @@ export function ActivationScreen({
             view={state.offers.view}
             active={state.offers.active}
             onChange={actions.onOffersChange}
+            onChooseSource={actions.onOffersSource}
             onSave={actions.onOffersSave}
+          />
+        )}
+        {state.preferences && actions.onPreferencesChange && actions.onPreferencesSave && (
+          <ActivationPreferencesForm
+            view={state.preferences}
+            onChange={actions.onPreferencesChange}
+            onSave={actions.onPreferencesSave}
           />
         )}
         {state.offers?.error && (

@@ -30,7 +30,7 @@ export async function runAttendanceEngine(
       rule: rule && { ...rule, behavior: attendanceBehavior(input.settings, rule.behavior) },
       promptRule: promptRule && {
         ...promptRule,
-        behavior: attendanceBehavior(input.settings, promptRule.behavior),
+        behavior: attendanceBehavior(input.promptSettings ?? input.settings, promptRule.behavior),
       },
     };
   }

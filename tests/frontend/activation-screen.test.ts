@@ -242,3 +242,89 @@ test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do Whats
     cleanup();
   }
 });
+
+test('Ativação pede a origem quando os canais têm preferências diferentes e edita o atendimento comum', () => {
+  const { container, document, window, cleanup } = preactDom();
+  try {
+    const { calls, actions } = spy();
+    const selection = {
+      vertical: 'agenda' as const,
+      updated_at: null,
+      service_ids: ['corte'],
+      allow_catalog_actions: false,
+    };
+    const selectedState = state({
+      offers: {
+        error: '',
+        view: {
+          selection,
+          offers: [],
+          sources: [
+            {
+              channel: 'whatsapp',
+              name: 'Horários',
+              rule_id: 'agenda',
+              updated_at: '2026-12-05',
+              suggestion: selection,
+            },
+            {
+              channel: 'instagram',
+              name: 'Dúvidas',
+              rule_id: 'support',
+              updated_at: '2026-12-05',
+              suggestion: null,
+            },
+          ],
+          error: '',
+          saving: false,
+          dirty: true,
+        },
+      },
+      preferences: {
+        settings: {
+          updated_at: null,
+          behavior: { response_delay_seconds: 30 },
+          faq_items: [],
+          objections: [],
+          escalation: undefined,
+        },
+        error: '',
+        saving: false,
+        dirty: true,
+      },
+    });
+    render(
+      h(ActivationScreen, {
+        state: selectedState,
+        actions: {
+          ...actions,
+          onOffersChange: () => {},
+          onOffersSave: () => calls.push(['offers-saved']),
+          onOffersSource: (channel) => calls.push(['source', channel]),
+          onPreferencesChange: (settings) =>
+            calls.push(['preferences', settings.behavior.response_delay_seconds]),
+          onPreferencesSave: () => calls.push(['preferences-saved']),
+        },
+      }),
+      container,
+    );
+    const source = document.getElementById('attendancePreferenceSource') as HTMLSelectElement;
+    assert.match(source.textContent!, /WhatsApp · Horários/);
+    const offers = document.getElementById('attendanceOffers')!;
+    assert.equal((offers.querySelector('[type="submit"]') as HTMLButtonElement).disabled, true);
+    source.value = 'instagram';
+    source.dispatchEvent(new window.Event('change', { bubbles: true }) as unknown as Event);
+    const delay = document.getElementById('attendanceReplyDelay') as HTMLInputElement;
+    assert.equal(delay.value, '30');
+    delay.value = '0';
+    delay.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+    delay
+      .closest('form')!
+      .dispatchEvent(
+        new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
+      );
+    assert.deepEqual(calls, [['source', 'instagram'], ['preferences', 0], ['preferences-saved']]);
+  } finally {
+    cleanup();
+  }
+});

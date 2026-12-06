@@ -39,6 +39,8 @@ export async function handleRuleRoutes(
   const db = env.DB;
   const id = match[1];
   const method = request.method;
+  if (tenant.attendance_selection_snapshot && method !== 'GET')
+    return jsonResponse({ error: 'Edite as preferências do atendimento na página Ativação.' }, 409);
   if (!(id ? ['GET', 'PATCH', 'DELETE'] : ['GET', 'POST']).includes(method)) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }

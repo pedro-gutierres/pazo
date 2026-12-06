@@ -1,10 +1,16 @@
-import type { AttendanceSelection } from '../../app/attendance-selection-contract';
+import type {
+  AttendanceSelection,
+  AttendanceSelectionInput,
+  AttendanceSelectionResponse,
+} from '../../app/attendance-selection-contract';
+import type { SupportedChannel } from '../../shared/types';
 import { catalogApi } from '../catalog/catalog-api';
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { currentAccess } from '../core/state';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
+import { loadActivationPreferences } from './activation-preferences';
 import type { ActivationOffersView } from './activation-offers-form';
 
 const endpoint = '/api/attendance/selection';
@@ -28,8 +34,8 @@ export function activationOffersError() {
   return loadError?.workspace === ruleWorkspace() ? loadError.message : '';
 }
 
-function fetchSelection(workspace: string, selection?: AttendanceSelection) {
-  return apiJson<{ selection: AttendanceSelection | null }>(
+function fetchSelection(workspace: string, selection?: AttendanceSelectionInput) {
+  return apiJson<AttendanceSelectionResponse>(
     endpoint,
     {
       headers: { 'X-Workspace-Slug': workspace, 'content-type': 'application/json' },
@@ -50,12 +56,13 @@ export async function loadActivationOffers() {
     activationOffersVertical() === vertical;
   loadError = null;
   try {
-    const [{ selection }, { items }] = await Promise.all([
+    const [{ selection, sources }, { items }] = await Promise.all([
       fetchSelection(workspace),
       catalogApi.list(workspace),
     ]);
     if (!current()) return;
     if (selection && selection.vertical !== vertical) return;
+    const initialSource = sources?.length === 1 ? sources[0] : undefined;
     const common = { updated_at: null, allow_catalog_actions: false };
     loaded = {
       workspace,
@@ -63,6 +70,7 @@ export async function loadActivationOffers() {
       view: {
         selection:
           selection ??
+          initialSource?.suggestion ??
           (vertical === 'agenda'
             ? { ...common, vertical, service_ids: [] }
             : { ...common, vertical, products: [] }),
@@ -73,9 +81,11 @@ export async function loadActivationOffers() {
               ? !item.kind || item.kind === 'service'
               : item.kind === 'physical' || item.kind === 'digital'),
         ),
+        sources: sources ?? [],
+        sourceChannel: initialSource?.channel,
         error: '',
         saving: false,
-        dirty: false,
+        dirty: Boolean(initialSource?.suggestion),
       },
     };
   } catch {
@@ -85,13 +95,42 @@ export async function loadActivationOffers() {
         message: 'Não consegui carregar as ofertas. Reabra a página para tentar novamente.',
       };
   }
-  if (current()) refreshAttendanceControls();
+  if (current()) {
+    refreshAttendanceControls();
+    if (loaded?.workspace === workspace && loaded.view.selection.updated_at)
+      await loadActivationPreferences();
+  }
 }
 
 export function changeActivationOffers(selection: AttendanceSelection) {
   const view = activationOffersView();
   if (!view) return;
-  Object.assign(view, { selection, dirty: true, error: '' });
+  Object.assign(view, { selection, selectionCustom: true, dirty: true, error: '' });
+  refreshAttendanceControls();
+}
+
+export function chooseActivationOffersSource(channel: SupportedChannel) {
+  const view = activationOffersView();
+  const source = view?.sources?.find((item) => item.channel === channel);
+  if (!view || !source) return;
+  if (view.sourceChannel === channel) return;
+  const selection = view.selection;
+  const reset = view.selectionCustom ? selection.allow_catalog_actions : false;
+  const offers =
+    selection.vertical === 'agenda'
+      ? {
+          ...selection,
+          service_ids: view.selectionCustom ? selection.service_ids : [],
+          delay_tolerance: undefined,
+          allow_catalog_actions: reset,
+        }
+      : {
+          ...selection,
+          products: view.selectionCustom ? selection.products.map(({ id }) => ({ id })) : [],
+          allow_catalog_actions: reset,
+        };
+  view.selection = view.selectionCustom ? offers : (source.suggestion ?? offers);
+  Object.assign(view, { sourceChannel: channel, dirty: true, error: '' });
   refreshAttendanceControls();
 }
 
@@ -102,10 +141,21 @@ export async function saveActivationOffers() {
   view.saving = true;
   refreshAttendanceControls();
   try {
-    const { selection } = await fetchSelection(workspace, view.selection);
+    const selected = view.sources?.find((item) => item.channel === view.sourceChannel);
+    const source = selected
+      ? { channel: selected.channel, rule_id: selected.rule_id, updated_at: selected.updated_at }
+      : undefined;
+    const { selection } = await fetchSelection(workspace, { ...view.selection, source });
     if (activationOffersView() !== view || !selection) return;
-    Object.assign(view, { selection, dirty: false, error: '' });
+    Object.assign(view, {
+      selection,
+      sources: [],
+      sourceChannel: undefined,
+      dirty: false,
+      error: '',
+    });
     await loadOnboarding();
+    if (activationOffersView() === view) await loadActivationPreferences();
     if (activationOffersView() === view)
       showToast('Ofertas salvas. Revise os canais para ligar a IA.', 'emerald');
   } catch (error) {

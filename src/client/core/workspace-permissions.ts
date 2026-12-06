@@ -5,6 +5,7 @@ import {
   currentUser,
   currentConfig,
   currentAccess,
+  usesBusinessAttendance,
   teamStructure,
   syncTeamStructure,
   sidebarSettingsWarning,
@@ -52,6 +53,7 @@ export function syncWorkspaceGatingUI() {
 
   const hiddenTabs = new Set<string>();
   if (teamMember) hiddenTabs.add('overview');
+  if (usesBusinessAttendance()) hiddenTabs.add('regras');
   if (!teamNavAvailable()) hiddenTabs.add('equipe');
   if (hasWs && modules?.agenda !== true) hiddenTabs.add('agenda');
   if (hasWs && !trackingEnabled) hiddenTabs.add('tracking');
