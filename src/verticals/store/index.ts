@@ -4,12 +4,17 @@ import {
   type VerticalDefinition,
   type VerticalPromptContext,
 } from '../../shared/vertical-contract';
-
-export {
+import { storeCatalogReferenceSql, writeStoreAttendanceSelection } from './store-attendance-repo';
+import {
   upsertStoreProductDetailStatement,
   type StoreProductDetailInput,
 } from './store-catalog-repo';
-export { writeStoreAttendanceSelection } from './store-attendance-repo';
+
+export {
+  upsertStoreProductDetailStatement,
+  writeStoreAttendanceSelection,
+  type StoreProductDetailInput,
+};
 
 export const storeAttendanceSchema = v.object({
   products: v.optional(v.array(v.object({ id: v.string(), guidance: v.optional(v.string()) })), []),
@@ -40,4 +45,15 @@ export const storeVertical: VerticalDefinition = {
   ],
   buildPromptInstructions: buildStorePromptInstructions,
   readinessItems: ['catalog_products', 'channel_connected'],
+  catalog: {
+    buildDetailStatements: (db, tenantId, item, revision) => [
+      upsertStoreProductDetailStatement(db, tenantId, item.id, revision, {
+        checkoutUrl: item.checkout_url ?? null,
+        noCheckoutUrl: item.no_checkout_url === true,
+        paymentInstructions: item.payment_instructions ?? null,
+        fulfillment: item.fulfillment ?? null,
+      }),
+    ],
+    referencingSql: storeCatalogReferenceSql,
+  },
 };

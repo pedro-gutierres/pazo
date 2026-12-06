@@ -40,6 +40,10 @@ function decode(row: RuleRow): ResolvedRule {
   };
 }
 
+export const consultiveCatalogReferenceSql = `SELECT r.name AS name FROM rules r
+  JOIN tenants t ON t.id=r.tenant_id AND t.vertical='consultive'
+  WHERE r.tenant_id=?1 AND json_extract(r.steps_json,'$.service_id')=?2`;
+
 export async function listRules(db: D1Database, tenantId: string) {
   const { results } = await db
     .prepare(`SELECT id,name,updated_at,'qualification' AS kind FROM rules

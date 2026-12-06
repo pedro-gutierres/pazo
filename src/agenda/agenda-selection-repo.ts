@@ -1,4 +1,10 @@
 import { catalogItemsJsonSql } from '../catalog';
+
+export const agendaCatalogReferenceSql = `SELECT 'Atendimento da Agenda' AS name FROM agenda_attendance a
+  JOIN tenants t ON t.id=a.tenant_id AND t.vertical='agenda'
+  WHERE a.tenant_id=?1
+    AND EXISTS (SELECT 1 FROM json_each(a.service_ids_json) WHERE value=?2)`;
+
 export function writeAgendaAttendanceSelection(
   db: D1Database,
   input: {

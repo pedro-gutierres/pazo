@@ -1,5 +1,5 @@
 import { type RequestPortalContext, requireSession } from '../account';
-import { buildCatalogDetailStatements } from '../app/catalog-details';
+import { buildCatalogDetailStatements, catalogReferencingSql } from '../app/catalog-details';
 import {
   catalogDeleteBody,
   catalogItemBody,
@@ -39,6 +39,7 @@ export async function handleCatalogRoutes(
         tenant: auth.tenant,
         itemId,
         revision: body.revision,
+        referencingSql: catalogReferencingSql(),
       })) satisfies CatalogResponse,
     );
   }
@@ -56,6 +57,7 @@ export async function handleCatalogRoutes(
     isUpdate: Boolean(itemId),
     buildDetailStatements: (savedItem, rev) =>
       buildCatalogDetailStatements(env.DB, auth.tenant.id, savedItem, rev),
+    referencingSql: catalogReferencingSql(),
   });
   return jsonResponse(
     { ...directory, item, revision } satisfies CatalogResponse,

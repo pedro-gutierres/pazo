@@ -41,6 +41,10 @@ test('Registro de verticais: todo tipo declarado em VERTICAL_IDS cumpre o contra
     assert.ok(def.nicheTemplates.length > 0);
     assert.ok(def.aiTools.length > 0);
     assert.ok(def.readinessItems.length > 0);
+    assert.equal(typeof def.catalog.buildDetailStatements, 'function');
+    assert.ok(
+      def.catalog.referencingSql.includes('?1') && def.catalog.referencingSql.includes('?2'),
+    );
     assert.equal(typeof def.asksSoloOrTeam, 'boolean');
 
     // Esquema Valibot aceita o objeto vazio (padrões do tipo)

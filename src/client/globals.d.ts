@@ -79,6 +79,7 @@ declare global {
       statements: unknown[],
     ): Promise<Array<{ results: T[]; meta: { changes: number; last_row_id?: number } }>>;
   }
+  interface D1PreparedStatement {}
   interface KVNamespace {}
   interface Queue<Body = unknown> {
     send(body: Body): Promise<void>;

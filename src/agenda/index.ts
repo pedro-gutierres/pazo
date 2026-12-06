@@ -1,4 +1,7 @@
-export { writeAgendaAttendanceSelection } from './agenda-selection-repo';
+export {
+  agendaCatalogReferenceSql,
+  writeAgendaAttendanceSelection,
+} from './agenda-selection-repo';
 export {
   type AppointmentRecord,
   getAppointmentById,
@@ -16,6 +19,8 @@ export {
   getProfessionalById,
   createProfessional,
   updateProfessional,
+  updateScheduleScopeAfterCatalogDeleteStatement,
+  updateScheduleScopeForCatalogItemStatement,
   deleteProfessional,
 } from './professionals-repo';
 export {

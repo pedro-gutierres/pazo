@@ -1,4 +1,6 @@
 import * as v from 'valibot';
+import { upsertAgendaServiceDetailStatement } from '../../agenda';
+import { consultiveCatalogReferenceSql } from '../../rules';
 import {
   VERTICAL_CLIENT_REGISTRY,
   type VerticalDefinition,
@@ -38,4 +40,19 @@ export const consultiveVertical: VerticalDefinition = {
   ],
   buildPromptInstructions: buildConsultivePromptInstructions,
   readinessItems: ['consultive_rule', 'channel_connected'],
+  catalog: {
+    buildDetailStatements: (db, tenantId, item, revision) =>
+      !item.kind || item.kind === 'service'
+        ? [
+            upsertAgendaServiceDetailStatement(db, tenantId, item.id, revision, {
+              duration: item.duration ?? null,
+              modality: item.modality ?? null,
+              advancePayment: item.advance_payment === true,
+              paymentMethods: item.payment_methods ?? null,
+              paymentInstructions: item.payment_instructions ?? null,
+            }),
+          ]
+        : [],
+    referencingSql: consultiveCatalogReferenceSql,
+  },
 };

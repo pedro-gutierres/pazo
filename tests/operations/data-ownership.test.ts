@@ -77,7 +77,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   attendance_simulation_attempts: { row: 'attendance' },
   attendance_qualification_evidence: { row: 'attendance' },
   attendance_claude_circuits: { row: 'attendance' },
-  agenda_schedules: { row: 'agenda', columns: { catalog: ['catalog_scope_json'] } },
+  agenda_schedules: { row: 'agenda' },
   appointments: { row: 'agenda' },
   appointment_blocks: { row: 'agenda' },
   crm_settings: { row: 'crm' },

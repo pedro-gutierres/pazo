@@ -43,6 +43,7 @@ export interface SaveCatalogItemParams {
   input: CatalogItemInput;
   isUpdate?: boolean;
   buildDetailStatements?: CatalogDetailStatementsBuilder;
+  referencingSql?: string;
 }
 
 export interface SaveCatalogItemResult {
@@ -57,6 +58,7 @@ export interface DeleteCatalogItemParams {
   tenant: Tenant;
   itemId: string;
   revision?: string;
+  referencingSql?: string;
 }
 
 export function validatedPrice(
@@ -388,9 +390,10 @@ export async function saveCatalogItem(
   if (!service && currentItem.pending.length && input.confirm_incomplete !== true) {
     throw new RuleInputError('Confirme o salvamento do produto com informações incompletas.', 409);
   }
+  const referencingSql = params.referencingSql ?? '';
   const invalidates = Boolean(before && !currentItem.eligible);
   if (invalidates) {
-    const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+    const rules = await rulesUsingCatalogItem(db, tenant.id, id, referencingSql);
     if (rules.length)
       throw new RuleInputError(
         `Substitua ou retire o item destas regras antes de salvar: ${rules.join(', ')}.`,
@@ -406,6 +409,7 @@ export async function saveCatalogItem(
       nextProfessionals,
       invalidates,
       params.buildDetailStatements,
+      referencingSql,
     ))
   ) {
     throw new RuleInputError(
@@ -436,9 +440,10 @@ export async function deleteCatalogItem(
   if (revision !== (await catalogRevision(items, professionals)))
     throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
 
+  const referencingSql = params.referencingSql ?? '';
   const service = !before.kind || before.kind === 'service';
   const label = service ? 'serviço' : 'produto';
-  const rules = await rulesUsingCatalogItem(db, tenant.id, id);
+  const rules = await rulesUsingCatalogItem(db, tenant.id, id, referencingSql);
   if (rules.length)
     throw new RuleInputError(
       `Retire o ${label} destas regras antes de excluir: ${rules.join(', ')}.`,
@@ -457,6 +462,8 @@ export async function deleteCatalogItem(
       professionals,
       nextProfessionals,
       true,
+      undefined,
+      referencingSql,
     ))
   ) {
     throw new RuleInputError(

@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { agendaCatalogReferenceSql, upsertAgendaServiceDetailStatement } from '../../agenda';
 import {
   VERTICAL_CLIENT_REGISTRY,
   type VerticalDefinition,
@@ -37,4 +38,16 @@ export const agendaVertical: VerticalDefinition = {
   ],
   buildPromptInstructions: buildAgendaPromptInstructions,
   readinessItems: ['catalog_services', 'people_schedules', 'channel_connected'],
+  catalog: {
+    buildDetailStatements: (db, tenantId, item, revision) => [
+      upsertAgendaServiceDetailStatement(db, tenantId, item.id, revision, {
+        duration: item.duration ?? null,
+        modality: item.modality ?? null,
+        advancePayment: item.advance_payment === true,
+        paymentMethods: item.payment_methods ?? null,
+        paymentInstructions: item.payment_instructions ?? null,
+      }),
+    ],
+    referencingSql: agendaCatalogReferenceSql,
+  },
 };

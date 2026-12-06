@@ -1,4 +1,8 @@
-import { refreshAgendaAfterProfessionalChange } from '../agenda';
+import {
+  refreshAgendaAfterProfessionalChange,
+  updateScheduleScopeAfterCatalogDeleteStatement,
+  updateScheduleScopeForCatalogItemStatement,
+} from '../agenda';
 import type {
   CatalogCurrency,
   OfferKind,
@@ -119,18 +123,6 @@ export async function listCatalogItems(
   return parseCatalogItems(json);
 }
 
-const referencingRules = `SELECT r.name FROM rules r
-  JOIN tenants t ON t.id=r.tenant_id AND t.vertical='consultive'
-  WHERE r.tenant_id=?1 AND json_extract(r.steps_json,'$.service_id')=?2
-  UNION ALL SELECT 'Atendimento da Agenda' FROM agenda_attendance a
-    JOIN tenants t ON t.id=a.tenant_id AND t.vertical='agenda'
-    WHERE a.tenant_id=?1
-      AND EXISTS (SELECT 1 FROM json_each(a.service_ids_json) WHERE value=?2)
-  UNION ALL SELECT 'Atendimento da Loja' FROM store_attendance s
-    JOIN tenants t ON t.id=s.tenant_id AND t.vertical='store'
-    WHERE s.tenant_id=?1 AND EXISTS (
-      SELECT 1 FROM json_each(s.featured_products_json) WHERE json_extract(value,'$.id')=?2)`;
-
 const professionalsGuard = (tenantParam: string, snapshotParam: string) =>
   `(SELECT count(*) FROM business_people bp JOIN agenda_schedules s ON s.person_id=bp.id AND s.tenant_id=bp.tenant_id WHERE bp.tenant_id=${tenantParam})=json_array_length(${snapshotParam})
     AND NOT EXISTS (SELECT 1 FROM json_each(${snapshotParam}) input WHERE NOT EXISTS
@@ -139,10 +131,16 @@ const professionalsGuard = (tenantParam: string, snapshotParam: string) =>
        AND bp.active IS json_extract(input.value,'$.active')
        AND s.catalog_scope_json IS json_extract(input.value,'$.scope')))`;
 
-/** Nomes das regras que usam o item do catálogo. */
-export async function rulesUsingCatalogItem(db: D1Database, tenantId: string, itemId: string) {
+/** Nomes das regras/ofertas das verticais que usam o item do catálogo. */
+export async function rulesUsingCatalogItem(
+  db: D1Database,
+  tenantId: string,
+  itemId: string,
+  referencingSql: string,
+) {
+  if (!referencingSql.trim()) return [];
   const { results } = await db
-    .prepare(referencingRules)
+    .prepare(referencingSql)
     .bind(tenantId, itemId)
     .all<{ name: string }>();
   return results.map((row) => row.name);
@@ -195,6 +193,7 @@ export async function writeCatalog(
   nextProfessionals: ProfessionalRecord[],
   rejectReferenced: boolean,
   buildDetailStatements?: CatalogDetailStatementsBuilder,
+  referencingSql = '',
 ) {
   const itemId = action.kind === 'delete' ? action.itemId : action.item.id;
   const revision = crypto.randomUUID();
@@ -205,8 +204,11 @@ export async function writeCatalog(
       scope: p.catalog_scope_json ?? null,
     })),
   );
+  const referenceGuard = referencingSql.trim()
+    ? `(?4=0 OR NOT EXISTS (${referencingSql}))`
+    : '(?4=0 OR 1=1)';
   const guard = `${catalogItemsJsonSql('?1')} IS ?3
-    AND (?4=0 OR NOT EXISTS (${referencingRules}))
+    AND ${referenceGuard}
     AND ${professionalsGuard('?1', '?5')}`;
 
   const primary =
@@ -265,25 +267,25 @@ export async function writeCatalog(
     if (pro === previous) return [];
     if (action.kind === 'delete') {
       return [
-        db
-          .prepare(`UPDATE agenda_schedules SET catalog_scope_json=?1
-            WHERE tenant_id=?2 AND person_id=?3 AND catalog_scope_json IS ?4
-              AND NOT EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=?2 AND id=?5)`)
-          .bind(
-            pro.catalog_scope_json ?? null,
-            tenant.id,
-            pro.id,
-            previous?.catalog_scope_json ?? null,
-            itemId,
-          ),
+        updateScheduleScopeAfterCatalogDeleteStatement(
+          db,
+          tenant.id,
+          pro.id,
+          pro.catalog_scope_json ?? null,
+          previous?.catalog_scope_json ?? null,
+          itemId,
+        ),
       ];
     }
     return [
-      db
-        .prepare(`UPDATE agenda_schedules SET catalog_scope_json=?1
-          WHERE tenant_id=?2 AND person_id=?3
-            AND EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=?2 AND id=?4 AND revision=?5)`)
-        .bind(pro.catalog_scope_json ?? null, tenant.id, pro.id, itemId, revision),
+      updateScheduleScopeForCatalogItemStatement(
+        db,
+        tenant.id,
+        pro.id,
+        pro.catalog_scope_json ?? null,
+        itemId,
+        revision,
+      ),
     ];
   });
 

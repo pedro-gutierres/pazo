@@ -335,6 +335,38 @@ export async function upsertProfessionalSchedule(
   return (saved?.meta.changes ?? 0) > 0;
 }
 
+/** Peça de gravação do dono (`agenda`): atualiza `catalog_scope_json` no mesmo `batch` da gravação do item de catálogo. */
+export function updateScheduleScopeForCatalogItemStatement(
+  db: D1Database,
+  tenantId: string,
+  personId: number,
+  scopeJson: string | null,
+  itemId: string,
+  revision: string,
+): D1PreparedStatement {
+  return db
+    .prepare(`UPDATE agenda_schedules SET catalog_scope_json=?1
+      WHERE tenant_id=?2 AND person_id=?3
+        AND EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=?2 AND id=?4 AND revision=?5)`)
+    .bind(scopeJson, tenantId, personId, itemId, revision);
+}
+
+/** Peça de gravação do dono (`agenda`): limpa `catalog_scope_json` no mesmo `batch` da exclusão do item de catálogo. */
+export function updateScheduleScopeAfterCatalogDeleteStatement(
+  db: D1Database,
+  tenantId: string,
+  personId: number,
+  scopeJson: string | null,
+  previousScopeJson: string | null,
+  itemId: string,
+): D1PreparedStatement {
+  return db
+    .prepare(`UPDATE agenda_schedules SET catalog_scope_json=?1
+      WHERE tenant_id=?2 AND person_id=?3 AND catalog_scope_json IS ?4
+        AND NOT EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=?2 AND id=?5)`)
+    .bind(scopeJson, tenantId, personId, previousScopeJson, itemId);
+}
+
 export async function deleteProfessional(
   db: D1Database,
   tenantId: string,

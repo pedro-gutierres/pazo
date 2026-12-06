@@ -37,6 +37,7 @@ export {
 export { validateEffectiveRule } from './effective-rule';
 export {
   allRuleClosersActiveSql,
+  consultiveCatalogReferenceSql,
   createRule,
   deleteRuleAndUnlink,
   findRule,

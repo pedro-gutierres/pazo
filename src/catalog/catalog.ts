@@ -13,6 +13,7 @@ import {
   productPaymentInstructionsLimit,
   professionalOffers,
   professionalScope,
+  readCatalogPrice,
   servicePaymentInstructionsLimit,
   servicePaymentMethods,
   type CatalogDirectory,
@@ -36,6 +37,7 @@ export {
   productPaymentInstructionsLimit,
   professionalOffers,
   professionalScope,
+  readCatalogPrice,
   servicePaymentInstructionsLimit,
   servicePaymentMethods,
   type CatalogDirectory,
@@ -103,8 +105,7 @@ export function catalogPending(item: CatalogItem): string[] {
   if (item.modality !== 'presencial' && item.modality !== 'online' && item.modality !== 'ambos')
     missing.push('Modalidade');
   if (!item.pricing) missing.push('Condição de pagamento');
-  if (item.pricing === 'paid' && (typeof item.price !== 'string' || !item.price.trim()))
-    missing.push('Preço');
+  if (item.pricing === 'paid' && !readCatalogPrice(item)) missing.push('Preço');
   return missing;
 }
 

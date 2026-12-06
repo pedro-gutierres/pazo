@@ -1,4 +1,5 @@
 import type * as v from 'valibot';
+import type { StoredCatalogItem } from './types';
 
 export const VERTICAL_IDS = ['agenda', 'consultive', 'store'] as const;
 export type VerticalId = (typeof VERTICAL_IDS)[number];
@@ -87,11 +88,22 @@ export interface VerticalPromptContext {
   attendanceConfig: Record<string, unknown>;
 }
 
+export interface VerticalCatalogAdapter {
+  buildDetailStatements: (
+    db: D1Database,
+    tenantId: string,
+    item: StoredCatalogItem,
+    revision: string,
+  ) => D1PreparedStatement[];
+  referencingSql: string;
+}
+
 export interface VerticalDefinition extends VerticalClientDefinition {
   attendanceSchema: v.GenericSchema;
   aiTools: readonly VerticalAiToolSpec[];
   buildPromptInstructions: (ctx: VerticalPromptContext) => string;
   readinessItems: readonly string[];
+  catalog: VerticalCatalogAdapter;
 }
 
 export interface GrowthAddonDefinition {

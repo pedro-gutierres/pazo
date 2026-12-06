@@ -1,6 +1,11 @@
 import { catalogItemsJsonSql } from '../../catalog';
 import type { CatalogProductSelection } from '../../rules';
 
+export const storeCatalogReferenceSql = `SELECT 'Atendimento da Loja' AS name FROM store_attendance s
+  JOIN tenants t ON t.id=s.tenant_id AND t.vertical='store'
+  WHERE s.tenant_id=?1 AND EXISTS (
+    SELECT 1 FROM json_each(s.featured_products_json) WHERE json_extract(value,'$.id')=?2)`;
+
 export function writeStoreAttendanceSelection(
   db: D1Database,
   input: {
