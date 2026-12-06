@@ -4,7 +4,8 @@ import {
   type InstagramAccount,
   type SupportedChannel,
 } from '../channels';
-import { loadWorkspaceRules, ruleReference } from '../rules';
+import { loadWorkspaceAttendance } from '../app/attendance-selection';
+import { ruleReference } from '../rules';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
 import { attendanceActivationBody } from './activation-contract';
@@ -82,7 +83,7 @@ export async function handleAttendanceActivation(
 
   const [instagram, rules] = await Promise.all([
     instagramAccountForWorkspace(env.DB, tenant.id),
-    loadWorkspaceRules(env.DB, tenant.id, tenant.channels),
+    loadWorkspaceAttendance(env.DB, tenant),
   ]);
   const access = publicWorkspaceAccess(tenant, instagram, rules);
   const state = access.channels[channel];
@@ -121,6 +122,7 @@ export async function handleAttendanceActivation(
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
     tenant.attendance_settings_snapshot ?? null,
+    tenant.attendance_selection_snapshot ?? null,
   ];
   const connection = connectionSnapshot(tenant, instagram, channel);
   const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);

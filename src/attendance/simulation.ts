@@ -23,6 +23,8 @@ import {
 } from '../rules';
 import type { ResolvedRule } from '../rules';
 import { findRule, ruleReference } from '../rules';
+import { loadBusinessAttendance } from '../app/attendance-selection';
+import { businessAttendanceId } from '../app/attendance-selection-contract';
 import { askContactSimulation } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
@@ -119,6 +121,9 @@ async function simulateAttendance(
         400,
       );
     }
+  } else if (body.ruleId === businessAttendanceId || body.ruleId === undefined) {
+    rule = await loadBusinessAttendance(env.DB, tenant);
+    if (!rule) return assistantResponse({ error: 'Escolha as ofertas antes de testar.' }, 409);
   } else {
     if (typeof body.ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.ruleId)) {
       return assistantResponse({ error: 'Selecione uma regra existente.' }, 400);
@@ -161,6 +166,8 @@ async function simulateAttendance(
         tenant.business_profile,
         tenant.catalog_snapshot,
         tenant.channels_snapshot,
+        tenant.attendance_settings_snapshot,
+        tenant.attendance_selection_snapshot,
       ]),
     ),
   );

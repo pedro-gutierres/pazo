@@ -3,7 +3,8 @@ import { commercialAccess, tenantConfig } from '../../account';
 import { effectivePlan, graceUntil } from '../../billing';
 import type { ChatTurn } from '../../shared/claude';
 import { getTenantById } from '../../account';
-import { ruleReference, loadChannelRule } from '../../rules';
+import { loadChannelAttendance } from '../../app/attendance-selection';
+import { ruleReference } from '../../rules';
 import type { ResolvedRule } from '../../rules';
 import type { ChannelReplyJob, Env, Tenant } from '../../shared/types';
 import { instagramWindowMs } from '../instagram/instagram';
@@ -57,6 +58,7 @@ export function replySignature(
     tenant.catalog,
     tenant.channels[activeChannel],
     tenant.attendance_settings_snapshot ?? null,
+    tenant.attendance_selection_snapshot ?? null,
     ruleReference(rule),
     tenant.vertical ?? 'agenda',
     tenant.niche_template ?? null,
@@ -76,7 +78,7 @@ export async function getReplyContext(env: Env, job: ChannelReplyJob) {
   ]);
   const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
   if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
-  const rule = await loadChannelRule(env.DB, tenant.id, tenant.channels, channel);
+  const rule = await loadChannelAttendance(env.DB, tenant, channel);
   if (job.channel === 'instagram') {
     const account = await connectedInstagramForConversation(
       env.DB,

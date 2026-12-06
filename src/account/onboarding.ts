@@ -14,7 +14,8 @@ import { registrationTokenValid, validRegistrationEmail } from './registration-v
 import { requireSession } from './api-auth';
 import type { RequestPortalContext } from './portal-host';
 import { parseWorkspaceModules } from './workspace-modules';
-import { ruleSummary, loadWorkspaceRules } from '../rules';
+import { ruleSummary } from '../rules';
+import { loadWorkspaceAttendance } from '../app/attendance-selection';
 import { logError } from '../shared/log';
 
 export async function registerAccount(body: RegistrationInput, env: Env, isSecure: boolean) {
@@ -128,7 +129,7 @@ export async function handleOnboarding(
 export function publicWorkspaceAccess(
   tenant: Tenant,
   instagramAccount: InstagramAccount | null,
-  rules: Awaited<ReturnType<typeof loadWorkspaceRules>>,
+  rules: Awaited<ReturnType<typeof loadWorkspaceAttendance>>,
 ): import('./workspace-contract').WorkspaceAccess {
   const now = Date.now();
   const whatsapp = commercialAccess(tenant, now, 'whatsapp', null, rules.whatsapp);
@@ -184,7 +185,7 @@ export function publicWorkspaceAccess(
 export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
   const [instagram, rules] = await Promise.all([
     instagramAccountForWorkspace(db, tenant.id),
-    loadWorkspaceRules(db, tenant.id, tenant.channels),
+    loadWorkspaceAttendance(db, tenant),
   ]);
   return publicWorkspaceAccess(tenant, instagram, rules);
 }

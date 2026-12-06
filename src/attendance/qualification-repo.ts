@@ -1,5 +1,5 @@
 import { getTenantById } from '../account';
-import { loadChannelRule } from '../rules';
+import { loadChannelAttendance } from '../app/attendance-selection';
 import type { SupportedChannel } from '../channels';
 import type { ResolvedRule } from '../rules';
 import type { ChannelReplyJob } from '../shared/types';
@@ -60,7 +60,7 @@ export async function conversationQualification(
 ) {
   const tenant = await getTenantById(db, tenantId);
   if (!tenant) return [];
-  const rule = await loadChannelRule(db, tenantId, tenant.channels, channel);
+  const rule = await loadChannelAttendance(db, tenant, channel);
   if (rule?.objective_type !== 'qualify_handoff') return [];
   const { results } = await readQualification(db, tenantId, conversationId, rule);
   return rule.steps.qualification_questions.map((question, index) => ({

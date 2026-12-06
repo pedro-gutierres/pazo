@@ -122,7 +122,15 @@ export async function listCatalogItems(
 const referencingRules = `SELECT r.name FROM rules r WHERE r.tenant_id=?1 AND (
   EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.service_ids') WHERE value=?2)
   OR json_extract(r.steps_json,'$.service_id')=?2
-  OR EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))`;
+  OR EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))
+  UNION ALL SELECT 'Atendimento da Agenda' FROM agenda_attendance a
+    JOIN tenants t ON t.id=a.tenant_id AND t.vertical='agenda'
+    WHERE a.tenant_id=?1 AND a.selection_version IS NOT NULL
+      AND EXISTS (SELECT 1 FROM json_each(a.service_ids_json) WHERE value=?2)
+  UNION ALL SELECT 'Atendimento da Loja' FROM store_attendance s
+    JOIN tenants t ON t.id=s.tenant_id AND t.vertical='store'
+    WHERE s.tenant_id=?1 AND EXISTS (
+      SELECT 1 FROM json_each(s.featured_products_json) WHERE json_extract(value,'$.id')=?2)`;
 
 const professionalsGuard = (tenantParam: string, snapshotParam: string) =>
   `(SELECT count(*) FROM business_people bp JOIN agenda_schedules s ON s.person_id=bp.id AND s.tenant_id=bp.tenant_id WHERE bp.tenant_id=${tenantParam})=json_array_length(${snapshotParam})

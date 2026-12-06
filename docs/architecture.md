@@ -38,9 +38,15 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   a equipe em casos de suporte. Ambas as operações exigem permissão de administração no
   negócio. Envie o `updated_at` da leitura ao gravar, ou `null` para criar. Uma versão diferente
   retorna 409. Alterações invalidam a revisão de ativação anterior e a resposta em andamento.
-- Produção e simulador combinam `attendance_settings` (dono: `attendance`) e a regra em uso no
-  mesmo motor. Os campos de comportamento preenchidos no atendimento comum têm prioridade.
-  `/api/rules` ainda mantém os passos e as ofertas do editor atual.
+- Agenda e Loja escolhem as ofertas uma vez em Ativação. O
+  `GET /api/attendance/selection` lê a seleção e o `PUT` grava em `agenda_attendance` ou
+  `store_attendance`, com o `updated_at` retornado pela leitura e validação do catálogo.
+  A mesma seleção vale no WhatsApp, Instagram e simulador. A gravação pausa os canais no mesmo
+  lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
+- O motor combina `attendance_settings` (dono: `attendance`) com as ofertas em uso.
+  Consultivo usa a regra do canal. Durante a migração, um negócio Agenda ou Loja que ainda
+  não salvou suas ofertas usa o vínculo atual. Depois da primeira gravação, a seleção do negócio
+  prevalece e o vínculo antigo deixa de aceitar alterações pelos canais.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
   aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
   O perfil (`offerings`, `business_description`, `in_person_location`, `product_delivery`

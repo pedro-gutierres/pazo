@@ -1,5 +1,7 @@
 import { catalogItemsJsonSql } from '../catalog';
 import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
+import { attendanceSelectionJsonSql } from '../app/attendance-selection';
+import { businessAttendanceId } from '../app/attendance-selection-contract';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 
@@ -119,7 +121,21 @@ export const currentAiWindow = (
         AND a.status='connected' AND a.ai_enabled=1)
       AND aa.schedule_mode IS NOT 'request'
       AND (t.vertical='agenda' OR EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='agenda'))
-      AND (${
+      AND ((
+        ${ruleId}='${businessAttendanceId}' AND ${version}=CASE t.vertical
+          WHEN 'agenda' THEN aa.selection_version
+          WHEN 'store' THEN (SELECT s.updated_at FROM store_attendance s WHERE s.tenant_id=t.id)
+        END AND (${
+          booking
+            ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL AND CASE t.vertical
+                WHEN 'agenda' THEN aa.allow_catalog_actions
+                WHEN 'store' THEN (SELECT s.allow_catalog_actions FROM store_attendance s WHERE s.tenant_id=t.id)
+              END=1)
+              OR (?24=0 AND t.vertical='agenda'
+                AND EXISTS (SELECT 1 FROM json_each(aa.service_ids_json) WHERE value=?18))`
+            : "t.vertical='agenda'"
+        }))
+      OR ((${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS NULL AND (${
         booking
           ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
         AND ${channelAllowCatalogSql('c.channel', 't.id')}
@@ -133,7 +149,7 @@ export const currentAiWindow = (
         id: ruleId,
         version,
         ...(booking ? { service: '?18', professional: '?9' } : {}),
-      })}${booking ? ')' : ''})))`;
+      })}${booking ? ')' : ''})))))`;
 
 export async function createAppointment(
   db: D1Database,

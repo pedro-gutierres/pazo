@@ -8,7 +8,7 @@ import { parseWorkspaceModules } from './workspace-modules';
 import { validateStoredBotConfig } from './business-profile-contract';
 import { logError } from '../shared/log';
 import { resolveAttendance, ruleMeeting, isServiceBooking, type ResolvedRule } from '../rules';
-import { loadChannelRule } from '../rules';
+import { loadChannelAttendance } from '../app/attendance-selection';
 import type { InstagramAccount } from '../channels';
 
 type AttendanceBlocker =
@@ -143,6 +143,6 @@ export async function loadCommercialAccess(
   channel: SupportedChannel = 'whatsapp',
   instagram?: InstagramAccount | null,
 ) {
-  const rule = await loadChannelRule(db, tenant.id, tenant.channels, channel);
+  const rule = await loadChannelAttendance(db, tenant, channel);
   return commercialAccess(tenant, Date.now(), channel, instagram, rule);
 }

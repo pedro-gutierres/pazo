@@ -175,3 +175,70 @@ test('Ativação some para quem não gere o negócio e mostra o carregamento do 
     cleanup();
   }
 });
+
+test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do WhatsApp', () => {
+  const { container, document, window, cleanup } = preactDom();
+  try {
+    const { calls, actions } = spy();
+    render(
+      h(ActivationScreen, {
+        state: state({
+          offers: {
+            error: '',
+            view: {
+              selection: {
+                vertical: 'agenda',
+                updated_at: null,
+                service_ids: ['corte'],
+                allow_catalog_actions: false,
+              },
+              offers: [
+                {
+                  id: 'corte',
+                  name: 'Corte',
+                  kind: 'service',
+                  eligible: true,
+                  pending: [],
+                  professional_ids: [1],
+                },
+              ],
+              saving: false,
+              dirty: true,
+            },
+          },
+        }),
+        actions: {
+          ...actions,
+          onOffersSave: () => calls.push(['save-offers']),
+          onOffersChange: (selection) => calls.push(['offers', selection]),
+        },
+      }),
+      container,
+    );
+    const form = document.getElementById('attendanceOffers')!;
+    assert.match(form.textContent!, /Quais serviços a IA deve oferecer/);
+    assert.equal(document.querySelectorAll('#attendanceOffers').length, 1);
+    assert.equal(document.getElementById('channelRule'), null);
+    assert.equal(document.getElementById('channelRule-instagram'), null);
+    document.getElementById('whatsAppTypingIndicator')!.click();
+    form.querySelectorAll('input')[1]!.click();
+    form.dispatchEvent(
+      new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
+    );
+    assert.deepEqual(calls, [
+      ['typing', true],
+      [
+        'offers',
+        {
+          vertical: 'agenda',
+          updated_at: null,
+          service_ids: ['corte'],
+          allow_catalog_actions: true,
+        },
+      ],
+      ['save-offers'],
+    ]);
+  } finally {
+    cleanup();
+  }
+});

@@ -210,7 +210,11 @@ export type RuleChannel = {
 };
 export type ListedRule = RuleSummary & { channels: RuleChannel[] };
 export type RuleDetail = Rule & { channels: RuleChannel[] };
-export type ResolvedRule = Rule & { professional_active: boolean; catalog_ready?: boolean };
+export type ResolvedRule = Rule & {
+  professional_active: boolean;
+  catalog_ready?: boolean;
+  allow_catalog_actions?: boolean;
+};
 export type RuleImpact = { channel: SupportedChannel; pauses: boolean };
 export type RuleConfirmation = { confirmation: string; impact: RuleImpact[] };
 

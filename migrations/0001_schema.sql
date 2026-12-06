@@ -310,13 +310,14 @@ CREATE TABLE agenda_attendance (
   schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),
   agenda_ready_at TEXT,
   agenda_reviewed_at TEXT,
+  selection_version TEXT,
   allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE TABLE store_attendance (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   featured_products_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(featured_products_json) AND json_type(featured_products_json)='array'),
-  allow_catalog_actions INTEGER NOT NULL DEFAULT 1 CHECK(allow_catalog_actions IN (0,1)),
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 -- [4. Rules & Attendance Simulation]

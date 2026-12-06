@@ -10,6 +10,7 @@ import {
   meetingAllowsProfessional,
   resolveAttendance,
   type RuleDefinition,
+  type ResolvedRule,
 } from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
@@ -120,7 +121,7 @@ export async function askContactSimulation(
   history: ChatTurn[],
   channel: SupportedChannel = 'whatsapp',
   attachment?: SimulationAttachment,
-  selectedRule: RuleDefinition | null = null,
+  selectedRule: ResolvedRule | null = null,
   returningCustomer = false,
   previous: { qualification?: number[]; offeredSlot?: string } = {},
 ) {
@@ -134,6 +135,7 @@ export async function askContactSimulation(
   const modules = parseWorkspaceModules(tenant);
   const original = tenantConfig(tenant);
   const allowCatalogActions =
+    selectedRule?.allow_catalog_actions ??
     channelConfig(tenant.channels, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
     modules.agenda &&

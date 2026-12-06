@@ -1,3 +1,4 @@
+import { attendanceSelectionJsonSql } from '../app/attendance-selection';
 import { attendanceSettingsJsonSql } from '../attendance';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing';
 import { catalogItemsJsonSql, parseCatalogItems } from '../catalog';
@@ -24,6 +25,7 @@ const tenantSelect = () =>
     ${whatsappAccountJsonSql('tenants.id')} AS whatsapp,
     ${catalogItemsJsonSql('tenants.id')} AS catalog_json,
     ${attendanceSettingsJsonSql('tenants.id')} AS attendance_settings_snapshot,
+    ${attendanceSelectionJsonSql('tenants.id', 'tenants.vertical')} AS attendance_selection_snapshot,
     ${channelSettingsJsonSql('tenants.id')} AS channels_json,
     ${businessAddonsJsonSql('tenants.id')} AS addons_json
     ${tenantOfferFrom}`;
@@ -33,6 +35,7 @@ type RawTenantRow = TenantRow & {
   catalog_json: string | null;
   channels_json: string | null;
   attendance_settings_snapshot: string | null;
+  attendance_selection_snapshot: string | null;
   addons_json: string | null;
 };
 

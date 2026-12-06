@@ -3,6 +3,7 @@ import { pauseAttendanceSimulation } from '../simulation/simulation-hooks';
 import { loadBusinessSettingsView } from '../channels/whatsapp-connect';
 import { loadInstagramStatus } from '../channels/instagram-connect';
 import { loadBusinessConfig } from '../business/business-page';
+import { activationOffersVertical, loadActivationOffers } from '../activation/activation-offers';
 import { loadRuleChannels } from '../activation/activation-channel-form';
 import {
   loadOnboarding,
@@ -185,7 +186,14 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     managerOnly: true,
     enter: ({ options, focusField }) => {
       if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
-      void Promise.all([loadRuleChannels(), loadOnboarding()]).then(focusField);
+      void loadOnboarding()
+        .then(() =>
+          Promise.all([
+            loadRuleChannels(Boolean(activationOffersVertical())),
+            loadActivationOffers(),
+          ]),
+        )
+        .then(focusField);
     },
   },
   'catalogo/produtos': {

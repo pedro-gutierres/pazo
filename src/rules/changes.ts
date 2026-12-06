@@ -1,3 +1,4 @@
+import { attendanceSelectionJsonSql } from '../app/attendance-selection';
 import { attendanceSettingsJsonSql } from '../attendance';
 import { businessAddonsJsonSql, commercialAccess } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
@@ -77,6 +78,7 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
         ])
       : null,
     tenant.attendance_settings_snapshot ?? null,
+    tenant.attendance_selection_snapshot ?? null,
   ] as const;
 }
 
@@ -92,5 +94,6 @@ export function sameAttendanceSnapshot(start: number) {
       w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(6)}
     AND (SELECT json_array(a.id,a.ai_version,a.ai_enabled,a.connection_version,a.access_token_enc)
       FROM channel_accounts a WHERE a.tenant_id=t.id AND a.channel='instagram' AND a.status='connected') IS ${parameter(7)}
-    AND ${attendanceSettingsJsonSql('t.id')} IS ${parameter(8)}`;
+    AND ${attendanceSettingsJsonSql('t.id')} IS ${parameter(8)}
+    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ${parameter(9)}`;
 }

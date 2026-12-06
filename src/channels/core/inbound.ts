@@ -4,7 +4,7 @@ import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import { getTenantById } from '../../account';
 import { findWhatsAppAccountByPhone } from '../whatsapp/whatsapp-accounts-repo';
-import { loadChannelRule } from '../../rules';
+import { loadChannelAttendance } from '../../app/attendance-selection';
 import { audioSeconds } from '../../shared/audio-duration';
 import { mimeToExtension } from '../../shared/media';
 import type {
@@ -272,7 +272,7 @@ export async function ingestInbound(
     );
   }
 
-  const rule = await loadChannelRule(env.DB, tenant.id, tenant.channels, channel);
+  const rule = await loadChannelAttendance(env.DB, tenant, channel);
   const access = commercialAccess(tenant, Date.now(), channel, account, rule);
   const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
   const { response_delay_seconds: configuredDelay } = attendanceBehavior(settings, rule?.behavior);

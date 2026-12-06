@@ -14,6 +14,7 @@ import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account-routes';
+import { handleAttendanceSelectionRoutes } from './attendance-selection-routes';
 import { handleAgendaRoutes } from './agenda-routes';
 import { handleCatalogRoutes } from './catalog-routes';
 import { handleConfigRoutes } from './config-routes';
@@ -133,6 +134,12 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
       isPathOrPrefix(url.pathname, '/api/appointments') ||
       isPathOrPrefix(url.pathname, '/api/agenda'),
     (c) => handleAgendaRoutes(c.request, c.env, c.url, c.ctx, c.portal),
+  ),
+  route(
+    'attendance_selection',
+    'main_and_team',
+    (url) => url.pathname === '/api/attendance/selection',
+    (c) => handleAttendanceSelectionRoutes(c.request, c.env, c.portal),
   ),
   route('catalog', 'main_and_team', prefix('/api/catalog'), (c) =>
     handleCatalogRoutes(c.request, c.env, c.url, c.portal),

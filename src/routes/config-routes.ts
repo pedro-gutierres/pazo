@@ -121,6 +121,11 @@ export async function handleConfigRoutes(
         delete patch.confirmation;
         delete patch.previous_rule_id;
         validateChannelPatch(patch);
+        if (
+          auth.tenant.attendance_selection_snapshot &&
+          (Object.hasOwn(patch, 'rule_id') || Object.hasOwn(patch, 'allow_catalog_actions'))
+        )
+          return jsonResponse({ error: 'Escolha as ofertas na página Ativação.' }, 409);
         if (channel !== 'whatsapp' && Object.hasOwn(patch, 'typing_indicator'))
           return jsonResponse(
             { error: 'O indicador de digitação está disponível no WhatsApp.' },

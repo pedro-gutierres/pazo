@@ -2,6 +2,8 @@ import type { SupportedChannel } from '../../shared/types';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { pz } from '../../shared/pz-classes';
 import { cx, InstagramIcon, WhatsAppIcon } from '../components';
+import { ActivationOffersForm, type ActivationOffersView } from './activation-offers-form';
+import type { AttendanceSelection } from '../../app/attendance-selection-contract';
 import { type ReadinessRow, ReadinessRows } from './readiness-rows';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
@@ -33,6 +35,7 @@ export type ActivationState = {
   visible: boolean;
   statusText: string;
   selected: SupportedChannel;
+  offers?: { view: ActivationOffersView | null; error: string; active?: boolean };
   teamStructure?: 'solo' | 'team' | null;
   channels: Record<SupportedChannel, ChannelView>;
 };
@@ -45,6 +48,8 @@ export type ActivationActions = {
   onTyping: (enabled: boolean) => void;
   onSave: (channel: SupportedChannel) => void;
   onEditRule: (channel: SupportedChannel) => void;
+  onOffersChange?: (selection: AttendanceSelection) => void;
+  onOffersSave?: () => void;
 };
 
 export type ActivationRefs = {
@@ -80,14 +85,17 @@ function ChannelForm({
   channel,
   form,
   teamMode,
+  sharedOffers,
   actions,
 }: {
   channel: SupportedChannel;
   form: ChannelFormView;
   teamMode?: 'solo' | 'team' | null;
+  sharedOffers?: boolean;
   actions: ActivationActions;
 }) {
   const id = (name: string) => formId(channel, name);
+  if (sharedOffers && form.typing === null) return null;
   return (
     <>
       <p id={id('ruleBindingStatus')} class={pz.hint} role="status" hidden={!form.status}>
@@ -102,59 +110,63 @@ function ChannelForm({
           if (form.canSave) actions.onSave(channel);
         }}
       >
-        <div class="flex flex-col gap-2">
-          <div class={`${pz.field} max-w-md`}>
-            <label for={id('channelRule')}>Regra do canal</label>
-            <select
-              id={id('channelRule')}
-              aria-describedby={id('ruleBindingHint')}
-              value={form.selected}
-              onChange={(event) => actions.onRule(channel, event.currentTarget.value)}
-            >
-              {[{ id: '', name: 'Sem regra selecionada' }, ...form.rules].map((rule) => (
-                <option key={rule.id} value={rule.id}>
-                  {rule.name}
-                </option>
-              ))}
-            </select>
+        {!sharedOffers && (
+          <div class="flex flex-col gap-2">
+            <div class={`${pz.field} max-w-md`}>
+              <label for={id('channelRule')}>Regra do canal</label>
+              <select
+                id={id('channelRule')}
+                aria-describedby={id('ruleBindingHint')}
+                value={form.selected}
+                onChange={(event) => actions.onRule(channel, event.currentTarget.value)}
+              >
+                {[{ id: '', name: 'Sem regra selecionada' }, ...form.rules].map((rule) => (
+                  <option key={rule.id} value={rule.id}>
+                    {rule.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p id={id('ruleBindingHint')} class={pz.hint} aria-live="polite" hidden={!form.hint}>
+              {form.hint}
+            </p>
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                data-edit-linked-rule
+                class={cx(pz.secondary, !form.selected && 'hidden')}
+                hidden={!form.selected}
+                onClick={() => actions.onEditRule(channel)}
+              >
+                Editar regra
+              </button>
+            </div>
           </div>
-          <p id={id('ruleBindingHint')} class={pz.hint} aria-live="polite" hidden={!form.hint}>
-            {form.hint}
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
+        )}
+        {!sharedOffers && (
+          <div class="flex items-start gap-1.5">
+            <label class={checkLine}>
+              <input
+                id={id('allowCatalogActions')}
+                type="checkbox"
+                class={`${pz.checkbox} mt-0.5`}
+                checked={form.allowCatalog}
+                onChange={(event) => actions.onAllowCatalog(channel, event.currentTarget.checked)}
+              />{' '}
+              Permitir que a IA também venda ou agende itens do catálogo que não estão nesta regra
+            </label>
             <button
               type="button"
-              data-edit-linked-rule
-              class={cx(pz.secondary, !form.selected && 'hidden')}
-              hidden={!form.selected}
-              onClick={() => actions.onEditRule(channel)}
+              class={`${pz.help} mt-0.5`}
+              data-allow-catalog-help
+              aria-label="Ajuda sobre vendas e agendamentos fora da regra"
+              data-pazo-help={catalogHelp(teamMode)}
+              data-pazo-help-hover
             >
-              Editar regra
+              ?
             </button>
           </div>
-        </div>
-        <div class="flex items-start gap-1.5">
-          <label class={checkLine}>
-            <input
-              id={id('allowCatalogActions')}
-              type="checkbox"
-              class={`${pz.checkbox} mt-0.5`}
-              checked={form.allowCatalog}
-              onChange={(event) => actions.onAllowCatalog(channel, event.currentTarget.checked)}
-            />{' '}
-            Permitir que a IA também venda ou agende itens do catálogo que não estão nesta regra
-          </label>
-          <button
-            type="button"
-            class={`${pz.help} mt-0.5`}
-            data-allow-catalog-help
-            aria-label="Ajuda sobre vendas e agendamentos fora da regra"
-            data-pazo-help={catalogHelp(teamMode)}
-            data-pazo-help-hover
-          >
-            ?
-          </button>
-        </div>
+        )}
         {form.typing !== null && (
           <label class={checkLine}>
             <input
@@ -253,6 +265,19 @@ export function ActivationScreen({
             );
           })}
         </div>
+        {state.offers?.view && actions.onOffersChange && actions.onOffersSave && (
+          <ActivationOffersForm
+            view={state.offers.view}
+            active={state.offers.active}
+            onChange={actions.onOffersChange}
+            onSave={actions.onOffersSave}
+          />
+        )}
+        {state.offers?.error && (
+          <p role="alert" class={pz.hint}>
+            {state.offers.error}
+          </p>
+        )}
         {attendanceChannels.map((channel) => {
           const view = state.channels[channel];
           return (
@@ -326,6 +351,7 @@ export function ActivationScreen({
                   channel={channel}
                   form={view.form}
                   teamMode={state.teamStructure}
+                  sharedOffers={Boolean(state.offers)}
                   actions={actions}
                 />
               </section>

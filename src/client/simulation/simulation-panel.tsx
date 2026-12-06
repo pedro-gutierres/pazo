@@ -40,6 +40,7 @@ export type SimulationPanelState = {
   rule: string;
   /** Simulando um rascunho do editor: a regra vem dele, não da lista. */
   draft: boolean;
+  fixedAttendance?: boolean;
   ruleName: string;
   returning: boolean;
   turns: SimulationTurn[];
@@ -182,7 +183,7 @@ export function SimulationPanel({
           </Button>
         </div>
         <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9.5rem] sm:items-start">
-          <div hidden={state.draft}>
+          <div hidden={state.draft || state.fixedAttendance}>
             <SelectControl
               id="simulationRuleSelect"
               aria-label="Regra da simulação"

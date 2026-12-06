@@ -1,0 +1,104 @@
+import { pauseChannelAiAfterStatement } from '../attendance';
+import { saveBusinessAttendance } from './attendance-selection-repo';
+import { listProfessionals, writeAgendaAttendanceSelection } from '../agenda';
+import { catalogReady } from '../catalog';
+import {
+  loadChannelRule,
+  loadWorkspaceRules,
+  ruleVersion,
+  validateEffectiveRule,
+  type ResolvedRule,
+} from '../rules';
+import { AppError } from '../shared/errors';
+import type { SupportedChannel, Tenant } from '../shared/types';
+import { writeStoreAttendanceSelection } from '../verticals/store';
+import { businessAttendanceId, type AttendanceSelection } from './attendance-selection-contract';
+import { readAttendanceSelection } from './attendance-selection-repo';
+
+export { attendanceSelectionJsonSql, readAttendanceSelection } from './attendance-selection-repo';
+
+function asRule(selection: AttendanceSelection): ResolvedRule {
+  const info = {
+    id: businessAttendanceId,
+    updated_at: selection.updated_at ?? '',
+    professional_active: false,
+    allow_catalog_actions: selection.allow_catalog_actions,
+  };
+  return selection.vertical === 'agenda'
+    ? {
+        ...info,
+        name: 'Atendimento da Agenda',
+        objective_type: 'schedule_service',
+        steps: { service_ids: selection.service_ids, delay_tolerance: selection.delay_tolerance },
+      }
+    : {
+        ...info,
+        name: 'Atendimento da Loja',
+        objective_type: 'sell_link',
+        steps: { products: selection.products },
+      };
+}
+
+export async function loadBusinessAttendance(db: D1Database, tenant: Tenant) {
+  const selection = readAttendanceSelection(tenant.attendance_selection_snapshot);
+  if (!selection) return null;
+  const rule = asRule(selection);
+  const professionals =
+    selection.vertical === 'agenda' ? await listProfessionals(db, tenant.id, true) : undefined;
+  rule.catalog_ready = catalogReady(tenant.catalog, rule, professionals);
+  return rule;
+}
+
+export async function loadChannelAttendance(
+  db: D1Database,
+  tenant: Tenant,
+  channel: SupportedChannel,
+) {
+  return (
+    (await loadBusinessAttendance(db, tenant)) ??
+    loadChannelRule(db, tenant.id, tenant.channels, channel)
+  );
+}
+
+export async function loadWorkspaceAttendance(db: D1Database, tenant: Tenant) {
+  const selection = await loadBusinessAttendance(db, tenant);
+  return selection
+    ? { whatsapp: selection, instagram: selection }
+    : loadWorkspaceRules(db, tenant.id, tenant.channels);
+}
+
+export async function saveAttendanceSelection(
+  db: D1Database,
+  tenant: Tenant,
+  selection: AttendanceSelection,
+): Promise<AttendanceSelection> {
+  if (selection.vertical !== tenant.vertical)
+    throw new AppError(409, undefined, 'O tipo de negócio mudou. Atualize a página.');
+  await validateEffectiveRule(db, tenant, asRule(selection));
+  const version = ruleVersion(selection.updated_at ?? undefined);
+  const input = {
+    tenantId: tenant.id,
+    allowCatalogActions: selection.allow_catalog_actions,
+    version,
+    previous: selection.updated_at,
+    expectedCatalog: tenant.catalog_snapshot,
+  };
+  const statement =
+    selection.vertical === 'agenda'
+      ? writeAgendaAttendanceSelection(db, {
+          ...input,
+          serviceIds: selection.service_ids,
+          delayTolerance: selection.delay_tolerance || null,
+        })
+      : writeStoreAttendanceSelection(db, { ...input, products: selection.products });
+  const saved = await saveBusinessAttendance(
+    db,
+    statement,
+    pauseChannelAiAfterStatement(db, tenant.id, { whatsapp: true, instagram: 'all' }),
+  );
+  if (!saved)
+    throw new AppError(409, undefined, 'As ofertas mudaram. Atualize a página antes de salvar.');
+  return selection.vertical === 'agenda'
+    ? { ...selection, updated_at: version, delay_tolerance: selection.delay_tolerance ?? '' }
+    : { ...selection, updated_at: version };
+}

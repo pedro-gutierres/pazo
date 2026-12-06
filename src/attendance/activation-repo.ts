@@ -2,6 +2,8 @@ import { businessAddonsJsonSql, teamMemberHasWorkspaceSql } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type SupportedChannel } from '../channels';
 import { allRuleClosersActiveSql, channelRuleIdSql } from '../rules';
+import { attendanceSelectionJsonSql } from '../app/attendance-selection';
+import { businessAttendanceId } from '../app/attendance-selection-contract';
 import { attendanceSettingsJsonSql } from './attendance-settings-repo';
 
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
@@ -10,7 +12,8 @@ const sameConfig = () =>
     AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6
     AND (SELECT aa.agenda_ready_at FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?7
     AND (SELECT aa.schedule_mode FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?8
-    AND ${attendanceSettingsJsonSql('t.id')} IS ?9`;
+    AND ${attendanceSettingsJsonSql('t.id')} IS ?9
+    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ?10`;
 
 /** Campos da conta conectada que a revisão de ativação compara antes de ligar a IA. */
 export const activationConnectionFields = [
@@ -68,9 +71,12 @@ export async function enableChannelAttendance(
     ruleUpdatedAt: string;
   },
 ): Promise<boolean> {
-  const connectionStart = 10;
+  const connectionStart = 11;
   const first = connectionStart + activationConnectionFields.length;
-  const selectedRule = `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=t.id
+  const selectedRule =
+    params.ruleId === businessAttendanceId
+      ? '1'
+      : `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=t.id
     AND r.id=?${first + 1} AND r.updated_at=?${first + 2} AND r.id=${channelRuleIdSql(`?${first}`)}
     AND ${allRuleClosersActiveSql('r.steps_json', 't.id')})`;
   const sameConnection = activationConnectionFields
@@ -84,8 +90,7 @@ export async function enableChannelAttendance(
       ...params.configuration,
       ...params.connection,
       params.channel,
-      params.ruleId,
-      params.ruleUpdatedAt,
+      ...(params.ruleId === businessAttendanceId ? [] : [params.ruleId, params.ruleUpdatedAt]),
     )
     .run();
   return Boolean(result.meta.changes);

@@ -13,6 +13,7 @@ export {
   ruleWhatsAppLink,
   whatsAppContactLink,
   type AttendanceObjective,
+  type CatalogProductSelection,
   type ResolvedRule,
   type RuleBehavior,
   type RuleChannel,

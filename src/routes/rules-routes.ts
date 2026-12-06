@@ -47,6 +47,7 @@ export async function handleRuleRoutes(
 
   const instagram = await instagramAccountForWorkspace(db, tenant.id);
   function uses(ruleId: string): RuleChannel[] {
+    if (tenant.attendance_selection_snapshot) return [];
     return attendanceChannels
       .filter((channel) => channelConfig(tenant.channels, channel).rule_id === ruleId)
       .map((channel) => ({

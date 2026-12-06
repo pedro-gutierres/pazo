@@ -9,15 +9,11 @@ export {
   upsertStoreProductDetailStatement,
   type StoreProductDetailInput,
 } from './store-catalog-repo';
-export {
-  getStoreAttendance,
-  upsertStoreAttendance,
-  type StoreAttendanceRecord,
-} from './store-attendance-repo';
+export { writeStoreAttendanceSelection } from './store-attendance-repo';
 
 export const storeAttendanceSchema = v.object({
-  featured_product_ids: v.optional(v.array(v.string()), []),
-  allow_catalog_actions: v.optional(v.boolean(), true),
+  products: v.optional(v.array(v.object({ id: v.string(), guidance: v.optional(v.string()) })), []),
+  allow_catalog_actions: v.optional(v.boolean(), false),
 });
 
 export type StoreAttendanceConfig = v.InferOutput<typeof storeAttendanceSchema>;

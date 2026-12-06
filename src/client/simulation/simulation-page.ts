@@ -1,6 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { registerSimulationHooks } from './simulation-hooks';
-import { currentUser } from '../core/state';
+import { currentAccess, currentUser } from '../core/state';
+import { businessAttendanceId } from '../../app/attendance-selection-contract';
 import { dashboardContext } from '../core/context';
 import { loadScreen } from '../core/screens';
 import { apiFetch } from '../core/fetch';
@@ -154,6 +155,7 @@ if (root) {
           rules: rules.map((rule) => ({ value: rule.id, label: rule.name })),
           rule: ruleId,
           draft: Boolean(draftRule),
+          fixedAttendance: ruleId === businessAttendanceId && !draftRule,
           ruleName,
           returning,
           turns,
@@ -376,7 +378,14 @@ if (root) {
       ruleId = '';
     }
     workspace = scope;
-    const selected = rules.find((rule) => rule.id === ruleId);
+    const businessAttendance = currentAccess.value?.channels[selectedChannel].rule;
+    if (!draftRule && businessAttendance?.id === businessAttendanceId)
+      ruleId = businessAttendance.id;
+    else if (ruleId === businessAttendanceId) ruleId = '';
+    const selected =
+      businessAttendance?.id === ruleId && ruleId === businessAttendanceId
+        ? businessAttendance
+        : rules.find((rule) => rule.id === ruleId);
     const version = JSON.stringify([
       returning,
       draftRule ?? (selected ? selected.id + ':' + selected.updated_at : ''),

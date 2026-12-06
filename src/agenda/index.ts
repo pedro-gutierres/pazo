@@ -1,3 +1,4 @@
+export { writeAgendaAttendanceSelection } from './agenda-selection-repo';
 export {
   type AppointmentRecord,
   getAppointmentById,

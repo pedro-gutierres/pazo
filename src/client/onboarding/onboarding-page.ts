@@ -30,6 +30,13 @@ import type { SupportedChannel } from '../../shared/types';
 import { h } from 'preact';
 import { effect } from '@preact/signals';
 import { mountScreen } from '../components';
+import {
+  activationOffersError,
+  activationOffersVertical,
+  activationOffersView,
+  changeActivationOffers,
+  saveActivationOffers,
+} from '../activation/activation-offers';
 import type { ReadinessRow } from '../activation/readiness-rows';
 import {
   type ActivationActions,
@@ -196,6 +203,7 @@ function readinessRows(
 ): ReadinessRow[] {
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
   const solo = currentAccess.value?.team_structure === 'solo';
+  const sharedOffers = activationOffersVertical();
   const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
     {
       key: connection,
@@ -203,7 +211,11 @@ function readinessRows(
       detail: state.account_label ?? undefined,
     },
     { key: 'business_info', title: 'Configurações' },
-    { key: 'rule', title: 'Regra do canal', detail: state.rule?.name },
+    {
+      key: 'rule',
+      title: sharedOffers ? 'Ofertas do atendimento' : 'Regra do canal',
+      detail: state.rule?.name,
+    },
   ];
   if (state.requires_catalog)
     items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
@@ -212,7 +224,10 @@ function readinessRows(
     state.rule?.objective_type === 'sell_link' ||
     state.blockers.includes('catalog_items')
   ) {
-    items.push({ key: 'catalog_items', title: 'Itens selecionados na regra' });
+    items.push({
+      key: 'catalog_items',
+      title: sharedOffers ? 'Ofertas disponíveis' : 'Itens selecionados na regra',
+    });
   }
   if (state.requires_agenda) {
     items.push({
@@ -231,6 +246,8 @@ function readinessRows(
     }
   }
   const open = (key: Exclude<ReadinessBlocker, 'rule'>) => {
+    if (sharedOffers && key === 'catalog_items')
+      return { label: 'Rever ofertas', onClick: () => focusControl('attendanceOffers') };
     const action = readinessAction(key, channel);
     return {
       label: action.label,
@@ -247,6 +264,8 @@ function readinessRows(
     };
   };
   const chooseRule = () => {
+    if (sharedOffers)
+      return { label: 'Escolher ofertas', onClick: () => focusControl('attendanceOffers') };
     const hasRules = hasChannelRules(channel);
     return {
       label: hasRules ? 'Escolher a regra abaixo' : 'Criar uma regra',
@@ -271,7 +290,7 @@ let attendanceVersion = 0;
 
 function channelView(channel: SupportedChannel, access: WorkspaceAccess | null): ChannelView {
   const form = channelFormView(channel);
-  const savedRule = savedRuleLabel(channel);
+  const savedRule = activationOffersVertical() ? '' : savedRuleLabel(channel);
   const message = operationalMessages[channel];
   const state = access?.channels?.[channel];
   if (!access || !state)
@@ -298,7 +317,12 @@ function channelView(channel: SupportedChannel, access: WorkspaceAccess | null):
       label: state.enabled ? 'Pausar IA' : 'Ativar IA',
       disabled:
         onboardingBusy ||
-        (!state.enabled && (!state.ready || !access.can_prepare || hasPendingRule(channel))),
+        (!state.enabled &&
+          (!state.ready ||
+            !access.can_prepare ||
+            (activationOffersVertical()
+              ? activationOffersView()?.dirty === true
+              : hasPendingRule(channel)))),
       message,
     },
     rows: readinessRows(channel, state, access.modules?.agenda === true),
@@ -315,6 +339,8 @@ const activationActions: ActivationActions = {
   onTyping: channelFormActions.typing,
   onSave: channelFormActions.save,
   onEditRule: channelFormActions.editRule,
+  onOffersChange: changeActivationOffers,
+  onOffersSave: () => void saveActivationOffers(),
 };
 
 /** Desenha a Ativação inteira a partir do acesso do negócio e do formulário de cada canal. */
@@ -335,6 +361,15 @@ export function refreshAttendanceControls() {
           : '',
         selected: attendanceChannel.value,
         teamStructure: teamStructure.value,
+        ...(activationOffersVertical()
+          ? {
+              offers: {
+                view: activationOffersView(),
+                error: activationOffersError(),
+                active: attendanceChannels.some((channel) => access?.channels[channel]?.enabled),
+              },
+            }
+          : {}),
         channels: {
           whatsapp: channelView('whatsapp', access),
           instagram: channelView('instagram', access),
@@ -397,7 +432,8 @@ async function operateChannel(channel: SupportedChannel) {
     if (!response.ok) {
       if (response.status === 409) {
         const state = data.access?.channels?.[channel];
-        if (isCurrent() && !hasPendingRule(channel)) void loadRuleChannels();
+        if (isCurrent() && !hasPendingRule(channel))
+          void loadRuleChannels(Boolean(activationOffersVertical()));
         throw new Error(
           state?.blockers?.length
             ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'

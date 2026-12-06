@@ -14,6 +14,7 @@ type ChannelForm = {
   loadedWorkspace: string;
   loadRevision: number;
   loaded: boolean;
+  sharedOffers: boolean;
   status: string;
   rules: ListedRule[];
   savedRule: string | null;
@@ -30,6 +31,7 @@ const blankForm = (channel: SupportedChannel): ChannelForm => ({
   loadedWorkspace: '',
   loadRevision: 0,
   loaded: false,
+  sharedOffers: false,
   status: '',
   rules: [],
   savedRule: null,
@@ -46,11 +48,12 @@ const forms: Record<SupportedChannel, ChannelForm> = {
   instagram: blankForm('instagram'),
 };
 
-const pending = (form: ChannelForm) => form.loaded && (form.selected || null) !== form.savedRule;
+const pending = (form: ChannelForm) =>
+  !form.sharedOffers && form.loaded && (form.selected || null) !== form.savedRule;
 const hasChanges = (form: ChannelForm) =>
   form.loaded &&
   (pending(form) ||
-    form.allowCatalog !== form.savedAllowCatalog ||
+    (!form.sharedOffers && form.allowCatalog !== form.savedAllowCatalog) ||
     (form.typing !== null && form.typing !== form.savedTyping));
 
 /** Redesenha a Ativação e o aviso do Simulador, que dependem da regra escolhida. */
@@ -125,11 +128,16 @@ function applySaved(form: ChannelForm, config: Record<string, unknown>) {
   if (form.typing !== null) form.typing = form.savedTyping = config.typing_indicator === true;
 }
 
-async function loadChannelConfig(channel: SupportedChannel, directory: Promise<ListedRule[]>) {
+async function loadChannelConfig(
+  channel: SupportedChannel,
+  directory: Promise<ListedRule[]>,
+  sharedOffers: boolean,
+) {
   const form = forms[channel];
   const workspace = ruleWorkspace();
   const revision = ++form.loadRevision;
   form.loaded = false;
+  form.sharedOffers = sharedOffers;
   form.status = 'Carregando ativação…';
   changed();
   try {
@@ -164,7 +172,7 @@ async function saveRuleBinding(channel: SupportedChannel) {
       ? { typing_indicator: form.typing }
       : {}),
     ...(pending(form) ? { rule_id: form.selected || null, previous_rule_id: form.savedRule } : {}),
-    ...(form.allowCatalog !== form.savedAllowCatalog
+    ...(!form.sharedOffers && form.allowCatalog !== form.savedAllowCatalog
       ? { allow_catalog_actions: form.allowCatalog }
       : {}),
   };
@@ -198,11 +206,11 @@ async function saveRuleBinding(channel: SupportedChannel) {
   }
 }
 
-export async function loadRuleChannels() {
-  const directory = rulesApi.list(ruleWorkspace());
+export async function loadRuleChannels(sharedOffers = false) {
+  const directory = sharedOffers ? Promise.resolve([]) : rulesApi.list(ruleWorkspace());
   await Promise.all([
-    loadChannelConfig('whatsapp', directory),
-    loadChannelConfig('instagram', directory),
+    loadChannelConfig('whatsapp', directory, sharedOffers),
+    loadChannelConfig('instagram', directory, sharedOffers),
   ]);
 }
 

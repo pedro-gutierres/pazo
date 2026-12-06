@@ -1,37 +1,32 @@
-export interface StoreAttendanceRecord {
-  tenant_id: string;
-  featured_products_json: string;
-  allow_catalog_actions: number;
-  updated_at: string;
-}
+import { catalogItemsJsonSql } from '../../catalog';
+import type { CatalogProductSelection } from '../../rules';
 
-export async function getStoreAttendance(
+export function writeStoreAttendanceSelection(
   db: D1Database,
-  tenantId: string,
-): Promise<StoreAttendanceRecord | null> {
-  return db
-    .prepare('SELECT * FROM store_attendance WHERE tenant_id = ?1')
-    .bind(tenantId)
-    .first<StoreAttendanceRecord>();
-}
-
-export async function upsertStoreAttendance(
-  db: D1Database,
-  tenantId: string,
   input: {
-    featuredProductsJson?: string;
-    allowCatalogActions?: boolean;
+    tenantId: string;
+    products: CatalogProductSelection[];
+    allowCatalogActions: boolean;
+    version: string;
+    previous: string | null;
+    expectedCatalog: string;
   },
-): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO store_attendance(tenant_id, featured_products_json, allow_catalog_actions, updated_at)
-       VALUES (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-       ON CONFLICT(tenant_id) DO UPDATE SET
-         featured_products_json=excluded.featured_products_json,
-         allow_catalog_actions=excluded.allow_catalog_actions,
-         updated_at=excluded.updated_at`,
-    )
-    .bind(tenantId, input.featuredProductsJson ?? '[]', input.allowCatalogActions === false ? 0 : 1)
-    .run();
+) {
+  return db
+    .prepare(`INSERT INTO store_attendance(tenant_id,featured_products_json,allow_catalog_actions,updated_at)
+      SELECT t.id,?2,?3,?4 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.vertical='store'
+        AND (SELECT updated_at FROM store_attendance WHERE tenant_id=t.id) IS ?5
+        AND ${catalogItemsJsonSql('t.id')} IS ?6
+      ON CONFLICT(tenant_id) DO UPDATE SET
+        featured_products_json=excluded.featured_products_json,
+        allow_catalog_actions=excluded.allow_catalog_actions,
+        updated_at=excluded.updated_at`)
+    .bind(
+      input.tenantId,
+      JSON.stringify(input.products),
+      Number(input.allowCatalogActions),
+      input.version,
+      input.previous,
+      input.expectedCatalog,
+    );
 }

@@ -63,6 +63,7 @@ async function createWorkspace(
   db: MockD1Database,
   options: {
     modules?: Record<string, boolean>;
+    vertical?: 'agenda' | 'store';
     botConfig: BotConfig & { catalog_items?: CatalogItem[] };
     professionals?: {
       name: string;
@@ -90,6 +91,7 @@ async function createWorkspace(
 
   const created = await api(env, '/api/workspaces', accountCookie, {
     name: options.botConfig.business_name || 'Negócio Fidelidade',
+    vertical: options.vertical,
     modules: options.modules ?? { agenda: true, crm: true, tracking: true },
   });
   assert.equal(created.status, 201);
@@ -490,6 +492,99 @@ test('Atendimento comum é lido na produção e no simulador junto com a oferta 
     network.restore();
   }
 });
+
+for (const vertical of ['agenda', 'store'] as const) {
+  test(`Ofertas da ${vertical} valem nos dois canais e no simulador sem vínculo por canal`, async () => {
+    const { db, env } = setup();
+    const ws = await createWorkspace(env, db, {
+      vertical,
+      modules: { agenda: vertical === 'agenda' },
+      botConfig: { business_name: 'Negócio', hours: 'Todos os dias', catalog_items: baseCatalog() },
+    });
+    const endpoint = '/api/attendance/selection';
+    const input = {
+      vertical,
+      updated_at: null,
+      allow_catalog_actions: false,
+      ...(vertical === 'agenda' ? { service_ids: ['limpeza'] } : { products: [{ id: 'kit' }] }),
+    };
+    const saved = await api(env, endpoint, ws.cookie, input, 'PUT');
+    assert.equal(saved.status, 200, await saved.clone().text());
+    const { selection } = (await saved.json()) as { selection: { updated_at: string } };
+    assert.equal((await api(env, endpoint, ws.cookie, input, 'PUT')).status, 409);
+    assert.deepEqual(await (await api(env, endpoint, ws.cookie)).json(), { selection });
+    const { access } = (await (await api(env, '/api/onboarding', ws.cookie)).json()) as any;
+    assert.equal(access.channels.whatsapp.rule.id, 'attendance:business');
+    assert.deepEqual(access.channels.whatsapp.rule, access.channels.instagram.rule);
+    assert.equal(access.channels.whatsapp.enabled, false);
+    const review = await api(env, '/api/workspace/operational?channel=whatsapp', ws.cookie);
+    assert.equal(review.status, 200, await review.clone().text());
+    const {
+      review: { id },
+    } = (await review.json()) as any;
+    const enabled = await api(env, '/api/workspace/operational', ws.cookie, {
+      channel: 'whatsapp',
+      enabled: true,
+      reviewId: id,
+    });
+    assert.equal(enabled.status, 200, await enabled.clone().text());
+    const settings = await api(
+      env,
+      '/api/attendance/settings',
+      ws.cookie,
+      {
+        updated_at: null,
+        behavior: { response_delay_seconds: 0 },
+        faq_items: [],
+        objections: [],
+      },
+      'PUT',
+    );
+    assert.equal(settings.status, 200);
+
+    const run = (simulate: boolean) =>
+      mockExternal((body, call) => {
+        if (call === 1) {
+          const prompt = body.system.map((item: { text: string }) => item.text).join('\n');
+          assert.match(prompt, vertical === 'agenda' ? /Limpeza Profunda/ : /Kit Cuidados/);
+          return vertical === 'agenda'
+            ? claudeToolUse('agendar_horario', {
+                service_id: 'limpeza',
+                customer_name: 'Beatriz',
+                scheduled_at: simulate ? '2030-04-11 10:00' : '2030-04-10 10:00',
+              })
+            : claudeToolUse('obter_link_compra', { product_id: 'kit' });
+        }
+        assert.equal(lastToolResult(body)?.ok, true);
+        return claudeText(vertical === 'agenda' ? 'Horário confirmado.' : 'Aqui está seu link.');
+      });
+    const message =
+      vertical === 'agenda'
+        ? 'Aceito o sinal via Pix. Sou Beatriz e quero agendar a limpeza às 10h.'
+        : 'Quero comprar o Kit Cuidados.';
+    const production = run(false);
+    try {
+      await runInbound(env, ws.id, message);
+      assert.equal(production.whatsappMessages.length, 1);
+      assert.ok(production.aiCalls.length > 0);
+    } finally {
+      production.restore();
+    }
+    const simulation = run(true);
+    try {
+      const result = await runSimulation(env, ws.cookie, 'attendance:business', message);
+      assert.ok(result.reply);
+      assert.ok(simulation.aiCalls.length > 0);
+      assert.equal(
+        db.sqlite.prepare('SELECT count(*) AS total FROM appointments WHERE tenant_id=?').get(ws.id)
+          ?.total,
+        vertical === 'agenda' ? 1 : 0,
+      );
+    } finally {
+      simulation.restore();
+    }
+  });
+}
 
 test('Resposta vazia pede reformulação e só anuncia transferência quando a ferramenta a registra', async () => {
   const { db, env } = setup();

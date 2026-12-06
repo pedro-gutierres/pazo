@@ -101,6 +101,7 @@ export async function generateReplyDelivery(
   const config = tenantConfig(tenant);
   const access = commercialAccess(tenant);
   const allowCatalogActions =
+    rule?.allow_catalog_actions ??
     channelConfig(tenant.channels, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
     access.modules.agenda &&
