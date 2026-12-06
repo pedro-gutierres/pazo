@@ -21,7 +21,6 @@ const personScheduleSelect = `
     s.color,
     p.active,
     p.created_at,
-    s.plan_priority,
     s.catalog_scope_json,
     s.daily_hours_json
   FROM business_people p

@@ -124,7 +124,7 @@ const referencingRules = `SELECT r.name FROM rules r
   WHERE r.tenant_id=?1 AND json_extract(r.steps_json,'$.service_id')=?2
   UNION ALL SELECT 'Atendimento da Agenda' FROM agenda_attendance a
     JOIN tenants t ON t.id=a.tenant_id AND t.vertical='agenda'
-    WHERE a.tenant_id=?1 AND a.selection_version IS NOT NULL
+    WHERE a.tenant_id=?1
       AND EXISTS (SELECT 1 FROM json_each(a.service_ids_json) WHERE value=?2)
   UNION ALL SELECT 'Atendimento da Loja' FROM store_attendance s
     JOIN tenants t ON t.id=s.tenant_id AND t.vertical='store'

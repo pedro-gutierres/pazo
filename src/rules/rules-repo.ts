@@ -118,8 +118,8 @@ export async function createRule(
   expectedCatalogSnapshot?: string,
 ) {
   const result = await db
-    .prepare(`INSERT INTO rules(id,tenant_id,name,steps_json,active,created_at,updated_at,behavior_json)
-    SELECT ?1,?2,?3,?4,1,?5,?5,?6
+    .prepare(`INSERT INTO rules(id,tenant_id,name,steps_json,created_at,updated_at,behavior_json)
+    SELECT ?1,?2,?3,?4,?5,?5,?6
     WHERE EXISTS (SELECT 1 FROM tenants t WHERE t.id=?2 AND t.vertical='consultive')
     AND json_type(?4,'$.qualification_questions')='array'
     AND ${allRuleClosersActiveSql('?4', '?2')}
@@ -223,7 +223,7 @@ export async function updateRuleAndPause(
 ) {
   const statements = [
     db
-      .prepare(`UPDATE rules SET name=?4,steps_json=?5,active=1,updated_at=?6,behavior_json=?7
+      .prepare(`UPDATE rules SET name=?4,steps_json=?5,updated_at=?6,behavior_json=?7
         WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
         ${options.stepsChanged ? `AND ${allRuleClosersActiveSql('?5', '?1')}` : ''}
         AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(8)})`)

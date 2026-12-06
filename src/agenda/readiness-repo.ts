@@ -17,15 +17,15 @@ export const validAgendaAvailability = `EXISTS (SELECT 1 ${activeProfessionals})
   ),0)
 )`;
 
-/** Peça de gravação do dono (`agenda`): cria a linha inicial de `agenda_attendance` no cadastro do negócio. */
-export function initAgendaAttendanceStatement(
+/** Peça de gravação do dono (`agenda`): cria a linha inicial de `agenda_config` para negócios com Agenda. */
+export function initAgendaConfigStatement(
   db: D1Database,
   tenantId: string,
   scheduleMode = 'pazo',
 ): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT OR IGNORE INTO agenda_attendance(tenant_id, schedule_mode)
+      `INSERT OR IGNORE INTO agenda_config(tenant_id, schedule_mode)
        SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`,
     )
     .bind(tenantId, scheduleMode);
@@ -40,7 +40,7 @@ export async function setScheduleModeIfAvailable(
 ): Promise<boolean> {
   const result = await db
     .prepare(
-      `INSERT INTO agenda_attendance(tenant_id, schedule_mode, agenda_reviewed_at, agenda_ready_at, updated_at)
+      `INSERT INTO agenda_config(tenant_id, schedule_mode, agenda_reviewed_at, agenda_ready_at, updated_at)
        SELECT tenants.id, ?2, ?3, ?3, ?3 FROM tenants
        WHERE tenants.id=?1 AND (${validAgendaAvailability})
        ON CONFLICT(tenant_id) DO UPDATE SET
@@ -57,12 +57,12 @@ export async function setScheduleModeIfAvailable(
 export function refreshAgendaAfterProfessionalChange(db: D1Database, tenantId: string) {
   return db
     .prepare(
-      `INSERT INTO agenda_attendance(tenant_id, schedule_mode, agenda_ready_at, updated_at)
+      `INSERT INTO agenda_config(tenant_id, schedule_mode, agenda_ready_at, updated_at)
        SELECT tenants.id, 'pazo', CASE WHEN (${validAgendaAvailability}) THEN ?2 ELSE NULL END, ?2
        FROM tenants WHERE tenants.id=?1 AND changes()=1
        ON CONFLICT(tenant_id) DO UPDATE SET
          agenda_ready_at=CASE WHEN EXISTS (SELECT 1 FROM tenants WHERE tenants.id=?1 AND (${validAgendaAvailability}))
-           AND (agenda_attendance.schedule_mode='pazo' OR agenda_attendance.agenda_reviewed_at IS NOT NULL)
+           AND (agenda_config.schedule_mode='pazo' OR agenda_config.agenda_reviewed_at IS NOT NULL)
            THEN ?2 ELSE NULL END,
          updated_at=?2`,
     )

@@ -178,7 +178,7 @@ export async function listAdminOverview(db: D1Database) {
   const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
     db
       .prepare(`SELECT t.id,t.name,t.vertical,t.niche_template,
-    ${businessAddonsJsonSql('t.id')} AS addons_json,aa.schedule_mode,
+    ${businessAddonsJsonSql('t.id')} AS addons_json,ac.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.business_profile,
     ${catalogItemsJsonSql('t.id')} AS catalog_json,
     EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=t.id) AS whatsapp_configured,
@@ -187,7 +187,7 @@ export async function listAdminOverview(db: D1Database) {
     u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
-    LEFT JOIN agenda_attendance aa ON aa.tenant_id=t.id
+    LEFT JOIN agenda_config ac ON ac.tenant_id=t.id
     WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`)
       .all<AdminOverviewRow>(),
     summarizeDeadLetters(db),

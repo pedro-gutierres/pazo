@@ -179,11 +179,11 @@ export async function accountOverview(
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,
       CASE tenants.vertical
         WHEN 'agenda' THEN EXISTS (
-          SELECT 1 FROM agenda_attendance aa WHERE aa.tenant_id=tenants.id AND aa.selection_version IS NOT NULL)
+          SELECT 1 FROM agenda_attendance aa WHERE aa.tenant_id=tenants.id)
         WHEN 'store' THEN EXISTS (
           SELECT 1 FROM store_attendance sa WHERE sa.tenant_id=tenants.id AND json_array_length(sa.featured_products_json)>0)
         ELSE EXISTS (
-          SELECT 1 FROM rules r WHERE r.tenant_id=tenants.id AND r.active=1
+          SELECT 1 FROM rules r WHERE r.tenant_id=tenants.id
             AND json_type(r.steps_json,'$.qualification_questions')='array')
       END AS has_attendance,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,

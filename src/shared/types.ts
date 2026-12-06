@@ -397,10 +397,6 @@ export interface BotConfig {
   solo_identity_mode?: SoloIdentityMode;
   offerings?: BusinessOffering[];
   service_location_details?: string;
-  internal_address?: string;
-  internal_parking?: string;
-  internal_delivery_details?: string;
-  internal_online_service_details?: string;
   /** Área de entrega, prazo e frete dos produtos físicos. */
   delivery_details?: string;
   hours_mode?: BusinessHoursMode;

@@ -19,14 +19,14 @@ export async function listAppointmentsForDayBeforeConfirmation(
         c.external_contact_id AS origin_contact_id, COALESCE(ct_appt.whatsapp_bsuid,ct_appt.phone,ct.whatsapp_bsuid,ct.phone) AS origin_recipient
        FROM appointments a
        INNER JOIN tenants t ON t.id = a.tenant_id
-       LEFT JOIN agenda_attendance aa ON aa.tenant_id = t.id
+       LEFT JOIN agenda_config ac ON ac.tenant_id = t.id
        LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
        LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
        LEFT JOIN contacts ct_appt ON ct_appt.id=a.contact_id AND ct_appt.tenant_id=a.tenant_id
        LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=a.tenant_id
        LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
        WHERE t.active = 1
-         AND COALESCE(aa.confirm_eve, 1) = 1
+         AND COALESCE(ac.confirm_eve, 1) = 1
          AND a.tenant_id = ?2
          AND a.scheduled_at LIKE ?1
          AND a.status = 'scheduled'`
@@ -34,14 +34,14 @@ export async function listAppointmentsForDayBeforeConfirmation(
         c.external_contact_id AS origin_contact_id, COALESCE(ct_appt.whatsapp_bsuid,ct_appt.phone,ct.whatsapp_bsuid,ct.phone) AS origin_recipient
        FROM appointments a
        INNER JOIN tenants t ON t.id = a.tenant_id
-       LEFT JOIN agenda_attendance aa ON aa.tenant_id = t.id
+       LEFT JOIN agenda_config ac ON ac.tenant_id = t.id
        LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
        LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id
        LEFT JOIN contacts ct_appt ON ct_appt.id=a.contact_id AND ct_appt.tenant_id=a.tenant_id
        LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=a.tenant_id
        LEFT JOIN channel_accounts ca ON ca.id=c.channel_account_id
        WHERE t.active = 1
-         AND COALESCE(aa.confirm_eve, 1) = 1
+         AND COALESCE(ac.confirm_eve, 1) = 1
          AND a.scheduled_at LIKE ?1
          AND a.status = 'scheduled'`;
 

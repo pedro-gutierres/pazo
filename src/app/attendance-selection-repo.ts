@@ -3,10 +3,10 @@ import type { AttendanceSelection } from './attendance-selection-contract';
 export function attendanceSelectionJsonSql(tenant: string, vertical: string) {
   return `CASE ${vertical}
     WHEN 'agenda' THEN (SELECT json_object(
-      'vertical','agenda','updated_at',a.selection_version,
+      'vertical','agenda','updated_at',a.updated_at,
       'service_ids',json(a.service_ids_json),'delay_tolerance',coalesce(a.delay_tolerance,''),
       'allow_catalog_actions',json(CASE a.allow_catalog_actions WHEN 1 THEN 'true' ELSE 'false' END))
-      FROM agenda_attendance a WHERE a.tenant_id=${tenant} AND a.selection_version IS NOT NULL)
+      FROM agenda_attendance a WHERE a.tenant_id=${tenant})
     WHEN 'store' THEN (SELECT json_object(
       'vertical','store','updated_at',s.updated_at,'products',json(s.featured_products_json),
       'allow_catalog_actions',json(CASE s.allow_catalog_actions WHEN 1 THEN 'true' ELSE 'false' END))

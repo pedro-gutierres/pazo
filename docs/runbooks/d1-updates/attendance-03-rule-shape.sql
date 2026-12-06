@@ -8,34 +8,18 @@ CREATE TABLE rules (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   steps_json TEXT NOT NULL CHECK(json_valid(steps_json) AND json_type(steps_json)='object' AND
-    CASE
-      WHEN json_type(steps_json,'$.service_ids') IS NOT NULL THEN
-        json_type(steps_json,'$.service_ids') IS 'array'
-        AND json_type(steps_json,'$.products') IS NULL
-        AND json_type(steps_json,'$.qualification_questions') IS NULL
-      WHEN json_type(steps_json,'$.products') IS NOT NULL THEN
-        json_type(steps_json,'$.products') IS 'array'
-        AND json_type(steps_json,'$.qualification_questions') IS NULL
-      WHEN json_type(steps_json,'$.qualification_questions') IS NOT NULL THEN
-        json_type(steps_json,'$.qualification_questions') IS 'array'
-        AND coalesce(json_extract(steps_json,'$.attendance_mode') IN ('chat','local_agenda_with_room_link'),0)
-      ELSE json_type(steps_json,'$.faq_items') IS 'array'
-    END),
+    json_type(steps_json,'$.qualification_questions') IS 'array' AND
+    coalesce(json_extract(steps_json,'$.attendance_mode') IN ('chat','local_agenda_with_room_link'),0)),
   behavior_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(behavior_json) AND json_type(behavior_json)='object'),
-  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-INSERT INTO rules(id,tenant_id,name,steps_json,behavior_json,active,created_at,updated_at)
+INSERT INTO rules(id,tenant_id,name,steps_json,behavior_json,created_at,updated_at)
 SELECT id,tenant_id,name,
-  CASE WHEN objective_type=CASE
-    WHEN json_type(steps_json,'$.service_ids') IS NOT NULL THEN 'schedule_service'
-    WHEN json_type(steps_json,'$.products') IS NOT NULL THEN 'sell_link'
-    WHEN json_type(steps_json,'$.qualification_questions') IS NOT NULL THEN 'qualify_handoff'
-    ELSE 'support_triage'
-  END THEN steps_json END,
-  behavior_json,active,created_at,updated_at
+  CASE WHEN objective_type='qualify_handoff' AND json_type(steps_json,'$.qualification_questions')='array'
+    THEN steps_json END,
+  behavior_json,created_at,updated_at
 FROM previous_rules;
 
 CREATE TABLE consultive_channel_rules (
@@ -53,5 +37,5 @@ FROM previous_consultive_channel_rules;
 
 DROP TABLE previous_consultive_channel_rules;
 DROP TABLE previous_rules;
-CREATE INDEX rules_tenant ON rules(tenant_id, active);
+CREATE INDEX rules_tenant ON rules(tenant_id);
 CREATE INDEX idx_consultive_channel_rule ON consultive_channel_rules(rule_id) WHERE rule_id IS NOT NULL;

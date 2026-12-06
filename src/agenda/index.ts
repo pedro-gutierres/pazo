@@ -83,7 +83,7 @@ export {
 export { agendaBlocks } from './blocks';
 export { runDayBeforeConfirmations } from './confirmations';
 export {
-  initAgendaAttendanceStatement,
+  initAgendaConfigStatement,
   refreshAgendaAfterProfessionalChange,
   setScheduleModeIfAvailable,
   validAgendaAvailability,

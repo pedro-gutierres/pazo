@@ -136,7 +136,7 @@ async function createWorkspace(
     .run();
   await db
     .prepare(
-      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+      `INSERT INTO agenda_config (tenant_id, schedule_mode, agenda_ready_at)
        VALUES (?1, 'pazo', ?2)
        ON CONFLICT(tenant_id) DO UPDATE SET schedule_mode='pazo', agenda_ready_at=excluded.agenda_ready_at`,
     )
@@ -1881,8 +1881,6 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
     business_description: 'Mentoria de carreira para quem está mudando de área.',
     hours_mode: 'always',
     online_service_details: 'Atendimento 100% online para todo o Brasil via Google Meet.',
-    internal_address: 'Rua Presencial Antiga, 999',
-    internal_parking: 'Estacionamento próprio gratuito',
     doctor_name: 'Dr. Oculto',
     clinical_rules: 'Regra clínica antiga',
   };
@@ -1980,13 +1978,11 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
     address: 'Rua Presencial Antiga, 999',
     parking: 'Estacionamento próprio gratuito',
     delivery_details: 'Retirada no endereço do negócio. Não fazemos envio.',
-    internal_delivery_details: 'Entrega oculta',
   });
   assert.match(pickupPrompt, /serviços online e produtos físicos/);
   assert.match(pickupPrompt, /Endereço: Rua Presencial Antiga, 999/);
   assert.match(pickupPrompt, /Como chegar e estacionar: Estacionamento próprio gratuito/);
   assert.match(pickupPrompt, /Retirada no endereço do negócio. Não fazemos envio/);
-  assert.doesNotMatch(pickupPrompt, /Entrega oculta/);
 
   // 2c. Atendimento presencial no local do cliente: sem endereço nem estacionamento
   const mobilePrompt = promptFor({

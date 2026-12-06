@@ -18,7 +18,7 @@ export const effectiveAccountOfferId = `CASE
     )) THEN ${paidOfferId}
   ELSE ${freeOfferId} END`;
 export const tenantOfferFrom =
-  'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id LEFT JOIN agenda_attendance aa ON aa.tenant_id=tenants.id';
+  'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id LEFT JOIN agenda_config ac ON ac.tenant_id=tenants.id';
 const accountBillingColumns = [
   'subscription_starts_at',
   'subscription_ends_at',
@@ -55,7 +55,7 @@ const workspaceColumns = [
   'contact_email',
 ];
 export const tenantOfferSelect = `${workspaceColumns.map((column) => `tenants.${column}`).join(',')},
-  aa.agenda_ready_at,aa.agenda_reviewed_at,aa.schedule_mode,
+  ac.agenda_ready_at,ac.agenda_reviewed_at,ac.schedule_mode,
   COALESCE(u.plan_tier,'free') AS plan_tier,
   CASE WHEN u.plan_tier IN ('pro','ultra') THEN ${paidOfferId} ELSE ${freeOfferId} END AS plan_offer_id,
   COALESCE(u.commercial_status,'free') AS commercial_status,

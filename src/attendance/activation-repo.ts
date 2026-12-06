@@ -10,8 +10,8 @@ const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2',
 const sameConfig = () =>
   `t.business_profile IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
     AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6
-    AND (SELECT aa.agenda_ready_at FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?7
-    AND (SELECT aa.schedule_mode FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?8
+    AND (SELECT ac.agenda_ready_at FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ?7
+    AND (SELECT ac.schedule_mode FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ?8
     AND ${attendanceSettingsJsonSql('t.id')} IS ?9
     AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ?10
     AND ${activePeopleCountSql('t.id')} IS ?11`;

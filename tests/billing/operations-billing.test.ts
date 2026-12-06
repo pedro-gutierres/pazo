@@ -41,7 +41,6 @@ import { extractJobs } from '../../src/channels';
 import {
   serviceRule,
   handoffRule,
-  triageRule,
   seedRule,
   claudeText,
   claudeToolUse,
@@ -191,7 +190,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
     .bind(workspace.id, JSON.stringify(businessConfig))
     .run();
   await env.DB.prepare(
-    `INSERT INTO agenda_attendance (tenant_id, agenda_ready_at)
+    `INSERT INTO agenda_config (tenant_id, agenda_ready_at)
      VALUES (?1, ?2)
      ON CONFLICT(tenant_id) DO UPDATE SET agenda_ready_at=excluded.agenda_ready_at`,
   )
@@ -200,7 +199,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   seedCatalog(env.DB, workspace.id, catalog);
   if (overrides.usesExternalSchedule)
     await env.DB.prepare(
-      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+      `INSERT INTO agenda_config (tenant_id, schedule_mode, agenda_ready_at)
        VALUES (?1, 'external_manual', NULL)
        ON CONFLICT(tenant_id) DO UPDATE SET schedule_mode='external_manual', agenda_ready_at=NULL`,
     )
@@ -220,9 +219,9 @@ async function seedOperationalAttendance(db: MockD1Database, tenantId: string) {
   }
   if (vertical === 'agenda') {
     db.sqlite
-      .prepare(`INSERT INTO agenda_attendance(tenant_id,service_ids_json,selection_version)
+      .prepare(`INSERT INTO agenda_attendance(tenant_id,service_ids_json,updated_at)
        VALUES (?, '["avaliacao"]', ?) ON CONFLICT(tenant_id) DO UPDATE SET
-       service_ids_json=excluded.service_ids_json, selection_version=excluded.selection_version`)
+       service_ids_json=excluded.service_ids_json, updated_at=excluded.updated_at`)
       .run(tenantId, new Date().toISOString());
   }
   db.sqlite
@@ -247,7 +246,7 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
     .run();
   await db
     .prepare(
-      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+      `INSERT INTO agenda_config (tenant_id, schedule_mode, agenda_ready_at)
        VALUES (?1, 'pazo', ?2)
        ON CONFLICT(tenant_id) DO UPDATE SET schedule_mode='pazo', agenda_ready_at=excluded.agenda_ready_at`,
     )
@@ -5110,13 +5109,12 @@ test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async 
     },
     'sem-vinculo',
   );
-  await db.prepare('UPDATE rules SET active=0 WHERE id=?1').bind(id).run();
   await db
     .prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
     .bind(user.id, JSON.stringify({ business_name: 'Teste' }))
     .run();
   await db
-    .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
+    .prepare('UPDATE agenda_config SET agenda_ready_at=NULL WHERE tenant_id=?1')
     .bind(user.id)
     .run();
   const network = mockNetwork();
@@ -5271,7 +5269,7 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   assert.notEqual(edited.updated_at, current.updated_at);
 
   await db
-    .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
+    .prepare('UPDATE agenda_config SET agenda_ready_at=NULL WHERE tenant_id=?1')
     .bind(user.id)
     .run();
   const person = db.sqlite.prepare('SELECT id FROM business_people WHERE tenant_id=?').get(user.id);
@@ -5919,7 +5917,7 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
     env,
     '/api/channels/instagram/config',
     workspace.cookie,
-    { rule_id: await seedRule(env.DB, workspace.id, triageRule) },
+    { rule_id: await seedRule(env.DB, workspace.id, handoffRule) },
     'PATCH',
   );
   const connectInstagram = () =>

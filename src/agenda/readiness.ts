@@ -1,5 +1,5 @@
 export {
-  initAgendaAttendanceStatement,
+  initAgendaConfigStatement,
   refreshAgendaAfterProfessionalChange,
   setScheduleModeIfAvailable,
   validAgendaAvailability,

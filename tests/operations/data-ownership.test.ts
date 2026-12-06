@@ -70,6 +70,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   agenda_service_details: { row: 'agenda' },
   store_product_details: { row: 'store' },
   attendance_settings: { row: 'attendance' },
+  agenda_config: { row: 'agenda' },
   agenda_attendance: { row: 'agenda' },
   store_attendance: { row: 'store' },
   attendance_simulation_requests: { row: 'attendance' },

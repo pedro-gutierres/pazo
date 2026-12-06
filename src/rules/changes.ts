@@ -89,8 +89,8 @@ export function sameAttendanceSnapshot(start: number) {
     AND ${catalogItemsJsonSql('t.id')} IS ${parameter(1)}
     AND ${channelSettingsJsonSql('t.id')} IS ${parameter(2)}
     AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ${parameter(3)}
-    AND (SELECT aa.agenda_ready_at FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ${parameter(4)}
-    AND (SELECT aa.schedule_mode FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ${parameter(5)}
+    AND (SELECT ac.agenda_ready_at FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ${parameter(4)}
+    AND (SELECT ac.schedule_mode FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ${parameter(5)}
     AND (SELECT json_array(w.account_id,w.ai_version,w.ai_enabled,w.generation,w.access_token_enc,
       w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(6)}
     AND (SELECT json_array(a.id,a.ai_version,a.ai_enabled,a.connection_version,a.access_token_enc)

@@ -58,8 +58,12 @@ test('Ajuste de regras conserva os dados e os vínculos já existentes no D1', (
   const previousRules = expected
     .find(({ name }) => name === 'rules')!
     .sql.replace(
-      / {2}steps_json TEXT NOT NULL CHECK[\s\S]+?END\),/,
+      / {2}steps_json TEXT NOT NULL CHECK[\s\S]+?0\)\),/,
       '  objective_type TEXT NOT NULL,\n  steps_json TEXT NOT NULL,',
+    )
+    .replace(
+      "  created_at TEXT NOT NULL DEFAULT (datetime('now')),",
+      "  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),",
     );
   const adjustment = readFileSync('docs/runbooks/d1-updates/attendance-03-rule-shape.sql', 'utf8');
   try {
@@ -70,11 +74,11 @@ test('Ajuste de regras conserva os dados e os vínculos já existentes no D1', (
       ${scripts.filter((sql) => sql.startsWith('CREATE INDEX')).join(';\n')};
       INSERT INTO tenants VALUES ('clinic');
       INSERT INTO rules(id,tenant_id,name,objective_type,steps_json,behavior_json,active,created_at,updated_at)
-      VALUES ('agenda','clinic','Horários','schedule_service','{"service_ids":["corte"]}','{"tone":"tecnico"}',1,'criada','editada'),
-             ('consultive','clinic','Qualificação','qualify_handoff','{"attendance_mode":"chat","qualification_questions":["Qual é sua meta?"]}','{}',1,'criada','editada'),
+      VALUES ('consultive-1','clinic','Qualificação','qualify_handoff','{"attendance_mode":"chat","qualification_questions":["Qual é sua meta?"]}','{"tone":"tecnico"}',1,'criada','editada'),
+             ('consultive-2','clinic','Reunião','qualify_handoff','{"attendance_mode":"local_agenda_with_room_link","qualification_questions":["Qual seu prazo?"]}','{}',1,'criada','editada'),
              ('invalid','clinic','Inconsistente','sell_link','{"faq_items":[]}','{}',0,'criada','editada');
       INSERT INTO consultive_channel_rules(tenant_id,channel,rule_id,allow_catalog_actions,updated_at)
-      VALUES ('clinic','whatsapp','agenda',1,'vínculo'),('clinic','instagram','consultive',0,'vínculo');
+      VALUES ('clinic','whatsapp','consultive-1',1,'vínculo'),('clinic','instagram','consultive-2',0,'vínculo');
     `);
     database.exec('BEGIN');
     assert.throws(() => database.exec(adjustment), /NOT NULL constraint failed/);
@@ -83,7 +87,7 @@ test('Ajuste de regras conserva os dados e os vínculos já existentes no D1', (
     database.exec("DELETE FROM rules WHERE id='invalid'");
     const previous = database
       .prepare(
-        'SELECT id,tenant_id,name,steps_json,behavior_json,active,created_at,updated_at FROM rules ORDER BY id',
+        'SELECT id,tenant_id,name,steps_json,behavior_json,created_at,updated_at FROM rules ORDER BY id',
       )
       .all();
     const links = database.prepare('SELECT * FROM consultive_channel_rules ORDER BY channel').all();
@@ -105,7 +109,7 @@ COMMIT;`);
       changed: [],
       unexpected: [],
     });
-    database.exec("DELETE FROM rules WHERE id='agenda'");
+    database.exec("DELETE FROM rules WHERE id='consultive-1'");
     assert.equal(
       database
         .prepare("SELECT rule_id FROM consultive_channel_rules WHERE channel='whatsapp'")
@@ -200,11 +204,10 @@ test('Limpeza dos vínculos deixa Consultivo e negócios que ainda precisam migr
         ('agenda-new','Agenda revisada','agenda'), ('agenda-old','Agenda a revisar','agenda'),
         ('store-new','Loja revisada','store'), ('store-old','Loja a revisar','store'),
         ('consultive','Consultoria','consultive');
-      INSERT INTO agenda_attendance(tenant_id,selection_version) VALUES
-        ('agenda-new','seleção'), ('agenda-old',NULL);
+      INSERT INTO agenda_attendance(tenant_id,updated_at) VALUES ('agenda-new','seleção');
       INSERT INTO store_attendance(tenant_id) VALUES ('store-new');
       INSERT INTO rules(id,tenant_id,name,steps_json)
-        SELECT id,id,name,'{"faq_items":[]}' FROM tenants
+        SELECT id,id,name,'{"qualification_questions":["Qual o interesse?"],"attendance_mode":"chat"}' FROM tenants
         WHERE id IN ('agenda-new','agenda-old','store-new','store-old','consultive');
       INSERT INTO consultive_channel_rules(tenant_id,channel,rule_id)
         SELECT tenant_id,'whatsapp',id FROM rules;

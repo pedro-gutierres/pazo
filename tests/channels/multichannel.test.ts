@@ -835,7 +835,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     .prepare(`INSERT INTO tenants(id,slug,name,business_profile)
     VALUES ('a','a','A',?),('b','b','B',?)`)
     .run(JSON.stringify(config), JSON.stringify(config));
-  db.sqlite.exec(`INSERT INTO agenda_attendance(tenant_id,schedule_mode,agenda_ready_at)
+  db.sqlite.exec(`INSERT INTO agenda_config(tenant_id,schedule_mode,agenda_ready_at)
     VALUES ('a','pazo',datetime('now')),('b','pazo',datetime('now'))`);
   seedCatalogFixture(db.sqlite, 'a', items);
   seedCatalogFixture(db.sqlite, 'b', items);
@@ -845,10 +845,10 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO business_people(id,tenant_id,name) VALUES (1,'a','Equipe');
     INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
       VALUES (1,'a','[0,1,2,3,4,5,6]','08:00','18:00');
-    UPDATE agenda_attendance SET agenda_ready_at=datetime('now') WHERE tenant_id='a';`);
+    UPDATE agenda_config SET agenda_ready_at=datetime('now') WHERE tenant_id='a';`);
   db.sqlite
     .prepare(
-      `UPDATE agenda_attendance SET service_ids_json='["consulta"]', selection_version=? WHERE tenant_id='a'`,
+      `INSERT INTO agenda_attendance(tenant_id,service_ids_json,updated_at) VALUES ('a','["consulta"]',?)`,
     )
     .run('2026-12-05T12:00:00.000Z');
   db.sqlite.prepare('INSERT INTO attendance_settings(tenant_id,behavior_json) VALUES (?,?)').run(

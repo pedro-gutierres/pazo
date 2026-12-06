@@ -13,15 +13,15 @@ export function writeAgendaAttendanceSelection(
 ) {
   return db
     .prepare(`INSERT INTO agenda_attendance
-        (tenant_id,service_ids_json,delay_tolerance,allow_catalog_actions,selection_version)
+        (tenant_id,service_ids_json,delay_tolerance,allow_catalog_actions,updated_at)
       SELECT t.id,?2,?3,?4,?5 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.vertical='agenda'
-        AND (SELECT selection_version FROM agenda_attendance WHERE tenant_id=t.id) IS ?6
+        AND (SELECT updated_at FROM agenda_attendance WHERE tenant_id=t.id) IS ?6
         AND ${catalogItemsJsonSql('t.id')} IS ?7
       ON CONFLICT(tenant_id) DO UPDATE SET
         service_ids_json=excluded.service_ids_json,
         delay_tolerance=excluded.delay_tolerance,
         allow_catalog_actions=excluded.allow_catalog_actions,
-        selection_version=excluded.selection_version`)
+        updated_at=excluded.updated_at`)
     .bind(
       input.tenantId,
       JSON.stringify(input.serviceIds),

@@ -1,4 +1,4 @@
-import { initAgendaAttendanceStatement } from '../agenda';
+import { initAgendaConfigStatement } from '../agenda';
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
 import type { AddonId, VerticalId } from '../shared/vertical-contract';
@@ -132,12 +132,12 @@ export async function insertWorkspaceWithinPlanLimit(
         SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`)
       .bind(params.id, addon),
   );
-  const [created] = await db.batch([
-    insertTenant,
-    insertOwnerPerson,
-    initAgendaAttendanceStatement(db, params.id, 'pazo'),
-    ...addonStatements,
-  ]);
+  const statements: D1PreparedStatement[] = [insertTenant, insertOwnerPerson];
+  if (params.vertical === 'agenda' || params.addons.includes('agenda')) {
+    statements.push(initAgendaConfigStatement(db, params.id, 'pazo'));
+  }
+  statements.push(...addonStatements);
+  const [created] = await db.batch(statements);
   return Boolean(created?.meta.changes);
 }
 
@@ -180,6 +180,9 @@ export async function updateWorkspaceMetadataAndAddons(
           SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1 AND active=1)`)
         .bind(params.tenantId, addon),
     );
+  }
+  if (params.vertical === 'agenda' || params.addonsToEnable.includes('agenda')) {
+    statements.push(initAgendaConfigStatement(db, params.tenantId, 'pazo'));
   }
   for (const addon of params.addonsToDisable) {
     statements.push(

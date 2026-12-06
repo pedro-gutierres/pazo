@@ -21,11 +21,17 @@ export function buildPlaybookSection(
     }
   }
 
+  const seenObjections = new Set<string>();
   const objections = [
     ...(rule && 'objections' in rule.steps ? (rule.steps.objections ?? []) : []),
     ...(settings?.objections ?? []),
-  ];
-  if (objections && objections.length > 0) {
+  ].filter((item) => {
+    const key = `${item.target_id ?? ''}\0${item.trigger}\0${item.response}`;
+    if (seenObjections.has(key)) return false;
+    seenObjections.add(key);
+    return true;
+  });
+  if (objections.length > 0) {
     lines.push('', 'OBJEÇÕES');
     for (const { trigger, response, target_id } of objections) {
       lines.push(
@@ -34,8 +40,14 @@ export function buildPlaybookSection(
     }
   }
 
-  const faq = [...(rule?.steps.faq_items ?? []), ...(settings?.faq_items ?? [])];
-  if (faq && faq.length > 0) {
+  const seenFaq = new Set<string>();
+  const faq = [...(rule?.steps.faq_items ?? []), ...(settings?.faq_items ?? [])].filter((item) => {
+    const key = `${item.target_id ?? ''}\0${item.question}\0${item.answer}`;
+    if (seenFaq.has(key)) return false;
+    seenFaq.add(key);
+    return true;
+  });
+  if (faq.length > 0) {
     lines.push(
       '',
       'BASE DE CONHECIMENTO',

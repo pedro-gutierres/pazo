@@ -33,7 +33,7 @@ function setup(t: TestContext) {
         .prepare(
           `SELECT p.id, p.tenant_id, p.name, p.professional_registry AS cro_crm,
                   s.working_days, s.start_hour, s.end_hour, s.break_start, s.break_end,
-                  s.color, p.active, p.created_at, s.plan_priority, s.catalog_scope_json, s.daily_hours_json
+                  s.color, p.active, p.created_at, s.catalog_scope_json, s.daily_hours_json
            FROM business_people p JOIN agenda_schedules s ON s.person_id = p.id
            WHERE p.id = ?`,
         )

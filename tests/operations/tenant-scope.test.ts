@@ -1143,8 +1143,9 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 52);
+  assert.equal(tenantTables.size, 53);
   for (const required of [
+    'agenda_config',
     'agenda_attendance',
     'agenda_schedules',
     'agenda_service_details',

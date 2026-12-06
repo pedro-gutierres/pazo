@@ -66,7 +66,6 @@ CREATE TABLE tenants (
   active           INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now')),
   legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT,
-  existing_system TEXT,
   is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT,
   slug TEXT, owner_user_id INTEGER REFERENCES users(id),
   vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store')),
@@ -302,15 +301,18 @@ CREATE TABLE attendance_settings (
   escalation_rule TEXT,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+CREATE TABLE agenda_config (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),
+  agenda_ready_at TEXT,
+  agenda_reviewed_at TEXT,
+  confirm_eve INTEGER NOT NULL DEFAULT 1 CHECK(confirm_eve IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 CREATE TABLE agenda_attendance (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   service_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(service_ids_json) AND json_type(service_ids_json)='array'),
   delay_tolerance TEXT,
-  confirm_eve INTEGER NOT NULL DEFAULT 1 CHECK(confirm_eve IN (0,1)),
-  schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),
-  agenda_ready_at TEXT,
-  agenda_reviewed_at TEXT,
-  selection_version TEXT,
   allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -326,21 +328,9 @@ CREATE TABLE rules (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   steps_json TEXT NOT NULL CHECK(json_valid(steps_json) AND json_type(steps_json)='object' AND
-    CASE
-      WHEN json_type(steps_json,'$.service_ids') IS NOT NULL THEN
-        json_type(steps_json,'$.service_ids') IS 'array'
-        AND json_type(steps_json,'$.products') IS NULL
-        AND json_type(steps_json,'$.qualification_questions') IS NULL
-      WHEN json_type(steps_json,'$.products') IS NOT NULL THEN
-        json_type(steps_json,'$.products') IS 'array'
-        AND json_type(steps_json,'$.qualification_questions') IS NULL
-      WHEN json_type(steps_json,'$.qualification_questions') IS NOT NULL THEN
-        json_type(steps_json,'$.qualification_questions') IS 'array'
-        AND coalesce(json_extract(steps_json,'$.attendance_mode') IN ('chat','local_agenda_with_room_link'),0)
-      ELSE json_type(steps_json,'$.faq_items') IS 'array'
-    END),
+    json_type(steps_json,'$.qualification_questions') IS 'array' AND
+    coalesce(json_extract(steps_json,'$.attendance_mode') IN ('chat','local_agenda_with_room_link'),0)),
   behavior_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(behavior_json) AND json_type(behavior_json)='object'),
-  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -438,7 +428,6 @@ CREATE TABLE agenda_schedules (
   break_start TEXT DEFAULT '12:00',
   break_end TEXT DEFAULT '13:00',
   color TEXT NOT NULL DEFAULT '#10b981',
-  plan_priority INTEGER,
   catalog_scope_json TEXT,
   daily_hours_json TEXT
 );
@@ -994,7 +983,7 @@ CREATE INDEX attendance_simulation_attempts_tenant ON attendance_simulation_atte
 CREATE INDEX attendance_simulation_attempts_time ON attendance_simulation_attempts(at);
 CREATE INDEX attendance_simulation_cleanup ON attendance_simulation_requests(updated_at);
 CREATE INDEX attendance_simulation_pending ON attendance_simulation_requests(tenant_id,lease_until,user_id) WHERE status='pending';
-CREATE INDEX rules_tenant ON rules(tenant_id, active);
+CREATE INDEX rules_tenant ON rules(tenant_id);
 
 -- --- 5. Agenda & Professionals ---
 CREATE INDEX overview_appointments_confirmed ON appointments(tenant_id,confirmed_at) WHERE confirmed_at IS NOT NULL;
@@ -1368,17 +1357,17 @@ BEGIN
     AND EXISTS (SELECT 1 FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1);
 END;
 CREATE TRIGGER agenda_schedule_added AFTER INSERT ON agenda_schedules BEGIN
-  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
+  UPDATE agenda_config SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
 END;
 CREATE TRIGGER agenda_schedule_removed AFTER DELETE ON agenda_schedules BEGIN
-  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=OLD.tenant_id;
+  UPDATE agenda_config SET agenda_ready_at=NULL WHERE tenant_id=OLD.tenant_id;
 END;
 CREATE TRIGGER agenda_schedule_changed AFTER UPDATE OF working_days,start_hour,end_hour,break_start,break_end,daily_hours_json,catalog_scope_json ON agenda_schedules BEGIN
-  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
+  UPDATE agenda_config SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
 END;
 CREATE TRIGGER business_person_active_changed AFTER UPDATE OF active ON business_people
 WHEN NEW.active IS NOT OLD.active BEGIN
-  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
+  UPDATE agenda_config SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
 END;
 CREATE TRIGGER tracking_appointment_confirmed AFTER UPDATE OF confirmed_at ON appointments
 WHEN OLD.confirmed_at IS NULL AND OLD.status<>'confirmed' AND NEW.confirmed_at IS NOT NULL AND NEW.status='confirmed'
@@ -1602,13 +1591,6 @@ BEGIN
     AND (coalesce(NEW.requires_click,0)=0 OR c.attribution_source='meta_instagram');
 END;
 
--- ============================================================================
--- INITIAL SEEDS
--- ============================================================================
-INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('free-v1', 'free', 1, 'Free', 50, 300, 15, NULL, 0, 0, 0, 1, 1);
-INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('pro-v1', 'pro', 1, 'Pro', 3000, 3600, 300, NULL, 900, 19700, 197000, 1, 3);
-INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('ultra-v1', 'ultra', 1, 'Ultra', 10000, 14400, 1000, NULL, 3600, 49700, 497000, 1, 10);
-
 CREATE TABLE attendance_qualification_evidence (
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -1649,3 +1631,10 @@ BEGIN
   SELECT NEW.incident_id,t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),datetime('now'),'attendance_claude'
   FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=NEW.tenant_id AND t.active=1 AND u.active=1;
 END;
+
+-- ============================================================================
+-- INITIAL SEEDS
+-- ============================================================================
+INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('free-v1', 'free', 1, 'Free', 50, 300, 15, NULL, 0, 0, 0, 1, 1);
+INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('pro-v1', 'pro', 1, 'Pro', 3000, 3600, 300, NULL, 900, 19700, 197000, 1, 3);
+INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('ultra-v1', 'ultra', 1, 'Ultra', 10000, 14400, 1000, NULL, 3600, 49700, 497000, 1, 10);
