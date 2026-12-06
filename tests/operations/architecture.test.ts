@@ -10,6 +10,8 @@ import test from 'node:test';
 const MAX = {
   domainDeepImports: 0,
   sharedImportsDomain: 0,
+  coreImportsVertical: 0,
+  verticalImportsVertical: 0,
   sqlOutsideRepos: 0,
   clientImportsWorker: 0,
   routesImportRepos: 0,
@@ -33,6 +35,10 @@ const RULES: Record<MetricKey, string> = {
     'AGENTS.md (Mapa dos domínios): use o index.ts do domínio como fronteira pública; não importe módulos internos de outro domínio.',
   sharedImportsDomain:
     'AGENTS.md (Mapa dos domínios): src/shared/ é infraestrutura transversal e não pode importar domínios, app, routes, views ou client.',
+  coreImportsVertical:
+    'AGENTS.md (Mapa dos domínios): o núcleo nunca importa src/verticals/; só src/app/ acessa as verticais pelo registro.',
+  verticalImportsVertical:
+    'AGENTS.md (Mapa dos domínios): uma vertical em src/verticals/<id>/ nunca importa outra vertical.',
   sqlOutsideRepos:
     'AGENTS.md (Mapa dos domínios): persistência SQL/D1 (.prepare, .batch, .exec) deve ficar nos arquivos *-repo.ts.',
   clientImportsWorker:
@@ -58,7 +64,9 @@ const BUSINESS_DOMAINS = new Set([
   'billing',
   'catalog',
   'channels',
+  'contacts',
   'crm',
+  'payments',
   'rules',
   'support',
 ]);
@@ -552,6 +560,8 @@ function collectMetrics() {
   const findings: Record<MetricKey, Finding[]> = {
     domainDeepImports: [],
     sharedImportsDomain: [],
+    coreImportsVertical: [],
+    verticalImportsVertical: [],
     sqlOutsideRepos: [],
     clientImportsWorker: [],
     routesImportRepos: [],
@@ -576,9 +586,11 @@ function collectMetrics() {
     // 1. Imports
     for (const imp of extractRelativeImports(stripped)) {
       const target = resolveImportToSrc(file, imp.spec);
-      const targetTop = target.split('/')[0];
+      const targetParts = target.split('/');
+      const targetTop = targetParts[0];
       const isDomainIndex = target === targetTop || target === `${targetTop}/index`;
       const isContract = /(?:^|\/)(?:.*-contract|contract)$/.test(target);
+      const sourceParts = relFromSrc.split('/');
 
       const isSourceContract = /(?:^|\/)(?:.*-contract|contract)\.(?:tsx?|mjs|js)$/.test(
         relFromSrc,
@@ -594,9 +606,39 @@ function collectMetrics() {
         }
       }
 
+      if (targetTop === 'verticals') {
+        const targetVertical = targetParts[1];
+        const isVerticalIndex =
+          target === `verticals/${targetVertical}` ||
+          target === `verticals/${targetVertical}/index`;
+        if (topDir === 'verticals') {
+          const sourceVertical = sourceParts[1];
+          if (sourceVertical && targetVertical && sourceVertical !== targetVertical) {
+            findings.verticalImportsVertical.push({
+              file: normalizedFile,
+              line: imp.line,
+              detail: `vertical '${sourceVertical}' importa vertical '${targetVertical}'`,
+            });
+          }
+        } else if (BUSINESS_DOMAINS.has(topDir) || topDir === 'shared') {
+          findings.coreImportsVertical.push({
+            file: normalizedFile,
+            line: imp.line,
+            detail: `núcleo '${topDir}' importa '${target}'`,
+          });
+        } else if (topDir !== 'client' && targetVertical && !isVerticalIndex) {
+          findings.domainDeepImports.push({
+            file: normalizedFile,
+            line: imp.line,
+            detail: `importa '${target}' em vez de 'verticals/${targetVertical}'`,
+          });
+        }
+      }
+
       if (
         topDir === 'shared' &&
         (BUSINESS_DOMAINS.has(targetTop) ||
+          targetTop === 'verticals' ||
           targetTop === 'app' ||
           targetTop === 'routes' ||
           targetTop === 'views' ||
@@ -612,12 +654,14 @@ function collectMetrics() {
 
       if (topDir === 'client' && targetTop !== 'client') {
         const allowedClientTarget =
-          isContract || targetTop === 'shared' || target === 'views/inbox/pz-classes';
+          (isContract && targetTop !== 'verticals') ||
+          targetTop === 'shared' ||
+          target === 'views/inbox/pz-classes';
         if (!allowedClientTarget) {
           findings.clientImportsWorker.push({
             file: normalizedFile,
             line: imp.line,
-            detail: `painel importa '${target}' (não é *-contract.ts)`,
+            detail: `painel importa '${target}' (não é *-contract.ts ou shared)`,
           });
         }
       }

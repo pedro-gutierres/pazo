@@ -175,7 +175,8 @@ export function foreignWrites() {
   const found: string[] = [];
   const unknown: string[] = [];
   for (const file of walk('src')) {
-    const domain = path.relative('src', file).split(path.sep)[0]!;
+    const parts = path.relative('src', file).split(path.sep);
+    const domain = parts[0] === 'verticals' ? parts[1]! : parts[0]!;
     const source = fs.readFileSync(file, 'utf8');
     const re = /\b(INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(\w+)(?:\s+AS\s+\w+)?/gi;
     for (const match of source.matchAll(re)) {

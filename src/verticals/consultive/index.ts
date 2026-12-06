@@ -1,0 +1,33 @@
+import * as v from 'valibot';
+import {
+  VERTICAL_CLIENT_REGISTRY,
+  type VerticalDefinition,
+  type VerticalPromptContext,
+} from '../../shared/vertical-contract';
+
+export const consultiveAttendanceSchema = v.object({
+  qualification_questions: v.optional(v.array(v.string()), []),
+  attendance_mode: v.optional(v.picklist(['chat', 'local_agenda_with_room_link']), 'chat'),
+  whatsapp_phone: v.optional(v.string()),
+  allow_catalog_actions: v.optional(v.boolean(), false),
+});
+
+export type ConsultiveAttendanceConfig = v.InferOutput<typeof consultiveAttendanceSchema>;
+
+function buildConsultivePromptInstructions(ctx: VerticalPromptContext): string {
+  const handoffTarget = ctx.isTeam
+    ? 'a pessoa responsável na equipe'
+    : 'o responsável pelo negócio';
+  return `Qualifique o ${ctx.vocabulary.customerSingular} com as perguntas definidas e encaminhe para ${handoffTarget} quando estiver pronto.`;
+}
+
+export const consultiveVertical: VerticalDefinition = {
+  ...VERTICAL_CLIENT_REGISTRY.consultive,
+  attendanceSchema: consultiveAttendanceSchema,
+  aiTools: [
+    { name: 'record_qualification', description: 'Registra evidência de qualificação do lead.' },
+    { name: 'handoff_conversation', description: 'Encaminha a conversa para atendimento humano.' },
+  ],
+  buildPromptInstructions: buildConsultivePromptInstructions,
+  readinessItems: ['consultive_rule', 'channel_connected'],
+};
