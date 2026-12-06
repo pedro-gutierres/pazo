@@ -175,10 +175,15 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1')
     .bind(email, String(overrides.adminName || 'Responsável'))
     .run();
-  await env.DB.prepare(
-    "INSERT INTO professionals (tenant_id,name,working_days,start_hour,end_hour,break_start,break_end,color,active) VALUES (?1,'Profissional','[1,2,3,4,5]','08:00','18:00','12:00','13:00','#10b981',1)",
+  const insertedPro = await env.DB.prepare(
+    "INSERT INTO business_people (tenant_id,name,active) VALUES (?1,'Profissional',1)",
   )
     .bind(workspace.id)
+    .run();
+  await env.DB.prepare(
+    "INSERT INTO agenda_schedules (person_id,tenant_id,working_days,start_hour,end_hour,break_start,break_end,color) VALUES (?1,?2,'[1,2,3,4,5]','08:00','18:00','12:00','13:00','#10b981')",
+  )
+    .bind(insertedPro.meta.last_row_id, workspace.id)
     .run();
   const rulesSql = await env.DB.prepare(
     "SELECT sql FROM sqlite_master WHERE type='table' AND name='rules'",
@@ -214,7 +219,7 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
   });
   await db
     .prepare(
-      "UPDATE professionals SET working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1",
+      "UPDATE agenda_schedules SET working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1",
     )
     .bind(id)
     .run();
@@ -956,7 +961,7 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
   const { db, env } = setup();
   const workspace = await account(env);
   const id = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(workspace.id)
     .first('id');
   const rename = await api(
@@ -968,7 +973,7 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
   );
   assert.equal(rename.status, 200);
   assert.equal(
-    await db.prepare('SELECT name FROM professionals WHERE id=?1').bind(id).first('name'),
+    await db.prepare('SELECT name FROM business_people WHERE id=?1').bind(id).first('name'),
     'Novo nome',
   );
   assert.equal(
@@ -1347,7 +1352,7 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
   await ready(db, user.id);
   await db
     .prepare(
-      "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'paciente','Dado sigiloso','2030-01-01 10:00','scheduled',id,'2030-01-01 10:30' FROM professionals WHERE tenant_id=?1",
+      "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'paciente','Dado sigiloso','2030-01-01 10:00','scheduled',id,'2030-01-01 10:30' FROM business_people WHERE tenant_id=?1",
     )
     .bind(user.id)
     .run();
@@ -1708,7 +1713,7 @@ test('Bloqueios exigem preparação e não criam consultas, pacientes ou lembret
   const user = await account(env);
   await ready(db, user.id);
   const prof = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<any>();
   const res = await api(env, '/api/agenda/blocks', user.cookie, {
@@ -1752,7 +1757,7 @@ test('Datas impossíveis e profissionais de outro negócio são recusados', asyn
   await ready(db, a.id);
   await ready(db, b.id);
   const prof = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(b.id)
     .first<any>();
   await assertNotFoundWithoutChanges(
@@ -1802,7 +1807,7 @@ test('Fila e cron não chamam IA nem enviam mensagens enquanto pausados', async 
   );
   await db
     .prepare(
-      "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'5511999999999','Pessoa',?2,'scheduled',id,substr(?2,1,11)||'10:30' FROM professionals WHERE tenant_id=?1",
+      "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'5511999999999','Pessoa',?2,'scheduled',id,substr(?2,1,11)||'10:30' FROM business_people WHERE tenant_id=?1",
     )
     .bind(user.id, tomorrow + ' 10:00')
     .run();
@@ -1849,7 +1854,7 @@ test('Rotas de importação foram removidas e bloqueios antigos continuam remov�
   const { db, env } = setup();
   const user = await account(env);
   const employee = (await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<number>('id'))!;
   await db
@@ -1882,7 +1887,7 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
   const { db, env } = setup();
   const user = await account(env);
   const professionalId = (await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<number>('id'))!;
   const url = '/api/appointments';
@@ -1902,16 +1907,17 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
     400,
   );
   await db
-    .prepare('UPDATE professionals SET catalog_scope_json=?2 WHERE id=?1')
+    .prepare('UPDATE agenda_schedules SET catalog_scope_json=?2 WHERE person_id=?1')
     .bind(professionalId, JSON.stringify({ mode: 'only', ids: [] }))
     .run();
   assert.equal((await api(env, url, user.cookie, booking)).status, 400);
   await db
-    .prepare('UPDATE professionals SET catalog_scope_json=NULL,active=0 WHERE id=?1')
+    .prepare('UPDATE agenda_schedules SET catalog_scope_json=NULL WHERE person_id=?1')
     .bind(professionalId)
     .run();
+  await db.prepare('UPDATE business_people SET active=0 WHERE id=?1').bind(professionalId).run();
   assert.equal((await api(env, url, user.cookie, booking)).status, 400);
-  await db.prepare('UPDATE professionals SET active=1 WHERE id=?1').bind(professionalId).run();
+  await db.prepare('UPDATE business_people SET active=1 WHERE id=?1').bind(professionalId).run();
   const saved = await api(env, url, user.cookie, {
     ...booking,
     serviceName: 'Inventado',
@@ -1946,14 +1952,15 @@ test('Agendamento exige serviço e profissional habilitado e guarda os dados do 
   const { id: alternateId } = (await alternate.json()) as { id: number };
   const reassign = () => api(env, url, user.cookie, { id, professionalId: alternateId }, 'PATCH');
   assert.equal((await reassign()).status, 400);
-  await db.prepare('UPDATE professionals SET active=0 WHERE id=?1').bind(professionalId).run();
+  await db.prepare('UPDATE business_people SET active=0 WHERE id=?1').bind(professionalId).run();
+  await db.prepare('UPDATE business_people SET active=1 WHERE id=?1').bind(alternateId).run();
   await db
-    .prepare('UPDATE professionals SET active=1,catalog_scope_json=?2 WHERE id=?1')
+    .prepare('UPDATE agenda_schedules SET catalog_scope_json=?2 WHERE person_id=?1')
     .bind(alternateId, JSON.stringify({ mode: 'only', ids: [] }))
     .run();
   assert.equal((await reassign()).status, 400);
   await db
-    .prepare('UPDATE professionals SET catalog_scope_json=NULL WHERE id=?1')
+    .prepare('UPDATE agenda_schedules SET catalog_scope_json=NULL WHERE person_id=?1')
     .bind(alternateId)
     .run();
   assert.equal((await reassign()).status, 200);
@@ -2665,7 +2672,7 @@ test('Banco impede duas consultas simultâneas no mesmo profissional e horário'
   const user = await account(env);
   await ready(db, user.id);
   const prof = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<any>();
   const results = await Promise.all(
@@ -2824,7 +2831,7 @@ test('Remover profissional com bloqueios preserva a agenda e informa o impedimen
   const user = await account(env);
   await ready(db, user.id);
   const prof = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<any>();
   await api(env, '/api/agenda/blocks', user.cookie, {
@@ -2850,7 +2857,7 @@ test('O almoço é opcional e mudanças inválidas de expediente preservam a dis
   assert.equal(create.status, 200);
   const { id } = (await create.json()) as { id: number };
   await db
-    .prepare('UPDATE professionals SET active=0 WHERE tenant_id=?1 AND id<>?2')
+    .prepare('UPDATE business_people SET active=0 WHERE tenant_id=?1 AND id<>?2')
     .bind(user.id, id)
     .run();
   const patch = (fields: Record<string, unknown>) =>
@@ -2858,7 +2865,10 @@ test('O almoço é opcional e mudanças inválidas de expediente preservam a dis
   assert.equal((await patch({ active: true })).status, 200);
 
   const professional = () =>
-    db.prepare('SELECT break_start,break_end FROM professionals WHERE id=?1').bind(id).first();
+    db
+      .prepare('SELECT break_start,break_end FROM agenda_schedules WHERE person_id=?1')
+      .bind(id)
+      .first();
   const noon = () =>
     checkAppointmentConflict(env.DB, user.id, '2030-01-01 12:30', '15 min', undefined, id);
   assert.deepEqual({ ...(await professional()) }, { break_start: null, break_end: null });
@@ -2895,7 +2905,7 @@ test('Agenda externa aguarda revisão inicial e edições normais preservam pron
   assert.equal(tenant.schedule_mode, 'external_manual');
   assert.equal(tenant.agenda_ready_at, null);
   const professional = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<any>();
   assert.equal(
@@ -2946,7 +2956,7 @@ test('Equipe válida mantém a agenda pronta; expediente inválido é rejeitado'
     .bind(user.id, new Date(Date.now() + 86400000).toISOString())
     .run();
   const professional = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<any>();
   assert.equal(
@@ -2954,7 +2964,7 @@ test('Equipe válida mantém a agenda pronta; expediente inválido é rejeitado'
     200,
   );
   const added = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1 AND id!=?2')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1 AND id!=?2')
     .bind(user.id, professional.id)
     .first<any>();
   assert.ok((await getTenantById(env.DB, user.id))!.agenda_ready_at);
@@ -3632,7 +3642,7 @@ test('Trocar de plano mantém todos os profissionais e permite novas consultas',
       200,
     );
   const all = await db
-    .prepare('SELECT * FROM professionals WHERE tenant_id=?1 ORDER BY id')
+    .prepare('SELECT * FROM business_people WHERE tenant_id=?1 ORDER BY id')
     .bind(user.id)
     .all<any>();
   const third = all.results[2];
@@ -5391,7 +5401,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
   const user = await account(env);
   await ready(db, user.id);
   const professionalId = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<number>('id');
   seedCatalogFixture(db.sqlite, user.id, [
@@ -5574,7 +5584,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
   const user = await account(env);
   await ready(db, user.id);
   const other = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(user.id)
     .first<number>('id');
   const add = async (name: string) => {
@@ -6002,7 +6012,7 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
   assert.equal((await status()).whatsapp.can_operate, true);
 
   const professional = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(workspace.id)
     .first('id');
   assert.equal(
@@ -6104,7 +6114,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const other = await account(env);
   await ready(db, owner.id);
   const first = await db
-    .prepare('SELECT id FROM professionals WHERE tenant_id=?1')
+    .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
     .bind(owner.id)
     .first<number>('id');
   const newPro = await api(env, '/api/professionals', owner.cookie, {
@@ -6500,11 +6510,11 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
 
   const spareService = (await write({ ...service, name: 'Serviço avulso' })).item;
   await db
-    .prepare('UPDATE professionals SET catalog_scope_json=?1 WHERE id=?2')
+    .prepare('UPDATE agenda_schedules SET catalog_scope_json=?1 WHERE person_id=?2')
     .bind(JSON.stringify({ mode: 'only', ids: [spareService.id, item.id] }), first)
     .run();
   await db
-    .prepare('UPDATE professionals SET catalog_scope_json=?1 WHERE id=?2')
+    .prepare('UPDATE agenda_schedules SET catalog_scope_json=?1 WHERE person_id=?2')
     .bind(JSON.stringify({ mode: 'only', ids: [spareService.id] }), second)
     .run();
   const removedService = await remove(spareService.id, (await read()).revision);
@@ -6513,7 +6523,10 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.equal(((await removedService.json()) as any).revision, afterServiceRemoval.revision);
   assert.ok(!afterServiceRemoval.items.some((row: any) => row.id === spareService.id));
   const scope = async (id: number) =>
-    db.prepare('SELECT catalog_scope_json FROM professionals WHERE id=?1').bind(id).first();
+    db
+      .prepare('SELECT catalog_scope_json FROM agenda_schedules WHERE person_id=?1')
+      .bind(id)
+      .first();
   assert.equal(
     (await scope(first))?.catalog_scope_json,
     JSON.stringify({ mode: 'only', ids: [item.id] }),

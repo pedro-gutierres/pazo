@@ -1,7 +1,8 @@
 const time = (column: string) =>
   '(' + column + " GLOB '[0-2][0-9]:[0-5][0-9]' AND " + column + " <= '23:59')";
 
-const activeProfessionals = 'FROM professionals p WHERE p.tenant_id=tenants.id AND p.active=1';
+const activeProfessionals =
+  'FROM business_people bp JOIN agenda_schedules p ON p.person_id=bp.id AND p.tenant_id=bp.tenant_id WHERE bp.tenant_id=tenants.id AND bp.active=1';
 export const validAgendaAvailability = `EXISTS (SELECT 1 ${activeProfessionals}) AND NOT EXISTS (
   SELECT 1 ${activeProfessionals} AND NOT COALESCE((
     CASE WHEN json_valid(p.working_days) THEN json_type(p.working_days)='array'

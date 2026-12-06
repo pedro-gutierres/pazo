@@ -133,9 +133,9 @@ const EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/agenda/professionals-repo.ts',
-    snippet: `UPDATE professionals SET ${EXPR} WHERE ${EXPR}`,
+    snippet: `UPDATE agenda_schedules SET ${EXPR} WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
-    reason: 'updateProfessional monta where iniciando com id e tenant_id obrigatórios.',
+    reason: 'updateProfessional monta where iniciando com person_id e tenant_id obrigatórios.',
   },
 
   // src/attendance/
@@ -1143,10 +1143,12 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 43);
+  assert.equal(tenantTables.size, 44);
   for (const required of [
+    'agenda_schedules',
     'appointments',
     'business_addons',
+    'business_people',
     'catalog_items',
     'channel_settings',
     'conversations',

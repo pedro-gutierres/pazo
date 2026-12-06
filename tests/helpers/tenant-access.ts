@@ -5,6 +5,7 @@ import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from './catalog-fixtures';
+import { seedPersonWithSchedule } from './people-fixtures';
 import { MockD1Database } from './d1-mock';
 
 export async function assertNotFoundWithoutChanges(
@@ -59,10 +60,7 @@ export async function tenantAccessFixture(t: TestContext) {
         .run(id, email, id).lastInsertRowid,
     );
     db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId, id);
-    const professionalId = Number(
-      db.sqlite.prepare('INSERT INTO professionals(tenant_id,name) VALUES(?,?)').run(id, id)
-        .lastInsertRowid,
-    );
+    const professionalId = seedPersonWithSchedule(db.sqlite, id, { name: id });
     const token = await createSessionToken(
       { userId, tenantId: id, email, name: id, role: 'user' },
       env.AUTH_SECRET,

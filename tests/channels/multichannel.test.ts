@@ -224,8 +224,14 @@ test('conversation identity isolates businesses, channels and two accounts of on
   assert.ok((await channelSyncState(db as any, 'a', 'whatsapp', a1.id))!.active_latest_id > 0);
   assert.equal(await channelSyncState(db as any, 'a', 'whatsapp', ig.id), null);
   const professional = await db
-    .prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
-    VALUES ('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`)
+    .prepare(`INSERT INTO business_people(tenant_id,name) VALUES ('a','Equipe')`)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
+       VALUES (?1,'a','[0,1,2,3,4,5,6]','08:00','18:00')`,
+    )
+    .bind(professional.meta.last_row_id)
     .run();
   assert.equal(
     (
@@ -832,8 +838,9 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   db.sqlite.exec(`INSERT INTO users(id,tenant_id,email,password_hash,name,role)
     VALUES (1,'a','integration@example.test','hash','Owner','user');
     UPDATE tenants SET owner_user_id=1;
-    INSERT INTO professionals(id,tenant_id,name,working_days,start_hour,end_hour)
-      VALUES (1,'a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
+    INSERT INTO business_people(id,tenant_id,name) VALUES (1,'a','Equipe');
+    INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
+      VALUES (1,'a','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
   await seedRule(db as unknown as D1Database, 'a', {
     objective_type: 'schedule_service',

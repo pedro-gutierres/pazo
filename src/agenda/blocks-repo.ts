@@ -1,7 +1,7 @@
 export async function listAppointmentBlocks(db: D1Database, tenantId: string) {
   const { results } = await db
     .prepare(
-      'SELECT b.*,p.name AS professional_name FROM appointment_blocks b JOIN professionals p ON p.id=b.professional_id AND p.tenant_id=b.tenant_id WHERE b.tenant_id=?1 ORDER BY b.starts_at',
+      'SELECT b.*,p.name AS professional_name FROM appointment_blocks b JOIN business_people p ON p.id=b.professional_id AND p.tenant_id=b.tenant_id WHERE b.tenant_id=?1 ORDER BY b.starts_at',
     )
     .bind(tenantId)
     .all();

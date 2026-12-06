@@ -1,13 +1,35 @@
-import type { ProfessionalRecord } from '../shared/types';
+import {
+  countActiveBusinessPeople,
+  deleteBusinessPersonStatement,
+  insertBusinessPersonStatement,
+  updateBusinessPersonStatement,
+} from '../account';
 import type { ProfessionalScope } from '../catalog';
+import type { ProfessionalRecord } from '../shared/types';
 import { refreshAgendaAfterProfessionalChange } from './readiness-repo';
 
+const personScheduleSelect = `
+  SELECT
+    p.id,
+    p.tenant_id,
+    p.name,
+    p.professional_registry AS cro_crm,
+    s.working_days,
+    s.start_hour,
+    s.end_hour,
+    s.break_start,
+    s.break_end,
+    s.color,
+    p.active,
+    p.created_at,
+    s.plan_priority,
+    s.catalog_scope_json,
+    s.daily_hours_json
+  FROM business_people p
+  JOIN agenda_schedules s ON s.person_id = p.id AND s.tenant_id = p.tenant_id`;
+
 export async function countActiveProfessionals(db: D1Database, tenantId: string): Promise<number> {
-  const row = await db
-    .prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
-    .bind(tenantId)
-    .first<{ total: number }>();
-  return Number(row?.total ?? 0);
+  return countActiveBusinessPeople(db, tenantId);
 }
 
 export async function listProfessionals(
@@ -16,8 +38,8 @@ export async function listProfessionals(
   activeOnly = false,
 ): Promise<ProfessionalRecord[]> {
   const query = activeOnly
-    ? 'SELECT * FROM professionals WHERE tenant_id = ?1 AND active = 1 ORDER BY name ASC, id ASC'
-    : 'SELECT * FROM professionals WHERE tenant_id = ?1 ORDER BY active DESC, name ASC, id ASC';
+    ? `${personScheduleSelect} WHERE p.tenant_id = ?1 AND p.active = 1 ORDER BY p.name ASC, p.id ASC`
+    : `${personScheduleSelect} WHERE p.tenant_id = ?1 ORDER BY p.active DESC, p.name ASC, p.id ASC`;
   const { results } = await db.prepare(query).bind(tenantId).all<ProfessionalRecord>();
   return results || [];
 }
@@ -28,7 +50,7 @@ export async function getProfessionalById(
   id: number,
 ): Promise<ProfessionalRecord | null> {
   return db
-    .prepare('SELECT * FROM professionals WHERE id = ?1 AND tenant_id = ?2')
+    .prepare(`${personScheduleSelect} WHERE p.id = ?1 AND p.tenant_id = ?2`)
     .bind(id, tenantId)
     .first<ProfessionalRecord>();
 }
@@ -55,16 +77,19 @@ export async function createProfessional(
       ? input.workingDays
       : [1, 2, 3, 4, 5],
   );
-  const insert = db
+  const insertPerson = insertBusinessPersonStatement(db, tenantId, {
+    name: input.name,
+    professionalRegistry: input.croCrm,
+    active: input.active,
+  });
+  const insertSchedule = db
     .prepare(
-      `INSERT INTO professionals
-         (tenant_id, name, cro_crm, working_days, start_hour, end_hour, break_start, break_end, daily_hours_json, color, active, catalog_scope_json)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+      `INSERT INTO agenda_schedules
+         (person_id, tenant_id, working_days, start_hour, end_hour, break_start, break_end, daily_hours_json, color, catalog_scope_json)
+       VALUES (last_insert_rowid(), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
     )
     .bind(
       tenantId,
-      input.name.trim(),
-      input.croCrm?.trim() || null,
       workingDaysJson,
       input.startHour || '08:00',
       input.endHour || '18:00',
@@ -72,11 +97,14 @@ export async function createProfessional(
       input.breakEnd?.trim() || null,
       input.dailyHoursJson ?? null,
       input.color || '#10b981',
-      input.active === false ? 0 : 1,
       input.catalogScope ? JSON.stringify(input.catalogScope) : null,
     );
-  const [res] = await db.batch([insert, refreshAgendaAfterProfessionalChange(db, tenantId)]);
-  return res?.meta?.last_row_id ?? 0;
+  const [personRes] = await db.batch([
+    insertPerson,
+    insertSchedule,
+    refreshAgendaAfterProfessionalChange(db, tenantId),
+  ]);
+  return personRes?.meta?.last_row_id ?? 0;
 }
 
 export async function updateProfessional(
@@ -102,91 +130,106 @@ export async function updateProfessional(
     active?: boolean;
   },
 ): Promise<boolean> {
-  const sets: string[] = [];
-  const bindings: (string | number | null)[] = [];
+  const scheduleSets: string[] = [];
+  const scheduleBindings: (string | number | null)[] = [];
   let idx = 1;
 
-  if (typeof updates.name === 'string' && updates.name.trim()) {
-    sets.push(`name = ?${idx}`);
-    bindings.push(updates.name.trim());
-    idx++;
-  }
-  if (typeof updates.croCrm !== 'undefined') {
-    sets.push(`cro_crm = ?${idx++}`);
-    bindings.push(updates.croCrm?.trim() || null);
-  }
   if (Array.isArray(updates.workingDays)) {
-    sets.push(`working_days = ?${idx++}`);
-    bindings.push(JSON.stringify(updates.workingDays));
+    scheduleSets.push(`working_days = ?${idx++}`);
+    scheduleBindings.push(JSON.stringify(updates.workingDays));
   }
   if (typeof updates.startHour === 'string') {
-    sets.push(`start_hour = ?${idx++}`);
-    bindings.push(updates.startHour);
+    scheduleSets.push(`start_hour = ?${idx++}`);
+    scheduleBindings.push(updates.startHour);
   }
   if (typeof updates.endHour === 'string') {
-    sets.push(`end_hour = ?${idx++}`);
-    bindings.push(updates.endHour);
+    scheduleSets.push(`end_hour = ?${idx++}`);
+    scheduleBindings.push(updates.endHour);
   }
   if (typeof updates.breakStart !== 'undefined') {
-    sets.push(`break_start = ?${idx++}`);
-    bindings.push(updates.breakStart?.trim() || null);
+    scheduleSets.push(`break_start = ?${idx++}`);
+    scheduleBindings.push(updates.breakStart?.trim() || null);
   }
   if (typeof updates.breakEnd !== 'undefined') {
-    sets.push(`break_end = ?${idx++}`);
-    bindings.push(updates.breakEnd?.trim() || null);
+    scheduleSets.push(`break_end = ?${idx++}`);
+    scheduleBindings.push(updates.breakEnd?.trim() || null);
   }
   if (typeof updates.dailyHoursJson !== 'undefined') {
-    sets.push(`daily_hours_json = ?${idx++}`);
-    bindings.push(updates.dailyHoursJson ?? null);
+    scheduleSets.push(`daily_hours_json = ?${idx++}`);
+    scheduleBindings.push(updates.dailyHoursJson ?? null);
   }
   if (updates.catalogScope) {
-    sets.push(`catalog_scope_json = ?${idx++}`);
-    bindings.push(JSON.stringify(updates.catalogScope));
+    scheduleSets.push(`catalog_scope_json = ?${idx++}`);
+    scheduleBindings.push(JSON.stringify(updates.catalogScope));
   }
   if (typeof updates.color === 'string' && updates.color.trim()) {
-    sets.push(`color = ?${idx++}`);
-    bindings.push(updates.color.trim());
-  }
-  if (typeof updates.active === 'boolean') {
-    sets.push(`active = ?${idx++}`);
-    bindings.push(updates.active ? 1 : 0);
+    scheduleSets.push(`color = ?${idx++}`);
+    scheduleBindings.push(updates.color.trim());
   }
 
-  if (sets.length === 0) return false;
+  const personUpdate = updateBusinessPersonStatement(db, tenantId, id, {
+    name: updates.name,
+    professionalRegistry: updates.croCrm,
+    active: updates.active,
+  });
 
-  const where = [`id = ?${idx++}`, `tenant_id = ?${idx++}`];
-  bindings.push(id, tenantId);
-  if (updates.expectedCatalogScope) {
-    where.push(`catalog_scope_json IS ?${idx++}`);
-    bindings.push(updates.expectedCatalogScope.scope);
-  }
-  if (updates.expectedHours) {
-    const { start_hour, end_hour, break_start, break_end } = updates.expectedHours;
-    where.push(
-      `start_hour IS ?${idx++}`,
-      `end_hour IS ?${idx++}`,
-      `break_start IS ?${idx++}`,
-      `break_end IS ?${idx++}`,
+  if (scheduleSets.length === 0 && !personUpdate) return false;
+
+  const statements: D1PreparedStatement[] = [];
+  let primaryIndex = 0;
+
+  if (scheduleSets.length > 0 || updates.expectedCatalogScope || updates.expectedHours) {
+    if (scheduleSets.length === 0) {
+      // Sem alteração direta no expediente, mas há trava otimista no expediente.
+      scheduleSets.push('color = color');
+    }
+    const where = [`person_id = ?${idx++}`, `tenant_id = ?${idx++}`];
+    scheduleBindings.push(id, tenantId);
+    if (updates.expectedCatalogScope) {
+      where.push(`catalog_scope_json IS ?${idx++}`);
+      scheduleBindings.push(updates.expectedCatalogScope.scope);
+    }
+    if (updates.expectedHours) {
+      const { start_hour, end_hour, break_start, break_end } = updates.expectedHours;
+      where.push(
+        `start_hour IS ?${idx++}`,
+        `end_hour IS ?${idx++}`,
+        `break_start IS ?${idx++}`,
+        `break_end IS ?${idx++}`,
+      );
+      scheduleBindings.push(start_hour, end_hour, break_start, break_end);
+    }
+    statements.push(
+      db
+        .prepare(
+          `UPDATE agenda_schedules SET ${scheduleSets.join(', ')} WHERE ${where.join(' AND ')}`,
+        )
+        .bind(...scheduleBindings),
     );
-    bindings.push(start_hour, end_hour, break_start, break_end);
+    primaryIndex = 0;
   }
-  const update = db
-    .prepare(`UPDATE professionals SET ${sets.join(', ')} WHERE ${where.join(' AND ')}`)
-    .bind(...bindings);
+
+  if (personUpdate) {
+    if (statements.length === 0) primaryIndex = 0;
+    statements.push(personUpdate);
+  }
+
+  statements.push(refreshAgendaAfterProfessionalChange(db, tenantId));
+
   const name = typeof updates.name === 'string' ? updates.name.trim() : '';
-  const statements = [update, refreshAgendaAfterProfessionalChange(db, tenantId)];
   if (name) {
     statements.push(
       db
         .prepare(`UPDATE appointments SET professional_name=?1
       WHERE professional_id=?2 AND tenant_id=?3 AND EXISTS (
-        SELECT 1 FROM professionals WHERE id=?2 AND tenant_id=?3 AND name=?1
+        SELECT 1 FROM business_people WHERE id=?2 AND tenant_id=?3 AND name=?1
       )`)
         .bind(name, id, tenantId),
     );
   }
-  const [result] = await db.batch(statements);
-  return (result?.meta.changes ?? 0) > 0;
+
+  const results = await db.batch(statements);
+  return (results[primaryIndex]?.meta.changes ?? 0) > 0;
 }
 
 export async function deleteProfessional(
@@ -205,7 +248,7 @@ export async function deleteProfessional(
   if (occupied || booked) throw new Error('PROFESSIONAL_IN_USE');
   try {
     const [result] = await db.batch([
-      db.prepare('DELETE FROM professionals WHERE id = ?1 AND tenant_id = ?2').bind(id, tenantId),
+      deleteBusinessPersonStatement(db, tenantId, id),
       refreshAgendaAfterProfessionalChange(db, tenantId),
     ]);
     return (result?.meta.changes ?? 0) > 0;

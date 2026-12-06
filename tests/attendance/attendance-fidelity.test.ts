@@ -103,20 +103,25 @@ async function createWorkspace(
   const pros = options.professionals ?? [{ name: 'Dra. Ana', workingDays: [0, 1, 2, 3, 4, 5, 6] }];
   for (const pro of pros) {
     const inserted = await db
+      .prepare(`INSERT INTO business_people (tenant_id, name, active) VALUES (?1, ?2, 1)`)
+      .bind(workspace.id, pro.name)
+      .run();
+    const personId = Number(inserted.meta.last_row_id);
+    await db
       .prepare(
-        `INSERT INTO professionals (tenant_id, name, working_days, start_hour, end_hour, break_start, break_end, catalog_scope_json, color, active)
-       VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, ?6, '#10b981', 1)`,
+        `INSERT INTO agenda_schedules (person_id, tenant_id, working_days, start_hour, end_hour, break_start, break_end, catalog_scope_json, color)
+       VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, ?6, '#10b981')`,
       )
       .bind(
+        personId,
         workspace.id,
-        pro.name,
         JSON.stringify(pro.workingDays ?? [0, 1, 2, 3, 4, 5, 6]),
         pro.startHour ?? '08:00',
         pro.endHour ?? '18:00',
         pro.scope ? JSON.stringify(pro.scope) : null,
       )
       .run();
-    professionalIds.push(Number(inserted.meta.last_row_id));
+    professionalIds.push(personId);
   }
 
   const now = new Date().toISOString();

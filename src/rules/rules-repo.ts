@@ -68,7 +68,7 @@ const meetingModeSql = `r.objective_type='qualify_handoff'
 
 export const allRuleClosersActiveSql = (steps: string, tenantId: string) => `NOT EXISTS (
   SELECT 1 FROM json_each(${steps},'$.professional_ids') closer WHERE NOT EXISTS (
-    SELECT 1 FROM professionals p WHERE p.tenant_id=${tenantId} AND p.id=closer.value AND p.active=1))`;
+    SELECT 1 FROM business_people p WHERE p.tenant_id=${tenantId} AND p.id=closer.value AND p.active=1))`;
 
 const rowWithProfessional = `SELECT r.*, (${meetingModeSql}
   AND json_type(r.steps_json,'$.professional_ids')='array'
@@ -184,7 +184,7 @@ export const ruleCanScheduleSql = (options: {
         AND json_type(r.steps_json,'$.service_id')='text'
         AND json_type(r.steps_json,'$.professional_ids')='array'
         AND json_array_length(r.steps_json,'$.professional_ids')>0
-        AND EXISTS (SELECT 1 FROM professionals p WHERE p.tenant_id=r.tenant_id AND p.active=1
+        AND EXISTS (SELECT 1 FROM business_people p WHERE p.tenant_id=r.tenant_id AND p.active=1
           AND p.id IN (SELECT value FROM json_each(r.steps_json,'$.professional_ids'))${professional ? ` AND p.id=${professional}` : ''})
         ${service ? `AND ${service}=json_extract(r.steps_json,'$.service_id')` : ''})))`;
 };

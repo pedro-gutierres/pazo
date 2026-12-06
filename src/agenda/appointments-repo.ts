@@ -97,9 +97,11 @@ export const matchingServiceSnapshot = (
   catalogSnapshot: string,
   scope: string,
 ) =>
-  `(${catalogSnapshot} IS NULL OR EXISTS (SELECT 1 FROM tenants t JOIN professionals p ON p.tenant_id=t.id
-    WHERE t.id=${tenant} AND ${catalogItemsJsonSql('t.id')} IS ${catalogSnapshot} AND p.id=${professional} AND p.active=1
-    AND p.catalog_scope_json IS ${scope}))`;
+  `(${catalogSnapshot} IS NULL OR EXISTS (SELECT 1 FROM tenants t
+    JOIN business_people bp ON bp.tenant_id=t.id
+    JOIN agenda_schedules s ON s.person_id=bp.id AND s.tenant_id=t.id
+    WHERE t.id=${tenant} AND ${catalogItemsJsonSql('t.id')} IS ${catalogSnapshot} AND bp.id=${professional} AND bp.active=1
+    AND s.catalog_scope_json IS ${scope}))`;
 
 export const currentAiWindow = (
   conversation: string,

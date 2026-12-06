@@ -8,6 +8,7 @@ import { ensureConversation } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
+import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
@@ -53,10 +54,7 @@ async function setup() {
       .run().lastInsertRowid,
   );
   db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId, 't');
-  const professional = Number(
-    db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,active) VALUES('t','Bia',1)`).run()
-      .lastInsertRowid,
-  );
+  const professional = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bia', active: 1 });
   const token = await createSessionToken(
     {
       userId,

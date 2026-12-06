@@ -185,6 +185,18 @@ export {
 } from './users-repo';
 export { firstOwnedWorkspace, handleWorkspaceRoutes } from './workspace';
 export {
+  activePeopleCountSql,
+  countActiveBusinessPeople,
+  deleteBusinessPersonStatement,
+  getBusinessPersonById,
+  insertBusinessPersonStatement,
+  isTeamByPeopleCount,
+  listBusinessPeople,
+  updateBusinessPersonStatement,
+  type BusinessPersonRecord,
+  type BusinessPersonRole,
+} from './people-repo';
+export {
   businessAddonsJsonSql,
   parseBusinessAddons,
   parseWorkspaceModules,

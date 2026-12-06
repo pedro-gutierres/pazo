@@ -28,7 +28,7 @@ function createDb() {
   return db;
 }
 
-test('Gatilhos de profissionais invalidam agenda_ready_at em inclusão, alteração e remoção', () => {
+test('Gatilhos de agenda_schedules e business_people invalidam agenda_ready_at em inclusão, alteração e remoção', () => {
   const db = createDb();
   const ready = () =>
     (
@@ -38,19 +38,27 @@ test('Gatilhos de profissionais invalidam agenda_ready_at em inclusão, alteraç
     ).agenda_ready_at;
 
   assert.equal(ready(), '2026-01-01T00:00:00Z');
-  const inserted = db.sqlite
-    .prepare("INSERT INTO professionals (tenant_id, name) VALUES ('t1', 'Ana')")
-    .run();
+  const personId = Number(
+    db.sqlite.prepare("INSERT INTO business_people (tenant_id, name) VALUES ('t1', 'Ana')").run()
+      .lastInsertRowid,
+  );
+  db.sqlite
+    .prepare("INSERT INTO agenda_schedules (person_id, tenant_id) VALUES (?, 't1')")
+    .run(personId);
   assert.equal(ready(), null);
 
   db.sqlite.exec("UPDATE tenants SET agenda_ready_at='2026-01-02T00:00:00Z' WHERE id='t1'");
   db.sqlite
-    .prepare("UPDATE professionals SET start_hour='09:00' WHERE id=?")
-    .run(inserted.lastInsertRowid);
+    .prepare("UPDATE agenda_schedules SET start_hour='09:00' WHERE person_id=?")
+    .run(personId);
+  assert.equal(ready(), null);
+
+  db.sqlite.exec("UPDATE tenants SET agenda_ready_at='2026-01-02T12:00:00Z' WHERE id='t1'");
+  db.sqlite.prepare('UPDATE business_people SET active=0 WHERE id=?').run(personId);
   assert.equal(ready(), null);
 
   db.sqlite.exec("UPDATE tenants SET agenda_ready_at='2026-01-03T00:00:00Z' WHERE id='t1'");
-  db.sqlite.prepare('DELETE FROM professionals WHERE id=?').run(inserted.lastInsertRowid);
+  db.sqlite.prepare('DELETE FROM business_people WHERE id=?').run(personId);
   assert.equal(ready(), null);
 });
 

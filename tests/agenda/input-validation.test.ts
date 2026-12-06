@@ -73,7 +73,8 @@ test('Profissionais podem ser cadastrados, editados e excluídos com os dados do
   assert.equal(created.status, 200);
   const { id } = (await created.json()) as { id: number };
   assert.equal(
-    db.sqlite.prepare('SELECT working_days FROM professionals WHERE id=?').get(id)?.working_days,
+    db.sqlite.prepare('SELECT working_days FROM agenda_schedules WHERE person_id=?').get(id)
+      ?.working_days,
     '[1,2]',
   );
   const edited = await owner.call('PATCH', professionals, {
@@ -86,7 +87,11 @@ test('Profissionais podem ser cadastrados, editados e excluídos com os dados do
   });
   assert.equal(edited.status, 200);
   const record = db.sqlite
-    .prepare('SELECT name,cro_crm,working_days,catalog_scope_json FROM professionals WHERE id=?')
+    .prepare(
+      `SELECT p.name, p.professional_registry AS cro_crm, s.working_days, s.catalog_scope_json
+       FROM business_people p JOIN agenda_schedules s ON s.person_id = p.id
+       WHERE p.id=?`,
+    )
     .get(id);
   assert.deepEqual(
     { ...record },

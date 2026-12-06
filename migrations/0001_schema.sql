@@ -357,26 +357,39 @@ CREATE TABLE attendance_simulation_attempts (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   at INTEGER NOT NULL
 );
--- [5. Agenda & Professionals]
-CREATE TABLE professionals (
-  id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  tenant_id       TEXT NOT NULL REFERENCES tenants(id),
-  name            TEXT NOT NULL,
-  cro_crm         TEXT,
-  working_days    TEXT NOT NULL DEFAULT '[1,2,3,4,5]', -- 0=Dom .. 6=Sáb
-  start_hour      TEXT NOT NULL DEFAULT '08:00',
-  end_hour        TEXT NOT NULL DEFAULT '18:00',
-  break_start     TEXT DEFAULT '12:00',
-  break_end       TEXT DEFAULT '13:00',
-  color           TEXT NOT NULL DEFAULT '#10b981',
-  active          INTEGER NOT NULL DEFAULT 1,
-  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
-, plan_priority INTEGER, catalog_scope_json TEXT, daily_hours_json TEXT);
--- [5. Agenda & Professionals]
+-- [1. Account & Workspaces]
+CREATE TABLE business_people (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  roles_json TEXT NOT NULL DEFAULT '["resource","handoff"]' CHECK(json_valid(roles_json) AND json_type(roles_json)='array'),
+  professional_registry TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_business_people_tenant ON business_people(tenant_id, active, position, id);
+-- [5. Agenda & Schedules]
+CREATE TABLE agenda_schedules (
+  person_id INTEGER PRIMARY KEY REFERENCES business_people(id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  working_days TEXT NOT NULL DEFAULT '[1,2,3,4,5]', -- 0=Dom .. 6=Sáb
+  start_hour TEXT NOT NULL DEFAULT '08:00',
+  end_hour TEXT NOT NULL DEFAULT '18:00',
+  break_start TEXT DEFAULT '12:00',
+  break_end TEXT DEFAULT '13:00',
+  color TEXT NOT NULL DEFAULT '#10b981',
+  plan_priority INTEGER,
+  catalog_scope_json TEXT,
+  daily_hours_json TEXT
+);
+CREATE INDEX idx_agenda_schedules_tenant ON agenda_schedules(tenant_id, person_id);
+-- [5. Agenda & Schedules]
 CREATE TABLE appointment_blocks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
-  professional_id INTEGER NOT NULL REFERENCES professionals(id),
+  professional_id INTEGER NOT NULL REFERENCES business_people(id),
   starts_at TEXT NOT NULL,
   ends_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -558,7 +571,7 @@ CREATE TABLE appointments (
   confirmed_at TEXT,
   confirmed_by TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  professional_id INTEGER REFERENCES professionals(id),
+  professional_id INTEGER REFERENCES business_people(id),
   professional_name TEXT,
   ends_at TEXT,
   created_by_name TEXT,
@@ -881,7 +894,6 @@ WHERE ai_reply_key IS NOT NULL;
 CREATE INDEX idx_appointments_origin ON appointments(tenant_id,origin_conversation_id);
 CREATE INDEX idx_appointments_tenant ON appointments(tenant_id,scheduled_at);
 CREATE INDEX idx_blocks_tenant ON appointment_blocks(tenant_id,professional_id,starts_at);
-CREATE INDEX idx_professionals_tenant ON professionals (tenant_id, active);
 
 -- --- 6. CRM & Follow-up ---
 CREATE INDEX overview_conversions_created ON conversation_conversions(tenant_id,created_at);
@@ -1188,11 +1200,11 @@ WHEN NOT EXISTS(
   SELECT RAISE(ABORT,'SIMULATION_ACCESS_CHANGED');
 END;
 
--- --- 5. Agenda & Professionals ---
+-- --- 5. Agenda & Schedules ---
 CREATE TRIGGER appointment_insert_guard BEFORE INSERT ON appointments
 WHEN NEW.status!='canceled' BEGIN
   SELECT CASE WHEN NEW.ends_at IS NULL OR NEW.ends_at<=NEW.scheduled_at OR NOT EXISTS(
-    SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
+    SELECT 1 FROM business_people WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
     THEN RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED') END;
   SELECT CASE WHEN EXISTS(SELECT 1 FROM appointments WHERE tenant_id=NEW.tenant_id AND status!='canceled'
     AND professional_id=NEW.professional_id
@@ -1203,13 +1215,13 @@ WHEN NEW.status!='canceled' BEGIN
 END;
 CREATE TRIGGER appointment_professional_required_on_insert BEFORE INSERT ON appointments
 WHEN NOT EXISTS (
-  SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id
+  SELECT 1 FROM business_people WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id
 ) BEGIN
   SELECT RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED');
 END;
 CREATE TRIGGER appointment_professional_required_on_update BEFORE UPDATE OF professional_id ON appointments
 WHEN NOT EXISTS (
-  SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id
+  SELECT 1 FROM business_people WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id
 ) BEGIN
   SELECT RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED');
 END;
@@ -1217,7 +1229,7 @@ CREATE TRIGGER appointment_update_guard BEFORE UPDATE ON appointments
 WHEN NEW.status!='canceled' AND (NEW.scheduled_at IS NOT OLD.scheduled_at OR NEW.ends_at IS NOT OLD.ends_at
   OR NEW.professional_id IS NOT OLD.professional_id OR OLD.status='canceled') BEGIN
   SELECT CASE WHEN NEW.ends_at IS NULL OR NEW.ends_at<=NEW.scheduled_at OR NOT EXISTS(
-    SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
+    SELECT 1 FROM business_people WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
     THEN RAISE(ABORT,'VALID_APPOINTMENT_REQUIRED') END;
   SELECT CASE WHEN EXISTS(SELECT 1 FROM appointments WHERE tenant_id=NEW.tenant_id AND id!=NEW.id AND status!='canceled'
     AND professional_id=NEW.professional_id
@@ -1227,7 +1239,7 @@ WHEN NEW.status!='canceled' AND (NEW.scheduled_at IS NOT OLD.scheduled_at OR NEW
     AND starts_at<NEW.ends_at AND ends_at>NEW.scheduled_at) THEN RAISE(ABORT,'APPOINTMENT_CONFLICT') END;
 END;
 CREATE TRIGGER block_professional_guard BEFORE INSERT ON appointment_blocks BEGIN
-  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM professionals WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM business_people WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)
     THEN RAISE(ABORT,'BLOCK_PROFESSIONAL_INVALID') END;
 END;
 CREATE TRIGGER crm_booking_stage AFTER INSERT ON appointments
@@ -1243,13 +1255,17 @@ BEGIN
     AND crm_stage_id IS NOT (SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1)
     AND EXISTS (SELECT 1 FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1);
 END;
-CREATE TRIGGER professional_added AFTER INSERT ON professionals BEGIN
+CREATE TRIGGER agenda_schedule_added AFTER INSERT ON agenda_schedules BEGIN
   UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
 END;
-CREATE TRIGGER professional_removed AFTER DELETE ON professionals BEGIN
+CREATE TRIGGER agenda_schedule_removed AFTER DELETE ON agenda_schedules BEGIN
   UPDATE tenants SET agenda_ready_at=NULL WHERE id=OLD.tenant_id;
 END;
-CREATE TRIGGER professional_schedule_changed AFTER UPDATE OF working_days,start_hour,end_hour,break_start,break_end,active,catalog_scope_json ON professionals BEGIN
+CREATE TRIGGER agenda_schedule_changed AFTER UPDATE OF working_days,start_hour,end_hour,break_start,break_end,daily_hours_json,catalog_scope_json ON agenda_schedules BEGIN
+  UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
+END;
+CREATE TRIGGER business_person_active_changed AFTER UPDATE OF active ON business_people
+WHEN NEW.active IS NOT OLD.active BEGIN
   UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
 END;
 CREATE TRIGGER tracking_appointment_confirmed AFTER UPDATE OF confirmed_at ON appointments

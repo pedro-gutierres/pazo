@@ -28,6 +28,7 @@ import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/te
 import { crmStages, recordPaymentClaim } from '../../src/crm';
 import type { Env, InboundJob } from '../../src/shared/types';
 import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
+import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
 
 const crm = '/api/workspace/crm';
@@ -766,12 +767,12 @@ test('an appointment promotes an open opportunity and reopens a lost one as a ne
   const incoming = await inbound(env, 'book');
   const id = incoming.conversationId;
   const path = conversations + '/' + id + '/crm';
-  const professional = Number(
-    db.sqlite
-      .prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
-    VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`)
-      .run().lastInsertRowid,
-  );
+  const professional = seedPersonWithSchedule(db.sqlite, 'a', {
+    name: 'Equipe',
+    workingDays: '[0,1,2,3,4,5,6]',
+    startHour: '08:00',
+    endHour: '18:00',
+  });
   const book = (slot: string) =>
     db.sqlite
       .prepare(`INSERT INTO appointments(tenant_id,contact_name,scheduled_at,status,

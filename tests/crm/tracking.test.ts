@@ -24,6 +24,7 @@ import { extractJobs } from '../../src/channels';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
+import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const phoneId = '123456789';
@@ -849,10 +850,14 @@ test('records only a successful handoff and the first appointment confirmation',
     1,
   );
 
-  const professional = db.sqlite
-    .prepare(`INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
-    VALUES('a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00')`)
-    .run();
+  const professional = {
+    lastInsertRowid: seedPersonWithSchedule(db.sqlite, 'a', {
+      name: 'Equipe',
+      workingDays: '[0,1,2,3,4,5,6]',
+      startHour: '08:00',
+      endHour: '18:00',
+    }),
+  };
   seedCatalogFixture(db.sqlite, 'a', [
     {
       id: 'consulta',

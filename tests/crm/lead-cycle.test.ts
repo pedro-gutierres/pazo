@@ -6,6 +6,7 @@ import { ensureConversation } from '../../src/channels';
 import { conversationCrm, recordPaymentClaim, resolvePaymentClaim } from '../../src/crm';
 import { expireStaleLeads } from '../../src/crm/stale-leads';
 import { MockD1Database } from '../helpers/d1-mock';
+import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const day = 86_400_000;
@@ -16,10 +17,7 @@ async function setup() {
   db.sqlite.prepare(`INSERT INTO tenants(id,name,vertical) VALUES('t','Studio','agenda')`).run();
   db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
-  const professional = Number(
-    db.sqlite.prepare(`INSERT INTO professionals(tenant_id,name,active) VALUES('t','Bia',1)`).run()
-      .lastInsertRowid,
-  );
+  const professional = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bia', active: 1 });
   const d1 = db as unknown as D1Database;
   const sql = (query: string, ...args: (string | number | null)[]) =>
     db.sqlite.prepare(query).run(...args);

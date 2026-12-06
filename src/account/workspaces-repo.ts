@@ -131,7 +131,7 @@ export async function countActiveWorkspaceProfessionals(
   tenantId: string,
 ): Promise<number> {
   const proRow = await db
-    .prepare('SELECT COUNT(*) AS total FROM professionals WHERE tenant_id = ?1 AND active = 1')
+    .prepare('SELECT COUNT(*) AS total FROM business_people WHERE tenant_id = ?1 AND active = 1')
     .bind(tenantId)
     .first<{ total: number }>();
   return Number(proRow?.total ?? 0);

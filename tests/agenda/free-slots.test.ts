@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test';
 import { freeServiceSlots, freeSlotsOnDay } from '../../src/agenda/availability';
 import type { ProfessionalRecord } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
+import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 
 // 07/01/2030 é segunda-feira; 06/01/2030, domingo.
 function setup(t: TestContext) {
@@ -20,12 +21,23 @@ function setup(t: TestContext) {
       breakEnd: '10:30',
     },
   ) => {
-    const id = db.sqlite
-      .prepare(`INSERT INTO professionals(tenant_id,name,start_hour,end_hour,break_start,break_end)
-        VALUES('t',?,?,?,?,?)`)
-      .run(name, hours.start, hours.end, hours.breakStart, hours.breakEnd).lastInsertRowid;
+    const id = seedPersonWithSchedule(db.sqlite, 't', {
+      name,
+      startHour: hours.start,
+      endHour: hours.end,
+      breakStart: hours.breakStart,
+      breakEnd: hours.breakEnd,
+    });
     return {
-      ...db.sqlite.prepare('SELECT * FROM professionals WHERE id=?').get(id),
+      ...db.sqlite
+        .prepare(
+          `SELECT p.id, p.tenant_id, p.name, p.professional_registry AS cro_crm,
+                  s.working_days, s.start_hour, s.end_hour, s.break_start, s.break_end,
+                  s.color, p.active, p.created_at, s.plan_priority, s.catalog_scope_json, s.daily_hours_json
+           FROM business_people p JOIN agenda_schedules s ON s.person_id = p.id
+           WHERE p.id = ?`,
+        )
+        .get(id),
     } as ProfessionalRecord;
   };
   const book = (pro: ProfessionalRecord, start: string, end: string, status = 'scheduled') =>
@@ -116,9 +128,9 @@ test('Horários de um serviço consideram só quem o atende e o profissional esc
   const caio = s.professional('Caio');
   const inativa = s.professional('Duda');
   s.db.sqlite
-    .prepare(`UPDATE professionals SET catalog_scope_json=? WHERE id=?`)
+    .prepare(`UPDATE agenda_schedules SET catalog_scope_json=? WHERE person_id=?`)
     .run(JSON.stringify({ mode: 'only', ids: ['outro'] }), caio.id);
-  s.db.sqlite.prepare('UPDATE professionals SET active=0 WHERE id=?').run(inativa.id);
+  s.db.sqlite.prepare('UPDATE business_people SET active=0 WHERE id=?').run(inativa.id);
   s.book(bia, '2030-01-07 08:00', '2030-01-07 10:00');
   const service = { id: 'corte', duration: '30 min' };
   const free = (professionalId?: number) =>

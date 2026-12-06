@@ -95,11 +95,12 @@ const referencingRules = `SELECT r.name FROM rules r WHERE r.tenant_id=?1 AND (
   OR EXISTS (SELECT 1 FROM json_each(r.steps_json,'$.products') WHERE json_extract(value,'$.id')=?2))`;
 
 const professionalsGuard = (tenantParam: string, snapshotParam: string) =>
-  `(SELECT count(*) FROM professionals WHERE tenant_id=${tenantParam})=json_array_length(${snapshotParam})
+  `(SELECT count(*) FROM business_people bp JOIN agenda_schedules s ON s.person_id=bp.id AND s.tenant_id=bp.tenant_id WHERE bp.tenant_id=${tenantParam})=json_array_length(${snapshotParam})
     AND NOT EXISTS (SELECT 1 FROM json_each(${snapshotParam}) input WHERE NOT EXISTS
-      (SELECT 1 FROM professionals p WHERE p.tenant_id=${tenantParam} AND p.id=json_extract(input.value,'$.id')
-       AND p.active IS json_extract(input.value,'$.active')
-       AND p.catalog_scope_json IS json_extract(input.value,'$.scope')))`;
+      (SELECT 1 FROM business_people bp JOIN agenda_schedules s ON s.person_id=bp.id AND s.tenant_id=bp.tenant_id
+       WHERE bp.tenant_id=${tenantParam} AND bp.id=json_extract(input.value,'$.id')
+       AND bp.active IS json_extract(input.value,'$.active')
+       AND s.catalog_scope_json IS json_extract(input.value,'$.scope')))`;
 
 /** Nomes das regras que usam o item do catálogo. */
 export async function rulesUsingCatalogItem(db: D1Database, tenantId: string, itemId: string) {
@@ -216,8 +217,8 @@ export async function writeCatalog(
     if (action.kind === 'delete') {
       return [
         db
-          .prepare(`UPDATE professionals SET catalog_scope_json=?1
-            WHERE tenant_id=?2 AND id=?3 AND catalog_scope_json IS ?4
+          .prepare(`UPDATE agenda_schedules SET catalog_scope_json=?1
+            WHERE tenant_id=?2 AND person_id=?3 AND catalog_scope_json IS ?4
               AND NOT EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=?2 AND id=?5)`)
           .bind(
             pro.catalog_scope_json ?? null,
@@ -230,8 +231,8 @@ export async function writeCatalog(
     }
     return [
       db
-        .prepare(`UPDATE professionals SET catalog_scope_json=?1
-          WHERE tenant_id=?2 AND id=?3
+        .prepare(`UPDATE agenda_schedules SET catalog_scope_json=?1
+          WHERE tenant_id=?2 AND person_id=?3
             AND EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=?2 AND id=?4 AND revision=?5)`)
         .bind(pro.catalog_scope_json ?? null, tenant.id, pro.id, itemId, revision),
     ];

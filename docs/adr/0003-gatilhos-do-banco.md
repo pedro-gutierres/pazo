@@ -56,9 +56,10 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 | 27 | `attendance_simulation_retry` | `attendance_simulation_requests` | `BEFORE UPDATE` | `attendance` | `atomic_behavior` | Registra tentativa ao renovar lease de simulação pendente, mantendo o limite ativo. |
 | 28 | `attendance_claude_alert` | `attendance_claude_circuits` | `AFTER UPDATE` | `attendance` | `atomic_behavior` | Enfileira alerta operacional na transição atômica `incident_id NULL -> preenchido`, sem duplicidade. |
 | 29 | `crm_booking_stage` | `appointments` | `AFTER INSERT` | `crm` | `atomic_behavior` | Move conversa de origem para a etapa Agendado (abrindo novo ciclo se ganha/perdida) em todo agendamento. |
-| 30 | `professional_added` | `professionals` | `AFTER INSERT` | `agenda` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` como rede de segurança até a revalidação de disponibilidade. |
-| 31 | `professional_removed` | `professionals` | `AFTER DELETE` | `agenda` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` como rede de segurança ao remover profissional. |
-| 32 | `professional_schedule_changed` | `professionals` | `AFTER UPDATE` | `agenda` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` ao alterar expediente, pausa, ativo ou escopo de serviços. |
+| 30 | `agenda_schedule_added` | `agenda_schedules` | `AFTER INSERT` | `agenda` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` como rede de segurança até a revalidação de disponibilidade. |
+| 31 | `agenda_schedule_removed` | `agenda_schedules` | `AFTER DELETE` | `agenda` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` como rede de segurança ao remover expediente. |
+| 32 | `agenda_schedule_changed` | `agenda_schedules` | `AFTER UPDATE` | `agenda` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` ao alterar expediente, pausa, horários por dia ou escopo de serviços. |
+| 32b | `business_person_active_changed` | `business_people` | `AFTER UPDATE` | `account` | `atomic_behavior` | Invalida `tenants.agenda_ready_at` quando uma pessoa do negócio é ativada ou pausada. |
 | 33 | `tracking_appointment_confirmed` | `appointments` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Emite evento `appointment.confirmed` na transição atômica para confirmado. |
 | 34 | `tracking_appointment_created` | `appointments` | `AFTER INSERT` | `crm` | `atomic_behavior` | Emite `appointment.created` (e `appointment.confirmed` se criado confirmado) e CAPI `LeadSubmitted`. |
 | 35 | `crm_claim_new_cycle` | `payment_claims` | `AFTER INSERT` | `crm` | `atomic_behavior` | Abre novo ciclo no Funil quando um cliente já ganho informa novo pagamento. |

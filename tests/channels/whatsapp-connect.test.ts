@@ -75,8 +75,9 @@ async function seedWorkspacesAndUsers(db: MockD1Database) {
     INSERT INTO team_members(id,team_id,user_id,role,all_workspaces)
     SELECT 'tm-recepcao','team-alpha',id,'member',0 FROM users WHERE email='recepcao@alpha.com';
     INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-recepcao','clinica-a');
-    INSERT INTO professionals(tenant_id,name,working_days,start_hour,end_hour)
-    VALUES ('clinica-a','Equipe','[0,1,2,3,4,5,6]','08:00','18:00');
+    INSERT INTO business_people(tenant_id,name) VALUES ('clinica-a','Equipe');
+    INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
+    SELECT id,'clinica-a','[0,1,2,3,4,5,6]','08:00','18:00' FROM business_people WHERE tenant_id='clinica-a';
   `);
 }
 
@@ -336,7 +337,7 @@ test('Staff access is restricted and appointments retain their creator', async (
     );
   }
   const professionalId = await db
-    .prepare("SELECT id FROM professionals WHERE tenant_id='clinica-a'")
+    .prepare("SELECT id FROM business_people WHERE tenant_id='clinica-a'")
     .first('id');
   seedCatalogFixture(db.sqlite, 'clinica-a', [
     {

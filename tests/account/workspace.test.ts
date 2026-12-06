@@ -266,7 +266,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(
     (
       await db
-        .prepare('SELECT count(*) AS n FROM professionals WHERE tenant_id = ?1')
+        .prepare('SELECT count(*) AS n FROM business_people WHERE tenant_id = ?1')
         .bind(ws1Id)
         .first<{ n: number }>()
     )?.n,
