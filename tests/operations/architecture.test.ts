@@ -455,6 +455,11 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Abre novo ciclo no Funil quando um cliente já ganho informa novo pagamento.',
   },
+  crm_charge_informed_new_cycle: {
+    domain: 'crm',
+    category: 'atomic_behavior',
+    reason: 'Abre novo ciclo no Funil quando uma cobrança pendente muda para informed.',
+  },
   crm_sale_stage: {
     domain: 'crm',
     category: 'atomic_behavior',
@@ -760,6 +765,10 @@ function collectMetrics() {
     const normalizedFile = file.replace(/\\/g, '/');
     const raw = fs.readFileSync(file, 'utf8');
     for (const match of raw.matchAll(clinicRe)) {
+      // O modelo de nicho de saúde (`health_clinic`) define o vocabulário "paciente(s)" como dado.
+      if (normalizedFile === 'src/shared/vertical-contract.ts' && /^pacientes?$/i.test(match[0])) {
+        continue;
+      }
       findings.clinicVocabulary.push({
         file: normalizedFile,
         line: lineAt(raw, match.index ?? 0),

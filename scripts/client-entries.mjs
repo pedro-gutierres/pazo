@@ -11,6 +11,7 @@ const lazyPanels = [
   ['inbox/followup', 'crm/followup-page.ts'],
   ['inbox/overview', 'overview/overview-page.ts'],
   ['inbox/team', 'team/team-page.ts'],
+  ['inbox/simulation', 'simulation/simulation-page.ts'],
 ];
 
 export const PANEL_ENTRIES = [['inbox/dashboard', 'dashboard/dashboard-entry.ts'], ...lazyPanels];
@@ -28,7 +29,6 @@ export const PANEL_TEST_MODULES = [
   ['inbox/agenda', 'agenda/agenda-page.ts'],
   ['inbox/business', 'business/business-page.ts'],
   ['inbox/support', 'support/support-panel.ts'],
-  ['inbox/simulation', 'simulation/simulation-page.ts'],
 ];
 
 export const PUBLIC_MODULE_ENTRIES = [

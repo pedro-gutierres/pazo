@@ -224,6 +224,11 @@ function DashboardShell({
                 ref={dashboardRefs.activationRoot}
                 class="flex flex-col gap-4"
               ></div>
+              <div
+                id="activationSimulationSlot"
+                ref={dashboardRefs.activationSimulationSlot}
+                class="flex flex-col gap-4"
+              ></div>
             </div>
           </section>
           <section

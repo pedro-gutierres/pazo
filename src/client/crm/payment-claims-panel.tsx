@@ -149,7 +149,7 @@ function paint(busy: string | null = null, error = '') {
 async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
   paint(claim.id);
   try {
-    const response = await apiFetch('/api/workspace/crm/payment-claims', {
+    const response = await apiFetch('/api/payments/charges', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: claim.id, confirm, value }),
@@ -170,7 +170,7 @@ async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
 /** Busca os pagamentos informados do negócio aberto; sem `force`, só uma vez por negócio. */
 export async function refreshPaymentClaims(force = false) {
   const tenantId = currentUser.value?.tenantId;
-  const enabled = Boolean(tenantId) && currentAccess.value?.modules?.crm === true;
+  const enabled = Boolean(tenantId && currentAccess.value);
   if (!enabled) {
     claims = [];
     total = 0;
@@ -181,7 +181,7 @@ export async function refreshPaymentClaims(force = false) {
   loadedTenant = tenantId;
   const current = ++request;
   try {
-    const response = await apiFetch('/api/workspace/crm/payment-claims');
+    const response = await apiFetch('/api/payments/charges');
     if (!response.ok || current !== request || tenantId !== currentUser.value?.tenantId) return;
     const data = (await response.json()) as { claims?: PaymentClaim[]; total?: number };
     claims = data.claims ?? [];

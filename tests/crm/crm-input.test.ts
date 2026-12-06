@@ -10,7 +10,7 @@ import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const stagesRoute = '/api/workspace/crm/stages';
 const reasonsRoute = '/api/workspace/crm/lost-reasons';
-const claimsRoute = '/api/workspace/crm/payment-claims';
+const claimsRoute = '/api/payments/charges';
 const followupRoute = '/api/workspace/followup/config';
 
 const step = {
@@ -163,7 +163,7 @@ test('Funil e Follow-up mantêm as regras de cada operação e salvam corpos vá
   for (const [method, route, body, error] of [
     ['PUT', stagesRoute, { stages: [] }, 'Informe entre 3 e 30 estágios e a revisão do funil.'],
     ['PUT', reasonsRoute, { lost_reasons: ['Preço', 'preço'] }, 'Remova os motivos repetidos.'],
-    ['POST', claimsRoute, { id: 'pagamento' }, 'Confirmação inválido.'],
+    ['POST', claimsRoute, { id: 'pagamento' }, 'Confirmação inválida.'],
     ['PATCH', cardRoute, { tags: ['ok', '!!'] }, 'Tag inválida.'],
     [
       'PATCH',

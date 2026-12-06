@@ -270,6 +270,15 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         .bind(ws1Id)
         .first<{ n: number }>()
     )?.n,
+    1,
+  );
+  assert.equal(
+    (
+      await db
+        .prepare('SELECT count(*) AS n FROM agenda_schedules WHERE tenant_id = ?1')
+        .bind(ws1Id)
+        .first<{ n: number }>()
+    )?.n,
     0,
   );
 

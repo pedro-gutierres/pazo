@@ -1,0 +1,26 @@
+import { requireSession, type RequestPortalContext } from '../account';
+import { chargeResolutionBody, listPendingCharges, submitChargeResolution } from '../payments';
+import { jsonResponse, readJsonBody } from '../shared/http';
+import type { Env } from '../shared/types';
+
+const chargeBodyLimit = 32 * 1024;
+
+export async function handlePaymentsRoutes(
+  request: Request,
+  env: Env,
+  url: URL,
+  portal: RequestPortalContext,
+  ctx?: ExecutionContext,
+) {
+  if (url.pathname !== '/api/payments/charges') return null;
+  const auth = await requireSession(request, env, portal);
+  if ('response' in auth) return auth.response;
+  const { tenant, user } = auth;
+  if (request.method === 'GET') {
+    return jsonResponse(await listPendingCharges(env.DB, tenant.id));
+  }
+  if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+  const body = await readJsonBody(request, chargeResolutionBody, chargeBodyLimit);
+  const actor = { id: user.id, name: user.name || user.email };
+  return jsonResponse(await submitChargeResolution(env, tenant.id, actor, body, ctx));
+}

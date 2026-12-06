@@ -1,3 +1,4 @@
+export { chargeResolutionBody, type ChargeResolutionInput } from './charges-contract';
 export {
   ChargeError,
   pendingInformedCharges,
@@ -8,3 +9,4 @@ export {
   type ChargeSubjectType,
   type InformedCharge,
 } from './charges-repo';
+export { listPendingCharges, submitChargeResolution } from './charges-service';

@@ -103,6 +103,7 @@ async function createWorkspace(
 
   const professionalIds: number[] = [];
   const pros = options.professionals ?? [{ name: 'Dra. Ana', workingDays: [0, 1, 2, 3, 4, 5, 6] }];
+  await db.prepare('DELETE FROM business_people WHERE tenant_id = ?1').bind(workspace.id).run();
   for (const pro of pros) {
     const inserted = await db
       .prepare(`INSERT INTO business_people (tenant_id, name, active) VALUES (?1, ?2, 1)`)
@@ -2724,7 +2725,7 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
   }
   assert.match(mock.whatsappMessages[0], /equipe vai conferir/);
 
-  const list = await api(env, '/api/workspace/crm/payment-claims', ws.cookie);
+  const list = await api(env, '/api/payments/charges', ws.cookie);
   assert.equal(list.status, 200);
   const { claims } = (await list.json()) as { claims: any[] };
   assert.deepEqual(
@@ -2749,7 +2750,7 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
     { product_name: 'Guia Digital', value_cents: 2900 },
   ]);
 
-  const confirm = await api(env, '/api/workspace/crm/payment-claims', ws.cookie, {
+  const confirm = await api(env, '/api/payments/charges', ws.cookie, {
     id: claims[0].id,
     confirm: true,
     value: 29,
@@ -2766,7 +2767,7 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
     .first<{ kind: string }>();
   assert.equal(stage?.kind, 'won');
 
-  const again = await api(env, '/api/workspace/crm/payment-claims', ws.cookie, {
+  const again = await api(env, '/api/payments/charges', ws.cookie, {
     id: claims[0].id,
     confirm: true,
   });

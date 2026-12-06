@@ -107,6 +107,7 @@ export async function handleProfileRoutes(
           business: tenant ? serializeWorkspaceSummary(tenant) : null,
         });
       } catch (err) {
+        if (err instanceof AppError) throw err;
         logError('API_ROUTE_FAILED', {
           tenant_id: dbUser.tenant_id,
           error: err,
@@ -153,6 +154,7 @@ export async function handleProfileRoutes(
         'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
       });
     } catch (err) {
+      if (err instanceof AppError) throw err;
       if (String(err).includes('UNIQUE'))
         return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
       return jsonResponse({ error: 'Não foi possível atualizar o e-mail.' }, 500);

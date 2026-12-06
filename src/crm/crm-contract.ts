@@ -33,14 +33,6 @@ export type CrmStagesInput = v.InferOutput<typeof crmStagesBody>;
 export const lostReasonsBody = v.object({ lost_reasons: v.optional(v.array(v.string())) });
 export type LostReasonsInput = v.InferOutput<typeof lostReasonsBody>;
 
-/** Corpo de POST /api/workspace/crm/payment-claims: confirma ou descarta um pagamento informado. */
-export const paymentClaimBody = v.object({
-  id: optionalText,
-  confirm: optionalFlag,
-  value: v.optional(v.nullable(v.number())),
-});
-export type PaymentClaimInput = v.InferOutput<typeof paymentClaimBody>;
-
 /** Corpo de PATCH /api/channels/{canal}/conversations/{id}/crm: só os campos enviados mudam. */
 export const conversationCrmBody = v.object({
   stage_id: optionalText,

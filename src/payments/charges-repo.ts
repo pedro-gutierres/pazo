@@ -10,10 +10,10 @@ export type ChargeStatus = 'pending' | 'informed' | 'confirmed' | 'discarded';
 
 export type InformedCharge = {
   id: string;
-  conversation_id: string;
-  channel: string;
+  conversation_id: string | null;
+  channel: string | null;
   contact_name: string | null;
-  external_contact_id: string;
+  external_contact_id: string | null;
   product_name: string;
   value_cents: number | null;
   created_at: string;
@@ -67,8 +67,8 @@ export async function recordInformedCharge(
 const chargeColumns = `ch.id,ch.conversation_id,c.channel,ct.name AS contact_name,c.external_contact_id,
   ch.subject_name AS product_name,ch.amount_cents AS value_cents,ch.created_at`;
 const chargeTables = `FROM charges ch
-  JOIN conversations c ON c.id=ch.conversation_id AND c.tenant_id=ch.tenant_id
-  LEFT JOIN contacts ct ON ct.id=c.contact_id`;
+  LEFT JOIN conversations c ON c.id=ch.conversation_id AND c.tenant_id=ch.tenant_id
+  LEFT JOIN contacts ct ON ct.id=COALESCE(ch.contact_id,c.contact_id) AND ct.tenant_id=ch.tenant_id`;
 
 /** Os 100 pagamentos informados mais antigos e o total pendente de conferência. */
 export async function pendingInformedCharges(db: D1Database, tenantId: string) {
@@ -99,22 +99,30 @@ export async function resolveInformedCharge(
   if (!charge) throw new ChargeError('Pagamento informado não encontrado.', 404);
   if (charge.status !== 'informed')
     throw new ChargeError('Este pagamento já foi resolvido. Atualize a página.', 409);
-  const resolve = db
-    .prepare(`UPDATE charges SET status=?3,resolved_at=datetime('now'),resolved_by=?4
-      WHERE tenant_id=?1 AND id=?2 AND status='informed'`)
-    .bind(input.tenantId, input.id, input.confirm ? 'confirmed' : 'discarded', input.actor.id);
   const alreadyResolved = () =>
     new ChargeError('Este pagamento já foi resolvido. Atualize a página.', 409);
   if (!input.confirm) {
-    if (!(await resolve.run()).meta.changes) throw alreadyResolved();
+    const discard = db
+      .prepare(`UPDATE charges SET status='discarded',resolved_at=datetime('now'),resolved_by=?3
+        WHERE tenant_id=?1 AND id=?2 AND status='informed'`)
+      .bind(input.tenantId, input.id, input.actor.id);
+    if (!(await discard.run()).meta.changes) throw alreadyResolved();
     return { sale: false };
   }
   const cents = input.valueCents ?? charge.value_cents;
   if (cents === null) throw new ChargeError('Informe o valor recebido.');
+  const confirm = db
+    .prepare(`UPDATE charges SET status='confirmed',amount_cents=?4,resolved_at=datetime('now'),resolved_by=?3
+      WHERE tenant_id=?1 AND id=?2 AND status='informed'`)
+    .bind(input.tenantId, input.id, input.actor.id, cents);
+  if (!charge.conversation_id || !charge.channel) {
+    if (!(await confirm.run()).meta.changes) throw alreadyResolved();
+    return { sale: false };
+  }
   // A venda depende de a confirmação ter entrado: se outra pessoa resolveu a cobrança entre a
   // leitura e a gravação, nada é gravado e quem chegou depois é avisado.
   const [resolved, sale] = await db.batch([
-    resolve,
+    confirm,
     insertSale(db, {
       id: crypto.randomUUID(),
       tenantId: input.tenantId,

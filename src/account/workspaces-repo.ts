@@ -118,6 +118,14 @@ export async function insertWorkspaceWithinPlanLimit(
       params.createdAt,
       params.ownerUserId,
     );
+  const insertOwnerPerson = db
+    .prepare(
+      `INSERT INTO business_people (tenant_id, name, user_id, roles_json, position, active)
+       SELECT t.id, COALESCE(NULLIF(TRIM(u.name), ''), t.name), u.id, '["resource","handoff"]', 0, 1
+       FROM tenants t JOIN users u ON u.id = t.owner_user_id
+       WHERE t.id = ?1 AND NOT EXISTS (SELECT 1 FROM business_people WHERE tenant_id = t.id)`,
+    )
+    .bind(params.id);
   const addonStatements = params.addons.map((addon) =>
     db
       .prepare(`INSERT OR IGNORE INTO business_addons(tenant_id,addon)
@@ -126,6 +134,7 @@ export async function insertWorkspaceWithinPlanLimit(
   );
   const [created] = await db.batch([
     insertTenant,
+    insertOwnerPerson,
     initAgendaAttendanceStatement(db, params.id, 'pazo'),
     ...addonStatements,
   ]);

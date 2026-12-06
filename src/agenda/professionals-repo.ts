@@ -67,6 +67,39 @@ export async function createProfessional(
     active?: boolean;
   },
 ): Promise<number> {
+  const firstPerson = await db
+    .prepare(
+      `SELECT p.id, s.person_id AS has_schedule,
+         (SELECT COUNT(*) FROM business_people WHERE tenant_id = ?1) AS total
+       FROM business_people p
+       LEFT JOIN agenda_schedules s ON s.person_id = p.id AND s.tenant_id = p.tenant_id
+       WHERE p.tenant_id = ?1
+       ORDER BY p.position ASC, p.id ASC
+       LIMIT 1`,
+    )
+    .bind(tenantId)
+    .first<{ id: number; has_schedule: number | null; total: number }>();
+  if (firstPerson && firstPerson.total === 1 && firstPerson.has_schedule === null) {
+    const ownerPersonId = firstPerson.id;
+    const saved = await upsertProfessionalSchedule(db, tenantId, ownerPersonId, {
+      name: input.name,
+      croCrm: input.croCrm,
+      workingDays:
+        Array.isArray(input.workingDays) && input.workingDays.length > 0
+          ? input.workingDays
+          : [1, 2, 3, 4, 5],
+      startHour: input.startHour || '08:00',
+      endHour: input.endHour || '18:00',
+      breakStart: input.breakStart,
+      breakEnd: input.breakEnd,
+      dailyHoursJson: input.dailyHoursJson,
+      catalogScope: input.catalogScope,
+      color: input.color,
+      active: input.active,
+    });
+    if (saved) return ownerPersonId;
+  }
+
   const workingDaysJson = JSON.stringify(
     Array.isArray(input.workingDays) && input.workingDays.length > 0
       ? input.workingDays
@@ -162,18 +195,26 @@ export async function updateProfessional(
     scheduleBindings.push(updates.color.trim());
   }
 
-  const personUpdate = updateBusinessPersonStatement(db, tenantId, id, {
-    name: updates.name,
-    professionalRegistry: updates.croCrm,
-    active: updates.active,
-  });
+  const hasScheduleStep =
+    scheduleSets.length > 0 || Boolean(updates.expectedCatalogScope || updates.expectedHours);
+  const personUpdate = updateBusinessPersonStatement(
+    db,
+    tenantId,
+    id,
+    {
+      name: updates.name,
+      professionalRegistry: updates.croCrm,
+      active: updates.active,
+    },
+    { requirePreviousChange: hasScheduleStep },
+  );
 
   if (scheduleSets.length === 0 && !personUpdate) return false;
 
   const statements: D1PreparedStatement[] = [];
   let primaryIndex = 0;
 
-  if (scheduleSets.length > 0 || updates.expectedCatalogScope || updates.expectedHours) {
+  if (hasScheduleStep) {
     if (scheduleSets.length === 0) {
       // Sem alteração direta no expediente, mas há trava otimista no expediente.
       scheduleSets.push('color = color');
@@ -225,6 +266,74 @@ export async function updateProfessional(
 
   const results = await db.batch(statements);
   return (results[primaryIndex]?.meta.changes ?? 0) > 0;
+}
+
+/** Cria ou atualiza o expediente de uma pessoa já existente em `business_people`. */
+export async function upsertProfessionalSchedule(
+  db: D1Database,
+  tenantId: string,
+  personId: number,
+  input: {
+    name?: string;
+    croCrm?: string | null;
+    workingDays: number[];
+    startHour: string;
+    endHour: string;
+    breakStart?: string | null;
+    breakEnd?: string | null;
+    dailyHoursJson?: string | null;
+    catalogScope?: ProfessionalScope;
+    color?: string;
+    active?: boolean;
+  },
+): Promise<boolean> {
+  const workingDaysJson = JSON.stringify(
+    input.workingDays.length > 0 ? input.workingDays : [1, 2, 3, 4, 5],
+  );
+  const upsertSchedule = db
+    .prepare(
+      `INSERT INTO agenda_schedules
+         (person_id, tenant_id, working_days, start_hour, end_hour, break_start, break_end, daily_hours_json, color, catalog_scope_json)
+       SELECT id, tenant_id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+       FROM business_people
+       WHERE id = ?1 AND tenant_id = ?2
+       ON CONFLICT(person_id) DO UPDATE SET
+         working_days = excluded.working_days,
+         start_hour = excluded.start_hour,
+         end_hour = excluded.end_hour,
+         break_start = excluded.break_start,
+         break_end = excluded.break_end,
+         daily_hours_json = excluded.daily_hours_json,
+         catalog_scope_json = COALESCE(excluded.catalog_scope_json, agenda_schedules.catalog_scope_json)`,
+    )
+    .bind(
+      personId,
+      tenantId,
+      workingDaysJson,
+      input.startHour,
+      input.endHour,
+      input.breakStart?.trim() || null,
+      input.breakEnd?.trim() || null,
+      input.dailyHoursJson ?? null,
+      input.color || '#10b981',
+      input.catalogScope ? JSON.stringify(input.catalogScope) : null,
+    );
+  const statements: D1PreparedStatement[] = [upsertSchedule];
+  const personUpdate = updateBusinessPersonStatement(
+    db,
+    tenantId,
+    personId,
+    {
+      name: input.name,
+      professionalRegistry: input.croCrm,
+      active: input.active,
+    },
+    { requirePreviousChange: true },
+  );
+  if (personUpdate) statements.push(personUpdate);
+  statements.push(refreshAgendaAfterProfessionalChange(db, tenantId));
+  const [saved] = await db.batch(statements);
+  return (saved?.meta.changes ?? 0) > 0;
 }
 
 export async function deleteProfessional(

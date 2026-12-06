@@ -989,7 +989,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     )
   ).json()) as any;
   assert.equal(ownerAWsBefore.hasTeamDirectory, false);
-  assert.equal(ownerAWsBefore.workspaces[0].team_structure, null);
+  assert.equal(ownerAWsBefore.workspaces[0].team_structure, 'solo');
 
   // Duas pessoas ativas aparecem como equipe em /api/workspaces.
   await db

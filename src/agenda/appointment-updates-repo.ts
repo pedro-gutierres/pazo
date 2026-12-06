@@ -134,7 +134,10 @@ export async function confirmUpcomingAppointmentForContact(
       WHERE tenant_id=?1 AND id=(SELECT id FROM appointments
         WHERE tenant_id=?1 AND origin_channel=?7
         AND ((?7='instagram' AND origin_conversation_id=?3)
-          OR (?7='whatsapp' AND contact_phone=?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)))
+          OR (?7='whatsapp' AND (
+            contact_phone=?2
+            OR (contact_id IS NOT NULL AND contact_id=(SELECT c.contact_id FROM conversations c WHERE c.id=?3 AND c.tenant_id=?1))
+          ) AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)))
         AND status='scheduled' AND (?7='instagram' OR date(scheduled_at)=date('now','-3 hours','+1 day'))
         AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
         ORDER BY scheduled_at,id LIMIT 1)

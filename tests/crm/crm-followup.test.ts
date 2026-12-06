@@ -403,7 +403,7 @@ test('Pagamento informado só pode ser confirmado ou descartado pelo negócio qu
     subjectName: 'Guia',
     amountCents: 1500,
   });
-  const route = crm + '/payment-claims';
+  const route = '/api/payments/charges';
   const list = await owner.call('GET', route);
   assert.equal(list.status, 200);
   const {

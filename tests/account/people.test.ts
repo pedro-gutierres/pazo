@@ -61,3 +61,29 @@ test('Pessoas do negócio: cria pessoa com expediente e deriva sozinho/equipe pe
   assert.equal((await listBusinessPeople(d1, 't1')).length, 1);
   assert.equal((await listProfessionals(d1, 't1')).length, 1);
 });
+
+test('Pessoas do negócio: updateProfessional mantém atomicidade quando o guard otimista do expediente falha', async () => {
+  const db = createDb();
+  const d1 = db as unknown as D1Database;
+
+  const p1 = await createProfessional(d1, 't1', {
+    name: 'Carla',
+    startHour: '09:00',
+    endHour: '18:00',
+  });
+
+  // Guard otimista com horário defasado deve falhar sem alterar business_people.name
+  const updated = await updateProfessional(d1, 't1', p1, {
+    name: 'Nome Indevido',
+    startHour: '10:00',
+    expectedHours: {
+      start_hour: '08:00',
+      end_hour: '18:00',
+      break_start: null,
+      break_end: null,
+    },
+  });
+  assert.equal(updated, false);
+  const person = await getBusinessPersonById(d1, 't1', p1);
+  assert.equal(person?.name, 'Carla');
+});

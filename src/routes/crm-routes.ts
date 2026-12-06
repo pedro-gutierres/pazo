@@ -9,13 +9,10 @@ import {
   getFollowupConfig,
   getFollowupJobs,
   listFollowupTemplates,
-  listPendingPaymentClaims,
   lostReasonsBody,
-  paymentClaimBody,
   saveCrmLostReasons,
   saveCrmStages,
   saveFollowupConfig,
-  submitPaymentClaimResolution,
   updateConversationCrm,
   type Actor,
 } from '../crm';
@@ -58,13 +55,10 @@ export async function workspaceCrmRoutes(
   url: URL,
   tenant: Tenant,
   canManage: boolean,
-  actor: Actor,
-  ctx?: ExecutionContext,
+  _actor: Actor,
+  _ctx?: ExecutionContext,
 ) {
   const path = url.pathname;
-  if (path === '/api/workspace/crm/payment-claims') {
-    return paymentClaimRoutes(request, env, tenant, actor, ctx);
-  }
   const crm = [
     '/api/workspace/crm/pipeline',
     '/api/workspace/crm/stages',
@@ -126,26 +120,6 @@ export async function workspaceCrmRoutes(
       return jsonResponse(await getFollowupJobs(env.DB, tenant.id));
     }
     return jsonResponse({ error: 'Método inválido.' }, 405);
-  } catch (error) {
-    return failure(error);
-  }
-}
-
-async function paymentClaimRoutes(
-  request: Request,
-  env: Env,
-  tenant: Tenant,
-  actor: Actor,
-  ctx?: ExecutionContext,
-) {
-  if (!parseWorkspaceModules(tenant).crm) return disabled();
-  try {
-    if (request.method === 'GET') {
-      return jsonResponse(await listPendingPaymentClaims(env.DB, tenant.id));
-    }
-    if (request.method !== 'POST') return jsonResponse({ error: 'Método inválido.' }, 405);
-    const body = await readJsonBody(request, paymentClaimBody, crmBodyLimit);
-    return jsonResponse(await submitPaymentClaimResolution(env, tenant.id, actor, body, ctx));
   } catch (error) {
     return failure(error);
   }

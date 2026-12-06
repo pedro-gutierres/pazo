@@ -60,6 +60,8 @@ const root = dashboardMounts.attendanceSimulation;
 if (root) {
   const container: HTMLElement = root;
   const draftSlot = dashboardMounts.draftSimulationSlot;
+  const activationSlot = dashboardMounts.activationSimulationSlot;
+  let hostSlot: 'rules' | 'activation' = 'rules';
   const input = createRef<HTMLInputElement>();
   let preview = '';
   const playing = new Set<HTMLMediaElement>();
@@ -118,8 +120,9 @@ if (root) {
     const state = active();
     const ready = !blocker;
     const editable = canManage && ready && !state.sending;
-    // Sem regras salvas, o simulador da lista não tem o que testar; no editor ele testa o rascunho.
-    container.hidden = !canManage || (!draftRule && !rules.length);
+    // Sem regras nem ofertas salvas, o simulador não tem o que testar; no editor ele testa o rascunho.
+    const hasBusinessAttendance = ruleId === businessAttendanceId && !blocker;
+    container.hidden = !canManage || (!draftRule && !rules.length && !hasBusinessAttendance);
     container.dataset.channelTheme = channel;
     const resetDisabled =
       !state.turns.length &&
@@ -465,12 +468,20 @@ if (root) {
       if (!draft && !draftRule) return;
       draftRule = draft;
       draftError = onError;
-      (draft ? draftSlot : home)?.append(root);
+      const target = draft ? draftSlot : hostSlot === 'activation' ? activationSlot : home;
+      target?.append(root);
       refresh();
       if (draft) {
         root.hidden = false;
         input.current?.focus();
       }
+    },
+    mountAt(slot) {
+      hostSlot = slot;
+      if (!draftRule) {
+        (slot === 'activation' ? activationSlot : home)?.append(root);
+      }
+      refresh();
     },
     refresh,
     pause,

@@ -163,6 +163,13 @@ export async function ensureWhatsAppConversation(
 }
 
 export async function ensureInstagramConversation(db: D1Database, job: InstagramInboundJob) {
+  const activeAccount = await db
+    .prepare(`SELECT a.id FROM channel_accounts a JOIN tenants t ON t.id=a.tenant_id
+    WHERE a.id=?1 AND a.tenant_id=?2 AND a.channel='instagram' AND a.status='connected'
+      AND a.connection_version=?3 AND a.external_account_id=?4 AND t.active=1`)
+    .bind(job.channelAccountId, job.tenantId, job.connectionVersion, job.externalAccountId)
+    .first<{ id: number }>();
+  if (!activeAccount) return null;
   const contactRecord = await ensureContact(db, job.tenantId, {
     instagramId: job.externalContactId,
   });

@@ -5,11 +5,11 @@
 
 ## Contexto
 
-O schema consolidado em `migrations/0001_schema.sql` concentra **50 gatilhos** (`CREATE TRIGGER`). Parte deles atua como trava de integridade ou concorrência (abortando gravações inválidas em ambiente distribuído), enquanto outra parte executa efeitos colaterais de domínio (mudança de etapa no Funil, geração de eventos de rastreamento, cancelamento de filas, alertas operacionais).
+O schema consolidado em `migrations/0001_schema.sql` concentra **53 gatilhos** (`CREATE TRIGGER`). Parte deles atua como trava de integridade ou concorrência (abortando gravações inválidas em ambiente distribuído), enquanto outra parte executa efeitos colaterais de domínio (mudança de etapa no Funil, geração de eventos de rastreamento, cancelamento de filas, alertas operacionais).
 
 No Cloudflare D1 não existem transações interativas multi-viagem (`BEGIN` … chamadas JS … `COMMIT`): a unidade atômica é uma única instrução SQL ou um único `db.batch([...])`. Por isso, efeitos que precisam acontecer na mesma gravação que a tabela de origem — ou que dependem de valores `OLD` vs `NEW` em atualizações condicionais — historicamente foram colocados em gatilhos.
 
-O risco de manter gatilhos sem inventário é o "comportamento invisível": quem lê apenas o código TypeScript não percebe que um `INSERT` em `conversation_conversions` move o lead para a etapa ganha, ou que pausar a IA em `tenants` cancela respostas e libera cotas automaticamente.
+O risco de manter gatilhos sem inventário é o "comportamento invisível": quem lê apenas o código TypeScript não percebe que um `INSERT` em `conversation_conversions` move o lead para a etapa ganha, ou que pausar a IA em `channel_accounts` cancela respostas e libera cotas automaticamente.
 
 ## Decisão
 
@@ -21,7 +21,7 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 2. **Comportamento que precisa da mesma gravação (`atomic_behavior` — fica no banco com registro, comentário no TypeScript e teste):** efeito colateral que precisa ser atômico com a escrita de origem porque (a) a tabela de origem é escrita por múltiplos fluxos/domínios, (b) depende de transição `OLD -> NEW` sem corrida de leitura-gravação, ou (c) é acionado dentro de outro gatilho / `INSERT OR IGNORE` / `db.batch` idempotente. Cada ponto relevante no TypeScript do domínio dono carrega um comentário curto citando o gatilho.
 3. **Comportamento que pode ir para o código (`move_to_code` — migrar para o repositório TypeScript):** efeito sem condição `OLD -> NEW` e com um único ponto de escrita no código, onde um `db.batch` no repositório oferece a mesma atomicidade com leitura explícita.
 
-### Inventário e classificação dos 50 gatilhos
+### Inventário e classificação dos 53 gatilhos
 
 | # | Gatilho | Tabela / Vista | Momento | Domínio dono | Categoria | Motivo / Decisão |
 |---|---|---|---|---|---|---|
@@ -63,6 +63,7 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 | 33 | `tracking_appointment_confirmed` | `appointments` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Emite evento `appointment.confirmed` na transição atômica para confirmado. |
 | 34 | `tracking_appointment_created` | `appointments` | `AFTER INSERT` | `crm` | `atomic_behavior` | Emite `appointment.created` (e `appointment.confirmed` se criado confirmado) e CAPI `LeadSubmitted`. |
 | 35 | `crm_charge_new_cycle` | `charges` | `AFTER INSERT` | `crm` | `atomic_behavior` | Abre novo ciclo no Funil quando um cliente já ganho informa novo pagamento. |
+| 35b | `crm_charge_informed_new_cycle` | `charges` | `AFTER UPDATE` | `crm` | `atomic_behavior` | Abre novo ciclo no Funil quando uma cobrança pendente passa para `informed`. |
 | 36 | `crm_sale_stage` | `conversation_conversions` | `AFTER INSERT` | `crm` | `atomic_behavior` | Recalcula `deal_value_cents` do ciclo atual e move conversa aberta para Fechado. |
 | 37 | `tracking_conversion_recorded` | `conversation_conversions` | `AFTER INSERT` | `crm` | `atomic_behavior` | Emite `conversion.recorded` e CAPI `Purchase` na mesma gravação da venda. |
 | 38 | `crm_qualifying_stage` | `attendance_qualification_evidence` | `AFTER INSERT` | `crm` | `atomic_behavior` | Move lead inicial (ou abre novo ciclo de lead ganho) para Qualificando ao registrar evidência da IA. |
@@ -82,8 +83,8 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 ### Resumo numérico
 
 - **13 travas (`guard`)** — permanecem no banco.
-- **37 comportamentos atômicos (`atomic_behavior`)** — permanecem no banco com registro, teste e comentários no TypeScript do domínio dono.
-- **1 comportamento para o código (`move_to_code`)** — `tracking_webhook_removed`, migrado para `deleteWorkspaceWebhook` na tarefa 2.6b (reduzindo o total de gatilhos para 50).
+- **40 comportamentos atômicos (`atomic_behavior`)** — permanecem no banco com registro, teste e comentários no TypeScript do domínio dono.
+- **1 comportamento para o código (`move_to_code`)** — `tracking_webhook_removed`, migrado para `deleteWorkspaceWebhook` na tarefa 2.6b.
 
 ## Consequências
 
@@ -93,7 +94,7 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 - A atomicidade contra corridas no Cloudflare D1 é preservada onde o código sozinho exigiria múltiplas idas ao banco.
 
 ### Negativas / Trade-offs
-- Mantém 50 gatilhos no SQLite após a 2.6b, exigindo disciplina ao evoluir tabelas referenciadas (sempre revisar gatilhos associados e atualizar testes e o roteiro de ajuste D1).
+- Mantém 53 gatilhos no SQLite, exigindo disciplina ao evoluir tabelas referenciadas (sempre revisar gatilhos associados e atualizar testes e o roteiro de ajuste D1).
 
 ## Alternativas Consideradas
 

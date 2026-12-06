@@ -3,20 +3,16 @@ export {
   crmStagesBody,
   followupConfigBody,
   lostReasonsBody,
-  paymentClaimBody,
   type ConversationCrmInput,
   type CrmStagesInput,
   type FollowupConfigInput,
   type FollowupStepInput,
   type LostReasonsInput,
-  type PaymentClaimInput,
 } from './crm-contract';
 export {
   getCrmPipeline,
-  listPendingPaymentClaims,
   saveCrmLostReasons,
   saveCrmStages,
-  submitPaymentClaimResolution,
   updateConversationCrm,
 } from './crm-service';
 export {

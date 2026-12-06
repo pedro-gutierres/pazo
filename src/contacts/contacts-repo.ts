@@ -72,7 +72,7 @@ export async function ensureContact(
   const [, , selected] = await db.batch<ContactRecord>([
     db
       .prepare(
-        `INSERT INTO contacts(id,tenant_id,name,phone,whatsapp_bsuid,instagram_id)
+        `INSERT OR IGNORE INTO contacts(id,tenant_id,name,phone,whatsapp_bsuid,instagram_id)
          SELECT ?5,?1,?6,?2,?3,?4 WHERE NOT EXISTS (${match})`,
       )
       .bind(tenantId, phone, bsuid, igId, crypto.randomUUID(), name),

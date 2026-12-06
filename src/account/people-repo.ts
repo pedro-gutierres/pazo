@@ -95,6 +95,7 @@ export function updateBusinessPersonStatement(
     position?: number;
     active?: boolean;
   },
+  options?: { requirePreviousChange?: boolean },
 ): D1PreparedStatement | null {
   const sets: string[] = [];
   const bindings: (string | number | null)[] = [];
@@ -129,9 +130,10 @@ export function updateBusinessPersonStatement(
   const idIdx = idx++;
   const tenantIdx = idx++;
   bindings.push(id, tenantId);
+  const guard = options?.requirePreviousChange ? ' AND changes() = 1' : '';
   return db
     .prepare(
-      `UPDATE business_people SET ${sets.join(', ')} WHERE id = ?${idIdx} AND tenant_id = ?${tenantIdx}`,
+      `UPDATE business_people SET ${sets.join(', ')} WHERE id = ?${idIdx} AND tenant_id = ?${tenantIdx}${guard}`,
     )
     .bind(...bindings);
 }

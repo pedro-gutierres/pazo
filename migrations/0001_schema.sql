@@ -487,9 +487,9 @@ CREATE TABLE contacts (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE INDEX idx_contacts_tenant_phone ON contacts(tenant_id, phone) WHERE phone IS NOT NULL;
-CREATE INDEX idx_contacts_tenant_bsuid ON contacts(tenant_id, whatsapp_bsuid) WHERE whatsapp_bsuid IS NOT NULL;
-CREATE INDEX idx_contacts_tenant_instagram ON contacts(tenant_id, instagram_id) WHERE instagram_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_contacts_tenant_phone ON contacts(tenant_id, phone) WHERE phone IS NOT NULL;
+CREATE UNIQUE INDEX idx_contacts_tenant_bsuid ON contacts(tenant_id, whatsapp_bsuid) WHERE whatsapp_bsuid IS NOT NULL;
+CREATE UNIQUE INDEX idx_contacts_tenant_instagram ON contacts(tenant_id, instagram_id) WHERE instagram_id IS NOT NULL;
 CREATE TABLE contact_addresses (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -669,6 +669,7 @@ CREATE TABLE appointments (
   origin_conversation_id TEXT REFERENCES conversations(id),
   origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
 , ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','paid')));
+CREATE INDEX idx_appointments_contact_id ON appointments(tenant_id, contact_id) WHERE contact_id IS NOT NULL;
 -- [6. CRM & Follow-up]
 CREATE TABLE crm_tags (
   id TEXT PRIMARY KEY,
@@ -728,6 +729,16 @@ CREATE UNIQUE INDEX charges_informed_subject
 CREATE INDEX charges_tenant_status ON charges(tenant_id, status, created_at, id);
 CREATE TRIGGER crm_charge_new_cycle AFTER INSERT ON charges
 WHEN NEW.status='informed' AND NEW.conversation_id IS NOT NULL
+BEGIN
+  UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL,
+    crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1),
+    stage_updated_at=datetime('now')
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
+    AND EXISTS (SELECT 1 FROM crm_workspaces WHERE id=NEW.tenant_id)
+    AND EXISTS (SELECT 1 FROM crm_effective_stages WHERE conversation_id=NEW.conversation_id AND kind='won');
+END;
+CREATE TRIGGER crm_charge_informed_new_cycle AFTER UPDATE OF status ON charges
+WHEN NEW.status='informed' AND OLD.status<>'informed' AND NEW.conversation_id IS NOT NULL
 BEGIN
   UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL,
     crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1),

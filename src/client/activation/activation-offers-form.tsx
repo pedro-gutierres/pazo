@@ -1,3 +1,4 @@
+import { useRef } from 'preact/hooks';
 import type { CatalogEntry } from '../../catalog/catalog-contract';
 import type { AttendanceSelection } from '../../app/attendance-selection-contract';
 import { pz } from '../../shared/pz-classes';
@@ -23,6 +24,12 @@ export function ActivationOffersForm({
 }) {
   const { selection, offers, error, saving, dirty } = view;
   const agenda = selection.vertical === 'agenda';
+  const savedGuidance = useRef(new Map<string, string>());
+  if (!agenda) {
+    for (const product of selection.products) {
+      if (product.guidance) savedGuidance.current.set(product.id, product.guidance);
+    }
+  }
   const ids = agenda ? selection.service_ids : selection.products.map((item) => item.id);
   const indexed = new Map(offers.map((offer) => [offer.id, offer]));
   const ordered = [
@@ -57,13 +64,15 @@ export function ActivationOffersForm({
                     ...selection,
                     service_ids: checked ? [...ids, id] : ids.filter((item) => item !== id),
                   });
-                else
+                else {
+                  const guidance = savedGuidance.current.get(id);
                   onChange({
                     ...selection,
                     products: checked
-                      ? [...selection.products, { id }]
+                      ? [...selection.products, guidance ? { id, guidance } : { id }]
                       : selection.products.filter((item) => item.id !== id),
                   });
+                }
               }}
             />
             {name}

@@ -23,6 +23,7 @@ import { handleInstagramWebhook } from './instagram-webhook-routes';
 import { handleMediaRoutes } from './media-routes';
 import { handleOverviewRoutes } from './overview-routes';
 import { handleMainOnlyPageRoutes, handlePageRoutes } from './pages-routes';
+import { handlePaymentsRoutes } from './payments-routes';
 import { handleProfileRoutes } from './profile-routes';
 import { handleRuleRoutes } from './rules-routes';
 import { handleTeamRoutes } from './team-routes';
@@ -135,11 +136,11 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
       isPathOrPrefix(url.pathname, '/api/agenda'),
     (c) => handleAgendaRoutes(c.request, c.env, c.url, c.ctx, c.portal),
   ),
-  route(
-    'attendance_selection',
-    'main_and_team',
-    (url) => url.pathname === '/api/attendance/selection',
-    (c) => handleAttendanceSelectionRoutes(c.request, c.env, c.portal),
+  route('attendance_selection', 'main_and_team', prefix('/api/attendance/selection'), (c) =>
+    handleAttendanceSelectionRoutes(c.request, c.env, c.portal),
+  ),
+  route('payments', 'main_and_team', prefix('/api/payments'), (c) =>
+    handlePaymentsRoutes(c.request, c.env, c.url, c.portal, c.ctx),
   ),
   route('catalog', 'main_and_team', prefix('/api/catalog'), (c) =>
     handleCatalogRoutes(c.request, c.env, c.url, c.portal),

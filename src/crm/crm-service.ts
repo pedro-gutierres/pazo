@@ -1,9 +1,4 @@
-import type {
-  ConversationCrmInput,
-  CrmStagesInput,
-  LostReasonsInput,
-  PaymentClaimInput,
-} from './crm-contract';
+import type { ConversationCrmInput, CrmStagesInput, LostReasonsInput } from './crm-contract';
 import {
   crmPipeline,
   CrmInputError,
@@ -15,8 +10,6 @@ import {
   type Actor,
   type Input,
 } from './crm-repo';
-import { startIntegrationDeliveries } from './integration-deliveries';
-import { pendingInformedCharges, resolveInformedCharge } from '../payments';
 import { validReais } from './tracking-repo';
 import type { Env } from '../shared/types';
 
@@ -105,36 +98,6 @@ export async function saveCrmLostReasons(
   return {
     lost_reasons: await replaceLostReasons(db, tenantId, input.lost_reasons),
   };
-}
-
-export function listPendingPaymentClaims(db: D1Database, tenantId: string) {
-  return pendingInformedCharges(db, tenantId);
-}
-
-export async function submitPaymentClaimResolution(
-  env: Env,
-  tenantId: string,
-  actor: Actor,
-  body: PaymentClaimInput,
-  ctx?: ExecutionContext,
-) {
-  const id = requiredText(body.id, 100, 'Pagamento');
-  const confirm = body.confirm;
-  if (confirm === undefined) throw new CrmInputError('Confirmação inválido.');
-  const hasValue = body.value != null;
-  const valueCents = hasValue ? validReais(body.value) : null;
-  if (hasValue && valueCents === null) {
-    throw new CrmInputError('Informe um valor positivo em reais.');
-  }
-  const result = await resolveInformedCharge(env.DB, {
-    tenantId,
-    id,
-    confirm,
-    actor,
-    valueCents,
-  });
-  if (result.sale) startIntegrationDeliveries(env, ctx, tenantId);
-  return { ok: true, ...result };
 }
 
 export function updateConversationCrm(

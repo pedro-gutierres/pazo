@@ -69,4 +69,12 @@ test('Contatos: deduplica por telefone/BSUID/Instagram e gerencia endereços sal
   assert.equal(await deleteContactAddress(d1, 't1', addr1), true);
   assert.equal((await listContactAddresses(d1, 't1', first.id)).length, 1);
   assert.equal((await listContacts(d1, 't1')).length, 1);
+
+  // Índices UNIQUE parciais impedem duplicidade em ensureContact concorrente
+  const [c1, c2] = await Promise.all([
+    ensureContact(d1, 't1', { phone: '5511888887777', name: 'Ana' }),
+    ensureContact(d1, 't1', { phone: '5511888887777', name: 'Ana' }),
+  ]);
+  assert.equal(c1.id, c2.id);
+  assert.equal((await listContacts(d1, 't1')).length, 2);
 });

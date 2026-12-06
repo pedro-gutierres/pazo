@@ -1,5 +1,8 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { pauseAttendanceSimulation } from '../simulation/simulation-hooks';
+import {
+  mountAttendanceSimulation,
+  pauseAttendanceSimulation,
+} from '../simulation/simulation-hooks';
 import { loadBusinessSettingsView } from '../channels/whatsapp-connect';
 import { loadInstagramStatus } from '../channels/instagram-connect';
 import { loadBusinessConfig } from '../business/business-page';
@@ -175,6 +178,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     managerOnly: true,
     loadModule: () => import('../rules/rules-page'),
     enter: ({ load, options, previousView, focusField }) => {
+      mountAttendanceSimulation('rules');
       void Promise.all([
         load(options),
         previousView !== 'regras' ? loadRuleChannels() : undefined,
@@ -187,11 +191,17 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     managerOnly: true,
     enter: ({ options, focusField }) => {
       if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
+      const simulation = usesBusinessAttendance()
+        ? import('../simulation/simulation-page').then(() =>
+            mountAttendanceSimulation('activation'),
+          )
+        : undefined;
       void loadOnboarding()
         .then(() =>
           Promise.all([
             loadRuleChannels(Boolean(activationOffersVertical())),
             loadActivationOffers(),
+            simulation,
           ]),
         )
         .then(focusField);

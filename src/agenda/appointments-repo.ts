@@ -1,4 +1,5 @@
 import { catalogItemsJsonSql } from '../catalog';
+import { ensureContact } from '../contacts';
 import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
 import { businessAttendanceId } from '../app/attendance-selection-contract';
 import { checkAppointmentConflict } from './availability';
@@ -10,6 +11,7 @@ export interface AppointmentRecord {
   service_id: string | null;
   id: number;
   tenant_id: string;
+  contact_id?: string | null;
   contact_phone: string | null;
   origin_conversation_id?: string | null;
   origin_channel?: string;
@@ -235,12 +237,16 @@ export async function createAppointment(
             .bind(tenantId, phone, phoneNumberId ?? null)
             .first<string>('id')
         : null;
+    const manualContactId =
+      !aiAction && !origin && phone
+        ? (await ensureContact(db, tenantId, { phone, name: contactName })).id
+        : null;
     // Gatilhos na gravação: `appointment_insert_guard` valida conflito/profissional;
     // `crm_booking_stage` move a conversa de origem para Agendado; `tracking_appointment_created` emite eventos.
     const result = await db
       .prepare(
         `INSERT INTO appointments (tenant_id, contact_id, contact_phone, contact_name, service_name, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision)
-       SELECT ?1, (SELECT c.contact_id FROM conversations c WHERE c.id=?13 AND c.tenant_id=?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
+       SELECT ?1, COALESCE((SELECT c.contact_id FROM conversations c WHERE c.id=?13 AND c.tenant_id=?1), ?25), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
          CASE WHEN ?6='confirmed' THEN datetime('now') END,CASE WHEN ?6='confirmed' THEN 'human' END,?18,?21
        WHERE (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
          AND ${matchingServiceSnapshot('?1', '?9', '?22', '?23')}`,
@@ -270,6 +276,7 @@ export async function createAppointment(
         service?.catalogSnapshot ?? null,
         service?.scope ?? null,
         Number(aiAction?.catalog === true),
+        manualContactId,
       )
       .run();
     if (!result.meta.changes)

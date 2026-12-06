@@ -73,8 +73,57 @@ test('Pagamentos (charges): deduplica cobrança informada, vincula contact_id e 
   assert.equal((second as PromiseRejectedResult).reason.status, 409);
 
   const after = db.sqlite
-    .prepare('SELECT status, resolved_by FROM charges WHERE id=?')
-    .get(listed.claims[0]!.id) as { status: string; resolved_by: number | null };
+    .prepare('SELECT status, resolved_by, amount_cents FROM charges WHERE id=?')
+    .get(listed.claims[0]!.id) as {
+    status: string;
+    resolved_by: number | null;
+    amount_cents: number | null;
+  };
   assert.equal(after.status, 'confirmed');
   assert.equal(after.resolved_by, userId);
+  assert.equal(after.amount_cents, 29700);
+});
+
+test('Pagamentos (charges): grava amount_cents ao confirmar cobrança sem valor prévio e funciona sem CRM', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t2', 'Loja Sem Funil', 'store')`)
+    .run();
+  connectWhatsAppFixture(db.sqlite, 't2', { phone: '100200301' });
+  const d1 = db as unknown as D1Database;
+  const userId = Number(
+    db.sqlite
+      .prepare(
+        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('t2','loja@pazo.test','h','Dono','user')`,
+      )
+      .run().lastInsertRowid,
+  );
+  const conv = await ensureConversation(d1, 't2', 'whatsapp', '100200301', '5511977770000', 'Bia');
+
+  await recordInformedCharge(d1, {
+    tenantId: 't2',
+    conversationId: conv.id,
+    subjectType: 'product',
+    subjectId: 'p-1',
+    subjectName: 'Camiseta',
+    amountCents: null,
+    method: 'pix',
+  });
+
+  const listed = await pendingInformedCharges(d1, 't2');
+  assert.equal(listed.total, 1);
+  const res = await resolveInformedCharge(d1, {
+    tenantId: 't2',
+    id: listed.claims[0]!.id,
+    confirm: true,
+    actor: { id: userId, name: 'Dono' },
+    valueCents: 8990,
+  });
+  assert.equal(res.sale, false);
+  const confirmed = db.sqlite
+    .prepare('SELECT status, amount_cents FROM charges WHERE id=?')
+    .get(listed.claims[0]!.id) as { status: string; amount_cents: number | null };
+  assert.equal(confirmed.status, 'confirmed');
+  assert.equal(confirmed.amount_cents, 8990);
 });

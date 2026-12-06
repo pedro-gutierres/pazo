@@ -175,6 +175,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   await env.DB.prepare('UPDATE users SET name=?2 WHERE email=?1')
     .bind(email, String(overrides.adminName || 'Responsável'))
     .run();
+  await env.DB.prepare('DELETE FROM business_people WHERE tenant_id=?1').bind(workspace.id).run();
   const insertedPro = await env.DB.prepare(
     "INSERT INTO business_people (tenant_id,name,active) VALUES (?1,'Profissional',1)",
   )

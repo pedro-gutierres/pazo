@@ -1,5 +1,6 @@
+import { listBusinessPeople } from '../account';
 import type { BotConfig, ProfessionalRecord } from '../shared/types';
-import { listProfessionals, updateProfessional } from './professionals-repo';
+import { listProfessionals, upsertProfessionalSchedule } from './professionals-repo';
 
 export interface DailyShift {
   start: string;
@@ -83,7 +84,7 @@ export async function syncSoloProfessional(
   config: BotConfig,
   isHealth: boolean,
 ): Promise<number | undefined> {
-  const active = await listProfessionals(db, tenantId, true);
+  const active = await listBusinessPeople(db, tenantId, true);
   const [person] = active;
   if (active.length !== 1 || !person) return;
 
@@ -145,7 +146,7 @@ export async function syncSoloProfessional(
     }
   }
 
-  await updateProfessional(db, tenantId, person.id, {
+  await upsertProfessionalSchedule(db, tenantId, person.id, {
     name,
     croCrm,
     workingDays,
