@@ -126,11 +126,9 @@ WHERE (t.vertical='agenda' AND NOT EXISTS (
 ORDER BY t.name, t.id, c.channel;
 ```
 
-Em cada negócio listado, confira as ofertas e aproveite as preferências da origem em Ativação.
-Se os canais usavam regras diferentes, escolha qual representa o atendimento compartilhado.
-A primeira gravação solta os vínculos antigos no mesmo lote e pausa o atendimento para que as
-ofertas novas sejam revistas antes de religar cada canal. Repita a consulta para conferir se
-todos os vínculos foram substituídos antes de retirar a leitura antiga do Worker.
+Preserve as preferências em `attendance_settings` antes de retirar os vínculos antigos.
+Se os canais usavam regras diferentes, escolha qual representa o atendimento compartilhado
+na cópia de homologação. Grave a seleção em Ativação e revise cada canal.
 
 ### Conversão da base anterior ao Marco 1
 

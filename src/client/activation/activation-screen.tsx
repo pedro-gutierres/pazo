@@ -55,7 +55,6 @@ export type ActivationActions = {
   onSave: (channel: SupportedChannel) => void;
   onEditRule: (channel: SupportedChannel) => void;
   onOffersChange?: (selection: AttendanceSelection) => void;
-  onOffersSource?: (channel: SupportedChannel) => void;
   onOffersSave?: () => void;
   onPreferencesChange?: (settings: AttendanceSettings) => void;
   onPreferencesSave?: () => void;
@@ -279,7 +278,6 @@ export function ActivationScreen({
             view={state.offers.view}
             active={state.offers.active}
             onChange={actions.onOffersChange}
-            onChooseSource={actions.onOffersSource}
             onSave={actions.onOffersSave}
           />
         )}

@@ -141,7 +141,7 @@ async function createWorkspace(
     )
     .bind(workspace.id, now)
     .run();
-  if (catalogItems?.length) seedCatalogFixture(db.sqlite, workspace.id, catalogItems);
+  seedCatalogFixture(db.sqlite, workspace.id, catalogItems ?? baseCatalog());
   connectWhatsAppFixture(db.sqlite, workspace.id, {
     phone: 'phone-' + workspace.id,
     token: encryptedToken,
@@ -153,18 +153,63 @@ async function createWorkspace(
 }
 
 async function createRule(env: Env, cookie: string, name: string, definition: RuleDefinition) {
-  const response = await api(env, '/api/rules', cookie, {
-    name,
-    steps: definition.steps,
-    behavior: { ...immediate, ...(definition.behavior ?? {}) },
-  });
-  const payload = (await response.json()) as any;
-  assert.equal(response.status, 201, JSON.stringify(payload));
-  return payload.rule as {
-    id: string;
-    steps: any;
-    behavior: any;
-  };
+  const behavior = { ...immediate, ...definition.behavior };
+  const { steps } = definition;
+  if ('qualification_questions' in steps) {
+    const response = await api(env, '/api/rules', cookie, { name, steps, behavior });
+    const payload = (await response.json()) as any;
+    assert.equal(response.status, 201, JSON.stringify(payload));
+    return payload.rule as { id: string; steps: any; behavior: any };
+  }
+
+  const endpoint = '/api/attendance/selection';
+  const { selection: previous } = (await (await api(env, endpoint, cookie)).json()) as any;
+  const offers =
+    'products' in steps
+      ? { vertical: 'store', products: steps.products }
+      : {
+          vertical: 'agenda',
+          service_ids: 'service_ids' in steps ? steps.service_ids : ['avaliacao'],
+          delay_tolerance: 'delay_tolerance' in steps ? steps.delay_tolerance : undefined,
+        };
+  const selected = await api(
+    env,
+    endpoint,
+    cookie,
+    {
+      ...offers,
+      updated_at: previous?.updated_at ?? null,
+      allow_catalog_actions: false,
+    },
+    'PUT',
+  );
+  assert.equal(selected.status, 200, await selected.clone().text());
+  const common = '/api/attendance/settings';
+  const { settings } = (await (await api(env, common, cookie)).json()) as any;
+  const saved = await api(
+    env,
+    common,
+    cookie,
+    {
+      updated_at: settings.updated_at ?? null,
+      behavior,
+      faq_items: steps.faq_items ?? [],
+      objections: 'objections' in steps ? (steps.objections ?? []) : [],
+      escalation: 'escalation_rule' in steps ? steps.escalation_rule : undefined,
+    },
+    'PUT',
+  );
+  assert.equal(saved.status, 200, await saved.clone().text());
+  return { id: 'attendance:business', steps, behavior };
+}
+
+function switchAttendanceType(db: MockD1Database, tenantId: string, vertical: string) {
+  db.sqlite.prepare('UPDATE tenants SET vertical=? WHERE id=?').run(vertical, tenantId);
+  if (vertical === 'consultive' || vertical === 'store') {
+    db.sqlite
+      .prepare("INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES(?,'agenda')")
+      .run(tenantId);
+  }
 }
 
 async function setChannelFunnel(
@@ -173,7 +218,20 @@ async function setChannelFunnel(
   channel: 'whatsapp' | 'instagram',
   patch: { rule_id: string; allow_catalog_actions?: boolean },
 ) {
-  seedChannelSettingsFixture(db.sqlite, tenantId, channel, patch);
+  if (patch.rule_id !== 'attendance:business') {
+    seedChannelSettingsFixture(db.sqlite, tenantId, channel, patch);
+    return;
+  }
+  const allow = Number(patch.allow_catalog_actions === true);
+  db.sqlite
+    .prepare('UPDATE agenda_attendance SET allow_catalog_actions=? WHERE tenant_id=?')
+    .run(allow, tenantId);
+  db.sqlite
+    .prepare('UPDATE store_attendance SET allow_catalog_actions=? WHERE tenant_id=?')
+    .run(allow, tenantId);
+  db.sqlite
+    .prepare('UPDATE channel_accounts SET ai_enabled=1 WHERE tenant_id=? AND channel=?')
+    .run(tenantId, channel);
 }
 
 async function runInbound(
@@ -368,6 +426,7 @@ test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteir
       catalog_items: baseCatalog(),
     },
   });
+  switchAttendanceType(db, ws.id, 'store');
   const rule = await createRule(env, ws.cookie, 'Venda do kit', {
     steps: { products: [{ id: 'kit' }] },
     behavior: { ...immediate, voice_replies: true },
@@ -449,8 +508,9 @@ test('Atendimento comum é lido na produção e no simulador junto com a oferta 
   });
   await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
   const url = '/api/attendance/settings';
+  const { settings: initial } = (await (await api(env, url, ws.cookie)).json()) as any;
   const body = {
-    updated_at: null,
+    updated_at: initial.updated_at,
     behavior: { tone: 'acolhedor', response_delay_seconds: 0 },
     faq_items: [{ question: 'Tem estacionamento?', answer: 'Há duas vagas na frente.' }],
     objections: [{ trigger: 'Não consigo chegar no horário', response: 'Posso ver outro dia.' }],
@@ -647,168 +707,35 @@ test('Consultivo combina preferências comuns e qualificação na produção e n
   }
 });
 
-test('Primeira seleção da Agenda aproveita o canal escolhido e mantém preferências comuns', async () => {
+test('Agenda usa a seleção compartilhada e recusa os contratos de regra por canal', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     vertical: 'agenda',
     botConfig: { business_name: 'Clínica', hours: 'Todos os dias', catalog_items: baseCatalog() },
   });
-  const whatsapp = await createRule(env, ws.cookie, 'Horários da clínica', {
-    behavior: { tone: 'tecnico', price_strategy: 'direto', prices_note: 'Inclui avaliação.' },
-    steps: {
-      service_ids: ['limpeza'],
-      delay_tolerance: 'Até 10 minutos de atraso.',
-      faq_items: [{ question: 'Tem estacionamento?', answer: 'Há vagas na frente.' }],
-      objections: [{ trigger: 'Não posso ir agora', response: 'Posso consultar outro dia.' }],
-    },
-  });
-  const instagram = await createRule(env, ws.cookie, 'Dúvidas no Instagram', {
-    steps: { faq_items: [{ question: 'Qual o endereço?', answer: 'Rua Exemplo.' }] },
-  });
-  await setChannelFunnel(db, ws.id, 'whatsapp', {
-    rule_id: whatsapp.id,
-    allow_catalog_actions: true,
-  });
-  await setChannelFunnel(db, ws.id, 'instagram', { rule_id: instagram.id });
-  const common = await api(
-    env,
-    '/api/attendance/settings',
-    ws.cookie,
-    {
-      updated_at: null,
-      behavior: { tone: 'acolhedor' },
-      faq_items: [],
-      objections: [],
-    },
-    'PUT',
-  );
-  assert.equal(common.status, 200);
-
-  const endpoint = '/api/attendance/selection';
-  const { sources } = (await (await api(env, endpoint, ws.cookie)).json()) as any;
-  assert.deepEqual(
-    sources.map((item: { channel: string }) => item.channel),
-    ['whatsapp', 'instagram'],
-  );
-  assert.deepEqual(sources[0].suggestion.service_ids, ['limpeza']);
-  assert.equal(sources[1].suggestion, null);
-  const input = {
-    vertical: 'agenda',
-    updated_at: null,
-    service_ids: ['avaliacao'],
-    allow_catalog_actions: false,
-  };
-  assert.equal((await api(env, endpoint, ws.cookie, input, 'PUT')).status, 409);
-  const source = { channel: 'whatsapp', rule_id: whatsapp.id, updated_at: sources[0].updated_at };
+  assert.equal((await api(env, '/api/rules', ws.cookie)).status, 409);
   assert.equal(
-    (
-      await api(
-        env,
-        endpoint,
-        ws.cookie,
-        {
-          ...input,
-          source: { ...source, updated_at: 'antiga' },
-        },
-        'PUT',
-      )
-    ).status,
+    (await api(env, '/api/channels/whatsapp/config', ws.cookie, { rule_id: 'legacy' }, 'PATCH'))
+      .status,
     409,
   );
-  const links = () =>
-    db.sqlite
-      .prepare('SELECT channel FROM consultive_channel_rules WHERE tenant_id=? ORDER BY channel')
-      .all(ws.id);
-  assert.deepEqual(
-    links().map(({ channel }) => channel),
-    ['instagram', 'whatsapp'],
-  );
-  const saved = await api(env, endpoint, ws.cookie, { ...input, source }, 'PUT');
-  assert.equal(saved.status, 200, await saved.clone().text());
-  assert.deepEqual(links(), []);
-  assert.equal(
-    db.sqlite.prepare('SELECT count(*) AS total FROM rules WHERE tenant_id=?').get(ws.id)?.total,
-    2,
-  );
-  const { selection } = (await saved.json()) as any;
-  assert.deepEqual(selection.service_ids, ['avaliacao']);
-  assert.equal(selection.allow_catalog_actions, false);
-  assert.equal(selection.delay_tolerance, 'Até 10 minutos de atraso.');
-  const { settings } = (await (
-    await api(env, '/api/attendance/settings', ws.cookie)
-  ).json()) as any;
-  assert.equal(settings.behavior.tone, 'acolhedor');
-  assert.equal(settings.behavior.prices_note, 'Inclui avaliação.');
-  assert.equal(settings.behavior.price_strategy, 'direto');
-  assert.equal(settings.faq_items[0].answer, 'Há vagas na frente.');
-  assert.equal(settings.objections[0].response, 'Posso consultar outro dia.');
-  const changed = await api(
-    env,
-    endpoint,
-    ws.cookie,
-    { ...selection, service_ids: ['limpeza'] },
-    'PUT',
-  );
-  assert.equal(changed.status, 200);
-  assert.deepEqual(await (await api(env, '/api/attendance/settings', ws.cookie)).json(), {
-    settings,
-  });
-});
-
-test('Loja confere a versão da origem no mesmo lote antes de aproveitar as preferências', async () => {
-  const { db, env } = setup();
-  const ws = await createWorkspace(env, db, {
-    vertical: 'store',
-    botConfig: { business_name: 'Loja', hours: 'Todos os dias', catalog_items: baseCatalog() },
-  });
-  const rule = await createRule(env, ws.cookie, 'Venda do Kit', {
-    behavior: { custom_instructions: 'Confirme se é para presente.' },
-    steps: { products: [{ id: 'kit', guidance: 'Ofereça a embalagem.' }] },
-  });
-  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
   const endpoint = '/api/attendance/selection';
-  const initial = (await (await api(env, endpoint, ws.cookie)).json()) as any;
-  assert.equal(initial.sources.length, 1);
-  const batch = db.batch.bind(db);
-  let pending = true;
-  db.batch = async (statements) => {
-    if (pending) {
-      pending = false;
-      db.sqlite
-        .prepare("UPDATE rules SET updated_at='2031-01-02T00:00:00.000Z' WHERE id=?")
-        .run(rule.id);
-    }
-    return batch(statements);
-  };
-  const input = {
-    vertical: 'store',
+  const selection = {
+    vertical: 'agenda',
     updated_at: null,
-    products: [{ id: 'kit' }],
+    service_ids: ['limpeza'],
     allow_catalog_actions: false,
   };
-  const stale = await api(env, endpoint, ws.cookie, input, 'PUT');
-  assert.equal(stale.status, 409, await stale.clone().text());
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS total FROM store_attendance').get()?.total, 0);
   assert.equal(
-    db.sqlite.prepare('SELECT count(*) AS total FROM attendance_settings').get()?.total,
-    0,
+    (await api(env, endpoint, ws.cookie, { ...selection, source: { channel: 'whatsapp' } }, 'PUT'))
+      .status,
+    400,
   );
-  assert.equal(
-    db.sqlite
-      .prepare("SELECT ai_enabled FROM channel_accounts WHERE tenant_id=? AND channel='whatsapp'")
-      .get(ws.id)?.ai_enabled,
-    1,
-  );
-  const saved = await api(env, endpoint, ws.cookie, input, 'PUT');
-  assert.equal(saved.status, 200, await saved.clone().text());
-  const { selection } = (await saved.json()) as any;
-  assert.equal(selection.products[0].guidance, 'Ofereça a embalagem.');
-  assert.equal(
-    db.sqlite
-      .prepare("SELECT ai_enabled FROM channel_accounts WHERE tenant_id=? AND channel='whatsapp'")
-      .get(ws.id)?.ai_enabled,
-    0,
-  );
+  assert.equal((await api(env, endpoint, ws.cookie, selection, 'PUT')).status, 200);
+  assert.equal((await api(env, endpoint, ws.cookie, selection, 'PUT')).status, 409);
+  const { access } = (await (await api(env, '/api/onboarding', ws.cookie)).json()) as any;
+  assert.equal(access.channels.whatsapp.rule.id, 'attendance:business');
+  assert.deepEqual(access.channels.whatsapp.rule, access.channels.instagram.rule);
 });
 
 test('Resposta vazia pede reformulação e só anuncia transferência quando a ferramenta a registra', async () => {
@@ -1038,6 +965,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
   }
 
   // Também valida sell_link com allow_catalog_actions=false bloqueando obter_link_compra para produto fora da regra
+  switchAttendanceType(db, ws.id, 'store');
   const sellFunnel = await createRule(env, ws.cookie, 'Venda Só Kit', {
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
@@ -1316,6 +1244,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
   const outsideInstruction =
     'Nosso closer atende das 09h às 17h; deixe seu melhor horário dentro desse expediente.';
 
+  switchAttendanceType(db, ws.id, 'consultive');
   const meetingFunnel = await createRule(env, ws.cookie, 'Qualificação Reunião +3h', {
     steps: {
       qualification_questions: ['Qual é o tamanho da sua empresa?', 'Qual problema quer resolver?'],
@@ -1519,6 +1448,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
     .bind(ws.id)
     .run();
 
+  switchAttendanceType(db, ws.id, 'store');
   const sellFunnel = await createRule(env, ws.cookie, 'Venda Kit', {
     steps: { products: [{ id: 'kit' }] },
     behavior: { response_delay_seconds: 0 },
@@ -1574,6 +1504,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
   }
 
   // Também confirma que em funil qualify_handoff, support=true NÃO fica bloqueado pela exigência de qualified=true
+  switchAttendanceType(db, ws.id, 'consultive');
   const qualifyFunnel = await createRule(env, ws.cookie, 'Qualificação Chat', {
     steps: {
       qualification_questions: ['Qual é seu faturamento?'],
@@ -1749,6 +1680,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.match(simB.reply, /https:\/\/example\.test\/kit/);
 
   // C) Qualificação com reunião: ambos exigem evidências igualmente e anexam link (real vs exemplo fictício) ao confirmar
+  switchAttendanceType(db, ws.id, 'consultive');
   const qualifyMeeting = await createRule(env, ws.cookie, 'Funil Paridade Reunião', {
     steps: {
       qualification_questions: ['Qual é sua necessidade?'],
@@ -2330,6 +2262,7 @@ test('Qualificação pendente mantém a pergunta natural da IA quando ela não t
   const ws = await createWorkspace(env, db, {
     botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
+  switchAttendanceType(db, ws.id, 'consultive');
   const rule = await createRule(env, ws.cookie, 'Qualificação natural', {
     steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
     behavior: immediate,
@@ -2358,6 +2291,7 @@ test('Evidência de outro cliente e oferta comercial livre são bloqueadas no me
   const ws = await createWorkspace(env, db, {
     botConfig: { business_name: 'Atelier Aurora', hours: 'Segunda a sexta, 09h às 18h' },
   });
+  switchAttendanceType(db, ws.id, 'consultive');
   const rule = await createRule(env, ws.cookie, 'Qualificação por evidência', {
     steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
     behavior: immediate,
@@ -2507,10 +2441,11 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
   const { db, env } = setup();
   env.CLAUDE_MODEL = 'claude-haiku-5-5';
   const ws = await createWorkspace(env, db, {
+    vertical: 'consultive',
     botConfig: { business_name: 'Atelier Aurora', catalog_items: baseCatalog() },
   });
   const rule = await createRule(env, ws.cookie, 'Regra salva', {
-    steps: { service_ids: ['avaliacao'] },
+    steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
     behavior: { price_strategy: 'direto' },
   });
   const request = {
@@ -2519,7 +2454,7 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
     message: 'Qual é o valor?',
     draftRule: {
       name: 'Rascunho',
-      steps: { service_ids: ['avaliacao'] },
+      steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
       behavior: { price_strategy: 'nunca', effort: 'medium' },
     },
   };
@@ -2684,8 +2619,14 @@ test('Falha no indicador de leitura não interfere no envio e não repete por lo
 
 test('Simulador continua a qualificação somente a partir de sessão da mesma pessoa e negócio', async () => {
   const { db, env } = setup();
-  const one = await createWorkspace(env, db, { botConfig: { business_name: 'Negócio Um' } });
-  const two = await createWorkspace(env, db, { botConfig: { business_name: 'Negócio Dois' } });
+  const one = await createWorkspace(env, db, {
+    vertical: 'consultive',
+    botConfig: { business_name: 'Negócio Um' },
+  });
+  const two = await createWorkspace(env, db, {
+    vertical: 'consultive',
+    botConfig: { business_name: 'Negócio Dois' },
+  });
   const draftRule = {
     name: 'Rascunho de qualificação',
     steps: { qualification_questions: ['Qual é sua meta?'], attendance_mode: 'chat' },
@@ -2757,6 +2698,7 @@ test('Contato diz que pagou: a IA avisa sem confirmar e a venda só entra quando
       catalog_items: baseCatalog(),
     },
   });
+  switchAttendanceType(db, ws.id, 'store');
   const rule = await createRule(env, ws.cookie, 'Venda do Guia', {
     steps: { products: [{ id: 'guia' }] },
     behavior: { response_delay_seconds: 0 },

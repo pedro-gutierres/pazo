@@ -41,7 +41,6 @@ export function writeAttendanceSettings(
   db: D1Database,
   tenantId: string,
   input: AttendanceSettings,
-  afterSelection = false,
 ) {
   const updated_at = ruleVersion(input.updated_at ?? undefined);
   const statement = db
@@ -49,7 +48,6 @@ export function writeAttendanceSettings(
         (tenant_id,behavior_json,faq_items_json,objections_json,escalation_rule,updated_at)
       SELECT ?1,?2,?3,?4,?5,?6 FROM tenants t WHERE t.id=?1 AND t.active=1
         AND (SELECT s.updated_at FROM attendance_settings s WHERE s.tenant_id=t.id) IS ?7
-        ${afterSelection ? 'AND changes()=1' : ''}
       ON CONFLICT(tenant_id) DO UPDATE SET
         behavior_json=excluded.behavior_json,
         faq_items_json=excluded.faq_items_json,

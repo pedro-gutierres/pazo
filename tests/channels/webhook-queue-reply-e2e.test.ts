@@ -9,8 +9,8 @@ import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { MockD1Database } from '../helpers/d1-mock';
-import { claudeText, seedRule, triageRule } from '../helpers/rule-fixtures';
-import { seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
+import { claudeText, seedRule, handoffRule } from '../helpers/rule-fixtures';
+import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const inbox = 'pazo-inbox';
@@ -106,7 +106,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   const igToken = await encryptTenantTokenForEnv('ig-provider-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, business_profile) VALUES (?, ?, 'Workspace E2E', '{}')`,
+      `INSERT INTO tenants (id, slug, name, business_profile, vertical) VALUES (?, ?, 'Workspace E2E', '{}', 'consultive')`,
     )
     .run(tenantId, tenantId);
   connectWhatsAppFixture(db.sqlite, tenantId, {
@@ -121,33 +121,30 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     tenant_id, channel, external_account_id, access_token_enc, connected_at, ai_enabled
   ) VALUES (?, 'instagram', ?, ?, ?, 1)`)
     .run(tenantId, instagramId, igToken, new Date(now - day).toISOString());
-  const whatsappRule = await seedRule(
-    env.DB,
-    tenantId,
+  db.sqlite
+    .prepare("UPDATE tenants SET vertical='store',business_profile=? WHERE id=?")
+    .run(JSON.stringify({ business_name: 'Workspace E2E', hours: 'Das 8h às 18h.' }), tenantId);
+  seedCatalogFixture(db.sqlite, tenantId, [
     {
-      ...triageRule,
-      behavior: { response_delay_seconds: 3, custom_instructions: 'REGRA_WHATSAPP_E2E' },
+      id: 'kit',
+      kind: 'physical',
+      name: 'Kit',
+      note: 'Kit completo.',
+      pricing: 'paid',
+      price: '10',
+      fulfillment: 'Retirada',
+      checkout_url: 'https://example.test/kit',
     },
-    'whatsapp',
-  );
-  const instagramRule = await seedRule(
-    env.DB,
-    tenantId,
-    {
-      ...triageRule,
-      behavior: { response_delay_seconds: 3, custom_instructions: 'REGRA_INSTAGRAM_E2E' },
-    },
-    'instagram',
-  );
-  db.sqlite.prepare('UPDATE tenants SET business_profile = ? WHERE id = ?').run(
-    JSON.stringify({
-      business_name: 'Workspace E2E',
-      hours: 'Das 8h às 18h.',
-    }),
-    tenantId,
-  );
-  seedChannelSettingsFixture(db.sqlite, tenantId, 'whatsapp', { rule_id: whatsappRule });
-  seedChannelSettingsFixture(db.sqlite, tenantId, 'instagram', { rule_id: instagramRule });
+  ]);
+  db.sqlite
+    .prepare('INSERT INTO store_attendance(tenant_id,featured_products_json) VALUES (?,?)')
+    .run(tenantId, JSON.stringify([{ id: 'kit' }]));
+  db.sqlite
+    .prepare('INSERT INTO attendance_settings(tenant_id,behavior_json) VALUES (?,?)')
+    .run(
+      tenantId,
+      JSON.stringify({ response_delay_seconds: 3, custom_instructions: 'PREFERENCIAS_E2E' }),
+    );
 
   let aiCalls = 0;
   const modelImages: string[][] = [];
@@ -188,10 +185,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
       }
       const instagram = inputText.includes(instagramText);
       assert.ok(instagram || inputText.includes(whatsappText));
-      assert.match(
-        JSON.stringify(system),
-        instagram ? /REGRA_INSTAGRAM_E2E/ : /REGRA_WHATSAPP_E2E/,
-      );
+      assert.match(JSON.stringify(system), /PREFERENCIAS_E2E/);
       return Response.json(claudeText(replyText));
     }
     if (url.href === audioUrl) {
@@ -702,7 +696,7 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
   const waToken = await encryptTenantTokenForEnv('wa-trace-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, business_profile) VALUES (?, ?, 'Workspace Trace', '{}')`,
+      `INSERT INTO tenants (id, slug, name, business_profile, vertical) VALUES (?, ?, 'Workspace Trace', '{}', 'consultive')`,
     )
     .run(tenantId, tenantId);
   connectWhatsAppFixture(db.sqlite, tenantId, {
@@ -715,7 +709,7 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
   const ruleId = await seedRule(
     env.DB,
     tenantId,
-    { ...triageRule, behavior: { response_delay_seconds: 2, custom_instructions: 'TRACE_RULE' } },
+    { ...handoffRule, behavior: { response_delay_seconds: 2, custom_instructions: 'TRACE_RULE' } },
     'whatsapp',
   );
   db.sqlite.prepare('UPDATE tenants SET business_profile = ? WHERE id = ?').run(

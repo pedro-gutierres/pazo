@@ -35,7 +35,6 @@ import {
   activationOffersVertical,
   activationOffersView,
   changeActivationOffers,
-  chooseActivationOffersSource,
   saveActivationOffers,
 } from '../activation/activation-offers';
 import {
@@ -346,7 +345,6 @@ const activationActions: ActivationActions = {
   onSave: channelFormActions.save,
   onEditRule: channelFormActions.editRule,
   onOffersChange: changeActivationOffers,
-  onOffersSource: chooseActivationOffersSource,
   onPreferencesChange: changeActivationPreferences,
   onPreferencesSave: () => void saveActivationPreferences(),
   onOffersSave: () => void saveActivationOffers(),

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { triageRule } from '../helpers/rule-fixtures';
+import { handoffRule } from '../helpers/rule-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
 test('Regra de outro negócio não pode ser editada, excluída ou vinculada ao Instagram', async (t) => {
-  const { owner, rejectForeignId } = await tenantAccessFixture(t);
-  const created = await owner.call('POST', '/api/rules', { ...triageRule, name: 'Suporte' });
+  const { owner, rejectForeignId } = await tenantAccessFixture(t, 'consultive');
+  const created = await owner.call('POST', '/api/rules', { ...handoffRule, name: 'Suporte' });
   assert.equal(created.status, 201);
   const { rule } = (await created.json()) as { rule: { id: string; updated_at: string } };
   const route = '/api/rules/' + rule.id;
@@ -16,18 +16,25 @@ test('Regra de outro negócio não pode ser editada, excluída ou vinculada ao I
 });
 
 test('Regra não pode associar serviço, produto ou profissional de outro negócio', async (t) => {
-  const { owner, other, rejectForeignId } = await tenantAccessFixture(t);
+  const { db, owner, other, rejectForeignId } = await tenantAccessFixture(t, 'consultive');
   const route = '/api/rules';
   const appointmentRule = {
     name: 'Agenda',
-    steps: { service_ids: [other.serviceId] },
+    steps: {
+      attendance_mode: 'local_agenda_with_room_link',
+      qualification_questions: ['Qual serviço?'],
+      service_id: other.serviceId,
+      professional_ids: [other.professionalId],
+      scheduling_policy: 'customer_preference',
+      room_link: 'https://example.test/agenda',
+    },
   };
   const created = await other.call('POST', route, appointmentRule);
   assert.equal(created.status, 201);
   const { rule } = (await created.json()) as { rule: { id: string; updated_at: string } };
   await rejectForeignId('PATCH', route + '/' + rule.id, {
     updated_at: rule.updated_at,
-    steps: { service_ids: [owner.serviceId] },
+    steps: { ...appointmentRule.steps, service_id: owner.serviceId },
   });
 
   const catalog = await owner.call('GET', '/api/catalog');
@@ -44,10 +51,14 @@ test('Regra não pode associar serviço, produto ou profissional de outro negóc
   });
   assert.equal(product.status, 201);
   const { item } = (await product.json()) as { item: { id: string } };
-  await rejectForeignId('POST', route, {
-    name: 'Vendas',
-    steps: { products: [{ id: item.id }] },
+  db.sqlite.prepare("UPDATE tenants SET vertical='store' WHERE id=?").run(other.id);
+  await rejectForeignId('PUT', '/api/attendance/selection', {
+    vertical: 'store',
+    updated_at: null,
+    products: [{ id: item.id }],
+    allow_catalog_actions: false,
   });
+  db.sqlite.prepare("UPDATE tenants SET vertical='consultive' WHERE id=?").run(other.id);
 
   await rejectForeignId('POST', route, {
     name: 'Reunião',

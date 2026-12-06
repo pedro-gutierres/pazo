@@ -118,7 +118,7 @@ export async function handleConfigRoutes(
         delete patch.previous_rule_id;
         validateChannelPatch(patch);
         if (
-          auth.tenant.attendance_selection_snapshot &&
+          auth.tenant.vertical !== 'consultive' &&
           (Object.hasOwn(patch, 'rule_id') || Object.hasOwn(patch, 'allow_catalog_actions'))
         )
           return jsonResponse({ error: 'Escolha as ofertas na página Ativação.' }, 409);

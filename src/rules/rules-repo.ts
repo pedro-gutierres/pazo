@@ -42,12 +42,9 @@ function decode(row: RuleRow): ResolvedRule {
 
 export async function listRules(db: D1Database, tenantId: string) {
   const { results } = await db
-    .prepare(`SELECT id,name,updated_at,CASE
-        WHEN json_type(steps_json,'$.service_ids') IS 'array' THEN 'booking'
-        WHEN json_type(steps_json,'$.products') IS 'array' THEN 'sales'
-        WHEN json_type(steps_json,'$.qualification_questions') IS 'array' THEN 'qualification'
-        ELSE 'support'
-      END AS kind FROM rules WHERE tenant_id=?1 ORDER BY name COLLATE NOCASE,id`)
+    .prepare(`SELECT id,name,updated_at,'qualification' AS kind FROM rules
+      WHERE tenant_id=?1 AND json_type(steps_json,'$.qualification_questions')='array'
+      ORDER BY name COLLATE NOCASE,id`)
     .bind(tenantId)
     .all<RuleSummary>();
   return results;
@@ -67,7 +64,9 @@ const rowWithProfessional = `SELECT r.*, (${meetingModeSql}
 
 export async function findRule(db: D1Database, tenantId: string, id: string) {
   const row = await db
-    .prepare(`${rowWithProfessional} WHERE r.tenant_id=?1 AND r.id=?2`)
+    .prepare(
+      `${rowWithProfessional} WHERE r.tenant_id=?1 AND r.id=?2 AND json_type(r.steps_json,'$.qualification_questions')='array'`,
+    )
     .bind(tenantId, id)
     .first<RuleRow>();
   if (!row) return null;
@@ -121,7 +120,9 @@ export async function createRule(
   const result = await db
     .prepare(`INSERT INTO rules(id,tenant_id,name,steps_json,active,created_at,updated_at,behavior_json)
     SELECT ?1,?2,?3,?4,1,?5,?5,?6
-    WHERE ${allRuleClosersActiveSql('?4', '?2')}
+    WHERE EXISTS (SELECT 1 FROM tenants t WHERE t.id=?2 AND t.vertical='consultive')
+    AND json_type(?4,'$.qualification_questions')='array'
+    AND ${allRuleClosersActiveSql('?4', '?2')}
     AND (?7 IS NULL OR ${catalogItemsJsonSql('?2')} IS ?7)`)
     .bind(
       rule.id,
@@ -166,15 +167,13 @@ export const ruleCanScheduleSql = (options: {
   const { channel, tenant, id, version, service, professional } = options;
   return `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=${tenant}.id AND r.id=${id} AND r.updated_at=${version}
     AND r.id=${channelRuleIdSql(channel, `${tenant}.id`)}
-    AND ((json_type(r.steps_json,'$.service_ids')='array'
-        ${service ? `AND ${service} IS NOT NULL AND EXISTS(SELECT 1 FROM json_each(r.steps_json,'$.service_ids') WHERE value=${service})` : ''})
-      OR (${meetingModeSql}
+    AND ${meetingModeSql}
         AND json_type(r.steps_json,'$.service_id')='text'
         AND json_type(r.steps_json,'$.professional_ids')='array'
         AND json_array_length(r.steps_json,'$.professional_ids')>0
         AND EXISTS (SELECT 1 FROM business_people p WHERE p.tenant_id=r.tenant_id AND p.active=1
           AND p.id IN (SELECT value FROM json_each(r.steps_json,'$.professional_ids'))${professional ? ` AND p.id=${professional}` : ''})
-        ${service ? `AND ${service}=json_extract(r.steps_json,'$.service_id')` : ''})))`;
+        ${service ? `AND ${service}=json_extract(r.steps_json,'$.service_id')` : ''})`;
 };
 
 type AttendanceSnapshot = ReturnType<typeof attendanceSnapshot>;

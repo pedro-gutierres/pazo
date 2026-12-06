@@ -243,7 +243,7 @@ test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do Whats
   }
 });
 
-test('Ativação pede a origem quando os canais têm preferências diferentes e edita o atendimento comum', () => {
+test('Ativação salva as ofertas e edita as preferências comuns', () => {
   const { container, document, window, cleanup } = preactDom();
   try {
     const { calls, actions } = spy();
@@ -259,22 +259,6 @@ test('Ativação pede a origem quando os canais têm preferências diferentes e 
         view: {
           selection,
           offers: [],
-          sources: [
-            {
-              channel: 'whatsapp',
-              name: 'Horários',
-              rule_id: 'agenda',
-              updated_at: '2026-12-05',
-              suggestion: selection,
-            },
-            {
-              channel: 'instagram',
-              name: 'Dúvidas',
-              rule_id: 'support',
-              updated_at: '2026-12-05',
-              suggestion: null,
-            },
-          ],
           error: '',
           saving: false,
           dirty: true,
@@ -300,7 +284,6 @@ test('Ativação pede a origem quando os canais têm preferências diferentes e 
           ...actions,
           onOffersChange: () => {},
           onOffersSave: () => calls.push(['offers-saved']),
-          onOffersSource: (channel) => calls.push(['source', channel]),
           onPreferencesChange: (settings) =>
             calls.push(['preferences', settings.behavior.response_delay_seconds]),
           onPreferencesSave: () => calls.push(['preferences-saved']),
@@ -308,12 +291,11 @@ test('Ativação pede a origem quando os canais têm preferências diferentes e 
       }),
       container,
     );
-    const source = document.getElementById('attendancePreferenceSource') as HTMLSelectElement;
-    assert.match(source.textContent!, /WhatsApp · Horários/);
+    assert.equal(document.getElementById('attendancePreferenceSource'), null);
     const offers = document.getElementById('attendanceOffers')!;
-    assert.equal((offers.querySelector('[type="submit"]') as HTMLButtonElement).disabled, true);
-    source.value = 'instagram';
-    source.dispatchEvent(new window.Event('change', { bubbles: true }) as unknown as Event);
+    offers.dispatchEvent(
+      new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
+    );
     const delay = document.getElementById('attendanceReplyDelay') as HTMLInputElement;
     assert.equal(delay.value, '30');
     delay.value = '0';
@@ -323,7 +305,7 @@ test('Ativação pede a origem quando os canais têm preferências diferentes e 
       .dispatchEvent(
         new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
       );
-    assert.deepEqual(calls, [['source', 'instagram'], ['preferences', 0], ['preferences-saved']]);
+    assert.deepEqual(calls, [['offers-saved'], ['preferences', 0], ['preferences-saved']]);
   } finally {
     cleanup();
   }

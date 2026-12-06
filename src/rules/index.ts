@@ -31,7 +31,6 @@ export {
 export {
   channelAllowCatalogSql,
   channelRuleIdSql,
-  unlinkImportedChannelRulesStatement,
   upsertConsultiveChannelRuleStatement,
   type ChannelConfigGuard,
 } from './consultive-channel-repo';

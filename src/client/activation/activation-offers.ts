@@ -3,7 +3,6 @@ import type {
   AttendanceSelectionInput,
   AttendanceSelectionResponse,
 } from '../../app/attendance-selection-contract';
-import type { SupportedChannel } from '../../shared/types';
 import { catalogApi } from '../catalog/catalog-api';
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
@@ -56,13 +55,12 @@ export async function loadActivationOffers() {
     activationOffersVertical() === vertical;
   loadError = null;
   try {
-    const [{ selection, sources }, { items }] = await Promise.all([
+    const [{ selection }, { items }] = await Promise.all([
       fetchSelection(workspace),
       catalogApi.list(workspace),
     ]);
     if (!current()) return;
     if (selection && selection.vertical !== vertical) return;
-    const initialSource = sources?.length === 1 ? sources[0] : undefined;
     const common = { updated_at: null, allow_catalog_actions: false };
     loaded = {
       workspace,
@@ -70,7 +68,6 @@ export async function loadActivationOffers() {
       view: {
         selection:
           selection ??
-          initialSource?.suggestion ??
           (vertical === 'agenda'
             ? { ...common, vertical, service_ids: [] }
             : { ...common, vertical, products: [] }),
@@ -81,11 +78,9 @@ export async function loadActivationOffers() {
               ? !item.kind || item.kind === 'service'
               : item.kind === 'physical' || item.kind === 'digital'),
         ),
-        sources: sources ?? [],
-        sourceChannel: initialSource?.channel,
         error: '',
         saving: false,
-        dirty: Boolean(initialSource?.suggestion),
+        dirty: false,
       },
     };
   } catch {
@@ -105,32 +100,7 @@ export async function loadActivationOffers() {
 export function changeActivationOffers(selection: AttendanceSelection) {
   const view = activationOffersView();
   if (!view) return;
-  Object.assign(view, { selection, selectionCustom: true, dirty: true, error: '' });
-  refreshAttendanceControls();
-}
-
-export function chooseActivationOffersSource(channel: SupportedChannel) {
-  const view = activationOffersView();
-  const source = view?.sources?.find((item) => item.channel === channel);
-  if (!view || !source) return;
-  if (view.sourceChannel === channel) return;
-  const selection = view.selection;
-  const reset = view.selectionCustom ? selection.allow_catalog_actions : false;
-  const offers =
-    selection.vertical === 'agenda'
-      ? {
-          ...selection,
-          service_ids: view.selectionCustom ? selection.service_ids : [],
-          delay_tolerance: undefined,
-          allow_catalog_actions: reset,
-        }
-      : {
-          ...selection,
-          products: view.selectionCustom ? selection.products.map(({ id }) => ({ id })) : [],
-          allow_catalog_actions: reset,
-        };
-  view.selection = view.selectionCustom ? offers : (source.suggestion ?? offers);
-  Object.assign(view, { sourceChannel: channel, dirty: true, error: '' });
+  Object.assign(view, { selection, dirty: true, error: '' });
   refreshAttendanceControls();
 }
 
@@ -141,16 +111,10 @@ export async function saveActivationOffers() {
   view.saving = true;
   refreshAttendanceControls();
   try {
-    const selected = view.sources?.find((item) => item.channel === view.sourceChannel);
-    const source = selected
-      ? { channel: selected.channel, rule_id: selected.rule_id, updated_at: selected.updated_at }
-      : undefined;
-    const { selection } = await fetchSelection(workspace, { ...view.selection, source });
+    const { selection } = await fetchSelection(workspace, view.selection);
     if (activationOffersView() !== view || !selection) return;
     Object.assign(view, {
       selection,
-      sources: [],
-      sourceChannel: undefined,
       dirty: false,
       error: '',
     });

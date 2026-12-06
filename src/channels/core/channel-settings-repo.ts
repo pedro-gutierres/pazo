@@ -19,15 +19,16 @@ export class ConfigChangedError extends AppError {
 
 /** Coluna JSON com as configurações de canais, para ler junto com o negócio e travas otimistas. */
 export function channelSettingsJsonSql(tenantExpr: string) {
+  const consultive = `EXISTS (SELECT 1 FROM tenants business WHERE business.id=${tenantExpr} AND business.vertical='consultive')`;
   return `(SELECT json_group_array(json_object(
     'channel',ch.channel,'rule_id',cr.rule_id,
     'allow_catalog_actions',coalesce(cr.allow_catalog_actions,0),
     'typing_indicator_phone_id',cs.typing_indicator_phone_id
   ) ORDER BY ch.channel)
     FROM (SELECT channel FROM channel_settings WHERE tenant_id=${tenantExpr}
-          UNION SELECT channel FROM consultive_channel_rules WHERE tenant_id=${tenantExpr}) ch
+          UNION SELECT channel FROM consultive_channel_rules WHERE tenant_id=${tenantExpr} AND ${consultive}) ch
     LEFT JOIN channel_settings cs ON cs.tenant_id=${tenantExpr} AND cs.channel=ch.channel
-    LEFT JOIN consultive_channel_rules cr ON cr.tenant_id=${tenantExpr} AND cr.channel=ch.channel)`;
+    LEFT JOIN consultive_channel_rules cr ON cr.tenant_id=${tenantExpr} AND cr.channel=ch.channel AND ${consultive})`;
 }
 
 export function parseChannelSettings(

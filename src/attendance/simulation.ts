@@ -22,7 +22,7 @@ import {
   validateRuleDefinition,
 } from '../rules';
 import type { ResolvedRule } from '../rules';
-import { findRule, ruleReference } from '../rules';
+import { findRule, qualificationSteps, ruleReference } from '../rules';
 import { loadBusinessAttendance } from '../app/attendance-selection';
 import { businessAttendanceId } from '../app/attendance-selection-contract';
 import { askContactSimulation } from './simulation-ai';
@@ -93,7 +93,7 @@ async function simulateAttendance(
     return assistantResponse({ error: 'Canal indisponível para simulação.' }, 400);
   }
   if (
-    tenant.attendance_selection_snapshot &&
+    tenant.vertical !== 'consultive' &&
     (body.draftRule !== undefined ||
       (body.ruleId !== undefined && body.ruleId !== businessAttendanceId))
   )
@@ -108,6 +108,8 @@ async function simulateAttendance(
       const name = validRuleName(draft.name);
       field = 'steps';
       const definition = validateRuleDefinition(draft.steps);
+      if (!qualificationSteps(definition))
+        throw new RuleInputError('Inclua as perguntas de qualificação da regra.');
       field = 'behavior';
       const behavior = validateRuleBehavior(draft.behavior);
       rule = {

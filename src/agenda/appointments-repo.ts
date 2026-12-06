@@ -1,6 +1,5 @@
 import { catalogItemsJsonSql } from '../catalog';
 import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
-import { attendanceSelectionJsonSql } from '../app/attendance-selection';
 import { businessAttendanceId } from '../app/attendance-selection-contract';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
@@ -135,7 +134,7 @@ export const currentAiWindow = (
                 AND EXISTS (SELECT 1 FROM json_each(aa.service_ids_json) WHERE value=?18))`
             : "t.vertical='agenda'"
         }))
-      OR ((${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS NULL AND (${
+      OR (t.vertical='consultive' AND (${
         booking
           ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
         AND ${channelAllowCatalogSql('c.channel', 't.id')}

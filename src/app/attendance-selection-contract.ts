@@ -3,13 +3,6 @@ import { playbookLimits, ruleTextLimits } from '../rules/contract';
 
 const offerId = v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,80}$/));
 const revision = v.nullable(v.pipe(v.string(), v.isoTimestamp()));
-const source = v.strictObject({
-  channel: v.picklist(['whatsapp', 'instagram']),
-  rule_id: offerId,
-  updated_at: v.string(),
-});
-const initialSource = { source: v.optional(source) };
-export type AttendanceSelectionSource = v.InferOutput<typeof source>;
 const products = v.array(
   v.strictObject({
     id: offerId,
@@ -21,7 +14,6 @@ const distinct = (ids: string[]) =>
 
 export const attendanceSelectionBody = v.variant('vertical', [
   v.strictObject({
-    ...initialSource,
     vertical: v.literal('agenda'),
     updated_at: revision,
     service_ids: v.pipe(v.array(offerId), v.check(distinct)),
@@ -29,7 +21,6 @@ export const attendanceSelectionBody = v.variant('vertical', [
     allow_catalog_actions: v.boolean(),
   }),
   v.strictObject({
-    ...initialSource,
     vertical: v.literal('store'),
     updated_at: revision,
     products: v.pipe(
@@ -41,15 +32,7 @@ export const attendanceSelectionBody = v.variant('vertical', [
 ]);
 
 export type AttendanceSelectionInput = v.InferOutput<typeof attendanceSelectionBody>;
-export type AttendanceSelection =
-  | Omit<Extract<AttendanceSelectionInput, { vertical: 'agenda' }>, 'source'>
-  | Omit<Extract<AttendanceSelectionInput, { vertical: 'store' }>, 'source'>;
+export type AttendanceSelection = AttendanceSelectionInput;
+export type AttendanceSelectionResponse = { selection: AttendanceSelection | null };
 
-export type AttendanceSelectionResponse = {
-  selection: AttendanceSelection | null;
-  sources?: (AttendanceSelectionSource & {
-    name: string;
-    suggestion: AttendanceSelection | null;
-  })[];
-};
 export const businessAttendanceId = 'attendance:business';

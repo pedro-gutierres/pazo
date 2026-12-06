@@ -41,7 +41,6 @@ import { extractJobs } from '../../src/channels';
 import {
   serviceRule,
   handoffRule,
-  salesRule,
   triageRule,
   seedRule,
   claudeText,
@@ -165,6 +164,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   const create = await api(env, '/api/workspaces', accountCookie, {
     name: String(overrides.businessName || 'Negócio real'),
     modules: overrides.modules ?? { agenda: true },
+    vertical: overrides.vertical,
   });
   assert.equal(create.status, 201);
   const workspace = ((await create.json()) as any).workspace;
@@ -185,8 +185,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   )
     .bind(insertedPro.meta.last_row_id, workspace.id)
     .run();
-  const defaultRule = workspace.modules.agenda ? serviceRule : handoffRule;
-  const rule = await seedRule(env.DB, workspace.id, { ...defaultRule, behavior: immediate });
+  const rule = await seedOperationalAttendance(env.DB as unknown as MockD1Database, workspace.id);
   await env.DB.prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
     .bind(workspace.id, JSON.stringify(businessConfig))
     .run();
@@ -198,14 +197,6 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
     .bind(workspace.id, new Date().toISOString())
     .run();
   seedCatalog(env.DB, workspace.id, catalog);
-  seedChannelSettingsFixture(
-    (env.DB as unknown as MockD1Database).sqlite,
-    workspace.id,
-    'whatsapp',
-    {
-      rule_id: rule,
-    },
-  );
   if (overrides.usesExternalSchedule)
     await env.DB.prepare(
       `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
@@ -216,12 +207,32 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
       .run();
   return { id: workspace.id, cookie, slug: workspace.slug, userId, rule };
 }
+async function seedOperationalAttendance(db: MockD1Database, tenantId: string) {
+  const { vertical } = db.sqlite.prepare('SELECT vertical FROM tenants WHERE id=?').get(tenantId)!;
+  if (vertical === 'consultive') {
+    const rule = await seedRule(db as unknown as D1Database, tenantId, {
+      ...handoffRule,
+      behavior: immediate,
+    });
+    seedChannelSettingsFixture(db.sqlite, tenantId, 'whatsapp', { rule_id: rule });
+    return rule;
+  }
+  if (vertical === 'agenda') {
+    db.sqlite
+      .prepare(`INSERT INTO agenda_attendance(tenant_id,service_ids_json,selection_version)
+       VALUES (?, '["avaliacao"]', ?) ON CONFLICT(tenant_id) DO UPDATE SET
+       service_ids_json=excluded.service_ids_json, selection_version=excluded.selection_version`)
+      .run(tenantId, new Date().toISOString());
+  }
+  db.sqlite
+    .prepare(`INSERT INTO attendance_settings(tenant_id,behavior_json) VALUES (?,?)
+      ON CONFLICT(tenant_id) DO UPDATE SET behavior_json=excluded.behavior_json`)
+    .run(tenantId, JSON.stringify(immediate));
+  return 'attendance:business';
+}
+
 async function ready(db: MockD1Database, id: string, enabled = true) {
   const now = new Date().toISOString();
-  const funnel = await seedRule(db as unknown as D1Database, id, {
-    ...serviceRule,
-    behavior: immediate,
-  });
   await db
     .prepare(
       "UPDATE agenda_schedules SET working_days='[0,1,2,3,4,5,6]',break_start=NULL,break_end=NULL WHERE tenant_id=?1",
@@ -242,7 +253,7 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
     .bind(id, now)
     .run();
   seedCatalogFixture(db.sqlite, id, catalog);
-  seedChannelSettingsFixture(db.sqlite, id, 'whatsapp', { rule_id: funnel });
+  await seedOperationalAttendance(db, id);
   connectWhatsAppFixture(db.sqlite, id, {
     phone: 'phone-' + id,
     token: mockTokenEnc,
@@ -482,15 +493,6 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
   const { db, env } = setup();
   const owner = await account(env);
   await ready(db, owner.id, false);
-  const funnel = await seedRule(env.DB, owner.id, {
-    ...serviceRule,
-    steps: { service_ids: ['avaliacao'] },
-    behavior: immediate,
-  });
-  await env.DB.prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
-    .bind(owner.id, JSON.stringify(businessConfig))
-    .run();
-  seedChannelSettingsFixture(db.sqlite, owner.id, 'whatsapp', { rule_id: funnel });
   seedCatalogFixture(db.sqlite, owner.id, [
     { ...catalog[0]!, kind: 'service', modality: 'presencial', pricing: 'free' },
     {
@@ -525,16 +527,22 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     },
   ]);
   assert.equal((await operate(env, owner.cookie)).status, 200);
-  const patch = (value: object, channel = 'whatsapp') =>
-    setChannelConfig(env, owner.cookie, channel, value);
-  assert.equal((await patch({ allow_catalog_actions: 'yes' })).status, 400);
-  const allowedList = async () =>
-    ((await (await api(env, '/api/rules', owner.cookie)).json()) as any).rules.find(
-      (rule: any) => rule.id === funnel,
+  const selectionPath = '/api/attendance/selection';
+  const getSelection = async () =>
+    ((await (await api(env, selectionPath, owner.cookie)).json()) as any).selection;
+  const patch = async (value: object) => {
+    const response = await api(
+      env,
+      selectionPath,
+      owner.cookie,
+      { ...(await getSelection()), ...value },
+      'PUT',
     );
-  const allowedWhatsapp = async () =>
-    (await allowedList()).channels.find((channel: any) => channel.channel === 'whatsapp')
-      .allow_catalog_actions;
+    if (response.ok) assert.equal((await operate(env, owner.cookie)).status, 200);
+    return response;
+  };
+  assert.equal((await patch({ allow_catalog_actions: 'yes' })).status, 400);
+  const allowedWhatsapp = async () => (await getSelection()).allow_catalog_actions;
   assert.equal(await allowedWhatsapp(), false);
   const sent: string[] = [];
   const old = globalThis.fetch;
@@ -582,20 +590,13 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     });
     assert.match(blockedBuy, /A equipe pode ajudar/);
 
-    // Ativar no Instagram não libera WhatsApp.
-    assert.equal((await patch({ allow_catalog_actions: true }, 'instagram')).status, 200);
-    const stillBlocked = await send('Quero comprar o kit.', (body) => {
-      assert.ok(!body.tools.some((t: any) => t.name === 'obter_link_compra'));
-      return claudeText('A equipe pode ajudar por aqui.');
-    });
-    assert.match(stillBlocked, /A equipe pode ajudar/);
-
-    // 2. Ativando allow_catalog_actions no WhatsApp, libera obter_link_compra e agendar_horario fora da regra.
+    assert.equal(
+      (await setChannelConfig(env, owner.cookie, 'instagram', { allow_catalog_actions: true }))
+        .status,
+      409,
+    );
     const saved = await patch({ allow_catalog_actions: true });
-    assert.deepEqual(((await saved.json()) as any).config, {
-      rule_id: funnel,
-      allow_catalog_actions: true,
-    });
+    assert.equal(saved.status, 200);
     assert.equal(await allowedWhatsapp(), true);
     const bought = await send('Quero comprar o kit.', (body, round) => {
       if (round === 1)
@@ -647,7 +648,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     assert.match(conflict, /indisponível/);
     assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM appointments').first('n'), 1);
 
-    // 4. Desativar allow_catalog_actions durante a geração descarta e regenera sem permissão.
+    // 4. Desativar allow_catalog_actions cancela a resposta em andamento.
     changeDuringReply = true;
     step = 0;
     handler = (body, round) => {
@@ -664,11 +665,9 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
       text: 'Quero comprar o kit de novo.',
     };
     const before = sent.length;
-    assert.equal((await queueJob(env, job)).retried, true);
+    assert.equal((await queueJob(env, job)).acked, true);
     assert.equal(sent.length, before);
-    step = 0;
-    assert.equal((await queueJob(env, job, 2)).acked, true);
-    assert.match(sent.at(-1)!, /A equipe pode ajudar/);
+    assert.equal(await allowedWhatsapp(), false);
 
     // 5. Item desativado não aparece na consulta; encaminhamento de suporte pausa sem disparar QualifiedLead.
     const missingItem = await send('Vocês fazem Desativado?', (body, round) => {
@@ -724,165 +723,50 @@ test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async 
 
 test('Prontidão por objetivo permite venda e qualificação com Agenda incompleta em negócios novos', async () => {
   const { db, env } = setup();
-  const workspace = await account(env, { modules: {} });
-  const instagramFunnel = await seedRule(env.DB, workspace.id, handoffRule);
-  const configWithoutAgenda = {
-    business_name: 'Negócio real',
-    address: 'Rua do cliente, 100',
+  const store = await account(env, { vertical: 'store', modules: { agenda: false } });
+  const consultive = await account(env, { vertical: 'consultive', modules: { agenda: false } });
+  const kit = {
+    id: 'kit',
+    name: 'Kit',
+    kind: 'physical' as const,
+    pricing: 'paid' as const,
+    price: '50',
+    currency: 'BRL',
+    note: 'Kit completo.',
+    fulfillment: 'Retirada',
+    checkout_url: 'https://example.test/comprar',
   };
-  const operational = () => operate(env, workspace.cookie);
-  const status = async () =>
-    ((await (await api(env, '/api/onboarding', workspace.cookie)).json()) as any).access;
-  const saveWhatsApp = (value: object) =>
-    setChannelConfig(env, workspace.cookie, 'whatsapp', value);
-
-  assert.equal((await status()).modules.agenda, false);
+  seedCatalogFixture(db.sqlite, store.id, [kit]);
   assert.equal(
     (
       await api(
         env,
-        '/api/workspace/settings',
-        workspace.cookie,
-        { modules: { agenda: true } },
-        'PATCH',
+        '/api/attendance/selection',
+        store.cookie,
+        {
+          vertical: 'store',
+          updated_at: null,
+          products: [{ id: 'kit' }],
+          allow_catalog_actions: false,
+        },
+        'PUT',
       )
     ).status,
     200,
   );
-  const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
-  await db
-    .prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
-    .bind(workspace.id, JSON.stringify(configWithoutAgenda))
-    .run();
-  await db
-    .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
-    .bind(workspace.id)
-    .run();
-  seedCatalogFixture(db.sqlite, workspace.id, [
-    {
-      id: 'kit',
-      name: 'Kit',
-      kind: 'physical',
-      pricing: 'paid',
-      checked: true,
-      price: '50',
-      currency: 'BRL',
-      note: 'Kit completo.',
-      fulfillment: 'Retirada',
-      checkout_url: 'https://example.test/comprar',
-    },
-  ]);
-  db.sqlite.prepare('DELETE FROM consultive_channel_rules WHERE tenant_id=?').run(workspace.id);
-  seedChannelSettingsFixture(db.sqlite, workspace.id, 'instagram', { rule_id: instagramFunnel });
-  connectWhatsAppFixture(db.sqlite, workspace.id, {
-    phone: 'phone-' + workspace.id,
-    token: mockTokenEnc,
-    diagnosedAt: new Date().toISOString(),
-  });
-
-  const pending = await status();
-  assert.deepEqual(pending.channels.whatsapp.blockers, ['rule']);
-  assert.equal(pending.channels.whatsapp.requires_agenda, false);
-  assert.deepEqual(pending.channels.instagram.blockers, ['instagram_connection']);
-  assert.equal((await operational()).status, 409);
-  assert.equal(
-    (await saveWhatsApp({ rule_id: await seedRule(env.DB, workspace.id, salesRule) })).status,
-    200,
-  );
-  assert.equal((await status()).channels.whatsapp.ready, true);
-  assert.equal((await operate(env, workspace.cookie, true, 'instagram')).status, 409);
-  assert.equal((await operational()).status, 200);
-
-  assert.equal(
-    (
-      await saveWhatsApp({
-        rule_id: await seedRule(env.DB, workspace.id, {
-          steps: { service_ids: ['consultoria'] },
-        }),
-      })
-    ).status,
-    200,
-  );
-  const schedule = await status();
-  assert.equal(schedule.channels.whatsapp.can_operate, false);
-  assert.deepEqual(schedule.channels.whatsapp.blockers, [
-    'bookable_offer',
-    'catalog_items',
-    'agenda',
-  ]);
-
-  assert.equal(
-    (
-      await api(
-        env,
-        '/api/workspace/settings',
-        workspace.cookie,
-        { modules: { agenda: false } },
-        'PATCH',
-      )
-    ).status,
-    200,
-  );
-  assert.deepEqual((await status()).channels.whatsapp.blockers, [
-    'agenda_setup',
-    'bookable_offer',
-    'catalog_items',
-  ]);
-  assert.equal(
-    (
-      await api(
-        env,
-        '/api/workspace/settings',
-        workspace.cookie,
-        { modules: { agenda: true } },
-        'PATCH',
-      )
-    ).status,
-    200,
-  );
-  assert.equal(
-    (
-      await api(
-        env,
-        '/api/business/config',
-        workspace.cookie,
-        { hours: businessConfig.hours },
-        'PATCH',
-      )
-    ).status,
-    200,
-  );
-  await seedCatalog(env.DB, workspace.id, [
-    {
-      id: 'kit',
-      name: 'Kit',
-      kind: 'physical',
-      pricing: 'paid',
-      checked: true,
-      price: '50',
-      currency: 'BRL',
-      note: 'Kit completo.',
-      fulfillment: 'Retirada',
-      checkout_url: 'https://example.test/comprar',
-    },
-    {
-      id: 'consultoria',
-      name: 'Consultoria',
-      kind: 'service',
-      modality: 'online',
-      duration: '30 min',
-      pricing: 'free',
-      checked: true,
-    },
-  ]);
-  assert.deepEqual((await status()).channels.whatsapp.blockers, ['agenda']);
-  assert.equal(
-    (await api(env, '/api/onboarding/agenda', workspace.cookie, { mode: 'pazo' })).status,
-    200,
-  );
-  assert.equal((await status()).channels.whatsapp.can_operate, false);
-  assert.equal((await operational()).status, 200);
-  assert.equal((await status()).channels.whatsapp.can_operate, true);
+  for (const business of [store, consultive]) {
+    connectWhatsAppFixture(db.sqlite, business.id, {
+      phone: 'phone-' + business.id,
+      token: await encryptTenantToken('mock', 'test-token-encryption-key-ops'),
+      diagnosedAt: new Date().toISOString(),
+    });
+    const { access } = (await (await api(env, '/api/onboarding', business.cookie)).json()) as any;
+    assert.equal(access.modules.agenda, false);
+    assert.equal(access.channels.whatsapp.requires_agenda, false);
+    assert.equal(access.channels.whatsapp.ready, true);
+    assert.equal((await operate(env, business.cookie)).status, 200);
+    assert.equal((await operate(env, business.cookie, true, 'instagram')).status, 409);
+  }
 });
 
 test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pela metade', async () => {
@@ -901,6 +785,35 @@ test('Cadastro incompleto, JSON inválido e duplicidade não deixam negócios pe
 test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual durante a pausa', async () => {
   const { db, env } = setup();
   const workspace = await account(env, { modules: { agenda: false, crm: false } });
+  seedCatalogFixture(db.sqlite, workspace.id, [
+    {
+      id: 'kit',
+      name: 'Kit',
+      kind: 'physical',
+      pricing: 'paid',
+      price: '50',
+      note: 'Kit completo.',
+      fulfillment: 'Retirada',
+      checkout_url: 'https://example.test/kit',
+    },
+  ]);
+  assert.equal(
+    (
+      await api(
+        env,
+        '/api/attendance/selection',
+        workspace.cookie,
+        {
+          vertical: 'store',
+          updated_at: null,
+          products: [{ id: 'kit' }],
+          allow_catalog_actions: false,
+        },
+        'PUT',
+      )
+    ).status,
+    200,
+  );
   const operational = (enabled: boolean) => operate(env, workspace.cookie, enabled);
   const pending = await operational(true);
   assert.equal(pending.status, 409);
@@ -1225,7 +1138,7 @@ test('Título da primeira resposta permanece ao retomar a conversa', async () =>
 
 test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em retentativas', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   const path = '/api/attendance/simulation';
   let transcriptions = 0;
   env.AI = {
@@ -1262,10 +1175,15 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
     await setLinkedRuleBehavior(env, user.cookie, 'whatsapp', {
       custom_instructions: 'MARCADOR_WA',
     });
-    instagramFunnel = await seedRule(env.DB, user.id, {
-      ...handoffRule,
-      behavior: { custom_instructions: 'MARCADOR_IG' },
-    });
+    instagramFunnel = await seedRule(
+      env.DB,
+      user.id,
+      {
+        ...handoffRule,
+        behavior: { custom_instructions: 'MARCADOR_IG' },
+      },
+      'instagram',
+    );
     assert.equal(
       (await setChannelConfig(env, user.cookie, 'instagram', { rule_id: instagramFunnel })).status,
       200,
@@ -4772,6 +4690,13 @@ async function setLinkedRuleBehavior(
   const { config } = (await (
     await api(env, '/api/channels/' + channel + '/config', cookie)
   ).json()) as any;
+  if (!config.rule_id) {
+    const path = '/api/attendance/settings';
+    const { settings } = (await (await api(env, path, cookie)).json()) as any;
+    const response = await api(env, path, cookie, { ...settings, behavior }, 'PUT');
+    assert.equal(response.status, 200, await response.clone().text());
+    return { ...serviceRule, behavior };
+  }
   const path = '/api/rules/' + config.rule_id;
   const { rule } = (await (await api(env, path, cookie)).json()) as any;
   const patch = { updated_at: rule.updated_at, behavior };
@@ -4898,7 +4823,7 @@ test('Pausa humana durante a espera cancela a janela mesmo após reativar a conv
 
 test('Transferência só pausa após o envio e a reativação limpa motivo e data', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id);
   const created = await api(env, '/api/rules', user.cookie, {
     ...handoffRule,
@@ -4992,12 +4917,17 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
 
 test('Reentrega de texto dividido retoma a parte pendente e completa a transferência uma vez', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id);
-  const ruleId = await seedRule(env.DB, user.id, {
-    ...handoffRule,
-    behavior: { ...immediate, split_messages: true },
-  });
+  const ruleId = await seedRule(
+    env.DB,
+    user.id,
+    {
+      ...handoffRule,
+      behavior: { ...immediate, split_messages: true },
+    },
+    'parcelado',
+  );
   assert.equal(
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: ruleId })).status,
     200,
@@ -5068,7 +4998,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
 test('Funis validam playbook e links e protegem vínculos entre negócios', async () => {
   const { db, env } = setup();
   const owner = await account(env, { modules: { agenda: false } });
-  const other = await account(env);
+  const other = await account(env, { vertical: 'consultive' });
   const channel = '/api/channels/whatsapp/config';
   const create = (definition: object, cookie = owner.cookie) =>
     api(env, '/api/rules', cookie, { ...definition, name: 'Atendimento' });
@@ -5168,12 +5098,17 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
 
 test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async () => {
   const { db, env } = setup();
-  const user = await account(env);
-  const other = await account(env);
-  const id = await seedRule(env.DB, user.id, {
-    ...triageRule,
-    behavior: { custom_instructions: 'FUNIL_ESCOLHIDO' },
-  });
+  const user = await account(env, { vertical: 'consultive' });
+  const other = await account(env, { vertical: 'consultive' });
+  const id = await seedRule(
+    env.DB,
+    user.id,
+    {
+      ...handoffRule,
+      behavior: { custom_instructions: 'FUNIL_ESCOLHIDO' },
+    },
+    'sem-vinculo',
+  );
   await db.prepare('UPDATE rules SET active=0 WHERE id=?1').bind(id).run();
   await db
     .prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
@@ -5229,7 +5164,7 @@ test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async 
 
 test('Excluir regra compartilhado confirma e pausa ambos os canais', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id, false);
   const created = await api(env, '/api/rules', user.cookie, {
     ...handoffRule,
@@ -5283,7 +5218,7 @@ test('Excluir regra compartilhado confirma e pausa ambos os canais', async () =>
 
 test('Editar funil compartilhado exige confirmação atual e pausa somente quando perde prontidão', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id, false);
   const create = await api(env, '/api/rules', user.cookie, { ...handoffRule, name: 'Equipe' });
   const { rule } = (await create.json()) as any;
@@ -5338,7 +5273,18 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
     .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
     .bind(user.id)
     .run();
-  const schedule = { ...serviceRule, updated_at: edited.updated_at };
+  const person = db.sqlite.prepare('SELECT id FROM business_people WHERE tenant_id=?').get(user.id);
+  const schedule = {
+    updated_at: edited.updated_at,
+    steps: {
+      ...handoffRule.steps,
+      attendance_mode: 'local_agenda_with_room_link',
+      service_id: 'avaliacao',
+      professional_ids: [person?.id],
+      scheduling_policy: 'customer_preference',
+      room_link: 'https://example.test/meeting',
+    },
+  };
   const updated = await edit(schedule);
   assert.equal(updated.status, 409);
   const next = (await updated.json()) as any;
@@ -5358,7 +5304,7 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
 
 test('Resposta em fila é regenerada quando a versão da regra muda durante a geração', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id);
   const created = await api(env, '/api/rules', user.cookie, {
     ...handoffRule,
@@ -5430,7 +5376,7 @@ test('Resposta em fila é regenerada quando a versão da regra muda durante a ge
 
 test('Fila usa os closers e a duração da reunião, envia sala só após reservar e mantém idempotência', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id);
   const professionalId = await db
     .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
@@ -5612,7 +5558,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
 
 test('Reunião oferece o próximo horário dos closers selecionados e respeita três horas após o aceite', async (t) => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id);
   const other = await db
     .prepare('SELECT id FROM business_people WHERE tenant_id=?1')
@@ -5840,7 +5786,7 @@ test('Áudio recebido com IA pausada fica transcrito e disponível para o atende
 
 test('Envio sem confirmação pausa por falha técnica sem repetir o envio nem concluir transferência', async () => {
   const { db, env } = setup();
-  const user = await account(env);
+  const user = await account(env, { vertical: 'consultive' });
   await ready(db, user.id);
   const ruleId = await seedRule(env.DB, user.id, { ...handoffRule, behavior: immediate });
   assert.equal(
@@ -5904,14 +5850,10 @@ test('Rejeição de envio pausa o atendimento e só tenta o aviso antes de qualq
       subtest.after(() => db.sqlite.close());
       const user = await account(env);
       await ready(db, user.id);
-      const ruleId = await seedRule(env.DB, user.id, {
-        ...triageRule,
-        behavior: { ...immediate, split_messages: true },
+      await setLinkedRuleBehavior(env, user.cookie, 'whatsapp', {
+        ...immediate,
+        split_messages: true,
       });
-      assert.equal(
-        (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: ruleId })).status,
-        200,
-      );
       const attempts: string[] = [];
       subtest.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
         if (input.includes('anthropic')) return Response.json(claudeText(modelText));
@@ -6274,13 +6216,31 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     400,
   );
 
-  const create = (objective_type: string, steps: object, cookie = owner.cookie) =>
-    api(env, '/api/rules', cookie, {
-      name: 'Catálogo ' + objective_type,
-      steps,
-      behavior: immediate,
-    });
-  assert.equal((await create('sell_link', { products: [{ id: incomplete.id }] })).status, 400);
+  const selectionPath = '/api/attendance/selection';
+  const chooseOffers = async (
+    vertical: 'agenda' | 'store',
+    offers: object,
+    cookie = owner.cookie,
+  ) => {
+    const current = ((await (await api(env, selectionPath, cookie)).json()) as any).selection;
+    return api(
+      env,
+      selectionPath,
+      cookie,
+      {
+        vertical,
+        updated_at: current?.updated_at ?? null,
+        allow_catalog_actions: false,
+        ...offers,
+      },
+      'PUT',
+    );
+  };
+  const setVertical = (vertical: string) =>
+    db.sqlite.prepare('UPDATE tenants SET vertical=? WHERE id=?').run(vertical, owner.id);
+  setVertical('store');
+  assert.equal((await chooseOffers('store', { products: [{ id: incomplete.id }] })).status, 400);
+  setVertical('agenda');
   const digital = (
     await write(
       {
@@ -6297,26 +6257,18 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const paidSteps = { service_ids: [item.id, secondService.id] };
   await assertNotFoundWithoutChanges(
     db,
-    () => create('schedule_service', paidSteps, other.cookie),
-    'POST /api/rules',
+    () => chooseOffers('agenda', paidSteps, other.cookie),
+    'PUT /api/attendance/selection',
   );
-  assert.equal((await create('schedule_paid', { ...paidSteps, products: [] })).status, 400);
-  assert.equal((await create('schedule_service', { price: 'R$ 100' })).status, 400);
-  const paid = await create('schedule_service', paidSteps);
-  assert.equal(paid.status, 201);
-  const paidFunnel = ((await paid.json()) as any).rule;
-  const paidFunnelId = paidFunnel.id;
-  const mixed = await api(env, '/api/rules', owner.cookie, {
-    name: 'Serviços mistos',
-    steps: { service_ids: [item.id, firstFree.id] },
-    behavior: immediate,
-  });
-  assert.equal(mixed.status, 201);
-  assert.deepEqual(((await mixed.json()) as any).rule.steps.service_ids, [item.id, firstFree.id]);
+  assert.equal((await chooseOffers('agenda', { service_ids: [] })).status, 400);
+  const mixed = await chooseOffers('agenda', { service_ids: [item.id, firstFree.id] });
+  assert.equal(mixed.status, 200);
+  assert.deepEqual(((await mixed.json()) as any).selection.service_ids, [item.id, firstFree.id]);
   assert.equal(
-    (await create('schedule_service', { service_ids: [firstFree.id, secondFree.id] })).status,
-    201,
+    (await chooseOffers('agenda', { service_ids: [firstFree.id, secondFree.id] })).status,
+    200,
   );
+  assert.equal((await chooseOffers('agenda', paidSteps)).status, 200);
   const products = [{ id: digital.id, guidance: 'Quando pedir o guia' }, { id: product.id }];
   const faq_items = [
     {
@@ -6332,17 +6284,29 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
       target_id: product.id,
     },
   ];
-  const sell = await api(env, '/api/rules', owner.cookie, {
-    name: 'Catálogo sell_link',
-    steps: { products, faq_items, objections },
-    behavior: { ...immediate, price_strategy: 'valor_produto' },
-  });
-  assert.equal(sell.status, 201);
-  const sale = ((await sell.json()) as any).rule;
-  assert.deepEqual(sale.steps.products, products);
-  assert.deepEqual(sale.steps.faq_items, faq_items);
-  assert.deepEqual(sale.steps.objections, objections);
-  assert.equal(sale.steps.conversion_offers, undefined);
+  setVertical('store');
+  const sell = await chooseOffers('store', { products });
+  assert.equal(sell.status, 200);
+  assert.deepEqual(((await sell.json()) as any).selection.products, products);
+  const commonPath = '/api/attendance/settings';
+  const { settings: prior } = (await (await api(env, commonPath, owner.cookie)).json()) as any;
+  const common = await api(
+    env,
+    commonPath,
+    owner.cookie,
+    {
+      updated_at: prior.updated_at,
+      behavior: { ...immediate, price_strategy: 'valor_produto' },
+      faq_items,
+      objections,
+    },
+    'PUT',
+  );
+  assert.equal(common.status, 200);
+  const { settings } = (await common.json()) as any;
+  assert.deepEqual(settings.faq_items, faq_items);
+  assert.deepEqual(settings.objections, objections);
+  setVertical('agenda');
   const guidePayment = {
     ...draft,
     pricing: 'paid',
@@ -6409,17 +6373,16 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   );
   assert.match(
     (await write({ ...service, name: 'Limpeza completa', checked: false }, item.id, 409)).error,
-    /Catálogo schedule_service/,
+    /Atendimento da Agenda/,
   );
+  setVertical('store');
   assert.match(
     (await write({ ...physical, note: '', confirm_incomplete: true }, product.id, 409)).error,
-    /Catálogo sell_link/,
+    /Atendimento da Loja/,
   );
   await write({ ...physical, checkout_url: 'https://example.test/kit-atual' }, product.id);
-  assert.equal(
-    (await setChannelConfig(env, owner.cookie, 'whatsapp', { rule_id: paidFunnelId })).status,
-    200,
-  );
+  setVertical('agenda');
+  assert.equal((await operate(env, owner.cookie)).status, 200);
 
   const invalidBooking = mockNetwork((body, call) => {
     if (call === 1) {
@@ -6476,10 +6439,9 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   } finally {
     validBooking.restore();
   }
-  assert.equal(
-    (await setChannelConfig(env, owner.cookie, 'whatsapp', { rule_id: sale.id })).status,
-    200,
-  );
+  setVertical('store');
+  const connected = (await getTenantById(env.DB, owner.id))!.whatsapp;
+  if (connected?.ai_enabled !== 1) assert.equal((await operate(env, owner.cookie)).status, 200);
   const sales = mockNetwork('Você pode pagar em https://example.test/kit');
   try {
     await inbound(env, owner.id, 'catalog-old-link');
@@ -6487,7 +6449,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     assert.doesNotMatch(body, /https?:/);
     const simulation = await api(env, '/api/attendance/simulation', owner.cookie, {
       requestId: crypto.randomUUID(),
-      ruleId: sale.id,
+      ruleId: 'attendance:business',
       channel: 'instagram',
       message: 'Quero comprar o kit',
     });
@@ -6521,12 +6483,13 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const beforeRemoval = await read();
   const linkedRemoval = await remove(product.id, beforeRemoval.revision);
   assert.equal(linkedRemoval.status, 409);
-  assert.match(((await linkedRemoval.json()) as any).error, /Catálogo sell_link/);
-  const linkedServiceRemoval = await remove(item.id, beforeRemoval.revision);
+  assert.match(((await linkedRemoval.json()) as any).error, /Atendimento da Loja/);
+  setVertical('agenda');
+  const linkedServiceRemoval = await remove(item.id, (await read()).revision);
   assert.equal(linkedServiceRemoval.status, 409);
   assert.match(
     ((await linkedServiceRemoval.json()) as any).error,
-    /Retire o serviço.*Catálogo schedule_service/,
+    /Retire o serviço.*Atendimento da Agenda/,
   );
   const spare = (await write({ ...physical, name: 'Produto avulso' })).item;
   assert.equal((await remove(spare.id, beforeRemoval.revision)).status, 409);

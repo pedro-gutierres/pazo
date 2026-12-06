@@ -10,7 +10,7 @@ const whatsapp = '/api/channels/whatsapp/config';
 const instagram = '/api/channels/instagram/config';
 
 async function configFixture(t: TestContext) {
-  const { db, env, owner } = await tenantAccessFixture(t);
+  const { db, env, owner } = await tenantAccessFixture(t, 'consultive');
   const user = db.sqlite
     .prepare('SELECT id, email, name FROM users WHERE tenant_id=?')
     .get(owner.id) as { id: number; email: string; name: string };
@@ -166,7 +166,7 @@ test('Configurações mantêm as regras de negócio, a limpeza com null e o vín
 });
 
 test('O domínio das Configurações confere o formato com o mesmo esquema da rota', async (t) => {
-  const { db, env, owner } = await tenantAccessFixture(t);
+  const { db, env, owner } = await tenantAccessFixture(t, 'consultive');
   const changes = db.sqlite.prepare('SELECT total_changes() AS total');
   const before = changes.get()?.total;
 

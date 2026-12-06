@@ -1,5 +1,4 @@
 import {
-  serviceRule,
   handoffRule,
   seedRule,
   claudeText,
@@ -45,7 +44,7 @@ import {
   instagramWindowMs,
   splitInstagramText,
 } from '../../src/channels';
-import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
+import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 const migrations = path.resolve('migrations');
@@ -62,7 +61,7 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     hours: 'Segunda 09h',
   };
   await db
-    .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?1,?2,?3)')
+    .prepare("INSERT INTO tenants(id,name,business_profile,vertical) VALUES(?1,?2,?3,'consultive')")
     .bind('a', 'Uma clínica', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'a', [{ id: 'consulta', name: 'Consulta', duration: '30 min' }]);
@@ -269,7 +268,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     hours: 'Segunda 09h',
   };
   await db
-    .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?1,?2,?3)')
+    .prepare("INSERT INTO tenants(id,name,business_profile,vertical) VALUES(?1,?2,?3,'consultive')")
     .bind('tenant', 'Teste', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'tenant', [
@@ -847,24 +846,18 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
       VALUES (1,'a','[0,1,2,3,4,5,6]','08:00','18:00');
     UPDATE agenda_attendance SET agenda_ready_at=datetime('now') WHERE tenant_id='a';`);
-  await seedRule(db as unknown as D1Database, 'a', {
-    steps: { service_ids: ['consulta'] },
-    behavior: {
+  db.sqlite
+    .prepare(
+      `UPDATE agenda_attendance SET service_ids_json='["consulta"]', selection_version=? WHERE tenant_id='a'`,
+    )
+    .run('2026-12-05T12:00:00.000Z');
+  db.sqlite.prepare('INSERT INTO attendance_settings(tenant_id,behavior_json) VALUES (?,?)').run(
+    'a',
+    JSON.stringify({
       custom_instructions: 'MARCADOR_INSTAGRAM',
       response_delay_seconds: 0,
       voice_replies: true,
-    },
-  });
-  seedChannelSettingsFixture(db.sqlite, 'a', 'instagram', { rule_id: 'a-schedule_service' });
-  await seedRule(
-    db as unknown as D1Database,
-    'a',
-    {
-      ...serviceRule,
-      steps: { service_ids: ['consulta'] },
-      behavior: { custom_instructions: 'MARCADOR_WHATSAPP' },
-    },
-    'whatsapp',
+    }),
   );
   const queue: QueueJob[] = [];
   const objects = new Map<string, { bytes: ArrayBuffer; contentType: string }>();
@@ -987,7 +980,9 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const commonSettings = await call('/api/attendance/settings', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ updated_at: null, behavior: {}, faq_items: [], objections: [] }),
+    body: JSON.stringify({
+      ...((await (await call('/api/attendance/settings')).json()) as any).settings,
+    }),
   });
   assert.equal(commonSettings.status, 200);
   const staleReview = await call('/api/workspace/operational', {
@@ -1248,18 +1243,11 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       409,
     );
     await call(base + '/pause', { method: 'POST', body: '{"paused":false}' });
-    const funnelUrl = '/api/rules/a-schedule_service';
-    const { rule } = (await (await call(funnelUrl)).json()) as any;
-    const patch = {
-      updated_at: rule.updated_at,
-      behavior: { ...rule.behavior, response_delay_seconds: 90 },
-    };
-    const preview = await call(funnelUrl, { method: 'PATCH', body: JSON.stringify(patch) });
-    assert.equal(preview.status, 409);
-    const { confirmation } = (await preview.json()) as any;
+    const preferences = '/api/attendance/settings';
+    const { settings } = (await (await call(preferences)).json()) as any;
+    const patch = { ...settings, behavior: { ...settings.behavior, response_delay_seconds: 90 } };
     assert.equal(
-      (await call(funnelUrl, { method: 'PATCH', body: JSON.stringify({ ...patch, confirmation }) }))
-        .status,
+      (await call(preferences, { method: 'PUT', body: JSON.stringify(patch) })).status,
       200,
     );
     await hook(

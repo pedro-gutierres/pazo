@@ -21,7 +21,10 @@ export async function assertNotFoundWithoutChanges(
   assert.equal(changes.get()?.total, before, label);
 }
 
-export async function tenantAccessFixture(t: TestContext) {
+export async function tenantAccessFixture(
+  t: TestContext,
+  vertical: 'agenda' | 'consultive' | 'store' = 'agenda',
+) {
   const db = new MockD1Database();
   t.after(() => db.sqlite.close());
   db.applyMigrations(path.resolve('migrations'));
@@ -37,11 +40,13 @@ export async function tenantAccessFixture(t: TestContext) {
       team_structure: 'team',
     };
     db.sqlite
-      .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?,?,?)')
-      .run(id, id, JSON.stringify(config));
+      .prepare('INSERT INTO tenants(id,name,business_profile,vertical) VALUES(?,?,?,?)')
+      .run(id, id, JSON.stringify(config), vertical);
     db.sqlite
-      .prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'tracking')`)
-      .run(id, id);
+      .prepare(
+        `INSERT INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'tracking'),(?,'agenda')`,
+      )
+      .run(id, id, id);
     seedCatalogFixture(db.sqlite, id, [
       {
         id: serviceId,

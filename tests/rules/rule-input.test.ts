@@ -2,15 +2,18 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
-import { seedRule, triageRule } from '../helpers/rule-fixtures';
+import { seedRule, handoffRule } from '../helpers/rule-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
 const rules = '/api/rules';
-const faq = { faq_items: [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }] };
+const faq = {
+  ...handoffRule.steps,
+  faq_items: [{ question: 'Qual é o prazo?', answer: 'Dois dias.' }],
+};
 
 async function ruleFixture(t: TestContext) {
-  const { db, env, owner } = await tenantAccessFixture(t);
-  const id = await seedRule(env.DB, owner.id, triageRule);
+  const { db, env, owner } = await tenantAccessFixture(t, 'consultive');
+  const id = await seedRule(env.DB, owner.id, handoffRule);
   const user = db.sqlite
     .prepare('SELECT id, email, name FROM users WHERE tenant_id=?')
     .get(owner.id) as { id: number; email: string; name: string };

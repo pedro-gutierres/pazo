@@ -43,11 +43,6 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `store_attendance`, com o `updated_at` retornado pela leitura e validação do catálogo.
   A mesma seleção vale no WhatsApp, Instagram e simulador. A gravação pausa os canais no mesmo
   lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
-  Na primeira gravação, o painel sugere as ofertas anteriores do mesmo tipo e aproveita
-  as preferências do canal de origem. Se os canais divergem, o dono escolhe um deles. A
-  gravação confere a versão dessa origem e mantém os campos comuns já preenchidos, incluindo
-  listas de perguntas ou objeções que já tenham conteúdo. O mesmo lote solta os
-  vínculos substituídos por essa seleção e conserva as regras de origem.
 - O motor combina `attendance_settings` (dono: `attendance`) com as ofertas em uso.
   Ele reconhece agendamento, venda e qualificação pelos passos cadastrados. O D1 valida esse
   formato em `rules.steps_json`. O editor e o simulador enviam os passos diretamente.
@@ -55,11 +50,9 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   A configuração da Agenda e da Loja e a qualificação do Consultivo recebem as instruções e
   ferramentas do registro de tipos. As permissões para agir fora das ofertas continuam
   validadas em cada ação.
-  Consultivo usa a regra do canal. Durante a migração, um negócio Agenda ou Loja que ainda
-  não salvou suas ofertas usa o vínculo atual. Depois da primeira gravação, o negócio
-  edita as ofertas, o jeito de falar e as respostas em Ativação. Os vínculos antigos
-  ficam fora do atendimento e das edições desse negócio. O menu e os primeiros passos de
-  Agenda e Loja levam à Ativação para escolher ofertas, enquanto o Consultivo abre Regras.
+  Regras de qualificação e seleção de regra por canal pertencem ao Consultivo.
+  Agenda e Loja configuram as ofertas compartilhadas em Ativação. Sem uma seleção de
+  ofertas do negócio, esses canais aguardam a revisão em Ativação.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
   aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
   Modos de atendimento e tipos de produto vêm dos itens disponíveis do Catálogo.
