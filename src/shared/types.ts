@@ -214,7 +214,7 @@ export interface Tenant {
   renewal_canceled_at?: string | null;
   id: string;
   name: string;
-  bot_config: string; // JSON em texto; veja BotConfig (apenas perfil do negócio)
+  business_profile: string; // JSON em texto; veja BotConfig (apenas perfil do negócio)
   active: number;
   /** Conexão atual do WhatsApp (`whatsapp_accounts`), lida junto com o negócio. */
   whatsapp: WhatsAppAccount | null;

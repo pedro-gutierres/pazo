@@ -37,10 +37,10 @@ async function configFixture(t: TestContext) {
   const savedConfig = () =>
     JSON.parse(
       (
-        db.sqlite.prepare('SELECT bot_config FROM tenants WHERE id=?').get(owner.id) as {
-          bot_config: string;
+        db.sqlite.prepare('SELECT business_profile FROM tenants WHERE id=?').get(owner.id) as {
+          business_profile: string;
         }
-      ).bot_config,
+      ).business_profile,
     ) as Record<string, unknown>;
   return { owner, rawCall, totalChanges, savedConfig };
 }
@@ -201,13 +201,13 @@ test('O domínio das Configurações confere o formato com o mesmo esquema da ro
   });
   assert.equal(saved.status, 200);
   const row = db.sqlite
-    .prepare('SELECT name, bot_config FROM tenants WHERE id=?')
+    .prepare('SELECT name, business_profile FROM tenants WHERE id=?')
     .get(owner.id) as {
     name: string;
-    bot_config: string;
+    business_profile: string;
   };
   assert.equal(row.name, 'Estúdio Novo');
-  const config = JSON.parse(row.bot_config) as Record<string, unknown>;
+  const config = JSON.parse(row.business_profile) as Record<string, unknown>;
   assert.equal(config.hours, 'Todos os dias, 24 horas');
   assert.equal(Object.hasOwn(config, 'workspace_name'), false);
   assert.equal(Object.hasOwn(config, 'schedule_days'), false);

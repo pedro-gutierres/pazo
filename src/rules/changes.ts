@@ -45,7 +45,7 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
   const account = instagram?.status === 'connected' ? instagram : null;
   const whatsapp = tenant.whatsapp;
   return [
-    tenant.bot_config,
+    tenant.business_profile,
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
     JSON.stringify([
@@ -80,11 +80,12 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
 
 export function sameAttendanceSnapshot(start: number) {
   const parameter = (offset: number) => '?' + (start + offset);
-  return `t.bot_config IS ${parameter(0)}
+  return `t.business_profile IS ${parameter(0)}
     AND ${catalogItemsJsonSql('t.id')} IS ${parameter(1)}
     AND ${channelSettingsJsonSql('t.id')} IS ${parameter(2)}
     AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ${parameter(3)}
-    AND t.agenda_ready_at IS ${parameter(4)} AND t.schedule_mode IS ${parameter(5)}
+    AND (SELECT aa.agenda_ready_at FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ${parameter(4)}
+    AND (SELECT aa.schedule_mode FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ${parameter(5)}
     AND (SELECT json_array(w.account_id,w.ai_version,w.ai_enabled,w.generation,w.access_token_enc,
       w.diagnosed_at,w.health_status) FROM whatsapp_accounts w WHERE w.tenant_id=t.id) IS ${parameter(6)}
     AND (SELECT json_array(a.id,a.ai_version,a.ai_enabled,a.connection_version,a.access_token_enc)

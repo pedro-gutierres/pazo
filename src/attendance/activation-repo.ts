@@ -5,8 +5,10 @@ import { allRuleClosersActiveSql } from '../rules';
 
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
 const sameConfig = () =>
-  `t.bot_config IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
-    AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6 AND t.agenda_ready_at IS ?7 AND t.schedule_mode IS ?8`;
+  `t.business_profile IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
+    AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6
+    AND (SELECT aa.agenda_ready_at FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?7
+    AND (SELECT aa.schedule_mode FROM agenda_attendance aa WHERE aa.tenant_id=t.id) IS ?8`;
 
 /** Campos da conta conectada que a revisão de ativação compara antes de ligar a IA. */
 export const activationConnectionFields = [

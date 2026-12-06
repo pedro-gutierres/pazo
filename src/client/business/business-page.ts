@@ -75,7 +75,7 @@ export async function loadBusinessConfig() {
   }
 }
 
-/** Chamado por `business/settings-page.ts` com os dados do negócio que não estão no `bot_config`. */
+/** Chamado por `business/settings-page.ts` com os dados do negócio que não estão no `business_profile`. */
 export function setBusinessWorkspaceMeta(next: {
   name?: string;
   health?: boolean;

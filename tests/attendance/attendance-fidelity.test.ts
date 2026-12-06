@@ -128,12 +128,16 @@ async function createWorkspace(
   const encryptedToken = await encryptTenantTokenForEnv('mock-token', env);
   const { catalog_items: catalogItems, ...profileConfig } = options.botConfig;
   await db
+    .prepare('UPDATE tenants SET business_profile = ?2 WHERE id = ?1')
+    .bind(workspace.id, JSON.stringify(profileConfig))
+    .run();
+  await db
     .prepare(
-      `UPDATE tenants
-     SET bot_config = ?2, agenda_ready_at = ?3, schedule_mode = 'pazo'
-     WHERE id = ?1`,
+      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+       VALUES (?1, 'pazo', ?2)
+       ON CONFLICT(tenant_id) DO UPDATE SET schedule_mode='pazo', agenda_ready_at=excluded.agenda_ready_at`,
     )
-    .bind(workspace.id, JSON.stringify(profileConfig), now)
+    .bind(workspace.id, now)
     .run();
   if (catalogItems?.length) seedCatalogFixture(db.sqlite, workspace.id, catalogItems);
   connectWhatsAppFixture(db.sqlite, workspace.id, {

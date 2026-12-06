@@ -15,8 +15,14 @@ function createDb() {
     .run();
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, name, owner_user_id, active, agenda_ready_at)
-       VALUES ('t1', 'Estúdio Aurora', 1, 1, '2026-01-01T00:00:00Z')`,
+      `INSERT INTO tenants (id, name, owner_user_id, active)
+       VALUES ('t1', 'Estúdio Aurora', 1, 1)`,
+    )
+    .run();
+  db.sqlite
+    .prepare(
+      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+       VALUES ('t1', 'pazo', '2026-01-01T00:00:00Z')`,
     )
     .run();
   db.sqlite
@@ -32,7 +38,9 @@ test('Gatilhos de agenda_schedules e business_people invalidam agenda_ready_at e
   const db = createDb();
   const ready = () =>
     (
-      db.sqlite.prepare("SELECT agenda_ready_at FROM tenants WHERE id='t1'").get() as {
+      db.sqlite
+        .prepare("SELECT agenda_ready_at FROM agenda_attendance WHERE tenant_id='t1'")
+        .get() as {
         agenda_ready_at: string | null;
       }
     ).agenda_ready_at;
@@ -47,17 +55,23 @@ test('Gatilhos de agenda_schedules e business_people invalidam agenda_ready_at e
     .run(personId);
   assert.equal(ready(), null);
 
-  db.sqlite.exec("UPDATE tenants SET agenda_ready_at='2026-01-02T00:00:00Z' WHERE id='t1'");
+  db.sqlite.exec(
+    "UPDATE agenda_attendance SET agenda_ready_at='2026-01-02T00:00:00Z' WHERE tenant_id='t1'",
+  );
   db.sqlite
     .prepare("UPDATE agenda_schedules SET start_hour='09:00' WHERE person_id=?")
     .run(personId);
   assert.equal(ready(), null);
 
-  db.sqlite.exec("UPDATE tenants SET agenda_ready_at='2026-01-02T12:00:00Z' WHERE id='t1'");
+  db.sqlite.exec(
+    "UPDATE agenda_attendance SET agenda_ready_at='2026-01-02T12:00:00Z' WHERE tenant_id='t1'",
+  );
   db.sqlite.prepare('UPDATE business_people SET active=0 WHERE id=?').run(personId);
   assert.equal(ready(), null);
 
-  db.sqlite.exec("UPDATE tenants SET agenda_ready_at='2026-01-03T00:00:00Z' WHERE id='t1'");
+  db.sqlite.exec(
+    "UPDATE agenda_attendance SET agenda_ready_at='2026-01-03T00:00:00Z' WHERE tenant_id='t1'",
+  );
   db.sqlite.prepare('DELETE FROM business_people WHERE id=?').run(personId);
   assert.equal(ready(), null);
 });

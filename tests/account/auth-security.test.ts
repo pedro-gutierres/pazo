@@ -42,7 +42,7 @@ async function seedUser(db: MockD1Database, email: string, password: string) {
   const hash = await hashPassword(password);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, bot_config, active)
+      `INSERT INTO tenants (id, slug, name, business_profile, active)
        VALUES ('ws-sec', 'ws-sec', 'Clínica Segurança', '{}', 1)`,
     )
     .run();

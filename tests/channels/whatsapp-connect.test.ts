@@ -45,7 +45,7 @@ async function seedWorkspacesAndUsers(db: MockD1Database) {
   const otherHash = await hashPassword('other123');
 
   db.sqlite.exec(
-    `INSERT INTO tenants (id, name, bot_config, active)
+    `INSERT INTO tenants (id, name, business_profile, active)
      VALUES
      ('clinica-a', 'Clínica Alpha', '{"business_name":"Clínica Alpha"}', 1),
      ('clinica-b', 'Clínica Beta', '{"business_name":"Clínica Beta"}', 1),
@@ -175,7 +175,7 @@ test('Auth crypto: PBKDF2 password hashing and AES-256-GCM token encryption', as
   assert.equal(await decryptTenantToken(enc, 'wrong_master_key'), null);
 });
 
-test('Clinic profile & own password update (PBKDF2) + bot_config sync', async () => {
+test('Clinic profile & own password update (PBKDF2) + business_profile sync', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   await seedWorkspacesAndUsers(db);
@@ -214,7 +214,7 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   );
   assert.equal(staffPatchRes.status, 403);
 
-  // Admin updates clinic profile and syncs bot_config.business_name
+  // Admin updates clinic profile and syncs business_profile.business_name
   const patchRes = await worker.fetch(
     new Request('https://pazo.test/api/business/profile', {
       method: 'PATCH',
@@ -240,10 +240,10 @@ test('Clinic profile & own password update (PBKDF2) + bot_config sync', async ()
   assert.equal(patchData.business.cnpj, '12.345.678/0001-99');
 
   const tenantRow = await db
-    .prepare("SELECT name, bot_config FROM tenants WHERE id = 'clinica-a'")
+    .prepare("SELECT name, business_profile FROM tenants WHERE id = 'clinica-a'")
     .first<any>();
   assert.equal(tenantRow.name, 'Clínica Alpha Premium');
-  assert.equal(JSON.parse(tenantRow.bot_config).business_name, 'Clínica Alpha Premium');
+  assert.equal(JSON.parse(tenantRow.business_profile).business_name, 'Clínica Alpha Premium');
 
   // Staff CAN change their own password on the team portal
   const badPwdRes = await worker.fetch(

@@ -191,8 +191,15 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   const defaultRule =
     workspace.modules.agenda && rulesSql?.includes('schedule_service') ? serviceRule : handoffRule;
   const rule = await seedRule(env.DB, workspace.id, { ...defaultRule, behavior: immediate });
-  await env.DB.prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=?3 WHERE id=?1')
-    .bind(workspace.id, JSON.stringify(businessConfig), new Date().toISOString())
+  await env.DB.prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
+    .bind(workspace.id, JSON.stringify(businessConfig))
+    .run();
+  await env.DB.prepare(
+    `INSERT INTO agenda_attendance (tenant_id, agenda_ready_at)
+     VALUES (?1, ?2)
+     ON CONFLICT(tenant_id) DO UPDATE SET agenda_ready_at=excluded.agenda_ready_at`,
+  )
+    .bind(workspace.id, new Date().toISOString())
     .run();
   seedCatalog(env.DB, workspace.id, catalog);
   seedChannelSettingsFixture(
@@ -205,7 +212,9 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
   );
   if (overrides.usesExternalSchedule)
     await env.DB.prepare(
-      "UPDATE tenants SET schedule_mode='external_manual',agenda_ready_at=NULL WHERE id=?1",
+      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+       VALUES (?1, 'external_manual', NULL)
+       ON CONFLICT(tenant_id) DO UPDATE SET schedule_mode='external_manual', agenda_ready_at=NULL`,
     )
       .bind(workspace.id)
       .run();
@@ -225,8 +234,16 @@ async function ready(db: MockD1Database, id: string, enabled = true) {
     .run();
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
-    .prepare(`UPDATE tenants SET bot_config=?2,agenda_ready_at=?3,schedule_mode='pazo' WHERE id=?1`)
-    .bind(id, JSON.stringify(businessConfig), now)
+    .prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
+    .bind(id, JSON.stringify(businessConfig))
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO agenda_attendance (tenant_id, schedule_mode, agenda_ready_at)
+       VALUES (?1, 'pazo', ?2)
+       ON CONFLICT(tenant_id) DO UPDATE SET schedule_mode='pazo', agenda_ready_at=excluded.agenda_ready_at`,
+    )
+    .bind(id, now)
     .run();
   seedCatalogFixture(db.sqlite, id, catalog);
   seedChannelSettingsFixture(db.sqlite, id, 'whatsapp', { rule_id: funnel });
@@ -474,7 +491,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     steps: { service_ids: ['avaliacao'] },
     behavior: immediate,
   });
-  await env.DB.prepare('UPDATE tenants SET bot_config=?2 WHERE id=?1')
+  await env.DB.prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
     .bind(owner.id, JSON.stringify(businessConfig))
     .run();
   seedChannelSettingsFixture(db.sqlite, owner.id, 'whatsapp', { rule_id: funnel });
@@ -738,8 +755,12 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
   );
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   await db
-    .prepare(`UPDATE tenants SET agenda_ready_at=NULL,bot_config=?2 WHERE id=?1`)
+    .prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
     .bind(workspace.id, JSON.stringify(configWithoutAgenda))
+    .run();
+  await db
+    .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
+    .bind(workspace.id)
     .run();
   seedCatalogFixture(db.sqlite, workspace.id, [
     {
@@ -978,7 +999,7 @@ test('PATCH de profissional atualiza o nome sem gravar configuração do negóci
     'Novo nome',
   );
   assert.equal(
-    JSON.parse((await getTenantById(env.DB, workspace.id))!.bot_config).business_name,
+    JSON.parse((await getTenantById(env.DB, workspace.id))!.business_profile).business_name,
     businessConfig.business_name,
   );
 });
@@ -3091,11 +3112,11 @@ test('Training persists canonical hours within the authenticated workspace', asy
   const payload = { ...businessConfig, schedule_days };
   assert.equal((await api(env, '/api/business/config', a.cookie, payload, 'PATCH')).status, 200);
   const tenant = (await getTenantById(env.DB, a.id))!;
-  const saved = JSON.parse(tenant.bot_config);
+  const saved = JSON.parse(tenant.business_profile);
   assert.ok(saved.hours.includes('Segunda-feira: 08:00 às 18:00'));
   assert.deepEqual(saved.schedule_days, schedule_days);
   assert.equal(
-    JSON.parse((await getTenantById(env.DB, b.id))!.bot_config).schedule_days,
+    JSON.parse((await getTenantById(env.DB, b.id))!.business_profile).schedule_days,
     undefined,
   );
   for (const change of [
@@ -3106,7 +3127,7 @@ test('Training persists canonical hours within the authenticated workspace', asy
       (await api(env, '/api/business/config', a.cookie, { ...payload, ...change }, 'PATCH')).status,
       400,
     );
-  assert.deepEqual(JSON.parse((await getTenantById(env.DB, a.id))!.bot_config), saved);
+  assert.deepEqual(JSON.parse((await getTenantById(env.DB, a.id))!.business_profile), saved);
 });
 
 test('Signature diagnostics preserve the exact tolerance window without exposing secrets', async () => {
@@ -5152,8 +5173,12 @@ test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async 
   });
   await db.prepare('UPDATE rules SET active=0 WHERE id=?1').bind(id).run();
   await db
-    .prepare('UPDATE tenants SET bot_config=?2,agenda_ready_at=NULL WHERE id=?1')
+    .prepare('UPDATE tenants SET business_profile=?2 WHERE id=?1')
     .bind(user.id, JSON.stringify({ business_name: 'Teste' }))
+    .run();
+  await db
+    .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
+    .bind(user.id)
     .run();
   const network = mockNetwork();
   try {
@@ -5306,7 +5331,10 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   assert.deepEqual(edited.behavior, behavior.behavior);
   assert.notEqual(edited.updated_at, current.updated_at);
 
-  await db.prepare('UPDATE tenants SET agenda_ready_at=NULL WHERE id=?1').bind(user.id).run();
+  await db
+    .prepare('UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=?1')
+    .bind(user.id)
+    .run();
   const schedule = { ...serviceRule, updated_at: edited.updated_at };
   const updated = await edit(schedule);
   assert.equal(updated.status, 409);

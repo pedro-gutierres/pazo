@@ -994,7 +994,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   // Classifying a workspace as team exposes team_structure='team' in /api/workspaces
   await db
     .prepare(
-      "UPDATE tenants SET bot_config = json_set(bot_config, '$.team_structure', 'team') WHERE id = ?1",
+      "UPDATE tenants SET business_profile = json_set(business_profile, '$.team_structure', 'team') WHERE id = ?1",
     )
     .bind(wsA1.id)
     .run();

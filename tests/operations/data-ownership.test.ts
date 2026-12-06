@@ -36,12 +36,7 @@ const BILLING_ACCOUNT_COLUMNS = [
 
 export const TABLE_OWNERS: Record<string, Owner> = {
   users: { row: 'account', columns: { billing: BILLING_ACCOUNT_COLUMNS } },
-  tenants: {
-    row: 'account',
-    columns: {
-      agenda: ['agenda_ready_at', 'schedule_mode', 'agenda_reviewed_at'],
-    },
-  },
+  tenants: { row: 'account' },
   business_addons: { row: 'account' },
   business_people: { row: 'account' },
   auth_rate_limits: { row: 'account' },
@@ -73,6 +68,9 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   catalog_items: { row: 'catalog' },
   agenda_service_details: { row: 'agenda' },
   store_product_details: { row: 'store' },
+  attendance_settings: { row: 'attendance' },
+  agenda_attendance: { row: 'agenda' },
+  store_attendance: { row: 'store' },
   attendance_simulation_requests: { row: 'attendance' },
   attendance_simulation_attempts: { row: 'attendance' },
   attendance_qualification_evidence: { row: 'attendance' },

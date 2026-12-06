@@ -65,7 +65,7 @@ test('Perfil do negócio atualiza os campos informados e limpa dados opcionais c
   assert.equal(update.status, 200);
   const read = () =>
     db.sqlite
-      .prepare(`SELECT name,legal_name,contact_email,json_extract(bot_config,'$.business_name') AS business_name
+      .prepare(`SELECT name,legal_name,contact_email,json_extract(business_profile,'$.business_name') AS business_name
         FROM tenants WHERE id=?`)
       .get(owner.id);
   assert.deepEqual(

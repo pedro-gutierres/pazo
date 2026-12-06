@@ -12,7 +12,7 @@ import {
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
 import type { BotConfig } from '../../shared/types';
 
-// Estado da página Configurações enquanto a pessoa edita, e a conversão de/para o `bot_config`.
+// Estado da página Configurações enquanto a pessoa edita, e a conversão de/para o `business_profile`.
 // Não toca no DOM: a tela (business-screen.tsx) desenha e o controlador (business-page.ts) salva.
 
 export type CouncilType = '' | (typeof councilTypes)[number];
@@ -48,7 +48,7 @@ export type BusinessDraft = {
   clinicalRules: string;
 };
 
-/** O que vem de fora do `bot_config`: nome no painel, módulo de saúde e profissionais ativos. */
+/** O que vem de fora do `business_profile`: nome no painel, módulo de saúde e profissionais ativos. */
 export type BusinessMeta = {
   panelName: string;
   health: boolean;
@@ -144,7 +144,7 @@ export function draftFromConfig(
   };
 }
 
-/** Perfil no formato do `bot_config`, para reaproveitar as regras do contrato. */
+/** Perfil no formato do `business_profile`, para reaproveitar as regras do contrato. */
 export function draftProfile(draft: BusinessDraft) {
   return {
     offerings: draft.offerings,

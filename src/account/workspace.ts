@@ -270,7 +270,7 @@ async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceIn
   if ((modules && Object.hasOwn(modules, 'health')) || niche_template !== undefined) {
     const freshRow = await findWorkspaceConfigAndNiche(db, tenant.id);
     if (freshRow) {
-      const cfg = tenantConfig({ ...tenant, bot_config: freshRow.bot_config });
+      const cfg = tenantConfig({ ...tenant, business_profile: freshRow.business_profile });
       if (cfg.team_structure === 'solo') {
         const nextHealth = freshRow.niche_template === 'health_clinic';
         try {

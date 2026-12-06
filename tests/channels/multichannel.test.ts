@@ -62,7 +62,7 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     hours: 'Segunda 09h',
   };
   await db
-    .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
+    .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?1,?2,?3)')
     .bind('a', 'Uma clínica', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'a', [{ id: 'consulta', name: 'Consulta', duration: '30 min' }]);
@@ -199,7 +199,7 @@ test('conversation identity isolates businesses, channels and two accounts of on
     ['b', 'phone-b'],
   ]) {
     await db
-      .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
+      .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?1,?2,?3)')
       .bind(id, id, JSON.stringify({ business_name: id }))
       .run();
     connectWhatsAppFixture(db.sqlite, id, { phone });
@@ -270,7 +270,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     hours: 'Segunda 09h',
   };
   await db
-    .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?2,?3)')
+    .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?1,?2,?3)')
     .bind('tenant', 'Teste', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'tenant', [
@@ -339,7 +339,7 @@ test('channel conversation API uses IDs and rejects another business or channel'
   const db = setup();
   for (const id of ['a', 'b']) {
     await db
-      .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?1,?1,?2)')
+      .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?1,?1,?2)')
       .bind(id, JSON.stringify({ business_name: id }))
       .run();
     connectWhatsAppFixture(db.sqlite, id, { phone: 'phone-' + id });
@@ -436,7 +436,9 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
   } as Env;
   const encryptedToken = await encryptTenantTokenForEnv('token-test', env);
   await db
-    .prepare(`INSERT INTO tenants(id,name,bot_config) VALUES('a','A','{"business_name":"A"}')`)
+    .prepare(
+      `INSERT INTO tenants(id,name,business_profile) VALUES('a','A','{"business_name":"A"}')`,
+    )
     .run();
   connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-current', token: encryptedToken });
   connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-previous', status: 'disconnected' });
@@ -832,9 +834,11 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     },
   ];
   db.sqlite
-    .prepare(`INSERT INTO tenants(id,slug,name,bot_config,agenda_ready_at,schedule_mode)
-    VALUES ('a','a','A',?,datetime('now'),'pazo'),('b','b','B',?,datetime('now'),'pazo')`)
+    .prepare(`INSERT INTO tenants(id,slug,name,business_profile)
+    VALUES ('a','a','A',?),('b','b','B',?)`)
     .run(JSON.stringify(config), JSON.stringify(config));
+  db.sqlite.exec(`INSERT INTO agenda_attendance(tenant_id,schedule_mode,agenda_ready_at)
+    VALUES ('a','pazo',datetime('now')),('b','pazo',datetime('now'))`);
   seedCatalogFixture(db.sqlite, 'a', items);
   seedCatalogFixture(db.sqlite, 'b', items);
   db.sqlite.exec(`INSERT INTO users(id,tenant_id,email,password_hash,name,role)
@@ -843,7 +847,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     INSERT INTO business_people(id,tenant_id,name) VALUES (1,'a','Equipe');
     INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
       VALUES (1,'a','[0,1,2,3,4,5,6]','08:00','18:00');
-    UPDATE tenants SET agenda_ready_at=datetime('now') WHERE id='a';`);
+    UPDATE agenda_attendance SET agenda_ready_at=datetime('now') WHERE tenant_id='a';`);
   await seedRule(db as unknown as D1Database, 'a', {
     objective_type: 'schedule_service',
     steps: { service_ids: ['consulta'] },
@@ -1302,7 +1306,7 @@ test('3-screen independent configuration generates accurate prompt', async () =>
     hours: 'Segunda a Sexta, das 09h às 18h',
   };
   await db
-    .prepare('INSERT INTO tenants(id, name, bot_config) VALUES(?1, ?2, ?3)')
+    .prepare('INSERT INTO tenants(id, name, business_profile) VALUES(?1, ?2, ?3)')
     .bind('t-3telas', 'Negócio 3 Telas', JSON.stringify(initialConfig))
     .run();
   seedCatalogFixture(db.sqlite, 't-3telas', [

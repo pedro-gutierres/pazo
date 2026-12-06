@@ -1,3 +1,4 @@
+import { initAgendaAttendanceStatement } from '../agenda';
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
 import type { AddonId, VerticalId } from '../shared/vertical-contract';
@@ -40,7 +41,7 @@ export async function listOwnedWorkspaceRows(
     SELECT
       t.id, t.slug, t.name, t.vertical, t.niche_template,
       ${businessAddonsJsonSql('t.id')} AS addons_json,
-      CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
+      CASE WHEN json_valid(t.business_profile) THEN json_extract(t.business_profile, '$.team_structure') ELSE NULL END AS team_structure,
       t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
       'owner' AS role,
       u.name AS owner_name, u.email AS owner_email
@@ -66,7 +67,7 @@ export async function listTeamMemberWorkspaceRows(
       SELECT
         t.id, t.slug, t.name, t.vertical, t.niche_template,
         ${businessAddonsJsonSql('t.id')} AS addons_json,
-        CASE WHEN json_valid(t.bot_config) THEN json_extract(t.bot_config, '$.team_structure') ELSE NULL END AS team_structure,
+        CASE WHEN json_valid(t.business_profile) THEN json_extract(t.business_profile, '$.team_structure') ELSE NULL END AS team_structure,
         t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
         tm.role AS role,
         u.name AS owner_name, u.email AS owner_email
@@ -99,9 +100,9 @@ export async function insertWorkspaceWithinPlanLimit(
 ): Promise<boolean> {
   const insertTenant = db
     .prepare(`
-    INSERT INTO tenants (id,slug,name,contact_email,bot_config,vertical,niche_template,
-      schedule_mode,owner_user_id,created_at)
-    SELECT ?1,?2,?3,u.email,?4,?5,?6,'pazo',u.id,?7
+    INSERT INTO tenants (id,slug,name,contact_email,business_profile,vertical,niche_template,
+      owner_user_id,created_at)
+    SELECT ?1,?2,?3,u.email,?4,?5,?6,u.id,?7
     FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
     WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
       (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
@@ -122,7 +123,11 @@ export async function insertWorkspaceWithinPlanLimit(
         SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`)
       .bind(params.id, addon),
   );
-  const [created] = await db.batch([insertTenant, ...addonStatements]);
+  const [created] = await db.batch([
+    insertTenant,
+    initAgendaAttendanceStatement(db, params.id, 'pazo'),
+    ...addonStatements,
+  ]);
   return Boolean(created?.meta.changes);
 }
 
@@ -194,11 +199,11 @@ export async function updateWorkspaceMetadataAndAddons(
 export async function findWorkspaceConfigAndNiche(
   db: D1Database,
   tenantId: string,
-): Promise<{ bot_config: string; niche_template: string | null } | null> {
+): Promise<{ business_profile: string; niche_template: string | null } | null> {
   return db
-    .prepare('SELECT bot_config, niche_template FROM tenants WHERE id = ?1')
+    .prepare('SELECT business_profile, niche_template FROM tenants WHERE id = ?1')
     .bind(tenantId)
-    .first<{ bot_config: string; niche_template: string | null }>();
+    .first<{ business_profile: string; niche_template: string | null }>();
 }
 
 export function findFirstOwnedWorkspace(db: D1Database, userId: number): Promise<Tenant | null> {

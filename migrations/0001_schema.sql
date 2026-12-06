@@ -62,19 +62,17 @@ CREATE TABLE plan_offers (
 CREATE TABLE tenants (
   id               TEXT PRIMARY KEY,                 -- ex: "estudio-aurora"
   name             TEXT NOT NULL,
-  bot_config       TEXT NOT NULL DEFAULT '{}',       -- JSON: perfil do negócio
+  business_profile TEXT NOT NULL DEFAULT '{}',       -- JSON: perfil do negócio
   active           INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now')),
   legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT,
-  existing_system TEXT, agenda_ready_at TEXT,
-  schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),
+  existing_system TEXT,
   is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT,
   slug TEXT, owner_user_id INTEGER REFERENCES users(id),
   vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store')),
   niche_template TEXT,
   monthly_responses_limit INTEGER
-    CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)),
-  agenda_reviewed_at TEXT
+    CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0))
 );
 -- [1. Account & Workspaces]
 CREATE TABLE business_addons (
@@ -297,6 +295,32 @@ CREATE TABLE whatsapp_health_alerts (
   attempts INTEGER NOT NULL DEFAULT 0,
   finished_at INTEGER,
   kind TEXT NOT NULL DEFAULT 'whatsapp' CHECK(kind IN ('whatsapp','attendance_claude'))
+);
+-- [4. Attendance & Vertical Config]
+CREATE TABLE attendance_settings (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  behavior_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(behavior_json) AND json_type(behavior_json)='object'),
+  faq_items_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(faq_items_json) AND json_type(faq_items_json)='array'),
+  objections_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(objections_json) AND json_type(objections_json)='array'),
+  escalation_rule TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE agenda_attendance (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  service_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(service_ids_json) AND json_type(service_ids_json)='array'),
+  delay_tolerance TEXT,
+  confirm_eve INTEGER NOT NULL DEFAULT 1 CHECK(confirm_eve IN (0,1)),
+  schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),
+  agenda_ready_at TEXT,
+  agenda_reviewed_at TEXT,
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE store_attendance (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  featured_products_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(featured_products_json) AND json_type(featured_products_json)='array'),
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 1 CHECK(allow_catalog_actions IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE rules (
@@ -1316,17 +1340,17 @@ BEGIN
     AND EXISTS (SELECT 1 FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_system_booking=1);
 END;
 CREATE TRIGGER agenda_schedule_added AFTER INSERT ON agenda_schedules BEGIN
-  UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
+  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
 END;
 CREATE TRIGGER agenda_schedule_removed AFTER DELETE ON agenda_schedules BEGIN
-  UPDATE tenants SET agenda_ready_at=NULL WHERE id=OLD.tenant_id;
+  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=OLD.tenant_id;
 END;
 CREATE TRIGGER agenda_schedule_changed AFTER UPDATE OF working_days,start_hour,end_hour,break_start,break_end,daily_hours_json,catalog_scope_json ON agenda_schedules BEGIN
-  UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
+  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
 END;
 CREATE TRIGGER business_person_active_changed AFTER UPDATE OF active ON business_people
 WHEN NEW.active IS NOT OLD.active BEGIN
-  UPDATE tenants SET agenda_ready_at=NULL WHERE id=NEW.tenant_id;
+  UPDATE agenda_attendance SET agenda_ready_at=NULL WHERE tenant_id=NEW.tenant_id;
 END;
 CREATE TRIGGER tracking_appointment_confirmed AFTER UPDATE OF confirmed_at ON appointments
 WHEN OLD.confirmed_at IS NULL AND OLD.status<>'confirmed' AND NEW.confirmed_at IS NOT NULL AND NEW.status='confirmed'

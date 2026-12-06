@@ -29,7 +29,7 @@ const tenant: Tenant = {
   active: 1,
   stripe_customer_id: 'private-stripe-id',
   responsible_name: 'Dado Pessoal',
-  bot_config: JSON.stringify({
+  business_profile: JSON.stringify({
     business_name: 'Clínica Fictícia',
     hours: 'Terça a sexta',
     internal_token: 'out-of-scope',
@@ -366,7 +366,7 @@ test('O suporte geral usa a FAQ, o catálogo e transfere via ferramenta transfer
 test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_link_compra', async () => {
   const business = {
     ...tenant,
-    bot_config: JSON.stringify({
+    business_profile: JSON.stringify({
       business_name: 'Negócio real',
     }),
     channels: {
@@ -440,7 +440,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
 });
 
 test('real WhatsApp retains vision and booking protocol without patient procedure context', async () => {
-  const config = JSON.parse(tenant.bot_config);
+  const config = JSON.parse(tenant.business_profile);
   const prompt = buildSystemPromptParts(config, {
     nowBrasiliaStr: 'terça-feira, 2026-11-24 09:00',
     catalog: tenant.catalog,

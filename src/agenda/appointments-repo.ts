@@ -114,10 +114,11 @@ export const currentAiWindow = (
   WHERE c.id=${conversation} AND c.tenant_id=?1 AND c.ai_paused=0 AND c.reply_scheduled_for IS NOT NULL
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
-    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND t.agenda_ready_at IS NOT NULL
+    AND EXISTS (SELECT 1 FROM tenants t LEFT JOIN agenda_attendance aa ON aa.tenant_id=t.id
+      WHERE t.id=?1 AND t.active=1 AND aa.agenda_ready_at IS NOT NULL
       AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
         AND a.status='connected' AND a.ai_enabled=1)
-      AND t.schedule_mode IS NOT 'request'
+      AND aa.schedule_mode IS NOT 'request'
       AND (t.vertical='agenda' OR EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='agenda'))
       AND (${
         booking

@@ -29,7 +29,7 @@ function hasPreparedAgenda(tenant: Tenant) {
 }
 
 /**
- * Único leitor validado de `tenants.bot_config`.
+ * Único leitor validado de `tenants.business_profile`.
  *
  * Política em caso de dado inválido (JSON quebrado ou campo com tipo errado): registra o erro
  * estruturado com o `tenant_id` (`BOT_CONFIG_INVALID`) e devolve o padrão seguro
@@ -50,8 +50,8 @@ export function parseTenantConfig(
   return result.config;
 }
 
-export function tenantConfig(tenant: Pick<Tenant, 'id' | 'bot_config'>): BotConfig {
-  return parseTenantConfig(tenant.bot_config, tenant.id);
+export function tenantConfig(tenant: Pick<Tenant, 'id' | 'business_profile'>): BotConfig {
+  return parseTenantConfig(tenant.business_profile, tenant.id);
 }
 
 export function commercialAccess(

@@ -58,11 +58,11 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
 
 export async function getTenantConfig(db: D1Database, tenantId: string): Promise<BotConfig | null> {
   const row = await db
-    .prepare('SELECT bot_config FROM tenants WHERE id = ?1')
+    .prepare('SELECT business_profile FROM tenants WHERE id = ?1')
     .bind(tenantId)
-    .first<{ bot_config: string }>();
-  if (!row?.bot_config) return null;
-  return parseTenantConfig(row.bot_config, tenantId);
+    .first<{ business_profile: string }>();
+  if (!row?.business_profile) return null;
+  return parseTenantConfig(row.business_profile, tenantId);
 }
 
 /** Nome no painel e módulo de saúde, salvos junto com a página Configurações. */
@@ -85,15 +85,15 @@ export async function patchTenantConfig(
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare('SELECT name,bot_config,niche_template FROM tenants WHERE id=?1')
+      .prepare('SELECT name,business_profile,niche_template FROM tenants WHERE id=?1')
       .bind(tenantId)
       .first<{
         name: string;
-        bot_config: string;
+        business_profile: string;
         niche_template: string | null;
       }>();
     if (!row) throw new Error('Negócio não encontrado.');
-    const old = parseTenantConfig(row.bot_config, tenantId, row.name);
+    const old = parseTenantConfig(row.business_profile, tenantId, row.name);
     const next = { ...old };
     for (const [key, value] of Object.entries(patch)) {
       if (value === null) delete (next as unknown as Record<string, unknown>)[key];
@@ -123,12 +123,12 @@ export async function patchTenantConfig(
       }
     }
     const result = await db
-      .prepare(`UPDATE tenants SET bot_config=?1,niche_template=?5,name=COALESCE(?6,name)
-      WHERE id=?2 AND bot_config=?3 AND niche_template IS ?4`)
+      .prepare(`UPDATE tenants SET business_profile=?1,niche_template=?5,name=COALESCE(?6,name)
+      WHERE id=?2 AND business_profile=?3 AND niche_template IS ?4`)
       .bind(
         JSON.stringify(next),
         tenantId,
-        row.bot_config,
+        row.business_profile,
         row.niche_template,
         nextNiche,
         workspace.name?.trim() ?? null,
@@ -152,7 +152,7 @@ interface AdminOverviewRow {
   is_test: number;
   test_label: string | null;
   created_at: string;
-  bot_config: string;
+  business_profile: string;
   catalog_json: string | null;
   whatsapp_configured: number;
   ai_enabled: number;
@@ -166,8 +166,8 @@ export async function listAdminOverview(db: D1Database) {
   const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
     db
       .prepare(`SELECT t.id,t.name,t.vertical,t.niche_template,
-    ${businessAddonsJsonSql('t.id')} AS addons_json,t.schedule_mode,
-    t.is_test,t.test_label,t.created_at,t.bot_config,
+    ${businessAddonsJsonSql('t.id')} AS addons_json,aa.schedule_mode,
+    t.is_test,t.test_label,t.created_at,t.business_profile,
     ${catalogItemsJsonSql('t.id')} AS catalog_json,
     EXISTS (SELECT 1 FROM whatsapp_accounts w WHERE w.tenant_id=t.id) AS whatsapp_configured,
     EXISTS (SELECT 1 FROM channel_accounts a WHERE a.tenant_id=t.id
@@ -175,13 +175,14 @@ export async function listAdminOverview(db: D1Database) {
     u.name AS owner_name,u.email AS owner_email,u.commercial_status,
     (SELECT COUNT(*) FROM appointments a WHERE a.tenant_id=t.id) AS appointments_count
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
+    LEFT JOIN agenda_attendance aa ON aa.tenant_id=t.id
     WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`)
       .all<AdminOverviewRow>(),
     summarizeDeadLetters(db),
   ]);
   const tenants = results.map(
-    ({ bot_config, catalog_json, whatsapp_configured, addons_json, ...row }) => {
-      const config = parseTenantConfig(bot_config, row.id);
+    ({ business_profile, catalog_json, whatsapp_configured, addons_json, ...row }) => {
+      const config = parseTenantConfig(business_profile, row.id);
       const modules = parseWorkspaceModules({
         vertical: row.vertical,
         niche_template: row.niche_template,
@@ -239,7 +240,7 @@ export async function updateBusinessProfile(
 
     // Atualiza somente a chave do nome no JSON do perfil do negócio.
     sets.push(
-      `bot_config=json_set(CASE WHEN json_valid(bot_config) THEN bot_config ELSE '{}' END,'$.business_name',?${idx++})`,
+      `business_profile=json_set(CASE WHEN json_valid(business_profile) THEN business_profile ELSE '{}' END,'$.business_name',?${idx++})`,
     );
     bindings.push(cleanName);
   }

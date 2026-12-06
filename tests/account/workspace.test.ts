@@ -262,7 +262,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const ws1Id = ws1Data.workspace.id;
   const newWorkspace = (await getTenantById(env.DB, ws1Id))!;
   assert.equal(newWorkspace.agenda_ready_at, null);
-  assert.deepEqual(JSON.parse(newWorkspace.bot_config), { business_name: 'Odonto Matriz' });
+  assert.deepEqual(JSON.parse(newWorkspace.business_profile), { business_name: 'Odonto Matriz' });
   assert.equal(
     (
       await db

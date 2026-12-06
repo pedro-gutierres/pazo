@@ -17,7 +17,8 @@ export const effectiveAccountOfferId = `CASE
       AND u.billing_status IN ('active','past_due') AND julianday(u.subscription_ends_at,'+7 days')>julianday('now')
     )) THEN ${paidOfferId}
   ELSE ${freeOfferId} END`;
-export const tenantOfferFrom = 'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id';
+export const tenantOfferFrom =
+  'FROM tenants LEFT JOIN users u ON u.id=tenants.owner_user_id LEFT JOIN agenda_attendance aa ON aa.tenant_id=tenants.id';
 const accountBillingColumns = [
   'subscription_starts_at',
   'subscription_ends_at',
@@ -43,13 +44,10 @@ const workspaceColumns = [
   'active',
   'created_at',
   'owner_user_id',
-  'bot_config',
+  'business_profile',
   'vertical',
   'niche_template',
   'monthly_responses_limit',
-  'agenda_ready_at',
-  'agenda_reviewed_at',
-  'schedule_mode',
   'legal_name',
   'cnpj',
   'admin_phone',
@@ -57,6 +55,7 @@ const workspaceColumns = [
   'contact_email',
 ];
 export const tenantOfferSelect = `${workspaceColumns.map((column) => `tenants.${column}`).join(',')},
+  aa.agenda_ready_at,aa.agenda_reviewed_at,aa.schedule_mode,
   COALESCE(u.plan_tier,'free') AS plan_tier,
   CASE WHEN u.plan_tier IN ('pro','ultra') THEN ${paidOfferId} ELSE ${freeOfferId} END AS plan_offer_id,
   COALESCE(u.commercial_status,'free') AS commercial_status,

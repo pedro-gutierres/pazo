@@ -158,7 +158,7 @@ async function simulateAttendance(
         channel,
         returningCustomer,
         body.draftRule ? rule : ruleReference(rule),
-        tenant.bot_config,
+        tenant.business_profile,
         tenant.catalog_snapshot,
         tenant.channels_snapshot,
       ]),

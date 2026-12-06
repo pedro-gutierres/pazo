@@ -17,6 +17,20 @@ export const validAgendaAvailability = `EXISTS (SELECT 1 ${activeProfessionals})
   ),0)
 )`;
 
+/** Peça de gravação do dono (`agenda`): cria a linha inicial de `agenda_attendance` no cadastro do negócio. */
+export function initAgendaAttendanceStatement(
+  db: D1Database,
+  tenantId: string,
+  scheduleMode = 'pazo',
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT OR IGNORE INTO agenda_attendance(tenant_id, schedule_mode)
+       SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`,
+    )
+    .bind(tenantId, scheduleMode);
+}
+
 /** Grava o modo da agenda escolhido no cadastro, só se os profissionais ativos têm expediente válido. */
 export async function setScheduleModeIfAvailable(
   db: D1Database,
@@ -25,8 +39,16 @@ export async function setScheduleModeIfAvailable(
   reviewedAt: string,
 ): Promise<boolean> {
   const result = await db
-    .prepare(`UPDATE tenants SET schedule_mode=?2,agenda_reviewed_at=?3,agenda_ready_at=?3
-      WHERE id=?1 AND (${validAgendaAvailability})`)
+    .prepare(
+      `INSERT INTO agenda_attendance(tenant_id, schedule_mode, agenda_reviewed_at, agenda_ready_at, updated_at)
+       SELECT tenants.id, ?2, ?3, ?3, ?3 FROM tenants
+       WHERE tenants.id=?1 AND (${validAgendaAvailability})
+       ON CONFLICT(tenant_id) DO UPDATE SET
+         schedule_mode=excluded.schedule_mode,
+         agenda_reviewed_at=excluded.agenda_reviewed_at,
+         agenda_ready_at=excluded.agenda_ready_at,
+         updated_at=excluded.updated_at`,
+    )
     .bind(tenantId, mode, reviewedAt)
     .run();
   return Boolean(result.meta.changes);
@@ -34,8 +56,15 @@ export async function setScheduleModeIfAvailable(
 
 export function refreshAgendaAfterProfessionalChange(db: D1Database, tenantId: string) {
   return db
-    .prepare(`UPDATE tenants SET agenda_ready_at=CASE WHEN (${validAgendaAvailability})
-    AND (schedule_mode='pazo' OR agenda_reviewed_at IS NOT NULL) THEN ?2 ELSE NULL END
-    WHERE id=?1 AND changes()=1`)
+    .prepare(
+      `INSERT INTO agenda_attendance(tenant_id, schedule_mode, agenda_ready_at, updated_at)
+       SELECT tenants.id, 'pazo', CASE WHEN (${validAgendaAvailability}) THEN ?2 ELSE NULL END, ?2
+       FROM tenants WHERE tenants.id=?1 AND changes()=1
+       ON CONFLICT(tenant_id) DO UPDATE SET
+         agenda_ready_at=CASE WHEN EXISTS (SELECT 1 FROM tenants WHERE tenants.id=?1 AND (${validAgendaAvailability}))
+           AND (agenda_attendance.schedule_mode='pazo' OR agenda_attendance.agenda_reviewed_at IS NOT NULL)
+           THEN ?2 ELSE NULL END,
+         updated_at=?2`,
+    )
     .bind(tenantId, new Date().toISOString());
 }

@@ -182,7 +182,7 @@ test('overview reports the first steps of each business from its saved setup', a
     active: false,
   });
   connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '12345', aiEnabled: true });
-  db.sqlite.prepare('UPDATE tenants SET bot_config=?1 WHERE id=?2').run(
+  db.sqlite.prepare('UPDATE tenants SET business_profile=?1 WHERE id=?2').run(
     JSON.stringify({
       business_name: 'Negócio A',
       team_structure: 'solo',

@@ -41,7 +41,9 @@ async function setup() {
     AUTH_SECRET: 'auth-for-attendance-tests-32-chars',
   } as Env;
   db.sqlite
-    .prepare(`INSERT INTO tenants(id,name,vertical,bot_config) VALUES('t','Studio','agenda',?)`)
+    .prepare(
+      `INSERT INTO tenants(id,name,vertical,business_profile) VALUES('t','Studio','agenda',?)`,
+    )
     .run(JSON.stringify(config));
   db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
   seedCatalogFixture(db.sqlite, 't', catalog);

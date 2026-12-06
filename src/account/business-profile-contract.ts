@@ -47,7 +47,7 @@ export const businessTextLimits = {
 const clearableText = v.nullish(v.string());
 
 /**
- * Campos que a página Configurações pode gravar no `bot_config` e o formato de cada um;
+ * Campos que a página Configurações pode gravar no `business_profile` e o formato de cada um;
  * `null` apaga o campo. As regras de negócio (limites, opções válidas e horários) ficam em
  * `validateBusinessPatch`.
  */
@@ -89,11 +89,11 @@ const businessConfigFieldSchemas = {
   clinical_rules: clearableText,
 };
 
-/** Campos do `bot_config` que a página Configurações grava, já com o formato conferido. */
+/** Campos do `business_profile` que a página Configurações grava, já com o formato conferido. */
 const businessConfigFieldsBody = v.strictObject(businessConfigFieldSchemas);
 export type BusinessConfigPatch = v.InferOutput<typeof businessConfigFieldsBody>;
 
-/** Corpo do PATCH de /api/business/config: campos do `bot_config`, nome no painel e saúde. */
+/** Corpo do PATCH de /api/business/config: campos do `business_profile`, nome no painel e saúde. */
 export const businessConfigPatchBody = v.strictObject({
   ...businessConfigFieldSchemas,
   workspace_name: v.optional(v.string()),
@@ -247,7 +247,7 @@ export function healthAfterSave(
 }
 
 /**
- * Separa do PATCH da página os campos que não vão para o `bot_config`: o nome no painel
+ * Separa do PATCH da página os campos que não vão para o `business_profile`: o nome no painel
  * (`workspace_name`) e a resposta sobre saúde (`health`).
  */
 export function splitWorkspaceFields({
@@ -322,7 +322,7 @@ const storedScheduleDaySchema = v.object({
   endMinute: v.string(),
 });
 
-/** Esquema Valibot de leitura do `tenants.bot_config` gravado no banco (apenas perfil do negócio). */
+/** Esquema Valibot de leitura do `tenants.business_profile` gravado no banco (apenas perfil do negócio). */
 export const storedBotConfigSchema = v.object({
   business_name: v.optional(v.string()),
   business_description: v.optional(v.string()),
@@ -371,7 +371,7 @@ export type ChannelConfigResponse = {
 };
 
 /**
- * Valida o JSON de `tenants.bot_config` na leitura.
+ * Valida o JSON de `tenants.business_profile` na leitura.
  * Quando o JSON está quebrado, não é um objeto ou traz campos com tipo errado,
  * devolve `ok: false` com o motivo e o padrão seguro `{ business_name: fallbackName }`
  * para o sistema nunca seguir com campos de tipo inválido.

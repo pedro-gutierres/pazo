@@ -110,7 +110,7 @@ export async function handleAttendanceActivation(
   const configuration = [
     tenant.id,
     userId,
-    tenant.bot_config,
+    tenant.business_profile,
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
     JSON.stringify([

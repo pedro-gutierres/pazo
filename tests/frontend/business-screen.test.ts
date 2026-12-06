@@ -26,7 +26,7 @@ const draft = (patch: Partial<BusinessDraft> = {}, cfg: BotConfig | null = null)
   ...patch,
 });
 
-test('O rascunho lê o bot_config e volta para ele sem perder registro, convênio e grade', () => {
+test('O rascunho lê o business_profile e volta para ele sem perder registro, convênio e grade', () => {
   const cfg: BotConfig = {
     business_name: 'Dra. Ana',
     business_description: 'Odontologia estética.',

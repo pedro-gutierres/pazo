@@ -20,7 +20,7 @@ function captureConsoleErrors(run: () => void): string[] {
   }
 }
 
-test('Leitor do perfil do negócio aceita bot_config válido com ofertas e horários e ignora chaves fora do perfil', () => {
+test('Leitor do perfil do negócio aceita business_profile válido com ofertas e horários e ignora chaves fora do perfil', () => {
   const raw = JSON.stringify({
     business_name: 'Estúdio Aurora',
     business_description: 'Aulas e mentorias presenciais e online.',
@@ -50,7 +50,7 @@ test('Leitor do perfil do negócio aceita bot_config válido com ofertas e horá
   assert.equal('channels' in checked.config, false);
 
   const logs = captureConsoleErrors(() => {
-    const loaded = tenantConfig({ id: 'tenant-ok', bot_config: raw });
+    const loaded = tenantConfig({ id: 'tenant-ok', business_profile: raw });
     assert.equal(loaded.business_name, 'Estúdio Aurora');
   });
   assert.deepEqual(logs, []);
@@ -91,7 +91,7 @@ test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão
   try {
     db.sqlite
       .prepare(
-        "INSERT INTO tenants(id,name,bot_config) VALUES ('tenant-broken','Negócio','{quebrado')",
+        "INSERT INTO tenants(id,name,business_profile) VALUES ('tenant-broken','Negócio','{quebrado')",
       )
       .run();
     const logs: string[] = [];

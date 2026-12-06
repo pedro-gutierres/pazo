@@ -106,7 +106,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   const igToken = await encryptTenantTokenForEnv('ig-provider-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, bot_config) VALUES (?, ?, 'Workspace E2E', '{}')`,
+      `INSERT INTO tenants (id, slug, name, business_profile) VALUES (?, ?, 'Workspace E2E', '{}')`,
     )
     .run(tenantId, tenantId);
   connectWhatsAppFixture(db.sqlite, tenantId, {
@@ -139,7 +139,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     },
     'instagram',
   );
-  db.sqlite.prepare('UPDATE tenants SET bot_config = ? WHERE id = ?').run(
+  db.sqlite.prepare('UPDATE tenants SET business_profile = ? WHERE id = ?').run(
     JSON.stringify({
       business_name: 'Workspace E2E',
       hours: 'Das 8h às 18h.',
@@ -640,7 +640,7 @@ test('DLQ deduplica, retenta gravação por mensagem, omite payload do admin e a
     !JSON.stringify(db.sqlite.prepare('SELECT * FROM queue_dead_letters').all()).includes(secret),
   );
 
-  db.sqlite.exec(`INSERT INTO tenants (id, slug, name, bot_config)
+  db.sqlite.exec(`INSERT INTO tenants (id, slug, name, business_profile)
     VALUES ('qa', 'qa', 'QA', '{}');
     INSERT INTO users (id, tenant_id, slug, email, password_hash, name, role)
     VALUES (1, 'qa', 'qa-admin', 'admin@pazo.test', 'unused', 'Admin', 'superadmin'),
@@ -702,7 +702,7 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
   const waToken = await encryptTenantTokenForEnv('wa-trace-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, bot_config) VALUES (?, ?, 'Workspace Trace', '{}')`,
+      `INSERT INTO tenants (id, slug, name, business_profile) VALUES (?, ?, 'Workspace Trace', '{}')`,
     )
     .run(tenantId, tenantId);
   connectWhatsAppFixture(db.sqlite, tenantId, {
@@ -718,7 +718,7 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
     { ...triageRule, behavior: { response_delay_seconds: 2, custom_instructions: 'TRACE_RULE' } },
     'whatsapp',
   );
-  db.sqlite.prepare('UPDATE tenants SET bot_config = ? WHERE id = ?').run(
+  db.sqlite.prepare('UPDATE tenants SET business_profile = ? WHERE id = ?').run(
     JSON.stringify({
       business_name: 'Workspace Trace',
       hours: 'Das 8h às 18h.',

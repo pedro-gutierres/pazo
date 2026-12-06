@@ -419,22 +419,26 @@ const DB_TRIGGER_REGISTRY: Record<
   agenda_schedule_added: {
     domain: 'agenda',
     category: 'atomic_behavior',
-    reason: 'Invalida tenants.agenda_ready_at como rede de segurança ao adicionar expediente.',
+    reason:
+      'Invalida agenda_attendance.agenda_ready_at como rede de segurança ao adicionar expediente.',
   },
   agenda_schedule_removed: {
     domain: 'agenda',
     category: 'atomic_behavior',
-    reason: 'Invalida tenants.agenda_ready_at como rede de segurança ao remover expediente.',
+    reason:
+      'Invalida agenda_attendance.agenda_ready_at como rede de segurança ao remover expediente.',
   },
   agenda_schedule_changed: {
     domain: 'agenda',
     category: 'atomic_behavior',
-    reason: 'Invalida tenants.agenda_ready_at ao alterar expediente, pausa, horários ou escopo.',
+    reason:
+      'Invalida agenda_attendance.agenda_ready_at ao alterar expediente, pausa, horários ou escopo.',
   },
   business_person_active_changed: {
     domain: 'account',
     category: 'atomic_behavior',
-    reason: 'Invalida tenants.agenda_ready_at quando uma pessoa do negócio é ativada ou pausada.',
+    reason:
+      'Invalida agenda_attendance.agenda_ready_at quando uma pessoa do negócio é ativada ou pausada.',
   },
   tracking_appointment_confirmed: {
     domain: 'crm',

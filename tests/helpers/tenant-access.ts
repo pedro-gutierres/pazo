@@ -37,7 +37,7 @@ export async function tenantAccessFixture(t: TestContext) {
       team_structure: 'team',
     };
     db.sqlite
-      .prepare('INSERT INTO tenants(id,name,bot_config) VALUES(?,?,?)')
+      .prepare('INSERT INTO tenants(id,name,business_profile) VALUES(?,?,?)')
       .run(id, id, JSON.stringify(config));
     db.sqlite
       .prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'tracking')`)

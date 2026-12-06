@@ -9,6 +9,11 @@ export {
   upsertStoreProductDetailStatement,
   type StoreProductDetailInput,
 } from './store-catalog-repo';
+export {
+  getStoreAttendance,
+  upsertStoreAttendance,
+  type StoreAttendanceRecord,
+} from './store-attendance-repo';
 
 export const storeAttendanceSchema = v.object({
   featured_product_ids: v.optional(v.array(v.string()), []),
