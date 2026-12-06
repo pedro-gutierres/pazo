@@ -3,6 +3,8 @@ import type { WorkspaceModules } from '../../account';
 import type { SystemPromptParts } from '../../shared/claude';
 import type { CatalogItem, ProfessionalRecord } from '../../shared/types';
 
+import type { AttendanceSettings } from '../attendance-settings-contract';
+
 export type { SystemPromptParts };
 
 export interface PromptContext {
@@ -10,6 +12,7 @@ export interface PromptContext {
   simulation?: boolean;
   support?: boolean;
   rule?: RuleDefinition | null;
+  settings?: AttendanceSettings;
   catalog?: readonly CatalogItem[];
   allowCatalogActions?: boolean;
   canBookCatalog?: boolean;

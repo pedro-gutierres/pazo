@@ -19,23 +19,30 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
 
 ## Contratos atuais
 
-- `tenants.bot_config` guarda apenas fatos e políticas do perfil do negócio (dono: `account`).
+- `tenants.business_profile` guarda apenas fatos e políticas do perfil do negócio (dono: `account`).
   Toda leitura passa pelo leitor único validado (`parseTenantConfig` / `tenantConfig` em
   `src/account/access.ts`, com o esquema Valibot `storedBotConfigSchema` em
   `src/account/business-profile-contract.ts`); JSON quebrado ou campo de tipo errado é registrado
   com `BOT_CONFIG_INVALID` e devolve o padrão seguro `{ business_name: '' }`.
 - O catálogo de serviços e produtos vive na tabela `catalog_items` (dono: `catalog`), carregado
   em `Tenant.catalog` junto com o negócio. As preferências de atendimento por canal (`rule_id`,
-  `allow_catalog_actions` e `typing_indicator_phone_id`) vivem na tabela `channel_settings`
-  (dono: `channels`), carregadas em `Tenant.channels`.
+  `allow_catalog_actions`) vivem em `consultive_channel_rules` (dono: `rules`). O indicador de
+  digitação vive em `channel_settings` (dono: `channels`). `Tenant.channels` reúne os dois para
+  leitura e para a revisão de ativação.
 - A assinatura, o plano, o ciclo, os bloqueios de cobrança e o estado da Stripe vivem apenas
   em `users` (colunas de dono `billing`, com índice único `idx_stripe_subscription`), sem
   espelho em `tenants`. `tenants.monthly_responses_limit` (dono: `account`) guarda apenas a
   sub-cota opcional de respostas por negócio dentro da cota da conta.
-- `/api/rules` gerencia as regras de atendimento por negócio. Cada objetivo guarda suas
-  respostas, objeções e FAQ em `rules.steps_json`.
+- `GET /api/attendance/settings` lê o atendimento comum aos canais do negócio. O `PUT`
+  guarda tom, espera, áudio, instruções, perguntas frequentes, objeções e o critério para chamar
+  a equipe em casos de suporte. Ambas as operações exigem permissão de administração no
+  negócio. Envie o `updated_at` da leitura ao gravar, ou `null` para criar. Uma versão diferente
+  retorna 409. Alterações invalidam a revisão de ativação anterior e a resposta em andamento.
+- Produção e simulador combinam `attendance_settings` (dono: `attendance`) e a regra em uso no
+  mesmo motor. Os campos de comportamento preenchidos no atendimento comum têm prioridade.
+  `/api/rules` ainda mantém os passos e as ofertas do editor atual.
 - `GET`/`PATCH /api/business/config` lê e atualiza dados compartilhados. O `PATCH` também
-  aceita `workspace_name` e `health` e grava nome, módulo de saúde e `bot_config` juntos.
+  aceita `workspace_name` e `health` e grava nome, módulo de saúde e `business_profile` juntos.
   O perfil (`offerings`, `business_description`, `in_person_location`, `product_delivery`
   e `delivery_details`) e seus limites ficam em `src/account/business-profile-contract.ts`,
   que também decide o que cada tipo de oferta exige (endereço, entrega, saúde).
@@ -54,7 +61,7 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   serviço e profissional, sem depender dos meses carregados no calendário.
 - Um pagamento informado na conversa só vira venda se a confirmação dele entrar no banco:
   quem descarta ou confirma um aviso já resolvido por outra pessoa recebe 409, e a venda
-  confirmada exige o aviso em `confirmed` (`src/crm/payment-claims-repo.ts`).
+  confirmada exige o aviso em `confirmed` (`src/payments/charges-repo.ts`).
 - Depois do término, um agendamento aberto aparece em `/api/appointments/attendance`
   para o negócio confirmar o atendimento (`src/agenda/attendance-outcome.ts`). "Pago"
   e "Recebi" registram uma venda por agendamento (chave `appointment:<id>`) com o preço
@@ -106,7 +113,7 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   o Pazo pede o link do anexo à API (`/<message-id>?fields=attachments`) com o token da conta.
   Uma falha fica no log com o evento `INSTAGRAM_MEDIA_UNAVAILABLE` e o motivo em `error`.
 - Quando o contato diz que pagou um produto, a ferramenta `registrar_pagamento_informado`
-  grava um aviso em `payment_claims` (um pendente por produto e conversa; o simulador não
+  grava um aviso em `charges` (um aviso por produto e conversa; o simulador não
   grava). A IA nunca confirma o pagamento. O aviso aparece no topo do Funil e no painel da
   conversa; `/api/workspace/crm/payment-claims` confirma (venda com a chave
   `claim:<id>`) ou descarta.

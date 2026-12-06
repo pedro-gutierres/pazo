@@ -56,6 +56,7 @@ export function replySignature(
     business,
     tenant.catalog,
     tenant.channels[activeChannel],
+    tenant.attendance_settings_snapshot ?? null,
     ruleReference(rule),
     tenant.vertical ?? 'agenda',
     tenant.niche_template ?? null,

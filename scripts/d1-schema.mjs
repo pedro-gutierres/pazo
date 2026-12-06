@@ -15,6 +15,9 @@ export function expectedD1Schema(directory = 'migrations') {
       .sort()) {
       database.exec(readFileSync(join(directory, file), 'utf8'));
     }
+    const violations = database.prepare('PRAGMA foreign_key_check').all();
+    if (violations.length)
+      throw new Error('Chaves estrangeiras inválidas: ' + JSON.stringify(violations));
     return database.prepare(D1_SCHEMA_QUERY).all();
   } finally {
     database.close();

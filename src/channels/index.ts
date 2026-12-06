@@ -7,15 +7,11 @@ export { isSupportedChannel } from './core/channels';
 
 export { channelConfig, validateChannelPatch, validateConfigPatch } from './core/config';
 export {
-  channelAllowCatalogSql,
-  channelRuleIdSql,
   channelSettingsJsonSql,
   ConfigChangedError,
   getChannelSettings,
   parseChannelSettings,
   patchChannelConfig,
-  unlinkChannelRuleStatement,
-  type ChannelConfigGuard,
 } from './core/channel-settings-repo';
 
 export {

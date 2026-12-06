@@ -13,6 +13,7 @@ import {
 } from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
+import { readAttendanceSettings } from './attendance-settings-repo';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
 import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
 
@@ -224,6 +225,7 @@ export async function askContactSimulation(
     catalog: tenant.catalog,
     promptCatalog: simulationCatalog(tenant.catalog),
     rule: selectedRule,
+    settings: readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id),
     promptRule: simulationRule(selectedRule),
     modules,
     allowCatalogActions,

@@ -1,24 +1,29 @@
 import { catalogItems } from '../../catalog';
 import type { RuleDefinition } from '../../rules';
 import type { CatalogItem } from '../../shared/types';
+import { redactSecrets, withoutActionTags } from '../text';
+import type { AttendanceSettings } from '../attendance-settings-contract';
 
 export function buildPlaybookSection(
   catalog: readonly CatalogItem[],
   rule?: RuleDefinition | null,
+  settings?: AttendanceSettings,
 ): string[] {
-  if (!rule) return [];
   const items = catalogItems(catalog);
   const targetName = (id?: string) => (id ? items.find((item) => item.id === id)?.name || id : '');
   const lines: string[] = [];
 
-  if (rule.objective_type === 'qualify_handoff' && rule.steps.qualification_questions.length > 0) {
+  if (rule?.objective_type === 'qualify_handoff' && rule.steps.qualification_questions.length > 0) {
     lines.push('', 'PERGUNTAS DE QUALIFICAÇÃO');
     for (const question of rule.steps.qualification_questions) {
       lines.push(`- ${question}`);
     }
   }
 
-  const objections = 'objections' in rule.steps ? rule.steps.objections : undefined;
+  const objections = [
+    ...(rule && 'objections' in rule.steps ? (rule.steps.objections ?? []) : []),
+    ...(settings?.objections ?? []),
+  ];
   if (objections && objections.length > 0) {
     lines.push('', 'OBJEÇÕES');
     for (const { trigger, response, target_id } of objections) {
@@ -28,7 +33,7 @@ export function buildPlaybookSection(
     }
   }
 
-  const faq = rule.steps.faq_items;
+  const faq = [...(rule?.steps.faq_items ?? []), ...(settings?.faq_items ?? [])];
   if (faq && faq.length > 0) {
     lines.push(
       '',
@@ -40,6 +45,14 @@ export function buildPlaybookSection(
         `- ${target_id ? `Sobre: ${targetName(target_id)} | ` : ''}Pergunta: ${question} | Resposta: ${answer}`,
       );
     }
+  }
+
+  if (settings?.escalation) {
+    lines.push(
+      '',
+      'ENCAMINHAMENTO DE SUPORTE',
+      `- Se a base de conhecimento não resolver um caso de suporte, use transferir_para_equipe com support=true conforme este critério: ${withoutActionTags(redactSecrets(settings.escalation))}`,
+    );
   }
 
   return lines;

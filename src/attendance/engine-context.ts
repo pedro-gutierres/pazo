@@ -13,6 +13,7 @@ import type { MeetingOffer, SupportedChannel } from '../channels';
 import { resolveAttendance, ruleMeeting, type RuleDefinition } from '../rules';
 import { buildClaudeMessages, type ChatTurn, type ImageAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
+import type { AttendanceSettings } from './attendance-settings-contract';
 import type { SimulationAction } from './actions';
 import { buildSystemPromptParts } from './prompt';
 import type { QualificationEvidence } from './qualification-repo';
@@ -107,6 +108,7 @@ export interface AttendanceEngineInput {
   catalog: readonly CatalogItem[];
   promptCatalog?: readonly CatalogItem[];
   rule: RuleDefinition | null;
+  settings?: AttendanceSettings;
   promptRule?: RuleDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;
@@ -280,6 +282,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
       simulation,
       catalog: promptCatalog,
       rule: promptRule,
+      settings: input.settings,
       allowCatalogActions,
       canBookCatalog,
       returningCustomer,

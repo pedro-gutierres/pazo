@@ -273,13 +273,10 @@ CREATE TABLE channel_accounts (
 CREATE TABLE channel_settings (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
-  rule_id TEXT REFERENCES rules(id) ON DELETE SET NULL,
-  allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
   typing_indicator_phone_id TEXT,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (tenant_id, channel)
 );
-CREATE INDEX idx_channel_settings_rule ON channel_settings(tenant_id, rule_id) WHERE rule_id IS NOT NULL;
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_health_alerts (
   id TEXT PRIMARY KEY,
@@ -336,6 +333,15 @@ CREATE TABLE rules (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE consultive_channel_rules (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
+  rule_id TEXT REFERENCES rules(id) ON DELETE SET NULL,
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, channel)
+);
+CREATE INDEX idx_consultive_channel_rule ON consultive_channel_rules(rule_id) WHERE rule_id IS NOT NULL;
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE catalog_items (
   id TEXT NOT NULL,

@@ -984,8 +984,25 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const review = await call('/api/workspace/operational?channel=instagram');
   assert.equal(review.status, 200);
   const {
-    review: { id: reviewId },
+    review: { id: previousReviewId },
   } = (await review.json()) as { review: { id: string } };
+  const commonSettings = await call('/api/attendance/settings', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ updated_at: null, behavior: {}, faq_items: [], objections: [] }),
+  });
+  assert.equal(commonSettings.status, 200);
+  const staleReview = await call('/api/workspace/operational', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled: true, channel: 'instagram', reviewId: previousReviewId }),
+  });
+  assert.equal(staleReview.status, 409);
+  const currentReview = await call('/api/workspace/operational?channel=instagram');
+  const {
+    review: { id: reviewId },
+  } = (await currentReview.json()) as { review: { id: string } };
+  assert.notEqual(reviewId, previousReviewId);
   const activate = await call('/api/workspace/operational', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

@@ -222,10 +222,12 @@ export interface Tenant {
   catalog: StoredCatalogItem[];
   /** Snapshot JSON cru de `catalog_items` para travas otimistas no SQL. */
   catalog_snapshot: string;
-  /** Configurações dos canais (`channel_settings`), lidas junto com o negócio. */
+  /** Configurações de canal e seleção de regra, lidas junto com o negócio. */
   channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>;
-  /** Snapshot JSON cru de `channel_settings` para travas otimistas no SQL. */
+  /** Snapshot JSON das configurações por canal para travas otimistas no SQL. */
   channels_snapshot: string;
+  /** Configuração comum usada na resposta e na revisão de ativação. */
+  attendance_settings_snapshot?: string | null;
   legal_name?: string | null;
   cnpj?: string | null;
   admin_phone?: string | null;
@@ -245,6 +247,7 @@ export type TenantRow = Omit<
   | 'catalog_snapshot'
   | 'channels'
   | 'channels_snapshot'
+  | 'attendance_settings_snapshot'
   | 'addons'
   | 'addons_snapshot'
 >;

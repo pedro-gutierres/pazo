@@ -436,6 +436,61 @@ test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da 
   }
 });
 
+test('Atendimento comum é lido na produção e no simulador junto com a oferta da Agenda', async () => {
+  const { db, env } = setup();
+  const ws = await createWorkspace(env, db, {
+    botConfig: {
+      business_name: 'Atelier Aurora',
+      hours: 'Segunda a sexta, 09h às 18h',
+      catalog_items: baseCatalog(),
+    },
+  });
+  const rule = await createRule(env, ws.cookie, 'Agendamento', {
+    objective_type: 'schedule_service',
+    steps: { service_ids: ['avaliacao'] },
+    behavior: { tone: 'sofisticado' },
+  });
+  await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const url = '/api/attendance/settings';
+  const body = {
+    updated_at: null,
+    behavior: { tone: 'acolhedor', response_delay_seconds: 0 },
+    faq_items: [{ question: 'Tem estacionamento?', answer: 'Há duas vagas na frente.' }],
+    objections: [{ trigger: 'Não consigo chegar no horário', response: 'Posso ver outro dia.' }],
+    escalation: 'Passe para a equipe se o cliente tiver perdido um objeto.',
+  };
+  const invalid = await api(env, url, ws.cookie, { ...body, updated_at: 'inválido' }, 'PUT');
+  assert.equal(invalid.status, 400);
+  const saved = await api(env, url, ws.cookie, body, 'PUT');
+  assert.equal(saved.status, 200);
+  const { settings } = (await saved.json()) as { settings: { updated_at: string } };
+  assert.ok(settings.updated_at);
+  const stale = await api(env, url, ws.cookie, { ...body, faq_items: [] }, 'PUT');
+  assert.equal(stale.status, 409);
+  const loaded = await api(env, url, ws.cookie);
+  assert.deepEqual(await loaded.json(), { settings });
+
+  const network = mockExternal((request) => {
+    const prompt = request.system.map((item: { text: string }) => item.text).join('\n');
+    assert.match(prompt, /Tom: acolhedor e gentil/);
+    assert.match(prompt, /Há duas vagas na frente/);
+    assert.match(prompt, /Posso ver outro dia/);
+    assert.match(prompt, /perdido um objeto/);
+    assert.match(prompt, /Agendar horário/);
+    assert.ok(request.tools.some((tool: { name: string }) => tool.name === 'agendar_horario'));
+    return claudeText('Há duas vagas na frente.');
+  });
+  try {
+    await runInbound(env, ws.id, 'Tem estacionamento?');
+    assert.equal(network.whatsappMessages.length, 1);
+    const simulation = await runSimulation(env, ws.cookie, rule.id, 'Tem estacionamento?');
+    assert.equal(simulation.reply, 'Há duas vagas na frente.');
+    assert.equal(network.aiCalls.length, 2);
+  } finally {
+    network.restore();
+  }
+});
+
 test('Resposta vazia pede reformulação e só anuncia transferência quando a ferramenta a registra', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {

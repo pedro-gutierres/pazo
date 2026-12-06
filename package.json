@@ -19,6 +19,7 @@
     "test": "node scripts/run-tests.mjs",
     "test:watch": "node scripts/run-tests.mjs --watch",
     "logs": "wrangler tail",
+    "db:check": "node scripts/check-d1-schema.mjs --local",
     "db:check:remote": "node scripts/check-d1-schema.mjs",
     "db:migrate:local": "wrangler d1 migrations apply pazo-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply pazo-db --remote"

@@ -1,3 +1,4 @@
+import { attendanceBehavior, readAttendanceSettings } from '../../attendance';
 import { commercialAccess } from '../../account';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
@@ -273,7 +274,8 @@ export async function ingestInbound(
 
   const rule = await loadChannelRule(env.DB, tenant.id, tenant.channels, channel);
   const access = commercialAccess(tenant, Date.now(), channel, account, rule);
-  const configuredDelay = rule?.behavior?.response_delay_seconds;
+  const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
+  const { response_delay_seconds: configuredDelay } = attendanceBehavior(settings, rule?.behavior);
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body =
     job.text?.trim() ||

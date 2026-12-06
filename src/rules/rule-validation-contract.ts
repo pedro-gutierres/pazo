@@ -176,24 +176,25 @@ export function validateRuleBehavior(value: unknown = {}): RuleBehavior {
   return result;
 }
 
+export function validateAttendancePlaybook(steps: Record<string, unknown>) {
+  const objections = list(steps.objections, 'objections', 'objeções').map((item) => {
+    const row = inputObject(item, 'Objeção');
+    expectFields(row, ['trigger', 'response', 'target_id']);
+    const target_id = text(row.target_id, limits.name, 'o item relacionado', true);
+    return {
+      trigger: text(row.trigger, limits.short, 'a objeção'),
+      response: text(row.response, limits.answer, 'a resposta à objeção'),
+      ...(target_id ? { target_id } : {}),
+    };
+  });
+  return { objections, faq_items: faq(steps.faq_items) };
+}
+
 export function validateRuleDefinition(objective: unknown, value: unknown): RuleDefinition {
   const objective_type = ruleObjectives.find((candidate) => candidate === objective);
   if (!objective_type) throw new RuleInputError('Escolha um objetivo válido.');
   const steps = inputObject(value, 'Formulário da regra');
   const playbookFields = ['objections', 'faq_items'];
-  function playbook() {
-    const objections = list(steps.objections, 'objections', 'objeções').map((item) => {
-      const row = inputObject(item, 'Objeção');
-      expectFields(row, ['trigger', 'response', 'target_id']);
-      const target_id = text(row.target_id, limits.name, 'o item relacionado', true);
-      return {
-        trigger: text(row.trigger, limits.short, 'a objeção'),
-        response: text(row.response, limits.answer, 'a resposta à objeção'),
-        ...(target_id ? { target_id } : {}),
-      };
-    });
-    return { objections, faq_items: faq(steps.faq_items) };
-  }
 
   switch (objective_type) {
     case 'schedule_service': {
@@ -207,7 +208,7 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
       return {
         objective_type,
         steps: {
-          ...playbook(),
+          ...validateAttendancePlaybook(steps),
           service_ids: uniqueSelection(steps.service_ids, 'serviços', catalogId, (id) => id),
           ...(delay_tolerance ? { delay_tolerance } : {}),
         },
@@ -220,7 +221,7 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
       }
       const baseFields = [...playbookFields, 'attendance_mode', 'qualification_questions'];
       const base = {
-        ...playbook(),
+        ...validateAttendancePlaybook(steps),
         qualification_questions: list(
           steps.qualification_questions,
           'qualification_questions',
@@ -295,7 +296,7 @@ export function validateRuleDefinition(objective: unknown, value: unknown): Rule
         },
         (item) => item.id,
       );
-      return { objective_type, steps: { ...playbook(), products } };
+      return { objective_type, steps: { ...validateAttendancePlaybook(steps), products } };
     }
     case 'support_triage': {
       expectFields(steps, ['faq_items', 'escalation_rule']);

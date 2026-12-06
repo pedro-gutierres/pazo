@@ -120,6 +120,7 @@ export async function handleAttendanceActivation(
     ]),
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
+    tenant.attendance_settings_snapshot ?? null,
   ];
   const connection = connectionSnapshot(tenant, instagram, channel);
   const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);

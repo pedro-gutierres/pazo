@@ -1,49 +1,68 @@
-export interface AttendanceSettingsRecord {
-  tenant_id: string;
-  behavior_json: string;
-  faq_items_json: string;
-  objections_json: string;
-  escalation_rule: string | null;
-  updated_at: string;
+import * as v from 'valibot';
+import { ruleVersion, type RuleBehavior } from '../rules';
+import { logError } from '../shared/log';
+import {
+  attendanceSettingsBody,
+  validateAttendanceSettings,
+  type AttendanceSettings,
+} from './attendance-settings-contract';
+
+export function attendanceSettingsJsonSql(tenantId: string) {
+  return `(SELECT json_array(s.behavior_json,s.faq_items_json,s.objections_json,s.escalation_rule,s.updated_at)
+    FROM attendance_settings s WHERE s.tenant_id=${tenantId})`;
 }
 
-export async function getAttendanceSettings(
-  db: D1Database,
-  tenantId: string,
-): Promise<AttendanceSettingsRecord | null> {
-  return db
-    .prepare('SELECT * FROM attendance_settings WHERE tenant_id = ?1')
-    .bind(tenantId)
-    .first<AttendanceSettingsRecord>();
+export function readAttendanceSettings(snapshot?: string | null, tenantId?: string) {
+  if (!snapshot) return;
+  try {
+    const [behavior, faq, objections, escalation, updated_at] = JSON.parse(snapshot);
+    return validateAttendanceSettings(
+      v.parse(attendanceSettingsBody, {
+        updated_at,
+        behavior: JSON.parse(behavior),
+        faq_items: JSON.parse(faq),
+        objections: JSON.parse(objections),
+        escalation: escalation ?? undefined,
+      }),
+    );
+  } catch {
+    logError('ATTENDANCE_SETTINGS_INVALID', { tenant_id: tenantId });
+  }
+}
+
+export function attendanceBehavior(
+  settings: AttendanceSettings | undefined,
+  rule?: RuleBehavior,
+): RuleBehavior {
+  return { ...rule, ...settings?.behavior };
 }
 
 export async function upsertAttendanceSettings(
   db: D1Database,
   tenantId: string,
-  input: {
-    behaviorJson?: string;
-    faqItemsJson?: string;
-    objectionsJson?: string;
-    escalationRule?: string | null;
-  },
-): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO attendance_settings(tenant_id, behavior_json, faq_items_json, objections_json, escalation_rule, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-       ON CONFLICT(tenant_id) DO UPDATE SET
-         behavior_json=excluded.behavior_json,
-         faq_items_json=excluded.faq_items_json,
-         objections_json=excluded.objections_json,
-         escalation_rule=excluded.escalation_rule,
-         updated_at=excluded.updated_at`,
-    )
+  input: AttendanceSettings,
+): Promise<AttendanceSettings | null> {
+  const updated_at = ruleVersion(input.updated_at ?? undefined);
+  const result = await db
+    .prepare(`INSERT INTO attendance_settings
+        (tenant_id,behavior_json,faq_items_json,objections_json,escalation_rule,updated_at)
+      SELECT ?1,?2,?3,?4,?5,?6 FROM tenants t WHERE t.id=?1 AND t.active=1
+        AND (SELECT s.updated_at FROM attendance_settings s WHERE s.tenant_id=t.id) IS ?7
+      ON CONFLICT(tenant_id) DO UPDATE SET
+        behavior_json=excluded.behavior_json,
+        faq_items_json=excluded.faq_items_json,
+        objections_json=excluded.objections_json,
+        escalation_rule=excluded.escalation_rule,
+        updated_at=excluded.updated_at`)
     .bind(
       tenantId,
-      input.behaviorJson ?? '{}',
-      input.faqItemsJson ?? '[]',
-      input.objectionsJson ?? '[]',
-      input.escalationRule ?? null,
+      JSON.stringify(input.behavior),
+      JSON.stringify(input.faq_items),
+      JSON.stringify(input.objections),
+      input.escalation ?? null,
+      updated_at,
+      input.updated_at,
     )
     .run();
+  return result.meta.changes ? { ...input, updated_at } : null;
 }

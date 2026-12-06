@@ -7,12 +7,8 @@ import {
 } from '../catalog';
 import { listProfessionals } from '../agenda';
 import { pauseChannelAiAfterStatement } from '../attendance';
-import {
-  channelConfig,
-  channelRuleIdSql,
-  unlinkChannelRuleStatement,
-  type SupportedChannel,
-} from '../channels';
+import { channelConfig, type SupportedChannel } from '../channels';
+import { channelRuleIdSql } from './consultive-channel-repo';
 import type { Rule, RuleSummary, ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
 import type { ChannelAttendanceConfig } from '../shared/types';
@@ -213,7 +209,6 @@ export async function deleteRuleAndUnlink(
         whatsapp: channels.whatsapp,
         instagram: channels.instagram ? 'all' : null,
       }),
-      unlinkChannelRuleStatement(db, tenantId, previous.id),
     );
   const [result] = await db.batch(statements);
   return (result?.meta.changes ?? 0) > 0;

@@ -1,8 +1,10 @@
+export { attendanceSettingsBody, validateAttendanceSettings } from './attendance-settings-contract';
 export { handleAttendanceActivation } from './activation';
 export { pauseChannelAiAfterStatement } from './activation-repo';
 export {
-  type AttendanceSettingsRecord,
-  getAttendanceSettings,
+  attendanceBehavior,
+  attendanceSettingsJsonSql,
+  readAttendanceSettings,
   upsertAttendanceSettings,
 } from './attendance-settings-repo';
 export { conversationQualification } from './qualification-repo';

@@ -1,3 +1,4 @@
+import { attendanceBehavior } from './attendance-settings-repo';
 import { askClaudeTurn, type ToolResultBlock } from '../shared/claude';
 import {
   createEngineState,
@@ -22,6 +23,17 @@ const MAX_TOOL_ROUNDS = 4;
 export async function runAttendanceEngine(
   input: AttendanceEngineInput,
 ): Promise<AttendanceEngineResult | null> {
+  if (input.settings) {
+    const { rule, promptRule } = input;
+    input = {
+      ...input,
+      rule: rule && { ...rule, behavior: attendanceBehavior(input.settings, rule.behavior) },
+      promptRule: promptRule && {
+        ...promptRule,
+        behavior: attendanceBehavior(input.settings, promptRule.behavior),
+      },
+    };
+  }
   const { env, mode, channel, runtime } = input;
   const ctx = prepareEngineContext(input);
   const state = createEngineState();

@@ -18,6 +18,7 @@ import { resolveAttendance, type ResolvedRule } from '../rules';
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { logInfo, logWarn } from '../shared/log';
 import type { ChannelReplyJob, Env, Tenant } from '../shared/types';
+import { attendanceBehavior, readAttendanceSettings } from './attendance-settings-repo';
 import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
 import { runAttendanceEngine } from './engine';
@@ -179,6 +180,7 @@ export async function generateReplyDelivery(
         config,
         catalog: tenant.catalog,
         rule,
+        settings: readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id),
         modules: access.modules,
         allowCatalogActions,
         canBookCatalog,
@@ -249,7 +251,11 @@ async function formatDelivery(
   },
 ): Promise<Delivery> {
   const access = commercialAccess(tenant);
-  const format = resolveAttendance(rule, access.modules.agenda);
+  const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
+  const format = {
+    ...resolveAttendance(rule, access.modules.agenda),
+    ...attendanceBehavior(settings),
+  };
   const text = result.reply.trim() || (result.handoff ? WAIT_FOR_TEAM : EMPTY_REPLY_MESSAGE);
   const followUpLink = result.followUpLink;
   const instagram = job.channel === 'instagram';

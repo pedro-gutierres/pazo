@@ -96,7 +96,7 @@ export function buildSystemPromptParts(
     '',
     ...buildBusinessSection(cfg, context, canBookAny),
     ...buildCatalogSection(catalog, context, canBookAny, allFree),
-    ...buildPlaybookSection(catalog, rule),
+    ...buildPlaybookSection(catalog, rule, context?.settings),
     '',
     context?.support ? 'O QUE FAZER NESTA CONVERSA (SUPORTE)' : 'O QUE FAZER NESTA CONVERSA',
     'Siga o expediente, os preços cadastrados e as políticas do negócio acima.',

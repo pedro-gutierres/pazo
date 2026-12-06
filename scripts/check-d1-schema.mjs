@@ -18,20 +18,32 @@ function getRemoteD1Schema() {
   return schema.results;
 }
 
+const local = process.argv.includes('--local');
 try {
   const expected = expectedD1Schema();
-  const { missing, changed, unexpected } = compareD1Schemas(expected, getRemoteD1Schema());
-  if (missing.length || changed.length || unexpected.length) {
-    console.error('[D1] Publicação bloqueada: o schema remoto difere das migrações locais.');
-    if (missing.length) console.error(`Ausentes: ${missing.join(', ')}`);
-    if (changed.length) console.error(`Diferentes: ${changed.join(', ')}`);
-    if (unexpected.length) console.error(`Inesperados: ${unexpected.join(', ')}`);
-    console.error('Consulte docs/runbooks/d1-migration.md antes de atualizar o banco.');
-    process.exitCode = 1;
+  if (local) {
+    console.log(
+      `[D1] Schema local válido (${expected.length} objetos e chaves estrangeiras conferidas).`,
+    );
   } else {
-    console.log(`[D1] Schema remoto confere com as migrações locais (${expected.length} objetos).`);
+    const { missing, changed, unexpected } = compareD1Schemas(expected, getRemoteD1Schema());
+    if (missing.length || changed.length || unexpected.length) {
+      console.error('[D1] Publicação bloqueada: o schema remoto difere das migrações locais.');
+      if (missing.length) console.error(`Ausentes: ${missing.join(', ')}`);
+      if (changed.length) console.error(`Diferentes: ${changed.join(', ')}`);
+      if (unexpected.length) console.error(`Inesperados: ${unexpected.join(', ')}`);
+      console.error('Consulte docs/runbooks/d1-migration.md antes de atualizar o banco.');
+      process.exitCode = 1;
+    } else {
+      console.log(
+        `[D1] Schema remoto confere com as migrações locais (${expected.length} objetos).`,
+      );
+    }
   }
 } catch (error) {
-  console.error('[D1] Não foi possível verificar o schema remoto:', error.message);
+  console.error(
+    `[D1] Não foi possível verificar o schema ${local ? 'local' : 'remoto'}:`,
+    error.message,
+  );
   process.exitCode = 1;
 }

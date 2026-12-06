@@ -144,6 +144,7 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     'config',
     'main_and_team',
     (url) =>
+      url.pathname === '/api/attendance/settings' ||
       url.pathname === '/api/business/config' ||
       /^\/api\/channels\/[a-z][a-z0-9_-]*\/config$/.test(url.pathname),
     (c) => handleConfigRoutes(c.request, c.env, c.url, c.portal),

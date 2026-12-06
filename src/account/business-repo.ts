@@ -1,3 +1,4 @@
+import { attendanceSettingsJsonSql } from '../attendance';
 import { tenantOfferSelect, tenantOfferFrom } from '../billing';
 import { catalogItemsJsonSql, parseCatalogItems } from '../catalog';
 import {
@@ -22,6 +23,7 @@ const tenantSelect = () =>
   `SELECT ${tenantOfferSelect},
     ${whatsappAccountJsonSql('tenants.id')} AS whatsapp,
     ${catalogItemsJsonSql('tenants.id')} AS catalog_json,
+    ${attendanceSettingsJsonSql('tenants.id')} AS attendance_settings_snapshot,
     ${channelSettingsJsonSql('tenants.id')} AS channels_json,
     ${businessAddonsJsonSql('tenants.id')} AS addons_json
     ${tenantOfferFrom}`;
@@ -30,6 +32,7 @@ type RawTenantRow = TenantRow & {
   whatsapp: string | null;
   catalog_json: string | null;
   channels_json: string | null;
+  attendance_settings_snapshot: string | null;
   addons_json: string | null;
 };
 

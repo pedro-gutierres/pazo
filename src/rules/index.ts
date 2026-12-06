@@ -22,6 +22,12 @@ export {
   type RulesListResponse,
   type RuleSummary,
 } from './contract';
+export {
+  channelAllowCatalogSql,
+  channelRuleIdSql,
+  upsertConsultiveChannelRuleStatement,
+  type ChannelConfigGuard,
+} from './consultive-channel-repo';
 export { validateEffectiveRule } from './effective-rule';
 export {
   allRuleClosersActiveSql,
@@ -45,6 +51,7 @@ export {
   RuleInputError,
   ruleWebUrl,
   text,
+  validateAttendancePlaybook,
   validateRuleBehavior,
   validateRuleDefinition,
   validRuleName,

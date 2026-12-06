@@ -61,6 +61,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   stripe_webhook_inbox: { row: 'billing' },
   channel_accounts: { row: 'channels', columns: { attendance: ['ai_enabled', 'ai_version'] } },
   channel_settings: { row: 'channels' },
+  consultive_channel_rules: { row: 'rules' },
   contacts: { row: 'contacts' },
   contact_addresses: { row: 'contacts' },
   whatsapp_health_alerts: { row: 'channels' },

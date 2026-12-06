@@ -1,5 +1,7 @@
 # Runbook — Migrações e Schema do Banco D1
 
+Execute `npm run db:check` para aplicar o schema num SQLite em memória e verificar as chaves estrangeiras.
+
 ## Política Atual (Pré-Lançamento vs. Produção)
 
 - **Pré-lançamento (atual — sem usuários reais):** o titular usa o ambiente público para testes no navegador. Esses deploys não são um lançamento. Mantenha o schema consolidado em [`migrations/0001_schema.sql`](../../migrations/0001_schema.sql) e não preserve formatos antigos por retrocompatibilidade.

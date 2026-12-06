@@ -80,7 +80,7 @@ export function seedCatalogFixture(
   });
 }
 
-/** Grava a configuração de um canal do negócio de teste em `channel_settings`. */
+/** Grava a configuração de atendimento e digitação de um canal de teste. */
 export function seedChannelSettingsFixture(
   sqlite: DatabaseSync,
   tenantId: string,
@@ -88,18 +88,19 @@ export function seedChannelSettingsFixture(
   settings: ChannelAttendanceConfig,
 ) {
   sqlite
-    .prepare(`INSERT INTO channel_settings(
-      tenant_id,channel,rule_id,allow_catalog_actions,typing_indicator_phone_id
-    ) VALUES(?,?,?,?,?)
-    ON CONFLICT(tenant_id,channel) DO UPDATE SET
-      rule_id=excluded.rule_id,
-      allow_catalog_actions=excluded.allow_catalog_actions,
-      typing_indicator_phone_id=excluded.typing_indicator_phone_id`)
+    .prepare(`INSERT INTO consultive_channel_rules(tenant_id,channel,rule_id,allow_catalog_actions)
+      VALUES(?,?,?,?)
+      ON CONFLICT(tenant_id,channel) DO UPDATE SET
+        rule_id=excluded.rule_id,allow_catalog_actions=excluded.allow_catalog_actions`)
     .run(
       tenantId,
       channel,
       settings.rule_id ?? null,
-      settings.allow_catalog_actions === true ? 1 : 0,
-      settings.typing_indicator_phone_id ?? null,
+      Number(settings.allow_catalog_actions === true),
     );
+  sqlite
+    .prepare(`INSERT INTO channel_settings(tenant_id,channel,typing_indicator_phone_id)
+      VALUES(?,?,?) ON CONFLICT(tenant_id,channel) DO UPDATE SET
+        typing_indicator_phone_id=excluded.typing_indicator_phone_id`)
+    .run(tenantId, channel, settings.typing_indicator_phone_id ?? null);
 }

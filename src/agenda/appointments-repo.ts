@@ -1,6 +1,5 @@
 import { catalogItemsJsonSql } from '../catalog';
-import { channelAllowCatalogSql, channelRuleIdSql } from '../channels';
-import { ruleCanScheduleSql } from '../rules';
+import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 

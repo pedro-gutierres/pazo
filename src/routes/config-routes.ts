@@ -1,11 +1,16 @@
 import {
+  attendanceSettingsBody,
+  readAttendanceSettings,
+  upsertAttendanceSettings,
+  validateAttendanceSettings,
+} from '../attendance';
+import {
   channelConfig,
   channelConfigPatchBody,
   instagramAccountForWorkspace,
   isSupportedChannel,
   patchChannelConfig,
   validateChannelPatch,
-  type ChannelConfigGuard,
 } from '../channels';
 import type { Env } from '../shared/types';
 import {
@@ -33,6 +38,7 @@ import {
   liveRuleImpact,
   ruleConfirmation,
   ruleReference,
+  type ChannelConfigGuard,
 } from '../rules';
 
 const configBodyLimit = 32 * 1024;
@@ -46,6 +52,33 @@ export async function handleConfigRoutes(
   // -------------------------------------------------------------------------
   // APIS DE CONFIGURAÇÃO & TREINAMENTO DA IA (AUTENTICADAS)
   // -------------------------------------------------------------------------
+  if (url.pathname === '/api/attendance/settings') {
+    const auth = await requireSession(request, env, portal);
+    if ('response' in auth) return auth.response;
+    if (!auth.canManageWorkspace)
+      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+    const { tenant } = auth;
+    if (request.method === 'GET') {
+      const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
+      return jsonResponse({
+        settings: settings ?? { updated_at: null, behavior: {}, faq_items: [], objections: [] },
+      });
+    }
+    if (request.method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405);
+
+    const body = await readJsonBody(request, attendanceSettingsBody, 600_000);
+    const settings = await upsertAttendanceSettings(
+      env.DB,
+      tenant.id,
+      validateAttendanceSettings(body),
+    );
+    if (!settings)
+      return jsonResponse(
+        { error: 'O atendimento mudou. Atualize a página antes de salvar.' },
+        409,
+      );
+    return jsonResponse({ settings });
+  }
   const channelConfigMatch = url.pathname.match(/^\/api\/channels\/([a-z][a-z0-9_-]*)\/config$/);
   if (url.pathname === '/api/business/config' || channelConfigMatch) {
     const auth = await requireSession(request, env, portal);

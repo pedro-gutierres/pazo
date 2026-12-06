@@ -776,7 +776,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
       checkout_url: 'https://example.test/comprar',
     },
   ]);
-  db.sqlite.prepare('DELETE FROM channel_settings WHERE tenant_id=?').run(workspace.id);
+  db.sqlite.prepare('DELETE FROM consultive_channel_rules WHERE tenant_id=?').run(workspace.id);
   seedChannelSettingsFixture(db.sqlite, workspace.id, 'instagram', { rule_id: instagramFunnel });
   connectWhatsAppFixture(db.sqlite, workspace.id, {
     phone: 'phone-' + workspace.id,
