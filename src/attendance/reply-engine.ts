@@ -1,15 +1,14 @@
-import { commercialAccess, tenantConfig } from '../account';
-import { registeredAttendance } from '../app/attendance-registration';
+import { parseWorkspaceModules, tenantConfig } from '../account';
 import { listProfessionals } from '../agenda';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
 import {
   arrayBufferToBase64,
   channelConfig,
-  currentReply,
   instagramMediaLimit,
   pendingReplyImages,
   replyHistory,
   replyKey,
+  type ChannelConversation,
   type Delivery,
   type InboundRow,
   type MeetingOffer,
@@ -18,7 +17,15 @@ import {
 import { qualificationSteps, resolveAttendance, type ResolvedRule } from '../rules';
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { logInfo, logWarn } from '../shared/log';
-import type { ChannelReplyJob, Env, Tenant } from '../shared/types';
+import type { BotConfig, ChannelReplyJob, Env, Tenant } from '../shared/types';
+import type { RegisteredAttendance } from '../shared/vertical-contract';
+
+export type ResolveRegisteredAttendance = (
+  tenant: Tenant,
+  rule: ResolvedRule | null,
+  config: BotConfig,
+  allowCatalogActions: boolean,
+) => RegisteredAttendance | undefined;
 import { attendanceBehavior, readAttendanceSettings } from './attendance-settings-repo';
 import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
@@ -97,20 +104,24 @@ export async function generateReplyDelivery(
   expected: string,
   returningCustomer = false,
   retriesExhausted = true,
+  hooks?: {
+    checkCurrent: () => Promise<{ conversation: ChannelConversation } | null>;
+    resolveRegistered?: ResolveRegisteredAttendance;
+  },
 ): Promise<Delivery | null> {
   const channel = job.channel ?? 'whatsapp';
   const config = tenantConfig(tenant);
-  const access = commercialAccess(tenant);
+  const modules = parseWorkspaceModules(tenant);
   const allowCatalogActions =
     rule?.allow_catalog_actions ??
     channelConfig(tenant.channels, channel).allow_catalog_actions === true;
   const canBookCatalog = Boolean(
-    access.modules.agenda &&
+    modules.agenda &&
       tenant.agenda_ready_at &&
       tenant.schedule_mode &&
       tenant.schedule_mode !== 'request',
   );
-  const attendance = resolveAttendance(rule, access.modules.agenda);
+  const attendance = resolveAttendance(rule, modules.agenda);
   const canBookAny = attendance.canSchedule || (allowCatalogActions && canBookCatalog);
 
   const usefulText = rows
@@ -170,6 +181,7 @@ export async function generateReplyDelivery(
       expected,
       answeredQuestionIds:
         qualify && progress ? progress.results.map((evidence) => evidence.question_id) : null,
+      checkCurrent: hooks?.checkCurrent ?? (async () => null),
     });
 
     try {
@@ -182,11 +194,11 @@ export async function generateReplyDelivery(
         catalog: tenant.catalog,
         rule,
         settings: readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id),
-        modules: access.modules,
+        modules,
         allowCatalogActions,
         canBookCatalog,
         scheduleMode: tenant.schedule_mode,
-        registered: registeredAttendance(tenant, rule, config, allowCatalogActions),
+        registered: hooks?.resolveRegistered?.(tenant, rule, config, allowCatalogActions),
         returningCustomer,
         customerProfile: returningCustomer
           ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)
@@ -212,7 +224,7 @@ export async function generateReplyDelivery(
   }
 
   if (!engineResult) return null;
-  if (!(await currentReply(env, job, run, expected))) return null;
+  if (hooks && !(await hooks.checkCurrent())) return null;
 
   if (imageNotice) engineResult.reply += '\n\n' + imageNotice;
   return formatDelivery(env, job, run, tenant, rule, rows, expected, engineResult);
@@ -252,10 +264,10 @@ async function formatDelivery(
     tags?: string[];
   },
 ): Promise<Delivery> {
-  const access = commercialAccess(tenant);
+  const modules = parseWorkspaceModules(tenant);
   const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
   const format = {
-    ...resolveAttendance(rule, access.modules.agenda),
+    ...resolveAttendance(rule, modules.agenda),
     ...attendanceBehavior(settings),
   };
   const text = result.reply.trim() || (result.handoff ? WAIT_FOR_TEAM : EMPTY_REPLY_MESSAGE);

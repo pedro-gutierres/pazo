@@ -10,6 +10,21 @@ import {
 import { startIntegrationDeliveries } from '../crm';
 import { logError } from '../shared/log';
 import type { Env, QueueJob } from '../shared/types';
+import { registeredAttendance } from './attendance-registration';
+import { getTenantById } from './tenant-repo';
+import { commercialAccess } from './workspace-readiness';
+
+const pipelineRuntime = {
+  loadTenant: getTenantById,
+  canOperate: (
+    tenant: Parameters<typeof commercialAccess>[0],
+    now: number,
+    channel: Parameters<typeof commercialAccess>[2],
+    instagram: Parameters<typeof commercialAccess>[3],
+    rule: Parameters<typeof commercialAccess>[4],
+  ) => commercialAccess(tenant, now, channel, instagram, rule).can_operate,
+  resolveRegistered: registeredAttendance,
+};
 
 export async function handleQueue(
   batch: MessageBatch<QueueJob | { objectKey: string }>,
@@ -40,7 +55,7 @@ export async function handleQueue(
       continue;
     }
     try {
-      await processJob(msg.body, env, msg.attempts);
+      await processJob(msg.body, env, msg.attempts, pipelineRuntime);
       msg.ack();
     } catch (err) {
       if (err instanceof DeferredWhatsAppReply) {

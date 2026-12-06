@@ -1,11 +1,12 @@
 import type { Env } from '../shared/types';
-import { canStillOperate, resolveTenantAccessToken } from '../account';
+import { resolveTenantAccessToken } from '../account';
 import { observeWhatsAppSend, saveOutbound, whatsappTransport } from '../channels';
 import { logError, logWarn } from '../shared/log';
 import { listAppointmentsForDayBeforeConfirmation } from './confirmations-repo';
 
 export async function runDayBeforeConfirmations(
   env: Env,
+  canOperate: (env: Env, tenantId: string, requiresAgenda?: boolean) => Promise<boolean>,
   targetTenantId?: string,
 ): Promise<{ total: number; sent: number; skipped: number; failed: number }> {
   // Data de amanhã no fuso de Brasília (YYYY-MM-DD)
@@ -41,7 +42,7 @@ export async function runDayBeforeConfirmations(
       continue;
     }
 
-    if (!(await canStillOperate(env, app.tenant_id, true))) {
+    if (!(await canOperate(env, app.tenant_id, true))) {
       skipped++;
       continue;
     }
@@ -65,7 +66,7 @@ export async function runDayBeforeConfirmations(
     const msgText = `Olá${contactName ? `, ${contactName}` : ''}! 😊\nPassando para confirmar seu horário de *${serviceName}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
 
     try {
-      if (!(await canStillOperate(env, app.tenant_id, true))) {
+      if (!(await canOperate(env, app.tenant_id, true))) {
         skipped++;
         continue;
       }

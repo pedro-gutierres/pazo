@@ -1,7 +1,6 @@
 import { tenantConfig } from '../account';
 import { businessOfferings } from '../account';
 import { parseWorkspaceModules } from '../account';
-import { registeredAttendance } from '../app/attendance-registration';
 import { listProfessionals } from '../agenda';
 import { formatBookingTime, professionalOffersService } from '../catalog';
 import type { SupportedChannel } from '../channels';
@@ -19,6 +18,7 @@ import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
 import type { AttendanceSettings } from './attendance-settings-contract';
 import { readAttendanceSettings } from './attendance-settings-repo';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
+import type { ResolveRegisteredAttendance } from './reply-engine';
 import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
 
 function shorten(text: unknown, max = 240): string | undefined {
@@ -111,6 +111,7 @@ export async function askContactSimulation(
   selectedRule: ResolvedRule | null = null,
   returningCustomer = false,
   previous: { qualification?: number[]; offeredSlot?: string } = {},
+  resolveRegistered?: ResolveRegisteredAttendance,
 ) {
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
@@ -219,7 +220,7 @@ export async function askContactSimulation(
     allowCatalogActions,
     canBookCatalog,
     scheduleMode: tenant.schedule_mode,
-    registered: registeredAttendance(tenant, selectedRule, original, allowCatalogActions),
+    registered: resolveRegistered?.(tenant, selectedRule, original, allowCatalogActions),
     professionals,
     returningCustomer,
     customerProfile: returningCustomer

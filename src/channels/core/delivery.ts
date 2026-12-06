@@ -1,5 +1,8 @@
-import { commercialAccess } from '../../account';
-import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
+import {
+  decryptEncryptedTenantTokenForEnv,
+  parseWorkspaceModules,
+  resolveTenantAccessToken,
+} from '../../account';
 import { generateReplyDelivery } from '../../attendance';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import type { ChannelReplyJob, Env } from '../../shared/types';
@@ -27,6 +30,7 @@ import {
   getReplyContext,
   ReplyConfigurationChanged,
   replySignature,
+  type ChannelPipelineRuntime,
   type Delivery,
 } from './reply-context';
 import { logInfo, logWarn } from '../../shared/log';
@@ -88,6 +92,7 @@ async function finishFailedReply(
   job: ChannelReplyJob,
   run: ReplyRun,
   expected: string,
+  runtime: ChannelPipelineRuntime,
   notice?: { saved?: true; rejectedPart?: number },
 ) {
   if (notice) {
@@ -99,7 +104,7 @@ async function finishFailedReply(
     };
     let sending = false;
     try {
-      const active = await currentReply(env, job, run, expected);
+      const active = await currentReply(env, job, run, expected, runtime);
       const token = active && (await replyAccessToken(env, active));
       if (
         active &&
@@ -176,8 +181,13 @@ async function finishUncertainReply(
   });
 }
 
-export async function processReply(env: Env, job: ChannelReplyJob, attempt: number) {
-  const initial = await getReplyContext(env, job);
+export async function processReply(
+  env: Env,
+  job: ChannelReplyJob,
+  attempt: number,
+  runtime: ChannelPipelineRuntime,
+) {
+  const initial = await getReplyContext(env, job, runtime);
   if (!initial) return;
   const conversation = initial.conversation;
   const scheduled =
@@ -210,6 +220,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         job,
         run,
         expected,
+        runtime,
         confirmed === 0 ? { saved: true } : undefined,
       );
       return;
@@ -221,11 +232,11 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         supportHandoff: delivery.supportHandoff,
         tags: delivery.tags,
         confirmed: !delivery.staticFallback,
-        followup: commercialAccess(initial.tenant).modules.followup,
+        followup: parseWorkspaceModules(initial.tenant).followup,
       });
       return;
     }
-    const context = await currentReply(env, job, run, expected);
+    const context = await currentReply(env, job, run, expected, runtime);
     if (!context) {
       await finishReply(env.DB, job, run, { throughTrigger: scheduled || confirmed > 0 });
       return;
@@ -237,7 +248,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
     }
     const token = await replyAccessToken(env, context);
     if (!token) {
-      await finishFailedReply(env, job, run, expected);
+      await finishFailedReply(env, job, run, expected, runtime);
       return;
     }
     if (rows.some((row) => !row.media_prepared)) throw new DeferredWhatsAppReply(10);
@@ -266,6 +277,10 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         expected,
         context.conversation.returning_customer === 1,
         attempt >= MAX_REPLY_ATTEMPTS,
+        {
+          checkCurrent: () => currentReply(env, job, run, expected, runtime),
+          resolveRegistered: runtime.resolveRegistered,
+        },
       );
       if (!delivery) {
         await finishReply(env.DB, job, run, { throughTrigger: confirmed > 0 });
@@ -284,7 +299,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
     for (let index = confirmed; index < parts.length; index++) {
       const part = parts[index];
       if (part === undefined) continue;
-      const active = await currentReply(env, job, run, expected);
+      const active = await currentReply(env, job, run, expected, runtime);
       if (
         !active ||
         !(await beginReplyPart(
@@ -327,7 +342,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       supportHandoff: delivery.supportHandoff,
       tags: delivery.tags,
       confirmed: !delivery.staticFallback,
-      followup: commercialAccess(context.tenant).modules.followup,
+      followup: parseWorkspaceModules(context.tenant).followup,
     });
     logInfo('CHANNEL_REPLY_DELIVERED', {
       trace_id: job.traceId,
@@ -371,6 +386,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
         job,
         run,
         expected,
+        runtime,
         sendingPart === 0 && !accountError ? { rejectedPart: sendingPart } : undefined,
       );
       if (!exhausted) return;
@@ -378,7 +394,7 @@ export async function processReply(env: Env, job: ChannelReplyJob, attempt: numb
       exhausted &&
       !(error instanceof DeferredWhatsAppReply || error instanceof ReplyConfigurationChanged)
     ) {
-      await finishFailedReply(env, job, run, expected, confirmed === 0 ? {} : undefined);
+      await finishFailedReply(env, job, run, expected, runtime, confirmed === 0 ? {} : undefined);
     } else {
       await retryReply(env.DB, job, run);
     }

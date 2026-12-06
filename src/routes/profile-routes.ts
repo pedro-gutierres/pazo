@@ -12,8 +12,8 @@ import {
   tooManyRequestsResponse,
 } from '../account';
 import type { RequestPortalContext } from '../account';
+import { getTenantById } from '../app/tenant';
 import {
-  getTenantById,
   updateBusinessProfile,
   resetUserPassword,
   updateUserEmailAndBumpSession,

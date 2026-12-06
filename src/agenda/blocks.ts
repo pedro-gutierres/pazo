@@ -1,6 +1,6 @@
 import { validLocalDate } from '../shared/dates';
 import type { Env, Tenant } from '../shared/types';
-import { commercialAccess, tenantConfig } from '../account';
+import { tenantConfig } from '../account';
 import { getProfessionalById } from './professionals-repo';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { agendaBlockBody, agendaDeleteBody } from './agenda-contract';
@@ -14,12 +14,11 @@ import { ensureSoloProfessionalId } from './solo';
 const blockBodyLimit = 32 * 1024;
 
 export async function agendaBlocks(request: Request, env: Env, tenant: Tenant, canManage: boolean) {
-  const access = commercialAccess(tenant);
   if (request.method === 'GET') {
     const blocks = await listAppointmentBlocks(env.DB, tenant.id);
     return jsonResponse({ blocks });
   }
-  if (!canManage || !access.can_prepare)
+  if (!canManage || tenant.active !== 1)
     return jsonResponse(
       { error: 'Inicie a preparação da agenda com o acesso do responsável.' },
       403,

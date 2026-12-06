@@ -1,6 +1,6 @@
 import type { WhatsAppConnectionStatus, Env, Tenant } from '../shared/types';
 import { jsonResponse } from '../shared/http';
-import { requireSession } from '../account';
+import { requireSession } from '../app/workspace-session';
 import type { RequestPortalContext } from '../account';
 import { whatsappSignupEnabled } from '../channels';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account';

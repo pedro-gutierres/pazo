@@ -8,7 +8,7 @@ import {
   type ActivationPreferencesView,
 } from './activation-preferences-form';
 import { ActivationOffersForm, type ActivationOffersView } from './activation-offers-form';
-import type { AttendanceSelection } from '../../app/attendance-selection-contract';
+import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
 import { type ReadinessRow, ReadinessRows } from './readiness-rows';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;

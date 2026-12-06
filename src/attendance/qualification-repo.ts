@@ -1,7 +1,5 @@
-import { getTenantById } from '../account';
-import { loadChannelAttendance } from '../app/attendance-selection';
-import type { SupportedChannel } from '../channels';
-import { qualificationSteps, type ResolvedRule } from '../rules';
+import { channelSettingsJsonSql, parseChannelSettings, type SupportedChannel } from '../channels';
+import { loadChannelRule, qualificationSteps, type ResolvedRule } from '../rules';
 import type { ChannelReplyJob } from '../shared/types';
 
 export type QualificationEvidence = {
@@ -58,9 +56,19 @@ export async function conversationQualification(
   conversationId: string,
   channel: SupportedChannel,
 ) {
-  const tenant = await getTenantById(db, tenantId);
-  if (!tenant) return [];
-  const rule = await loadChannelAttendance(db, tenant, channel);
+  const row = await db
+    .prepare(
+      `SELECT t.vertical, ${channelSettingsJsonSql('t.id')} AS channels_json FROM tenants t WHERE t.id=?1`,
+    )
+    .bind(tenantId)
+    .first<{ vertical: string; channels_json: string | null }>();
+  if (row?.vertical !== 'consultive') return [];
+  const rule = await loadChannelRule(
+    db,
+    tenantId,
+    parseChannelSettings(row.channels_json),
+    channel,
+  );
   const qualification = qualificationSteps(rule);
   if (!rule || !qualification) return [];
   const { results } = await readQualification(db, tenantId, conversationId, rule);

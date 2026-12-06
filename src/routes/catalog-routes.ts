@@ -1,5 +1,6 @@
-import { type RequestPortalContext, requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
 import { buildCatalogDetailStatements, catalogReferencingSql } from '../app/catalog-details';
+import { requireSession } from '../app/workspace-session';
 import {
   catalogDeleteBody,
   catalogItemBody,

@@ -6,10 +6,9 @@ import type {
   TeamRole,
 } from '../shared/types';
 import { validateTeamSlug } from './team-slug';
-import { TeamError } from './team-common';
+import { parseWorkspaceIdArray, TeamError } from './team-common';
 import type { TeamMemberInput, TeamPortalInput } from './team-contract';
 import { resolveBaseDomain, teamPortalOrigin } from './portal-host';
-import { parseWorkspaceIdArray } from './team-invites-repo';
 
 export async function getTeamByOwner(
   db: D1Database,

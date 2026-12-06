@@ -16,10 +16,13 @@ import {
   requestPasswordReset,
   type RequestPortalContext,
 } from '../account';
+import { loadWorkspaceAccess } from '../app/onboarding';
+import { authorizeWorkspace } from '../app/workspace-session';
+import { listAdminOverview } from '../app/tenant';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
 
-export { runDayBeforeConfirmations } from '../agenda';
+export { runDayBeforeConfirmations } from '../app/scheduler';
 
 const AUTH_BODY_LIMIT = 32 * 1024;
 
@@ -87,7 +90,10 @@ export async function handleAuthRoutes(
   }
 
   if (url.pathname === '/api/auth/me') {
-    return inspectAuthSession(request, env, isSecure, portal);
+    return inspectAuthSession(request, env, isSecure, portal, {
+      authorizeWorkspace,
+      loadWorkspaceAccess,
+    });
   }
 
   return null;
@@ -100,7 +106,7 @@ export async function handleAdminRoutes(
   portal: RequestPortalContext,
 ): Promise<Response | null> {
   if (url.pathname === '/api/admin/overview' && request.method === 'GET') {
-    return getAdminOverview(request, env, portal);
+    return getAdminOverview(request, env, portal, listAdminOverview);
   }
 
   if (url.pathname.startsWith('/api/admin/')) {

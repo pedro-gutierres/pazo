@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { parseTenantConfig, tenantConfig } from '../../src/account/access';
+import { parseTenantConfig, tenantConfig } from '../../src/account/tenant-config';
 import { validateStoredBotConfig } from '../../src/account/business-profile-contract';
-import { getTenantById } from '../../src/account/business-repo';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { MockD1Database } from '../helpers/d1-mock';
 
 function captureConsoleErrors(run: () => void): string[] {

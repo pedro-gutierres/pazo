@@ -2,18 +2,17 @@ import { activePeopleCountSql, businessAddonsJsonSql, teamMemberHasWorkspaceSql 
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type SupportedChannel } from '../channels';
 import { allRuleClosersActiveSql, channelRuleIdSql } from '../rules';
-import { attendanceSelectionJsonSql } from '../app/attendance-selection';
 import { businessAttendanceId } from '../shared/vertical-contract';
 import { attendanceSettingsJsonSql } from './attendance-settings-repo';
 
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
-const sameConfig = () =>
+const sameConfig = (attendanceSelectionSql: string) =>
   `t.business_profile IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
     AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6
     AND (SELECT ac.agenda_ready_at FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ?7
     AND (SELECT ac.schedule_mode FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ?8
     AND ${attendanceSettingsJsonSql('t.id')} IS ?9
-    AND (${attendanceSelectionJsonSql('t.id', 't.vertical')}) IS ?10
+    AND (${attendanceSelectionSql}) IS ?10
     AND ${activePeopleCountSql('t.id')} IS ?11`;
 
 /** Campos da conta conectada que a revisão de ativação compara antes de ligar a IA. */
@@ -46,22 +45,6 @@ export async function pauseChannelAttendance(
   return Boolean(result.meta.changes);
 }
 
-/**
- * Peça de gravação do atendimento: desliga a IA dos canais indicados só se a gravação anterior
- * do mesmo lote alterou exatamente uma linha. `instagram`: id da conta, 'all' ou null.
- */
-export function pauseChannelAiAfterStatement(
-  db: D1Database,
-  tenantId: string,
-  target: { whatsapp: boolean; instagram: number | 'all' | null },
-): D1PreparedStatement {
-  return db
-    .prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
-      WHERE tenant_id=?1 AND changes()=1 AND ((?2=1 AND channel='whatsapp' AND status='connected')
-        OR (channel='instagram' AND (?3='all' OR id=?3)))`)
-    .bind(tenantId, Number(target.whatsapp), target.instagram);
-}
-
 export async function enableChannelAttendance(
   db: D1Database,
   params: {
@@ -70,6 +53,7 @@ export async function enableChannelAttendance(
     connection: unknown[];
     ruleId: string;
     ruleUpdatedAt: string;
+    attendanceSelectionSql: string;
   },
 ): Promise<boolean> {
   const connectionStart = params.configuration.length + 1;
@@ -86,7 +70,7 @@ export async function enableChannelAttendance(
   const result = await db
     .prepare(`UPDATE channel_accounts SET ai_enabled=1,ai_version=ai_version+1
       WHERE tenant_id=?1 AND channel=?${first} AND status='connected' AND ai_enabled=0 AND ${sameConnection}
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig()} AND ${selectedRule})`)
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1 AND ${canManage} AND ${sameConfig(params.attendanceSelectionSql)} AND ${selectedRule})`)
     .bind(
       ...params.configuration,
       ...params.connection,

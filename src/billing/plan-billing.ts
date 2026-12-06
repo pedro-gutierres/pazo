@@ -27,10 +27,10 @@ import {
   confirmPaymentMethod,
   previewOrStartCheckout,
 } from './stripe-sessions';
-import { getTenantById } from '../account';
 import {
   downgradeTenantToFreePlan,
   findTenantOwnerUserId,
+  getBillingTenantById,
   hasOpenBillingReview,
 } from './plans-repo';
 import { markPlanChangeUndoRequested } from './plan-changes-repo';
@@ -164,7 +164,7 @@ export async function handleBilling(
 
   try {
     return await withBillingLock(env, tenant.id, async () => {
-      tenant = (await getTenantById(env.DB, tenant.id))!;
+      tenant = (await getBillingTenantById(env.DB, tenant.id))!;
 
       if (path === '/api/billing/confirm') return await confirmCheckout(env, tenant, body);
 

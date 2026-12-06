@@ -1,9 +1,12 @@
 import type { SupportedChannel } from '../shared/types';
-import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
-import { allRuleClosersActiveSql } from './rules-repo';
+
+export const allRuleClosersActiveSql = (steps: string, tenantId: string) => `NOT EXISTS (
+  SELECT 1 FROM json_each(${steps},'$.professional_ids') closer WHERE NOT EXISTS (
+    SELECT 1 FROM business_people p WHERE p.tenant_id=${tenantId} AND p.id=closer.value AND p.active=1))`;
 
 export interface ChannelConfigGuard {
-  snapshot: ReturnType<typeof attendanceSnapshot>;
+  snapshot: readonly unknown[];
+  snapshotSql: string;
   ruleId: string | null;
   ruleVersion: string | null;
   closersActive: boolean;
@@ -33,7 +36,7 @@ export function upsertConsultiveChannelRuleStatement(
     ? `AND (?7 IS NULL OR EXISTS (
         SELECT 1 FROM rules r WHERE r.tenant_id=?1 AND r.id=?7 AND r.updated_at=?8
           AND (?9=0 OR ${allRuleClosersActiveSql('r.steps_json', '?1')})))
-       AND ${sameAttendanceSnapshot(10)}`
+       AND ${guard.snapshotSql}`
     : '';
   return db
     .prepare(`INSERT INTO consultive_channel_rules

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { extractInstagramJobs } from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
 import { downloadInstagramMedia } from '../../src/channels/instagram/instagram';
+import { getTenantById } from '../../src/app/tenant';
 import { recordInstagramEcho } from '../../src/channels/instagram/instagram-echo';
 import type { Env, InstagramInboundJob } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
@@ -79,15 +80,20 @@ test('Resposta pelo app do Instagram fica na conversa e segura a volta da IA; o 
     connectionVersion: version,
   });
 
-  assert.deepEqual(await recordInstagramEcho(env, echo('pazo')), { recorded: false });
-  assert.deepEqual(await recordInstagramEcho(env, echo('new-contact', '3003')), {
+  assert.deepEqual(await recordInstagramEcho(env, echo('pazo'), getTenantById), {
     recorded: false,
   });
-  assert.deepEqual(await recordInstagramEcho(env, { ...echo('stale'), connectionVersion: -1 }), {
+  assert.deepEqual(await recordInstagramEcho(env, echo('new-contact', '3003'), getTenantById), {
     recorded: false,
   });
-  assert.deepEqual(await recordInstagramEcho(env, echo('app')), { recorded: true });
-  assert.deepEqual(await recordInstagramEcho(env, echo('app')), { recorded: false });
+  assert.deepEqual(
+    await recordInstagramEcho(env, { ...echo('stale'), connectionVersion: -1 }, getTenantById),
+    {
+      recorded: false,
+    },
+  );
+  assert.deepEqual(await recordInstagramEcho(env, echo('app'), getTenantById), { recorded: true });
+  assert.deepEqual(await recordInstagramEcho(env, echo('app'), getTenantById), { recorded: false });
   assert.deepEqual(
     {
       ...db.sqlite
@@ -208,7 +214,7 @@ test('Foto enviada pelo app do Instagram é copiada para a conversa', async () =
       channelAccountId: accountId,
       connectionVersion: version,
     };
-    assert.deepEqual(await recordInstagramEcho(env, job), { recorded: true });
+    assert.deepEqual(await recordInstagramEcho(env, job, getTenantById), { recorded: true });
     const row = {
       ...db.sqlite
         .prepare(

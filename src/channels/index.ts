@@ -55,10 +55,7 @@ export {
   outboundMessageStatement,
 } from './core/conversations-repo';
 
-export {
-  sendChannelText,
-  handleChannelConversationApi,
-} from './core/conversations';
+export { sendChannelText } from './core/conversations';
 
 export {
   getChannelSyncPayload,

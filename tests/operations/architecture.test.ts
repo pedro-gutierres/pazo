@@ -12,6 +12,9 @@ const MAX = {
   sharedImportsDomain: 0,
   coreImportsVertical: 0,
   verticalImportsVertical: 0,
+  domainImportsRoutes: 0,
+  domainImportsApp: 0,
+  symbolCycles: 0,
   sqlOutsideRepos: 0,
   clientImportsWorker: 0,
   routesImportRepos: 0,
@@ -39,6 +42,12 @@ const RULES: Record<MetricKey, string> = {
     'AGENTS.md (Regra 1): só src/app/verticals-registry.ts pode importar src/verticals/; o núcleo, rotas, views e o restante de src/app/ acessam verticais pelo registro único.',
   verticalImportsVertical:
     'AGENTS.md (Mapa dos domínios): uma vertical em src/verticals/<id>/ nunca importa outra vertical.',
+  domainImportsRoutes:
+    'AGENTS.md (Regra 5 — Pirâmide de camadas): domínios e verticais nunca importam src/routes/; rotas ficam no topo e delegam para baixo.',
+  domainImportsApp:
+    'AGENTS.md (Mapa dos domínios — Pirâmide de camadas): domínios, verticais e shared nunca importam src/app/; src/app/ é a camada de composição no topo.',
+  symbolCycles:
+    'AGENTS.md (Arquitetura limpa): o backend não pode ter ciclos reais de dependência entre arquivos em nível de símbolo.',
   sqlOutsideRepos:
     'AGENTS.md (Mapa dos domínios): persistência SQL/D1 (.prepare, .batch, .exec) deve ficar nos arquivos *-repo.ts.',
   clientImportsWorker:
@@ -584,6 +593,9 @@ function collectMetrics() {
     sharedImportsDomain: [],
     coreImportsVertical: [],
     verticalImportsVertical: [],
+    domainImportsRoutes: [],
+    domainImportsApp: [],
+    symbolCycles: [],
     sqlOutsideRepos: [],
     clientImportsWorker: [],
     routesImportRepos: [],
@@ -693,6 +705,25 @@ function collectMetrics() {
           detail: `rota importa repositório '${target}'`,
         });
       }
+
+      if (
+        (BUSINESS_DOMAINS.has(topDir) || topDir === 'verticals' || topDir === 'app') &&
+        targetTop === 'routes'
+      ) {
+        findings.domainImportsRoutes.push({
+          file: normalizedFile,
+          line: imp.line,
+          detail: `'${relFromSrc}' importa rota '${target}'`,
+        });
+      }
+
+      if ((BUSINESS_DOMAINS.has(topDir) || topDir === 'verticals') && targetTop === 'app') {
+        findings.domainImportsApp.push({
+          file: normalizedFile,
+          line: imp.line,
+          detail: `'${relFromSrc}' importa camada de composição '${target}'`,
+        });
+      }
     }
 
     // 2. SQL fora de *-repo.ts
@@ -780,6 +811,104 @@ function collectMetrics() {
       });
     }
   }
+
+  // 7. Ciclos de dependência em nível de símbolo no backend (Tarjan SCC)
+  const backendFiles = srcFiles
+    .map((f) => f.replace(/\\/g, '/'))
+    .filter((f) => !f.startsWith('src/client/') && !f.endsWith('.d.ts'));
+  const resolveFile = (fromFile: string, spec: string): string | null => {
+    if (!spec.startsWith('.')) return null;
+    const base = path.resolve(path.dirname(fromFile), spec);
+    for (const cand of [base + '.ts', base + '.tsx', path.join(base, 'index.ts'), base]) {
+      if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+        return path.relative('.', cand).replace(/\\/g, '/');
+      }
+    }
+    return null;
+  };
+  const barrelExports = new Map<string, Map<string, string>>();
+  for (const file of backendFiles) {
+    if (!file.endsWith('/index.ts')) continue;
+    const map = new Map<string, string>();
+    const content = stripCommentsPreserveLines(fs.readFileSync(file, 'utf8'));
+    for (const m of content.matchAll(
+      /export\s+(?!type\b)\{([\s\S]*?)\}\s*from\s*['"](\.[^'"]+)['"]/g,
+    )) {
+      const target = resolveFile(file, m[2]!);
+      if (!target) continue;
+      for (const part of m[1]!.split(',')) {
+        const clean = part.trim();
+        if (!clean || clean.startsWith('type ')) continue;
+        const asMatch = clean.match(/(\w+)\s+as\s+(\w+)/);
+        const name = asMatch ? asMatch[2] : clean.split(/\s+/)[0];
+        if (name) map.set(name, target);
+      }
+    }
+    barrelExports.set(file, map);
+  }
+  const symAdj = new Map<string, Set<string>>();
+  for (const file of backendFiles) {
+    if (file.endsWith('/index.ts') && file !== 'src/index.ts' && !file.startsWith('src/verticals/'))
+      continue;
+    const set = new Set<string>();
+    const content = stripCommentsPreserveLines(fs.readFileSync(file, 'utf8'));
+    for (const m of content.matchAll(
+      /import\s+(?!type\b)\{([\s\S]*?)\}\s*from\s*['"](\.[^'"]+)['"]/g,
+    )) {
+      const target = resolveFile(file, m[2]!);
+      if (!target) continue;
+      const bmap = barrelExports.get(target);
+      if (bmap) {
+        for (const part of m[1]!.split(',')) {
+          const clean = part.trim();
+          if (!clean || clean.startsWith('type ')) continue;
+          const real = bmap.get(clean.split(/\s+/)[0]!);
+          if (real) set.add(real);
+        }
+      } else {
+        set.add(target);
+      }
+    }
+    symAdj.set(file, set);
+  }
+  let sccIdx = 0;
+  const sccIndex = new Map<string, number>();
+  const sccLow = new Map<string, number>();
+  const sccOnStack = new Set<string>();
+  const sccStack: string[] = [];
+  const visitScc = (v: string) => {
+    sccIndex.set(v, sccIdx);
+    sccLow.set(v, sccIdx);
+    sccIdx++;
+    sccStack.push(v);
+    sccOnStack.add(v);
+    for (const w of symAdj.get(v) ?? []) {
+      if (!sccIndex.has(w)) {
+        visitScc(w);
+        sccLow.set(v, Math.min(sccLow.get(v)!, sccLow.get(w)!));
+      } else if (sccOnStack.has(w)) {
+        sccLow.set(v, Math.min(sccLow.get(v)!, sccIndex.get(w)!));
+      }
+    }
+    if (sccLow.get(v) === sccIndex.get(v)) {
+      const comp: string[] = [];
+      while (true) {
+        const w = sccStack.pop()!;
+        sccOnStack.delete(w);
+        comp.push(w);
+        if (w === v) break;
+      }
+      if (comp.length > 1) {
+        comp.sort();
+        findings.symbolCycles.push({
+          file: comp[0]!,
+          line: 1,
+          detail: `ciclo de runtime entre ${comp.length} arquivos: ${comp.join(' <-> ')}`,
+        });
+      }
+    }
+  };
+  for (const v of symAdj.keys()) if (!sccIndex.has(v)) visitScc(v);
 
   return { findings, limitCounts, largeFileSeen };
 }

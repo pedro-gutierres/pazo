@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { createSessionToken, getTenantById } from '../../src/account';
+import { createSessionToken } from '../../src/account';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { buildCatalogDetailStatements } from '../../src/app/catalog-details';
 import { deleteCatalogItem, listCatalog, saveCatalogItem } from '../../src/catalog';
 import worker from '../../src/index';

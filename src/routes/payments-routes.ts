@@ -1,4 +1,5 @@
-import { requireSession, type RequestPortalContext } from '../account';
+import type { RequestPortalContext } from '../account';
+import { requireSession } from '../app/workspace-session';
 import { chargeResolutionBody, listPendingCharges, submitChargeResolution } from '../payments';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';

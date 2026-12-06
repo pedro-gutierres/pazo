@@ -11,7 +11,7 @@ import {
   StripeApiError,
 } from './stripe-client';
 import { syncCheckoutSession } from './stripe-session-sync';
-import { getTenantById } from '../account';
+import { getBillingTenantById } from './plans-repo';
 import { effectivePlan, publishedOffers, storedTier } from './plans';
 import { type Selection, preview } from './plan-preview';
 import { openChange, type PlanChange, saveChange, applyPlanChange } from './plan-changes';
@@ -85,7 +85,7 @@ export async function confirmCheckout(env: Env, tenant: Tenant, body: Record<str
     return jsonResponse({ error: 'Sessão de checkout inválida.' }, 400);
   }
   const status = await syncCheckoutSession(env, tenant, body.session_id);
-  const updated = (await getTenantById(env.DB, tenant.id))!;
+  const updated = (await getBillingTenantById(env.DB, tenant.id))!;
   return jsonResponse(
     {
       ...status,

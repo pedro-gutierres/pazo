@@ -12,6 +12,7 @@ import {
   type InboxPageContext,
   type RequestPortalContext,
 } from '../account';
+import { authorizeWorkspace } from '../app/workspace-session';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
 import type { Env } from '../shared/types';
 import { ADMIN_HTML } from '../views/admin';
@@ -125,7 +126,7 @@ export async function handlePageRoutes(
   }
 
   if (url.pathname === '/inbox' || url.pathname === '/painel') {
-    return resolveLegacyInboxRedirect(request, env, url, isSecure, portal);
+    return resolveLegacyInboxRedirect(request, env, url, isSecure, portal, authorizeWorkspace);
   }
 
   const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/dashboard\/?$/);
@@ -144,6 +145,7 @@ export async function handlePageRoutes(
       portal,
       wsMatch[1],
       wsMatch[2],
+      authorizeWorkspace,
     );
     if (!result) return null;
     return result.kind === 'response' ? result.response : renderInboxPage(result.context);

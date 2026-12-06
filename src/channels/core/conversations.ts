@@ -2,8 +2,8 @@ import type { Env } from '../../shared/types';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
-import { getTenantById } from '../../account';
 import { resolveTenantAccessToken } from '../../account';
+import { getActiveTenantWhatsApp } from '../whatsapp/whatsapp-accounts-repo';
 
 import {
   conversationForTenant,
@@ -33,7 +33,7 @@ export async function sendChannelText(
   const conversation = await conversationForTenant(env.DB, tenantId, channel, conversationId);
   if (!conversation) throw new Error('Conversa não encontrada.');
   if (channel !== 'whatsapp') throw new Error('Transporte deste canal ainda indisponível.');
-  const tenant = await getTenantById(env.DB, tenantId);
+  const tenant = await getActiveTenantWhatsApp(env.DB, tenantId);
   if (tenant?.active !== 1) throw new Error('Atendimento indisponível.');
   const accountId = await channelAccountExternalId(
     env.DB,
@@ -75,5 +75,3 @@ export async function sendChannelText(
     ...(warning ? { warning } : {}),
   };
 }
-
-export { handleChannelConversationApi } from '../../routes/conversations-routes';

@@ -2,8 +2,10 @@
 // Camada de composição: única camada que orquestra tarefas periódicas entre domínios.
 import { purgeExpiredAuthRateLimits } from '../account';
 import { purgeExpiredPasswordResets } from '../account';
-import { concludeForgottenAttendance } from '../agenda';
-import { runDayBeforeConfirmations } from '../agenda';
+import {
+  concludeForgottenAttendance,
+  runDayBeforeConfirmations as runAgendaConfirmations,
+} from '../agenda';
 import { purgeExpiredSimulationData } from '../attendance';
 import { processStripeInbox } from '../billing';
 import {
@@ -21,6 +23,16 @@ import { createRequestLimiter } from '../shared/limited-fetch';
 import { logError, logInfo, logWarn } from '../shared/log';
 import type { Env } from '../shared/types';
 import { getMaintenanceCheckpoint, upsertMaintenanceCheckpoint } from './checkpoints-repo';
+import { getTenantById } from './tenant-repo';
+import { canStillOperate, loadCommercialAccess } from './workspace-readiness';
+
+const followupRuntime = {
+  loadTenant: getTenantById,
+  canOperate: async (
+    db: D1Database,
+    tenant: NonNullable<Awaited<ReturnType<typeof getTenantById>>>,
+  ) => (await loadCommercialAccess(db, tenant)).can_operate,
+};
 
 export interface NamedScheduledTask {
   name: string;
@@ -130,7 +142,11 @@ export async function runMinuteTasks(env: Env, scheduledTime: number): Promise<v
       critical: true,
       run: () => processIntegrationDeliveries(env, { request: limiter.request }),
     },
-    { name: 'process_followups', critical: true, run: () => processFollowups(env, limiter) },
+    {
+      name: 'process_followups',
+      critical: true,
+      run: () => processFollowups(env, followupRuntime, limiter),
+    },
     { name: 'flush_whatsapp_alerts', run: () => flushWhatsAppAlerts(env) },
     { name: 'process_whatsapp_sync_requests', run: () => processWhatsAppSyncRequests(env) },
     {
@@ -148,6 +164,14 @@ export async function runMinuteTasks(env: Env, scheduledTime: number): Promise<v
   }
 
   await runNamedTasks(tasks);
+}
+
+export function runFollowups(env: Env, limiter = createRequestLimiter(), clock = Date.now) {
+  return processFollowups(env, followupRuntime, limiter, clock);
+}
+
+export function runDayBeforeConfirmations(env: Env, targetTenantId?: string) {
+  return runAgendaConfirmations(env, canStillOperate, targetTenantId);
 }
 
 export async function handleScheduled(

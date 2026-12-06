@@ -24,7 +24,7 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
 
 - `tenants.business_profile` guarda apenas fatos e políticas do perfil do negócio (dono: `account`).
   Toda leitura passa pelo leitor único validado (`parseTenantConfig` / `tenantConfig` em
-  `src/account/access.ts`, com o esquema Valibot `storedBotConfigSchema` em
+  `src/account/tenant-config.ts`, com o esquema Valibot `storedBotConfigSchema` em
   `src/account/business-profile-contract.ts`); JSON quebrado ou campo de tipo errado é registrado
   com `BOT_CONFIG_INVALID` e devolve o padrão seguro `{ business_name: '' }`.
 - O catálogo de serviços e produtos vive na tabela `catalog_items` (dono: `catalog`, com
@@ -192,7 +192,7 @@ Exceção documentada: termos do módulo opcional de saúde (`health: true`, `cl
 O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](../AGENTS.md). Detalhes que não estão lá:
 
 - `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/account/csrf.ts`), filas a `src/app/queue.ts` e crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/app/scheduler.ts`. Cada domínio expõe sua fronteira pública pelo próprio `index.ts`.
-- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`), sempre com o sufixo `-routes.ts`, para o nome não se confundir com o módulo do domínio. `dispatcher.ts` e `workspace-common.ts` são a tabela de rotas e os auxiliares comuns.
+- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `workspace-routes.ts`, `api-preflight.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`), sempre delegando à camada `src/app/` e aos domínios (pirâmide estrita `routes → app → domínios/verticais → shared`, com `domainImportsRoutes = 0`, `domainImportsApp = 0` e `symbolCycles = 0`). `dispatcher.ts` e `workspace-common.ts` são a tabela de rotas e os auxiliares comuns.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O painel e as páginas públicas carregam a fonte Onest em WOFF2 de `public/fonts/`, com licença OFL, e usam ícones SVG do Pazo. A CSP limita estilos e fontes à origem do Pazo. `style-src` ainda permite estilos inline para o fallback de erro do Worker e as páginas de acesso restrito.
 - O dashboard usa Preact com JSX automático. O Worker entrega `#dashboardRoot` e o contexto de conta e negócio em `#pazo-context`. A entrada `src/client/dashboard/dashboard-entry.ts` monta a moldura e carrega os controladores do painel. `src/client/dashboard/shell.tsx` declara os pontos de montagem (expostos por referências em `src/client/dashboard/mounts.ts`, sem buscas por ID) e renderiza a seção ativa, avisos (`core/feedback.ts`) e a janela de foto a partir dos sinais do painel. Os testes de componentes usam `tests/helpers/preact-dom.ts`.
@@ -270,7 +270,7 @@ Contratos existentes:
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos) e teto mensal de respostas na Visão geral. |
 | `src/attendance/activation-contract.ts` | Ativação da IA por canal. |
 | `src/attendance/attendance-settings-contract.ts` | Configuração comum de atendimento (`/api/attendance/settings`). |
-| `src/app/attendance-selection-contract.ts` | Seleção compartilhada de ofertas de Agenda e Loja (`/api/attendance/selection`). |
+| `src/attendance/attendance-selection-contract.ts` | Seleção compartilhada de ofertas de Agenda e Loja (`/api/attendance/selection`). |
 | `src/payments/charges-contract.ts` | Confirmação e descarte de pagamentos informados (`/api/payments/charges`). |
 | `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
 | `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/rule-validation-contract.ts`, que o painel também usa. |

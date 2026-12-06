@@ -8,11 +8,10 @@ import {
 import { listProfessionals } from '../agenda';
 import { pauseChannelAiAfterStatement } from '../attendance';
 import { channelConfig, type SupportedChannel } from '../channels';
-import { channelRuleIdSql } from './consultive-channel-repo';
+import { allRuleClosersActiveSql, channelRuleIdSql } from './consultive-channel-repo';
 import { attendanceFormKind, type RuleSummary, type ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
 import type { ChannelAttendanceConfig } from '../shared/types';
-import { sameAttendanceSnapshot, type attendanceSnapshot } from './changes';
 
 type RuleRow = Omit<RuleSummary, 'kind'> & {
   steps_json: string;
@@ -61,10 +60,6 @@ export async function listRules(db: D1Database, tenantId: string) {
 
 const meetingModeSql = `json_type(r.steps_json,'$.qualification_questions')='array'
   AND json_extract(r.steps_json,'$.attendance_mode')='local_agenda_with_room_link'`;
-
-export const allRuleClosersActiveSql = (steps: string, tenantId: string) => `NOT EXISTS (
-  SELECT 1 FROM json_each(${steps},'$.professional_ids') closer WHERE NOT EXISTS (
-    SELECT 1 FROM business_people p WHERE p.tenant_id=${tenantId} AND p.id=closer.value AND p.active=1))`;
 
 const rowWithProfessional = `SELECT r.*, (${meetingModeSql}
   AND json_type(r.steps_json,'$.professional_ids')='array'
@@ -185,7 +180,7 @@ export const ruleCanScheduleSql = (options: {
         ${service ? `AND ${service}=json_extract(r.steps_json,'$.service_id')` : ''})`;
 };
 
-type AttendanceSnapshot = ReturnType<typeof attendanceSnapshot>;
+type AttendanceSnapshotValues = readonly unknown[];
 
 /**
  * Exclui a regra, desvincula dos canais que a usam e pausa a IA desses canais, só se a
@@ -195,12 +190,13 @@ export async function deleteRuleAndUnlink(
   db: D1Database,
   tenantId: string,
   previous: Pick<ResolvedRule, 'id' | 'updated_at'>,
-  snapshot: AttendanceSnapshot,
+  snapshot: AttendanceSnapshotValues,
+  snapshotSql: string,
   channels: { whatsapp: boolean; instagram: boolean },
 ) {
   const deleted = db
     .prepare(`DELETE FROM rules WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(4)})`)
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${snapshotSql})`)
     .bind(tenantId, previous.id, previous.updated_at, ...snapshot);
   const statements = [deleted];
   if (channels.whatsapp || channels.instagram)
@@ -223,7 +219,8 @@ export async function updateRuleAndPause(
   tenantId: string,
   previous: Pick<ResolvedRule, 'id' | 'updated_at'>,
   rule: ResolvedRule,
-  snapshot: AttendanceSnapshot,
+  snapshot: AttendanceSnapshotValues,
+  snapshotSql: string,
   options: {
     stepsChanged: boolean;
     pauseWhatsApp: boolean;
@@ -235,7 +232,7 @@ export async function updateRuleAndPause(
       .prepare(`UPDATE rules SET name=?4,steps_json=?5,updated_at=?6,behavior_json=?7
         WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
         ${options.stepsChanged ? `AND ${allRuleClosersActiveSql('?5', '?1')}` : ''}
-        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${sameAttendanceSnapshot(8)})`)
+        AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${snapshotSql})`)
       .bind(
         tenantId,
         previous.id,

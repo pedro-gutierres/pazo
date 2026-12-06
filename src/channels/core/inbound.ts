@@ -1,10 +1,11 @@
-import { attendanceBehavior, readAttendanceSettings } from '../../attendance';
-import { commercialAccess } from '../../account';
+import {
+  attendanceBehavior,
+  loadChannelAttendance,
+  readAttendanceSettings,
+} from '../../attendance';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
-import { getTenantById } from '../../account';
 import { findWhatsAppAccountByPhone } from '../whatsapp/whatsapp-accounts-repo';
-import { loadChannelAttendance } from '../../app/attendance-selection';
 import { audioSeconds } from '../../shared/audio-duration';
 import { mimeToExtension } from '../../shared/media';
 import type {
@@ -32,7 +33,7 @@ import {
   connectedInstagramForConversation,
   instagramConnectionMatches,
 } from '../instagram/instagram-accounts-repo';
-import { DeferredWhatsAppReply } from './reply-context';
+import { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
 import { instagramTransport, whatsappTransport } from './transport';
 import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
 import { arrayBufferToBase64, sendTypingIndicator } from '../whatsapp/whatsapp';
@@ -222,6 +223,7 @@ export async function ingestInbound(
   env: Env,
   job: ChannelInboundJob,
   attempt: number,
+  runtime: ChannelPipelineRuntime,
   { skipReply = false }: { skipReply?: boolean } = {},
 ) {
   const startedAt = Date.now();
@@ -230,7 +232,7 @@ export async function ingestInbound(
   const tenantId = instagram
     ? job.tenantId
     : (await findWhatsAppAccountByPhone(env.DB, job.phoneNumberId))?.tenant_id;
-  const tenant = tenantId ? await getTenantById(env.DB, tenantId) : null;
+  const tenant = tenantId ? await runtime.loadTenant(env.DB, tenantId) : null;
   const whatsapp = tenant?.whatsapp ?? null;
   if (
     tenant?.active !== 1 ||
@@ -273,7 +275,7 @@ export async function ingestInbound(
   }
 
   const rule = await loadChannelAttendance(env.DB, tenant, channel);
-  const access = commercialAccess(tenant, Date.now(), channel, account, rule);
+  const canOperate = runtime.canOperate(tenant, Date.now(), channel, account, rule);
   const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
   const { response_delay_seconds: configuredDelay } = attendanceBehavior(settings, rule?.behavior);
   const type = instagram ? job.attachments[0]?.type : job.type;
@@ -293,7 +295,7 @@ export async function ingestInbound(
         job,
         body,
         scheduledFor,
-        !skipReply && access.can_operate && Date.now() - job.timestampMs < instagramWindowMs,
+        !skipReply && canOperate && Date.now() - job.timestampMs < instagramWindowMs,
         account?.ai_version ?? 0,
       )
     : await recordWhatsAppInbound(
@@ -302,7 +304,7 @@ export async function ingestInbound(
         job,
         body,
         scheduledFor,
-        access.can_operate,
+        canOperate,
         whatsapp?.ai_version ?? 0,
       );
   if (!message) return;
@@ -395,7 +397,7 @@ export async function ingestInbound(
       duration_ms: Date.now() - startedAt,
       details: { delay_seconds: remaining },
     });
-    if (configuredDelay === 0 && remaining === 0) await processReply(env, reply, attempt);
+    if (configuredDelay === 0 && remaining === 0) await processReply(env, reply, attempt, runtime);
     else await env.INBOX.send(reply, { delaySeconds: remaining });
   } finally {
     await indicator;

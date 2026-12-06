@@ -1,4 +1,3 @@
-import { initAgendaConfigStatement } from '../agenda';
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
 import type { AddonId, VerticalId } from '../shared/vertical-contract';
@@ -97,6 +96,7 @@ export async function insertWorkspaceWithinPlanLimit(
     addons: readonly AddonId[];
     createdAt: string;
     ownerUserId: number;
+    extraStatements?: readonly D1PreparedStatement[];
   },
 ): Promise<boolean> {
   const insertTenant = db
@@ -132,11 +132,12 @@ export async function insertWorkspaceWithinPlanLimit(
         SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`)
       .bind(params.id, addon),
   );
-  const statements: D1PreparedStatement[] = [insertTenant, insertOwnerPerson];
-  if (params.vertical === 'agenda' || params.addons.includes('agenda')) {
-    statements.push(initAgendaConfigStatement(db, params.id, 'pazo'));
-  }
-  statements.push(...addonStatements);
+  const statements: D1PreparedStatement[] = [
+    insertTenant,
+    insertOwnerPerson,
+    ...(params.extraStatements ?? []),
+    ...addonStatements,
+  ];
   const [created] = await db.batch(statements);
   return Boolean(created?.meta.changes);
 }
@@ -155,6 +156,7 @@ export async function updateWorkspaceMetadataAndAddons(
     updateNicheTemplate: boolean;
     addonsToEnable: readonly AddonId[];
     addonsToDisable: readonly AddonId[];
+    extraStatements?: readonly D1PreparedStatement[];
   },
 ): Promise<boolean> {
   const updateTenant = db
@@ -181,8 +183,8 @@ export async function updateWorkspaceMetadataAndAddons(
         .bind(params.tenantId, addon),
     );
   }
-  if (params.vertical === 'agenda' || params.addonsToEnable.includes('agenda')) {
-    statements.push(initAgendaConfigStatement(db, params.tenantId, 'pazo'));
+  if (params.extraStatements?.length) {
+    statements.push(...params.extraStatements);
   }
   for (const addon of params.addonsToDisable) {
     statements.push(

@@ -1,11 +1,11 @@
 // Cloudflare Worker entry point: dispatch HTTP, queue and scheduled work.
 import { handleQueue } from './app/queue';
-import { handleScheduled } from './app/scheduler';
+import { handleScheduled, runDayBeforeConfirmations } from './app/scheduler';
 import { dispatchRequest } from './routes/dispatcher';
 import { htmlResponse, jsonResponse } from './shared/http';
 import { logError, resolveRequestId } from './shared/log';
 import type { Env, QueueJob } from './shared/types';
-export { runDayBeforeConfirmations } from './agenda';
+export { runDayBeforeConfirmations };
 
 export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {

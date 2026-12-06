@@ -3,8 +3,7 @@
 // atraso, e o que já está gravado com o mesmo identificador é ignorado. Foto e áudio são copiados
 // como os do contato, e o áudio é transcrito para a IA saber o que foi combinado se voltar a atender.
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
-import { getTenantById } from '../../account';
-import type { Env, InstagramInboundJob } from '../../shared/types';
+import type { Env, InstagramInboundJob, Tenant } from '../../shared/types';
 import { prepareInstagramMedia } from '../core/inbound';
 import { claimMedia, completeMedia, releaseMedia } from '../whatsapp/whatsapp-replies-repo';
 import {
@@ -22,7 +21,11 @@ function fallbackBody(job: InstagramInboundJob) {
     : '[Imagem enviada]';
 }
 
-export async function recordInstagramEcho(env: Env, job: InstagramInboundJob) {
+export async function recordInstagramEcho(
+  env: Env,
+  job: InstagramInboundJob,
+  loadTenant: (db: D1Database, tenantId: string) => Promise<Tenant | null>,
+) {
   const account = await connectedInstagramForConversation(
     env.DB,
     job.tenantId,
@@ -49,7 +52,7 @@ export async function recordInstagramEcho(env: Env, job: InstagramInboundJob) {
     job.channelAccountId,
     job.externalMessageId,
   );
-  const tenant = pending ? await getTenantById(env.DB, job.tenantId) : null;
+  const tenant = pending ? await loadTenant(env.DB, job.tenantId) : null;
   if (!pending || !tenant) return { recorded };
   const lease = await claimMedia(env.DB, pending.id);
   if (!lease) return { recorded };

@@ -8,7 +8,7 @@ import {
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
 import { registrationPinBody, whatsappSignupBody } from '../channels';
-import { getTenantById } from '../account';
+import { getTenantById } from '../app/tenant';
 import {
   finishWhatsAppSignup,
   pendingWhatsAppSignup,

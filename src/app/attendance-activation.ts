@@ -1,19 +1,21 @@
-import { getTenantById, loadWorkspaceAccess, publicWorkspaceAccess } from '../account';
+import {
+  activationConnectionFields,
+  attendanceActivationBody,
+  enableChannelAttendance,
+  loadWorkspaceAttendance,
+  pauseChannelAttendance,
+} from '../attendance';
 import {
   instagramAccountForWorkspace,
   type InstagramAccount,
   type SupportedChannel,
 } from '../channels';
-import { loadWorkspaceAttendance } from '../app/attendance-selection';
 import { ruleReference } from '../rules';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env, Tenant } from '../shared/types';
-import { attendanceActivationBody } from './activation-contract';
-import {
-  activationConnectionFields,
-  enableChannelAttendance,
-  pauseChannelAttendance,
-} from './activation-repo';
+import { attendanceSelectionJsonSql } from './attendance-selection-repo';
+import { loadWorkspaceAccess, publicWorkspaceAccess } from './onboarding';
+import { getTenantById } from './tenant-repo';
 
 const noStore = { 'cache-control': 'no-store' };
 
@@ -136,6 +138,7 @@ export async function handleAttendanceActivation(
     connection,
     ruleId: rule.id,
     ruleUpdatedAt: rule.updated_at,
+    attendanceSelectionSql: attendanceSelectionJsonSql('t.id', 't.vertical'),
   });
   const updated = await refreshAccess();
   if (!enabled) return conflicts(updated);

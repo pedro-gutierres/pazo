@@ -15,3 +15,14 @@ export class TeamError extends AppError {
 export function teamRoleLabel(role: TeamRole): string {
   return role === 'admin' ? 'Gestor' : 'Atendente';
 }
+
+export function parseWorkspaceIdArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}

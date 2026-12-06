@@ -1,6 +1,4 @@
-import { loadCommercialAccess } from '../account';
 import { askClaude } from '../shared/claude';
-import { getTenantById } from '../account';
 import {
   freeTextWindow,
   metaDay,
@@ -157,7 +155,18 @@ async function prepare(
   return { body, payload: { type: 'text', text: { body } } };
 }
 
-async function processOne(env: Env, id: string, limiter: Limiter, clock: () => number) {
+export type FollowupRuntime = {
+  loadTenant: (db: D1Database, tenantId: string) => Promise<Tenant | null>;
+  canOperate: (db: D1Database, tenant: Tenant) => Promise<boolean>;
+};
+
+async function processOne(
+  env: Env,
+  id: string,
+  runtime: FollowupRuntime,
+  limiter: Limiter,
+  clock: () => number,
+) {
   const claimedAt = clock();
   const job = await claimFollowupJob(
     env.DB,
@@ -174,12 +183,12 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
   try {
     const [context, tenant] = await Promise.all([
       followupContext(env.DB, job),
-      getTenantById(env.DB, job.tenant_id),
+      runtime.loadTenant(env.DB, job.tenant_id),
     ]);
     if (
       !context ||
       !tenant ||
-      !(await loadCommercialAccess(env.DB, tenant)).can_operate ||
+      !(await runtime.canOperate(env.DB, tenant)) ||
       tenant.whatsapp?.phone_number_id !== context.phone_number_id ||
       tenant.whatsapp.waba_id !== context.waba_id
     ) {
@@ -251,6 +260,7 @@ async function processOne(env: Env, id: string, limiter: Limiter, clock: () => n
 
 export async function processFollowups(
   env: Env,
+  runtime: FollowupRuntime,
   limiter = createRequestLimiter(),
   clock = Date.now,
 ) {
@@ -259,7 +269,9 @@ export async function processFollowups(
   const results = await listDueFollowupJobIds(env.DB, now);
   for (let offset = 0; offset < results.length && clock() - now < 40_000; offset += 5) {
     const batch = await Promise.allSettled(
-      results.slice(offset, offset + 5).map((row) => processOne(env, row.id, limiter, clock)),
+      results
+        .slice(offset, offset + 5)
+        .map((row) => processOne(env, row.id, runtime, limiter, clock)),
     );
     const rejected = batch.filter((item) => item.status === 'rejected');
     const firstRejected = rejected[0];

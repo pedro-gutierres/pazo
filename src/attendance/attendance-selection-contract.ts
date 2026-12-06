@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { playbookLimits, ruleTextLimits } from '../rules/contract';
+import { businessAttendanceId } from '../shared/vertical-contract';
 
 const offerId = v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,80}$/));
 const revision = v.nullable(v.pipe(v.string(), v.isoTimestamp()));
@@ -35,5 +36,4 @@ export type AttendanceSelectionInput = v.InferOutput<typeof attendanceSelectionB
 export type AttendanceSelection = AttendanceSelectionInput;
 export type AttendanceSelectionResponse = { selection: AttendanceSelection | null };
 
-import { businessAttendanceId } from '../shared/vertical-contract';
 export { businessAttendanceId };

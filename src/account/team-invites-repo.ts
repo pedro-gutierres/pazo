@@ -1,10 +1,10 @@
 import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
 import { type UserRecord, getUserByEmail } from './users-repo';
 import { getTeamByOwner, validateWorkspaceScope, listOwnerWorkspaces } from './team-repo';
-import { TeamError, teamRoleLabel } from './team-common';
+import { parseWorkspaceIdArray, TeamError, teamRoleLabel } from './team-common';
 import type { TeamInviteAcceptInput, TeamInviteInput } from './team-contract';
 import { teamPortalOrigin } from './portal-host';
-import { sendTeamInviteEmail } from './email';
+import { sendTeamInviteEmail } from '../shared/email';
 import { verifyPassword, hashPassword } from './auth';
 import { generateUserSlug } from '../shared/slug';
 import { AUTH_RATE_LIMITS } from './rate-limit';
@@ -25,17 +25,6 @@ function generateInviteToken(): string {
 export async function hashInviteToken(token: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-export function parseWorkspaceIdArray(raw: string): string[] {
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 export async function createTeamInvite(

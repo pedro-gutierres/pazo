@@ -1,15 +1,21 @@
 import type { Env, QueueJob } from '../../shared/types';
+import { recordInstagramEcho } from '../instagram/instagram-echo';
 import { processReply } from './delivery';
 import { ingestInbound } from './inbound';
-import { recordInstagramEcho } from '../instagram/instagram-echo';
+import type { ChannelPipelineRuntime } from './reply-context';
 
-export { DeferredWhatsAppReply } from './reply-context';
+export { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
 
-export async function processJob(job: QueueJob, env: Env, attempt = 1): Promise<void> {
-  if ('kind' in job) return processReply(env, job, attempt);
+export async function processJob(
+  job: QueueJob,
+  env: Env,
+  attempt: number,
+  runtime: ChannelPipelineRuntime,
+): Promise<void> {
+  if ('kind' in job) return processReply(env, job, attempt, runtime);
   if (job.channel === 'instagram' && job.echo) {
-    await recordInstagramEcho(env, job);
+    await recordInstagramEcho(env, job, runtime.loadTenant);
     return;
   }
-  await ingestInbound(env, job, attempt);
+  await ingestInbound(env, job, attempt, runtime);
 }

@@ -1,10 +1,5 @@
-import {
-  authenticateAccount,
-  authorizeWorkspace,
-  isSuperAdminAuthorized,
-  requireSession,
-  type RequestPortalContext,
-} from '../account';
+import { authenticateAccount, isSuperAdminAuthorized, type RequestPortalContext } from '../account';
+import { authorizeWorkspace, requireSession } from '../app/workspace-session';
 import {
   completeInstagramOAuthCallback,
   consumeInstagramCallbackOAuthState,

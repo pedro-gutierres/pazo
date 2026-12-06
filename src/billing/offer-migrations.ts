@@ -1,5 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
-import { getTenantById } from '../account';
+import { getBillingTenantById } from './plans-repo';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { adminBillingBody } from './billing-contract';
 import {
@@ -279,7 +279,7 @@ export async function billingAdmin(request: Request, env: Env) {
         return jsonResponse({ error: 'Informe o negócio e a nova oferta.' }, 400, noStore);
       }
       return await withBillingLock(env, tenantId, async () => {
-        const tenant = await getTenantById(env.DB, tenantId);
+        const tenant = await getBillingTenantById(env.DB, tenantId);
         const target = await getOffer(env.DB, targetOfferId);
         const source = tenant && activeOffer(tenant);
         const cycle = tenant?.billing_cycle;
@@ -384,7 +384,7 @@ function emailRequest(env: Env, path: string, init?: RequestInit) {
 }
 
 async function processMigration(env: Env, row: Migration) {
-  const tenant = await getTenantById(env.DB, row.tenant_id);
+  const tenant = await getBillingTenantById(env.DB, row.tenant_id);
   if (!tenant) return;
   const now = Date.now(),
     effective = migrationTime(row.effective_at),

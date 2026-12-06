@@ -12,10 +12,10 @@ import {
   selectedCatalogItems,
 } from '../catalog';
 import {
-  currentReply,
   lastMeetingOffer,
   recordReplyOptOut,
   replyKey,
+  type ChannelConversation,
   type InboundRow,
   type MeetingOffer,
   type ReplyRun,
@@ -122,10 +122,11 @@ export interface ProductionRuntimeParams {
   rows: InboundRow[];
   expected: string;
   answeredQuestionIds: number[] | null;
+  checkCurrent: () => Promise<{ conversation: ChannelConversation } | null>;
 }
 
 export function createProductionRuntime(params: ProductionRuntimeParams): AttendanceRuntime {
-  const { env, job, run, tenant, channel, rule, rows, expected, answeredQuestionIds } = params;
+  const { env, job, run, tenant, channel, rule, rows, answeredQuestionIds, checkCurrent } = params;
   const meeting = ruleMeeting(rule);
   let loadedOffer: MeetingOffer | null | undefined;
   const getPreviousOffer = async () => {
@@ -145,8 +146,8 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
             save: (evidence) => saveQualification(env.DB, job, rule, evidence),
           }
         : undefined,
-    beforeModel: async () => Boolean(await currentReply(env, job, run, expected)),
-    beforeAction: async () => Boolean(await currentReply(env, job, run, expected)),
+    beforeModel: async () => Boolean(await checkCurrent()),
+    beforeAction: async () => Boolean(await checkCurrent()),
     hasPreviousMeetingOffer: async () => Boolean(await getPreviousOffer()),
 
     proposeMeeting: async ({ preferredAt }) => {
@@ -175,7 +176,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
       notes,
     }) => {
       if (!rule) return { ok: false, message: SCHEDULING_UNAVAILABLE };
-      const context = await currentReply(env, job, run, expected);
+      const context = await checkCurrent();
       if (!context) return { ok: false, aborted: true, message: '' };
 
       let finalScheduledAt = scheduledAt;

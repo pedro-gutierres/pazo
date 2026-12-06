@@ -1,8 +1,13 @@
 import { catalogSelection } from '../catalog';
-import { requireSession } from '../account';
 import type { RequestPortalContext } from '../account';
+import {
+  attendanceSnapshot,
+  liveRuleImpact,
+  sameAttendanceSnapshot,
+} from '../app/attendance-snapshot';
+import { requireSession } from '../app/workspace-session';
 import { channelConfig } from '../channels';
-import { attendanceChannels, attendanceSnapshot, liveRuleImpact, ruleConfirmation } from '../rules';
+import { attendanceChannels, ruleConfirmation } from '../rules';
 import type { ResolvedRule, RuleChannel, RuleDetailResponse, RulesListResponse } from '../rules';
 import {
   qualificationSteps,
@@ -109,10 +114,17 @@ export async function handleRuleRoutes(
         409,
       );
     if (!confirmation && input.confirmation) return conflict();
-    const deleted = await deleteRuleAndUnlink(db, tenant.id, previous, snapshot, {
-      whatsapp: channels.some((item) => item.channel === 'whatsapp'),
-      instagram: channels.some((item) => item.channel === 'instagram'),
-    });
+    const deleted = await deleteRuleAndUnlink(
+      db,
+      tenant.id,
+      previous,
+      snapshot,
+      sameAttendanceSnapshot(4),
+      {
+        whatsapp: channels.some((item) => item.channel === 'whatsapp'),
+        instagram: channels.some((item) => item.channel === 'instagram'),
+      },
+    );
     return deleted ? jsonResponse({ success: true }) : conflict();
   }
 
@@ -177,13 +189,21 @@ export async function handleRuleRoutes(
       409,
     );
 
-  const saved = await updateRuleAndPause(db, tenant.id, previous, rule, snapshot, {
-    stepsChanged: input.steps !== undefined,
-    pauseWhatsApp: impact.some((item) => item.channel === 'whatsapp' && item.pauses),
-    pauseInstagramAccountId: impact.some((item) => item.channel === 'instagram' && item.pauses)
-      ? (instagram?.id ?? null)
-      : null,
-  });
+  const saved = await updateRuleAndPause(
+    db,
+    tenant.id,
+    previous,
+    rule,
+    snapshot,
+    sameAttendanceSnapshot(8),
+    {
+      stepsChanged: input.steps !== undefined,
+      pauseWhatsApp: impact.some((item) => item.channel === 'whatsapp' && item.pauses),
+      pauseInstagramAccountId: impact.some((item) => item.channel === 'instagram' && item.pauses)
+        ? (instagram?.id ?? null)
+        : null,
+    },
+  );
   if (!saved) return conflict();
   return jsonResponse({
     rule: {

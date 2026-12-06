@@ -6,7 +6,7 @@ import {
   sendWelcomeEmail,
   sendTransactionalEmail,
   sendSubscriptionConfirmedEmail,
-} from '../../src/account/email';
+} from '../../src/shared/email';
 import type { Env } from '../../src/shared/types';
 
 function mockResend(

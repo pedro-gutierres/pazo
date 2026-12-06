@@ -1,7 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { registerSimulationHooks } from './simulation-hooks';
 import { currentAccess, currentUser } from '../core/state';
-import { businessAttendanceId } from '../../app/attendance-selection-contract';
+import { businessAttendanceId } from '../../attendance/attendance-selection-contract';
 import { dashboardContext } from '../core/context';
 import { loadScreen } from '../core/screens';
 import { apiFetch } from '../core/fetch';

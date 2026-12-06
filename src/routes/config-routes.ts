@@ -13,13 +13,18 @@ import {
   patchChannelConfig,
   validateChannelPatch,
 } from '../channels';
+import {
+  attendanceSnapshot,
+  liveRuleImpact,
+  sameAttendanceSnapshot,
+} from '../app/attendance-snapshot';
+import { requireSession } from '../app/workspace-session';
 import type { Env } from '../shared/types';
 import {
   businessConfigPatchBody,
   normalizeBusinessSchedule,
   parseWorkspaceModules,
   patchTenantConfig,
-  requireSession,
   splitWorkspaceFields,
   tenantConfig,
   type BusinessConfigPatch,
@@ -31,14 +36,7 @@ import {
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { syncSoloProfessional } from '../agenda';
-import {
-  attendanceSnapshot,
-  findRule,
-  liveRuleImpact,
-  ruleConfirmation,
-  ruleReference,
-  type ChannelConfigGuard,
-} from '../rules';
+import { findRule, ruleConfirmation, ruleReference, type ChannelConfigGuard } from '../rules';
 
 const configBodyLimit = 32 * 1024;
 
@@ -171,6 +169,7 @@ export async function handleConfigRoutes(
           const pauses = impact.some((item) => item.pauses);
           guard = {
             snapshot,
+            snapshotSql: sameAttendanceSnapshot(10),
             ruleId: id,
             ruleVersion: rule?.updated_at ?? null,
             closersActive: rule?.professional_active ?? false,
@@ -188,7 +187,13 @@ export async function handleConfigRoutes(
         }
       }
       if (area === 'business') {
-        const config = await patchTenantConfig(env.DB, tenantId, patch, workspace);
+        const config = await patchTenantConfig(
+          env.DB,
+          tenantId,
+          patch,
+          workspace,
+          auth.tenant.catalog,
+        );
         let soloProfessionalId: number | undefined;
         if (
           config.team_structure === 'solo' &&

@@ -1,5 +1,5 @@
 import type { Env } from '../shared/types';
-import { sendSubscriptionConfirmedEmail } from '../account';
+import { sendSubscriptionConfirmedEmail } from '../shared/email';
 import { findTenantNotificationContact } from './plans-repo';
 
 export async function notifySubscriptionConfirmation(

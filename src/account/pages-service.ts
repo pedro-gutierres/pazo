@@ -8,7 +8,6 @@ import type {
   Tenant,
   WorkspaceRole,
 } from '../shared/types';
-import { authorizeWorkspace } from './api-auth';
 import {
   createSessionToken,
   getSessionFromRequest,
@@ -263,12 +262,28 @@ export async function resolveHomeRedirect(
   return Response.redirect(url.origin + dest, 302);
 }
 
+export type WorkspaceAuthorizer = (
+  db: D1Database,
+  identifier: string,
+  userId: number,
+  activePortal?: RequestPortalContext,
+) => Promise<
+  | {
+      tenant: Tenant;
+      workspaceRole: WorkspaceRole;
+      canManageWorkspace: boolean;
+      canManageBilling: boolean;
+    }
+  | { response: Response }
+>;
+
 export async function resolveLegacyInboxRedirect(
   request: Request,
   env: Env,
   url: URL,
   isSecure: boolean,
   portal: RequestPortalContext,
+  authorize: WorkspaceAuthorizer,
 ): Promise<Response> {
   const auth = await resolvePageSession(request, env, portal);
   if (!auth) return redirectToLoginClearingCookie(url, isSecure);
@@ -281,7 +296,7 @@ export async function resolveLegacyInboxRedirect(
     url.searchParams.get('w') || auth.session.activeWorkspaceSlug || auth.session.tenantId;
   let targetWs: Tenant | null = null;
   if (targetWsIdentifier) {
-    const context = await authorizeWorkspace(env.DB, targetWsIdentifier, auth.dbUser.id, portal);
+    const context = await authorize(env.DB, targetWsIdentifier, auth.dbUser.id, portal);
     if (!('response' in context)) targetWs = context.tenant;
   }
   if (targetWs?.active !== 1) {
@@ -292,7 +307,7 @@ export async function resolveLegacyInboxRedirect(
         auth.dbUser.id,
       );
       if (firstSlug) {
-        const ctx = await authorizeWorkspace(env.DB, firstSlug, auth.dbUser.id, portal);
+        const ctx = await authorize(env.DB, firstSlug, auth.dbUser.id, portal);
         if (!('response' in ctx)) targetWs = ctx.tenant;
       }
     } else {
@@ -398,6 +413,7 @@ export async function resolveWorkspacePage(
   portal: RequestPortalContext,
   routeUserSlug: string,
   routeWsSlug: string,
+  authorize: WorkspaceAuthorizer,
 ): Promise<InboxPageResolution | null> {
   if (
     RESERVED_PAGE_PREFIXES.has(routeUserSlug.toLowerCase()) ||
@@ -413,7 +429,7 @@ export async function resolveWorkspacePage(
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
-  const context = await authorizeWorkspace(env.DB, routeWsSlug, auth.dbUser.id, portal);
+  const context = await authorize(env.DB, routeWsSlug, auth.dbUser.id, portal);
   if ('response' in context) {
     const message =
       context.response.status === 404

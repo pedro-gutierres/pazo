@@ -23,9 +23,10 @@ import {
 } from '../rules';
 import type { ResolvedRule } from '../rules';
 import { findRule, qualificationSteps, ruleReference } from '../rules';
-import { loadBusinessAttendance } from '../app/attendance-selection';
+import { loadBusinessAttendance } from './attendance-loader';
 import { businessAttendanceId } from '../shared/vertical-contract';
 import { askContactSimulation } from './simulation-ai';
+import type { ResolveRegisteredAttendance } from './reply-engine';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
 import {
@@ -46,12 +47,13 @@ export async function handleAttendanceSimulation(
   request: Request,
   env: Env,
   business: SimulationBusiness,
+  resolveRegistered?: ResolveRegisteredAttendance,
 ) {
   if (!business.canManageWorkspace)
     return assistantResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
   if (request.method !== 'POST') return assistantResponse({ error: 'Método não permitido.' }, 405);
   try {
-    return await simulateAttendance(request, env, business);
+    return await simulateAttendance(request, env, business, resolveRegistered);
   } catch (error) {
     if (error instanceof AppError) throw error;
     logError('SIMULATION_REQUEST_FAILED', {
@@ -70,6 +72,7 @@ async function simulateAttendance(
   request: Request,
   env: Env,
   { tenant, user }: SimulationBusiness,
+  resolveRegistered?: ResolveRegisteredAttendance,
 ) {
   const parsed = await readSimulationInput(request);
   if (parsed instanceof Response) return parsed;
@@ -257,6 +260,7 @@ async function simulateAttendance(
       rule,
       returningCustomer,
       state?.scope === scope ? state.state : undefined,
+      resolveRegistered,
     );
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
     const { state: nextState, ...output } = simulation;

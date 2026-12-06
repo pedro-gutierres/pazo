@@ -1,11 +1,7 @@
-import { handleAttendanceActivation } from '../attendance';
 import { AppError } from '../shared/errors';
-import type { Env, Tenant, WorkspaceSummary } from '../shared/types';
+import type { Tenant, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
 import { getUserById } from './users-repo';
-import { authenticateAccount, requireSession } from './api-auth';
-import { isSuperAdminAuthorized } from './auth';
-import { jsonResponse, readJsonBody } from '../shared/http';
 import { accountOffer } from '../billing';
 import type { AddonId, VerticalId } from '../shared/vertical-contract';
 import {
@@ -15,7 +11,7 @@ import {
   type WorkspaceModules,
 } from './workspace-modules';
 import { teamStructureForPeople } from './business-profile-contract';
-import { workspaceBody, type WorkspaceInput } from './workspace-contract';
+import type { WorkspaceInput } from './workspace-contract';
 import type { RequestPortalContext } from './portal-host';
 import { hasAccountTeamMembersOrInvites } from './team-access-repo';
 import {
@@ -27,9 +23,6 @@ import {
   type WorkspaceRow,
 } from './workspaces-repo';
 
-import { handleTrackingRoutes } from '../routes/tracking-routes';
-import { workspaceCrmRoutes } from '../routes/crm-routes';
-
 class WorkspaceLimitError extends AppError {
   constructor(plan: string, limit: number) {
     super(
@@ -39,8 +32,6 @@ class WorkspaceLimitError extends AppError {
     );
   }
 }
-
-const workspaceBodyLimit = 32 * 1024;
 
 function workspaceInput(body: WorkspaceInput) {
   const name = body.name?.trim();
@@ -132,7 +123,16 @@ export async function listUserWorkspaces(
   return results.map((r) => mapWorkspaceRow(r, userId));
 }
 
-export async function createWorkspace(db: D1Database, userId: number, body: WorkspaceInput) {
+export async function createWorkspace(
+  db: D1Database,
+  userId: number,
+  body: WorkspaceInput,
+  buildExtraStatements?: (params: {
+    tenantId: string;
+    vertical: VerticalId;
+    addons: readonly AddonId[];
+  }) => readonly D1PreparedStatement[],
+) {
   const { name, vertical, niche_template, addons, modules } = workspaceInput(body);
   if (!name) throw new Error('Informe o nome do negócio.');
   const user = await getUserById(db, userId);
@@ -162,6 +162,11 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
     addons: nextAddons,
     createdAt: now,
     ownerUserId: userId,
+    extraStatements: buildExtraStatements?.({
+      tenantId: id,
+      vertical: nextVertical,
+      addons: nextAddons,
+    }),
   });
 
   if (!created) {
@@ -191,7 +196,7 @@ export async function createWorkspace(db: D1Database, userId: number, body: Work
   };
 }
 
-async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
+export async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
   const owner = tenant.owner_user_id ? await getUserById(db, tenant.owner_user_id) : null;
   return {
     workspace: {
@@ -211,7 +216,16 @@ async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: bool
   };
 }
 
-async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceInput) {
+export async function updateWorkspace(
+  db: D1Database,
+  tenant: Tenant,
+  body: WorkspaceInput,
+  buildExtraStatements?: (params: {
+    tenantId: string;
+    vertical: VerticalId | null;
+    addonsToEnable: readonly AddonId[];
+  }) => readonly D1PreparedStatement[],
+) {
   const { name, vertical, niche_template, addons, modules } = workspaceInput(body);
   const currentModules = parseWorkspaceModules(tenant);
   const currentAddons = new Set<AddonId>(tenant.addons ?? []);
@@ -258,87 +272,14 @@ async function updateWorkspace(db: D1Database, tenant: Tenant, body: WorkspaceIn
     updateNicheTemplate,
     addonsToEnable: [...addonsToEnable],
     addonsToDisable: [...addonsToDisable],
+    extraStatements: buildExtraStatements?.({
+      tenantId: tenant.id,
+      vertical: nextVertical,
+      addonsToEnable: [...addonsToEnable],
+    }),
   });
   if (!updated) throw new Error('Negócio inativo ou não encontrado.');
   return { success: true };
-}
-
-export async function handleWorkspaceRoutes(
-  request: Request,
-  env: Env,
-  url: URL,
-  portal?: RequestPortalContext,
-  ctx?: ExecutionContext,
-): Promise<Response | null> {
-  const path = url.pathname;
-  if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
-  const method = request.method;
-  try {
-    if (path === '/api/workspaces') {
-      const account = await authenticateAccount(request, env, portal);
-      if ('response' in account) return account.response;
-      const { user } = account;
-      if (isSuperAdminAuthorized(user.email, user.role, env)) {
-        return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
-      }
-      if (method === 'GET') {
-        const [workspaces, hasTeamDirectory] = await Promise.all([
-          listUserWorkspaces(env.DB, user.id, account.portal),
-          account.portal.kind === 'main'
-            ? hasActiveTeamDirectory(env.DB, user.id)
-            : Promise.resolve(false),
-        ]);
-        return jsonResponse({ workspaces, userSlug: user.slug, hasTeamDirectory });
-      }
-      if (method === 'POST') {
-        if (account.portal.kind === 'team') {
-          return jsonResponse(
-            { error: 'Novos negócios só podem ser criados pelo titular no painel principal.' },
-            403,
-          );
-        }
-        const body = await readJsonBody(request, workspaceBody, workspaceBodyLimit);
-        return jsonResponse(await createWorkspace(env.DB, user.id, body), 201);
-      }
-      return jsonResponse({ error: 'Método não permitido.' }, 405);
-    }
-
-    const context = await requireSession(request, env, portal);
-    if ('response' in context) return context.response;
-    const crm = await workspaceCrmRoutes(
-      request,
-      env,
-      url,
-      context.tenant,
-      context.canManageWorkspace,
-      { id: context.user.id, name: context.user.name || 'Equipe' },
-      ctx,
-    );
-    if (crm) return crm;
-    if (!context.canManageWorkspace) {
-      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
-    }
-    const { tenant, user } = context;
-    const tracking = await handleTrackingRoutes(request, env, path, tenant);
-    if (tracking) return tracking;
-    if (path === '/api/workspace/settings') {
-      if (method === 'GET')
-        return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
-      if (method === 'PATCH') {
-        const body = await readJsonBody(request, workspaceBody, workspaceBodyLimit);
-        return jsonResponse(await updateWorkspace(env.DB, tenant, body));
-      }
-    }
-    if (path === '/api/workspace/operational') {
-      return await handleAttendanceActivation(request, env, tenant, user.id);
-    }
-    return jsonResponse({ error: 'Rota não encontrada.' }, 404);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    const message =
-      error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
-    return jsonResponse({ error: message }, 400);
-  }
 }
 
 /** Primeiro espaço de trabalho ativo do titular, o mais antigo. */

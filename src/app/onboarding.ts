@@ -1,85 +1,12 @@
-import { setScheduleModeIfAvailable } from '../agenda';
+import { parseWorkspaceModules, type WorkspaceAccess } from '../account';
+import { agendaModeBody, setScheduleModeIfAvailable } from '../agenda';
+import { loadWorkspaceAttendance } from '../attendance';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
-import type { Env, Tenant } from '../shared/types';
-import { commercialAccess } from './access';
-import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
-import type { RegistrationInput } from './auth-contract';
-import { getTenantById } from './business-repo';
-import { createRegisteredUserAndClearVerification, getUserByEmail } from './users-repo';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import { agendaModeBody } from '../agenda';
-import { generateUserSlug } from '../shared/slug';
-import { accountOverviewPath } from '../shared/dashboard-navigation';
-import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
-import { requireSession } from './api-auth';
-import type { RequestPortalContext } from './portal-host';
-import { parseWorkspaceModules } from './workspace-modules';
 import { ruleSummary } from '../rules';
-import { loadWorkspaceAttendance } from '../app/attendance-selection';
-import { logError } from '../shared/log';
-
-export async function registerAccount(body: RegistrationInput, env: Env, isSecure: boolean) {
-  try {
-    const email = (body.email ?? '').trim().toLowerCase();
-    const password = body.password ?? '';
-    const token = body.verificationToken ?? '';
-    if (
-      !validRegistrationEmail(email) ||
-      password.length < 8 ||
-      password.length > 256 ||
-      (body.confirmPassword !== undefined && body.confirmPassword !== password)
-    ) {
-      return jsonResponse({ error: 'Revise o e-mail e a senha.' }, 400);
-    }
-    if (!hasAuthSecret(env.AUTH_SECRET))
-      return jsonResponse({ error: 'Cadastro temporariamente indisponível.' }, 503);
-    const authSecret = env.AUTH_SECRET!.trim();
-    if (await getUserByEmail(env.DB, email))
-      return jsonResponse({ error: 'Este e-mail já está cadastrado. Acesse sua conta.' }, 409);
-    if (!(await registrationTokenValid(env.DB, email, token, authSecret))) {
-      return jsonResponse(
-        { error: 'Confirme seu e-mail com o código antes de criar a conta.' },
-        403,
-      );
-    }
-
-    const userSlug = generateUserSlug();
-    const hash = await hashPassword(password);
-    const now = new Date().toISOString();
-    await createRegisteredUserAndClearVerification(env.DB, userSlug, email, hash, now);
-
-    const user = await getUserByEmail(env.DB, email);
-    if (!user) throw new Error('REGISTER_USER_MISSING');
-    const session = await createSessionToken(
-      {
-        userId: user.id,
-        userSlug,
-        tenantId: '',
-        activeWorkspaceSlug: '',
-        email,
-        name: '',
-        role: 'user',
-        sessionVersion: user.session_version ?? 1,
-      },
-      env.AUTH_SECRET,
-    );
-    return jsonResponse(
-      {
-        success: true,
-        redirect: accountOverviewPath(userSlug),
-        userSlug,
-        user: { name: '', email, role: 'user', slug: userSlug, tenantId: '' },
-      },
-      201,
-      { 'Set-Cookie': makeSessionCookie(session, isSecure) },
-    );
-  } catch (error) {
-    if (String(error).includes('UNIQUE'))
-      return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
-    logError('REGISTER_FAILED', { error });
-    return jsonResponse({ error: 'Não foi possível concluir o cadastro.' }, 500);
-  }
-}
+import { jsonResponse, readJsonBody } from '../shared/http';
+import type { Env, Tenant } from '../shared/types';
+import { getTenantById } from './tenant-repo';
+import { commercialAccess } from './workspace-readiness';
 
 export async function handleOnboarding(
   request: Request,
@@ -130,7 +57,7 @@ export function publicWorkspaceAccess(
   tenant: Tenant,
   instagramAccount: InstagramAccount | null,
   rules: Awaited<ReturnType<typeof loadWorkspaceAttendance>>,
-): import('./workspace-contract').WorkspaceAccess {
+): WorkspaceAccess {
   const now = Date.now();
   const whatsapp = commercialAccess(tenant, now, 'whatsapp', null, rules.whatsapp);
   const instagram = commercialAccess(tenant, now, 'instagram', instagramAccount, rules.instagram);
@@ -188,14 +115,4 @@ export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
     loadWorkspaceAttendance(db, tenant),
   ]);
   return publicWorkspaceAccess(tenant, instagram, rules);
-}
-
-export async function authenticatedBusiness(
-  request: Request,
-  env: Env,
-  portal?: RequestPortalContext,
-) {
-  const context = await requireSession(request, env, portal);
-  if ('response' in context) return context;
-  return { ...context, access: commercialAccess(context.tenant) };
 }

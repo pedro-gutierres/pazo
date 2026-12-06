@@ -1,18 +1,10 @@
-export {
-  canStillOperate,
-  commercialAccess,
-  loadCommercialAccess,
-  parseTenantConfig,
-  tenantConfig,
-} from './access';
-export { preflightApi } from './api-access';
+export { parseTenantConfig, tenantConfig } from './tenant-config';
 export {
   authenticateAccount,
-  authorizeWorkspace,
-  requireSession,
   requireSuperAdmin,
   selectedWorkspace,
   workspacePermissions,
+  type AuthenticatedAccount,
 } from './api-auth';
 export {
   createSessionToken,
@@ -77,21 +69,19 @@ export {
   type BusinessDataBlocker,
 } from './business-rules-contract';
 export {
-  getTenantById,
   patchTenantConfig,
-  listAdminOverview,
   updateBusinessProfile,
   type BusinessWorkspacePatch,
 } from './business-repo';
 export { enforceCsrfProtection } from './csrf';
+export { registerAccount } from './registration';
 export {
-  sendPasswordResetEmail,
-  sendSubscriptionConfirmedEmail,
-  sendTransactionalEmail,
-} from './email';
-export { loadWorkspaceAccess, publicWorkspaceAccess, registerAccount } from './onboarding';
-export { workspaceQuotaBody, type WorkspaceQuotaResponse } from './workspace-contract';
-export { setMonthlyResponsesLimit } from './workspaces-repo';
+  workspaceBody,
+  workspaceQuotaBody,
+  type WorkspaceAccess,
+  type WorkspaceQuotaResponse,
+} from './workspace-contract';
+export { findWorkspaceStatusByIdentifier, setMonthlyResponsesLimit } from './workspaces-repo';
 export {
   loadPublishedPageOffers,
   resolveCheckoutRedirect,
@@ -176,7 +166,14 @@ export {
   type UserRecord,
   type PasswordResetRecord,
 } from './users-repo';
-export { firstOwnedWorkspace, handleWorkspaceRoutes } from './workspace';
+export {
+  createWorkspace,
+  firstOwnedWorkspace,
+  getWorkspaceDetails,
+  hasActiveTeamDirectory,
+  listUserWorkspaces,
+  updateWorkspace,
+} from './workspace';
 export {
   activePeopleCountSql,
   countActiveBusinessPeople,

@@ -12,7 +12,7 @@ import {
 } from './stripe-client';
 import { riskEvents, processRiskEvent, review } from './stripe-risk';
 import { eventMetadata } from './stripe-event-contract';
-import { getTenantById } from '../account';
+import { getBillingTenantById } from './plans-repo';
 import { offerForPrice, storedTier } from './plans';
 import { verifyPaidInvoice } from './stripe-invoice';
 import { notifySubscriptionConfirmation } from './subscription-notifications';
@@ -103,7 +103,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     if (objMeta.tenant_id && intent.tenant_id !== objMeta.tenant_id) {
       return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
     }
-    tenant = await getTenantById(env.DB, intent.tenant_id);
+    tenant = await getBillingTenantById(env.DB, intent.tenant_id);
   } else {
     const custId = stripeId(obj.customer);
     const tenantRow = await findTenantIdBySubscriptionAndCustomer(env.DB, rawSubId, custId ?? '');
@@ -111,7 +111,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
       if (objMeta.tenant_id && tenantRow.id !== objMeta.tenant_id) {
         return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
       }
-      tenant = await getTenantById(env.DB, tenantRow.id);
+      tenant = await getBillingTenantById(env.DB, tenantRow.id);
       if (tenant) {
         intent = await findLatestCheckoutIntentForTenant(env.DB, tenant.id);
       }

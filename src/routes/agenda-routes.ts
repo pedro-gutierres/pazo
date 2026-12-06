@@ -1,4 +1,6 @@
-import { type RequestPortalContext, requireSession } from '../account';
+import type { RequestPortalContext } from '../account';
+import { requireSession } from '../app/workspace-session';
+import { canStillOperate } from '../app/workspace-readiness';
 import {
   agendaDeleteBody,
   attendanceOutcomeBody,
@@ -186,7 +188,10 @@ export async function handleAgendaRoutes(
     if ('response' in auth) return auth.response;
     const { tenantId } = auth.session;
     return guardRoute(tenantId, request, url, 'Erro ao disparar confirmações.', async () =>
-      jsonResponse({ success: true, ...(await runDayBeforeConfirmations(env, tenantId)) }),
+      jsonResponse({
+        success: true,
+        ...(await runDayBeforeConfirmations(env, canStillOperate, tenantId)),
+      }),
     );
   }
 

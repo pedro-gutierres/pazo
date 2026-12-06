@@ -3,7 +3,7 @@ import test from 'node:test';
 import path from 'node:path';
 import worker from '../../src/index';
 import { createSessionToken } from '../../src/account/auth';
-import { getTenantById } from '../../src/account';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { finishPlanUsage, reservePlanUsage } from '../../src/billing/plans';
 import { periodRange } from '../../src/app/overview';
 import { aggregateMetrics } from '../../src/app/overview-repo';

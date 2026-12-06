@@ -50,6 +50,17 @@ export function loadWhatsAppAccount(db: D1Database, tenantId: string) {
     .first<WhatsAppAccount>();
 }
 
+export async function getActiveTenantWhatsApp(db: D1Database, tenantId: string) {
+  const row = await db
+    .prepare(
+      `SELECT t.active, ${whatsappAccountJsonSql('t.id')} AS whatsapp FROM tenants t WHERE t.id=?1`,
+    )
+    .bind(tenantId)
+    .first<{ active: number; whatsapp: string | null }>();
+  if (!row) return null;
+  return { active: row.active, whatsapp: parseWhatsAppAccount(row.whatsapp) };
+}
+
 export function findWhatsAppAccountByPhone(db: D1Database, phoneNumberId: string) {
   return db
     .prepare(`SELECT ${accountFields.join(',')} FROM whatsapp_accounts WHERE phone_number_id=?1`)

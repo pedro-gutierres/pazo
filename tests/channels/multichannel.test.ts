@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
-import { getTenantById, patchTenantConfig, isCrucialConfigComplete } from '../../src/account';
+import { patchTenantConfig, isCrucialConfigComplete } from '../../src/account';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { createAppointmentFromConversation } from '../../src/agenda';
 import {
   channelConfig,
@@ -24,11 +25,11 @@ import {
   claimChannelInbound,
   channelMessages,
   listChannelConversations,
-  handleChannelConversationApi,
   channelSyncState,
   setChannelAiPaused,
   conversationForTenant,
 } from '../../src/channels';
+import { handleChannelConversationApi } from '../../src/routes/conversations-routes';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import worker, { runDayBeforeConfirmations } from '../../src/index';
 import {

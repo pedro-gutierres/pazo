@@ -1,10 +1,4 @@
-export {
-  attendanceChannels,
-  attendanceSnapshot,
-  liveRuleImpact,
-  ruleConfirmation,
-  sameAttendanceSnapshot,
-} from './changes';
+export { attendanceChannels, ruleConfirmation } from './changes';
 export {
   bookingSteps,
   productSteps,
@@ -25,10 +19,12 @@ export {
   type RuleDefinition,
   type RuleDetail,
   type RuleDetailResponse,
+  type RuleImpact,
   type RulesListResponse,
   type RuleSummary,
 } from './contract';
 export {
+  allRuleClosersActiveSql,
   channelAllowCatalogSql,
   channelRuleIdSql,
   upsertConsultiveChannelRuleStatement,
@@ -36,7 +32,6 @@ export {
 } from './consultive-channel-repo';
 export { validateEffectiveRule } from './effective-rule';
 export {
-  allRuleClosersActiveSql,
   consultiveCatalogReferenceSql,
   consultiveConfiguredSql,
   createRule,

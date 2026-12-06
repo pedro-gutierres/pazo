@@ -8,7 +8,7 @@ import {
 } from './stripe-client';
 import { reconcileOfferMigrations } from './offer-migrations';
 import { applyPlanChange, openChange, finishRenewalCancellation, undoChange } from './plan-changes';
-import { getTenantById } from '../account';
+import { getBillingTenantById } from './plans-repo';
 import { isPaidPlan } from './plans';
 import { logWarn } from '../shared/log';
 import {
@@ -65,7 +65,7 @@ export async function reconcilePlanChanges(env: Env) {
   for (const change of results) {
     try {
       await withBillingLock(env, change.tenant_id, async () => {
-        const tenant = await getTenantById(env.DB, change.tenant_id);
+        const tenant = await getBillingTenantById(env.DB, change.tenant_id);
         if (tenant) await applyPlanChange(env, change, tenant);
       });
     } catch {
@@ -89,7 +89,7 @@ export async function reconcilePlanChanges(env: Env) {
   for (const { id } of canceledChanges) {
     try {
       await withBillingLock(env, id, async () => {
-        const tenant = await getTenantById(env.DB, id);
+        const tenant = await getBillingTenantById(env.DB, id);
         const change = tenant && (await openChange(env, id));
         if (!tenant?.renewal_canceled_at || !change || !isPaidPlan(change.plan_tier)) return;
         await finishRenewalCancellation(env, tenant, await ownedSubscription(env, tenant));
@@ -103,7 +103,7 @@ export async function reconcilePlanChanges(env: Env) {
   for (const change of undos) {
     try {
       await withBillingLock(env, change.tenant_id, async () => {
-        const tenant = await getTenantById(env.DB, change.tenant_id);
+        const tenant = await getBillingTenantById(env.DB, change.tenant_id);
         if (tenant && (await openChange(env, tenant.id))?.id === change.id)
           await undoChange(env, tenant, change);
       });
@@ -118,7 +118,7 @@ export async function reconcilePlanChanges(env: Env) {
   for (const tenant of tenants) {
     try {
       await withBillingLock(env, tenant.id, async () => {
-        const current = await getTenantById(env.DB, tenant.id);
+        const current = await getBillingTenantById(env.DB, tenant.id);
         if (
           current?.auto_renew !== 0 ||
           current.renewal_canceled_at ||

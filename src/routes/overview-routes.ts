@@ -1,5 +1,5 @@
-import { authenticateAccount, authorizeWorkspace } from '../account';
-import { isSuperAdminAuthorized } from '../account';
+import { authenticateAccount, isSuperAdminAuthorized } from '../account';
+import { authorizeWorkspace } from '../app/workspace-session';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
 import { workspaceQuotaBody, type WorkspaceQuotaResponse } from '../account';

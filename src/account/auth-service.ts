@@ -4,12 +4,7 @@ import { AppError } from '../shared/errors';
 import { jsonResponse, timingSafeEqual } from '../shared/http';
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
-import {
-  authenticateAccount,
-  authorizeWorkspace,
-  requireSuperAdmin,
-  selectedWorkspace,
-} from './api-auth';
+import { authenticateAccount, requireSuperAdmin, selectedWorkspace } from './api-auth';
 import {
   createSessionToken,
   hasAuthSecret,
@@ -21,9 +16,7 @@ import {
   verifyPassword,
 } from './auth';
 import type { AuthEmailInput, LoginInput, PasswordResetInput } from './auth-contract';
-import { listAdminOverview } from './business-repo';
-import { sendPasswordResetEmail } from './email';
-import { loadWorkspaceAccess } from './onboarding';
+import { sendPasswordResetEmail } from '../shared/email';
 import type { RequestPortalContext } from './portal-host';
 import {
   AUTH_RATE_LIMITS,
@@ -417,6 +410,26 @@ export async function inspectAuthSession(
   env: Env,
   isSecure: boolean,
   portal: RequestPortalContext,
+  workspaceResolver: {
+    authorizeWorkspace: (
+      db: D1Database,
+      identifier: string,
+      userId: number,
+      activePortal?: RequestPortalContext,
+    ) => Promise<
+      | {
+          tenant: import('../shared/types').Tenant;
+          workspaceRole: import('../shared/types').WorkspaceRole;
+          canManageWorkspace: boolean;
+          canManageBilling: boolean;
+        }
+      | { response: Response }
+    >;
+    loadWorkspaceAccess: (
+      db: D1Database,
+      tenant: import('../shared/types').Tenant,
+    ) => Promise<import('./workspace-contract').WorkspaceAccess>;
+  },
 ): Promise<Response> {
   const auth = await authenticateAccount(request, env, portal);
   if ('response' in auth) {
@@ -433,7 +446,7 @@ export async function inspectAuthSession(
     request.headers.get('X-Workspace-Slug') === '' ? null : selectedWorkspace(request, session);
   const workspace =
     identifier && !isSuperAdmin
-      ? await authorizeWorkspace(env.DB, identifier, dbUser.id, activePortal)
+      ? await workspaceResolver.authorizeWorkspace(env.DB, identifier, dbUser.id, activePortal)
       : null;
   if (workspace && 'response' in workspace) return workspace.response;
 
@@ -465,7 +478,9 @@ export async function inspectAuthSession(
         canManageWorkspace: workspace?.canManageWorkspace ?? false,
         canManageBilling: workspace?.canManageBilling ?? false,
       },
-      access: workspace ? await loadWorkspaceAccess(env.DB, workspace.tenant) : null,
+      access: workspace
+        ? await workspaceResolver.loadWorkspaceAccess(env.DB, workspace.tenant)
+        : null,
     },
     200,
     { 'Cache-Control': 'no-store' },
@@ -476,12 +491,13 @@ export async function getAdminOverview(
   request: Request,
   env: Env,
   portal: RequestPortalContext,
+  loadOverview: (db: D1Database) => Promise<unknown>,
 ): Promise<Response> {
   const auth = await requireSuperAdmin(request, env, false, portal);
   if ('response' in auth) return auth.response;
 
   try {
-    const overview = await listAdminOverview(env.DB);
+    const overview = await loadOverview(env.DB);
     return jsonResponse(overview, 200, { 'Cache-Control': 'no-store' });
   } catch (err) {
     logError('API_ROUTE_FAILED', {

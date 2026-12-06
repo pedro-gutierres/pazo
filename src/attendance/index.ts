@@ -1,11 +1,30 @@
 export {
+  asAttendanceRule,
+  loadBusinessAttendance,
+  loadChannelAttendance,
+  loadWorkspaceAttendance,
+  readAttendanceSelection,
+} from './attendance-loader';
+export {
+  attendanceSelectionBody,
+  businessAttendanceId,
+  type AttendanceSelection,
+  type AttendanceSelectionInput,
+  type AttendanceSelectionResponse,
+} from './attendance-selection-contract';
+export {
   attendanceSettingsBody,
   emptyAttendanceSettings,
   validateAttendanceSettings,
   type AttendanceSettings,
 } from './attendance-settings-contract';
-export { handleAttendanceActivation } from './activation';
-export { pauseChannelAiAfterStatement } from './activation-repo';
+export { attendanceActivationBody } from './activation-contract';
+export {
+  activationConnectionFields,
+  enableChannelAttendance,
+  pauseChannelAttendance,
+} from './activation-repo';
+export { pauseChannelAiAfterStatement } from './channel-ai-repo';
 export {
   attendanceBehavior,
   attendanceSettingsJsonSql,
@@ -14,7 +33,7 @@ export {
   writeAttendanceSettings,
 } from './attendance-settings-repo';
 export { conversationQualification } from './qualification-repo';
-export { generateReplyDelivery } from './reply-engine';
+export { generateReplyDelivery, type ResolveRegisteredAttendance } from './reply-engine';
 export { handleAttendanceSimulation, purgeExpiredSimulationData } from './simulation';
 export {
   chatFormatting,

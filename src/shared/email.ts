@@ -1,5 +1,5 @@
-import type { Env } from '../shared/types';
-import { logError } from '../shared/log';
+import type { Env } from './types';
+import { logError } from './log';
 
 export interface SendEmailOptions {
   to: string | string[];

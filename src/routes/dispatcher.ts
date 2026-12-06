@@ -1,12 +1,6 @@
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
-import {
-  enforceCsrfProtection,
-  handleWorkspaceRoutes,
-  preflightApi,
-  resolvePortalHost,
-  type RequestPortalContext,
-} from '../account';
+import { enforceCsrfProtection, resolvePortalHost, type RequestPortalContext } from '../account';
 import { stripeWebhook } from '../billing';
 import { serveInstagramMedia } from '../channels';
 import { AppError } from '../shared/errors';
@@ -14,6 +8,7 @@ import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account-routes';
+import { preflightApi } from './api-preflight';
 import { handleAttendanceSelectionRoutes } from './attendance-selection-routes';
 import { handleAgendaRoutes } from './agenda-routes';
 import { handleCatalogRoutes } from './catalog-routes';
@@ -29,6 +24,7 @@ import { handleRuleRoutes } from './rules-routes';
 import { handleTeamRoutes } from './team-routes';
 import { handleWhatsAppConnectRoutes, isWhatsAppConnectPath } from './whatsapp-connect-routes';
 import { handleWhatsAppWebhook } from './whatsapp-webhook-routes';
+import { handleWorkspaceRoutes } from './workspace-routes';
 
 export type PortalPolicy = 'main' | 'main_and_team';
 export type ResolvedActivePortal = Exclude<RequestPortalContext, { kind: 'unknown_subdomain' }>;

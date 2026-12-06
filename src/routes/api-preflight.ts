@@ -1,13 +1,15 @@
-import type { Env } from '../shared/types';
-import { authenticatedBusiness, handleOnboarding } from './onboarding';
-import { handleAttendanceSimulation } from '../attendance';
-import { handleSupport } from '../support';
-import { handleBilling } from '../billing';
+import type { RequestPortalContext } from '../account';
 import { agendaBlocks } from '../agenda';
-import { handleChannelConversationApi } from '../channels';
+import { registeredAttendance } from '../app/attendance-registration';
+import { handleOnboarding } from '../app/onboarding';
+import { authenticatedBusiness } from '../app/workspace-session';
+import { loadCommercialAccess } from '../app/workspace-readiness';
+import { handleAttendanceSimulation } from '../attendance';
+import { handleBilling } from '../billing';
 import { jsonResponse } from '../shared/http';
-import { loadCommercialAccess } from './access';
-import type { RequestPortalContext } from './portal-host';
+import type { Env } from '../shared/types';
+import { handleSupport } from '../support';
+import { handleChannelConversationApi } from './conversations-routes';
 
 export async function preflightApi(
   request: Request,
@@ -56,7 +58,7 @@ export async function preflightApi(
     );
   }
   if (path === '/api/attendance/simulation')
-    return handleAttendanceSimulation(request, env, business);
+    return handleAttendanceSimulation(request, env, business, registeredAttendance);
 
   const agendaRoute =
     path === '/api/professionals' ||

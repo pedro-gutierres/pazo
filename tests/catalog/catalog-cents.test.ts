@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { getTenantById } from '../../src/account';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { buildCatalogDetailStatements } from '../../src/app/catalog-details';
 import {
   catalogPriceCents,

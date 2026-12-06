@@ -1,17 +1,29 @@
-import { cleanAssistantHistory } from '../../attendance';
-import { commercialAccess, tenantConfig } from '../../account';
+import { loadChannelAttendance, type ResolveRegisteredAttendance } from '../../attendance';
+import { cleanAssistantHistory } from '../../shared/text-sanitize';
+import { tenantConfig } from '../../account';
 import { effectivePlan, graceUntil } from '../../billing';
 import type { ChatTurn } from '../../shared/claude';
-import { getTenantById } from '../../account';
-import { loadChannelAttendance } from '../../app/attendance-selection';
 import { ruleReference } from '../../rules';
 import type { ResolvedRule } from '../../rules';
-import type { ChannelReplyJob, Env, Tenant } from '../../shared/types';
+import type { ChannelReplyJob, Env, SupportedChannel, Tenant } from '../../shared/types';
 import { instagramWindowMs } from '../instagram/instagram';
 import {
   connectedInstagramForConversation,
   instagramConnectionMatches,
+  type InstagramAccount,
 } from '../instagram/instagram-accounts-repo';
+
+export interface ChannelPipelineRuntime {
+  loadTenant: (db: D1Database, tenantId: string) => Promise<Tenant | null>;
+  canOperate: (
+    tenant: Tenant,
+    now: number,
+    channel: SupportedChannel,
+    instagram: InstagramAccount | null,
+    rule: ResolvedRule | null,
+  ) => boolean;
+  resolveRegistered: ResolveRegisteredAttendance;
+}
 import {
   channelAccountExternalId,
   conversationForTenant,
@@ -70,11 +82,15 @@ export function replySignature(
   ]);
 }
 
-export async function getReplyContext(env: Env, job: ChannelReplyJob) {
+export async function getReplyContext(
+  env: Env,
+  job: ChannelReplyJob,
+  runtime: Pick<ChannelPipelineRuntime, 'loadTenant'>,
+) {
   const channel = job.channel ?? 'whatsapp';
   const [conversation, tenant] = await Promise.all([
     conversationForTenant(env.DB, job.tenantId, channel, job.conversationId),
-    getTenantById(env.DB, job.tenantId),
+    runtime.loadTenant(env.DB, job.tenantId),
   ]);
   const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
   if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
@@ -103,21 +119,22 @@ export async function currentReply(
   job: ChannelReplyJob,
   run: ReplyRun,
   expected: string,
+  runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'canOperate'>,
 ) {
-  const context = await getReplyContext(env, job);
+  const context = await getReplyContext(env, job, runtime);
   if (
     !context ||
     context.conversation.last_inbound_msg_id !== job.triggerMessageId ||
     context.conversation.reply_epoch !== run.reply_epoch ||
     context.conversation.reply_scheduled_for == null ||
     context.conversation.ai_paused ||
-    !commercialAccess(
+    !runtime.canOperate(
       context.tenant,
       Date.now(),
       job.channel ?? 'whatsapp',
       context.account,
       context.rule,
-    ).can_operate
+    )
   )
     return null;
   if (

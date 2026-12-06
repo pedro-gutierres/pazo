@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks';
 import type { CatalogEntry } from '../../catalog/catalog-contract';
-import type { AttendanceSelection } from '../../app/attendance-selection-contract';
+import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
 import { pz } from '../../shared/pz-classes';
 
 export type ActivationOffersView = {

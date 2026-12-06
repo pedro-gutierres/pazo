@@ -1,4 +1,4 @@
-import type { TenantRow } from '../shared/types';
+import type { Tenant, TenantRow } from '../shared/types';
 import type { BillingCycle, PlanMetric, PlanOffer } from './plans';
 import { ALWAYS, paramAfter, type SqlGuard } from '../shared/sql-guard';
 
@@ -62,6 +62,29 @@ export const tenantOfferSelect = `${workspaceColumns.map((column) => `tenants.${
   ${accountBillingColumns.map((column) => `u.${column} AS ${column}`).join(',')},
   (SELECT ${offerJson} FROM plan_offers o WHERE o.id=${paidOfferId}) AS active_offer,
   (SELECT ${offerJson} FROM plan_offers o WHERE o.id=${freeOfferId}) AS free_offer`;
+
+/** Leitura leve do negócio e sua assinatura/oferta, sem puxar catálogo ou canais. */
+export async function getBillingTenantById(
+  db: D1Database,
+  tenantId: string,
+): Promise<Tenant | null> {
+  const row = await db
+    .prepare(`SELECT ${tenantOfferSelect} ${tenantOfferFrom} WHERE tenants.id = ?1`)
+    .bind(tenantId)
+    .first<TenantRow>();
+  if (!row) return null;
+  return {
+    ...row,
+    whatsapp: null,
+    active_people_count: 0,
+    catalog: [],
+    catalog_snapshot: '[]',
+    channels: {},
+    channels_snapshot: '[]',
+    addons: [],
+    addons_snapshot: '[]',
+  };
+}
 
 export async function findAccountOffer(db: D1Database, userId: number) {
   return db
