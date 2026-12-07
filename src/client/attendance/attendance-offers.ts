@@ -9,27 +9,27 @@ import { showToast } from '../core/feedback';
 import { currentAccess } from '../core/state';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
-import { loadActivationPreferences } from './activation-preferences';
-import type { ActivationOffersView } from './activation-offers-form';
+import { loadAttendancePreferences } from './attendance-preferences';
+import type { AttendanceOffersView } from './attendance-offers-form';
 
 const endpoint = '/api/attendance/selection';
-let loaded: { workspace: string; vertical: 'agenda' | 'store'; view: ActivationOffersView } | null =
+let loaded: { workspace: string; vertical: 'agenda' | 'store'; view: AttendanceOffersView } | null =
   null;
 let loadError: { workspace: string; message: string } | null = null;
 let sequence = 0;
 
-export function activationOffersVertical() {
+export function attendanceOffersVertical() {
   const vertical = currentAccess.value?.vertical;
   return vertical === 'agenda' || vertical === 'store' ? vertical : null;
 }
 
-export function activationOffersView() {
-  return loaded?.workspace === ruleWorkspace() && loaded.vertical === activationOffersVertical()
+export function attendanceOffersView() {
+  return loaded?.workspace === ruleWorkspace() && loaded.vertical === attendanceOffersVertical()
     ? loaded.view
     : null;
 }
 
-export function activationOffersError() {
+export function attendanceOffersError() {
   return loadError?.workspace === ruleWorkspace() ? loadError.message : '';
 }
 
@@ -44,15 +44,15 @@ function fetchSelection(workspace: string, selection?: AttendanceSelectionInput)
   );
 }
 
-export async function loadActivationOffers() {
-  const vertical = activationOffersVertical();
+export async function loadAttendanceOffers() {
+  const vertical = attendanceOffersVertical();
   if (!vertical) return;
   const workspace = ruleWorkspace();
   const revision = ++sequence;
   const current = () =>
     sequence === revision &&
     ruleWorkspace() === workspace &&
-    activationOffersVertical() === vertical;
+    attendanceOffersVertical() === vertical;
   loadError = null;
   try {
     const [{ selection }, { items }] = await Promise.all([
@@ -93,40 +93,40 @@ export async function loadActivationOffers() {
   if (current()) {
     refreshAttendanceControls();
     if (loaded?.workspace === workspace && loaded.view.selection.updated_at)
-      await loadActivationPreferences();
+      await loadAttendancePreferences();
   }
 }
 
-export function changeActivationOffers(selection: AttendanceSelection) {
-  const view = activationOffersView();
+export function changeAttendanceOffers(selection: AttendanceSelection) {
+  const view = attendanceOffersView();
   if (!view) return;
   Object.assign(view, { selection, dirty: true, error: '' });
   refreshAttendanceControls();
 }
 
-export async function saveActivationOffers() {
-  const view = activationOffersView();
+export async function saveAttendanceOffers() {
+  const view = attendanceOffersView();
   if (!view || view.saving || !view.dirty) return;
   const workspace = ruleWorkspace();
   view.saving = true;
   refreshAttendanceControls();
   try {
     const { selection } = await fetchSelection(workspace, view.selection);
-    if (activationOffersView() !== view || !selection) return;
+    if (attendanceOffersView() !== view || !selection) return;
     Object.assign(view, {
       selection,
       dirty: false,
       error: '',
     });
     await loadOnboarding();
-    if (activationOffersView() === view) await loadActivationPreferences();
-    if (activationOffersView() === view)
-      showToast('Ofertas salvas. Revise os canais para ligar a IA.', 'emerald');
+    if (attendanceOffersView() === view) await loadAttendancePreferences();
+    if (attendanceOffersView() === view)
+      showToast('Ofertas prontas. Revise os canais para ligar a IA.', 'emerald');
   } catch (error) {
-    if (activationOffersView() === view)
+    if (attendanceOffersView() === view)
       view.error = error instanceof Error ? error.message : 'Não consegui salvar as ofertas.';
   } finally {
     view.saving = false;
-    if (activationOffersView() === view) refreshAttendanceControls();
+    if (attendanceOffersView() === view) refreshAttendanceControls();
   }
 }

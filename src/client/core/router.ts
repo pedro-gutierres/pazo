@@ -4,8 +4,8 @@ import {
   pauseAttendanceSimulation,
 } from '../simulation/simulation-hooks';
 import { loadBusinessConfig } from '../business/business-page';
-import { activationOffersVertical, loadActivationOffers } from '../activation/activation-offers';
-import { loadRuleChannels } from '../activation/activation-channel-form';
+import { attendanceOffersVertical, loadAttendanceOffers } from '../attendance/attendance-offers';
+import { loadRuleChannels } from '../attendance/attendance-channel-form';
 import {
   loadOnboarding,
   selectAttendanceChannel,
@@ -176,36 +176,36 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     loadModule: loadSettings,
     enter: enterAndFocus,
   },
-  regras: {
-    title: 'Regras',
-    view: 'viewRules',
+  atendimento: {
+    title: 'Atendimento',
+    view: 'viewAttendance',
     managerOnly: true,
-    loadModule: () => import('../rules/rules-page'),
-    enter: ({ load, options, previousView, focusField }) => {
-      mountAttendanceSimulation('rules');
-      void Promise.all([
-        load(options),
-        previousView !== 'regras' ? loadRuleChannels() : undefined,
-      ]).then(focusField);
-    },
-  },
-  ativacao: {
-    title: 'Ativação',
-    view: 'viewActivation',
-    managerOnly: true,
-    enter: ({ options, focusField }) => {
+    enter: ({ options, previousView, focusField }) => {
       if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
-      const simulation = usesBusinessAttendance()
-        ? import('../simulation/simulation-page').then(() =>
-            mountAttendanceSimulation('activation'),
+      const businessAttendance = usesBusinessAttendance();
+      if (businessAttendance) {
+        const simulation = import('../simulation/simulation-page').then(() =>
+          mountAttendanceSimulation('activation'),
+        );
+        void loadOnboarding()
+          .then(() =>
+            Promise.all([
+              loadRuleChannels(Boolean(attendanceOffersVertical())),
+              loadAttendanceOffers(),
+              simulation,
+            ]),
           )
-        : undefined;
+          .then(focusField);
+        return;
+      }
+      const rulesLoaded = loadScreen('regras', options, () => import('../rules/rules-page')).then(
+        () => mountAttendanceSimulation('rules'),
+      );
       void loadOnboarding()
         .then(() =>
           Promise.all([
-            loadRuleChannels(Boolean(activationOffersVertical())),
-            loadActivationOffers(),
-            simulation,
+            rulesLoaded,
+            previousView !== 'atendimento' ? loadRuleChannels(false) : undefined,
           ]),
         )
         .then(focusField);
@@ -294,11 +294,7 @@ export function navigationTabFromHash() {
   if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
   if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
     return tab;
-  return currentUser.value?.canManageWorkspace
-    ? usesBusinessAttendance()
-      ? 'ativacao'
-      : 'regras'
-    : 'conversas';
+  return currentUser.value?.canManageWorkspace ? 'atendimento' : 'conversas';
 }
 
 function replaceNavigationHash(hash: string) {
@@ -314,7 +310,6 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
   try {
     const hasWorkspace = isWorkspaceSelected();
     tabId = canonicalDashboardTab(tabId, currentAccess.value);
-    if (tabId === 'regras' && usesBusinessAttendance()) tabId = 'ativacao';
     if (!hasWorkspace && tabId !== 'account' && (tabId !== 'equipe' || !teamNavAvailable()))
       tabId = 'overview';
     if (tabId === 'equipe' && !teamNavAvailable()) tabId = hasWorkspace ? 'chat' : 'overview';
@@ -377,14 +372,14 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     closeControls(previousView === tabId && tabId === 'chat');
     sidebarPage.value = { title, tab: menuTab, view: visibleView };
     document.title = title + ' | Pazo';
-    if (previousView === 'regras' && tabId !== 'regras') {
+    if (previousView === 'atendimento' && tabId !== 'atendimento') {
       pauseAttendanceSimulation();
+      leaveAttendancePage();
     }
     if (previousView !== tabId) agendaHooks.closeProfessionalsModal(false);
-    if (previousView === 'ativacao' && tabId !== 'ativacao') leaveAttendancePage();
     document.body.dataset.view = tabId;
     if (route) document.body.dataset.channel = route.channel;
-    else if (tabId === 'ativacao') {
+    else if (tabId === 'atendimento') {
       document.body.dataset.channel = options?.returnChannel || attendanceChannel.value;
     } else delete document.body.dataset.channel;
     replaceNavigationHash(tabId === 'overview' ? '' : '#' + currentTab);

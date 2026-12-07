@@ -313,7 +313,7 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
       },
       {
         id: 'atendimento',
-        tab: 'regras',
+        tab: 'atendimento',
         label: 'Atendimento',
         zone: 'business',
         icon: 'sparkles',

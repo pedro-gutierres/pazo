@@ -3,13 +3,13 @@ import { showToast } from '../core/feedback';
 import { apiJson } from '../core/fetch';
 import { refreshAttendanceControls } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
-import type { ActivationPreferencesView } from './activation-preferences-form';
+import type { AttendancePreferencesView } from './attendance-preferences-form';
 
 const endpoint = '/api/attendance/settings';
-let current: { workspace: string; view: ActivationPreferencesView } | undefined;
+let current: { workspace: string; view: AttendancePreferencesView } | undefined;
 let request = 0;
 
-export function activationPreferencesView() {
+export function attendancePreferencesView() {
   return current?.workspace === ruleWorkspace() ? current.view : undefined;
 }
 
@@ -24,13 +24,13 @@ function send(workspace: string, settings?: AttendanceSettings) {
   );
 }
 
-export async function loadActivationPreferences() {
+export async function loadAttendancePreferences() {
   const workspace = ruleWorkspace();
   const revision = ++request;
   try {
     const { settings } = await send(workspace);
     if (revision !== request || workspace !== ruleWorkspace()) return;
-    if (activationPreferencesView()?.dirty) return;
+    if (attendancePreferencesView()?.dirty) return;
     current = { workspace, view: { settings, error: '', dirty: false, saving: false } };
     refreshAttendanceControls();
   } catch {
@@ -42,28 +42,28 @@ export async function loadActivationPreferences() {
   }
 }
 
-export function changeActivationPreferences(settings: AttendanceSettings) {
-  const view = activationPreferencesView();
+export function changeAttendancePreferences(settings: AttendanceSettings) {
+  const view = attendancePreferencesView();
   if (!view) return;
   Object.assign(view, { settings, dirty: true, error: '' });
   refreshAttendanceControls();
 }
 
-export async function saveActivationPreferences() {
-  const view = activationPreferencesView();
+export async function saveAttendancePreferences() {
+  const view = attendancePreferencesView();
   if (!view || view.saving || !view.dirty) return;
   view.saving = true;
   refreshAttendanceControls();
   try {
     const { settings } = await send(ruleWorkspace(), view.settings);
-    if (activationPreferencesView() !== view) return;
+    if (attendancePreferencesView() !== view) return;
     Object.assign(view, { settings, dirty: false, error: '' });
     showToast('Preferências atualizadas.', 'emerald');
   } catch (error) {
-    if (activationPreferencesView() === view)
+    if (attendancePreferencesView() === view)
       view.error = error instanceof Error ? error.message : 'Não consegui salvar as preferências.';
   } finally {
     view.saving = false;
-    if (activationPreferencesView() === view) refreshAttendanceControls();
+    if (attendancePreferencesView() === view) refreshAttendanceControls();
   }
 }

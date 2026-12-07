@@ -58,9 +58,14 @@ export const firstStepList = [
     where: 'Catálogo',
     tab: 'catalogo/servicos',
   },
-  { key: 'rule', label: 'Criar uma regra e testar no simulador', where: 'Regras', tab: 'regras' },
+  {
+    key: 'rule',
+    label: 'Preparar o atendimento e testar como cliente',
+    where: 'Atendimento',
+    tab: 'atendimento',
+  },
   { key: 'channel', label: 'Conectar o WhatsApp ou o Instagram', tab: 'conexoes/whatsapp' },
-  { key: 'active', label: 'Ligar a IA', where: 'Ativação', tab: 'ativacao' },
+  { key: 'active', label: 'Ligar a IA', where: 'Atendimento', tab: 'atendimento' },
 ] as const;
 
 /** Guia de primeiros passos de um negócio que ainda não está com a IA ligada. */
@@ -72,8 +77,8 @@ function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: strin
       return {
         key: step.key,
         label: 'Escolher o que a IA oferece e testar',
-        where: 'Ativação',
-        tab: 'ativacao',
+        where: 'Atendimento',
+        tab: 'atendimento',
       };
     if (step.key === 'catalog' && row.vertical === 'store')
       return { ...step, where: 'Produtos', tab: 'catalogo/produtos' };

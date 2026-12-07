@@ -4,7 +4,7 @@ import {
   pauseAttendanceSimulation,
   setAttendanceSimulationDraft,
 } from '../simulation/simulation-hooks';
-import { refreshRuleOptions } from '../activation/activation-channel-form';
+import { refreshRuleOptions } from '../attendance/attendance-channel-form';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
@@ -130,7 +130,7 @@ async function loadDirectory(focusId?: string) {
   const current = () =>
     requestVersion === revision &&
     ruleWorkspace() === activeWorkspace &&
-    document.body.dataset.view === 'regras';
+    document.body.dataset.view === 'atendimento';
   try {
     const result = await rulesApi.list(activeWorkspace);
     if (!current()) return;
@@ -147,7 +147,7 @@ function inEditor(revision: number, activeWorkspace: string) {
   return (
     revision === editorVersion &&
     ruleWorkspace() === activeWorkspace &&
-    document.body.dataset.view === 'regras'
+    document.body.dataset.view === 'atendimento'
   );
 }
 
@@ -208,7 +208,7 @@ function leaveEditor() {
     ++editorVersion;
     if (editor) editor.hidden = true;
     origin = undefined;
-    selectNavigationTab('ativacao', {
+    selectNavigationTab('atendimento', {
       returnChannel: channel,
       focus: 'channelRule' + (channel === 'instagram' ? '-instagram' : ''),
     });
@@ -303,7 +303,7 @@ if (overview) {
   });
   initRuleDirectory({
     onCreate: () => {
-      if (!writing) selectNavigationTab('regras', { createRule: true });
+      if (!writing) selectNavigationTab('atendimento', { createRule: true });
     },
     onOpen: (ruleId) => {
       if (!writing) void openEditor({ ruleId });

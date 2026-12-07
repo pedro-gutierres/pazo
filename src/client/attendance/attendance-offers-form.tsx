@@ -3,7 +3,7 @@ import type { CatalogEntry } from '../../catalog/catalog-contract';
 import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
 import { pz } from '../../shared/pz-classes';
 
-export type ActivationOffersView = {
+export type AttendanceOffersView = {
   selection: AttendanceSelection;
   offers: CatalogEntry[];
   error: string;
@@ -11,13 +11,13 @@ export type ActivationOffersView = {
   dirty: boolean;
 };
 
-export function ActivationOffersForm({
+export function AttendanceOffersForm({
   view,
   active,
   onChange,
   onSave,
 }: {
-  view: ActivationOffersView;
+  view: AttendanceOffersView;
   active?: boolean;
   onChange: (selection: AttendanceSelection) => void;
   onSave: () => void;

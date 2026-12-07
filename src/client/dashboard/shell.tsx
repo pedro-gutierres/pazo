@@ -7,7 +7,7 @@ import { ImageLightbox, lightboxPhoto } from '../chat/image-lightbox';
 import { mountScreen } from '../components/mount';
 import { dashboardContext } from '../core/context';
 import { effect } from '@preact/signals';
-import { sidebarPage, sidebarVisibility } from '../core/state';
+import { currentAccess, sidebarPage, sidebarVisibility } from '../core/state';
 import { OverviewView } from './overview-view';
 
 function DashboardShell({
@@ -15,11 +15,13 @@ function DashboardShell({
   photo,
   notification,
   canManage,
+  isConsultive,
 }: {
   view: string;
   photo: typeof lightboxPhoto.value;
   notification: typeof toast.value;
   canManage: boolean;
+  isConsultive: boolean;
 }) {
   const hidden = (section: string) => (view === section ? '' : 'hidden ');
   const offers = JSON.stringify(dashboardContext.billingOffers ?? []);
@@ -190,12 +192,22 @@ function DashboardShell({
             ></div>
           </section>
           <section
-            id="viewRules"
+            id="viewAttendance"
             data-dashboard-view
-            class={`${hidden('viewRules')}flex-1 overflow-y-auto p-4 lg:p-8`}
+            class={`${hidden('viewAttendance')}flex-1 overflow-y-auto`}
           >
-            <div class="pz-view-content max-w-5xl mx-auto space-y-6">
-              <div id="ruleOverview" ref={dashboardRefs.ruleOverview} class="space-y-6">
+            <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-6">
+              <div
+                id="activationRoot"
+                ref={dashboardRefs.activationRoot}
+                class="flex flex-col gap-4"
+              ></div>
+              <div
+                id="ruleOverview"
+                ref={dashboardRefs.ruleOverview}
+                class="space-y-6"
+                hidden={!isConsultive}
+              >
                 <section
                   id="ruleDirectory"
                   ref={dashboardRefs.ruleDirectory}
@@ -219,19 +231,6 @@ function DashboardShell({
                 <div id="ruleEditorRoot" ref={dashboardRefs.ruleEditorRoot} class="space-y-5"></div>
                 <div id="draftSimulationSlot" ref={dashboardRefs.draftSimulationSlot}></div>
               </section>
-            </div>
-          </section>
-          <section
-            id="viewActivation"
-            data-dashboard-view
-            class={`${hidden('viewActivation')}flex-1 overflow-y-auto`}
-          >
-            <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
-              <div
-                id="activationRoot"
-                ref={dashboardRefs.activationRoot}
-                class="flex flex-col gap-4"
-              ></div>
               <div
                 id="activationSimulationSlot"
                 ref={dashboardRefs.activationSimulationSlot}
@@ -326,6 +325,8 @@ export function mountDashboardShell() {
   if (!root) return;
   effect(() => {
     const initial = dashboardContext.workspaceSlug ? '' : 'viewOverview';
+    const vertical = currentAccess.value?.vertical;
+    const isConsultive = vertical !== 'agenda' && vertical !== 'store';
     mountScreen(
       root,
       <DashboardShell
@@ -333,6 +334,7 @@ export function mountDashboardShell() {
         photo={lightboxPhoto.value}
         notification={toast.value}
         canManage={sidebarVisibility.value?.canManage ?? true}
+        isConsultive={isConsultive}
       />,
     );
   });

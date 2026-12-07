@@ -86,7 +86,7 @@ test('Visão geral mostra métricas, cota, alertas e as ações de cada workspac
     assert.match(rows[0].textContent!, /Ver conexão WhatsApp.*Reconectar Instagram/);
     assert.equal(rows[0].querySelector('[data-overview-quota]'), null);
     assert.match(rows[1].textContent!, /Conectar WhatsApp.*Conectar Instagram/);
-    assert.equal(rows[1].querySelector('th a')!.getAttribute('href'), '/u/b#regras');
+    assert.equal(rows[1].querySelector('th a')!.getAttribute('href'), '/u/b#atendimento');
     rows[1].querySelector<HTMLButtonElement>('[data-overview-quota]')!.click();
     assert.deepEqual(quotas, ['b']);
     assert.equal(doc.querySelector<HTMLElement>('#overviewStatus')!.hidden, true);
@@ -153,7 +153,7 @@ test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerad
     );
     assert.equal(
       storeGuide.querySelector('[data-step="rule"] a')?.getAttribute('href'),
-      '/u/lumi#ativacao',
+      '/u/lumi#atendimento',
     );
     assert.match(
       storeGuide.querySelector('[data-step="rule"]')!.textContent!,

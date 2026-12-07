@@ -176,10 +176,10 @@ function computeAiUi(
       : {
           title: 'A IA ainda não responde neste canal',
           text: canManage
-            ? 'Faltam etapas na Ativação. Enquanto isso, você pode responder por aqui.'
-            : 'Faltam etapas na Ativação, feitas por quem administra o negócio. Enquanto isso, você pode responder por aqui.',
-          nav: 'ativacao',
-          actionLabel: 'Ir para Ativação',
+            ? 'Faltam etapas em Atendimento. Enquanto isso, você pode responder por aqui.'
+            : 'Faltam etapas em Atendimento, feitas por quem administra o negócio. Enquanto isso, você pode responder por aqui.',
+          nav: 'atendimento',
+          actionLabel: 'Ir para Atendimento',
           canManage,
         };
   }

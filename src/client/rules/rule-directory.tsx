@@ -71,7 +71,7 @@ function RuleCard({
           {rule.name}
         </button>
       </div>
-      {rule.channels.length ? (
+      {rule.channels?.length ? (
         <ul class="m-0 flex list-none flex-col gap-2 p-0" aria-label="Canais vinculados">
           {rule.channels.map((channel) => (
             <ChannelLine key={channel.channel} {...channel} />

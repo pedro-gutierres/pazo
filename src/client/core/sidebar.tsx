@@ -92,8 +92,7 @@ function Sidebar(props: SidebarProps) {
       props.currentTab === tab ||
       (tab.startsWith('catalogo/') && props.currentTab === 'offers') ||
       (tab === 'pessoas' && props.currentTab === 'agenda/profissionais') ||
-      (tab === 'regras' && props.currentTab === 'ativacao') ||
-      (tab === 'ativacao' && props.currentTab === 'regras');
+      (tab === 'atendimento' && (props.currentTab === 'ativacao' || props.currentTab === 'regras'));
     return (
       <button
         key={tab}

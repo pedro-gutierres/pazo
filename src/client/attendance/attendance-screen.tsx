@@ -4,18 +4,16 @@ import { pz } from '../../shared/pz-classes';
 import { cx, InstagramIcon, WhatsAppIcon } from '../components';
 import type { AttendanceSettings } from '../../attendance/attendance-settings-contract';
 import {
-  ActivationPreferencesForm,
-  type ActivationPreferencesView,
-} from './activation-preferences-form';
-import { ActivationOffersForm, type ActivationOffersView } from './activation-offers-form';
+  AttendancePreferencesForm,
+  type AttendancePreferencesView,
+} from './attendance-preferences-form';
+import { AttendanceOffersForm, type AttendanceOffersView } from './attendance-offers-form';
 import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
-import { type ReadinessRow, ReadinessRows } from './readiness-rows';
+import { type AttendanceReadinessRow, AttendanceReadinessRows } from './attendance-readiness-rows';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
 
-/** Formulário de regra do canal (`activation/activation-channel-form.ts`). */
 export type ChannelFormView = {
-  /** "Carregando ativação…" ou o erro da leitura; vazio quando o formulário já abriu. */
   status: string;
   loaded: boolean;
   rules: { id: string; name: string }[];
@@ -30,23 +28,22 @@ export type ChannelFormView = {
 export type ChannelView = {
   status: { label: string; ready: boolean; pending: boolean };
   operational: { label: string; disabled: boolean; message: string };
-  rows: ReadinessRow[];
+  rows: AttendanceReadinessRow[];
   savedRule: string;
   form: ChannelFormView;
 };
 
-export type ActivationState = {
-  /** Só quem gere o negócio vê a ativação. */
+export type AttendanceState = {
   visible: boolean;
   statusText: string;
   selected: SupportedChannel;
-  offers?: { view: ActivationOffersView | null; error: string; active?: boolean };
-  preferences?: ActivationPreferencesView;
+  offers?: { view: AttendanceOffersView | null; error: string; active?: boolean };
+  preferences?: AttendancePreferencesView;
   teamStructure?: 'solo' | 'team' | null;
   channels: Record<SupportedChannel, ChannelView>;
 };
 
-export type ActivationActions = {
+export type AttendanceActions = {
   onSelect: (channel: SupportedChannel, focus?: boolean) => void;
   onOperate: (channel: SupportedChannel) => void;
   onRule: (channel: SupportedChannel, ruleId: string) => void;
@@ -58,9 +55,10 @@ export type ActivationActions = {
   onOffersSave?: () => void;
   onPreferencesChange?: (settings: AttendanceSettings) => void;
   onPreferencesSave?: () => void;
+  onTestAsCustomer?: () => void;
 };
 
-export type ActivationRefs = {
+export type AttendanceRefs = {
   tabs: Record<SupportedChannel, HTMLButtonElement | null>;
   operational: Record<SupportedChannel, HTMLButtonElement | null>;
 };
@@ -68,6 +66,7 @@ export type ActivationRefs = {
 const checkLine = 'inline-flex cursor-pointer items-start gap-2.5 text-sm text-pz-ink';
 const statusClass =
   'ml-auto inline-flex h-[22px] shrink-0 items-center rounded bg-pz-soft px-2 text-xs font-medium text-pz-muted empty:hidden [&.is-pending]:bg-pz-attention-soft [&.is-pending]:text-pz-attention [&.is-ready]:bg-pz-success-soft [&.is-ready]:text-pz-success';
+
 function catalogHelp(mode: 'solo' | 'team' | null = null) {
   const solo = mode === 'solo';
   const team = mode === 'team';
@@ -78,7 +77,6 @@ function catalogHelp(mode: 'solo' | 'team' | null = null) {
       : 'Marcado: a IA continua priorizando as ofertas da regra selecionada, mas também pode vender ou agendar outros produtos e serviços do catálogo caso o cliente peça uma alternativa.\n\nDesmarcado: a IA ainda pode tirar dúvidas sobre qualquer item do catálogo, mas não vende nem agenda itens fora da regra — se o cliente insistir, ela orienta ou encaminha para você ou sua equipe.';
 }
 
-/** Ids do formulário: o WhatsApp mantém os nomes originais e o Instagram ganha `-instagram`. */
 export const formId = (channel: SupportedChannel, id: string) =>
   id + (channel === 'instagram' ? '-instagram' : '');
 
@@ -100,7 +98,7 @@ function ChannelForm({
   form: ChannelFormView;
   teamMode?: 'solo' | 'team' | null;
   sharedOffers?: boolean;
-  actions: ActivationActions;
+  actions: AttendanceActions;
 }) {
   const id = (name: string) => formId(channel, name);
   if (sharedOffers && form.typing === null) return null;
@@ -194,7 +192,7 @@ function ChannelForm({
             disabled={!form.canSave}
             class={pz.primary}
           >
-            Salvar configurações do canal
+            Salvar atendimento do canal
           </button>
         </div>
       </form>
@@ -202,15 +200,15 @@ function ChannelForm({
   );
 }
 
-/** Ativação por canal: abas, requisitos, botão da IA e a regra de cada canal. */
-export function ActivationScreen({
+/** Atendimento da IA: canais no topo, configuração no meio e atalho para testar como cliente. */
+export function AttendanceScreen({
   state,
   actions,
   refs,
 }: {
-  state: ActivationState;
-  actions: ActivationActions;
-  refs?: ActivationRefs;
+  state: AttendanceState;
+  actions: AttendanceActions;
+  refs?: AttendanceRefs;
 }) {
   return (
     <>
@@ -220,10 +218,10 @@ export function ActivationScreen({
       <section
         id="automaticServiceCard"
         class="flex flex-col gap-4"
-        aria-label="Ativação por canal"
+        aria-label="Atendimento por canal"
         hidden={!state.visible}
       >
-        <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Canais de ativação">
+        <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Canais de atendimento">
           {attendanceChannels.map((channel) => {
             const active = channel === state.selected;
             const { status } = state.channels[channel];
@@ -273,26 +271,6 @@ export function ActivationScreen({
             );
           })}
         </div>
-        {state.offers?.view && actions.onOffersChange && actions.onOffersSave && (
-          <ActivationOffersForm
-            view={state.offers.view}
-            active={state.offers.active}
-            onChange={actions.onOffersChange}
-            onSave={actions.onOffersSave}
-          />
-        )}
-        {state.preferences && actions.onPreferencesChange && actions.onPreferencesSave && (
-          <ActivationPreferencesForm
-            view={state.preferences}
-            onChange={actions.onPreferencesChange}
-            onSave={actions.onPreferencesSave}
-          />
-        )}
-        {state.offers?.error && (
-          <p role="alert" class={pz.hint}>
-            {state.offers.error}
-          </p>
-        )}
         {attendanceChannels.map((channel) => {
           const view = state.channels[channel];
           return (
@@ -338,7 +316,7 @@ export function ActivationScreen({
                 <div class="overflow-x-auto rounded-lg border border-pz-line">
                   <table class="w-full table-fixed border-collapse text-[13px] [&_td]:break-words [&_th]:break-words">
                     <caption class="sr-only">
-                      Requisitos de ativação do {channelNames[channel]}
+                      Requisitos de atendimento do {channelNames[channel]}
                     </caption>
                     <thead class="border-b border-pz-line bg-pz-soft text-[12px] text-pz-muted">
                       <tr>
@@ -351,7 +329,7 @@ export function ActivationScreen({
                       </tr>
                     </thead>
                     <tbody id={channel + 'ReadinessActions'} class="divide-y divide-pz-line">
-                      <ReadinessRows rows={view.rows} />
+                      <AttendanceReadinessRows rows={view.rows} />
                     </tbody>
                   </table>
                 </div>
@@ -373,6 +351,38 @@ export function ActivationScreen({
             </div>
           );
         })}
+        {state.offers?.view && actions.onOffersChange && actions.onOffersSave && (
+          <AttendanceOffersForm
+            view={state.offers.view}
+            active={state.offers.active}
+            onChange={actions.onOffersChange}
+            onSave={actions.onOffersSave}
+          />
+        )}
+        {state.preferences && actions.onPreferencesChange && actions.onPreferencesSave && (
+          <AttendancePreferencesForm
+            view={state.preferences}
+            onChange={actions.onPreferencesChange}
+            onSave={actions.onPreferencesSave}
+          />
+        )}
+        {state.offers?.error && (
+          <p role="alert" class={pz.hint}>
+            {state.offers.error}
+          </p>
+        )}
+        {actions.onTestAsCustomer && (
+          <div class="flex justify-end">
+            <button
+              type="button"
+              id="btnTestAsCustomer"
+              class={pz.secondary}
+              onClick={actions.onTestAsCustomer}
+            >
+              Testar como cliente
+            </button>
+          </div>
+        )}
       </section>
     </>
   );

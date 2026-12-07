@@ -70,7 +70,7 @@ export function navigateToWorkspace(targetSlug: string, sectionHash = '') {
   const workspace = availableWorkspaces.value?.find(
     (item) => item.slug === targetSlug || item.id === targetSlug,
   );
-  const hash = sectionHash || (workspace?.role === 'member' ? '#conversas' : '#regras');
+  const hash = sectionHash || (workspace?.role === 'member' ? '#conversas' : '#atendimento');
   const target = workspacePage(targetSlug, hash);
   if (target) location.assign(target);
 }

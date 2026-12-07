@@ -43,9 +43,10 @@ export function canonicalDashboardTab(tab: string, profile?: Pick<BotConfig, 'of
     case 'painel':
     case 'attendance-base':
     case 'funis':
-      return 'regras';
     case 'atendimento-ia':
-      return 'ativacao';
+    case 'regras':
+    case 'ativacao':
+      return 'atendimento';
     case 'settings':
     case 'whatsapp-conexao':
       return 'conexoes/whatsapp';

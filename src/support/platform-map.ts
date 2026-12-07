@@ -65,20 +65,13 @@ export const platformScreens: PlatformScreen[] = [
       'mensagens automáticas para retomar contatos que pararam de responder. Monta-se uma sequência de passos (quanto tempo esperar e o que enviar). No WhatsApp, depois de 24 horas sem resposta só é possível enviar modelos aprovados pela Meta.',
   },
   {
-    tabs: ['regras'],
-    name: 'Regras',
-    where: 'menu lateral > Regras',
+    tabs: ['atendimento', 'regras', 'ativacao'],
+    name: 'Atendimento',
+    where: 'menu lateral > Atendimento',
     purpose:
-      'onde se define como a IA atende. Cada regra tem um objetivo (Agendar serviço, Qualificar e encaminhar, Vender produto ou Prestar suporte geral), os serviços ou produtos que ela oferece, perguntas frequentes, respostas para objeções e o jeito de falar (tom, emojis, preços).',
+      'onde se liga ou pausa a IA no WhatsApp e no Instagram, se define o que ela oferece, o jeito de falar, perguntas frequentes e objeções, e se testa a conversa como se fosse um cliente. Em negócios consultivos, também ficam aqui as regras de qualificação e encaminhamento.',
     tasks:
-      'criar ou editar uma regra e testar com "Simular rascunho" antes de usar com clientes de verdade. Em Qualificar e encaminhar, você cadastra as perguntas de qualificação e escolhe o tipo de encaminhamento: enviar ao lead o WhatsApp de quem vai continuar o atendimento (por exemplo, o closer) ou agendar uma reunião no Google Meet ou no Zoom na agenda dos closers escolhidos.',
-  },
-  {
-    tabs: ['ativacao'],
-    name: 'Ativação',
-    where: 'menu lateral > Ativação',
-    purpose:
-      'liga ou desliga a IA em cada canal e escolhe qual regra vale para o WhatsApp e qual para o Instagram. Mostra o que ainda falta configurar para a IA poder atender.',
+      'ligar ou pausar a IA em cada canal, ajustar ofertas e preferências, criar ou editar regras no Consultivo e testar com "Testar como cliente" ou "Simular rascunho" antes de atender clientes de verdade.',
   },
   {
     tabs: ['offers', 'catalogo/produtos', 'catalogo/servicos'],

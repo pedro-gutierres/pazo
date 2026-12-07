@@ -527,7 +527,7 @@ test('business fields, attendance base, offers and WhatsApp instructions live in
   try {
     const business = window.document.getElementById('viewWorkspaceSettings')!;
     const offers = window.document.getElementById('viewOffers')!;
-    const funnels = window.document.getElementById('viewRules')!;
+    const funnels = window.document.getElementById('viewAttendance')!;
     // A página nasce só com o ponto de montagem; o formulário é desenhado pelo Preact.
     assert.ok(business.querySelector('#businessSettingsRoot'));
     assert.equal(business.querySelector('form'), null);
@@ -1366,6 +1366,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     },
     '/api/channels/whatsapp/conversations': { conversations: [] },
     '/api/channels/whatsapp/status': { whatsapp, canManageWorkspace: true },
+    '/api/channels/instagram/status': {
+      instagram: { configured: false, status: 'disconnected' },
+    },
+    '/api/workspace/webhooks': { webhooks: [] },
     '/api/time': { server_time: Date.now() },
     '/api/workspaces': { workspaces: [], userSlug: 'u_test' },
     '/api/support': {
@@ -1425,20 +1429,21 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'inbox/agenda',
       'inbox/business',
       'inbox/settings',
+      'inbox/connections',
       'inbox/support',
       'inbox/simulation',
     ];
     loadScripts(window, scripts);
     await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.title, 'Regras | Pazo');
-    assert.equal(window.document.querySelector('h1')?.textContent, 'Regras');
+    assert.equal(window.document.title, 'Atendimento | Pazo');
+    assert.equal(window.document.querySelector('h1')?.textContent, 'Atendimento');
     assert.equal(
       window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),
-      'regras',
+      'atendimento',
     );
     const doc = window.document;
-    const home = doc.getElementById('viewRules')!;
+    const home = doc.getElementById('viewAttendance')!;
     const simulator = doc.getElementById('attendanceSimulation')!;
     const form = doc.getElementById('simulationForm')!;
     const notice = doc.getElementById('simulationNotice')!;
@@ -1484,10 +1489,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       assert.equal(doc.getElementById(`catalogActionsHint${suffix}`), null);
     }
     assert.ok(home.contains(simulator));
-    assert.equal(home.contains(doc.getElementById('automaticServiceCard')), false);
-    assert.ok(
-      doc.getElementById('viewActivation')!.contains(doc.getElementById('automaticServiceCard')),
-    );
+    assert.ok(home.contains(doc.getElementById('automaticServiceCard')));
     // Sem regras salvas, o simulador da lista fica escondido.
     assert.equal(simulator.hidden, true);
     panelModule(window, 'simulation/simulation-hooks').refreshSimulationRules([
@@ -1561,8 +1563,9 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const expectedTab = (page: string) =>
       ({
         chat: 'conversas',
-        painel: 'regras',
-        ativacao: 'regras',
+        painel: 'atendimento',
+        regras: 'atendimento',
+        ativacao: 'atendimento',
         settings: 'conexoes',
       })[page] || page;
     for (const page of [
@@ -1639,13 +1642,13 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       window.history.replaceState(null, '', hash);
       await panelModule(window, 'core/session').init();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Regras');
+      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Atendimento');
     }
     const whatsappState = access.channels.whatsapp;
     const instagram = access.channels.instagram;
     const channel = doc.querySelector<HTMLSelectElement>('#simulationChannel')!;
     const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
-    assert.equal(window.location.hash, '#regras');
+    assert.equal(window.location.hash, '#atendimento');
     Object.assign(whatsappState, {
       rule: { id: 'wa', name: 'Qualificar', kind: 'qualification', updated_at: '1' },
       blockers: ['business_info'],
@@ -1753,7 +1756,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await window.happyDOM.whenAsyncComplete();
     simulationRule.value = 'ig';
     simulationRule.dispatchEvent(new window.Event('change'));
-    assert.equal(window.location.hash, '#regras');
+    assert.equal(window.location.hash, '#atendimento');
     Object.assign(instagram, {
       rule: { id: 'ig', name: 'Enviar link', kind: 'sales', updated_at: '1' },
       can_simulate: true,
@@ -1862,6 +1865,7 @@ test('Falha ao carregar a conta interrompe a inicialização do painel', async (
       'inbox/agenda',
       'inbox/business',
       'inbox/settings',
+      'inbox/connections',
       'inbox/support',
     ]);
     watchToasts(window, (message) => toasts.push(message));
@@ -2494,7 +2498,7 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
         'separator',
         'catalogo/servicos',
         'pessoas',
-        'ativacao',
+        'atendimento',
         'separator',
         'crm',
         'separator',
@@ -2506,7 +2510,7 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
     assert.equal(entries[0].getAttribute('href'), '/u_test/dashboard');
     assert.ok(entries[1].querySelector('svg[data-icon="overview"]'));
     assert.ok(entries[2].querySelector('svg[data-icon="team"]'));
-    assert.ok(sidebar.querySelector('[data-nav-tab="ativacao"] svg[data-icon="power"]'));
+    assert.ok(sidebar.querySelector('[data-nav-tab="atendimento"] svg[data-icon="power"]'));
     assert.ok(sidebar.querySelector('[data-nav-tab="conexoes"] svg[data-icon="link"]'));
     assert.equal(
       window.document
@@ -2637,7 +2641,10 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
     list.querySelector('button')!.click();
     selector.click();
     list.querySelector<HTMLButtonElement>('[data-workspace-slug="estudio"]')!.click();
-    assert.deepEqual(destinations, ['/u_test/consultorio#regras', '/u_test/estudio#conversas']);
+    assert.deepEqual(destinations, [
+      '/u_test/consultorio#atendimento',
+      '/u_test/estudio#conversas',
+    ]);
   } finally {
     await window.happyDOM.close();
   }
@@ -3395,7 +3402,7 @@ test('Plans and payment controls belong to their own page', async () => {
     window.fetch = (async () =>
       new Response(JSON.stringify({ enabled: false, plan: 'free', plans: PLANS }))) as any;
     await panelModule(window, 'billing/billing-overview').loadBilling();
-    const home = window.document.getElementById('viewRules')!,
+    const home = window.document.getElementById('viewAttendance')!,
       plan = window.document.getElementById('viewPlan')!;
     for (const id of [
       'plano',
@@ -3817,7 +3824,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       );
     }) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
-    await panelModule(window, 'activation/activation-channel-form').loadRuleChannels();
+    await panelModule(window, 'attendance/attendance-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, '');
     assert.equal(field('whatsappSavedRule').hidden, true);
     assert.equal(field('ruleBindingHint').hidden, true);
@@ -3835,7 +3842,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     hasFunnels = true;
     settings.rule_id = 'vender';
     instagramSettings.rule_id = 'vender';
-    await panelModule(window, 'activation/activation-channel-form').loadRuleChannels();
+    await panelModule(window, 'attendance/attendance-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions').checked, false);
     const catalogHelp = field('allowCatalogActions')
@@ -3865,11 +3872,11 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     assert.match(field('whatsappSavedRule').textContent, /Em uso: Venda · Vender produto/);
     assert.match(field('instagramSavedRule').textContent, /Em uso: Venda · Vender produto/);
     assert.equal(
-      panelModule(window, 'activation/activation-channel-form').hasPendingRule('whatsapp'),
+      panelModule(window, 'attendance/attendance-channel-form').hasPendingRule('whatsapp'),
       true,
     );
     assert.equal(
-      panelModule(window, 'activation/activation-channel-form').hasPendingRule('instagram'),
+      panelModule(window, 'attendance/attendance-channel-form').hasPendingRule('instagram'),
       false,
     );
     assert.equal(field('simulationInput').disabled, false);
@@ -3955,13 +3962,13 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
         .querySelector<HTMLButtonElement>('#ruleBindingForm' + suffix + ' [data-edit-linked-rule]')!
         .click();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#regras');
+      assert.equal(window.location.hash, '#atendimento');
       assert.equal(window.document.getElementById('ruleEditor')!.hidden, false);
       assert.equal(window.document.getElementById('ruleObjectiveForm')!.hidden, true);
       assert.equal(window.document.getElementById('ruleEditorHeading')!.textContent, 'Regra');
       (window.document.getElementById('cancelRuleDetails') as HTMLButtonElement).click();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#ativacao');
+      assert.equal(window.location.hash, '#atendimento');
       assert.equal(window.document.getElementById(channel + 'RuleCard')!.hidden, false);
       // O <select> da regra é trocado pelo controle do painel (ui.ts): o foco vai ao botão dele.
       assert.equal(window.document.activeElement, trigger(window, 'channelRule' + suffix));
@@ -3975,7 +3982,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
     (window.document.getElementById('saveRule') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(savedName, 'Consulta inicial');
-    assert.equal(window.location.hash, '#ativacao');
+    assert.equal(window.location.hash, '#atendimento');
     assert.equal(window.document.activeElement, trigger(window, 'channelRule-instagram'));
   } finally {
     await window.happyDOM.close();
@@ -4054,7 +4061,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     );
     click('createRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#regras');
+    assert.equal(window.location.hash, '#atendimento');
     assert.equal(field('ruleStep').textContent, 'Passo 1 de 2');
     const objective = field('ruleObjectiveForm').querySelector(
       'input[value="booking"]',
@@ -4084,7 +4091,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     );
     click('saveRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#regras');
+    assert.equal(window.location.hash, '#atendimento');
     assert.equal(field('ruleOverview').hidden, false);
     assert.equal(field('ruleStatus').hidden, true);
     assert.equal(field('toastMsg').textContent, 'Criação da regra concluída');
@@ -4752,9 +4759,9 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
     assert.equal(notice.hidden, false);
     assert.match(
       notice.textContent!,
-      /A IA ainda não responde neste canal.*Faltam etapas na Ativação/s,
+      /A IA ainda não responde neste canal.*Faltam etapas em Atendimento/s,
     );
-    assert.equal(doc.getElementById('chatActivationAction')!.dataset.chatNav, 'ativacao');
+    assert.equal(doc.getElementById('chatActivationAction')!.dataset.chatNav, 'atendimento');
     assert.equal(doc.getElementById('activeAiBadge')!.className, 'hidden');
     assert.equal(
       doc.getElementById('sideAiStatusText')!.textContent,
@@ -5077,7 +5084,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     assert.equal(doc.querySelector('[data-nav-tab="reports"]'), null);
     for (const [canManage, section] of [
       [false, 'conversas'],
-      [true, 'regras'],
+      [true, 'atendimento'],
     ] as const) {
       canManageWorkspace = canManage;
       window.history.replaceState(null, '', '/u_test/estudio?origem=atalho#reports');
@@ -5182,7 +5189,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
     assert.equal(doc.querySelector('[data-overview-quota]'), null);
     assert.equal(
       doc.querySelector('#overviewRows th a')?.getAttribute('href'),
-      '/u_test/ws_client#regras',
+      '/u_test/ws_client#atendimento',
     );
     assert.equal(doc.querySelector('#overviewRows a[href$="#reports"]'), null);
     assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!, /Verificar WhatsApp/);
@@ -5521,7 +5528,7 @@ test('Links antigos de Parâmetros exibem erro e preservam o endereço', async (
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(
       [...doc.querySelectorAll('[data-dashboard-view]:not(.hidden)')].map((view) => view.id),
-      ['viewRules'],
+      ['viewAttendance'],
     );
     // A aba Regras lê a lista para a tela e para os formulários de canal da Ativação.
     assert.equal(loadedFunnels, 2);
@@ -5563,7 +5570,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
     };
     panelModule(window, 'core/router').selectNavigationTab('ativacao');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#ativacao');
+    assert.equal(window.location.hash, '#atendimento');
     assert.equal(window.document.getElementById('studioChannel'), null);
     assert.equal(field('wsEditName').value, 'Edição em andamento');
     field('channelRule-instagram').value = 'ig';
@@ -5658,7 +5665,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     const doc = window.document;
     const rowLinks = () =>
       [...doc.querySelectorAll('#overviewRows th a')].map((link) => link.getAttribute('href'));
-    assert.deepEqual(rowLinks(), ['/u_test/ws_a#regras', '/u_test/ws_b#regras']);
+    assert.deepEqual(rowLinks(), ['/u_test/ws_a#atendimento', '/u_test/ws_b#atendimento']);
     assert.match(doc.getElementById('overviewRows')!.textContent, /Instagram · Falha na conexão/);
     assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!, /Verificar WhatsApp/);
     assert.equal(
@@ -5676,13 +5683,13 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     const search = doc.getElementById('overviewSearch') as any;
     search.value = 'negócio b';
     search.dispatchEvent(new window.Event('input'));
-    assert.deepEqual(rowLinks(), ['/u_test/ws_b#regras']);
+    assert.deepEqual(rowLinks(), ['/u_test/ws_b#atendimento']);
     search.value = '';
     search.dispatchEvent(new window.Event('input'));
     const status = doc.getElementById('overviewFilter') as any;
     status.value = 'alerts';
     status.dispatchEvent(new window.Event('change'));
-    assert.deepEqual(rowLinks(), ['/u_test/ws_a#regras']);
+    assert.deepEqual(rowLinks(), ['/u_test/ws_a#atendimento']);
     const period = doc.getElementById('overviewPeriod') as any;
     period.value = '7d';
     period.dispatchEvent(new window.Event('change'));
@@ -5916,7 +5923,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     assert.equal(saved.advance_payment, true);
     assert.deepEqual(saved.payment_methods, ['Pix', 'Boleto']);
     assert.equal(saved.payment_instructions, 'Sinal de 30% antes do atendimento.');
-    assert.equal(window.location.hash, '#regras');
+    assert.equal(window.location.hash, '#atendimento');
     assert.equal(name.value, 'Agendamento inicial');
     assert.match(field('ruleConfig').textContent!, /Consulta inicial/);
   } finally {
@@ -6603,24 +6610,23 @@ test('paleta adaptável acompanha o canal em Ativação e no Simulador mantendo 
     };
     const doc = window.document;
 
-    panelModule(window, 'core/router').selectNavigationTab('ativacao');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     assert.equal(doc.body.dataset.channel, 'whatsapp');
 
     doc.getElementById('instagramAttendanceTab')!.click();
     assert.equal(doc.body.dataset.channel, 'instagram');
 
-    panelModule(window, 'core/router').selectNavigationTab('regras');
-    assert.equal(doc.body.dataset.channel, undefined);
-
     const simChannel = doc.getElementById('simulationChannel') as HTMLSelectElement;
     simChannel.value = 'instagram';
     simChannel.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(doc.getElementById('attendanceSimulation')!.dataset.channelTheme, 'instagram');
-    assert.equal(doc.body.dataset.channel, undefined);
 
     simChannel.value = 'whatsapp';
     simChannel.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(doc.getElementById('attendanceSimulation')!.dataset.channelTheme, 'whatsapp');
+
+    panelModule(window, 'core/router').selectNavigationTab('workspace-settings');
+    assert.equal(doc.body.dataset.channel, undefined);
   } finally {
     await window.happyDOM.close();
   }

@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
 import {
-  type ActivationActions,
-  type ActivationState,
-  ActivationScreen,
+  type AttendanceActions,
+  type AttendanceState,
+  AttendanceScreen,
   type ChannelView,
-} from '../../src/client/activation/activation-screen';
+} from '../../src/client/attendance/attendance-screen';
+import { SimulationPanel } from '../../src/client/simulation/simulation-panel';
+import { simulationClientExample } from '../../src/client/simulation/simulation-personas';
 import { preactDom } from '../helpers/preact-dom';
 
 const channel = (patch: Partial<ChannelView> = {}): ChannelView => ({
@@ -35,7 +37,7 @@ const channel = (patch: Partial<ChannelView> = {}): ChannelView => ({
   ...patch,
 });
 
-const state = (patch: Partial<ActivationState> = {}): ActivationState => ({
+const state = (patch: Partial<AttendanceState> = {}): AttendanceState => ({
   visible: true,
   statusText: '',
   selected: 'whatsapp',
@@ -48,7 +50,7 @@ const state = (patch: Partial<ActivationState> = {}): ActivationState => ({
 
 function spy() {
   const calls: unknown[][] = [];
-  const actions: ActivationActions = {
+  const actions: AttendanceActions = {
     onSelect: (...args) => calls.push(['select', ...args]),
     onOperate: (...args) => calls.push(['operate', ...args]),
     onRule: (...args) => calls.push(['rule', ...args]),
@@ -56,14 +58,16 @@ function spy() {
     onTyping: (...args) => calls.push(['typing', ...args]),
     onSave: (...args) => calls.push(['save', ...args]),
     onEditRule: (...args) => calls.push(['edit', ...args]),
+    onTestAsCustomer: () => calls.push(['test-customer']),
   };
   return { calls, actions };
 }
 
-test('Ativação mostra um cartão por canal, sem criar regra, com os ids de cada formulário', () => {
+test('Atendimento mostra um cartão por canal, botão Testar como cliente e ids de formulário', () => {
   const { container, document, cleanup } = preactDom();
   try {
-    render(h(ActivationScreen, { state: state(), actions: spy().actions }), container);
+    const { calls, actions } = spy();
+    render(h(AttendanceScreen, { state: state(), actions }), container);
     const whatsapp = document.getElementById('whatsappRuleCard')!;
     const instagram = document.getElementById('instagramRuleCard')!;
     assert.equal(whatsapp.hidden, false);
@@ -96,12 +100,14 @@ test('Ativação mostra um cartão por canal, sem criar regra, com os ids de cad
     );
     assert.equal(document.getElementById('whatsappSavedRule')!.hidden, true);
     assert.equal((document.getElementById('saveRuleBinding') as HTMLButtonElement).disabled, true);
+    document.getElementById('btnTestAsCustomer')!.click();
+    assert.deepEqual(calls, [['test-customer']]);
   } finally {
     cleanup();
   }
 });
 
-test('Ativação devolve as escolhas da regra, a troca de aba pelo teclado e o botão da IA', () => {
+test('Atendimento devolve escolhas da regra, troca de aba pelo teclado e botão da IA', () => {
   const { container, document, window, cleanup } = preactDom();
   try {
     const { calls, actions } = spy();
@@ -112,7 +118,7 @@ test('Ativação devolve as escolhas da regra, a troca de aba pelo teclado e o b
       form: { ...channel().form, selected: 'vender', canSave: true },
     });
     render(
-      h(ActivationScreen, {
+      h(AttendanceScreen, {
         state: state({ channels: { whatsapp: ready, instagram: channel() } }),
         actions,
       }),
@@ -155,14 +161,14 @@ test('Ativação devolve as escolhas da regra, a troca de aba pelo teclado e o b
   }
 });
 
-test('Ativação some para quem não gere o negócio e mostra o carregamento do formulário', () => {
+test('Atendimento some para quem não gere o negócio e mostra o carregamento do formulário', () => {
   const { container, document, cleanup } = preactDom();
   try {
     const loading = channel({
-      form: { ...channel().form, loaded: false, status: 'Carregando ativação…' },
+      form: { ...channel().form, loaded: false, status: 'Carregando atendimento…' },
     });
     render(
-      h(ActivationScreen, {
+      h(AttendanceScreen, {
         state: state({ visible: false, channels: { whatsapp: loading, instagram: loading } }),
         actions: spy().actions,
       }),
@@ -170,18 +176,21 @@ test('Ativação some para quem não gere o negócio e mostra o carregamento do 
     );
     assert.equal(document.getElementById('automaticServiceCard')!.hidden, true);
     assert.equal(document.getElementById('ruleBindingForm')!.hidden, true);
-    assert.equal(document.getElementById('ruleBindingStatus')!.textContent, 'Carregando ativação…');
+    assert.equal(
+      document.getElementById('ruleBindingStatus')!.textContent,
+      'Carregando atendimento…',
+    );
   } finally {
     cleanup();
   }
 });
 
-test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do WhatsApp', () => {
+test('Agenda escolhe ofertas uma vez, edita preferências comuns e oculta regra por canal', () => {
   const { container, document, window, cleanup } = preactDom();
   try {
     const { calls, actions } = spy();
     render(
-      h(ActivationScreen, {
+      h(AttendanceScreen, {
         state: state({
           offers: {
             error: '',
@@ -202,22 +211,37 @@ test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do Whats
                   professional_ids: [1],
                 },
               ],
+              error: '',
               saving: false,
               dirty: true,
             },
+          },
+          preferences: {
+            settings: {
+              updated_at: null,
+              behavior: { response_delay_seconds: 30 },
+              faq_items: [],
+              objections: [],
+              escalation: undefined,
+            },
+            error: '',
+            saving: false,
+            dirty: true,
           },
         }),
         actions: {
           ...actions,
           onOffersSave: () => calls.push(['save-offers']),
           onOffersChange: (selection) => calls.push(['offers', selection]),
+          onPreferencesChange: (settings) =>
+            calls.push(['preferences', settings.behavior.response_delay_seconds]),
+          onPreferencesSave: () => calls.push(['preferences-saved']),
         },
       }),
       container,
     );
     const form = document.getElementById('attendanceOffers')!;
     assert.match(form.textContent!, /Quais serviços a IA deve oferecer/);
-    assert.equal(document.querySelectorAll('#attendanceOffers').length, 1);
     assert.equal(document.getElementById('channelRule'), null);
     assert.equal(document.getElementById('channelRule-instagram'), null);
     document.getElementById('whatsAppTypingIndicator')!.click();
@@ -225,6 +249,15 @@ test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do Whats
     form.dispatchEvent(
       new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
     );
+    const delay = document.getElementById('attendanceReplyDelay') as HTMLInputElement;
+    assert.equal(delay.value, '30');
+    delay.value = '0';
+    delay.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+    delay
+      .closest('form')!
+      .dispatchEvent(
+        new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
+      );
     assert.deepEqual(calls, [
       ['typing', true],
       [
@@ -237,75 +270,69 @@ test('Agenda escolhe as ofertas uma vez e mantém o indicador exclusivo do Whats
         },
       ],
       ['save-offers'],
+      ['preferences', 0],
+      ['preferences-saved'],
     ]);
   } finally {
     cleanup();
   }
 });
 
-test('Ativação salva as ofertas e edita as preferências comuns', () => {
-  const { container, document, window, cleanup } = preactDom();
+test('Simulador oferece exemplo de cliente do nicho para testar a IA com um toque', () => {
+  const { container, document, cleanup } = preactDom();
   try {
-    const { calls, actions } = spy();
-    const selection = {
-      vertical: 'agenda' as const,
-      updated_at: null,
-      service_ids: ['corte'],
-      allow_catalog_actions: false,
-    };
-    const selectedState = state({
-      offers: {
-        error: '',
-        view: {
-          selection,
-          offers: [],
-          error: '',
-          saving: false,
-          dirty: true,
-        },
-      },
-      preferences: {
-        settings: {
-          updated_at: null,
-          behavior: { response_delay_seconds: 30 },
-          faq_items: [],
-          objections: [],
-          escalation: undefined,
-        },
-        error: '',
-        saving: false,
-        dirty: true,
-      },
-    });
+    const example = simulationClientExample('agenda', 'barbershop');
+    assert.match(example.personaLabel, /barbearia/i);
+    assert.match(example.message, /cabelo|barba/i);
+
+    let used = false;
     render(
-      h(ActivationScreen, {
-        state: selectedState,
+      h(SimulationPanel, {
+        state: {
+          channel: 'whatsapp',
+          rules: [],
+          rule: '__business__',
+          draft: false,
+          fixedAttendance: true,
+          ruleName: 'Atendimento',
+          returning: false,
+          turns: [],
+          message: '',
+          ready: true,
+          editable: true,
+          recording: 'idle',
+          status: '',
+          retry: false,
+          resetVisible: false,
+          resetDisabled: true,
+          sending: false,
+          personaExample: example,
+        },
         actions: {
-          ...actions,
-          onOffersChange: () => {},
-          onOffersSave: () => calls.push(['offers-saved']),
-          onPreferencesChange: (settings) =>
-            calls.push(['preferences', settings.behavior.response_delay_seconds]),
-          onPreferencesSave: () => calls.push(['preferences-saved']),
+          onRule: () => {},
+          onChannel: () => {},
+          onReturning: () => {},
+          onReset: () => {},
+          onMessage: () => {},
+          onSubmit: () => {},
+          onFile: () => {},
+          onRecord: () => {},
+          onCancelRecording: () => {},
+          onRetry: () => {},
+          onRemoveAttachment: () => {},
+          onImage: () => {},
+          onUsePersonaExample: () => {
+            used = true;
+          },
         },
       }),
       container,
     );
-    assert.equal(document.getElementById('attendancePreferenceSource'), null);
-    const offers = document.getElementById('attendanceOffers')!;
-    offers.dispatchEvent(
-      new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
-    );
-    const delay = document.getElementById('attendanceReplyDelay') as HTMLInputElement;
-    assert.equal(delay.value, '30');
-    delay.value = '0';
-    delay.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
-    delay
-      .closest('form')!
-      .dispatchEvent(
-        new window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
-      );
-    assert.deepEqual(calls, [['offers-saved'], ['preferences', 0], ['preferences-saved']]);
+    const starter = document.getElementById('simulationPersonaStarter')!;
+    assert.ok(starter);
+    assert.match(starter.textContent!, /barba/i);
+    starter.click();
+    assert.equal(used, true);
   } finally {
     cleanup();
   }

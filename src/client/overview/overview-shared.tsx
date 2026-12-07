@@ -75,7 +75,12 @@ export const overviewSmallClass = 'block text-[12px] text-pz-muted';
 
 export function workspacePath(userSlug: string, slug: string, tab?: string) {
   return (
-    '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug) + '#' + (tab || 'regras')
+    '/' +
+    encodeURIComponent(userSlug) +
+    '/' +
+    encodeURIComponent(slug) +
+    '#' +
+    (tab || 'atendimento')
   );
 }
 

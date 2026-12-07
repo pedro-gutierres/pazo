@@ -286,7 +286,7 @@ export function ChatScreen({
           <button
             type="button"
             id="chatActivationAction"
-            data-chat-nav={state.ai.activationNotice?.nav ?? 'ativacao'}
+            data-chat-nav={state.ai.activationNotice?.nav ?? 'atendimento'}
             hidden={state.ai.activationNotice ? !state.ai.activationNotice.canManage : false}
             onClick={() =>
               state.ai.activationNotice && actions.onNavigate(state.ai.activationNotice.nav)

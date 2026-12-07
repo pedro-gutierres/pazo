@@ -20,9 +20,12 @@ import {
   hasPendingRule,
   loadRuleChannels,
   savedRuleLabel,
-} from '../activation/activation-channel-form';
+} from '../attendance/attendance-channel-form';
 import { confirmAction } from '../ui/confirmation-ui';
-import { refreshAttendanceSimulation } from '../simulation/simulation-hooks';
+import {
+  focusAttendanceSimulation,
+  refreshAttendanceSimulation,
+} from '../simulation/simulation-hooks';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { ruleWorkspace } from '../rules/rules-api';
 import type { WorkspaceAccess } from '../../account/workspace-contract';
@@ -31,26 +34,26 @@ import { h } from 'preact';
 import { effect } from '@preact/signals';
 import { mountScreen } from '../components';
 import {
-  activationOffersError,
-  activationOffersVertical,
-  activationOffersView,
-  changeActivationOffers,
-  saveActivationOffers,
-} from '../activation/activation-offers';
+  attendanceOffersError,
+  attendanceOffersVertical,
+  attendanceOffersView,
+  changeAttendanceOffers,
+  saveAttendanceOffers,
+} from '../attendance/attendance-offers';
 import {
-  activationPreferencesView,
-  changeActivationPreferences,
-  saveActivationPreferences,
-} from '../activation/activation-preferences';
-import type { ReadinessRow } from '../activation/readiness-rows';
+  attendancePreferencesView,
+  changeAttendancePreferences,
+  saveAttendancePreferences,
+} from '../attendance/attendance-preferences';
+import type { AttendanceReadinessRow } from '../attendance/attendance-readiness-rows';
 import {
-  type ActivationActions,
-  type ActivationRefs,
-  ActivationScreen,
+  type AttendanceActions,
+  type AttendanceRefs,
+  AttendanceScreen,
   attendanceChannels,
   type ChannelView,
   formId,
-} from '../activation/activation-screen';
+} from '../attendance/attendance-screen';
 import { renderAgendaBlocks } from '../agenda/agenda-blocks';
 import { reportError } from '../core/report';
 
@@ -144,8 +147,8 @@ function readinessAction(
       tab: 'catalogo/servicos',
       focus: 'createService',
     },
-    catalog_items: { label: 'Revisar os itens da regra', tab: 'ativacao', focus: focusRule },
-    agenda_setup: { label: 'Escolher regra sem Agenda', tab: 'ativacao', focus: focusRule },
+    catalog_items: { label: 'Revisar os itens da regra', tab: 'atendimento', focus: focusRule },
+    agenda_setup: { label: 'Escolher regra sem Agenda', tab: 'atendimento', focus: focusRule },
     agenda: solo
       ? {
           label: 'Configurar seus horários em Configurações',
@@ -163,7 +166,7 @@ function readinessAction(
           tab: 'workspace-settings',
           focus: 'cfgSoloName',
         }
-      : { label: 'Revisar o profissional da regra', tab: 'ativacao', focus: focusRule },
+      : { label: 'Revisar o profissional da regra', tab: 'atendimento', focus: focusRule },
     whatsapp_connection: {
       label: 'Conectar WhatsApp',
       tab: 'conexoes/whatsapp',
@@ -179,7 +182,7 @@ function readinessAction(
 }
 
 const operationalMessages: Record<SupportedChannel, string> = { whatsapp: '', instagram: '' };
-const activationRefs: ActivationRefs = {
+const activationRefs: AttendanceRefs = {
   tabs: { whatsapp: null, instagram: null },
   operational: { whatsapp: null, instagram: null },
 };
@@ -188,7 +191,7 @@ export function selectAttendanceChannel(selected: SupportedChannel, focus = fals
   attendanceChannel.value = selected;
   refreshAttendanceControls();
   if (focus) activationRefs.tabs[selected]?.focus();
-  if (document.body.dataset.view === 'ativacao') {
+  if (document.body.dataset.view === 'atendimento') {
     document.body.dataset.channel = selected;
   }
 }
@@ -205,10 +208,10 @@ function readinessRows(
   channel: SupportedChannel,
   state: ChannelAccess,
   agendaEnabled: boolean,
-): ReadinessRow[] {
+): AttendanceReadinessRow[] {
   const connection = channel === 'whatsapp' ? 'whatsapp_connection' : 'instagram_connection';
   const solo = currentAccess.value?.team_structure === 'solo';
-  const sharedOffers = activationOffersVertical();
+  const sharedOffers = attendanceOffersVertical();
   const items: { key: ReadinessBlocker; title: string; detail?: string }[] = [
     {
       key: connection,
@@ -257,10 +260,10 @@ function readinessRows(
     return {
       label: action.label,
       onClick: () => {
-        if (action.tab === 'ativacao') {
+        if (action.tab === 'atendimento') {
           const ruleId = currentAccess.value?.channels[channel].rule?.id;
           if ((key === 'catalog_items' || key === 'closer_professional') && ruleId) {
-            selectNavigationTab('regras', { ruleId, returnChannel: channel });
+            selectNavigationTab('atendimento', { ruleId, returnChannel: channel });
           } else focusControl(action.focus);
           return;
         }
@@ -275,7 +278,7 @@ function readinessRows(
     return {
       label: hasRules ? 'Escolher a regra abaixo' : 'Criar uma regra',
       onClick: () => {
-        if (!hasRules) return selectNavigationTab('regras');
+        if (!hasRules) return selectNavigationTab('atendimento', { createRule: true });
         focusControl(formId(channel, 'channelRule'));
       },
     };
@@ -295,7 +298,7 @@ let attendanceVersion = 0;
 
 function channelView(channel: SupportedChannel, access: WorkspaceAccess | null): ChannelView {
   const form = channelFormView(channel);
-  const savedRule = activationOffersVertical() ? '' : savedRuleLabel(channel);
+  const savedRule = attendanceOffersVertical() ? '' : savedRuleLabel(channel);
   const message = operationalMessages[channel];
   const state = access?.channels?.[channel];
   if (!access || !state)
@@ -325,8 +328,8 @@ function channelView(channel: SupportedChannel, access: WorkspaceAccess | null):
         (!state.enabled &&
           (!state.ready ||
             !access.can_prepare ||
-            (activationOffersVertical()
-              ? activationOffersView()?.dirty === true
+            (attendanceOffersVertical()
+              ? attendanceOffersView()?.dirty === true
               : hasPendingRule(channel)))),
       message,
     },
@@ -336,7 +339,7 @@ function channelView(channel: SupportedChannel, access: WorkspaceAccess | null):
   };
 }
 
-const activationActions: ActivationActions = {
+const activationActions: AttendanceActions = {
   onSelect: selectAttendanceChannel,
   onOperate: (channel) => void operateChannel(channel),
   onRule: channelFormActions.rule,
@@ -344,13 +347,14 @@ const activationActions: ActivationActions = {
   onTyping: channelFormActions.typing,
   onSave: channelFormActions.save,
   onEditRule: channelFormActions.editRule,
-  onOffersChange: changeActivationOffers,
-  onPreferencesChange: changeActivationPreferences,
-  onPreferencesSave: () => void saveActivationPreferences(),
-  onOffersSave: () => void saveActivationOffers(),
+  onOffersChange: changeAttendanceOffers,
+  onPreferencesChange: changeAttendancePreferences,
+  onPreferencesSave: () => void saveAttendancePreferences(),
+  onOffersSave: () => void saveAttendanceOffers(),
+  onTestAsCustomer: focusAttendanceSimulation,
 };
 
-/** Desenha a Ativação inteira a partir do acesso do negócio e do formulário de cada canal. */
+/** Desenha o Atendimento inteiro a partir do acesso do negócio e do formulário de cada canal. */
 export function refreshAttendanceControls() {
   const root = dashboardMounts.activationRoot;
   if (!root) return;
@@ -358,7 +362,7 @@ export function refreshAttendanceControls() {
   const active = attendanceChannels.filter((channel) => access?.channels?.[channel]?.can_operate);
   mountScreen(
     root,
-    h(ActivationScreen, {
+    h(AttendanceScreen, {
       state: {
         visible: Boolean(access) && currentUser.value?.canManageWorkspace === true,
         statusText: active.length
@@ -368,14 +372,14 @@ export function refreshAttendanceControls() {
           : '',
         selected: attendanceChannel.value,
         teamStructure: teamStructure.value,
-        preferences: activationOffersView()?.selection.updated_at
-          ? activationPreferencesView()
+        preferences: attendanceOffersView()?.selection.updated_at
+          ? attendancePreferencesView()
           : undefined,
-        ...(activationOffersVertical()
+        ...(attendanceOffersVertical()
           ? {
               offers: {
-                view: activationOffersView(),
-                error: activationOffersError(),
+                view: attendanceOffersView(),
+                error: attendanceOffersError(),
                 active: attendanceChannels.some((channel) => access?.channels[channel]?.enabled),
               },
             }
@@ -421,7 +425,7 @@ async function operateChannel(channel: SupportedChannel) {
   const version = attendanceVersion;
   const inWorkspace = () => workspace === ruleWorkspace();
   const isCurrent = () =>
-    inWorkspace() && version === attendanceVersion && document.body.dataset.view === 'ativacao';
+    inWorkspace() && version === attendanceVersion && document.body.dataset.view === 'atendimento';
   const announce = (text: string) => {
     operationalMessages[channel] = text;
     refreshAttendanceControls();
@@ -443,7 +447,7 @@ async function operateChannel(channel: SupportedChannel) {
       if (response.status === 409) {
         const state = data.access?.channels?.[channel];
         if (isCurrent() && !hasPendingRule(channel))
-          void loadRuleChannels(Boolean(activationOffersVertical()));
+          void loadRuleChannels(Boolean(attendanceOffersVertical()));
         throw new Error(
           state?.blockers?.length
             ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'

@@ -40,7 +40,7 @@ const readableModules = [
   'core/polling',
   'core/screens',
   'business/business-readiness',
-  'activation/activation-channel-form',
+  'attendance/attendance-channel-form',
   'simulation/simulation-hooks',
   'channels/whatsapp-connect',
   'ui/confirmation-ui',

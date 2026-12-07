@@ -137,9 +137,9 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
         });
       } else if (entry.id === 'atendimento') {
         pushUnique(business, {
-          tab: input.vertical === 'consultive' ? 'regras' : 'ativacao',
+          tab: 'atendimento',
           label: 'Atendimento',
-          icon: input.vertical === 'consultive' ? 'rules' : 'power',
+          icon: 'power',
           zone: 'business',
         });
       } else {

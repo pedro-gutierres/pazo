@@ -1,6 +1,6 @@
 import { Badge } from '../components';
 
-export type ReadinessRow = {
+export type AttendanceReadinessRow = {
   key: string;
   title: string;
   detail?: string;
@@ -9,7 +9,7 @@ export type ReadinessRow = {
 };
 
 /** Requisitos de ativação de um canal, cada um com a situação e o atalho para resolver. */
-export function ReadinessRows({ rows }: { rows: ReadinessRow[] }) {
+export function AttendanceReadinessRows({ rows }: { rows: AttendanceReadinessRow[] }) {
   return (
     <>
       {rows.map((row) => (

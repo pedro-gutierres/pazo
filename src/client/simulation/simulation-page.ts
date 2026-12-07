@@ -16,6 +16,7 @@ import {
 } from '../../attendance/simulation-contract';
 import { mountScreen } from '../components';
 import { startSimulationRecording } from './simulation-recording';
+import { simulationClientExample } from './simulation-personas';
 import {
   type RecordingState,
   SimulationPanel,
@@ -173,6 +174,10 @@ if (root) {
             : undefined,
           message: state.draft,
           ready,
+          personaExample: simulationClientExample(
+            currentAccess.value?.vertical,
+            currentAccess.value?.niche_template,
+          ),
           editable,
           recording: recordingState(),
           status,
@@ -270,7 +275,7 @@ if (root) {
         state.retry =
           [409, 429, 500, 502, 503, 504].includes(response.status) &&
           result.code !== 'TRAINING_REQUIRED';
-        if (result.code === 'TRAINING_REQUIRED') void loadScreen('ativacao');
+        if (result.code === 'TRAINING_REQUIRED') void loadScreen('atendimento');
         return;
       }
       if (typeof result.reply !== 'string' || !result.reply.trim())
@@ -455,6 +460,16 @@ if (root) {
       preview = url;
       render();
     },
+    onUsePersonaExample: () => {
+      const example = simulationClientExample(
+        currentAccess.value?.vertical,
+        currentAccess.value?.niche_template,
+      );
+      const state = active();
+      state.draft = example.message;
+      render();
+      input.current?.focus();
+    },
   };
 
   function pause() {
@@ -482,6 +497,10 @@ if (root) {
         (slot === 'activation' ? activationSlot : home)?.append(root);
       }
       refresh();
+    },
+    focus() {
+      root.scrollIntoView?.({ block: 'center' });
+      input.current?.focus();
     },
     refresh,
     pause,

@@ -3,7 +3,7 @@ import { playbookLimits, ruleBehaviorTextLimits, ruleTextLimits } from '../../ru
 import { pz } from '../../shared/pz-classes';
 import { InputField, SelectField, TextAreaField } from '../components';
 
-export type ActivationPreferencesView = {
+export type AttendancePreferencesView = {
   settings: AttendanceSettings;
   dirty: boolean;
   saving: boolean;
@@ -107,12 +107,12 @@ const advancedText = [
   { key: 'advanced_prompt', label: 'Outras instruções para o atendimento' },
 ] as const;
 
-export function ActivationPreferencesForm({
+export function AttendancePreferencesForm({
   view,
   onChange,
   onSave,
 }: {
-  view: ActivationPreferencesView;
+  view: AttendancePreferencesView;
   onChange: (settings: AttendanceSettings) => void;
   onSave: () => void;
 }) {

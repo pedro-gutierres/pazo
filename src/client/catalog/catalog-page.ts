@@ -235,7 +235,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
 
 function leaveEditor() {
   if (returnToRule && scope === ruleWorkspace()) {
-    selectNavigationTab('regras', { resumeCatalog: true });
+    selectNavigationTab('atendimento', { resumeCatalog: true });
     return;
   }
   const id = current?.id;
@@ -397,7 +397,7 @@ const actions: CatalogScreenActions = {
     if (item && !writing) openEditor(item);
   },
   onDelete: remove,
-  onReturn: () => selectNavigationTab('regras', { resumeCatalog: true }),
+  onReturn: () => selectNavigationTab('atendimento', { resumeCatalog: true }),
   onCancel: async () => {
     if (writing) return;
     if (

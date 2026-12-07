@@ -6,10 +6,8 @@ import type { SupportedChannel } from '../../shared/types';
 import { configApi } from '../business/config-api';
 import { confirmRuleImpact, ruleWorkspace, rulesApi } from '../rules/rules-api';
 import { ruleDescriptions, type ListedRule } from '../../rules/contract';
-import type { ChannelFormView } from './activation-screen';
+import type { ChannelFormView } from './attendance-screen';
 
-// Regra de cada canal em Ativação: o estado mora aqui e a tela é desenhada por
-// `refreshAttendanceControls` (`onboarding/onboarding-page.ts`) a partir de `channelFormView`.
 type ChannelForm = {
   loadedWorkspace: string;
   loadRevision: number;
@@ -56,13 +54,11 @@ const hasChanges = (form: ChannelForm) =>
     (!form.sharedOffers && form.allowCatalog !== form.savedAllowCatalog) ||
     (form.typing !== null && form.typing !== form.savedTyping));
 
-/** Redesenha a Ativação e o aviso do Simulador, que dependem da regra escolhida. */
 function changed() {
   refreshAttendanceSimulation();
   refreshAttendanceControls();
 }
 
-/** O que a tela mostra do formulário de um canal. */
 export function channelFormView(channel: SupportedChannel): ChannelFormView {
   const form = forms[channel];
   const selected = form.rules.find((rule) => rule.id === form.selected);
@@ -85,7 +81,6 @@ export function channelFormView(channel: SupportedChannel): ChannelFormView {
   };
 }
 
-/** "Em uso: …" com a regra salva no canal, ou vazio. */
 export function savedRuleLabel(channel: SupportedChannel) {
   const form = forms[channel];
   const saved = form.loaded ? form.rules.find((rule) => rule.id === form.savedRule) : undefined;
@@ -116,7 +111,7 @@ export const channelFormActions = {
   save: (channel: SupportedChannel) => void saveRuleBinding(channel),
   editRule(channel: SupportedChannel) {
     const ruleId = forms[channel].selected;
-    if (ruleId) selectNavigationTab('regras', { ruleId, returnChannel: channel });
+    if (ruleId) selectNavigationTab('atendimento', { ruleId, returnChannel: channel });
   },
 };
 
@@ -136,7 +131,7 @@ async function loadChannelConfig(
   const revision = ++form.loadRevision;
   form.loaded = false;
   form.sharedOffers = sharedOffers;
-  form.status = 'Carregando ativação…';
+  form.status = 'Carregando atendimento…';
   changed();
   try {
     const [response, rules] = await Promise.all([configApi.channel(channel, workspace), directory]);
@@ -194,7 +189,7 @@ async function saveRuleBinding(channel: SupportedChannel) {
     applySaved(form, data.config);
     await loadOnboarding();
     if (!current()) return;
-    showToast('Configurações do canal salvas.', 'emerald');
+    showToast('Atendimento do canal atualizado.', 'emerald');
   } catch (err) {
     if (current())
       showToast(err instanceof Error ? err.message : 'Não foi possível salvar o vínculo.', 'rose');
@@ -212,7 +207,6 @@ export async function loadRuleChannels(sharedOffers = false) {
   ]);
 }
 
-/** A lista de regras mudou em Regras: troca as opções sem perder a escolha ainda não salva. */
 export function refreshRuleOptions(rules: ListedRule[]) {
   let touched = false;
   for (const form of Object.values(forms)) {

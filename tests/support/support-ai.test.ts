@@ -703,7 +703,7 @@ test('Suporte recebe a tela atual como contexto e devolve texto sem Markdown', a
     assert.equal(reply, 'Passo 1: abra Regras.');
     const system = body.system.map((block: any) => block.text).join('\n');
     assert.match(system, /TELAS DO PAINEL/);
-    assert.match(system, /A pessoa está agora na tela Regras/);
+    assert.match(system, /A pessoa está agora na tela Atendimento/);
   } finally {
     globalThis.fetch = original;
   }

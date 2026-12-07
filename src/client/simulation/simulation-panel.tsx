@@ -18,6 +18,7 @@ import {
   WhatsAppIcon,
 } from '../components';
 import { MicIcon, PaperclipIcon, SendIcon, StopIcon } from '../components/icons';
+import type { SimulationPersonaExample } from './simulation-personas';
 
 export type SimulationMedia = {
   name: string;
@@ -55,6 +56,7 @@ export type SimulationPanelState = {
   resetDisabled: boolean;
   attachment?: SimulationMedia;
   sending: boolean;
+  personaExample?: SimulationPersonaExample;
 };
 export type SimulationPanelActions = {
   onRule: (rule: string) => void;
@@ -69,6 +71,7 @@ export type SimulationPanelActions = {
   onRetry: () => void;
   onRemoveAttachment: () => void;
   onImage: (url: string) => void;
+  onUsePersonaExample?: () => void;
 };
 
 export const simulationActionLabels: Record<string, string> = {
@@ -243,9 +246,22 @@ export function SimulationPanel({
             </ChatBubble>
           ))
         ) : (
-          <p class="m-auto text-center text-sm text-pz-muted">
-            Escreva como se fosse um cliente do negócio.
-          </p>
+          <div class="m-auto flex max-w-md flex-col items-center gap-3 text-center">
+            <p class="m-0 text-sm text-pz-muted">Escreva como se fosse um cliente do negócio.</p>
+            {state.personaExample && actions.onUsePersonaExample && state.editable && (
+              <button
+                type="button"
+                id="simulationPersonaStarter"
+                onClick={actions.onUsePersonaExample}
+                class="rounded-xl border border-pz-control bg-pz-panel px-3.5 py-2 text-left text-[13px] text-pz-ink transition-colors hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+              >
+                <span class="block text-[11px] font-semibold text-pz-muted">
+                  {state.personaExample.personaLabel}
+                </span>
+                “{state.personaExample.message}”
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div
