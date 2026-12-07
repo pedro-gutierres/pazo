@@ -1,3 +1,6 @@
+import { useRef } from 'preact/hooks';
+import { formatCatalogPrice } from '../../catalog/catalog-contract';
+import { pz } from '../../shared/pz-classes';
 import { Button, cx } from '../components';
 import { AlertIcon, BanIcon, CheckCircleIcon, TrashIcon } from '../components/icons';
 import { CatalogEditor } from './catalog-editor-section';
@@ -51,7 +54,7 @@ function UsageStatus({ usage }: { usage: CatalogUsage }) {
       </span>
     );
   const ready = usage === 'ready';
-  const label = ready ? 'Pronto para regras' : 'Fora das regras';
+  const label = ready ? 'Pronto para o atendimento' : 'Fora do atendimento';
   return (
     <span
       data-catalog-usage={usage}
@@ -108,6 +111,11 @@ function Directory({
   const copy = sectionCopy[state.section];
   const service = state.section === 'service';
   const label = service ? 'serviço' : 'produto';
+  const heading = state.nicheLabel || copy.heading;
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photo = state.photoImport;
+  const selectedDrafts = photo?.drafts.filter((draft) => draft.selected).length ?? 0;
+
   return (
     <section
       id="catalogDirectory"
@@ -115,42 +123,160 @@ function Directory({
       hidden={Boolean(state.editor)}
       class="flex flex-col gap-5"
     >
+      <input
+        ref={photoInput}
+        id="catalogImportPhotoInput"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file && actions.onImportPhoto) actions.onImportPhoto(file);
+        }}
+      />
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex max-w-2xl flex-col gap-1.5">
           <h2
             id="catalogHeading"
             class="m-0 text-[28px] font-semibold leading-tight tracking-tight text-pz-ink"
           >
-            {copy.heading}
+            {heading}
           </h2>
           <p class="m-0 text-base leading-normal text-pz-muted">{copy.description}</p>
         </div>
-        <Button
-          id="createProduct"
-          variant="primary"
-          hidden={service}
-          buttonRef={(el) => {
-            if (refs) refs.createProduct = el;
-          }}
-          onClick={actions.onCreate}
-        >
-          {sectionCopy.product.create}
-        </Button>
-        <Button
-          id="createService"
-          variant="primary"
-          hidden={!service}
-          buttonRef={(el) => {
-            if (refs) refs.createService = el;
-          }}
-          onClick={actions.onCreate}
-        >
-          {sectionCopy.service.create}
-        </Button>
+        <div class="flex flex-wrap items-center gap-2">
+          {actions.onImportPhoto && state.rows.length > 0 && (
+            <Button
+              id="catalogPhotoHeaderBtn"
+              disabled={photo?.loading || photo?.saving}
+              onClick={() => photoInput.current?.click()}
+            >
+              {photo?.loading ? 'Lendo foto…' : 'Foto do catálogo'}
+            </Button>
+          )}
+          <Button
+            id="createProduct"
+            variant="primary"
+            hidden={service}
+            buttonRef={(el) => {
+              if (refs) refs.createProduct = el;
+            }}
+            onClick={actions.onCreate}
+          >
+            {sectionCopy.product.create}
+          </Button>
+          <Button
+            id="createService"
+            variant="primary"
+            hidden={!service}
+            buttonRef={(el) => {
+              if (refs) refs.createService = el;
+            }}
+            onClick={actions.onCreate}
+          >
+            {sectionCopy.service.create}
+          </Button>
+        </div>
       </header>
       <p id="catalogStatus" role="status" hidden={!state.status} class="m-0 text-sm text-pz-muted">
         {state.status}
       </p>
+      {photo?.error && (
+        <p id="catalogPhotoError" role="alert" class="m-0 text-sm text-pz-danger">
+          {photo.error}
+        </p>
+      )}
+      {photo && photo.drafts.length > 0 && (
+        <section
+          id="catalogPhotoReview"
+          aria-labelledby="catalogPhotoReviewHeading"
+          class={`${pz.panel} flex flex-col gap-4 p-5`}
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="catalogPhotoReviewHeading" class="m-0 text-base font-semibold text-pz-ink">
+              Confira o que encontrei na foto ({selectedDrafts} de {photo.drafts.length})
+            </h3>
+            <div class="flex items-center gap-2">
+              <Button
+                id="catalogCancelPhotoImport"
+                disabled={photo.saving}
+                onClick={actions.onCancelPhotoImport}
+              >
+                Cancelar
+              </Button>
+              <Button
+                id="catalogConfirmPhotoImport"
+                variant="primary"
+                disabled={!selectedDrafts || photo.saving}
+                onClick={actions.onConfirmPhotoImport}
+              >
+                {photo.saving ? 'Adicionando…' : 'Adicionar selecionados'}
+              </Button>
+            </div>
+          </div>
+          <ul class="m-0 flex list-none flex-col gap-2 p-0">
+            {photo.drafts.map((draft, index) => (
+              <li
+                key={`${draft.name}-${index}`}
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line px-3.5 py-2.5 text-sm"
+              >
+                <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    class={pz.checkbox}
+                    checked={draft.selected}
+                    disabled={photo.saving}
+                    onChange={(event) =>
+                      actions.onTogglePhotoDraft?.(index, event.currentTarget.checked)
+                    }
+                  />
+                  <span class="min-w-0 truncate font-medium text-pz-ink">{draft.name}</span>
+                  {draft.category && (
+                    <span class="rounded bg-pz-soft px-2 py-0.5 text-xs text-pz-muted">
+                      {draft.category}
+                    </span>
+                  )}
+                </label>
+                <span class="shrink-0 tabular-nums text-pz-muted">
+                  {draft.duration_minutes ? `${draft.duration_minutes} min · ` : ''}
+                  {draft.price_cents !== null
+                    ? formatCatalogPrice({ price_cents: draft.price_cents })
+                    : 'Sem preço'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!state.rows.length && !photo?.drafts.length && !state.status.startsWith('Carregando') && (
+        <section id="catalogEmptyState" class={`${pz.panel} flex flex-col items-start gap-4 p-6`}>
+          <div class="flex flex-col gap-1">
+            <h3 class="m-0 text-base font-semibold text-pz-ink">
+              Como prefere montar seu catálogo?
+            </h3>
+            <p class="m-0 text-sm text-pz-muted">
+              Envie uma foto da tabela de preços para a IA montar a lista, ou cadastre um item por
+              vez.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            {actions.onImportPhoto && (
+              <Button
+                id="catalogImportPhotoBtn"
+                variant="primary"
+                disabled={photo?.loading}
+                onClick={() => photoInput.current?.click()}
+              >
+                {photo?.loading ? 'Lendo foto…' : 'Foto do catálogo'}
+              </Button>
+            )}
+            <Button id="catalogCreateManual" onClick={actions.onCreate}>
+              Adicionar manualmente
+            </Button>
+          </div>
+        </section>
+      )}
       <div
         class="overflow-x-auto rounded-xl border border-pz-line bg-pz-panel"
         hidden={!state.rows.length}
@@ -172,7 +298,7 @@ function Directory({
                 {copy.columns[1]}
               </th>
               <th scope="col" class="px-5 py-3 text-right font-medium">
-                Uso em regras
+                No atendimento
               </th>
             </tr>
           </thead>
@@ -180,20 +306,27 @@ function Directory({
             {state.rows.map((row) => (
               <tr key={row.id} class="border-b border-pz-line last:border-b-0">
                 <th scope="row" class="px-5 py-3.5 font-normal">
-                  <button
-                    type="button"
-                    data-catalog-id={row.id}
-                    ref={(el) => {
-                      if (!refs) return;
-                      if (el) refs.rowButtons.set(row.id, el);
-                      else if (refs.rowButtons.get(row.id)?.isConnected === false)
-                        refs.rowButtons.delete(row.id);
-                    }}
-                    onClick={() => actions.onOpen(row.id)}
-                    class="text-left font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
-                  >
-                    {row.name}
-                  </button>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-catalog-id={row.id}
+                      ref={(el) => {
+                        if (!refs) return;
+                        if (el) refs.rowButtons.set(row.id, el);
+                        else if (refs.rowButtons.get(row.id)?.isConnected === false)
+                          refs.rowButtons.delete(row.id);
+                      }}
+                      onClick={() => actions.onOpen(row.id)}
+                      class="text-left font-semibold text-pz-ink underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+                    >
+                      {row.name}
+                    </button>
+                    {row.category && (
+                      <span class="rounded bg-pz-soft px-2 py-0.5 text-xs text-pz-muted">
+                        {row.category}
+                      </span>
+                    )}
+                  </div>
                 </th>
                 {row.details.map((detail, index) => (
                   <td key={index} class="px-3 py-3.5 tabular-nums text-pz-ink">

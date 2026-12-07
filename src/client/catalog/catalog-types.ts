@@ -3,8 +3,25 @@ export type CatalogUsage = 'ready' | 'pending' | 'out';
 export type CatalogRow = {
   id: string;
   name: string;
+  category?: string;
   details: [string, string];
   usage: CatalogUsage;
+};
+
+export type CatalogPhotoDraft = {
+  name: string;
+  description: string;
+  category: string;
+  price_cents: number | null;
+  duration_minutes: number | null;
+  selected: boolean;
+};
+
+export type CatalogPhotoImportState = {
+  loading: boolean;
+  saving: boolean;
+  error: string;
+  drafts: CatalogPhotoDraft[];
 };
 
 export type CatalogEditorState = {
@@ -31,11 +48,13 @@ export type CatalogEditorState = {
 
 export type CatalogScreenState = {
   section: CatalogSection;
+  nicheLabel?: string;
   status: string;
   rows: CatalogRow[];
   returnVisible: boolean;
   removing?: string;
   editor?: CatalogEditorState;
+  photoImport?: CatalogPhotoImportState;
 };
 
 export type CatalogScreenRefs = {
@@ -63,6 +82,10 @@ export type CatalogScreenActions = {
   onPricing: (pricing: string) => void;
   onAdvance: (advance: boolean) => void;
   onCreateProfessional: (opener: HTMLButtonElement) => void;
+  onImportPhoto?: (file: File) => void;
+  onTogglePhotoDraft?: (index: number, selected: boolean) => void;
+  onConfirmPhotoImport?: () => void;
+  onCancelPhotoImport?: () => void;
 };
 
 export const productHelp = {

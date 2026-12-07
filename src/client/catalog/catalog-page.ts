@@ -1,18 +1,19 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { workspaceTeamStructure } from '../core/state';
+import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
+import { isVerticalId, resolveVerticalVocabulary } from '../../shared/vertical-contract';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
 import { close as closeControls } from '../ui/ui';
 import { agendaHooks } from '../core/agenda-hooks';
 import { registerScreen } from '../core/screens';
-import { currentCatalog } from '../core/state';
 import { h } from 'preact';
 import {
   defaultProductKind,
   defaultServiceModality,
 } from '../../account/business-profile-contract';
 import { catalogApi, type CatalogData } from './catalog-api';
+import { runCatalogPhotoImport, runConfirmCatalogPhotoImport } from './catalog-photo-flow';
 import {
   catalogProductPending,
   formatOfferPrice,
@@ -64,8 +65,25 @@ let returnToRule = false;
 const view: CatalogScreenState = { section: 'product', status: '', rows: [], returnVisible: false };
 
 function draw() {
-  if (root)
-    mountScreen(root, h(CatalogScreen, { state: { ...view, section: kind }, actions, refs }));
+  if (!root) return;
+  const access = currentAccess.value;
+  const vertical = access?.vertical && isVerticalId(access.vertical) ? access.vertical : undefined;
+  const vocab = vertical ? resolveVerticalVocabulary(vertical, access?.niche_template) : undefined;
+  const nicheLabel =
+    vocab &&
+    ((kind === 'service' && vertical === 'agenda') ||
+      (kind === 'product' && vertical === 'store') ||
+      vertical === 'consultive')
+      ? vocab.catalogLabel
+      : undefined;
+  mountScreen(
+    root,
+    h(CatalogScreen, {
+      state: { ...view, section: kind, nicheLabel },
+      actions,
+      refs,
+    }),
+  );
 }
 
 function setStatus(message = '') {
@@ -99,6 +117,7 @@ function rows(): CatalogRow[] {
       return {
         id: item.id,
         name: item.name,
+        category: item.category ?? undefined,
         details: service ? [item.duration ?? '—', price] : [price, type],
         usage: item.pending.length ? 'pending' : item.eligible ? 'ready' : 'out',
       };
@@ -444,6 +463,29 @@ const actions: CatalogScreenActions = {
     draw();
   },
   onCreateProfessional: openProfessionalFromService,
+  onImportPhoto: (file) => void runCatalogPhotoImport(photoContext, file),
+  onTogglePhotoDraft: (index, selected) => {
+    const draft = view.photoImport?.drafts[index];
+    if (!draft) return;
+    draft.selected = selected;
+    draw();
+  },
+  onConfirmPhotoImport: () => void runConfirmCatalogPhotoImport(photoContext),
+  onCancelPhotoImport: () => {
+    view.photoImport = undefined;
+    draw();
+  },
+};
+
+const photoContext = {
+  getKind: () => kind,
+  getScope: () => scope,
+  getData: () => data,
+  isWriting: () => writing,
+  view,
+  storeCatalog,
+  renderDirectory,
+  draw,
 };
 
 async function loadCatalogView(section: CatalogSection, options: CatalogLoadOptions = {}) {
@@ -456,6 +498,7 @@ async function loadCatalogView(section: CatalogSection, options: CatalogLoadOpti
   current = undefined;
   data = undefined;
   view.editor = undefined;
+  view.photoImport = undefined;
   view.returnVisible = false;
   view.rows = [];
   setStatus('Carregando catálogo…');

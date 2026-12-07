@@ -2,14 +2,17 @@ import type { RequestPortalContext } from '../account';
 import { buildCatalogDetailStatements, catalogReferencingSql } from '../app/catalog-details';
 import { requireSession } from '../app/workspace-session';
 import {
+  CATALOG_PHOTO_MAX_BYTES,
   catalogDeleteBody,
   catalogItemBody,
   deleteCatalogItem,
+  extractCatalogFromPhoto,
   listCatalog,
   saveCatalogItem,
   type CatalogResponse,
 } from '../catalog';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { AppError } from '../shared/errors';
+import { jsonResponse, parseMultipartBytes, readBounded, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
 
 const catalogBodyLimit = 32 * 1024;
@@ -20,6 +23,35 @@ export async function handleCatalogRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ) {
+  if (url.pathname === '/api/catalog/import-photo') {
+    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+    const auth = await requireSession(request, env, portal);
+    if (!auth.canManageWorkspace)
+      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+    const contentType = request.headers.get('content-type') ?? '';
+    if (!contentType.toLowerCase().includes('multipart/form-data')) {
+      throw new AppError(400, undefined, 'Envie a foto do catálogo como arquivo.');
+    }
+    let raw: ArrayBuffer;
+    try {
+      raw = await readBounded(request.body, CATALOG_PHOTO_MAX_BYTES + 64 * 1024);
+    } catch {
+      throw new AppError(413, undefined, 'A foto precisa ter até 5 MB.');
+    }
+    const form = await parseMultipartBytes(raw, contentType);
+    const file = form.get('photo');
+    if (!(file instanceof File)) {
+      throw new AppError(400, undefined, 'Escolha uma foto do catálogo para enviar.');
+    }
+    const result = await extractCatalogFromPhoto({
+      env,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      mimeType: file.type,
+      vertical: auth.tenant.vertical ?? 'agenda',
+    });
+    return jsonResponse(result);
+  }
+
   const match = url.pathname.match(/^\/api\/catalog(?:\/([A-Za-z0-9_-]{1,80}))?$/);
   if (!match) return null;
   const auth = await requireSession(request, env, portal);

@@ -1,7 +1,15 @@
-import { apiJson } from '../core/fetch';
+import { apiFetch, apiJson } from '../core/fetch';
 import type { CatalogItemInput, CatalogResponse } from '../../catalog/catalog-contract';
 
 export type CatalogData = CatalogResponse;
+
+export interface ImportedCatalogDraft {
+  name: string;
+  description: string;
+  category: string;
+  price_cents: number | null;
+  duration_minutes: number | null;
+}
 
 function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogResponse> {
   return apiJson<CatalogResponse>(
@@ -26,4 +34,21 @@ export const catalogApi = {
       method: 'DELETE',
       body: JSON.stringify({ revision }),
     }),
+  importPhoto: async (
+    workspace: string,
+    file: File,
+  ): Promise<{ items: ImportedCatalogDraft[] }> => {
+    const body = new FormData();
+    body.set('photo', file);
+    const response = await apiFetch('/api/catalog/import-photo', {
+      method: 'POST',
+      headers: { 'X-Workspace-Slug': workspace },
+      body,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || 'Não consegui ler esta foto agora. Tente novamente.');
+    }
+    return data as { items: ImportedCatalogDraft[] };
+  },
 };

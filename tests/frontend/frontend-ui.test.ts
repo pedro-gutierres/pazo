@@ -2912,16 +2912,16 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
         field('catalogTable').querySelectorAll('thead th'),
         (heading) => heading.textContent,
       ),
-      ['Nome', 'Duração', 'Preço', 'Uso em regras'],
+      ['Nome', 'Duração', 'Preço', 'No atendimento'],
     );
     const serviceRows = field('catalogRows').querySelectorAll('tr');
     assert.deepEqual(
       Array.from(serviceRows[0].children, (cell) => cell.textContent?.trim()),
       ['Avaliação', '35 min', 'Gratuito', ''],
     );
-    assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para regras"]'));
+    assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para o atendimento"]'));
     assert.match(serviceRows[1].textContent!, /EUR 125,50/);
-    assert.ok(serviceRows[1].querySelector('[aria-label="Fora das regras"]'));
+    assert.ok(serviceRows[1].querySelector('[aria-label="Fora do atendimento"]'));
     assert.ok(serviceRows[2].querySelector('[data-catalog-usage="pending"]'));
     assert.match(serviceRows[2].textContent!, /Informações incompletas/);
     serviceRows[2].querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
@@ -3112,7 +3112,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
         field('catalogTable').querySelectorAll('thead th:not([hidden])'),
         (heading) => heading.textContent,
       ),
-      ['Nome', 'Preço', 'Tipo', 'Uso em regras'],
+      ['Nome', 'Preço', 'Tipo', 'No atendimento'],
     );
     const cells = Array.from(field('catalogRows').querySelectorAll('tr > *'));
     assert.deepEqual(
@@ -3120,7 +3120,9 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       ['Álbum impresso', 'EUR 129,90', 'Físico', ''],
     );
     assert.ok(
-      cells[3].querySelector('[data-catalog-usage="ready"][aria-label="Pronto para regras"]'),
+      cells[3].querySelector(
+        '[data-catalog-usage="ready"][aria-label="Pronto para o atendimento"]',
+      ),
     );
     assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
     const labelSelector = 'label[for="catalog-product-fulfillment"]';

@@ -50,6 +50,12 @@ export {
   type CatalogWriteAction,
 } from './catalog-repo';
 export {
+  CATALOG_PHOTO_MAX_BYTES,
+  extractCatalogFromPhoto,
+  parsePhotoImportDrafts,
+  type ImportedCatalogDraft,
+} from './catalog-photo-import';
+export {
   catalogRevision,
   deleteCatalogItem,
   directory,
