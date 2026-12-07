@@ -173,6 +173,12 @@ export {
   updateWorkspace,
 } from './workspace';
 export {
+  classifyBusinessDescription,
+  workspaceSuggestionBody,
+  type WorkspaceSuggestion,
+} from './workspace-contract';
+export { suggestBusinessVertical } from './workspace-suggestion';
+export {
   activePeopleCountSql,
   countActiveBusinessPeople,
   deleteBusinessPersonStatement,

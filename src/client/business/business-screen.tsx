@@ -10,6 +10,7 @@ import type { BusinessScreenActions, BusinessScreenState } from './business-form
 import { BusinessHealthSection } from './business-health-section';
 import { BusinessOperationSection } from './business-operation-section';
 import { BusinessProfileSection } from './business-profile-section';
+import { BusinessToolsSection } from './business-tools-section';
 
 export type { BusinessScreenActions, BusinessScreenState };
 
@@ -100,6 +101,18 @@ export function BusinessSettingsScreen({
       <BusinessProfileSection state={state} actions={actions} />
       <BusinessOperationSection state={state} actions={actions} />
       {draftIsHealth(draft) && <BusinessHealthSection state={state} actions={actions} />}
+      {actions.onToggleAddon && actions.onChangeVertical && (
+        <BusinessToolsSection
+          vertical={state.meta.vertical ?? 'agenda'}
+          nicheTemplate={state.meta.nicheTemplate ?? null}
+          addons={state.meta.addons ?? []}
+          busy={Boolean(state.toolsBusy)}
+          onToggleAddon={actions.onToggleAddon}
+          onChangeVertical={actions.onChangeVertical}
+          onOpenAttendance={() => actions.onOpenAttendance?.()}
+          onOpenConnections={() => actions.onOpenConnections?.()}
+        />
+      )}
       <SaveBar state={state} />
     </form>
   );

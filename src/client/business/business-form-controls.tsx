@@ -8,6 +8,7 @@ import {
   SelectControl,
   type SelectOption,
 } from '../components';
+import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 import type { BusinessDraft, BusinessMeta } from './business-draft';
 
 export type BusinessScreenState = {
@@ -16,12 +17,17 @@ export type BusinessScreenState = {
   /** Há alterações na tela que ainda não foram salvas. */
   dirty: boolean;
   saving: boolean;
+  toolsBusy?: boolean;
   error: string;
 };
 
 export type BusinessScreenActions = {
   onChange: (patch: Partial<BusinessDraft>) => void;
   onSave: (focusField?: (id: string) => void) => void;
+  onToggleAddon?: (addon: GrowthAddonId, enabled: boolean) => void;
+  onChangeVertical?: (vertical: VerticalId, nicheTemplate: string | null) => void;
+  onOpenAttendance?: () => void;
+  onOpenConnections?: () => void;
 };
 
 export const choiceClass = cx(

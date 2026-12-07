@@ -243,6 +243,42 @@ export function OverviewScreen({
         <FirstSteps key={row.slug} row={row} userSlug={state.userSlug} />
       ))}
 
+      {overview?.workspaces.some((row) => row.setup.active && row.metrics.leads > 0) && (
+        <section
+          id="overviewSuggestions"
+          aria-labelledby="overviewSuggestionsHeading"
+          class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5"
+        >
+          <h2 id="overviewSuggestionsHeading" class="m-0 text-base font-semibold text-pz-ink">
+            Sugestões para crescer
+          </h2>
+          <div class="grid gap-3 sm:grid-cols-2">
+            {overview.workspaces
+              .filter((row) => row.setup.active && row.metrics.leads > 0)
+              .slice(0, 2)
+              .map((row) => (
+                <article
+                  key={row.slug}
+                  class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line bg-pz-bg p-3.5 text-sm"
+                >
+                  <div class="min-w-0 flex-1">
+                    <p class="m-0 font-semibold text-pz-ink">{row.name}</p>
+                    <p class="m-0 mt-0.5 text-[13px] text-pz-muted">
+                      Quer retomar automaticamente quem parou de responder?
+                    </p>
+                  </div>
+                  <a
+                    class={overviewLinkClass}
+                    href={workspacePath(state.userSlug, row.slug, 'workspace-settings')}
+                  >
+                    Ver ferramentas
+                  </a>
+                </article>
+              ))}
+          </div>
+        </section>
+      )}
+
       <OverviewPanel
         title="Resultados"
         id="overviewResults"

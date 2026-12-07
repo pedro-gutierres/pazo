@@ -3756,7 +3756,9 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     assert.equal(name.value, 'Segundo negócio');
     assert.deepEqual(sent[0], {
       name: 'Segundo negócio',
-      modules: { agenda: true, tracking: true, crm: true, followup: false, health: false },
+      vertical: 'agenda',
+      niche_template: null,
+      addons: [],
     });
     assert.match(
       window.document.getElementById('createWsErrorText')!.textContent,

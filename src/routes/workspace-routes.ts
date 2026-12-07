@@ -5,8 +5,10 @@ import {
   hasActiveTeamDirectory,
   isSuperAdminAuthorized,
   listUserWorkspaces,
+  suggestBusinessVertical,
   updateWorkspace,
   workspaceBody,
+  workspaceSuggestionBody,
   type RequestPortalContext,
 } from '../account';
 import { initAgendaConfigStatement } from '../agenda';
@@ -30,9 +32,20 @@ export async function handleWorkspaceRoutes(
   ctx?: ExecutionContext,
 ): Promise<Response | null> {
   const path = url.pathname;
-  if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
+  if (
+    path !== '/api/workspaces' &&
+    path !== '/api/workspaces/suggest' &&
+    !path.startsWith('/api/workspace/')
+  )
+    return null;
   const method = request.method;
   try {
+    if (path === '/api/workspaces/suggest') {
+      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+      await authenticateAccount(request, env, portal);
+      const body = await readJsonBody(request, workspaceSuggestionBody, WORKSPACE_BODY_LIMIT);
+      return jsonResponse(await suggestBusinessVertical(env, body.description));
+    }
     if (path === '/api/workspaces') {
       const account = await authenticateAccount(request, env, portal);
       const { user } = account;

@@ -1,5 +1,14 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { signal } from '@preact/signals';
+import {
+  classifyBusinessDescription,
+  type WorkspaceSuggestion,
+} from '../../account/workspace-contract';
+import {
+  getClientVertical,
+  resolveNicheTemplate,
+  type VerticalId,
+} from '../../shared/vertical-contract';
 import { apiFetch } from './fetch';
 import { dashboardContext } from './context';
 import { currentUser, sidebarWorkspaceOpen } from './state';
@@ -82,8 +91,36 @@ function workspacePage(slug?: string | null, hash = '') {
     : '';
 }
 
-const closedDialog = { open: false, name: '', error: '', planUrl: '', pending: false };
-export const createWorkspaceDialog = signal(closedDialog);
+export interface CreateWorkspaceDialogState {
+  open: boolean;
+  name: string;
+  description: string;
+  vertical: VerticalId;
+  nicheTemplate: string | null;
+  suggestionLabel: string;
+  pickingManual: boolean;
+  teamChoice: 'solo' | 'team';
+  suggesting: boolean;
+  error: string;
+  planUrl: string;
+  pending: boolean;
+}
+
+const closedDialog: CreateWorkspaceDialogState = {
+  open: false,
+  name: '',
+  description: '',
+  vertical: 'agenda',
+  nicheTemplate: null,
+  suggestionLabel: getClientVertical('agenda').name,
+  pickingManual: false,
+  teamChoice: 'solo',
+  suggesting: false,
+  error: '',
+  planUrl: '',
+  pending: false,
+};
+export const createWorkspaceDialog = signal<CreateWorkspaceDialogState>(closedDialog);
 
 export function openCreateWorkspaceModal() {
   if (createWorkspaceDialog.value.pending) return;
@@ -93,6 +130,73 @@ export function openCreateWorkspaceModal() {
 export function closeCreateWorkspaceModal() {
   if (createWorkspaceDialog.value.open)
     createWorkspaceDialog.value = { ...createWorkspaceDialog.value, open: false };
+}
+
+export function updateWorkspaceDescription(description: string) {
+  const current = createWorkspaceDialog.value;
+  if (current.pickingManual) {
+    createWorkspaceDialog.value = { ...current, description };
+    return;
+  }
+  const guess = description.trim().length >= 2 ? classifyBusinessDescription(description) : null;
+  createWorkspaceDialog.value = {
+    ...current,
+    description,
+    ...(guess
+      ? {
+          vertical: guess.vertical,
+          nicheTemplate: guess.niche_template,
+          suggestionLabel: guess.label,
+        }
+      : {}),
+  };
+}
+
+export async function requestWorkspaceSuggestion() {
+  const current = createWorkspaceDialog.value;
+  const description = current.description.trim();
+  if (description.length < 2 || current.suggesting) return;
+  createWorkspaceDialog.value = { ...current, suggesting: true };
+  try {
+    const res = await apiFetch('/api/workspaces/suggest', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ description }),
+    });
+    if (res.ok) {
+      const suggestion = (await res.json()) as WorkspaceSuggestion;
+      createWorkspaceDialog.value = {
+        ...createWorkspaceDialog.value,
+        vertical: suggestion.vertical,
+        nicheTemplate: suggestion.niche_template,
+        suggestionLabel: suggestion.label,
+        pickingManual: false,
+        suggesting: false,
+      };
+      return;
+    }
+  } catch {
+    // Mantém a sugestão local se a rede falhar.
+  }
+  const fallback = classifyBusinessDescription(description);
+  createWorkspaceDialog.value = {
+    ...createWorkspaceDialog.value,
+    vertical: fallback.vertical,
+    nicheTemplate: fallback.niche_template,
+    suggestionLabel: fallback.label,
+    suggesting: false,
+  };
+}
+
+export function selectWorkspaceVerticalManual(vertical: VerticalId, nicheTemplate: string | null) {
+  const def = getClientVertical(vertical);
+  const template = resolveNicheTemplate(vertical, nicheTemplate);
+  createWorkspaceDialog.value = {
+    ...createWorkspaceDialog.value,
+    vertical,
+    nicheTemplate: template?.id ?? null,
+    suggestionLabel: template?.label ?? def.name,
+  };
 }
 
 export async function handleCreateWorkspaceSubmit() {
@@ -108,13 +212,19 @@ export async function handleCreateWorkspaceSubmit() {
     return;
   }
   createWorkspaceDialog.value = { ...dialog, error: '', planUrl: '', pending: true };
-  const modules = { agenda: true, tracking: true, crm: true, followup: false, health: false };
+  const verticalDef = getClientVertical(dialog.vertical);
+  const addons = [...verticalDef.defaultAddons];
   let planUrl = '';
   try {
     const res = await apiFetch('/api/workspaces', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name, modules }),
+      body: JSON.stringify({
+        name,
+        vertical: dialog.vertical,
+        niche_template: dialog.nicheTemplate,
+        addons,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -129,9 +239,15 @@ export async function handleCreateWorkspaceSubmit() {
       throw new Error(data.error || 'Não foi possível criar o negócio.');
     }
     closeCreateWorkspaceModal();
-    showToast('Negócio criado com sucesso!', 'emerald');
+    showToast('Negócio pronto!', 'emerald');
     await loadSidebarWorkspaces();
-    if (data.workspace?.slug) navigateToWorkspace(data.workspace.slug, '#workspace-settings');
+    if (data.workspace?.slug) {
+      const nextHash =
+        verticalDef.asksSoloOrTeam && dialog.teamChoice === 'team'
+          ? '#pessoas'
+          : '#workspace-settings';
+      navigateToWorkspace(data.workspace.slug, nextHash);
+    }
   } catch (error) {
     createWorkspaceDialog.value = {
       ...createWorkspaceDialog.value,

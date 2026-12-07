@@ -1,11 +1,15 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { agendaHooks } from '../core/agenda-hooks';
-import { currentConfig } from '../core/state';
+import { apiFetch } from '../core/fetch';
+import { selectNavigationTab } from '../core/router';
+import { currentAccess, currentConfig } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { loadSidebarWorkspaces } from '../core/workspaces';
+import { confirmAction } from '../ui/confirmation-ui';
 import { h } from 'preact';
 import type { BotConfig } from '../../shared/types';
+import type { AddonId, GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 import { configApi } from './config-api';
 import { mountScreen } from '../components';
 import {
@@ -29,14 +33,23 @@ let draft: BusinessDraft | null = null;
 /** A pessoa mexeu no formulário: dados que chegam depois não sobrescrevem o que ela digitou. */
 let dirty = false;
 let saving = false;
+let toolsBusy = false;
 let error = '';
 
 function draw() {
   if (!root || !draft) return;
+  const access = currentAccess.value;
+  const effectiveMeta: BusinessMeta = {
+    ...meta,
+    vertical: meta.vertical ?? access?.vertical ?? 'agenda',
+    nicheTemplate:
+      meta.nicheTemplate !== undefined ? meta.nicheTemplate : (access?.niche_template ?? null),
+    addons: meta.addons ?? access?.addons ?? [],
+  };
   mountScreen(
     root,
     h(BusinessSettingsScreen, {
-      state: { draft, meta, dirty, saving, error },
+      state: { draft, meta: effectiveMeta, dirty, saving, toolsBusy, error },
       actions: {
         onChange: (patch) => {
           draft = { ...draft!, ...patch };
@@ -45,9 +58,79 @@ function draw() {
           draw();
         },
         onSave: (focus) => void saveBusinessConfig(focus),
+        onToggleAddon: (addon, enabled) => void toggleWorkspaceAddon(addon, enabled),
+        onChangeVertical: (vertical, nicheTemplate) =>
+          void switchBusinessVertical(vertical, nicheTemplate),
+        onOpenAttendance: () => selectNavigationTab('atendimento'),
+        onOpenConnections: () => selectNavigationTab('conexoes'),
       },
     }),
   );
+}
+
+async function toggleWorkspaceAddon(addon: GrowthAddonId, enabled: boolean) {
+  if (toolsBusy) return;
+  const base = meta.addons ?? currentAccess.value?.addons ?? [];
+  const nextAddons = enabled
+    ? Array.from(new Set([...base, addon]))
+    : base.filter((item) => item !== addon);
+  toolsBusy = true;
+  draw();
+  try {
+    const res = await apiFetch('/api/workspace/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ addons: nextAddons }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Não consegui atualizar a ferramenta agora.');
+    meta = { ...meta, addons: nextAddons };
+    await loadOnboarding();
+    showToast(enabled ? 'Ferramenta ligada no menu.' : 'Ferramenta desligada.', 'emerald');
+  } catch (err) {
+    showToast(
+      err instanceof Error ? err.message : 'Não consegui atualizar a ferramenta agora.',
+      'rose',
+    );
+  } finally {
+    toolsBusy = false;
+    draw();
+  }
+}
+
+async function switchBusinessVertical(vertical: VerticalId, nicheTemplate: string | null) {
+  if (toolsBusy) return;
+  const confirmed = await confirmAction({
+    title: 'Trocar tipo de negócio?',
+    message: 'Os dados anteriores ficam guardados se você quiser voltar depois.',
+    action: 'Trocar tipo',
+  });
+  if (!confirmed) return;
+  toolsBusy = true;
+  draw();
+  try {
+    const res = await apiFetch('/api/workspace/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ vertical, niche_template: nicheTemplate }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Não consegui trocar o tipo agora.');
+    meta = {
+      ...meta,
+      vertical,
+      nicheTemplate,
+      health: nicheTemplate === 'health_clinic',
+      services: vertical !== 'store',
+    };
+    await loadOnboarding();
+    showToast('Tipo do negócio atualizado.', 'emerald');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Não consegui trocar o tipo agora.', 'rose');
+  } finally {
+    toolsBusy = false;
+    draw();
+  }
 }
 
 function rebuild() {
@@ -79,11 +162,17 @@ export function setBusinessWorkspaceMeta(next: {
   name?: string;
   health?: boolean;
   services?: boolean;
+  vertical?: VerticalId;
+  nicheTemplate?: string | null;
+  addons?: AddonId[];
 }) {
   meta = {
     panelName: next.name ?? meta.panelName,
     health: next.health ?? meta.health,
     services: next.services ?? meta.services,
+    vertical: next.vertical ?? meta.vertical,
+    nicheTemplate: next.nicheTemplate !== undefined ? next.nicheTemplate : meta.nicheTemplate,
+    addons: next.addons ?? meta.addons,
   };
   if (config) rebuild();
 }

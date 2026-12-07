@@ -3,6 +3,7 @@ import type { RuleSummary } from '../rules/contract';
 import {
   GROWTH_ADDON_IDS,
   VERTICAL_IDS,
+  getClientVertical,
   type AddonId,
   type VerticalId,
 } from '../shared/vertical-contract';
@@ -96,3 +97,139 @@ export const workspaceQuotaBody = v.object({
 export type WorkspaceQuotaResponse = {
   monthly_responses_limit: number | null;
 };
+
+export const workspaceSuggestionBody = v.object({
+  description: v.pipe(v.string(), v.trim(), v.minLength(2), v.maxLength(400)),
+});
+
+export interface WorkspaceSuggestion {
+  vertical: VerticalId;
+  niche_template: string | null;
+  label: string;
+  default_addons: AddonId[];
+  asks_solo_or_team: boolean;
+}
+
+const NICHE_KEYWORDS: readonly {
+  vertical: VerticalId;
+  niche: string | null;
+  label: string;
+  patterns: RegExp;
+}[] = [
+  {
+    vertical: 'agenda',
+    niche: 'barbershop',
+    label: 'Barbearia',
+    patterns: /\b(barbearia|barbeiro|corte\s+e\s+barba|navalha)\b/i,
+  },
+  {
+    vertical: 'agenda',
+    niche: 'salon',
+    label: 'Salão de beleza',
+    patterns:
+      /\b(sal[aã]o|cabeleireir|manicure|pedicure|unha|escova|sobrancelha|c[ií]lio|studio\s+de\s+beleza)\b/i,
+  },
+  {
+    vertical: 'agenda',
+    niche: 'health_clinic',
+    label: 'Clínica ou consultório',
+    patterns:
+      /\b(cl[ií]nica|consult[oó]rio|dentista|odonto|m[eé]dic|psic[oó]log|fisioterap|nutricion|fono|dermato|ortoped|veterin[aá]ri|sa[uú]de)\b/i,
+  },
+  {
+    vertical: 'agenda',
+    niche: 'aesthetics',
+    label: 'Estética',
+    patterns:
+      /\b(est[eé]tica|harmoniza[cç][aã]o|botox|limpeza\s+de\s+pele|depila[cç][aã]o|massagem|spa)\b/i,
+  },
+  {
+    vertical: 'agenda',
+    niche: 'personal_trainer',
+    label: 'Personal trainer',
+    patterns: /\b(personal|academia|pilates|crossfit|treino|treinador|yoga|aula\s+particular)\b/i,
+  },
+  {
+    vertical: 'consultive',
+    niche: 'real_estate',
+    label: 'Imobiliária ou corretor',
+    patterns: /\b(imobili[aá]ria|corretor|im[oó]ve(?:l|is)|apartamentos?|aluguel|loteamento)\b/i,
+  },
+  {
+    vertical: 'consultive',
+    niche: 'law_firm',
+    label: 'Escritório de advocacia',
+    patterns:
+      /\b(advogad|advocacia|jur[ií]dic|escrit[oó]rio\s+de\s+direito|previdenci[aá]ri|trabalhista)\b/i,
+  },
+  {
+    vertical: 'consultive',
+    niche: 'accounting',
+    label: 'Contabilidade',
+    patterns:
+      /\b(contabilidade|contador|cont[aá]bil|cnpj|imposto\s+de\s+renda|bpo\s+financeiro)\b/i,
+  },
+  {
+    vertical: 'consultive',
+    niche: 'b2b_services',
+    label: 'Consultoria ou agência',
+    patterns:
+      /\b(ag[eê]ncia|consultoria|b2b|software|tr[aá]fego\s+pago|marketing|mentoria|solar|energia\s+solar|seguros|cons[oó]rcio)\b/i,
+  },
+  {
+    vertical: 'store',
+    niche: 'clothing_store',
+    label: 'Loja de roupas',
+    patterns:
+      /\b(roupas?|moda|boutique|cal[cç]ados?|t[eê]nis|vestidos?|camisetas?|acess[oó]rios?|joias?|semijoias?)\b/i,
+  },
+  {
+    vertical: 'store',
+    niche: 'cosmetics_store',
+    label: 'Loja de cosméticos',
+    patterns: /\b(cosm[eé]tic|perfume|perfumaria|maquiagem|skincare|hidratante|suplemento)\b/i,
+  },
+  {
+    vertical: 'store',
+    niche: 'electronics_store',
+    label: 'Loja de eletrônicos',
+    patterns:
+      /\b(eletr[oô]nic|celular|iphone|notebook|inform[aá]tica|assist[eê]ncia\s+t[eé]cnica|acess[oó]rios\s+de\s+celular)\b/i,
+  },
+  {
+    vertical: 'store',
+    niche: null,
+    label: 'Loja ou vendas',
+    patterns: /\b(loja|vendo|vendas|e-?commerce|curso|e-?book|infoproduto|produto|cat[aá]logo)\b/i,
+  },
+  {
+    vertical: 'agenda',
+    niche: null,
+    label: 'Atendimento com hora marcada',
+    patterns: /\b(agend|hor[aá]rio|atendimento|sess[aã]o|consulta|servi[cç]o)\b/i,
+  },
+];
+
+export function classifyBusinessDescription(description: string): WorkspaceSuggestion {
+  const text = description.trim();
+  for (const rule of NICHE_KEYWORDS) {
+    if (rule.patterns.test(text)) {
+      const def = getClientVertical(rule.vertical);
+      return {
+        vertical: rule.vertical,
+        niche_template: rule.niche,
+        label: rule.label,
+        default_addons: [...def.defaultAddons],
+        asks_solo_or_team: def.asksSoloOrTeam,
+      };
+    }
+  }
+  const fallback = getClientVertical('agenda');
+  return {
+    vertical: 'agenda',
+    niche_template: null,
+    label: fallback.name,
+    default_addons: [...fallback.defaultAddons],
+    asks_solo_or_team: fallback.asksSoloOrTeam,
+  };
+}

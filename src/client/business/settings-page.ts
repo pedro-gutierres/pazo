@@ -35,6 +35,9 @@ export async function loadWorkspaceSettingsView() {
       name: ws.name || '',
       health: ws.modules?.health === true,
       services: ws.vertical !== 'store',
+      vertical: ws.vertical,
+      nicheTemplate: ws.niche_template ?? null,
+      addons: Array.isArray(ws.addons) ? ws.addons : undefined,
     });
   } catch (err) {
     reportError('Erro ao carregar configurações do negócio:', err);
