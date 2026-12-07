@@ -2,7 +2,7 @@
   const meta: Record<string, { title: string; subtitle: string; time: string }> = {
     whatsapp: {
       title: 'Atendimento WhatsApp',
-      subtitle: 'Agenda sincronizada · Resposta imediata',
+      subtitle: 'Agenda em tempo real · Resposta imediata',
       time: '21:42',
     },
     instagram: {

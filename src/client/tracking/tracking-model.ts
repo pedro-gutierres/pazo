@@ -71,7 +71,8 @@ function deliveryRows(data: TrackingState): DeliveryRow[] {
       target:
         delivery.kind === 'meta_capi'
           ? 'Meta CAPI'
-          : data.webhooks.find((hook) => hook.id === delivery.target_id)?.name || 'Webhook',
+          : data.webhooks.find((hook) => hook.id === delivery.target_id)?.name ||
+            'Integração externa',
       channel:
         delivery.channel === 'instagram'
           ? 'Instagram'
@@ -226,7 +227,7 @@ export function createTrackingModel(render: () => void) {
             campaignLabel: rule.campaignLabel.trim(),
           })),
         });
-        state.status = 'Regras de rastreamento salvas.';
+        state.status = 'Frases de rastreamento salvas.';
       }),
     addRule() {
       if (state.rules.length >= 30) return;
@@ -247,7 +248,7 @@ export function createTrackingModel(render: () => void) {
       run('testOpen', async () => {
         if (!state.ready.whatsapp && !state.ready.instagram)
           throw new Error(
-            'Salve o ID do Pixel/Dataset, as credenciais e o código de evento de teste do canal antes de testar.',
+            'Salve o ID do Pixel/Dataset, as credenciais e o código de teste do canal antes de testar.',
           );
         state.testOpen = true;
         await loadConversations(state.ready.whatsapp ? 'whatsapp' : 'instagram');

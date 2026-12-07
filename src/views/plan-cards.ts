@@ -7,7 +7,7 @@ export function planFeatures(tier: string, plan: PlanOffer | (typeof PLANS)[keyo
   return [
     plan.workspaces === null
       ? 'Negócios ilimitados'
-      : `Até ${plan.workspaces} ${plan.workspaces === 1 ? 'workspace ativo' : 'workspaces ativos'}`,
+      : `Até ${plan.workspaces} ${plan.workspaces === 1 ? 'negócio ativo' : 'negócios ativos'}`,
     plan.responses === null
       ? 'Respostas automáticas com IA ilimitadas'
       : `${tier === 'free' ? 'Até ' : ''}${plan.responses.toLocaleString('pt-BR')} respostas automáticas com IA/mês`,

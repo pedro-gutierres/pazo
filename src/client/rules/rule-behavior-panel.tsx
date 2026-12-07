@@ -51,7 +51,7 @@ export function RuleBehaviorPanel({
               { value: '', label: 'Padrão (adaptativo ao cliente)' },
               { value: 'acolhedor', label: 'Acolhedor e gentil' },
               { value: 'sofisticado', label: 'Sofisticado e caloroso' },
-              { value: 'tecnico', label: 'Técnico e objetivo' },
+              { value: 'tecnico', label: 'Técnico e direto' },
             ]}
           />
           <InputField

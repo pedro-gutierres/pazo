@@ -1000,7 +1000,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   );
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
-  assert.match(wsHtml, /<title>Regras \| Pazo<\/title>/);
+  assert.match(wsHtml, /<title>Atendimento \| Pazo<\/title>/);
   assert.match(wsHtml, dashboardRoot);
   assert.ok(wsHtml.includes(`"workspaceSlug":"${wsSlug}"`));
   assert.doesNotMatch(wsHtml, /<main(?:\s|>)/);

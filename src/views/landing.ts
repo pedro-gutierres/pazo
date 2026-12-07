@@ -36,7 +36,7 @@ const faqSummary =
 export function landingHtml(offers?: Record<string, PlanOffer>) {
   return `${publicHead(
     'Pazo — Atendimento com IA no WhatsApp e Instagram',
-    '<meta name="description" content="Atenda clientes no WhatsApp e Instagram com IA. Configure regras, catálogo e agenda de um ou vários negócios em um só painel.">',
+    '<meta name="description" content="Atenda clientes no WhatsApp e Instagram com IA. Configure atendimento, catálogo e agenda de um ou vários negócios em um só painel.">',
   )}
 <body class="${pub.body}">
 <div class="sticky top-0 z-30 border-b border-pz-line [background:color-mix(in_srgb,var(--pz-bg)_90%,transparent)] backdrop-blur">
@@ -58,7 +58,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
   <section class="grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-[1.1fr_1fr] lg:gap-14" aria-labelledby="heroTitle">
     <div class="flex flex-col gap-6">
       <h1 id="heroTitle" class="m-0 text-[38px] font-semibold leading-[1.05] tracking-tight sm:text-[54px]">Atendimento com IA no WhatsApp e no Instagram, sob o seu controle.</h1>
-      <p class="m-0 text-[17px] leading-relaxed text-pz-muted">Configure regras, catálogo e agenda em um só painel — para um negócio ou vários. A IA responde texto, áudio e imagem no horário do cliente e pausa assim que sua equipe assume.</p>
+      <p class="m-0 text-[17px] leading-relaxed text-pz-muted">Configure atendimento, catálogo e agenda em um só painel — para um negócio ou vários. A IA responde texto, áudio e imagem no horário do cliente e pausa assim que sua equipe assume.</p>
       <div class="flex flex-wrap gap-3">
         <a href="/register" class="${pub.action}">Criar conta e simular</a>
         <a href="#planos" class="${pub.secondary} min-h-11">Ver planos</a>
@@ -76,14 +76,14 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
             <span class="${dot}" aria-hidden="true"></span>Instagram
           </button>
         </div>
-        <span id="heroStageChannelMeta" class="text-xs font-medium ${accent}">API Oficial Meta</span>
+        <span id="heroStageChannelMeta" class="text-xs font-medium ${accent}">WhatsApp Oficial Meta</span>
       </div>
 
       <div class="flex items-center gap-3 border-b border-pz-line px-4 py-3">
         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-pz-line ${accent}" aria-hidden="true"><span class="pz-logo-mark h-[18px] w-[18px]"></span></span>
         <div class="min-w-0 flex-1">
           <div id="heroStageTitle" class="text-sm font-semibold">Atendimento WhatsApp</div>
-          <span class="flex items-center gap-1.5 text-xs text-pz-muted"><i class="${dot} ${accent}" aria-hidden="true"></i><span id="heroStageSubtitle">Agenda sincronizada · Resposta imediata</span></span>
+          <span class="flex items-center gap-1.5 text-xs text-pz-muted"><i class="${dot} ${accent}" aria-hidden="true"></i><span id="heroStageSubtitle">Agenda em tempo real · Resposta imediata</span></span>
         </div>
         <span id="heroStageTime" class="text-xs tabular-nums text-pz-muted">21:42</span>
       </div>
@@ -107,7 +107,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
 
       <div class="flex flex-wrap items-center justify-between gap-2 border-t border-pz-line px-4 py-3 text-xs text-pz-muted">
         <span class="flex items-center gap-1.5 font-medium ${accent}"><i class="${dot}" aria-hidden="true"></i>IA ativa no funil</span>
-        <span id="heroStageCaption">Conversa ilustrativa — segue as regras do seu negócio.</span>
+        <span id="heroStageCaption">Conversa ilustrativa — segue o jeito do seu negócio.</span>
       </div>
     </div>
   </section>
@@ -115,7 +115,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
   <section id="recursos" class="${section}" aria-labelledby="featuresTitle">
     <div class="${sectionHead}">
       <h2 id="featuresTitle" class="${h2}">Feito para a rotina real de atendimento</h2>
-      <p class="${intro}">Cada canal opera com a própria identidade e regras, dentro do mesmo painel de controle.</p>
+      <p class="${intro}">Cada canal opera com a própria identidade e atendimento, dentro do mesmo painel.</p>
     </div>
     <div class="grid overflow-hidden rounded-2xl border border-pz-line bg-pz-panel sm:grid-cols-2 [&>*:nth-child(n+2)]:border-t sm:[&>*:nth-child(2)]:border-t-0 sm:[&>*:nth-child(even)]:border-l">
       <article class="${capability}">
@@ -132,7 +132,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       </article>
       <article class="${capability}">
         <h3>WhatsApp e Instagram oficiais no mesmo painel</h3>
-        <p>Conecte múltiplos negócios e opere conversas, regras, CRM e follow-up com leitura clara de cada canal sem alternar entre ferramentas.</p>
+        <p>Conecte múltiplos negócios e opere conversas, atendimento, funil e follow-up com leitura clara de cada canal sem alternar entre ferramentas.</p>
         <div class="mt-1 flex flex-wrap gap-2">
           <span class="rounded-full bg-pz-whatsapp-soft px-2.5 py-0.5 text-xs font-medium text-pz-whatsapp" data-channel-theme="whatsapp">WhatsApp Business</span>
           <span class="rounded-full bg-pz-instagram-soft px-2.5 py-0.5 text-xs font-medium text-pz-instagram" data-channel-theme="instagram">Instagram Direct</span>
@@ -150,7 +150,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <li class="${step}">
         <span class="${stepNumber}" aria-hidden="true">1</span>
         <h3>Simule na hora</h3>
-        <p>Crie um negócio, cadastre uma oferta, salve as configurações e use o simulador em Regras para conferir como a IA responde.</p>
+        <p>Crie um negócio, cadastre uma oferta, salve os dados e use o simulador em Atendimento para conferir como a IA responde.</p>
       </li>
       <li class="${step}">
         <span class="${stepNumber}" aria-hidden="true">2</span>
@@ -160,7 +160,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <li class="${step}">
         <span class="${stepNumber}" aria-hidden="true">3</span>
         <h3>Conecte e ative quando quiser</h3>
-        <p>Vincule seu WhatsApp na API Oficial da Meta ou sua conta profissional do Instagram e comece com até 50 respostas automáticas com IA por mês no plano Free.</p>
+        <p>Vincule seu WhatsApp Oficial da Meta ou sua conta profissional do Instagram e comece com até 50 respostas automáticas com IA por mês no plano Free.</p>
       </li>
     </ol>
   </section>
@@ -178,24 +178,24 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
     <div class="grid gap-8 lg:grid-cols-[1fr_1.5fr]">
       <div class="${sectionHead}">
         <h2 id="faqTitle" class="${h2}">Perguntas frequentes</h2>
-        <p class="${intro}">Detalhes objetivos sobre planos, agenda, preços e migração do número na Meta.</p>
+        <p class="${intro}">Respostas diretas sobre planos, agenda, preços e migração do número na Meta.</p>
       </div>
       <div class="border-t border-pz-line">
         <details class="${faq}">
           <summary class="${faqSummary}">Preciso cadastrar cartão para começar?</summary>
-          <p>O plano Free é grátis e sem vencimento. Você pode simular em Regras e ativar cada canal em Ativação após configurar o atendimento e conectar o canal. A disponibilidade na Agenda é exigida para as regras com agendamento.</p>
+          <p>O plano Free é grátis e sem vencimento. Você pode testar como cliente e ligar cada canal em Atendimento assim que estiver tudo pronto.</p>
         </details>
         <details class="${faq}">
           <summary class="${faqSummary}">E se o negócio já usar outro sistema de agenda?</summary>
-          <p>Você escolhe entre usar a agenda completa do Pazo, reservar faixas de horários dedicadas para a IA ou manter sua agenda externa e registrar manualmente os horários ocupados como bloqueios no Pazo. O Pazo não sincroniza automaticamente com outras agendas.</p>
+          <p>Você escolhe entre usar a agenda completa do Pazo, reservar faixas de horários dedicadas para a IA ou manter sua agenda externa e marcar manualmente os horários ocupados como bloqueios no Pazo.</p>
         </details>
         <details class="${faq}">
           <summary class="${faqSummary}">A IA pode informar valores de serviços e ofertas?</summary>
-          <p>Você pode configurar quando a IA informa valores cadastrados, divulga preços de referência ou encaminha a dúvida para a equipe.</p>
+          <p>Você pode escolher quando a IA informa valores cadastrados, divulga preços de referência ou encaminha a dúvida para a equipe.</p>
         </details>
         <details class="${faq}">
           <summary class="${faqSummary}">Posso usar no mesmo número de WhatsApp que já tenho hoje?</summary>
-          <p>Sim, desde que o número atenda aos requisitos da API Oficial da Meta. Você pode migrar seu número para a Cloud API ou usar um número dedicado. Manter o aplicativo WhatsApp Business junto com a API depende da elegibilidade da conta e da disponibilidade do fluxo de coexistência na conexão Meta. Confira essa opção antes de migrar: a migração convencional pode interromper o uso do número no aplicativo.</p>
+          <p>Sim, desde que o número atenda às condições do WhatsApp Oficial da Meta. Você pode migrar seu número ou usar um número dedicado. Manter o aplicativo WhatsApp Business junto depende da elegibilidade da conta e da coexistência na conexão Meta. Confira essa opção antes de migrar: a migração convencional pode interromper o uso do número no aplicativo.</p>
         </details>
       </div>
     </div>

@@ -156,7 +156,7 @@ export function Login({ teamName }: { teamName: string }) {
       title: teamName ? `Entrar em ${teamName}` : 'Entrar no Pazo',
       subtitle: teamName
         ? 'Acesse o portal da equipe com seu e-mail e senha.'
-        : 'Acompanhe seus canais, regras e conversas em um só lugar.',
+        : 'Acompanhe seus canais, atendimento e conversas em um só lugar.',
     },
     forgot: {
       title: 'Recuperar senha',

@@ -10,7 +10,7 @@ import type { KnowledgeChannel, KnowledgeFact, KnowledgeOffers } from './rule-kn
 const toneLabels: Record<string, string> = {
   acolhedor: 'Acolhedor e gentil',
   sofisticado: 'Sofisticado e caloroso',
-  tecnico: 'Técnico e objetivo',
+  tecnico: 'Técnico e direto',
 };
 
 const priceStrategyLabels: Record<string, string> = {

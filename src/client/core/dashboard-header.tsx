@@ -338,7 +338,8 @@ export function mountDashboardHeader() {
       root,
       <DashboardHeader
         title={
-          page?.title || (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Regras' : 'Visão geral')
+          page?.title ||
+          (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Atendimento' : 'Visão geral')
         }
         name={user ? user.name || 'Sua conta' : dashboardContext.userName || ''}
         email={user?.email || ''}

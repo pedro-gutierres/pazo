@@ -129,3 +129,157 @@ test('Páginas públicas que mudam dados mandam o cabeçalho CSRF por conta pró
       assert.match(call[1], /'X-Requested-With': 'Pazo'/, `${file}: ${call[1].slice(0, 80)}`);
   }
 });
+
+// Catraca de voz da interface (Marco 2 / contrato 4B): nenhuma palavra técnica proibida pode
+// aparecer em texto visível ao dono em `src/client/` e `src/views/`. Exceções previstas no
+// contrato: `regra` no editor e vínculo de regras do Consultivo, e `webhook` em Conexões → Avançado.
+const MAX_FORBIDDEN_UI_WORDS = 0;
+
+const UI_VOICE_SKIP_FILES = new Set([
+  'src/views/admin.ts',
+  'src/client/public/admin-page.ts',
+  'src/views/legal.ts',
+  'src/views/assets.ts',
+]);
+
+const REGRA_ALLOWED_PREFIXES = [
+  'src/client/rules/',
+  'src/client/attendance/attendance-screen.tsx',
+  'src/client/attendance/attendance-channel-form.ts',
+  'src/client/onboarding/onboarding-page.ts',
+  'src/client/simulation/',
+];
+
+const WEBHOOK_ALLOWED_FILES = new Set([
+  'src/client/channels/connections-screen.tsx',
+  'src/client/channels/connections-webhooks.ts',
+  'src/client/tracking/tracking-lists.tsx',
+  'src/client/tracking/tracking-modals.tsx',
+]);
+
+const FORBIDDEN_UI_TERMS: [label: string, pattern: RegExp][] = [
+  ['vertical', /\bvertica(?:l|is)\b/i],
+  ['módulo', /\bm[oó]dulos?\b/i],
+  ['complemento', /\bcomplementos?\b/i],
+  ['núcleo', /\bn[uú]cleos?\b/i],
+  ['registro', /\bregistros?\b/i],
+  ['workspace', /\bworkspaces?\b/i],
+  ['tenant', /\btenants?\b/i],
+  ['objetivo', /\bobjetivos?\b/i],
+  ['regra', /\bregras?\b/i],
+  ['fluxo', /\bfluxos?\b/i],
+  ['gatilho', /\bgatilhos?\b/i],
+  ['evento', /\beventos?\b/i],
+  ['webhook', /\bwebhooks?\b/i],
+  ['API', /\bapis?\b/i],
+  ['token', /\btokens?\b/i],
+  ['sincronizar', /\bsincroniz(?:a(?:r|ndo|do|da|dos|das|m|mos|[cç][aã]o)|e|ou)?\b/i],
+  ['configuração salva', /\bconfigura[cç](?:[aã]o|ões)\s+salvas?\b/i],
+  ['backend', /\bbackend\b/i],
+  ['prompt', /\bprompts?\b/i],
+];
+
+// Termo de conselho profissional na área da saúde (CRM, CRO, CRP), não jargão técnico de sistema.
+const HEALTH_COUNCIL_REGISTRATION =
+  /\b(?:registro profissional|número do registro|registro no conselho)\b/i;
+
+function findForbiddenUiWords(code: string, file: string) {
+  const cleaned = code.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
+  const lines = cleaned.split('\n');
+  const isMarkupFile = file.endsWith('.tsx') || file.startsWith('src/views/');
+  const hits: { at: string; term: string; snippet: string }[] = [];
+
+  const checkText = (text: string, lineNumber: number) => {
+    for (const [term, pattern] of FORBIDDEN_UI_TERMS) {
+      if (!pattern.test(text)) continue;
+      if (term === 'regra' && REGRA_ALLOWED_PREFIXES.some((prefix) => file.startsWith(prefix)))
+        continue;
+      if (term === 'webhook' && WEBHOOK_ALLOWED_FILES.has(file)) continue;
+      if (term === 'registro' && HEALTH_COUNCIL_REGISTRATION.test(text)) continue;
+      hits.push({ at: `${file}:${lineNumber}`, term, snippet: text.trim().slice(0, 80) });
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/(?<!:)\/\/.*$/, '');
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('import ') || trimmed.startsWith('export type ')) continue;
+
+    for (const match of line.matchAll(/(?<!\w)(['"`])((?:\\.|(?!\1).)*)\1/g)) {
+      const raw = match[2];
+      const before = line.slice(0, match.index ?? 0).trimEnd();
+      if (/^(?:\/|#|\.|https?:|X-|data-|aria-|pz-)/.test(raw)) continue;
+      if (
+        /(?:class|className|inputClass|id|name|for|htmlFor|href|src|type|action|key|value|data-[\w-]+)\s*=\s*$/.test(
+          before,
+        )
+      )
+        continue;
+      if (/(?:===|!==|case|typeof)\s*$/.test(before)) continue;
+      const staticText = match[1] === '`' ? raw.replace(/\$\{[^}]*\}/g, ' ') : raw;
+      if (/^[a-z0-9_.:/-]+$/.test(staticText) && !/[áéíóúâêôãõç]/i.test(staticText)) continue;
+      checkText(staticText, i + 1);
+    }
+  }
+
+  if (isMarkupFile) {
+    const withoutLineComments = cleaned.replace(/(?<!:)\/\/.*$/gm, '');
+    for (const match of withoutLineComments.matchAll(/(?<![=-])>([^<>{}`]+)</g)) {
+      const text = match[1].replace(/\s+/g, ' ').trim();
+      if (!text || /(?:=>|\bconst\b|\blet\b|\breturn\b|\bfunction\b|;|\|\||&&)/.test(text))
+        continue;
+      const lineNumber = withoutLineComments.slice(0, match.index ?? 0).split('\n').length;
+      checkText(text, lineNumber);
+    }
+  }
+  return hits;
+}
+
+test(`Catraca do frontend: forbiddenUiWords não passa de ${MAX_FORBIDDEN_UI_WORDS}`, () => {
+  const hits = ['src/client', 'src/views']
+    .flatMap((dir) => clientFiles(dir))
+    .filter((file) => !UI_VOICE_SKIP_FILES.has(file))
+    .flatMap((file) => findForbiddenUiWords(fs.readFileSync(file, 'utf8'), file));
+  assert.ok(
+    hits.length <= MAX_FORBIDDEN_UI_WORDS,
+    `forbiddenUiWords subiu para ${hits.length} (máximo ${MAX_FORBIDDEN_UI_WORDS}):\n  ${hits
+      .slice(0, 12)
+      .map((hit) => `${hit.at} [${hit.term}] ${hit.snippet}`)
+      .join('\n  ')}`,
+  );
+  assert.equal(
+    hits.length,
+    MAX_FORBIDDEN_UI_WORDS,
+    `forbiddenUiWords caiu para ${hits.length}: baixe MAX_FORBIDDEN_UI_WORDS neste mesmo commit.`,
+  );
+});
+
+test('Catraca de voz da interface detecta jargão técnico e ignora código e exceções', () => {
+  assert.equal(
+    findForbiddenUiWords("showToast('Configurações salvas.');", 'src/client/x.ts').length,
+    1,
+  );
+  assert.equal(findForbiddenUiWords('<p>API Oficial da Meta</p>', 'src/client/x.tsx').length, 1);
+  assert.equal(
+    findForbiddenUiWords("const title = 'Novo workspace';", 'src/client/x.ts').length,
+    1,
+  );
+  assert.equal(
+    findForbiddenUiWords(
+      "apiFetch('/api/catalog', { headers: { 'X-Workspace-Slug': s } });",
+      'src/client/x.ts',
+    ).length,
+    0,
+  );
+  assert.equal(
+    findForbiddenUiWords("label='Registro profissional (CRM/CRO)'", 'src/client/x.tsx').length,
+    0,
+  );
+  assert.equal(
+    findForbiddenUiWords(
+      '<p>Nenhum webhook configurado.</p>',
+      'src/client/channels/connections-screen.tsx',
+    ).length,
+    0,
+  );
+});

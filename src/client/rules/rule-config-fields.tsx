@@ -65,7 +65,7 @@ export function RuleIdentity({
       />
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-3.5">
         <div class="flex flex-col gap-0.5">
-          <span class="text-[13px] text-pz-muted">Objetivo</span>
+          <span class="text-[13px] text-pz-muted">Tipo de atendimento</span>
           <p id="ruleCurrentObjective" class="m-0 text-[15px] font-semibold text-pz-ink">
             {objective ? ruleDescriptions[objective].label : ''}
           </p>
@@ -76,7 +76,7 @@ export function RuleIdentity({
           hidden={!editing || !allowChangeObjective}
           onClick={onChangeObjective}
         >
-          Alterar objetivo
+          Trocar tipo
         </Button>
       </div>
     </Card>

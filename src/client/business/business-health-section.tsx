@@ -95,7 +95,7 @@ export function BusinessHealthSection({
         </div>
         <TextArea
           id="cfgClinicalRules"
-          label="Regras clínicas e biossegurança (opcional)"
+          label="Orientações clínicas e biossegurança (opcional)"
           value={draft.clinicalRules}
           placeholder="Ex.: trazer exames anteriores; chegar 10 minutos antes."
           maxLength={businessTextLimits.clinical_rules}

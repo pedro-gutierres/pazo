@@ -66,21 +66,21 @@ export function OverviewView({ hidden }: { hidden: boolean }) {
                 aria-hidden="true"
                 class="h-5 w-5 shrink-0 rounded-full border border-pz-control"
               ></span>
-              Criar uma regra e testar no simulador (Regras)
+              Preparar o atendimento e testar como cliente (Atendimento)
             </li>
             <li class="flex items-center gap-3 py-2.5 text-sm text-pz-muted">
               <span
                 aria-hidden="true"
                 class="h-5 w-5 shrink-0 rounded-full border border-pz-control"
               ></span>
-              Conectar o WhatsApp ou o Instagram
+              Conectar o WhatsApp ou o Instagram (Conexões)
             </li>
             <li class="flex items-center gap-3 py-2.5 text-sm text-pz-muted">
               <span
                 aria-hidden="true"
                 class="h-5 w-5 shrink-0 rounded-full border border-pz-control"
               ></span>
-              Ligar a IA (Ativação)
+              Ligar a IA (Atendimento)
             </li>
           </ol>
         </section>

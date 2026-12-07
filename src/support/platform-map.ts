@@ -16,14 +16,15 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Visão geral',
     where: 'primeiro item do menu lateral (ou clicando na logo)',
     purpose:
-      'resumo da conta: os negócios da conta, os resultados de cada um e o uso de respostas da IA no mês. Enquanto um negócio não está com a IA ligada, aparece no topo o guia "Primeiros passos" com a ordem: Configurações, Catálogo, Regras (e simulador), conexão do WhatsApp ou Instagram e Ativação; ele some quando a IA é ligada.',
+      'resumo da conta: os negócios da conta, os resultados de cada um, sugestões do próximo passo e o uso de respostas da IA no mês. Enquanto um negócio não está com a IA ligada, aparece no topo o guia "Primeiros passos" com a ordem: Configurações, Catálogo, Conexões (WhatsApp ou Instagram) e Atendimento (com o teste como cliente); ele some quando a IA é ligada.',
     tasks:
       'criar um novo negócio, ver quantas respostas da IA já foram usadas e limitar o uso por negócio.',
   },
   {
     tabs: ['equipe'],
-    name: 'Equipe',
-    where: 'menu lateral, logo abaixo de Visão geral (só para o titular)',
+    name: 'Equipe da conta',
+    where:
+      'ícone de pessoa no canto superior direito > Conta > Equipe da conta (só para o titular)',
     purpose:
       'convidar atendentes e gestores, escolher o papel de cada um e quais negócios cada pessoa pode acessar. Também define o portal da equipe, o endereço próprio onde a equipe faz login.',
   },
@@ -76,9 +77,10 @@ export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['offers', 'catalogo/produtos', 'catalogo/servicos'],
     name: 'Catálogo',
-    where: 'menu lateral > Catálogo (abas Serviços e Produtos)',
+    where:
+      'menu lateral > Catálogo (o nome acompanha o tipo do negócio: Serviços, Produtos ou Cardápio)',
     purpose:
-      'cadastro do que o negócio oferece. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento. As regras só usam itens do catálogo.',
+      'cadastro do que o negócio oferece. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento. Dá para enviar uma foto do catálogo, tabela ou cardápio para a IA extrair os itens e revisar antes de salvar. A IA só oferece e agenda itens do catálogo.',
   },
   {
     tabs: [
@@ -101,14 +103,14 @@ export const platformScreens: PlatformScreen[] = [
     purpose:
       'para quem anuncia: identifica quais conversas vieram de anúncios, envia conversões para a Meta pela CAPI (para os anúncios aprenderem quem compra) e escolhe quais avisos enviar.',
     tasks:
-      'conferir se está funcionando com o botão "Testar envio na Meta" e com o "Histórico de disparos", que mostra cada envio e se deu certo; criar regras de rastreamento por mensagem para identificar a origem de contatos. O aviso de contato de anúncio só é enviado para conversas que começaram num anúncio; agendamentos e vendas podem ser enviados também para contatos orgânicos.',
+      'conferir se está funcionando com o botão "Testar envio na Meta" e com o "Histórico de disparos", que mostra cada envio e se deu certo; criar frases de campanha para identificar a origem de contatos. O aviso de contato de anúncio só é enviado para conversas que começaram num anúncio; agendamentos e vendas podem ser enviados também para contatos orgânicos.',
   },
   {
     tabs: ['workspace-settings'],
     name: 'Configurações',
     where: 'último item do menu lateral',
     purpose:
-      'dados do negócio que a IA usa para responder: nome, como se apresenta, se trabalha sozinho ou com equipe, endereço, horários, atendimento online e informações de saúde quando for o caso. Um alerta aparece no ícone quando falta algo importante.',
+      'dados do negócio que a IA usa para responder (nome, apresentação, equipe, endereço, horários, atendimento online e orientações de saúde quando aplicável), liga/desliga de Mais ferramentas (Funil, Follow-up e Tráfego) e troca do tipo do negócio. Um alerta aparece no ícone quando falta algo importante.',
   },
   {
     tabs: ['account'],

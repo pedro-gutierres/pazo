@@ -39,7 +39,7 @@ export const auditReasons: Record<string, string> = {
   ai_paused: 'IA pausada',
   followup_paused: 'Follow-up pausado',
   configuration_changed: 'Sequência alterada',
-  module_disabled: 'Módulo desativado',
+  module_disabled: 'Follow-up desligado',
   outside_24h_window: 'Fora da janela de envio',
   workspace_paused: 'Atendimento pausado',
   stage_ineligible: 'Estágio inelegível',
@@ -71,7 +71,7 @@ function AuditList({
       <h3 class="m-0 text-[13px] font-semibold text-pz-ink">{title}</h3>
       <PartialListNote shown={entries.length} total={total} rest={rest} />
       {!entries.length ? (
-        <p class={hint}>Nenhum registro.</p>
+        <p class={hint}>Nenhum envio ainda.</p>
       ) : (
         <ul class="m-0 flex list-none flex-col divide-y divide-pz-line rounded-xl border border-pz-line p-0">
           {entries.map((entry, index) => {

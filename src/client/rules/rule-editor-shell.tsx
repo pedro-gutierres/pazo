@@ -64,8 +64,8 @@ export function EditorHeader({
   const title =
     state.step === 1
       ? state.editing
-        ? 'Alterar objetivo'
-        : 'Escolha o objetivo da regra'
+        ? 'Trocar tipo de atendimento'
+        : 'Como a IA deve atender?'
       : state.name || 'Configure a regra';
   return (
     <div class="flex flex-wrap items-end justify-between gap-3">
@@ -117,7 +117,7 @@ export function ObjectivePicker({
         class="m-0 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2"
         data-pazo-field-group
       >
-        <legend class="sr-only">Objetivo da regra</legend>
+        <legend class="sr-only">Tipo de atendimento</legend>
         {ruleObjectives.map((key) => {
           const title = ruleDescriptions[key].label;
           const recommended = state.recommended?.includes(key);
@@ -162,7 +162,7 @@ export function ObjectivePicker({
           {state.editing ? 'Voltar' : 'Cancelar'}
         </Button>
         <Button id="continueRuleObjective" type="submit" variant="primary">
-          {state.editing ? 'Aplicar objetivo' : 'Continuar'}
+          {state.editing ? 'Aplicar tipo' : 'Continuar'}
         </Button>
       </div>
     </div>

@@ -17,7 +17,7 @@ export function inboxHtml(
     effectivePortal.kind === 'team' && effectivePortal.teamRole === 'member'
       ? 'Conversas'
       : workspaceSlug
-        ? 'Regras'
+        ? 'Atendimento'
         : 'Visão geral';
   const billingOffers = Object.entries(offers ?? PLANS).map(([tier, plan]) => ({
     tier,

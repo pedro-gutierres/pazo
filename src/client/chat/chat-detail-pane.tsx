@@ -30,7 +30,7 @@ export function buildAttributionRows(
         : source === 'meta_instagram'
           ? 'Anúncio no Instagram'
           : source === 'text_rule'
-            ? attribution?.source_label || 'Regra de mensagem'
+            ? attribution?.source_label || 'Frase de campanha'
             : source === 'organic'
               ? 'Orgânica'
               : 'Sem atribuição',

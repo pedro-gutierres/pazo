@@ -348,7 +348,7 @@ async function submit() {
     if (pending.length) {
       const confirmed = await confirmRuleAction(
         'Informações incompletas',
-        'O produto ficará indisponível para uso em regras até que você complete o cadastro.\n\n' +
+        'O produto ficará indisponível no atendimento até que você complete o cadastro.\n\n' +
           'Falta preencher ' +
           pending.map((field) => field.toLocaleLowerCase('pt-BR')).join(', ') +
           '.',
@@ -392,7 +392,7 @@ async function submit() {
     current = result.item;
     const savedMessage = service ? 'Serviço salvo.' : 'Produto salvo.';
     if (service && current?.pending.length) {
-      showToast(savedMessage + ' Complete o cadastro para adicioná-lo a uma regra.', 'amber');
+      showToast(savedMessage + ' Complete o cadastro para oferecê-lo no atendimento.', 'amber');
     } else {
       showToast(savedMessage);
     }

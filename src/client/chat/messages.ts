@@ -105,7 +105,7 @@ function deliveryOf(m: ChatMessage) {
   if (m.direction === 'in') return undefined;
   if (m.wa_origin === 'business_app') return 'Enviada pelo celular';
   if (m.wa_origin === 'history') return 'Histórico importado';
-  return m.channel === 'instagram' ? 'Envio confirmado pela Meta' : 'Entregue e sincronizado';
+  return m.channel === 'instagram' ? 'Envio confirmado pela Meta' : 'Entregue';
 }
 
 export function buildMessageLogItems(msgs: ChatMessage[]): LogItem[] {

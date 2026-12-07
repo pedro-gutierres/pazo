@@ -82,11 +82,11 @@ test('Lista vazia, carregando e com erro mostra a mensagem certa', () => {
         dom.container,
       );
     draw('loading');
-    assert.equal(dom.container.textContent, 'Sincronizando conversas…');
+    assert.equal(dom.container.textContent, 'Atualizando conversas…');
     draw('error');
     assert.equal(
       dom.container.querySelector('[role="alert"]')?.textContent,
-      'Erro ao sincronizar conversas. Tentando reconectar…',
+      'Não consegui atualizar as conversas agora. Tentando reconectar…',
     );
     draw('ready');
     assert.equal(

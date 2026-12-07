@@ -79,7 +79,7 @@ export function WhatsAppSettings({ state, ...actions }: Props) {
           disabled={state.busy}
           onClick={actions.onOpenPin}
         >
-          Ver PIN de registro
+          Ver PIN do WhatsApp
         </button>
         <button
           type="button"
@@ -107,7 +107,7 @@ export function WhatsAppSettings({ state, ...actions }: Props) {
       >
         <div class="flex flex-col gap-4">
           <h3 id="whatsappPinTitle" class="m-0 text-base font-semibold text-pz-ink">
-            PIN de registro do WhatsApp
+            PIN do WhatsApp
           </h3>
           <form
             id="whatsappPinForm"

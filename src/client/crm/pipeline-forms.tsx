@@ -6,7 +6,7 @@ const sources = [
   { value: '', label: 'Todas' },
   { value: 'meta_ctwa', label: 'Anúncio no WhatsApp' },
   { value: 'meta_instagram', label: 'Anúncio no Instagram' },
-  { value: 'text_rule', label: 'Regra de texto' },
+  { value: 'text_rule', label: 'Frase de campanha' },
   { value: 'organic', label: 'Orgânica' },
   { value: 'unattributed', label: 'Sem atribuição' },
 ];

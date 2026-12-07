@@ -214,7 +214,7 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
     saving = false;
     draw();
   }
-  showToast('Configurações salvas.', 'emerald');
+  showToast('Tudo pronto por aqui.', 'emerald');
   // O resto do painel (menu, alertas, Agenda) se atualiza depois; uma falha aqui não desfaz o salvo.
   try {
     await loadOnboarding();

@@ -372,14 +372,14 @@ if (overview) {
         objective &&
         losesValues &&
         !(await confirmRuleAction(
-          'Trocar objetivo?',
+          'Trocar tipo de atendimento?',
           'Os campos específicos de “' +
             ruleDescriptions[objective].label +
             '” serão descartados. O nome, as perguntas frequentes e os ajustes da IA serão mantidos.' +
             (choice === 'support' && Array.isArray(draft.objections) && draft.objections.length
               ? ' As objeções também serão descartadas.'
               : ''),
-          'Trocar objetivo',
+          'Trocar tipo',
         ))
       )
         return;

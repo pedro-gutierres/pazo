@@ -135,7 +135,7 @@ function renderSyncStatus(wa: WhatsAppConnectionStatus) {
   const labels: Record<string, string> = {
     pending: 'Aguardando início',
     requesting: 'Solicitando à Meta',
-    syncing: 'Sincronizando',
+    syncing: 'Importando',
     complete: 'Importação concluída',
     declined: 'Compartilhamento recusado',
     failed: 'Falha na importação',
@@ -427,7 +427,7 @@ async function submitPinPassword(currentPassword: string) {
     });
     const data = await response.json();
     if (view === pinView)
-      updateSettings({ pinNotice: response.ok ? 'PIN de registro · ' + data.pin : data.error });
+      updateSettings({ pinNotice: response.ok ? 'PIN do WhatsApp · ' + data.pin : data.error });
   } catch {
     if (view === pinView)
       updateSettings({ pinNotice: 'Não foi possível consultar o PIN. Tente novamente.' });
@@ -442,7 +442,7 @@ async function handleDisconnectWhatsApp(opener?: HTMLButtonElement) {
     {
       title: 'Desconectar o WhatsApp?',
       message: whatsappConnectionState?.has_registration_pin
-        ? 'Guarde o PIN de registro antes de desconectar. O atendimento automático será interrompido.'
+        ? 'Guarde o PIN do WhatsApp antes de desconectar. O atendimento automático será interrompido.'
         : 'O atendimento automático será interrompido até reconectar.',
       action: 'Desconectar WhatsApp',
       danger: true,
@@ -483,14 +483,14 @@ async function sendReviewDemo() {
     const data = await response.json();
     const demoResult =
       response.ok && data.messageId
-        ? 'Envio aceito pela Meta. Confira a entrega nos eventos do webhook. ID da mensagem: ' +
+        ? 'Envio aceito pela Meta. Confira a entrega no histórico. ID da mensagem: ' +
           data.messageId
         : (data.error || 'Não foi possível confirmar o envio.') +
           (Number.isInteger(data.code) ? ' Código da Meta: ' + data.code + '.' : '');
     updateSettings({ demoResult });
   } catch {
     updateSettings({
-      demoResult: 'Não foi possível confirmar o envio. Confira os eventos antes de tentar de novo.',
+      demoResult: 'Não foi possível confirmar o envio. Tente novamente em instantes.',
     });
   } finally {
     updateSettings({ demoPending: false });

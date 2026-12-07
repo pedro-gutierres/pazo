@@ -385,7 +385,7 @@ export function CatalogScreen({
         hidden={!state.returnVisible}
         onClick={actions.onReturn}
       >
-        Voltar à regra
+        Voltar ao atendimento
       </Button>
       <Directory state={state} actions={actions} refs={refs} />
       <CatalogEditor editor={state.editor} actions={actions} refs={refs} />

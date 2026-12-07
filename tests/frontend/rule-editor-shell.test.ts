@@ -49,7 +49,7 @@ test('Cabeçalho do editor mostra o passo só ao criar e o excluir só ao editar
   const creating = setup(EditorHeader, { step: 1 });
   try {
     assert.equal(creating.byId('ruleStep').textContent, 'Passo 1 de 2');
-    assert.equal(creating.byId('ruleEditorHeading').textContent, 'Escolha o objetivo da regra');
+    assert.equal(creating.byId('ruleEditorHeading').textContent, 'Como a IA deve atender?');
     assert.equal(creating.byId('deleteRule').hidden, true);
   } finally {
     creating.cleanup();
@@ -82,7 +82,7 @@ test('Seletor de objetivo marca o objetivo atual e adapta os botões à edição
       /envia o link ou as instruções de pagamento/,
     );
     assert.equal(dom.byId('cancelRuleObjective').textContent, 'Voltar');
-    assert.equal(dom.byId('continueRuleObjective').textContent, 'Aplicar objetivo');
+    assert.equal(dom.byId('continueRuleObjective').textContent, 'Aplicar tipo');
     assert.equal(dom.byId('continueRuleObjective').getAttribute('type'), 'submit');
   } finally {
     dom.cleanup();

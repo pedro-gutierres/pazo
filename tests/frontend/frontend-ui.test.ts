@@ -674,7 +674,7 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     root
       .querySelector('form')!
       .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    for (let tick = 0; tick < 50 && !toasts.includes('Configurações salvas.'); tick++)
+    for (let tick = 0; tick < 50 && !toasts.includes('Tudo pronto por aqui.'); tick++)
       await new Promise((resolve) => setTimeout(resolve, 0));
 
     assert.equal(saved.length, 1);
@@ -697,7 +697,7 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
       'product_delivery',
     ])
       assert.equal(Object.hasOwn(payload, hidden), false, `não sobrescreve ${hidden} escondido`);
-    assert.deepEqual(toasts, ['Configurações salvas.']);
+    assert.deepEqual(toasts, ['Tudo pronto por aqui.']);
     assert.match(status(), /complete também: registro profissional \(CRO\/CRM\)/);
   } finally {
     await window.happyDOM.close();
@@ -3204,7 +3204,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     click('saveCatalogItem');
     const dialog = field('pazoConfirmDialog') as HTMLDialogElement;
     assert.equal(dialog.open, true);
-    assert.match(dialog.textContent!, /Informações incompletas.*indisponível para uso em regras/s);
+    assert.match(dialog.textContent!, /Informações incompletas.*indisponível no atendimento/s);
     assert.equal(writes, 1);
     dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
     await window.happyDOM.whenAsyncComplete();
@@ -6027,7 +6027,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     assert.equal(saveBody.revision, 'equipe-2');
     assert.equal(saveBody.checked, undefined);
     assert.deepEqual(notifications.pop(), [
-      'Serviço salvo. Complete o cadastro para adicioná-lo a uma regra.',
+      'Serviço salvo. Complete o cadastro para oferecê-lo no atendimento.',
       'amber',
     ]);
   } finally {
@@ -7099,7 +7099,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     assert.equal(toast.dataset.toastTone, 'success');
     assert.ok(icon.querySelector('svg[data-icon="circle-check"][aria-hidden="true"]'));
     assert.match(icon.className, /is-success/);
-    assert.equal(doc.getElementById('toastMsg')!.textContent, 'Configurações salvas.');
+    assert.equal(doc.getElementById('toastMsg')!.textContent, 'Tudo pronto por aqui.');
 
     const css = fs.readFileSync('src/styles/panel.css', 'utf8');
     assert.match(css, /\.pz-toast-icon\.is-success \{\s*color: #34d399;/);

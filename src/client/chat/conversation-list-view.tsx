@@ -86,8 +86,8 @@ export function ConversationList({
         )}
       >
         {state.status === 'error'
-          ? 'Erro ao sincronizar conversas. Tentando reconectar…'
-          : 'Sincronizando conversas…'}
+          ? 'Não consegui atualizar as conversas agora. Tentando reconectar…'
+          : 'Atualizando conversas…'}
       </p>
     );
   if (!state.rows.length && !state.contacts.length)

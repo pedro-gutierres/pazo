@@ -14,12 +14,12 @@ const metaFields = {
   whatsapp: [
     ['meta_dataset_id', 'ID do Pixel / Dataset', 'id'],
     ['meta_page_id', 'ID da Página do Facebook (opcional)', 'id'],
-    ['meta_access_token', 'Chave de acesso (Token)', 'secret'],
-    ['meta_test_event_code', 'Código de evento de teste', 'code'],
+    ['meta_access_token', 'Chave de acesso', 'secret'],
+    ['meta_test_event_code', 'Código de teste', 'code'],
   ],
   instagram: [
     ['meta_instagram_dataset_id', 'ID do Dataset do Instagram', 'id'],
-    ['meta_instagram_test_event_code', 'Código de evento de teste do Instagram', 'code'],
+    ['meta_instagram_test_event_code', 'Código de teste do Instagram', 'code'],
   ],
 } as const;
 
@@ -90,7 +90,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                         render();
                       }}
                     />{' '}
-                    Enviar eventos do {name} para a Meta
+                    Enviar avisos do {name} para a Meta
                   </label>
                   <div class="grid gap-3 sm:grid-cols-2">
                     {metaFields[channel].map((field) => {
@@ -114,7 +114,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                           />
                           {kind === 'secret' && (
                             <small id="trackingTokenStatus" class={smallNote}>
-                              {state.hasToken && 'Token salvo'}
+                              {state.hasToken && 'Chave salva'}
                             </small>
                           )}
                         </label>
@@ -124,14 +124,14 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                   {instagram && (
                     <p class={pz.hint}>
                       Use o Dataset vinculado ao perfil profissional e autorize a permissão de
-                      eventos ao conectar o Instagram.
+                      anúncios ao conectar o Instagram.
                     </p>
                   )}
                 </fieldset>
               );
             })}
             <fieldset class={group}>
-              <legend class={legend}>Eventos enviados nos canais habilitados</legend>
+              <legend class={legend}>O que enviar nos canais ligados</legend>
               <div class="grid gap-2 sm:grid-cols-2">
                 {capiEvents.map(([value, label]) => (
                   <label key={value} class={check}>
@@ -183,7 +183,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
 
         <section class={card} aria-labelledby="trackingRulesHeading">
           <h2 id="trackingRulesHeading" class={h2}>
-            Regras de rastreamento por mensagem
+            Identificar origem por frase na mensagem
           </h2>
           <p class={pz.hint}>
             Quando a primeira mensagem do contato contiver uma frase ou código específico, o Pazo
@@ -220,7 +220,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                     </label>
                   ))}
                   <Button variant="ghost" onClick={() => model.removeRule(rule.id)}>
-                    Remover regra
+                    Remover
                   </Button>
                 </div>
               ))}
@@ -233,14 +233,14 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                 disabled={state.rules.length >= 30}
                 class={pz.secondary}
               >
-                Adicionar regra
+                Adicionar frase
               </button>
               <button
                 type="submit"
                 disabled={state.busy.has('rules') || state.busy.has('load')}
                 class={pz.primary}
               >
-                Salvar regras
+                Salvar frases
               </button>
             </div>
           </form>
@@ -280,7 +280,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                   <th scope="col">Horário</th>
                   <th scope="col">Integração</th>
                   <th scope="col">Canal</th>
-                  <th scope="col">Evento</th>
+                  <th scope="col">Aviso</th>
                   <th scope="col">Status</th>
                   <th scope="col">Código HTTP</th>
                   <th scope="col">Detalhes</th>

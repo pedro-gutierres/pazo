@@ -420,7 +420,7 @@ export function AppointmentModal({
               rows={4}
               value={state.notes}
               onInput={(event) => actions.onChange({ notes: event.currentTarget.value })}
-              placeholder="Ex: preferência por horário matutino, observações ou regras específicas..."
+              placeholder="Ex: preferência por horário matutino, observações ou detalhes importantes..."
               class={`${textarea} resize-none`}
             />
           </div>
