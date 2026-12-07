@@ -1,14 +1,7 @@
-import { effect, signal } from '@preact/signals';
-import { h } from 'preact';
-import {
-  type InstagramLogin,
-  InstagramSettings,
-  type InstagramSettingsState,
-} from './instagram-settings';
-import { mountScreen } from '../components/mount';
+import { signal } from '@preact/signals';
+import type { InstagramLogin, InstagramSettingsState } from './instagram-settings';
 import { runConfirmedAction } from '../ui/confirmation-ui';
 import { apiFetch } from '../core/fetch';
-import { dashboardMounts } from '../dashboard/mounts';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 
 const instagramBase = '/api/channels/instagram';
@@ -78,7 +71,7 @@ function showStatus(account: InstagramStatus) {
 }
 
 export async function loadInstagramStatus() {
-  if (!dashboardMounts.instagramSettingsRoot || instagramState.value.busy) return;
+  if (instagramState.value.busy) return;
   try {
     const response = await apiFetch(instagramBase + '/status');
     if (!response.ok) throw new Error();
@@ -121,7 +114,7 @@ export async function loadInstagramStatus() {
 }
 
 async function startConnection(login: InstagramLogin) {
-  if (!dashboardMounts.instagramSettingsRoot || instagramState.value.busy) return;
+  if (instagramState.value.busy) return;
   patchState({ busy: true, notice: '' });
   try {
     const response = await apiFetch(
@@ -139,7 +132,7 @@ async function startConnection(login: InstagramLogin) {
 }
 
 async function disconnectInstagram(opener: HTMLButtonElement) {
-  if (!dashboardMounts.instagramSettingsRoot || instagramState.value.busy) return;
+  if (instagramState.value.busy) return;
   await runConfirmedAction(
     {
       title: 'Desconectar o Instagram?',
@@ -170,17 +163,8 @@ async function disconnectInstagram(opener: HTMLButtonElement) {
   );
 }
 
-if (typeof document !== 'undefined') {
-  effect(() => {
-    const root = dashboardMounts.instagramSettingsRoot;
-    if (!root) return;
-    mountScreen(
-      root,
-      h(InstagramSettings, {
-        state: instagramState.value,
-        onConnect: (login) => void startConnection(login),
-        onDisconnect: (opener) => void disconnectInstagram(opener),
-      }),
-    );
-  });
-}
+export const instagramSettingsState = instagramState;
+export const instagramSettingsActions = {
+  onConnect: (login: InstagramLogin) => void startConnection(login),
+  onDisconnect: (opener: HTMLButtonElement) => void disconnectInstagram(opener),
+};

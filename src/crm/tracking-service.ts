@@ -159,6 +159,11 @@ async function runTestDelivery(
   return { status: 200, body: { success: delivery?.status === 'sent', delivery } };
 }
 
+export async function listPublicWorkspaceWebhooks(db: D1Database, tenantId: string) {
+  const webhooks = await listWorkspaceWebhooks(db, tenantId);
+  return { webhooks: webhooks.map(publicWebhook) };
+}
+
 export async function getTrackingState(db: D1Database, tenantId: string) {
   const [config, hooks, deliveries] = await Promise.all([
     trackingConfig(db, tenantId),

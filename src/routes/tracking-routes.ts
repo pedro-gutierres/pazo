@@ -3,6 +3,7 @@ import {
   capiTestBody,
   getTrackingState,
   getWorkspaceWebhook,
+  listPublicWorkspaceWebhooks,
   patchTrackingConfig,
   removeWorkspaceWebhook,
   saveWorkspaceWebhook,
@@ -36,7 +37,7 @@ export async function handleTrackingRoutes(
   const configRoute = pathname === '/api/workspace/tracking';
   const capiTest = pathname === '/api/workspace/tracking/capi-test';
   if (!configRoute && !capiTest && !webhookRoute) return null;
-  if (!parseWorkspaceModules(tenant).tracking) return disabled();
+  if (!webhookRoute && !parseWorkspaceModules(tenant).tracking) return disabled();
 
   try {
     if (configRoute && method === 'GET') {
@@ -50,6 +51,9 @@ export async function handleTrackingRoutes(
       const body = await readJsonBody(request, capiTestBody, trackingBodyLimit);
       const result = await sendCapiTest(env, tenant, body);
       return jsonResponse(result.body, result.status);
+    }
+    if (webhookRoute && !webhookRoute[1] && method === 'GET') {
+      return jsonResponse(await listPublicWorkspaceWebhooks(env.DB, tenant.id));
     }
     if (webhookRoute && !webhookRoute[1] && method === 'POST') {
       const body = await readJsonBody(request, workspaceWebhookBody, trackingBodyLimit);

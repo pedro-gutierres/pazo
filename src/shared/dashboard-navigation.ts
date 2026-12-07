@@ -5,7 +5,7 @@ export const channelNames: Record<SupportedChannel, string> = {
   instagram: 'Instagram',
 };
 export function connectionTab(channel: SupportedChannel) {
-  return channel + '-conexao';
+  return 'conexoes/' + channel;
 }
 
 export function conversationTab(channel: SupportedChannel) {
@@ -46,6 +46,11 @@ export function canonicalDashboardTab(tab: string, profile?: Pick<BotConfig, 'of
       return 'regras';
     case 'atendimento-ia':
       return 'ativacao';
+    case 'settings':
+    case 'whatsapp-conexao':
+      return 'conexoes/whatsapp';
+    case 'instagram-conexao':
+      return 'conexoes/instagram';
     default:
       return tab;
   }

@@ -2,19 +2,13 @@ import {
   defaultCapiEvents,
   type CapiEvents,
   type TextTrackingRule,
-  type TrackingWebhookEvent,
 } from '../../crm/tracking-contract';
 import type { SupportedChannel } from '../../shared/types';
-import type { DeliveryRow, HookAction } from './tracking-lists';
-import { confirmAction } from '../ui/confirmation-ui';
+import type { DeliveryRow } from './tracking-lists';
 import { apiFetch } from '../core/fetch';
-interface Hook {
+interface HookRef {
   id: string;
   name: string;
-  url: string;
-  events: TrackingWebhookEvent[];
-  active: boolean;
-  has_secret: boolean;
 }
 
 interface DeliverySummary {
@@ -41,14 +35,13 @@ interface TrackingState {
   has_meta_token: boolean;
   capi_events: CapiEvents;
   text_rules: TextTrackingRule[];
-  webhooks: Hook[];
+  webhooks: HookRef[];
   deliveries: DeliverySummary[];
   /** Total do histórico; `deliveries` traz só as 30 mais recentes. */
   deliveries_total: number;
 }
 
 const base = '/api/workspace/tracking';
-const hooksPath = '/api/workspace/webhooks';
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await apiFetch(path, {
@@ -107,19 +100,6 @@ function metaDraft(data?: TrackingState) {
   };
 }
 
-function hookDraft(hook?: Hook) {
-  return {
-    id: hook?.id,
-    name: hook?.name ?? '',
-    url: hook?.url ?? '',
-    active: hook?.active ?? true,
-    has_secret: hook?.has_secret ?? false,
-    secret: '',
-    remove_secret: false,
-    events: [...(hook?.events ?? [])],
-  };
-}
-
 export function createTrackingModel(render: () => void) {
   let saved: TrackingState | undefined;
   let conversationsVersion = 0;
@@ -127,11 +107,9 @@ export function createTrackingModel(render: () => void) {
     meta: metaDraft(),
     hasToken: false,
     rules: [] as TextTrackingRule[],
-    hooks: [] as Hook[],
-    editor: undefined as ReturnType<typeof hookDraft> | undefined,
     logs: [] as DeliveryRow[],
     logsTotal: 0,
-    status: 'Carregando integrações…',
+    status: 'Carregando tráfego…',
     busy: new Set<string>(),
     testOpen: false,
     channel: 'whatsapp' as SupportedChannel,
@@ -171,11 +149,10 @@ export function createTrackingModel(render: () => void) {
       render();
     }
   }
-  async function refresh(hooks = false) {
+  async function refresh() {
     const data = await api<TrackingState>(base);
     state.logs = deliveryRows(data);
     state.logsTotal = data.deliveries_total;
-    if (hooks) state.hooks = data.webhooks;
   }
   async function loadConversations(channel: SupportedChannel) {
     const version = ++conversationsVersion;
@@ -223,7 +200,6 @@ export function createTrackingModel(render: () => void) {
         const data = await api<TrackingState>(base);
         setMeta(data);
         state.rules = data.text_rules.map((rule) => ({ ...rule }));
-        state.hooks = data.webhooks;
       }),
     saveMeta: () =>
       run('meta', async () => {
@@ -265,67 +241,6 @@ export function createTrackingModel(render: () => void) {
     removeRule(id: string) {
       state.rules = state.rules.filter((rule) => rule.id !== id);
       render();
-    },
-    editHook(hook?: Hook) {
-      state.editor = hookDraft(hook);
-      render();
-    },
-    closeHook() {
-      state.editor = undefined;
-      render();
-    },
-    saveHook: () =>
-      run('hook', async () => {
-        const draft = state.editor;
-        if (!draft) return;
-        const path = draft.id ? hooksPath + '/' + encodeURIComponent(draft.id) : hooksPath;
-        await api(path, draft.id ? 'PATCH' : 'POST', {
-          name: draft.name.trim(),
-          url: draft.url.trim(),
-          events: draft.events,
-          active: draft.active,
-          secret: draft.remove_secret ? null : draft.secret.trim(),
-        });
-        if (state.editor === draft) state.editor = undefined;
-        await refresh(true);
-        state.status = 'Webhook salvo.';
-      }),
-    hookAction(kind: HookAction, id: string, button: HTMLButtonElement) {
-      const hook = state.hooks.find((h) => h.id === id);
-      if (!hook) return;
-      if (kind === 'edit') {
-        state.editor = hookDraft(hook);
-        render();
-        return;
-      }
-      return run(kind + id, async () => {
-        const path = hooksPath + '/' + encodeURIComponent(id);
-        if (kind === 'test') {
-          const result = await api<{ success: boolean; delivery: DeliverySummary }>(
-            path + '/test',
-            'POST',
-          );
-          await refresh();
-          state.status = testMessage(result);
-        } else if (kind === 'toggle') {
-          await api(path, 'PATCH', { active: !hook.active });
-          await refresh(true);
-          state.status = hook.active ? 'Webhook pausado.' : 'Webhook ativado.';
-        } else if (
-          await confirmAction({
-            title: 'Excluir webhook?',
-            message: 'O webhook “' + hook.name + '” será excluído.',
-            action: 'Excluir webhook',
-            danger: true,
-            opener: button,
-          })
-        ) {
-          await api(path, 'DELETE');
-          if (state.editor?.id === id) state.editor = undefined;
-          await refresh(true);
-          state.status = 'Webhook excluído.';
-        }
-      });
     },
     reloadLogs: () => run('logs', () => refresh()),
     openTest: () =>

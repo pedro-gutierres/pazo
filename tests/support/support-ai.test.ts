@@ -1,4 +1,4 @@
-import { sidebarSections } from '../../src/client/core/sidebar-items';
+import { allRegisteredSidebarTabs } from '../../src/client/core/sidebar-items';
 import {
   serviceRule,
   handoffRule,
@@ -678,11 +678,11 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
 });
 
 test('Mapa do suporte cobre todo item do menu e identifica a tela atual', async () => {
-  const tabs = sidebarSections.flat().map((item) => item.tab);
-  tabs.push('overview', 'equipe', 'account', 'plan');
+  const tabs = [...allRegisteredSidebarTabs, 'overview', 'equipe', 'account', 'plan'];
   assert.ok(tabs.length > 10);
   for (const tab of tabs) assert.ok(screenForTab(tab), `Tela sem descrição no suporte: ${tab}`);
   assert.equal(screenForTab('#catalogo/servicos')?.name, 'Catálogo');
+  assert.equal(screenForTab('#conexoes/instagram')?.name, 'Conexões');
   assert.equal(screenForTab('desconhecida'), undefined);
   assert.match(platformGuide(), /Simular rascunho/);
 });

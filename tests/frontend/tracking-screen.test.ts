@@ -5,25 +5,17 @@ import { preactDom } from '../helpers/preact-dom';
 import { createTrackingModel } from '../../src/client/tracking/tracking-model';
 import { TrackingScreen } from '../../src/client/tracking/tracking-screen';
 
-test('Rastreamento preserva a edição das regras ao criar e cancelar um webhook', () => {
+test('Tráfego permite adicionar, editar e remover regras de rastreamento por mensagem', () => {
   const dom = preactDom();
   try {
     const model = createTrackingModel(() => render(h(TrackingScreen, { model }), dom.container));
     model.render();
     const button = (id: string) => dom.document.getElementById(id)!;
+    assert.equal(dom.document.getElementById('trackingHookForm'), null);
     button('trackingAddRule').click();
     const phrase = dom.document.querySelector<HTMLInputElement>('[name="matchText"]')!;
     phrase.value = 'Quero saber mais';
     phrase.dispatchEvent(new dom.window.Event('input'));
-    button('trackingNewHook').click();
-    const form = dom.document.getElementById('trackingHookForm')!;
-    assert.equal(form.hidden, false);
-    assert.equal(dom.document.activeElement?.getAttribute('name'), 'name');
-    const subscribed = form.querySelector<HTMLInputElement>('[value="lead.created"]')!;
-    subscribed.click();
-    assert.deepEqual(model.state.editor?.events, ['lead.created']);
-    button('trackingCancelHook').click();
-    assert.equal(form.hidden, true);
     assert.equal(phrase.value, 'Quero saber mais');
     assert.equal(model.state.rules[0].matchText, phrase.value);
     const remove = dom.document.querySelector<HTMLElement>('[data-rule-id] button')!;

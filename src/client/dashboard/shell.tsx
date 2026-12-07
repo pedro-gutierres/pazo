@@ -8,7 +8,6 @@ import { mountScreen } from '../components/mount';
 import { dashboardContext } from '../core/context';
 import { effect } from '@preact/signals';
 import { sidebarPage, sidebarVisibility } from '../core/state';
-import { InstagramConnectionView, WhatsappConnectionView } from './channel-views';
 import { OverviewView } from './overview-view';
 
 function DashboardShell({
@@ -152,8 +151,17 @@ function DashboardShell({
               class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
             ></div>
           </section>
-          <WhatsappConnectionView hidden={view !== 'viewSettings'} />
-          <InstagramConnectionView hidden={view !== 'viewInstagramSettings'} />
+          <section
+            id="viewConnections"
+            data-dashboard-view
+            class={`${hidden('viewConnections')}flex-1 overflow-y-auto`}
+          >
+            <div
+              id="connectionsRoot"
+              ref={dashboardRefs.connectionsRoot}
+              class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4"
+            ></div>
+          </section>
           <section
             id="viewWorkspaceSettings"
             ref={dashboardRefs.viewWorkspaceSettings}

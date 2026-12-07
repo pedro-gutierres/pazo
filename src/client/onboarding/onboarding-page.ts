@@ -166,12 +166,12 @@ function readinessAction(
       : { label: 'Revisar o profissional da regra', tab: 'ativacao', focus: focusRule },
     whatsapp_connection: {
       label: 'Conectar WhatsApp',
-      tab: 'whatsapp-conexao',
+      tab: 'conexoes/whatsapp',
       focus: 'btnLaunchEmbeddedSignup',
     },
     instagram_connection: {
       label: 'Conectar Instagram',
-      tab: 'instagram-conexao',
+      tab: 'conexoes/instagram',
       focus: 'settingsInstagramConnect',
     },
   };

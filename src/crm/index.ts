@@ -82,6 +82,7 @@ export {
 export {
   getTrackingState,
   getWorkspaceWebhook,
+  listPublicWorkspaceWebhooks,
   patchTrackingConfig,
   recordConversion,
   removeWorkspaceWebhook,

@@ -3,8 +3,6 @@ import {
   mountAttendanceSimulation,
   pauseAttendanceSimulation,
 } from '../simulation/simulation-hooks';
-import { loadBusinessSettingsView } from '../channels/whatsapp-connect';
-import { loadInstagramStatus } from '../channels/instagram-connect';
 import { loadBusinessConfig } from '../business/business-page';
 import { activationOffersVertical, loadActivationOffers } from '../activation/activation-offers';
 import { loadRuleChannels } from '../activation/activation-channel-form';
@@ -20,7 +18,6 @@ import {
   canonicalDashboardTab,
   accountOverviewPath,
   isRetiredParameterTab,
-  channelNames,
 } from '../../shared/dashboard-navigation';
 import {
   type ChatChannel,
@@ -133,6 +130,14 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     requiredAddon: 'agenda',
     enter: enterAndFocus,
   },
+  pessoas: {
+    title: 'Equipe',
+    view: 'viewProfessionals',
+    managerOnly: true,
+    enter: ({ focusField }) => {
+      void loadScreen('agenda/profissionais').then(focusField);
+    },
+  },
   crm: {
     title: 'Funil',
     view: 'viewCrm',
@@ -148,20 +153,19 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     loadModule: () => import('../crm/followup-page'),
   },
   tracking: {
-    title: 'Tráfego & Integrações',
+    title: 'Tráfego',
     view: 'viewTracking',
     managerOnly: true,
     requiredAddon: 'tracking',
     loadModule: () => import('../tracking/tracking-page'),
   },
-  settings: {
-    title: 'Conexão do WhatsApp',
-    view: 'viewSettings',
+  conexoes: {
+    title: 'Conexões',
+    view: 'viewConnections',
     managerOnly: true,
-    enter: ({ channel, focusField }) => {
-      if (!channel) return;
-      const loaded = channel === 'instagram' ? loadInstagramStatus() : loadBusinessSettingsView();
-      void Promise.resolve(loaded).then(focusField);
+    loadModule: () => import('../channels/connections-page'),
+    enter: ({ channel, load, focusField }) => {
+      void load({ channel: channel ?? null } as NavigationOptions).then(focusField);
     },
   },
   account: { title: 'Conta', view: 'viewAccount', loadModule: loadSettings },
@@ -235,7 +239,9 @@ function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab:
     chat: whatsappChat,
     'whatsapp-conversas': whatsappChat,
     'instagram-conversas': instagramChat,
-    settings: 'whatsapp-conexao',
+    settings: 'conexoes/whatsapp',
+    'whatsapp-conexao': 'conexoes/whatsapp',
+    'instagram-conexao': 'conexoes/instagram',
   };
   const canonical = (Object.hasOwn(legacy, tabId) ? legacy[tabId] : undefined) ?? tabId;
   if (canonical === whatsappChat || canonical === instagramChat) {
@@ -245,8 +251,8 @@ function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab:
       tab: canonical,
     };
   }
-  const match = canonical.match(/^(whatsapp|instagram)-conexao$/);
-  return match ? { channel: match[1] as ChatChannel, view: 'settings', tab: match[0] } : null;
+  const match = canonical.match(/^conexoes\/(whatsapp|instagram)$/);
+  return match ? { channel: match[1] as ChatChannel, view: 'conexoes', tab: match[0] } : null;
 }
 export let lastNavHash = typeof location !== 'undefined' ? location.hash : '';
 let isNavigating = false;
@@ -347,17 +353,17 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     const menuTab =
       tabId === 'chat'
         ? 'conversas'
-        : tabId === 'agenda/profissionais'
-          ? 'agenda'
-          : currentTab.startsWith('catalogo/')
-            ? 'offers'
-            : currentTab;
+        : tabId === 'conexoes'
+          ? 'conexoes'
+          : tabId === 'agenda/profissionais'
+            ? 'agenda'
+            : currentTab.startsWith('catalogo/')
+              ? 'offers'
+              : currentTab;
     const page = dashboardScreens[tabId];
     if (!page) return;
-    const visibleView =
-      tabId === 'settings' && route?.channel === 'instagram' ? 'viewInstagramSettings' : page.view;
-    const channelName = route && channelNames[route.channel];
-    const title = route && tabId !== 'chat' ? 'Conexão do ' + channelName : page.title;
+    const visibleView = page.view;
+    const title = page.title;
     closeHeaderMenus();
     closeVerticalMenu();
     closeWorkspaceDropdown();

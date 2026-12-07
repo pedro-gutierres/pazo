@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { trackingWebhookEvents } from '../../crm/tracking-contract';
 import { pz } from '../../shared/pz-classes';
 import { Button, PartialListNote } from '../components';
-import { TrackingHooks, DeliveryRows } from './tracking-lists';
+import { DeliveryRows } from './tracking-lists';
 import type { TrackingModel } from './tracking-model';
 const card = pz.panel + ' flex flex-col gap-4 p-5';
 const h2 = 'm-0 text-base font-semibold text-pz-ink';
@@ -35,26 +34,15 @@ const ruleFields = [
   ['sourceLabel', 'Origem', 100],
   ['campaignLabel', 'Campanha', 100],
 ] as const;
-const eventLabels = {
-  'lead.created': 'Novo lead (lead.created)',
-  'ai.handoff': 'Transferido para a equipe (ai.handoff)',
-  'appointment.created': 'Agendamento criado (appointment.created)',
-  'appointment.confirmed': 'Agendamento confirmado (appointment.confirmed)',
-  'conversion.recorded': 'Venda registrada (conversion.recorded)',
-};
 
 export function TrackingScreen({ model }: { model: TrackingModel }) {
   const { state, render } = model;
-  const { meta, editor } = state;
+  const { meta } = state;
   const dialog = useRef<HTMLDialogElement>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     if (state.testOpen && dialog.current && !dialog.current.open) dialog.current.showModal();
     if (!state.testOpen && dialog.current?.open) dialog.current.close();
   }, [state.testOpen]);
-  useLayoutEffect(() => {
-    if (editor) nameInput.current?.focus();
-  }, [editor]);
   return (
     <>
       <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
@@ -255,162 +243,6 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                 Salvar regras
               </button>
             </div>
-          </form>
-        </section>
-
-        <section class={card} aria-labelledby="trackingHooksHeading">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="trackingHooksHeading" class={h2}>
-              Webhooks (enviar eventos para outras ferramentas)
-            </h2>
-            <button
-              type="button"
-              id="trackingNewHook"
-              onClick={() => void model.editHook()}
-              disabled={state.hooks.length >= 5}
-              class={pz.secondary}
-            >
-              Adicionar webhook
-            </button>
-          </div>
-          <p class={pz.hint}>
-            Conecte o Pazo ao n8n, Make, Zapier ou ao seu próprio sistema para receber avisos em
-            tempo real.
-          </p>
-          <div id="trackingHookList" class="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <TrackingHooks hooks={state.hooks} busy={state.busy} onAction={model.hookAction} />
-          </div>
-          <form
-            id="trackingHookForm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void model.saveHook();
-            }}
-            hidden={!editor}
-            class="flex flex-col gap-4 rounded-lg border border-pz-line p-4"
-          >
-            {editor && (
-              <>
-                <h3 id="trackingHookFormHeading" class="m-0 text-sm font-semibold text-pz-ink">
-                  {editor.id ? 'Editar webhook' : 'Novo webhook'}
-                </h3>
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <label class={pz.field}>
-                    Nome
-                    <input
-                      name="name"
-                      ref={nameInput}
-                      value={editor.name}
-                      onInput={(e) => {
-                        editor.name = e.currentTarget.value;
-                      }}
-                      required
-                      maxLength={120}
-                      class={pz.control + ' max-w-sm'}
-                    />
-                  </label>
-                  <label class={pz.field}>
-                    Endereço de destino (URL HTTPS)
-                    <input
-                      name="url"
-                      value={editor.url}
-                      onInput={(e) => {
-                        editor.url = e.currentTarget.value;
-                      }}
-                      type="url"
-                      required
-                      maxLength={2048}
-                      placeholder="https://"
-                      class={pz.control}
-                    />
-                  </label>
-                  <label class={pz.field}>
-                    Chave de segurança / HMAC (opcional)
-                    <input
-                      name="secret"
-                      value={editor.secret}
-                      onInput={(e) => {
-                        editor.secret = e.currentTarget.value;
-                      }}
-                      type="password"
-                      autoComplete="off"
-                      maxLength={512}
-                      class={pz.control}
-                    />
-                    <small id="trackingSecretStatus" class={smallNote}>
-                      {editor.has_secret && 'Segredo salvo'}
-                    </small>
-                  </label>
-                  <label class={check + ' self-end pb-2.5'}>
-                    <input
-                      type="checkbox"
-                      name="active"
-                      checked={editor.active}
-                      onChange={(e) => {
-                        editor.active = e.currentTarget.checked;
-                        render();
-                      }}
-                      class={pz.checkbox}
-                    />{' '}
-                    Webhook ativo
-                  </label>
-                </div>
-                <label id="trackingRemoveSecretLabel" class={check} hidden={!editor.has_secret}>
-                  <input
-                    type="checkbox"
-                    name="remove_secret"
-                    checked={editor.remove_secret}
-                    onChange={(e) => {
-                      editor.remove_secret = e.currentTarget.checked;
-                      render();
-                    }}
-                    class={pz.checkbox}
-                  />{' '}
-                  Remover segredo salvo
-                </label>
-                <fieldset class={group}>
-                  <legend class={legend}>Eventos assinados</legend>
-                  <div class="grid gap-2 sm:grid-cols-2">
-                    {trackingWebhookEvents.map((event) => (
-                      <label key={event} class={check}>
-                        <input
-                          type="checkbox"
-                          name="events"
-                          value={event}
-                          class={pz.checkbox}
-                          checked={editor?.events.includes(event) ?? false}
-                          onChange={(e) => {
-                            if (!editor) return;
-                            editor.events = e.currentTarget.checked
-                              ? [...editor.events, event]
-                              : editor.events.filter((v) => v !== event);
-                            render();
-                          }}
-                        />{' '}
-                        {eventLabels[event]}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <div class="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={state.busy.has('hook') || state.busy.has('load')}
-                    class={pz.primary}
-                  >
-                    Salvar webhook
-                  </button>
-                  <button
-                    type="button"
-                    id="trackingCancelHook"
-                    onClick={() => void model.closeHook()}
-                    class={pz.secondary}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </>
-            )}
           </form>
         </section>
 

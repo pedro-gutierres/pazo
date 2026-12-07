@@ -326,7 +326,7 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     ],
     suggestedIntegrations: [],
     asksSoloOrTeam: true,
-    defaultAddons: ['crm', 'followup', 'tracking'],
+    defaultAddons: ['crm', 'followup'],
     nicheTemplates: [
       {
         id: 'real_estate',
@@ -402,7 +402,7 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
       { id: 'mercado_pago', label: 'Mercado Pago', available: false },
     ],
     asksSoloOrTeam: true,
-    defaultAddons: ['crm', 'followup', 'tracking'],
+    defaultAddons: ['crm', 'followup'],
     nicheTemplates: [
       {
         id: 'infoproduct',
@@ -420,6 +420,8 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
   },
 };
 
+export const MAX_WORKSPACE_MENU_ITEMS = 8;
+
 export function isVerticalId(value: unknown): value is VerticalId {
   return typeof value === 'string' && (VERTICAL_IDS as readonly string[]).includes(value);
 }
@@ -434,6 +436,25 @@ export function isAddonId(value: unknown): value is AddonId {
 
 export function getClientVertical(id: VerticalId): VerticalClientDefinition {
   return VERTICAL_CLIENT_REGISTRY[id];
+}
+
+export function resolveNicheTemplate(
+  vertical: VerticalId,
+  nicheTemplate?: string | null,
+): VerticalNicheTemplate | null {
+  if (!nicheTemplate) return null;
+  return (
+    VERTICAL_CLIENT_REGISTRY[vertical].nicheTemplates.find((t) => t.id === nicheTemplate) ?? null
+  );
+}
+
+export function resolveVerticalVocabulary(
+  vertical: VerticalId,
+  nicheTemplate?: string | null,
+): VerticalVocabulary {
+  const base = VERTICAL_CLIENT_REGISTRY[vertical].vocabulary;
+  const template = resolveNicheTemplate(vertical, nicheTemplate);
+  return template?.vocabularyOverride ? { ...base, ...template.vocabularyOverride } : base;
 }
 
 export function listClientVerticals(): readonly VerticalClientDefinition[] {

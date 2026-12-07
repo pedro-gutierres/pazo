@@ -169,7 +169,7 @@ function computeAiUi(
           text: canManage
             ? 'Reconecte a conta para a IA e a equipe voltarem a responder por aqui.'
             : 'Peça a quem administra o negócio para reconectar a conta.',
-          nav: 'instagram-conexao',
+          nav: 'conexoes/instagram',
           actionLabel: 'Reconectar Instagram',
           canManage,
         }

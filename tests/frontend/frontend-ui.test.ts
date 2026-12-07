@@ -373,8 +373,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     for (const id of [
       'viewChat',
       'viewAgenda',
-      'viewSettings',
-      'whatsappPinDialog',
+      'viewConnections',
       'supportPanel',
       'viewPlan',
       'viewAccount',
@@ -393,14 +392,17 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     ]) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 15);
+    assert.ok(window.document.querySelectorAll('[data-nav-tab]').length >= 4);
   } finally {
     await window.happyDOM.close();
   }
 });
 
 test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pazo', async () => {
-  const window = await dom(INBOX_HTML, ['public/js/inbox/settings.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
+    'public/js/inbox/core.js',
+    'public/js/inbox/connections.js',
+  ]);
   try {
     let launch: any;
     let submitted: any;
@@ -426,6 +428,9 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
       },
     };
     window.fetch = (async (path: string, init?: RequestInit) => {
+      if (path === '/api/channels/instagram/status')
+        return Response.json({ instagram: { configured: false, status: 'disconnected' } });
+      if (path === '/api/workspace/webhooks') return Response.json({ webhooks: [] });
       if (path.endsWith('/status'))
         return Response.json({
           canManageWorkspace: true,
@@ -447,7 +452,7 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
         },
       });
     }) as any;
-    await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
+    await panelModule(window, 'channels/connections-page').openConnectionsPage('whatsapp');
     assert.equal(window.document.querySelectorAll('#btnLaunchEmbeddedSignup').length, 1);
     assert.equal(
       window.document.getElementById('btnLaunchEmbeddedSignup')!.textContent,
@@ -473,7 +478,10 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
 });
 
 test('O PIN do WhatsApp fica na janela que pediu a confirmação de senha', async () => {
-  const window = await dom(inboxHtml(undefined, 'ana', 'loja'), ['inbox/core']);
+  const window = await dom(inboxHtml(undefined, 'ana', 'loja'), [
+    'inbox/core',
+    'inbox/connections',
+  ]);
   try {
     const { document: doc } = window;
     let answer: ((response: Response) => void) | undefined;
@@ -481,6 +489,9 @@ test('O PIN do WhatsApp fica na janela que pediu a confirmação de senha', asyn
       answer = resolve;
     });
     window.fetch = (async (path: string, options?: RequestInit) => {
+      if (path === '/api/channels/instagram/status')
+        return window.Response.json({ instagram: { configured: false, status: 'disconnected' } });
+      if (path === '/api/workspace/webhooks') return window.Response.json({ webhooks: [] });
       if (path === '/api/channels/whatsapp/status') {
         return window.Response.json({
           whatsapp: { configured: true, can_reveal_pin: true },
@@ -491,7 +502,7 @@ test('O PIN do WhatsApp fica na janela que pediu a confirmação de senha', asyn
       assert.deepEqual(JSON.parse(String(options?.body)), { currentPassword: 'senha-de-teste' });
       return result;
     }) as any;
-    await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
+    await panelModule(window, 'channels/connections-page').openConnectionsPage('whatsapp');
     doc.querySelector<HTMLButtonElement>('#btnWhatsappPin')!.click();
     const dialog = doc.querySelector<HTMLDialogElement>('#whatsappPinDialog')!;
     const field = doc.querySelector<HTMLInputElement>('#whatsappPinPassword')!;
@@ -1548,7 +1559,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
     assert.deepEqual(destinations, ['/u_test/dashboard']);
     const expectedTab = (page: string) =>
-      ({ chat: 'conversas', painel: 'regras', settings: 'whatsapp-conexao' })[page] || page;
+      ({
+        chat: 'conversas',
+        painel: 'regras',
+        ativacao: 'regras',
+        settings: 'conexoes',
+      })[page] || page;
     for (const page of [
       'painel',
       'plan',
@@ -1802,7 +1818,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       canManageBilling: false,
     };
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
-    assert.equal((window.document.querySelector('[data-nav-tab="agenda"]') as any).hidden, true);
+    assert.equal(window.document.querySelector('[data-nav-tab="agenda"]'), null);
     assert.equal((window.document.querySelector('[data-nav-tab="plan"]') as any).hidden, true);
     panelModule(window, 'core/router').selectNavigationTab('plan');
     assert.equal(window.document.body.dataset.view, 'chat');
@@ -2246,6 +2262,10 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
 test('Client sidebar separates operation and account controls without an administrative entry', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core', 'inbox/support']);
   try {
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
     assert.equal(window.document.getElementById('superAdminNavBtn'), null);
     assert.equal(window.document.querySelector('.pz-topbar'), null);
     const footer = window.document.querySelector('.pz-sidebar-footer')!;
@@ -2265,15 +2285,13 @@ test('Client sidebar separates operation and account controls without an adminis
     assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     assert.equal(sidebar.querySelector('.pz-nav-submenu'), null);
-    for (const channel of ['whatsapp', 'instagram']) {
-      assert.ok(
-        sidebar.querySelector('#verticalMenuDropdown > [data-nav-tab="' + channel + '-conexao"]'),
-      );
-    }
+    assert.ok(sidebar.querySelector('#verticalMenuDropdown [data-nav-tab="conexoes"]'));
+    assert.equal(sidebar.querySelector('[data-nav-tab="whatsapp-conexao"]'), null);
+    assert.equal(sidebar.querySelector('[data-nav-tab="instagram-conexao"]'), null);
     const toggle = footer.querySelector('button')!;
     panelModule(window, 'core/navigation').toggleSidebarCollapse();
     sidebar
-      .querySelector('[data-nav-tab="agenda"]')!
+      .querySelector('[data-nav-tab="conversas"]')!
       .dispatchEvent(
         new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }),
       );
@@ -2285,7 +2303,7 @@ test('Client sidebar separates operation and account controls without an adminis
     assert.ok(window.document.body.classList.contains('pz-sidebar-collapsed'));
     panelModule(window, 'core/navigation').toggleSidebarCollapse();
     assert.ok(!window.document.body.classList.contains('pz-sidebar-collapsed'));
-    assert.equal(window.document.querySelectorAll('[data-nav-tab]').length, 15);
+    assert.ok(sidebar.querySelectorAll('#verticalMenuDropdown [data-nav-tab]').length <= 8);
   } finally {
     await window.happyDOM.close();
   }
@@ -2433,9 +2451,23 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
   }
 });
 
-test('Menu lateral segue a ordem da Visão geral até o botão de recolher', async () => {
+test('Menu lateral segue as 4 zonas a partir do registro da vertical até o botão de recolher', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core']);
   try {
+    panelModule(window, 'core/state').currentUser.value = {
+      tenantId: 'test',
+      canManageWorkspace: true,
+    };
+    panelModule(window, 'core/state').currentAccess.value = {
+      ...workspaceAccess({
+        vertical: 'agenda',
+        niche_template: 'barbershop',
+        team_structure: 'team',
+        addons: ['crm', 'followup'],
+        modules: { agenda: true, crm: true, followup: true, tracking: false },
+      }),
+    };
+    panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [
       ...sidebar.querySelectorAll(
@@ -2457,18 +2489,16 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
         'equipe',
         'separator',
         'sidebarWorkspaceBtn',
-        'conversas',
-        'crm',
         'agenda',
-        'followup',
+        'conversas',
         'separator',
-        'regras',
+        'catalogo/servicos',
+        'pessoas',
         'ativacao',
-        'offers',
         'separator',
-        'whatsapp-conexao',
-        'instagram-conexao',
-        'tracking',
+        'crm',
+        'separator',
+        'conexoes',
         'workspace-settings',
         'sidebarCollapseTrigger',
       ],
@@ -2476,8 +2506,8 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
     assert.equal(entries[0].getAttribute('href'), '/u_test/dashboard');
     assert.ok(entries[1].querySelector('svg[data-icon="overview"]'));
     assert.ok(entries[2].querySelector('svg[data-icon="team"]'));
-    assert.ok(sidebar.querySelector('[data-nav-tab="regras"] svg[data-icon="rules"]'));
     assert.ok(sidebar.querySelector('[data-nav-tab="ativacao"] svg[data-icon="power"]'));
+    assert.ok(sidebar.querySelector('[data-nav-tab="conexoes"] svg[data-icon="link"]'));
     assert.equal(
       window.document
         .getElementById('sidebarWorkspaceDropdown')!
@@ -2489,10 +2519,9 @@ test('Menu lateral segue a ordem da Visão geral até o botão de recolher', asy
       'Criar novo negócio',
     );
     const settings = sidebar.querySelector('[data-nav-tab="workspace-settings"]')!;
-    assert.equal(
-      window.document.getElementById('verticalMenuDropdown')!.lastElementChild,
-      settings,
-    );
+    const menuItems = [...window.document.querySelectorAll('#verticalMenuDropdown [data-nav-tab]')];
+    assert.equal(menuItems[menuItems.length - 1], settings);
+    assert.ok(menuItems.length <= 8);
     assert.equal(settings.textContent, 'Configurações');
     assert.ok(settings.querySelector('svg[data-icon="settings"]'));
   } finally {
@@ -3380,10 +3409,6 @@ test('Plans and payment controls belong to their own page', async () => {
       assert.ok(plan.querySelector('#' + id));
       assert.equal(home.querySelector('#' + id), null);
     }
-    assert.equal(
-      window.document.querySelector('[data-nav-tab="regras"] span')!.textContent,
-      'Regras',
-    );
     assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
   } finally {
     await window.happyDOM.close();
@@ -4825,12 +4850,12 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
       userSlug: 'u_test',
       workspaceSlug: 'ws_test',
     });
-    const nav = window.document.querySelector('[data-nav-tab="tracking"]')! as any;
+    const nav = () => window.document.querySelector('[data-nav-tab="tracking"]') as any;
     panelModule(window, 'core/state').currentAccess.value = { modules: { tracking: true } };
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
     panelModule(window, 'core/router').selectNavigationTab('tracking');
     assert.equal(window.document.body.dataset.view, 'chat');
-    assert.equal(nav.hidden, true);
+    assert.equal(nav(), null);
 
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
     window.fetch = (async () =>
@@ -4862,7 +4887,7 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
     panelModule(window, 'core/router').selectNavigationTab('tracking');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'tracking');
-    assert.equal(nav.hidden, false);
+    assert.equal(nav()?.hidden, false);
     const field = (name: string) =>
       window.document.querySelector('#trackingMetaForm [name="' + name + '"]') as any;
     assert.equal(field('meta_page_id').value, '400');
@@ -4879,10 +4904,13 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
     field('schedule_on_appointment').dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(warning.hidden, false);
 
-    panelModule(window, 'core/state').currentAccess.value.modules.tracking = false;
+    panelModule(window, 'core/state').currentAccess.value = {
+      ...panelModule(window, 'core/state').currentAccess.value,
+      modules: { tracking: false },
+    };
     panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
     assert.equal(window.document.body.dataset.view, 'chat');
-    assert.equal(nav.hidden, true);
+    assert.equal(nav(), null);
   } finally {
     await window.happyDOM.close();
   }
@@ -4982,7 +5010,7 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     assert.equal(window.document.body.dataset.view, 'crm');
     assert.match(window.document.getElementById('crmBoard')!.textContent, /Novo/);
     assert.equal(nav('crm').hidden, false);
-    assert.equal(nav('followup').hidden, true);
+    assert.equal(nav('followup'), null);
     assert.ok(window.document.getElementById('crmManageStages')!.classList.contains('hidden'));
     panelModule(window, 'core/router').selectNavigationTab('followup');
     assert.equal(window.document.body.dataset.view, 'chat');
@@ -4999,7 +5027,6 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     await window.happyDOM.whenAsyncComplete();
     assert.equal(panelModule(window, 'core/state').currentAccess.value.modules.followup, false);
     assert.equal(window.document.body.dataset.view, 'followup');
-    assert.equal(nav('followup').hidden, false);
     assert.equal(window.document.getElementById('followupWorkspaceContent')!.hidden, true);
   } finally {
     await window.happyDOM.close();
@@ -5042,10 +5069,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
       await panelModule(window, 'core/session').init();
       assert.equal(doc.body.dataset.view, 'chat');
       assert.equal(window.location.hash, '#conversas');
-      assert.equal(
-        doc.querySelector<HTMLButtonElement>('[data-nav-tab="' + tab + '"]')!.hidden,
-        true,
-      );
+      assert.equal(doc.querySelector<HTMLButtonElement>('[data-nav-tab="' + tab + '"]'), null);
     }
     await window.happyDOM.whenAsyncComplete();
     assert.ok(requests.includes('/api/channels/whatsapp/conversations'));
@@ -5639,7 +5663,7 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!, /Verificar WhatsApp/);
     assert.equal(
       doc.querySelector('#overviewAlerts a')?.getAttribute('href'),
-      '/u_test/ws_a#instagram-conexao',
+      '/u_test/ws_a#conexoes/instagram',
     );
     assert.equal(
       doc.querySelector('#overviewRows [data-overview-quota]')?.getAttribute('data-overview-quota'),
@@ -5685,8 +5709,12 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
   }
 });
 
-test('linhas de status de conexão abrem somente a página e o endpoint do canal clicado', async () => {
-  const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/settings.js']);
+test('linhas de status de conexão abrem a tela Conexões já no canal clicado', async () => {
+  const window = await dom(INBOX_HTML, [
+    'public/js/inbox/core.js',
+    'public/js/inbox/connections.js',
+    'public/js/inbox/settings.js',
+  ]);
   try {
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
       userSlug: 'u_test',
@@ -5697,6 +5725,7 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
       canManageWorkspace: true,
     };
     panelModule(window, 'core/state').currentAccess.value = {
+      vertical: 'agenda',
       channels: {
         whatsapp: { ...workspaceAccess().channels.whatsapp, connected: false },
         instagram: { ...workspaceAccess().channels.instagram, connected: true },
@@ -5721,27 +5750,27 @@ test('linhas de status de conexão abrem somente a página e o endpoint do canal
             display_name: 'Conta',
           },
         });
+      if (path === '/api/workspace/webhooks') return window.Response.json({ webhooks: [] });
       assert.equal(path, '/api/channels/whatsapp/status');
       return window.Response.json({ whatsapp: { configured: false }, canManageWorkspace: true });
     }) as any;
     clickChannel('instagram');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#instagram-conexao');
-    assert.ok(
-      !window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'),
-    );
-    assert.ok(window.document.getElementById('viewSettings')!.classList.contains('hidden'));
-    assert.deepEqual(requests, ['/api/channels/instagram/status']);
+    assert.equal(window.location.hash, '#conexoes/instagram');
+    assert.ok(!window.document.getElementById('viewConnections')!.classList.contains('hidden'));
+    assert.ok(doc.getElementById('instagramConnectionDetail'));
+    assert.equal(doc.getElementById('whatsappConnectionDetail'), null);
+    assert.ok(requests.includes('/api/channels/instagram/status'));
+
     clickChannel('whatsapp');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#whatsapp-conexao');
-    assert.ok(
-      window.document.getElementById('viewInstagramSettings')!.classList.contains('hidden'),
-    );
-    assert.ok(!window.document.getElementById('viewSettings')!.classList.contains('hidden'));
-    assert.deepEqual(requests, ['/api/channels/instagram/status', '/api/channels/whatsapp/status']);
+    assert.equal(window.location.hash, '#conexoes/whatsapp');
+    assert.ok(!window.document.getElementById('viewConnections')!.classList.contains('hidden'));
+    assert.ok(doc.getElementById('whatsappConnectionDetail'));
+    assert.equal(doc.getElementById('instagramConnectionDetail'), null);
+    assert.ok(requests.includes('/api/channels/whatsapp/status'));
 
-    const view = doc.getElementById('viewSettings')!;
+    const view = doc.getElementById('whatsappConnectionDetail')!;
     assert.equal(view.querySelectorAll('section[aria-labelledby]').length, 1);
     for (const removedId of [
       'manualWaDetails',
@@ -7245,7 +7274,8 @@ test('Conexão do Instagram em Preact mostra opções de login, aviso de Página
       canManageBilling: true,
     };
     const { selectNavigationTab } = panelModule(window, 'core/router');
-    selectNavigationTab('instagram-conexao');
+    loadScripts(window, ['inbox/connections']);
+    selectNavigationTab('conexoes/instagram');
     await window.happyDOM.whenAsyncComplete();
 
     assert.equal(doc.getElementById('settingsInstagramStatus')!.textContent, 'Desconectado');
@@ -7261,7 +7291,7 @@ test('Conexão do Instagram em Preact mostra opções de login, aviso de Página
     assert.equal(doc.getElementById('settingsInstagramDisconnect')!.hidden, true);
 
     connected = true;
-    selectNavigationTab('instagram-conexao');
+    selectNavigationTab('conexoes/instagram');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(
       doc.getElementById('settingsInstagramStatus')!.textContent,

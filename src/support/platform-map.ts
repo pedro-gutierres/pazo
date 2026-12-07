@@ -51,11 +51,11 @@ export const platformScreens: PlatformScreen[] = [
       'calendário com os agendamentos feitos pela IA ou pela equipe, confirmações e horários bloqueados (folgas, feriados, compromissos). Quando um horário passa, ele aparece em "Para confirmar": o negócio diz se o atendimento aconteceu e foi pago, ainda não pagou (fica em "A receber") ou se o cliente não compareceu, e o Pazo registra a venda com o preço do catálogo e atualiza o funil. O que ninguém confirmar em 14 dias é concluído sem venda, com uma nota.',
   },
   {
-    tabs: ['agenda/profissionais'],
-    name: 'Profissionais',
-    where: 'menu lateral > Agenda > Profissionais',
+    tabs: ['agenda/profissionais', 'pessoas'],
+    name: 'Equipe',
+    where: 'menu lateral > Equipe (quando o negócio trabalha com mais de uma pessoa)',
     purpose:
-      'cadastro de quem atende: dias e horários de trabalho, intervalo e quais serviços cada profissional faz. A IA usa esses horários para agendar.',
+      'cadastro de quem atende no negócio: dias e horários de trabalho, intervalo, papéis e quais serviços cada pessoa faz. A IA usa esses horários para agendar.',
   },
   {
     tabs: ['followup'],
@@ -88,27 +88,27 @@ export const platformScreens: PlatformScreen[] = [
       'cadastro do que o negócio oferece. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento. As regras só usam itens do catálogo.',
   },
   {
-    tabs: ['whatsapp-conexao', 'settings'],
-    name: 'WhatsApp (conexão)',
-    where: 'menu lateral > WhatsApp',
+    tabs: [
+      'conexoes',
+      'conexoes/whatsapp',
+      'conexoes/instagram',
+      'whatsapp-conexao',
+      'instagram-conexao',
+      'settings',
+    ],
+    name: 'Conexões',
+    where: 'menu lateral > Conexões',
     purpose:
-      'conecta o número de WhatsApp Business à plataforma pelo login da Meta e mostra o status da conexão.',
-  },
-  {
-    tabs: ['instagram-conexao'],
-    name: 'Instagram (conexão)',
-    where: 'menu lateral > Instagram',
-    purpose:
-      'conecta a conta profissional do Instagram (ligada a uma Página do Facebook) para a IA responder no Direct.',
+      'conecta o WhatsApp Business e o Instagram profissional do negócio e concentra integrações e webhooks (em Avançado).',
   },
   {
     tabs: ['tracking'],
-    name: 'Tráfego & Integrações',
-    where: 'menu lateral > Tráfego & Integrações',
+    name: 'Tráfego',
+    where: 'menu lateral > Tráfego',
     purpose:
-      'para quem anuncia: identifica quais conversas vieram de anúncios, envia conversões para a Meta pela CAPI (para os anúncios aprenderem quem compra), escolhe quais eventos enviar e manda eventos para outras ferramentas por webhook.',
+      'para quem anuncia: identifica quais conversas vieram de anúncios, envia conversões para a Meta pela CAPI (para os anúncios aprenderem quem compra) e escolhe quais avisos enviar.',
     tasks:
-      'conferir se está funcionando com o botão "Testar envio na Meta" e com o "Histórico de disparos", que mostra cada envio e se deu certo; criar regras de rastreamento por mensagem para identificar a origem de contatos. O evento de lead de anúncio só é enviado para conversas que começaram num anúncio; eventos como agendamento e venda podem ser enviados também para contatos orgânicos.',
+      'conferir se está funcionando com o botão "Testar envio na Meta" e com o "Histórico de disparos", que mostra cada envio e se deu certo; criar regras de rastreamento por mensagem para identificar a origem de contatos. O aviso de contato de anúncio só é enviado para conversas que começaram num anúncio; agendamentos e vendas podem ser enviados também para contatos orgânicos.',
   },
   {
     tabs: ['workspace-settings'],

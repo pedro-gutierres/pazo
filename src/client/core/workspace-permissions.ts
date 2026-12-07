@@ -59,7 +59,8 @@ export function syncWorkspaceGatingUI() {
   if (hasWs && !crmEnabled) hiddenTabs.add('crm');
   if (!followupEnabled) hiddenTabs.add('followup');
   if (hasWs && !canManage) {
-    for (const tab of ['regras', 'ativacao', 'offers', 'workspace-settings']) hiddenTabs.add(tab);
+    for (const tab of ['regras', 'ativacao', 'offers', 'conexoes', 'pessoas', 'workspace-settings'])
+      hiddenTabs.add(tab);
   }
   sidebarVisibility.value = { canManage: !hasWs || canManage, hiddenTabs };
   const activeTab = document.body.dataset.view;

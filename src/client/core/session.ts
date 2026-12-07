@@ -73,7 +73,7 @@ export async function init() {
     !location.hash &&
     isWorkspaceSelected() &&
     new URLSearchParams(location.search).has('instagram_connection');
-  selectNavigationTab(instagramReturn ? 'instagram-conexao' : tab);
+  selectNavigationTab(instagramReturn ? 'conexoes/instagram' : tab);
   revealAccountEntry();
   syncWorkspaceGatingUI();
   if (onboardingRefreshIntervalRef.value) clearInterval(onboardingRefreshIntervalRef.value);

@@ -3,6 +3,7 @@ import { effect } from '@preact/signals';
 import { Fragment } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { accountOverviewPath } from '../../shared/dashboard-navigation';
+import { isVerticalId, resolveNicheTemplate } from '../../shared/vertical-contract';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
 import {
@@ -25,6 +26,7 @@ import {
   sidebarPage,
   sidebarVisibility,
   sidebarWorkspaceOpen,
+  teamStructure,
 } from './state';
 import {
   availableWorkspaces,
@@ -35,10 +37,11 @@ import {
   openCreateWorkspaceModal,
 } from './workspaces';
 import { WorkspaceSelector, type WorkspaceSelectorProps } from './workspace-selector';
-import { sidebarSections, type SidebarItem } from './sidebar-items';
+import { buildWorkspaceSidebarZones, type SidebarItem, type SidebarZone } from './sidebar-items';
 
 type SidebarProps = {
   workspace: WorkspaceSelectorProps;
+  zones: readonly SidebarZone[];
   title: string;
   businessSubtitle: string;
   currentTab: string;
@@ -82,10 +85,15 @@ function Sidebar(props: SidebarProps) {
     return () => document.removeEventListener('click', closeOutside);
   }, []);
 
-  const navItem = ({ tab, label, icon: name }: SidebarItem) => {
-    const channel = name === 'whatsapp' || name === 'instagram' ? name : undefined;
+  const navItem = ({ tab, label, icon: name }: Pick<SidebarItem, 'tab' | 'label' | 'icon'>) => {
     const isSettings = tab === 'workspace-settings';
     const warning = isSettings && props.settingsWarning;
+    const active =
+      props.currentTab === tab ||
+      (tab.startsWith('catalogo/') && props.currentTab === 'offers') ||
+      (tab === 'pessoas' && props.currentTab === 'agenda/profissionais') ||
+      (tab === 'regras' && props.currentTab === 'ativacao') ||
+      (tab === 'ativacao' && props.currentTab === 'regras');
     return (
       <button
         key={tab}
@@ -93,15 +101,13 @@ function Sidebar(props: SidebarProps) {
         id={isSettings ? 'workspaceSettingsIconBtn' : undefined}
         class="pz-nav-item"
         data-nav-tab={tab}
-        data-channel-admin={channel ? '' : undefined}
-        data-channel-theme={channel}
-        hidden={props.hiddenTabs.has(tab) || Boolean(channel && !props.canManage)}
-        aria-current={props.currentTab === tab ? 'page' : undefined}
+        hidden={props.hiddenTabs.has(tab)}
+        aria-current={active ? 'page' : undefined}
         aria-label={warning ? `${label} — ${warning}` : label}
-        title={warning || (channel ? undefined : label)}
+        title={warning || label}
         onClick={() => props.onTab(tab)}
       >
-        <PazoIcon name={name} class={channel ? 'pz-nav-icon pz-nav-channel-icon' : 'pz-nav-icon'} />
+        <PazoIcon name={name} class="pz-nav-icon" />
         <span>{label}</span>
         {tab === 'agenda' && (
           <span
@@ -184,16 +190,14 @@ function Sidebar(props: SidebarProps) {
           hidden={!props.hasWorkspace}
           ref={menu}
         >
-          {sidebarSections.map((section, index) => (
-            <Fragment key={section[0]?.tab}>
+          {props.zones.map((zone, index) => (
+            <Fragment key={zone.id}>
               {index > 0 && (
-                <hr
-                  class="pz-nav-group-divider border-0"
-                  data-channel-admin
-                  hidden={!props.canManage}
-                />
+                <hr class="pz-nav-group-divider border-0" data-nav-zone-divider={zone.id} />
               )}
-              {section.map(navItem)}
+              <div class="contents" data-nav-zone={zone.id}>
+                {zone.items.map(navItem)}
+              </div>
             </Fragment>
           ))}
         </nav>
@@ -254,6 +258,24 @@ export function mountSidebar() {
     const hasWorkspace = isWorkspaceSelected();
     const visibility = sidebarVisibility.value;
     const page = sidebarPage.value;
+    const access = currentAccess.value;
+    const canManage =
+      visibility?.canManage ??
+      (hasWorkspace ? currentUser.value?.canManageWorkspace === true : true);
+    const vertical =
+      access?.vertical && isVerticalId(access.vertical) ? access.vertical : 'consultive';
+    const isTeam = teamStructure.value === 'team';
+    const zones = hasWorkspace
+      ? buildWorkspaceSidebarZones({
+          vertical,
+          nicheTemplate: access?.niche_template ?? null,
+          addons: access?.addons,
+          modules: access?.modules,
+          isTeam,
+          canManage,
+        })
+      : [];
+    const template = resolveNicheTemplate(vertical, access?.niche_template ?? null);
     mountScreen(
       root,
       <Sidebar
@@ -278,32 +300,23 @@ export function mountSidebar() {
             openCreateWorkspaceModal();
           },
         }}
-        title={page?.title || (teamMember ? 'Conversas' : hasWorkspace ? 'Regras' : 'Visão geral')}
+        zones={zones}
+        title={
+          page?.title || (teamMember ? 'Conversas' : hasWorkspace ? 'Atendimento' : 'Visão geral')
+        }
         businessSubtitle={
-          currentAccess.value
-            ? currentAccess.value.modules?.health
-              ? 'Saúde'
-              : 'Negócio'
+          access
+            ? template?.label || (access.modules?.health ? 'Saúde' : 'Negócio')
             : 'Seu espaço no Pazo'
         }
         currentTab={page?.tab || (!hasWorkspace ? 'overview' : '')}
         hasWorkspace={hasWorkspace}
         hiddenTabs={
-          visibility?.hiddenTabs ||
-          new Set([
-            'equipe',
-            ...(teamMember ? ['overview'] : []),
-            ...(hasWorkspace
-              ? sidebarSections
-                  .flat()
-                  .filter((item) => item.tab !== 'conversas')
-                  .map((item) => item.tab)
-              : []),
-          ])
+          visibility?.hiddenTabs || new Set(['equipe', ...(teamMember ? ['overview'] : [])])
         }
         teamPortal={teamPortal}
         teamMember={teamMember}
-        canManage={visibility?.canManage ?? !hasWorkspace}
+        canManage={canManage}
         userSlug={dashboardContext?.userSlug || currentUser.value?.slug}
         collapsed={sidebarCollapsed.value}
         mobileOpen={sidebarMobileOpen.value}

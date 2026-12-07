@@ -59,7 +59,7 @@ export const firstStepList = [
     tab: 'catalogo/servicos',
   },
   { key: 'rule', label: 'Criar uma regra e testar no simulador', where: 'Regras', tab: 'regras' },
-  { key: 'channel', label: 'Conectar o WhatsApp ou o Instagram', tab: 'whatsapp-conexao' },
+  { key: 'channel', label: 'Conectar o WhatsApp ou o Instagram', tab: 'conexoes/whatsapp' },
   { key: 'active', label: 'Ligar a IA', where: 'Ativação', tab: 'ativacao' },
 ] as const;
 

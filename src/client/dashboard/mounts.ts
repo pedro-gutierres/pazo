@@ -39,8 +39,7 @@ export const dashboardMounts = {
   overviewEmptyState: null as HTMLElement | null,
   overviewContent: null as HTMLDivElement | null,
   btnCreateFirstWorkspace: null as HTMLButtonElement | null,
-  whatsappSettingsRoot: null as HTMLDivElement | null,
-  instagramSettingsRoot: null as HTMLDivElement | null,
+  connectionsRoot: null as HTMLDivElement | null,
 };
 
 type Mount = keyof typeof dashboardMounts;
@@ -91,6 +90,5 @@ export const dashboardRefs = {
   overviewEmptyState: capture('overviewEmptyState'),
   overviewContent: capture('overviewContent'),
   btnCreateFirstWorkspace: capture('btnCreateFirstWorkspace'),
-  whatsappSettingsRoot: capture('whatsappSettingsRoot'),
-  instagramSettingsRoot: capture('instagramSettingsRoot'),
+  connectionsRoot: capture('connectionsRoot'),
 };

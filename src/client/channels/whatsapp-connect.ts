@@ -1,8 +1,5 @@
-import { dashboardMounts } from '../dashboard/mounts';
-import { effect, signal } from '@preact/signals';
-import { h } from 'preact';
-import { mountScreen } from '../components/mount';
-import { WhatsAppSettings, type WhatsAppSettingsState } from './whatsapp-settings';
+import { signal } from '@preact/signals';
+import type { WhatsAppSettingsState } from './whatsapp-settings';
 import { sidebarPage } from '../core/state';
 import { applyCommercialLocks, loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
@@ -159,7 +156,7 @@ function renderSyncStatus(wa: WhatsAppConnectionStatus) {
   updateSettings({ sync: description });
   if (sync.some((item) => ['pending', 'requesting', 'syncing'].includes(item.status))) {
     syncTimer = setTimeout(async () => {
-      if (sidebarPage.value?.view !== 'viewSettings' || esBusy) return;
+      if (sidebarPage.value?.view !== 'viewConnections' || esBusy) return;
       try {
         const response = await apiFetch('/api/channels/whatsapp/status');
         if (response.ok && whatsappConnectionState === wa && !esBusy) {
@@ -500,33 +497,26 @@ async function sendReviewDemo() {
   }
 }
 
-const settingsRoot = dashboardMounts.whatsappSettingsRoot;
-if (settingsRoot) {
-  effect(() => {
-    mountScreen(
-      settingsRoot,
-      h(WhatsAppSettings, {
-        state: settings.value,
-        onConnect: () => {
-          void launchMetaEmbeddedSignup();
-        },
-        onDisconnect: (opener) => {
-          void handleDisconnectWhatsApp(opener);
-        },
-        onOpenPin: openWhatsAppPin,
-        onClosePin: closeWhatsAppPin,
-        onPinPassword: (password) => {
-          void submitPinPassword(password);
-        },
-        onDemo: () => {
-          void sendReviewDemo();
-        },
-      }),
-    );
-  });
-}
+const whatsappSettingsActions = {
+  onConnect: () => {
+    void launchMetaEmbeddedSignup();
+  },
+  onDisconnect: (opener: HTMLButtonElement) => {
+    void handleDisconnectWhatsApp(opener);
+  },
+  onOpenPin: openWhatsAppPin,
+  onClosePin: closeWhatsAppPin,
+  onPinPassword: (password: string) => {
+    void submitPinPassword(password);
+  },
+  onDemo: () => {
+    void sendReviewDemo();
+  },
+};
 
 export {
+  settings as whatsappSettingsState,
+  whatsappSettingsActions,
   loadBusinessSettingsView,
   renderWhatsappSettingsCard,
   ensureMetaSdkLoaded,

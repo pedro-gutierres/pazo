@@ -753,7 +753,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     const result = await call('/callback?state=' + state + '&code=123', owner, 'GET', 'b');
     assert.match(
       result.headers.get('location')!,
-      /\/account\/a\?instagram_connection=connected#instagram-conexao$/,
+      /\/account\/a\?instagram_connection=connected#conexoes\/instagram$/,
     );
     const account = db.sqlite
       .prepare("SELECT * FROM channel_accounts WHERE channel='instagram'")

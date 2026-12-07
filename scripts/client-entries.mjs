@@ -4,6 +4,7 @@
 // Módulos carregados pelo roteador na primeira visita à tela.
 const lazyPanels = [
   ['inbox/catalog', 'catalog/catalog-page.ts'],
+  ['inbox/connections', 'channels/connections-page.ts'],
   ['inbox/rules', 'rules/rules-page.ts'],
   ['inbox/settings', 'business/settings-page.ts'],
   ['inbox/tracking', 'tracking/tracking-page.ts'],
