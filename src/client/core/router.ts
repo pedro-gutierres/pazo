@@ -124,19 +124,11 @@ const dashboardScreens: Record<string, DashboardScreen> = {
       focusField();
     },
   },
-  'agenda/profissionais': {
-    title: 'Profissionais',
-    view: 'viewProfessionals',
-    requiredAddon: 'agenda',
-    enter: enterAndFocus,
-  },
   pessoas: {
     title: 'Equipe',
-    view: 'viewProfessionals',
+    view: 'viewPeople',
     managerOnly: true,
-    enter: ({ focusField }) => {
-      void loadScreen('agenda/profissionais').then(focusField);
-    },
+    enter: enterAndFocus,
   },
   crm: {
     title: 'Funil',
@@ -312,7 +304,12 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     tabId = canonicalDashboardTab(tabId, currentAccess.value);
     if (!hasWorkspace && tabId !== 'account' && (tabId !== 'equipe' || !teamNavAvailable()))
       tabId = 'overview';
-    if (tabId === 'equipe' && !teamNavAvailable()) tabId = hasWorkspace ? 'chat' : 'overview';
+    if (tabId === 'equipe' && !teamNavAvailable() && hasWorkspace) {
+      // Gestores da conta ainda podem abrir Equipe da conta a partir de Conta ou Equipe do negócio.
+      if (isTeamPortal()) tabId = 'chat';
+    } else if (tabId === 'equipe' && !teamNavAvailable() && !hasWorkspace && isTeamPortal()) {
+      tabId = 'overview';
+    }
     if (tabId === 'overview' && isTeamMember()) tabId = 'chat';
     const retiredTab = isRetiredParameterTab(tabId) ? tabId : null;
     if (retiredTab) tabId = 'unavailable';
@@ -341,8 +338,6 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     ) {
       tabId = 'chat';
       route = channelRoute(conversationTab(route?.channel || activeChannel.value));
-    } else if (tabId === 'agenda/profissionais' && !canManage) {
-      tabId = 'agenda';
     }
     const currentTab = retiredTab || route?.tab || tabId;
     const menuTab =
@@ -350,11 +345,9 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
         ? 'conversas'
         : tabId === 'conexoes'
           ? 'conexoes'
-          : tabId === 'agenda/profissionais'
-            ? 'agenda'
-            : currentTab.startsWith('catalogo/')
-              ? 'offers'
-              : currentTab;
+          : currentTab.startsWith('catalogo/')
+            ? 'offers'
+            : currentTab;
     const page = dashboardScreens[tabId];
     if (!page) return;
     const visibleView = page.view;

@@ -823,7 +823,7 @@ test('Agenda individual simplifica os formulários e mantém aberta a gestão de
 
     assert.equal(doc.getElementById('agendaProfessionalsLink')!.hidden, false);
     panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
-    assert.equal(doc.body.dataset.view, 'agenda/profissionais');
+    assert.equal(doc.body.dataset.view, 'pessoas');
 
     // Catálogo de serviços não mostra seletor de profissionais nem botão cadastrar profissional,
     // e traz Modalidade obrigatória com 3 opções e pré-selecionada para online
@@ -6098,15 +6098,11 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     panelModule(window, 'core/router').selectNavigationTab('agenda');
     await settle();
     failLoad = true;
-    assert.equal(field('agendaProfessionalsLink').getAttribute('href'), '#agenda/profissionais');
+    assert.equal(field('agendaProfessionalsLink').getAttribute('href'), '#pessoas');
     click('agendaProfessionalsLink');
     await settle();
-    assert.equal(window.location.hash, '#agenda/profissionais');
-    assert.equal(
-      document.querySelector('[data-nav-tab="agenda"]')?.getAttribute('aria-current'),
-      'page',
-    );
-    assert.equal(field('viewProfessionals').classList.contains('hidden'), false);
+    assert.equal(window.location.hash, '#pessoas');
+    assert.equal(field('viewPeople').classList.contains('hidden'), false);
     assert.equal(modal.classList.contains('hidden'), true);
     assert.equal(
       field('professionalsStatus').textContent,
@@ -6198,25 +6194,47 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     rowAction('Reativar');
     await settle();
     assert.match(list.textContent!, /Ativo/);
-    rowAction('Excluir');
+    // Adicionar a segunda pessoa dispara a pergunta de transição sozinho → equipe.
+    click('createProfessional');
+    input('profName').value = 'Lucas';
+    form.requestSubmit();
+    await settle();
+    assert.equal(
+      document.getElementById('pazoConfirmTitle')?.textContent,
+      'Agora vocês são duas pessoas',
+    );
+    assert.equal(
+      document.getElementById('pazoConfirmMessage')?.textContent,
+      'Quer que os clientes escolham com quem marcar?',
+    );
     document.querySelector<HTMLButtonElement>('#pazoConfirmDialog [data-confirm-accept]')!.click();
     await settle();
+    const removeAll = async () => {
+      while (list.querySelector('[data-prof-action="delete"]')) {
+        (list.querySelector('[data-prof-action="delete"]') as HTMLButtonElement).click();
+        document
+          .querySelector<HTMLButtonElement>('#pazoConfirmDialog [data-confirm-accept]')!
+          .click();
+        await settle();
+      }
+    };
+    await removeAll();
     assert.equal(field('professionalsStatus').textContent, 'Nenhum profissional cadastrado.');
 
-    field('viewProfessionals').querySelector('a')!.click();
+    field('viewPeople').querySelector('a')!.click();
     await settle();
     assert.equal(document.body.dataset.view, 'agenda');
     panelModule(window, 'core/state').currentUser.value = {
       tenantId: 'test',
       canManageWorkspace: false,
     };
-    panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
-    assert.equal(document.body.dataset.view, 'agenda');
+    panelModule(window, 'core/router').selectNavigationTab('pessoas');
+    assert.equal(document.body.dataset.view, 'chat');
     assert.equal(field('agendaProfessionalsLink').classList.contains('hidden'), true);
     panelModule(window, 'core/state').currentUser.value.canManageWorkspace = true;
     panelModule(window, 'core/state').currentAccess.value.modules.agenda = false;
-    panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
-    assert.equal(document.body.dataset.view, 'chat');
+    panelModule(window, 'core/router').selectNavigationTab('pessoas');
+    assert.equal(document.body.dataset.view, 'pessoas');
   } finally {
     await window.happyDOM.close();
   }

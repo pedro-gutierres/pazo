@@ -108,10 +108,10 @@ function DashboardShell({
                   <a
                     id="agendaProfessionalsLink"
                     data-manage-workspace
-                    href="#agenda/profissionais"
+                    href="#pessoas"
                     class={cx(pz.secondary, !canManage && 'hidden')}
                   >
-                    Profissionais{' '}
+                    Equipe{' '}
                     <span
                       id="profCountBadge"
                       ref={dashboardRefs.profCountBadge}
@@ -142,9 +142,9 @@ function DashboardShell({
             </div>
           </section>
           <section
-            id="viewProfessionals"
+            id="viewPeople"
             data-dashboard-view
-            class={`${hidden('viewProfessionals')}flex-1 overflow-y-auto`}
+            class={`${hidden('viewPeople')}flex-1 overflow-y-auto`}
             aria-labelledby="dashboardPageHeader"
           >
             <div

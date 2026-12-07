@@ -52,6 +52,8 @@ export function canonicalDashboardTab(tab: string, profile?: Pick<BotConfig, 'of
       return 'conexoes/whatsapp';
     case 'instagram-conexao':
       return 'conexoes/instagram';
+    case 'agenda/profissionais':
+      return 'pessoas';
     default:
       return tab;
   }

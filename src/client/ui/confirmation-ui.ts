@@ -4,6 +4,7 @@ export interface ConfirmationOptions {
   title: string;
   message?: string;
   action: string;
+  cancel?: string;
   danger?: boolean;
   opener?: HTMLElement | null;
 }
@@ -34,7 +35,7 @@ function ConfirmationContent({
           ref: cancelRef,
           onClick: () => modal.close('cancel'),
         },
-        'Cancelar',
+        options.cancel || 'Cancelar',
       ),
       h(
         'button',

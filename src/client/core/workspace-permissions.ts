@@ -70,8 +70,8 @@ export function syncWorkspaceGatingUI() {
       (!canManage && activeTab === 'workspace-settings'))
   )
     selectNavigationTab('chat');
-  if (hasWs && activeTab === 'agenda/profissionais' && (!canManage || modules?.agenda !== true)) {
-    selectNavigationTab('agenda');
+  if (hasWs && activeTab === 'pessoas' && !canManage) {
+    selectNavigationTab('chat');
   }
   chatHooks.refresh();
   syncSettingsWarningBadge();

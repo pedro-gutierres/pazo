@@ -9,6 +9,8 @@ export type ProfessionalCard = {
   days: string;
   hours: string;
   services: string;
+  roles?: string[];
+  showSchedule?: boolean;
 };
 
 const action =
@@ -51,14 +53,25 @@ export function ProfessionalCards({
               {item.active ? 'Ativo' : 'Pausado'}
             </Badge>
           </div>
-          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-            <dt class="text-pz-muted">Dias</dt>
-            <dd class="m-0 text-pz-ink">{item.days}</dd>
-            <dt class="text-pz-muted">Horário</dt>
-            <dd class="m-0 tabular-nums text-pz-ink">{item.hours}</dd>
-            <dt class="text-pz-muted">Serviços</dt>
-            <dd class="m-0 text-pz-ink">{item.services}</dd>
-          </dl>
+          {item.roles && item.roles.length > 0 && (
+            <div class="flex flex-wrap gap-1.5">
+              {item.roles.map((role) => (
+                <Badge key={role} tone="neutral">
+                  {role}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {item.showSchedule !== false && (
+            <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+              <dt class="text-pz-muted">Dias</dt>
+              <dd class="m-0 text-pz-ink">{item.days}</dd>
+              <dt class="text-pz-muted">Horário</dt>
+              <dd class="m-0 tabular-nums text-pz-ink">{item.hours}</dd>
+              <dt class="text-pz-muted">Serviços</dt>
+              <dd class="m-0 text-pz-ink">{item.services}</dd>
+            </dl>
+          )}
           <div class="flex flex-wrap items-center gap-1.5 border-t border-pz-line pt-3">
             <button
               type="button"

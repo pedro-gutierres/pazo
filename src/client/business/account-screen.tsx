@@ -8,6 +8,7 @@ const inputClass = cx(controlClass, 'h-11');
 export type AccountActions = {
   saveEmail: (email: string) => Promise<void>;
   savePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  openAccountTeam?: () => void;
 };
 
 export function AccountScreen({
@@ -240,6 +241,21 @@ export function AccountScreen({
           </div>
         </div>
       </form>
+      {canEditEmail && actions.openAccountTeam && (
+        <section id="accountTeamCard" class={panel}>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="m-0 text-base font-semibold text-pz-ink">Equipe da conta</h3>
+              <p class="m-0 mt-1 text-[13px] text-pz-muted">
+                Convide pessoas para entrar no painel e escolha quais negócios cada uma acessa.
+              </p>
+            </div>
+            <Button id="btnOpenAccountTeam" onClick={actions.openAccountTeam}>
+              Gerenciar acessos
+            </Button>
+          </div>
+        </section>
+      )}
     </>
   );
 }

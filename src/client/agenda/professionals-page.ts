@@ -2,7 +2,7 @@ import { dashboardMounts } from '../dashboard/mounts';
 import { loadBusinessConfig } from '../business/business-page';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { loadAgendaBlocks } from './agenda-blocks';
-import { runConfirmedAction } from '../ui/confirmation-ui';
+import { confirmAction, runConfirmedAction } from '../ui/confirmation-ui';
 import { formError, showFieldErrors } from '../ui/form-ui';
 import { refresh as refreshControls, close as closeControls } from '../ui/ui';
 import { apiFetch, apiJson } from '../core/fetch';
@@ -40,10 +40,11 @@ import {
 import { showToast } from '../core/feedback';
 import { registerScreen } from '../core/screens';
 import { catalogApi } from '../catalog/catalog-api';
+import { isTeamPortal, selectNavigationTab } from '../core/router';
 import { currentUser, currentCatalog, professionals, currentAccess } from '../core/state';
 import { reportError } from '../core/report';
 
-const professionalsView = 'agenda/profissionais';
+const professionalsView = 'pessoas';
 let professionalLoad = 0;
 
 type ActiveDialog = ProfessionalDialogOptions & {
@@ -60,6 +61,8 @@ const screen: ProfessionalsScreenState = {
   failed: false,
   status: '',
   items: [],
+  showAgendaBackLink: true,
+  showAccountTeamLink: false,
 };
 
 const modal: ProfessionalModalState = {
@@ -75,6 +78,10 @@ const modal: ProfessionalModalState = {
 
 function buildCards(): ProfessionalCard[] {
   const services = catalogServices(currentCatalog.value);
+  const showSchedule =
+    !currentAccess.value ||
+    currentAccess.value.vertical === 'agenda' ||
+    currentAccess.value.modules?.agenda === true;
   return professionals.value.map((p) => {
     const days = parseProfWorkingDays(p.working_days)
       .map((d) => PROF_WEEKDAY_SHORT[d] || '')
@@ -86,6 +93,7 @@ function buildCards(): ProfessionalCard[] {
     );
     const breakText =
       p.break_start && p.break_end ? ' · Almoço ' + p.break_start + '–' + p.break_end : '';
+    const roles = showSchedule ? ['Atende clientes', 'Recebe conversas'] : ['Recebe conversas'];
     return {
       id: Number(p.id),
       name: p.name,
@@ -102,13 +110,20 @@ function buildCards(): ProfessionalCard[] {
             : offers.length
               ? offers.length + ' serviços'
               : 'Nenhum serviço',
+      roles,
+      showSchedule,
     };
   });
 }
 
 function drawScreen() {
   const root = dashboardMounts.professionalsRoot;
-  if (root) mountScreen(root, h(ProfessionalsScreen, { state: { ...screen }, actions }));
+  if (!root) return;
+  const access = currentAccess.value;
+  screen.showAgendaBackLink =
+    !access || access.vertical === 'agenda' || access.modules?.agenda === true;
+  screen.showAccountTeamLink = !isTeamPortal();
+  mountScreen(root, h(ProfessionalsScreen, { state: { ...screen }, actions }));
 }
 
 function drawModal() {
@@ -289,6 +304,7 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
   if (!dialog || dialog.saving) return;
   const id = dialog.professionalId;
   const previous = dialog.professional;
+  const wasSolo = !id && professionals.value.filter((item) => item.active).length === 1;
   const updateServices = !previous || values.servicesChanged;
   const catalogScope = { mode: 'only', ids: values.serviceIds };
 
@@ -392,6 +408,22 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
     } else if (document.body.dataset.view === professionalsView) {
       const restoreFocus = document.activeElement?.isSameNode(dialog.opener);
       await loadProfessionals();
+      if (wasSolo && professionals.value.filter((item) => item.active).length >= 2) {
+        const allowChoice = await confirmAction({
+          title: 'Agora vocês são duas pessoas',
+          message: 'Quer que os clientes escolham com quem marcar?',
+          action: 'Sim, deixar escolher',
+          cancel: 'Não precisa',
+        });
+        showToast(
+          allowChoice
+            ? 'Pronto! Agora a equipe aparece no menu e os clientes podem escolher com quem marcar.'
+            : 'Pronto! A equipe já aparece no menu e a IA busca o próximo horário livre.',
+          'emerald',
+        );
+      } else {
+        showToast(id ? 'Pessoa atualizada!' : 'Pessoa adicionada à equipe!', 'emerald');
+      }
       if (
         restoreFocus &&
         document.body.dataset.view === professionalsView &&
@@ -402,8 +434,9 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
           document.getElementById('createProfessional')
         )?.focus();
       }
+    } else {
+      showToast(id ? 'Pessoa atualizada!' : 'Pessoa adicionada à equipe!', 'emerald');
     }
-    showToast(id ? 'Profissional atualizado!' : 'Profissional cadastrado!', 'emerald');
   } catch (err) {
     if (activeDialog === dialog) {
       formError(
@@ -450,6 +483,7 @@ async function handleDeleteProfessional(id: number) {
 const actions: ProfessionalsScreenActions = {
   onCreate: (opener) => openProfessionalsModal({ opener }),
   onRetry: () => void loadProfessionals(),
+  onOpenAccountTeam: () => selectNavigationTab('equipe'),
   onEdit: (id, opener) => openProfessionalsModal({ opener, professionalId: id }),
   onToggle: (id, nextActive) => void toggleProfessionalActive(id, nextActive),
   onDelete: (id) => void handleDeleteProfessional(id),
