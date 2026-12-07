@@ -1,3 +1,4 @@
+import { parseWorkspaceModules } from '../account';
 import {
   bookableCatalogServices,
   catalogServices,
@@ -8,10 +9,14 @@ import { AppError } from '../shared/errors';
 import type { ProfessionalRecord, Tenant } from '../shared/types';
 import type { CreateProfessionalInput, UpdateProfessionalInput } from './agenda-contract';
 import {
+  createBusinessPersonOnly,
   createProfessional,
+  deleteBusinessPersonOnly,
   deleteProfessional,
   getProfessionalById,
+  listBusinessDirectoryPeople,
   listProfessionals,
+  updateBusinessPersonOnly,
   updateProfessional,
 } from './professionals-repo';
 
@@ -68,8 +73,12 @@ export async function listProfessionalsDirectory(
   tenant: Tenant,
   activeOnly: boolean,
 ) {
-  const professionals = await listProfessionals(db, tenant.id, activeOnly);
+  const hasAgenda = parseWorkspaceModules(tenant).agenda;
+  const professionals = hasAgenda
+    ? await listProfessionals(db, tenant.id, activeOnly)
+    : await listBusinessDirectoryPeople(db, tenant.id, activeOnly);
   if (activeOnly) return { professionals };
+  if (!hasAgenda) return { professionals, services: [] };
   const services = bookableCatalogServices(tenant.catalog).map(({ id, name, duration }) => ({
     id,
     name,
@@ -88,7 +97,19 @@ export async function registerProfessional(
 ) {
   const name = input.name?.trim();
   if (!name) {
-    throw new AppError(400, undefined, 'Nome do profissional é obrigatório.');
+    throw new AppError(400, undefined, 'Informe o nome da pessoa.');
+  }
+  if (input.roles && input.roles.length === 0) {
+    throw new AppError(400, undefined, 'Selecione pelo menos um papel para a pessoa.');
+  }
+  if (!parseWorkspaceModules(tenant).agenda) {
+    const id = await createBusinessPersonOnly(db, tenant.id, {
+      name,
+      roles: input.roles ?? ['handoff'],
+      croCrm: input.croCrm,
+      active: input.active,
+    });
+    return { success: true, id };
   }
 
   const startHour = normalizeProfessionalTime(input.startHour) ?? '08:00';
@@ -117,6 +138,7 @@ export async function registerProfessional(
     catalogScope,
     color: input.color,
     active: input.active,
+    roles: input.roles,
   });
   return { success: true, id };
 }
@@ -129,6 +151,19 @@ export async function modifyProfessional(
   const { id, ...fields } = input;
   if (!id) {
     throw new AppError(400, undefined, 'id obrigatório');
+  }
+  if (fields.roles && fields.roles.length === 0) {
+    throw new AppError(400, undefined, 'Selecione pelo menos um papel para a pessoa.');
+  }
+  if (!parseWorkspaceModules(tenant).agenda) {
+    const updated = await updateBusinessPersonOnly(db, tenant.id, id, {
+      name: fields.name,
+      roles: fields.roles,
+      croCrm: fields.croCrm,
+      active: fields.active,
+    });
+    if (!updated) throw new AppError(404, undefined, 'Pessoa não encontrada.');
+    return { success: true };
   }
 
   if (fields.workingDays?.length === 0) {
@@ -177,6 +212,12 @@ export async function modifyProfessional(
 }
 
 export async function removeProfessional(db: D1Database, tenant: Tenant, id: number) {
+  if (!parseWorkspaceModules(tenant).agenda) {
+    if (!(await deleteBusinessPersonOnly(db, tenant.id, id))) {
+      throw new AppError(404, undefined, 'Pessoa não encontrada.');
+    }
+    return { success: true };
+  }
   try {
     if (!(await deleteProfessional(db, tenant.id, id))) {
       throw new AppError(404, undefined, 'Profissional não encontrado.');

@@ -4,6 +4,7 @@ import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../bill
 import {
   activePeopleCountSql,
   businessAddonsJsonSql,
+  parseBusinessAddons,
   teamStructureForPeople,
   parseWorkspaceModules,
   teamMemberHasWorkspaceSql,
@@ -245,6 +246,7 @@ export async function accountOverview(
       slug: tenant.slug || tenant.id,
       name: tenant.name,
       vertical: tenant.vertical,
+      addons: parseBusinessAddons(tenant.addons_json),
       owns,
       metrics: rowMetrics,
       agenda: parseWorkspaceModules(tenant).agenda,

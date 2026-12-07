@@ -272,3 +272,24 @@ test('Catálogo vazio oferece Foto do catálogo e Adicionar manualmente, e revis
     dom.cleanup();
   }
 });
+
+test('Catálogo oculta abas Produtos/Serviços quando a vertical usa apenas uma seção', () => {
+  const dom = screen({
+    section: 'service',
+    availableSections: ['service'],
+    nicheLabel: 'Serviços',
+    rows: [],
+  });
+  try {
+    assert.equal(dom.byId('catalogTabs').hidden, true);
+    dom.draw({
+      section: 'service',
+      availableSections: ['product', 'service'],
+      nicheLabel: 'Catálogo',
+      rows: [],
+    });
+    assert.equal(dom.byId('catalogTabs').hidden, false);
+  } finally {
+    dom.cleanup();
+  }
+});

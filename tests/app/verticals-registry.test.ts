@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as v from 'valibot';
+import { classifyBusinessDescription } from '../../src/account/workspace-contract';
 import { registeredAttendance } from '../../src/app/attendance-registration';
 import {
   getGrowthAddon,
@@ -20,7 +21,10 @@ import {
   isVerticalId,
   listClientVerticals,
   listGrowthAddons,
+  resolveNicheTemplate,
   VERTICAL_IDS,
+  verticalCatalogSections,
+  verticalUsesChannelRules,
 } from '../../src/shared/vertical-contract';
 
 test('Registro de verticais: todo tipo declarado em VERTICAL_IDS cumpre o contrato', () => {
@@ -134,7 +138,12 @@ test('Registro de verticais: soma complementos operacionais e executa ferramenta
   assert.equal(combo.addonInstructions?.length, 1);
 
   // Prova que uma futura vertical (ex.: Pedidos) pluga tool + executor + instruções no motor sem editar src/attendance/
-  const executed: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const executed: Array<{
+    name: string;
+    args: Record<string, unknown>;
+    conversationId?: string;
+    catalogCount?: number;
+  }> = [];
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = (async (_url, init) => {
@@ -173,10 +182,11 @@ test('Registro de verticais: soma complementos operacionais e executa ferramenta
     const result = await runAttendanceEngine({
       env: { ANTHROPIC_API_KEY: 'test-key', CLAUDE_MODEL: 'mock', DB: {} as D1Database } as Env,
       tenantId: 't-orders',
+      conversationId: 'conv-orders-1',
       mode: 'simulation',
       channel: 'whatsapp',
       config: { business_name: 'Pizzaria Teste' },
-      catalog: [],
+      catalog: [{ id: 'p-calabresa', name: 'Calabresa', checked: true }],
       rule: null,
       registered: {
         vertical: 'store',
@@ -195,9 +205,14 @@ test('Registro de verticais: soma complementos operacionais e executa ferramenta
             },
           },
         ],
-        executeTool: async (name, args) => {
+        executeTool: async (name, args, ctx) => {
           if (name !== 'fechar_pedido') return null;
-          executed.push({ name, args });
+          executed.push({
+            name,
+            args,
+            conversationId: ctx.conversationId,
+            catalogCount: ctx.catalog?.length,
+          });
           return { payload: { ok: true, order_id: 'ord-1' } };
         },
       },
@@ -212,9 +227,48 @@ test('Registro de verticais: soma complementos operacionais e executa ferramenta
       },
     });
     assert.equal(executed.length, 1);
-    assert.deepEqual(executed[0], { name: 'fechar_pedido', args: { sabor: 'calabresa' } });
+    assert.deepEqual(executed[0], {
+      name: 'fechar_pedido',
+      args: { sabor: 'calabresa' },
+      conversationId: 'conv-orders-1',
+      catalogCount: 1,
+    });
     assert.equal(result?.reply, 'Pedido anotado! Previsão de 40 minutos.');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('Registro de verticais: modelos de nicho, regras por canal e seções de catálogo são consistentes', () => {
+  assert.equal(verticalUsesChannelRules('consultive'), true);
+  assert.equal(verticalUsesChannelRules('agenda'), false);
+  assert.equal(verticalUsesChannelRules('store'), false);
+  assert.deepEqual(verticalCatalogSections('agenda'), ['service']);
+  assert.deepEqual(verticalCatalogSections('store'), ['product']);
+  assert.deepEqual(verticalCatalogSections('consultive'), ['product', 'service']);
+
+  const samples = [
+    'Barbearia tradicional',
+    'Salão de beleza e manicure',
+    'Clínica odontológica',
+    'Estética e limpeza de pele',
+    'Personal trainer',
+    'Imobiliária de alto padrão',
+    'Escritório de advocacia trabalhista',
+    'Contabilidade para empresas',
+    'Agência de marketing e consultoria',
+    'Curso online de inglês',
+    'Loja de roupas femininas',
+    'Loja de cosméticos naturais',
+    'Loja de eletrônicos e celular',
+    'Loja online no e-commerce',
+  ];
+  for (const sample of samples) {
+    const suggestion = classifyBusinessDescription(sample);
+    assert.ok(suggestion.niche_template, `Esperado niche_template para "${sample}"`);
+    assert.ok(
+      resolveNicheTemplate(suggestion.vertical, suggestion.niche_template),
+      `Template "${suggestion.niche_template}" de "${sample}" deve existir em VERTICAL_CLIENT_REGISTRY`,
+    );
   }
 });

@@ -154,7 +154,6 @@ const WEBHOOK_ALLOWED_FILES = new Set([
   'src/client/channels/connections-screen.tsx',
   'src/client/channels/connections-webhooks.ts',
   'src/client/tracking/tracking-lists.tsx',
-  'src/client/tracking/tracking-modals.tsx',
 ]);
 
 const FORBIDDEN_UI_TERMS: [label: string, pattern: RegExp][] = [

@@ -818,7 +818,10 @@ function collectMetrics() {
     const raw = fs.readFileSync(file, 'utf8');
     for (const match of raw.matchAll(clinicRe)) {
       // O modelo de nicho de saúde (`health_clinic`) define o vocabulário "paciente(s)" como dado.
-      if (normalizedFile === 'src/shared/vertical-contract.ts' && /^pacientes?$/i.test(match[0])) {
+      if (
+        normalizedFile === 'src/shared/vertical-definitions.ts' &&
+        /^pacientes?$/i.test(match[0])
+      ) {
         continue;
       }
       findings.clinicVocabulary.push({

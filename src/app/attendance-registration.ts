@@ -36,13 +36,16 @@ export function registeredAttendance(
 ): RegisteredAttendance | undefined {
   if (!rule) return;
   const vertical = tenant.vertical;
-  const primary =
-    (vertical === 'agenda' && rule.id === businessAttendanceId && bookingSteps(rule)) ||
-    (vertical === 'store' && rule.id === businessAttendanceId && productSteps(rule)) ||
-    (vertical === 'consultive' && qualificationSteps(rule));
-  if (!vertical || !primary) return;
-
+  if (!vertical) return;
   const definition = getVertical(vertical);
+  const primary = definition.usesChannelRules
+    ? qualificationSteps(rule)
+    : vertical === 'agenda'
+      ? rule.id === businessAttendanceId && bookingSteps(rule)
+      : vertical === 'store'
+        ? rule.id === businessAttendanceId && productSteps(rule)
+        : rule.id === businessAttendanceId;
+  if (!primary) return;
   const niche = definition.nicheTemplates.find((template) => template.id === tenant.niche_template);
   const meeting = Boolean(ruleMeeting(rule));
   const isTeam = config.team_structure === 'team';

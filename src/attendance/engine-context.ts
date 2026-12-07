@@ -108,6 +108,8 @@ export interface AttendanceRuntime {
 export interface AttendanceEngineInput {
   env: Env;
   tenantId: string;
+  conversationId?: string;
+  contactId?: string | null;
   mode: 'production' | 'simulation';
   channel: SupportedChannel;
   config: BotConfig;

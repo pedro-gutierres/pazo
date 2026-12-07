@@ -1,6 +1,12 @@
 import { askAssistantClaude } from '../shared/claude';
 import type { Env } from '../shared/types';
-import { getClientVertical, isVerticalId, resolveNicheTemplate } from '../shared/vertical-contract';
+import {
+  VERTICAL_IDS,
+  getClientVertical,
+  isVerticalId,
+  listClientVerticals,
+  resolveNicheTemplate,
+} from '../shared/vertical-contract';
 import { classifyBusinessDescription, type WorkspaceSuggestion } from './workspace-contract';
 
 export async function suggestBusinessVertical(
@@ -12,12 +18,14 @@ export async function suggestBusinessVertical(
     return heuristic;
   }
 
+  const verticalLines = listClientVerticals().map((vertical) => {
+    const templates = vertical.nicheTemplates.map((template) => template.id).join(', ');
+    return `- ${vertical.id} (modelos: ${templates}${templates ? ', ou null' : 'null'})`;
+  });
   const system = [
     'Classifique o negócio descrito pelo usuário em uma das verticais do Pazo:',
-    '- agenda (modelos: barbershop, salon, health_clinic, aesthetics, personal_trainer, ou null)',
-    '- consultive (modelos: real_estate, law_firm, accounting, b2b_services, ou null)',
-    '- store (modelos: clothing_store, cosmetics_store, electronics_store, ou null)',
-    'Responda SOMENTE com JSON: {"vertical":"agenda|consultive|store","niche_template":"id_ou_null","label":"nome curto em português"}',
+    ...verticalLines,
+    `Responda SOMENTE com JSON: {"vertical":"${VERTICAL_IDS.join('|')}","niche_template":"id_ou_null","label":"nome curto em português"}`,
   ].join('\n');
 
   try {

@@ -70,6 +70,7 @@ const businessConfigFieldSchemas = {
   insurance: clearableText,
   delay_tolerance: clearableText,
   clinical_rules: clearableText,
+  allow_professional_choice: v.nullish(v.boolean()),
 };
 
 /** Campos do `business_profile` que a página Configurações grava, já com o formato conferido. */
@@ -310,6 +311,7 @@ export const storedBotConfigSchema = v.object({
   holiday_service: v.optional(v.boolean()),
   delay_tolerance: v.optional(v.string()),
   clinical_rules: v.optional(v.string()),
+  allow_professional_choice: v.optional(v.boolean()),
 });
 
 export type BotConfigReadResult =

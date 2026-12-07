@@ -842,11 +842,13 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
   assert.equal(configSave.status, 200);
   assert.equal((await operational(true)).status, 200);
   assert.equal((await getTenantById(env.DB, workspace.id))!.whatsapp?.ai_enabled, 1);
-  for (const route of ['/api/appointments', '/api/professionals', '/api/agenda/blocks']) {
+  for (const route of ['/api/appointments', '/api/agenda/blocks']) {
     const blocked = await api(env, route, workspace.cookie);
     assert.equal(blocked.status, 403);
     assert.equal(((await blocked.json()) as any).code, 'MODULE_DISABLED');
   }
+  const peopleAllowed = await api(env, '/api/professionals', workspace.cookie);
+  assert.equal(peopleAllowed.status, 200);
   const network = mockNetwork((body, call) => {
     if (call === 1)
       return claudeToolUse('agendar_horario', {

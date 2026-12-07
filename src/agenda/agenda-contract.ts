@@ -20,6 +20,7 @@ const professionalFields = {
   ),
   color: optionalText,
   active: v.optional(v.boolean()),
+  roles: v.optional(v.array(v.picklist(['resource', 'handoff']))),
 };
 
 export const createProfessionalBody = v.object({

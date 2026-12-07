@@ -48,6 +48,7 @@ export type CatalogEditorState = {
 
 export type CatalogScreenState = {
   section: CatalogSection;
+  availableSections?: readonly CatalogSection[];
   nicheLabel?: string;
   status: string;
   rows: CatalogRow[];

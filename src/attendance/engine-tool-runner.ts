@@ -50,6 +50,10 @@ export async function executeEngineTool(
       tenantId: input.tenantId,
       channel,
       mode,
+      conversationId: input.conversationId,
+      contactId: input.contactId,
+      catalog,
+      allowCatalogActions,
     });
     if (verticalOutcome) {
       return {

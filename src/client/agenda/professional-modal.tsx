@@ -5,6 +5,7 @@ import { refresh as refreshControls } from '../ui/ui';
 import { iconBtn } from './agenda-styles';
 import {
   defaultProfessionalInitial,
+  type PersonRole,
   ProfessionalFields,
   type ProfessionalModalInitial,
   type ProfessionalServiceOption,
@@ -12,6 +13,7 @@ import {
 
 export {
   defaultProfessionalInitial,
+  type PersonRole,
   type ProfessionalModalInitial,
   type ProfessionalServiceOption,
 };
@@ -22,6 +24,7 @@ export type ProfessionalModalState = {
   saving: boolean;
   disabled: boolean;
   healthModule: boolean;
+  showSchedule?: boolean;
   color: string;
   hasBreak: boolean;
   initial: ProfessionalModalInitial;
@@ -30,13 +33,14 @@ export type ProfessionalModalState = {
 export type ProfessionalFormValues = {
   form: HTMLFormElement;
   nameInput: HTMLInputElement;
-  firstWorkDayInput: HTMLInputElement;
-  startHourInput: HTMLInputElement;
-  endHourInput: HTMLInputElement;
-  breakStartInput: HTMLInputElement;
-  breakEndInput: HTMLInputElement;
+  firstWorkDayInput?: HTMLInputElement | null;
+  startHourInput?: HTMLInputElement | null;
+  endHourInput?: HTMLInputElement | null;
+  breakStartInput?: HTMLInputElement | null;
+  breakEndInput?: HTMLInputElement | null;
   name: string;
   croCrm: string;
+  roles: PersonRole[];
   color: string;
   workingDays: number[];
   startHour: string;
@@ -72,8 +76,10 @@ export function ProfessionalModal({
   const breakStartRef = useRef<HTMLInputElement | null>(null);
   const breakEndRef = useRef<HTMLInputElement | null>(null);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const roleInputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const workDaysRef = useRef<(HTMLInputElement | null)[]>([]);
   const serviceInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+  const showSchedule = state.showSchedule !== false;
 
   useLayoutEffect(() => {
     if (!state.open) return;
@@ -130,12 +136,12 @@ export function ProfessionalModal({
       <div class="pz-root font-pz text-pz-ink flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-pz-line bg-pz-panel shadow-xl">
         <div class="flex items-center justify-between gap-3 border-b border-pz-line px-5 py-4">
           <h3 id="professionalsModalHeading" class="m-0 text-base font-semibold text-pz-ink">
-            {state.initial.editing ? 'Editar profissional' : 'Cadastrar profissional'}
+            {state.initial.editing ? 'Editar pessoa' : 'Adicionar pessoa'}
           </h3>
           <button
             ref={closeBtnRef}
             type="button"
-            aria-label="Fechar cadastro de profissional"
+            aria-label="Fechar cadastro de pessoa"
             data-dismiss-professional
             disabled={state.saving}
             onClick={actions.onClose}
@@ -163,19 +169,20 @@ export function ProfessionalModal({
           class="custom-scroll flex flex-col gap-4 overflow-y-auto p-5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (
-              !formRef.current ||
-              !nameRef.current ||
-              !startHourRef.current ||
-              !endHourRef.current
-            )
-              return;
-            const workingDays = workDaysRef.current
+            if (!formRef.current || !nameRef.current) return;
+            if (showSchedule && (!startHourRef.current || !endHourRef.current)) return;
+            const roles = roleInputsRef.current
               .filter((cb): cb is HTMLInputElement => Boolean(cb?.checked))
-              .map((cb) => Number.parseInt(cb.value, 10));
-            const serviceInputs = serviceInputsRef.current.filter((cb): cb is HTMLInputElement =>
-              Boolean(cb),
-            );
+              .map((cb) => cb.value)
+              .filter((val): val is PersonRole => val === 'resource' || val === 'handoff');
+            const workingDays = showSchedule
+              ? workDaysRef.current
+                  .filter((cb): cb is HTMLInputElement => Boolean(cb?.checked))
+                  .map((cb) => Number.parseInt(cb.value, 10))
+              : [];
+            const serviceInputs = showSchedule
+              ? serviceInputsRef.current.filter((cb): cb is HTMLInputElement => Boolean(cb))
+              : [];
             const selectedIds = serviceInputs
               .filter((cb) => cb.checked)
               .map((cb) => cb.dataset.serviceId ?? '')
@@ -187,20 +194,22 @@ export function ProfessionalModal({
             actions.onSubmit({
               form: formRef.current,
               nameInput: nameRef.current,
-              firstWorkDayInput: workDaysRef.current[0]!,
+              firstWorkDayInput: workDaysRef.current[0],
               startHourInput: startHourRef.current,
               endHourInput: endHourRef.current,
-              breakStartInput: breakStartRef.current!,
-              breakEndInput: breakEndRef.current!,
+              breakStartInput: breakStartRef.current,
+              breakEndInput: breakEndRef.current,
               name: nameRef.current.value.trim(),
               croCrm: (croRef.current?.value ?? '').trim(),
+              roles: roles.length ? roles : [showSchedule ? 'resource' : 'handoff'],
               color: state.color,
               workingDays,
-              startHour: startHourRef.current.value,
-              endHour: endHourRef.current.value,
-              hasBreak: state.hasBreak,
-              breakStart: state.hasBreak ? breakStartRef.current?.value || null : null,
-              breakEnd: state.hasBreak ? breakEndRef.current?.value || null : null,
+              startHour: startHourRef.current?.value || '08:00',
+              endHour: endHourRef.current?.value || '18:00',
+              hasBreak: showSchedule && state.hasBreak,
+              breakStart:
+                showSchedule && state.hasBreak ? breakStartRef.current?.value || null : null,
+              breakEnd: showSchedule && state.hasBreak ? breakEndRef.current?.value || null : null,
               serviceIds: selectedIds,
               servicesChanged,
             });
@@ -212,6 +221,7 @@ export function ProfessionalModal({
               disabled={state.disabled}
               saving={state.saving}
               healthModule={state.healthModule}
+              showSchedule={showSchedule}
               refs={{
                 name: nameRef,
                 cro: croRef,
@@ -220,6 +230,7 @@ export function ProfessionalModal({
                 breakStart: breakStartRef,
                 breakEnd: breakEndRef,
                 helpBtn: helpBtnRef,
+                roleInputs: roleInputsRef,
                 workDays: workDaysRef,
                 serviceInputs: serviceInputsRef,
               }}

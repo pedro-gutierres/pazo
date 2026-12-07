@@ -1,4 +1,9 @@
 import { channelNames } from '../../shared/dashboard-navigation';
+import {
+  getClientVertical,
+  isVerticalId,
+  verticalUsesChannelRules,
+} from '../../shared/vertical-contract';
 import { cx, Diamond, FieldShell, SelectControl } from '../components';
 import { QuotaDialog } from './overview-quota-modal';
 import {
@@ -70,7 +75,10 @@ export const firstStepList = [
 
 /** Guia de primeiros passos de um negócio que ainda não está com a IA ligada. */
 function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: string }) {
-  const shared = row.vertical === 'agenda' || row.vertical === 'store';
+  const verticalId = isVerticalId(row.vertical) ? row.vertical : undefined;
+  const verticalDef = verticalId ? getClientVertical(verticalId) : undefined;
+  const shared = verticalId ? !verticalUsesChannelRules(verticalId) : false;
+  const catalogMenu = verticalDef?.menu.find((entry) => entry.id === 'catalogo');
   const steps = firstStepList.map((step) => {
     if (!shared) return step;
     if (step.key === 'rule')
@@ -80,8 +88,12 @@ function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: strin
         where: 'Atendimento',
         tab: 'atendimento',
       };
-    if (step.key === 'catalog' && row.vertical === 'store')
-      return { ...step, where: 'Produtos', tab: 'catalogo/produtos' };
+    if (step.key === 'catalog' && catalogMenu)
+      return {
+        ...step,
+        where: verticalDef?.vocabulary.catalogLabel ?? catalogMenu.label,
+        tab: catalogMenu.tab,
+      };
     return step;
   });
   const done = (key: (typeof firstStepList)[number]['key']) => key === 'created' || row.setup[key];
@@ -174,6 +186,10 @@ export function OverviewScreen({
   const byslug = new Map(overview?.workspaces.map((row) => [row.slug, row]) ?? []);
   const totals = overview?.totals;
   const pool = overview?.pool;
+  const followupCandidates =
+    overview?.workspaces.filter(
+      (row) => row.setup.active && row.metrics.leads > 0 && !row.addons?.includes('followup'),
+    ) ?? [];
   const settingUp = overview?.workspaces.filter((row) => !row.setup.active) ?? [];
   // Enquanto nenhum negócio atende e não há resultados, os números zerados só fazem ruído.
   const starting =
@@ -243,7 +259,7 @@ export function OverviewScreen({
         <FirstSteps key={row.slug} row={row} userSlug={state.userSlug} />
       ))}
 
-      {overview?.workspaces.some((row) => row.setup.active && row.metrics.leads > 0) && (
+      {followupCandidates.length > 0 && (
         <section
           id="overviewSuggestions"
           aria-labelledby="overviewSuggestionsHeading"
@@ -253,28 +269,25 @@ export function OverviewScreen({
             Sugestões para crescer
           </h2>
           <div class="grid gap-3 sm:grid-cols-2">
-            {overview.workspaces
-              .filter((row) => row.setup.active && row.metrics.leads > 0)
-              .slice(0, 2)
-              .map((row) => (
-                <article
-                  key={row.slug}
-                  class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line bg-pz-bg p-3.5 text-sm"
+            {followupCandidates.slice(0, 2).map((row) => (
+              <article
+                key={row.slug}
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line bg-pz-bg p-3.5 text-sm"
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="m-0 font-semibold text-pz-ink">{row.name}</p>
+                  <p class="m-0 mt-0.5 text-[13px] text-pz-muted">
+                    Quer retomar automaticamente quem parou de responder?
+                  </p>
+                </div>
+                <a
+                  class={overviewLinkClass}
+                  href={workspacePath(state.userSlug, row.slug, 'workspace-settings')}
                 >
-                  <div class="min-w-0 flex-1">
-                    <p class="m-0 font-semibold text-pz-ink">{row.name}</p>
-                    <p class="m-0 mt-0.5 text-[13px] text-pz-muted">
-                      Quer retomar automaticamente quem parou de responder?
-                    </p>
-                  </div>
-                  <a
-                    class={overviewLinkClass}
-                    href={workspacePath(state.userSlug, row.slug, 'workspace-settings')}
-                  >
-                    Ver ferramentas
-                  </a>
-                </article>
-              ))}
+                  Ver ferramentas
+                </a>
+              </article>
+            ))}
           </div>
         </section>
       )}

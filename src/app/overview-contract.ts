@@ -1,4 +1,4 @@
-import type { VerticalId } from '../shared/vertical-contract';
+import type { AddonId, VerticalId } from '../shared/vertical-contract';
 
 export type OverviewPeriod = { start: string; end: string };
 
@@ -36,6 +36,7 @@ export type OverviewWorkspace = {
   name: string;
   owns: boolean;
   vertical?: VerticalId;
+  addons?: AddonId[];
   metrics: OverviewMetrics;
   agenda: boolean;
   pending_attendance: number;

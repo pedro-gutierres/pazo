@@ -1,6 +1,8 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { loadBusinessConfig } from '../business/business-page';
+import { configApi } from '../business/config-api';
 import { loadOnboarding } from '../onboarding/onboarding-page';
+import { loadSidebarWorkspaces } from '../core/workspaces';
 import { loadAgendaBlocks } from './agenda-blocks';
 import { confirmAction, runConfirmedAction } from '../ui/confirmation-ui';
 import { formError, showFieldErrors } from '../ui/form-ui';
@@ -41,7 +43,13 @@ import { showToast } from '../core/feedback';
 import { registerScreen } from '../core/screens';
 import { catalogApi } from '../catalog/catalog-api';
 import { isTeamPortal, selectNavigationTab } from '../core/router';
-import { currentUser, currentCatalog, professionals, currentAccess } from '../core/state';
+import {
+  currentUser,
+  currentCatalog,
+  currentConfig,
+  professionals,
+  currentAccess,
+} from '../core/state';
 import { reportError } from '../core/report';
 
 const professionalsView = 'pessoas';
@@ -76,12 +84,19 @@ const modal: ProfessionalModalState = {
   initial: defaultProfessionalInitial,
 };
 
+const ROLE_LABELS: Record<'resource' | 'handoff', string> = {
+  resource: 'Atende clientes',
+  handoff: 'Recebe conversas',
+};
+
+function hasAgendaSchedule(): boolean {
+  const access = currentAccess.value;
+  return !access || access.vertical === 'agenda' || access.modules?.agenda === true;
+}
+
 function buildCards(): ProfessionalCard[] {
   const services = catalogServices(currentCatalog.value);
-  const showSchedule =
-    !currentAccess.value ||
-    currentAccess.value.vertical === 'agenda' ||
-    currentAccess.value.modules?.agenda === true;
+  const showSchedule = hasAgendaSchedule();
   return professionals.value.map((p) => {
     const days = parseProfWorkingDays(p.working_days)
       .map((d) => PROF_WEEKDAY_SHORT[d] || '')
@@ -93,7 +108,14 @@ function buildCards(): ProfessionalCard[] {
     );
     const breakText =
       p.break_start && p.break_end ? ' · Almoço ' + p.break_start + '–' + p.break_end : '';
-    const roles = showSchedule ? ['Atende clientes', 'Recebe conversas'] : ['Recebe conversas'];
+    const rawRoles = p.roles?.length
+      ? p.roles
+      : showSchedule
+        ? (['resource', 'handoff'] as const)
+        : (['handoff'] as const);
+    const roles = rawRoles
+      .filter((role) => showSchedule || role !== 'resource')
+      .map((role) => ROLE_LABELS[role]);
     return {
       id: Number(p.id),
       name: p.name,
@@ -110,7 +132,7 @@ function buildCards(): ProfessionalCard[] {
             : offers.length
               ? offers.length + ' serviços'
               : 'Nenhum serviço',
-      roles,
+      roles: roles.length ? roles : [ROLE_LABELS.handoff],
       showSchedule,
     };
   });
@@ -119,9 +141,7 @@ function buildCards(): ProfessionalCard[] {
 function drawScreen() {
   const root = dashboardMounts.professionalsRoot;
   if (!root) return;
-  const access = currentAccess.value;
-  screen.showAgendaBackLink =
-    !access || access.vertical === 'agenda' || access.modules?.agenda === true;
+  screen.showAgendaBackLink = hasAgendaSchedule();
   screen.showAccountTeamLink = !isTeamPortal();
   mountScreen(root, h(ProfessionalsScreen, { state: { ...screen }, actions }));
 }
@@ -130,9 +150,9 @@ function drawModal() {
   const root = dashboardMounts.professionalsModalRoot;
   if (!root) return;
   const access = currentAccess.value;
-  const agendaAllowed = !access || access.modules?.agenda === true;
   const canManage = !currentUser.value || currentUser.value.canManageWorkspace === true;
-  modal.disabled = !agendaAllowed || !canManage;
+  modal.disabled = !canManage;
+  modal.showSchedule = hasAgendaSchedule();
   modal.healthModule = access?.modules?.health === true;
   mountScreen(
     root,
@@ -226,10 +246,16 @@ export async function loadProfessionals() {
 function buildModalInitial(prof?: ProfessionalRecord): ProfessionalModalInitial {
   const services = catalogServices(currentCatalog.value);
   const scope = prof ? professionalScope(prof) : { mode: 'only' as const, ids: [] };
+  const showSchedule = hasAgendaSchedule();
   return {
     editing: Boolean(prof),
     name: prof?.name || '',
     croCrm: prof?.cro_crm || '',
+    roles: prof?.roles?.length
+      ? [...prof.roles]
+      : showSchedule
+        ? ['resource', 'handoff']
+        : ['handoff'],
     color: sanitizeHexColor(prof?.color || '#10b981'),
     workingDays: prof ? parseProfWorkingDays(prof.working_days) : [1, 2, 3, 4, 5],
     startHour: prof?.start_hour || '08:00',
@@ -246,12 +272,7 @@ function buildModalInitial(prof?: ProfessionalRecord): ProfessionalModalInitial 
 }
 
 export function openProfessionalsModal(options: ProfessionalDialogOptions) {
-  if (
-    !currentUser.value?.canManageWorkspace ||
-    currentAccess.value?.modules?.agenda !== true ||
-    activeDialog
-  )
-    return;
+  if (!currentUser.value?.canManageWorkspace || activeDialog) return;
   const prof = options.professionalId
     ? professionals.value.find((p) => Number(p.id) === options.professionalId)
     : undefined;
@@ -304,70 +325,79 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
   if (!dialog || dialog.saving) return;
   const id = dialog.professionalId;
   const previous = dialog.professional;
+  const showSchedule = hasAgendaSchedule();
   const wasSolo = !id && professionals.value.filter((item) => item.active).length === 1;
-  const updateServices = !previous || values.servicesChanged;
+  const updateServices = showSchedule && (!previous || values.servicesChanged);
   const catalogScope = { mode: 'only', ids: values.serviceIds };
 
   const issues: Parameters<typeof import('../ui/form-ui').showFieldErrors>[0] = [];
   if (!values.name) {
     issues.push({
       field: values.nameInput,
-      message: 'Informe o nome do profissional.',
+      message: 'Informe o nome da pessoa.',
       resolved: () => !!values.nameInput.value.trim(),
     });
   }
-  if (!values.workingDays.length) {
-    issues.push({
-      field: values.firstWorkDayInput,
-      message: 'Selecione pelo menos um dia de atendimento.',
-      resolved: () =>
-        Array.from(values.form.elements).some(
-          (el) => el instanceof HTMLInputElement && el.name === 'profWorkDay' && el.checked,
-        ),
-    });
-  }
-  if (values.startHour >= values.endHour) {
-    issues.push({
-      field: values.endHourInput,
-      message: 'Informe um horário posterior ao início.',
-      resolved: () => values.startHourInput.value < values.endHourInput.value,
-    });
-  }
-  if (values.hasBreak) {
-    if (!values.breakStart) {
+  if (showSchedule) {
+    if (!values.workingDays.length && values.firstWorkDayInput) {
       issues.push({
-        field: values.breakStartInput,
-        message: 'Informe o início do almoço.',
-        resolved: () => !!values.breakStartInput.value,
+        field: values.firstWorkDayInput,
+        message: 'Selecione pelo menos um dia de atendimento.',
+        resolved: () =>
+          Array.from(values.form.elements).some(
+            (el) => el instanceof HTMLInputElement && el.name === 'profWorkDay' && el.checked,
+          ),
       });
     }
-    if (!values.breakEnd) {
+    if (values.startHour >= values.endHour && values.endHourInput && values.startHourInput) {
+      const startEl = values.startHourInput;
+      const endEl = values.endHourInput;
       issues.push({
-        field: values.breakEndInput,
-        message: 'Informe o fim do almoço.',
-        resolved: () => !!values.breakEndInput.value,
+        field: endEl,
+        message: 'Informe um horário posterior ao início.',
+        resolved: () => startEl.value < endEl.value,
       });
     }
-    if (values.breakStart && values.breakEnd && values.breakStart >= values.breakEnd) {
-      issues.push({
-        field: values.breakEndInput,
-        message: 'Informe um fim de intervalo posterior ao início.',
-        resolved: () => values.breakStartInput.value < values.breakEndInput.value,
-      });
-    }
-    if (values.breakStart && values.breakStart < values.startHour) {
-      issues.push({
-        field: values.breakStartInput,
-        message: 'O almoço deve começar dentro do horário de atendimento.',
-        resolved: () => values.breakStartInput.value >= values.startHourInput.value,
-      });
-    }
-    if (values.breakEnd && values.breakEnd > values.endHour) {
-      issues.push({
-        field: values.breakEndInput,
-        message: 'O almoço deve terminar dentro do horário de atendimento.',
-        resolved: () => values.breakEndInput.value <= values.endHourInput.value,
-      });
+    if (values.hasBreak && values.breakStartInput && values.breakEndInput) {
+      const bStart = values.breakStartInput;
+      const bEnd = values.breakEndInput;
+      const startEl = values.startHourInput;
+      const endEl = values.endHourInput;
+      if (!values.breakStart) {
+        issues.push({
+          field: bStart,
+          message: 'Informe o início do almoço.',
+          resolved: () => !!bStart.value,
+        });
+      }
+      if (!values.breakEnd) {
+        issues.push({
+          field: bEnd,
+          message: 'Informe o fim do almoço.',
+          resolved: () => !!bEnd.value,
+        });
+      }
+      if (values.breakStart && values.breakEnd && values.breakStart >= values.breakEnd) {
+        issues.push({
+          field: bEnd,
+          message: 'Informe um fim de intervalo posterior ao início.',
+          resolved: () => bStart.value < bEnd.value,
+        });
+      }
+      if (values.breakStart && values.breakStart < values.startHour && startEl) {
+        issues.push({
+          field: bStart,
+          message: 'O almoço deve começar dentro do horário de atendimento.',
+          resolved: () => bStart.value >= startEl.value,
+        });
+      }
+      if (values.breakEnd && values.breakEnd > values.endHour && endEl) {
+        issues.push({
+          field: bEnd,
+          message: 'O almoço deve terminar dentro do horário de atendimento.',
+          resolved: () => bEnd.value <= endEl.value,
+        });
+      }
     }
   }
   if (!showFieldErrors(issues)) return;
@@ -379,26 +409,35 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
   const workspace = currentUser.value?.tenantId;
 
   try {
+    const payload = showSchedule
+      ? {
+          id,
+          name: values.name,
+          croCrm: values.croCrm,
+          roles: values.roles,
+          workingDays: values.workingDays,
+          startHour: values.startHour,
+          endHour: values.endHour,
+          breakStart: values.breakStart,
+          breakEnd: values.breakEnd,
+          catalogScope: updateServices ? catalogScope : undefined,
+          expectedCatalogScope:
+            updateServices && previous ? { scope: previous.catalog_scope_json ?? null } : undefined,
+          color: values.color,
+        }
+      : {
+          id,
+          name: values.name,
+          croCrm: values.croCrm || undefined,
+          roles: values.roles,
+        };
     const res = await apiFetch('/api/professionals', {
       method: id ? 'PATCH' : 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        id,
-        name: values.name,
-        croCrm: values.croCrm,
-        workingDays: values.workingDays,
-        startHour: values.startHour,
-        endHour: values.endHour,
-        breakStart: values.breakStart,
-        breakEnd: values.breakEnd,
-        catalogScope: updateServices ? catalogScope : undefined,
-        expectedCatalogScope:
-          updateServices && previous ? { scope: previous.catalog_scope_json ?? null } : undefined,
-        color: values.color,
-      }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Erro ao salvar profissional.');
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar pessoa.');
 
     dialog.saving = false;
     if (activeDialog === dialog) closeProfessionalsModal();
@@ -408,19 +447,35 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
     } else if (document.body.dataset.view === professionalsView) {
       const restoreFocus = document.activeElement?.isSameNode(dialog.opener);
       await loadProfessionals();
+      void loadSidebarWorkspaces();
       if (wasSolo && professionals.value.filter((item) => item.active).length >= 2) {
-        const allowChoice = await confirmAction({
-          title: 'Agora vocês são duas pessoas',
-          message: 'Quer que os clientes escolham com quem marcar?',
-          action: 'Sim, deixar escolher',
-          cancel: 'Não precisa',
-        });
-        showToast(
-          allowChoice
-            ? 'Pronto! Agora a equipe aparece no menu e os clientes podem escolher com quem marcar.'
-            : 'Pronto! A equipe já aparece no menu e a IA busca o próximo horário livre.',
-          'emerald',
-        );
+        if (showSchedule) {
+          const allowChoice = await confirmAction({
+            title: 'Agora vocês são duas pessoas',
+            message: 'Quer que os clientes escolham com quem marcar?',
+            action: 'Sim, deixar escolher',
+            cancel: 'Não precisa',
+          });
+          const savedChoice = await configApi
+            .saveBusiness({ allow_professional_choice: allowChoice })
+            .then(async (r) => {
+              if (!r.ok) return false;
+              const body = await r.json().catch(() => null);
+              if (body?.config) currentConfig.value = body.config;
+              return true;
+            })
+            .catch(() => false);
+          showToast(
+            savedChoice
+              ? allowChoice
+                ? 'Pronto! Agora a equipe aparece no menu e os clientes podem escolher com quem marcar.'
+                : 'Pronto! A equipe já aparece no menu e a IA busca o próximo horário livre.'
+              : 'Pessoa adicionada à equipe! Não consegui salvar a preferência de escolha agora.',
+            savedChoice ? 'emerald' : 'amber',
+          );
+        } else {
+          showToast('Pronto! Agora a equipe já aparece no menu.', 'emerald');
+        }
       } else {
         showToast(id ? 'Pessoa atualizada!' : 'Pessoa adicionada à equipe!', 'emerald');
       }
@@ -458,23 +513,22 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
 async function handleDeleteProfessional(id: number) {
   await runConfirmedAction(
     {
-      title: 'Excluir profissional?',
+      title: 'Excluir pessoa?',
       message: 'O cadastro será removido da equipe.',
-      action: 'Excluir profissional',
+      action: 'Excluir pessoa',
       danger: true,
     },
     async () => {
       try {
         const res = await apiFetch('/api/professionals?id=' + id, { method: 'DELETE' });
         if (!res.ok)
-          throw new Error(
-            (await res.json().catch(() => ({}))).error || 'Falha ao excluir profissional.',
-          );
+          throw new Error((await res.json().catch(() => ({}))).error || 'Falha ao excluir pessoa.');
 
         await loadProfessionals();
-        showToast('Profissional excluído!', 'emerald');
+        void loadSidebarWorkspaces();
+        showToast('Pessoa removida da equipe.', 'emerald');
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Erro ao excluir profissional.', 'rose');
+        showToast(err instanceof Error ? err.message : 'Erro ao excluir pessoa.', 'rose');
       }
     },
   );

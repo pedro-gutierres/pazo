@@ -250,7 +250,7 @@ export function BusinessOperationSection({
       >
         {holiday}
         <p class="m-0 text-[13px] text-pz-muted">
-          Os dias e horários de cada pessoa ficam em Agenda → Profissionais.
+          Os dias e horários de cada pessoa ficam em Equipe.
         </p>
       </div>,
     );

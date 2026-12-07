@@ -1,5 +1,8 @@
 import type * as v from 'valibot';
-import type { StoredCatalogItem } from './types';
+import type { CatalogItem, StoredCatalogItem } from './types';
+import { GROWTH_ADDONS, VERTICAL_CLIENT_REGISTRY } from './vertical-definitions';
+
+export { GROWTH_ADDONS, VERTICAL_CLIENT_REGISTRY };
 
 export const VERTICAL_IDS = ['agenda', 'consultive', 'store'] as const;
 export type VerticalId = (typeof VERTICAL_IDS)[number];
@@ -45,6 +48,11 @@ export interface VerticalIntegrationSuggestion {
   available: boolean;
 }
 
+export interface VerticalSimulationExample {
+  personaLabel: string;
+  message: string;
+}
+
 export interface VerticalNicheTemplate {
   id: string;
   label: string;
@@ -53,6 +61,7 @@ export interface VerticalNicheTemplate {
   defaultAddons?: readonly GrowthAddonId[];
   professionalRegistryLabel?: string;
   sampleCatalog?: ReadonlyArray<{ name: string; category?: string; price_cents?: number }>;
+  simulationExample?: VerticalSimulationExample;
 }
 
 export interface VerticalClientDefinition {
@@ -60,12 +69,15 @@ export interface VerticalClientDefinition {
   name: string;
   vocabulary: VerticalVocabulary;
   catalogItemTypes: readonly string[];
+  /** true apenas para verticais que mantêm regras de qualificação por canal (ex.: Consultivo). */
+  usesChannelRules?: boolean;
   menu: readonly VerticalMenuEntry[];
   overviewCards: readonly VerticalOverviewCard[];
   suggestedIntegrations: readonly VerticalIntegrationSuggestion[];
   asksSoloOrTeam: boolean;
   defaultAddons: readonly GrowthAddonId[];
   nicheTemplates: readonly VerticalNicheTemplate[];
+  simulationExample: VerticalSimulationExample;
 }
 
 export interface VerticalReadinessItem {
@@ -93,6 +105,10 @@ export interface VerticalToolContext {
   tenantId: string;
   channel: string;
   mode: 'production' | 'simulation';
+  conversationId?: string;
+  contactId?: string | null;
+  catalog?: readonly CatalogItem[];
+  allowCatalogActions?: boolean;
 }
 
 export interface VerticalToolOutcome {
@@ -178,247 +194,26 @@ export interface GrowthAddonDefinition {
   icon: string;
 }
 
-export const GROWTH_ADDONS: Record<GrowthAddonId, GrowthAddonDefinition> = {
-  crm: { id: 'crm', name: 'Funil', tab: 'crm', icon: 'kanban' },
-  followup: { id: 'followup', name: 'Follow-up', tab: 'followup', icon: 'repeat' },
-  tracking: { id: 'tracking', name: 'Tráfego', tab: 'tracking', icon: 'radar' },
-};
+export function verticalUsesChannelRules(vertical?: string | null): boolean {
+  return isVerticalId(vertical)
+    ? VERTICAL_CLIENT_REGISTRY[vertical].usesChannelRules === true
+    : false;
+}
 
-export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefinition> = {
-  agenda: {
-    id: 'agenda',
-    name: 'Agenda',
-    vocabulary: {
-      catalogLabel: 'Serviços',
-      catalogItemSingular: 'serviço',
-      catalogItemPlural: 'serviços',
-      operationLabel: 'Agenda',
-      customerSingular: 'cliente',
-      customerPlural: 'clientes',
-    },
-    catalogItemTypes: ['service'],
-    menu: [
-      { id: 'agenda', tab: 'agenda', label: 'Agenda', zone: 'operation', icon: 'calendar' },
-      {
-        id: 'conversas',
-        tab: 'conversas',
-        label: 'Conversas',
-        zone: 'operation',
-        icon: 'message',
-      },
-      {
-        id: 'catalogo',
-        tab: 'catalogo/servicos',
-        label: 'Serviços',
-        zone: 'business',
-        icon: 'briefcase',
-      },
-      {
-        id: 'equipe',
-        tab: 'equipe',
-        label: 'Equipe',
-        zone: 'business',
-        icon: 'users',
-        requiresTeam: true,
-      },
-      {
-        id: 'atendimento',
-        tab: 'atendimento',
-        label: 'Atendimento',
-        zone: 'business',
-        icon: 'sparkles',
-      },
-    ],
-    overviewCards: [
-      { id: 'today_appointments', label: 'Horários de hoje', metric: 'appointments_today' },
-      { id: 'pending_confirmations', label: 'Confirmações pendentes', metric: 'confirmations_due' },
-      { id: 'no_shows', label: 'Faltas', metric: 'appointments_no_show' },
-    ],
-    suggestedIntegrations: [
-      { id: 'google_calendar', label: 'Google Agenda', available: false },
-      { id: 'mercado_pago', label: 'Mercado Pago', available: false },
-    ],
-    asksSoloOrTeam: true,
-    defaultAddons: [],
-    nicheTemplates: [
-      {
-        id: 'salon',
-        label: 'Salão de beleza',
-        vertical: 'agenda',
-        sampleCatalog: [
-          { name: 'Corte feminino', category: 'Cabelo', price_cents: 8000 },
-          { name: 'Escova', category: 'Cabelo', price_cents: 6000 },
-        ],
-      },
-      {
-        id: 'barbershop',
-        label: 'Barbearia',
-        vertical: 'agenda',
-        sampleCatalog: [
-          { name: 'Corte masculino', category: 'Cabelo', price_cents: 4500 },
-          { name: 'Barba', category: 'Barba', price_cents: 3500 },
-        ],
-      },
-      {
-        id: 'health_clinic',
-        label: 'Consultório e saúde',
-        vertical: 'agenda',
-        vocabularyOverride: {
-          catalogLabel: 'Consultas e procedimentos',
-          catalogItemSingular: 'consulta',
-          catalogItemPlural: 'consultas',
-          customerSingular: 'paciente',
-          customerPlural: 'pacientes',
-        },
-        professionalRegistryLabel: 'Registro profissional (CRM, CRO, CRP, CREFITO)',
-        sampleCatalog: [{ name: 'Consulta inicial', category: 'Consultas', price_cents: 20000 }],
-      },
-    ],
-  },
-  consultive: {
-    id: 'consultive',
-    name: 'Consultivo',
-    vocabulary: {
-      catalogLabel: 'Catálogo',
-      catalogItemSingular: 'oferta',
-      catalogItemPlural: 'ofertas',
-      operationLabel: 'Funil',
-      customerSingular: 'lead',
-      customerPlural: 'leads',
-    },
-    catalogItemTypes: ['service', 'product'],
-    menu: [
-      { id: 'crm', tab: 'crm', label: 'Funil', zone: 'operation', icon: 'kanban' },
-      {
-        id: 'conversas',
-        tab: 'conversas',
-        label: 'Conversas',
-        zone: 'operation',
-        icon: 'message',
-      },
-      {
-        id: 'catalogo',
-        tab: 'catalogo/servicos',
-        label: 'Catálogo',
-        zone: 'business',
-        icon: 'briefcase',
-      },
-      {
-        id: 'equipe',
-        tab: 'equipe',
-        label: 'Equipe',
-        zone: 'business',
-        icon: 'users',
-        requiresTeam: true,
-      },
-      {
-        id: 'atendimento',
-        tab: 'atendimento',
-        label: 'Atendimento',
-        zone: 'business',
-        icon: 'sparkles',
-      },
-    ],
-    overviewCards: [
-      { id: 'new_leads', label: 'Leads novos', metric: 'leads_new' },
-      { id: 'by_stage', label: 'Por etapa do funil', metric: 'leads_by_stage' },
-      { id: 'unanswered', label: 'Sem resposta', metric: 'leads_unanswered' },
-    ],
-    suggestedIntegrations: [],
-    asksSoloOrTeam: true,
-    defaultAddons: ['crm', 'followup'],
-    nicheTemplates: [
-      {
-        id: 'real_estate',
-        label: 'Imobiliária',
-        vertical: 'consultive',
-        vocabularyOverride: {
-          catalogLabel: 'Imóveis',
-          catalogItemSingular: 'imóvel',
-          catalogItemPlural: 'imóveis',
-        },
-      },
-      {
-        id: 'consulting',
-        label: 'Consultoria ou escritório',
-        vertical: 'consultive',
-        vocabularyOverride: {
-          catalogLabel: 'Serviços',
-          catalogItemSingular: 'serviço',
-          catalogItemPlural: 'serviços',
-        },
-      },
-    ],
-  },
-  store: {
-    id: 'store',
-    name: 'Loja',
-    vocabulary: {
-      catalogLabel: 'Produtos',
-      catalogItemSingular: 'produto',
-      catalogItemPlural: 'produtos',
-      operationLabel: 'Vendas',
-      customerSingular: 'cliente',
-      customerPlural: 'clientes',
-    },
-    catalogItemTypes: ['physical', 'digital'],
-    menu: [
-      {
-        id: 'conversas',
-        tab: 'conversas',
-        label: 'Conversas',
-        zone: 'operation',
-        icon: 'message',
-      },
-      {
-        id: 'catalogo',
-        tab: 'catalogo/produtos',
-        label: 'Produtos',
-        zone: 'business',
-        icon: 'package',
-      },
-      {
-        id: 'equipe',
-        tab: 'equipe',
-        label: 'Equipe',
-        zone: 'business',
-        icon: 'users',
-        requiresTeam: true,
-      },
-      {
-        id: 'atendimento',
-        tab: 'atendimento',
-        label: 'Atendimento',
-        zone: 'business',
-        icon: 'sparkles',
-      },
-    ],
-    overviewCards: [
-      { id: 'sales_today', label: 'Vendas de hoje', metric: 'sales_today' },
-      { id: 'pending_payments', label: 'Pagamentos a conferir', metric: 'charges_informed' },
-    ],
-    suggestedIntegrations: [
-      { id: 'shopify', label: 'Shopify', available: false },
-      { id: 'mercado_pago', label: 'Mercado Pago', available: false },
-    ],
-    asksSoloOrTeam: true,
-    defaultAddons: ['crm', 'followup'],
-    nicheTemplates: [
-      {
-        id: 'infoproduct',
-        label: 'Curso ou infoproduto',
-        vertical: 'store',
-        sampleCatalog: [{ name: 'Curso completo', category: 'Cursos', price_cents: 29700 }],
-      },
-      {
-        id: 'online_store',
-        label: 'Loja online',
-        vertical: 'store',
-        sampleCatalog: [{ name: 'Produto destaque', category: 'Destaques', price_cents: 9900 }],
-      },
-    ],
-  },
-};
+export function verticalCatalogSections(
+  vertical?: string | null,
+): readonly ('product' | 'service')[] {
+  if (!isVerticalId(vertical)) return ['product', 'service'];
+  const types = VERTICAL_CLIENT_REGISTRY[vertical].catalogItemTypes;
+  const sections: ('product' | 'service')[] = [];
+  if (types.some((type) => type === 'physical' || type === 'digital' || type === 'product')) {
+    sections.push('product');
+  }
+  if (types.includes('service')) {
+    sections.push('service');
+  }
+  return sections.length ? sections : ['product', 'service'];
+}
 
 export const MAX_WORKSPACE_MENU_ITEMS = 8;
 

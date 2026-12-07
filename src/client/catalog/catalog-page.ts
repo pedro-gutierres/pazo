@@ -1,6 +1,10 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
-import { isVerticalId, resolveVerticalVocabulary } from '../../shared/vertical-contract';
+import {
+  isVerticalId,
+  resolveVerticalVocabulary,
+  verticalCatalogSections,
+} from '../../shared/vertical-contract';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
@@ -69,6 +73,20 @@ function draw() {
   const access = currentAccess.value;
   const vertical = access?.vertical && isVerticalId(access.vertical) ? access.vertical : undefined;
   const vocab = vertical ? resolveVerticalVocabulary(vertical, access?.niche_template) : undefined;
+  const baseSections = vertical ? [...verticalCatalogSections(vertical)] : undefined;
+  if (baseSections && access?.addons?.length) {
+    for (const addon of access.addons) {
+      if (!isVerticalId(addon)) continue;
+      for (const sec of verticalCatalogSections(addon)) {
+        if (!baseSections.includes(sec)) baseSections.push(sec);
+      }
+    }
+  }
+  const availableSections = baseSections
+    ? baseSections.includes(kind)
+      ? baseSections
+      : [...baseSections, kind]
+    : undefined;
   const nicheLabel =
     vocab &&
     ((kind === 'service' && vertical === 'agenda') ||
@@ -79,7 +97,7 @@ function draw() {
   mountScreen(
     root,
     h(CatalogScreen, {
-      state: { ...view, section: kind, nicheLabel },
+      state: { ...view, section: kind, availableSections, nicheLabel },
       actions,
       refs,
     }),

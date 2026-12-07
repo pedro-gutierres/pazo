@@ -20,6 +20,7 @@ import {
 } from '../app/attendance-snapshot';
 import { requireSession } from '../app/workspace-session';
 import type { Env } from '../shared/types';
+import { verticalUsesChannelRules } from '../shared/vertical-contract';
 import {
   businessConfigPatchBody,
   normalizeBusinessSchedule,
@@ -114,10 +115,10 @@ export async function handleConfigRoutes(
         delete patch.previous_rule_id;
         validateChannelPatch(patch);
         if (
-          auth.tenant.vertical !== 'consultive' &&
+          !verticalUsesChannelRules(auth.tenant.vertical) &&
           (Object.hasOwn(patch, 'rule_id') || Object.hasOwn(patch, 'allow_catalog_actions'))
         )
-          return jsonResponse({ error: 'Escolha as ofertas na página Ativação.' }, 409);
+          return jsonResponse({ error: 'Escolha as ofertas na página Atendimento.' }, 409);
         if (channel !== 'whatsapp' && Object.hasOwn(patch, 'typing_indicator'))
           return jsonResponse(
             { error: 'O indicador de digitação está disponível no WhatsApp.' },

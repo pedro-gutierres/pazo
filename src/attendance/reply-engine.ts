@@ -189,6 +189,7 @@ export async function generateReplyDelivery(
         env,
         mode: 'production',
         tenantId: tenant.id,
+        conversationId: job.conversationId,
         channel,
         config,
         catalog: tenant.catalog,

@@ -29,6 +29,7 @@ import {
 } from '../rules';
 import { instagramAccountForWorkspace } from '../channels';
 import type { Env } from '../shared/types';
+import { verticalUsesChannelRules } from '../shared/vertical-contract';
 
 // Regras com muitas perguntas frequentes e objeções passam de 32 KiB.
 const ruleBodyLimit = 600_000;
@@ -49,8 +50,11 @@ export async function handleRuleRoutes(
   const db = env.DB;
   const id = match[1];
   const method = request.method;
-  if (tenant.vertical !== 'consultive')
-    return jsonResponse({ error: 'Edite as preferências do atendimento na página Ativação.' }, 409);
+  if (!verticalUsesChannelRules(tenant.vertical))
+    return jsonResponse(
+      { error: 'Edite as preferências do atendimento na página Atendimento.' },
+      409,
+    );
   if (!(id ? ['GET', 'PATCH', 'DELETE'] : ['GET', 'POST']).includes(method)) {
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }

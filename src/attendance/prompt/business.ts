@@ -173,6 +173,15 @@ export function buildBusinessSection(
       lines.push(
         '- IMPORTANTE: Cada profissional possui agenda própria. Horário ocupado de um profissional NÃO bloqueia outro profissional disponível no mesmo horário.',
       );
+      if (cfg.allow_professional_choice === false) {
+        lines.push(
+          '- Preferência de profissional: não precisa perguntar com quem o cliente quer agendar; busque o próximo horário livre na equipe e informe com quem ficou o atendimento.',
+        );
+      } else if (cfg.allow_professional_choice === true) {
+        lines.push(
+          '- Preferência de profissional: o cliente pode escolher com qual pessoa da equipe prefere agendar quando fizer sentido.',
+        );
+      }
     }
   }
 

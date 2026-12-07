@@ -1,4 +1,5 @@
 import {
+  type BusinessPersonRole,
   deleteBusinessPersonStatement,
   insertBusinessPersonStatement,
   updateBusinessPersonStatement,
@@ -7,12 +8,38 @@ import type { ProfessionalScope } from '../catalog';
 import type { ProfessionalRecord } from '../shared/types';
 import { refreshAgendaAfterProfessionalChange } from './readiness-repo';
 
+function parseRolesJson(
+  raw: string | null | undefined,
+  fallback: BusinessPersonRole[],
+): BusinessPersonRole[] {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return fallback;
+    const valid = parsed.filter(
+      (role): role is BusinessPersonRole => role === 'resource' || role === 'handoff',
+    );
+    return valid.length ? valid : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function hydrateProfessional(row: ProfessionalRecord, hasSchedule: boolean): ProfessionalRecord {
+  return {
+    ...row,
+    roles: parseRolesJson(row.roles_json, hasSchedule ? ['resource', 'handoff'] : ['handoff']),
+    has_schedule: hasSchedule,
+  };
+}
+
 const personScheduleSelect = `
   SELECT
     p.id,
     p.tenant_id,
     p.name,
     p.professional_registry AS cro_crm,
+    p.roles_json,
     s.working_days,
     s.start_hour,
     s.end_hour,
@@ -26,6 +53,27 @@ const personScheduleSelect = `
   FROM business_people p
   JOIN agenda_schedules s ON s.person_id = p.id AND s.tenant_id = p.tenant_id`;
 
+const businessPersonDirectorySelect = `
+  SELECT
+    p.id,
+    p.tenant_id,
+    p.name,
+    p.professional_registry AS cro_crm,
+    p.roles_json,
+    COALESCE(s.working_days, '[1,2,3,4,5]') AS working_days,
+    COALESCE(s.start_hour, '08:00') AS start_hour,
+    COALESCE(s.end_hour, '18:00') AS end_hour,
+    s.break_start,
+    s.break_end,
+    COALESCE(s.color, '#10b981') AS color,
+    p.active,
+    p.created_at,
+    s.catalog_scope_json,
+    s.daily_hours_json,
+    CASE WHEN s.person_id IS NOT NULL THEN 1 ELSE 0 END AS schedule_linked
+  FROM business_people p
+  LEFT JOIN agenda_schedules s ON s.person_id = p.id AND s.tenant_id = p.tenant_id`;
+
 export async function listProfessionals(
   db: D1Database,
   tenantId: string,
@@ -35,7 +83,24 @@ export async function listProfessionals(
     ? `${personScheduleSelect} WHERE p.tenant_id = ?1 AND p.active = 1 ORDER BY p.name ASC, p.id ASC`
     : `${personScheduleSelect} WHERE p.tenant_id = ?1 ORDER BY p.active DESC, p.name ASC, p.id ASC`;
   const { results } = await db.prepare(query).bind(tenantId).all<ProfessionalRecord>();
-  return results || [];
+  return (results || []).map((row) => hydrateProfessional(row, true));
+}
+
+export async function listBusinessDirectoryPeople(
+  db: D1Database,
+  tenantId: string,
+  activeOnly = false,
+): Promise<ProfessionalRecord[]> {
+  const query = activeOnly
+    ? `${businessPersonDirectorySelect} WHERE p.tenant_id = ?1 AND p.active = 1 ORDER BY p.position ASC, p.name ASC, p.id ASC`
+    : `${businessPersonDirectorySelect} WHERE p.tenant_id = ?1 ORDER BY p.active DESC, p.position ASC, p.name ASC, p.id ASC`;
+  const { results } = await db
+    .prepare(query)
+    .bind(tenantId)
+    .all<ProfessionalRecord & { schedule_linked?: number }>();
+  return (results || []).map(({ schedule_linked, ...row }) =>
+    hydrateProfessional(row, schedule_linked === 1),
+  );
 }
 
 export async function getProfessionalById(
@@ -43,10 +108,61 @@ export async function getProfessionalById(
   tenantId: string,
   id: number,
 ): Promise<ProfessionalRecord | null> {
-  return db
+  const row = await db
     .prepare(`${personScheduleSelect} WHERE p.id = ?1 AND p.tenant_id = ?2`)
     .bind(id, tenantId)
     .first<ProfessionalRecord>();
+  return row ? hydrateProfessional(row, true) : null;
+}
+
+export async function createBusinessPersonOnly(
+  db: D1Database,
+  tenantId: string,
+  input: {
+    name: string;
+    roles?: readonly BusinessPersonRole[];
+    croCrm?: string | null;
+    active?: boolean;
+  },
+): Promise<number> {
+  const result = await insertBusinessPersonStatement(db, tenantId, {
+    name: input.name,
+    roles: input.roles?.length ? input.roles : ['handoff'],
+    professionalRegistry: input.croCrm,
+    active: input.active,
+  }).run();
+  return result.meta?.last_row_id ?? 0;
+}
+
+export async function updateBusinessPersonOnly(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  updates: {
+    name?: string;
+    roles?: readonly BusinessPersonRole[];
+    croCrm?: string | null;
+    active?: boolean;
+  },
+): Promise<boolean> {
+  const statement = updateBusinessPersonStatement(db, tenantId, id, {
+    name: updates.name,
+    roles: updates.roles,
+    professionalRegistry: updates.croCrm,
+    active: updates.active,
+  });
+  if (!statement) return false;
+  const result = await statement.run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+export async function deleteBusinessPersonOnly(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+): Promise<boolean> {
+  const result = await deleteBusinessPersonStatement(db, tenantId, id).run();
+  return (result.meta?.changes ?? 0) > 0;
 }
 
 export async function createProfessional(
@@ -64,6 +180,7 @@ export async function createProfessional(
     catalogScope?: ProfessionalScope;
     color?: string;
     active?: boolean;
+    roles?: readonly BusinessPersonRole[];
   },
 ): Promise<number> {
   const firstPerson = await db
@@ -95,6 +212,7 @@ export async function createProfessional(
       catalogScope: input.catalogScope,
       color: input.color,
       active: input.active,
+      roles: input.roles,
     });
     if (saved) return ownerPersonId;
   }
@@ -106,6 +224,7 @@ export async function createProfessional(
   );
   const insertPerson = insertBusinessPersonStatement(db, tenantId, {
     name: input.name,
+    roles: input.roles,
     professionalRegistry: input.croCrm,
     active: input.active,
   });
@@ -155,6 +274,7 @@ export async function updateProfessional(
     >;
     color?: string;
     active?: boolean;
+    roles?: readonly BusinessPersonRole[];
   },
 ): Promise<boolean> {
   const scheduleSets: string[] = [];
@@ -202,6 +322,7 @@ export async function updateProfessional(
     id,
     {
       name: updates.name,
+      roles: updates.roles,
       professionalRegistry: updates.croCrm,
       active: updates.active,
     },
@@ -284,6 +405,7 @@ export async function upsertProfessionalSchedule(
     catalogScope?: ProfessionalScope;
     color?: string;
     active?: boolean;
+    roles?: readonly BusinessPersonRole[];
   },
 ): Promise<boolean> {
   const workingDaysJson = JSON.stringify(
@@ -324,6 +446,7 @@ export async function upsertProfessionalSchedule(
     personId,
     {
       name: input.name,
+      roles: input.roles,
       professionalRegistry: input.croCrm,
       active: input.active,
     },

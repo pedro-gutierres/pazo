@@ -1,6 +1,7 @@
 import { toast } from '../core/feedback';
 import { dashboardRefs } from './mounts';
 import { pz } from '../../shared/pz-classes';
+import { verticalUsesChannelRules } from '../../shared/vertical-contract';
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import { ImageLightbox, lightboxPhoto } from '../chat/image-lightbox';
@@ -326,7 +327,7 @@ export function mountDashboardShell() {
   effect(() => {
     const initial = dashboardContext.workspaceSlug ? '' : 'viewOverview';
     const vertical = currentAccess.value?.vertical;
-    const isConsultive = vertical !== 'agenda' && vertical !== 'store';
+    const isConsultive = vertical ? verticalUsesChannelRules(vertical) : true;
     mountScreen(
       root,
       <DashboardShell

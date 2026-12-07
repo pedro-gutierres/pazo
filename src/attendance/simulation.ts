@@ -24,7 +24,7 @@ import {
 import type { ResolvedRule } from '../rules';
 import { findRule, qualificationSteps, ruleReference } from '../rules';
 import { loadBusinessAttendance } from './attendance-loader';
-import { businessAttendanceId } from '../shared/vertical-contract';
+import { businessAttendanceId, verticalUsesChannelRules } from '../shared/vertical-contract';
 import { askContactSimulation } from './simulation-ai';
 import type { ResolveRegisteredAttendance } from './reply-engine';
 import { redactAssistantText } from './text';
@@ -73,11 +73,11 @@ export async function runAttendanceSimulation(
     throw assistantError(400, 'Canal indisponível para simulação.');
   }
   if (
-    tenant.vertical !== 'consultive' &&
+    !verticalUsesChannelRules(tenant.vertical) &&
     (body.draftRule !== undefined ||
       (body.ruleId !== undefined && body.ruleId !== businessAttendanceId))
   ) {
-    throw assistantError(409, 'Abra Ativação para testar as ofertas atuais.');
+    throw assistantError(409, 'Abra Atendimento para testar as ofertas atuais.');
   }
   let rule: ResolvedRule | null;
   if (body.draftRule !== undefined) {

@@ -68,14 +68,23 @@ function UsageStatus({ usage }: { usage: CatalogUsage }) {
   );
 }
 
-function CatalogTabs({ section }: { section: CatalogSection }) {
+function CatalogTabs({
+  section,
+  availableSections,
+}: {
+  section: CatalogSection;
+  availableSections?: readonly CatalogSection[];
+}) {
   const tabs = [
     { id: 'product', href: '#catalogo/produtos', label: 'Produtos' },
     { id: 'service', href: '#catalogo/servicos', label: 'Serviços' },
   ] as const;
+  const visibleTabs = availableSections?.length
+    ? tabs.filter((tab) => availableSections.includes(tab.id))
+    : tabs;
   return (
     <>
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const current = tab.id === section;
         return (
           <a
@@ -368,15 +377,16 @@ export function CatalogScreen({
   actions: CatalogScreenActions;
   refs?: CatalogScreenRefs;
 }) {
+  const showTabs = !state.availableSections || state.availableSections.length > 1;
   return (
     <div class="flex flex-col gap-5">
       <nav
         id="catalogTabs"
         aria-label="Catálogo"
-        hidden={Boolean(state.editor)}
+        hidden={Boolean(state.editor) || !showTabs}
         class="flex gap-1 border-b border-pz-line"
       >
-        <CatalogTabs section={state.section} />
+        <CatalogTabs section={state.section} availableSections={state.availableSections} />
       </nav>
       <Button
         id="catalogReturn"

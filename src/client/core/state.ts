@@ -6,6 +6,7 @@ import type {
   ClientConversationSummary,
 } from './client-types';
 import type { ProfessionalRecord, StoredCatalogItem } from '../../shared/types';
+import { isVerticalId, verticalUsesChannelRules } from '../../shared/vertical-contract';
 
 export type ChatChannel = import('../../shared/types').SupportedChannel;
 
@@ -54,7 +55,7 @@ export const currentAccess = signal<
 
 export function usesBusinessAttendance() {
   const vertical = currentAccess.value?.vertical;
-  return vertical === 'agenda' || vertical === 'store';
+  return isVerticalId(vertical) && !verticalUsesChannelRules(vertical);
 }
 
 export const sidebarWorkspaceOpen = signal(false);

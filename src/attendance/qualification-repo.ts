@@ -1,6 +1,7 @@
 import { channelSettingsJsonSql, parseChannelSettings, type SupportedChannel } from '../channels';
 import { loadChannelRule, qualificationSteps, type ResolvedRule } from '../rules';
 import type { ChannelReplyJob } from '../shared/types';
+import { verticalUsesChannelRules } from '../shared/vertical-contract';
 
 export type QualificationEvidence = {
   question_id: number;
@@ -62,7 +63,7 @@ export async function conversationQualification(
     )
     .bind(tenantId)
     .first<{ vertical: string; channels_json: string | null }>();
-  if (row?.vertical !== 'consultive') return [];
+  if (!row || !verticalUsesChannelRules(row.vertical)) return [];
   const rule = await loadChannelRule(
     db,
     tenantId,

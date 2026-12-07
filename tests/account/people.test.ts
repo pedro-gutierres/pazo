@@ -12,8 +12,13 @@ import {
   deleteProfessional,
   getProfessionalById,
   listProfessionals,
+  listProfessionalsDirectory,
+  modifyProfessional,
+  registerProfessional,
+  removeProfessional,
   updateProfessional,
 } from '../../src/agenda';
+import type { Tenant } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
 
 function createDb() {
@@ -86,4 +91,51 @@ test('Pessoas do negócio: updateProfessional mantém atomicidade quando o guard
   assert.equal(updated, false);
   const person = await getBusinessPersonById(d1, 't1', p1);
   assert.equal(person?.name, 'Carla');
+});
+
+test('Pessoas do negócio: Consultivo e Loja gerenciam equipe e papéis sem precisar de Agenda', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t-store', 'Loja Lumi', 'store')`)
+    .run();
+  const d1 = db as unknown as D1Database;
+  const storeTenant = {
+    id: 't-store',
+    name: 'Loja Lumi',
+    vertical: 'store',
+    addons: [],
+    catalog: [],
+  } as unknown as Tenant;
+
+  const added1 = await registerProfessional(d1, storeTenant, {
+    name: 'Carla',
+    roles: ['handoff'],
+  });
+  const added2 = await registerProfessional(d1, storeTenant, {
+    name: 'Marina',
+    roles: ['handoff'],
+  });
+  assert.ok(added1.id > 0 && added2.id > 0);
+  assert.equal(await countActiveBusinessPeople(d1, 't-store'), 2);
+  assert.equal(isTeamByPeopleCount(2), true);
+
+  const directory = await listProfessionalsDirectory(d1, storeTenant, false);
+  assert.equal(directory.professionals.length, 2);
+  assert.deepEqual(directory.professionals[0]?.roles, ['handoff']);
+  assert.equal(directory.professionals[0]?.has_schedule, false);
+
+  await modifyProfessional(d1, storeTenant, {
+    id: added2.id,
+    name: 'Marina Costa',
+    active: false,
+  });
+  assert.equal(await countActiveBusinessPeople(d1, 't-store'), 1);
+
+  await removeProfessional(d1, storeTenant, added2.id);
+  assert.equal((await listBusinessPeople(d1, 't-store')).length, 1);
+  const agendaConfigRows = db.sqlite
+    .prepare('SELECT COUNT(*) AS total FROM agenda_config WHERE tenant_id = ?1')
+    .get('t-store') as { total: number };
+  assert.equal(agendaConfigRows.total, 0);
 });

@@ -414,6 +414,7 @@ export interface BotConfig {
   holiday_service?: boolean;
   delay_tolerance?: string;
   clinical_rules?: string;
+  allow_professional_choice?: boolean;
 }
 
 export interface ProfessionalRecord {
@@ -428,6 +429,9 @@ export interface ProfessionalRecord {
   break_end: string | null;
   daily_hours_json?: string | null;
   catalog_scope_json?: string | null;
+  roles_json?: string | null;
+  roles?: ('resource' | 'handoff')[];
+  has_schedule?: boolean;
   color: string;
   active: number;
   created_at: string;

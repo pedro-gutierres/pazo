@@ -60,7 +60,6 @@ export async function preflightApi(
     return handleAttendanceSimulationRoute(request, env, business, registeredAttendance);
 
   const agendaRoute =
-    path === '/api/professionals' ||
     path.startsWith('/api/appointments') ||
     path.startsWith('/api/agenda/') ||
     path === '/api/onboarding/agenda';

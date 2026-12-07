@@ -254,3 +254,30 @@ test('Janela de limite abre com o negócio, salva, mostra o erro e fecha pelo es
     dom.cleanup();
   }
 });
+
+test('Visão geral oculta sugestão de Follow-up quando a ferramenta já está ligada', () => {
+  const dom = preactDom();
+  try {
+    const withFollowup: Overview = {
+      ...overview,
+      workspaces: overview.workspaces.map((ws) => ({
+        ...ws,
+        addons: ['followup'],
+      })),
+    };
+    render(screen({ overview: withFollowup }), dom.container);
+    assert.equal(dom.container.querySelector('#overviewSuggestions'), null);
+
+    const withoutFollowup: Overview = {
+      ...overview,
+      workspaces: overview.workspaces.map((ws) => ({
+        ...ws,
+        addons: [],
+      })),
+    };
+    render(screen({ overview: withoutFollowup }), dom.container);
+    assert.ok(dom.container.querySelector('#overviewSuggestions'));
+  } finally {
+    dom.cleanup();
+  }
+});
