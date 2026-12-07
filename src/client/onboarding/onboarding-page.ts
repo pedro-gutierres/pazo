@@ -147,6 +147,11 @@ function readinessAction(
       tab: 'catalogo/servicos',
       focus: 'createService',
     },
+    orders_catalog: {
+      label: 'Adicionar itens ao cardápio',
+      tab: 'catalogo/produtos',
+      focus: 'createProduct',
+    },
     catalog_items: { label: 'Revisar os itens da regra', tab: 'atendimento', focus: focusRule },
     agenda_setup: { label: 'Escolher regra sem Agenda', tab: 'atendimento', focus: focusRule },
     agenda: solo
@@ -227,6 +232,9 @@ function readinessRows(
   ];
   if (state.requires_catalog)
     items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
+  if (currentAccess.value?.vertical === 'orders' || state.blockers.includes('orders_catalog')) {
+    items.push({ key: 'orders_catalog', title: 'Itens no cardápio' });
+  }
   if (
     state.requires_catalog ||
     state.rule?.kind === 'sales' ||
@@ -351,6 +359,8 @@ const activationActions: AttendanceActions = {
   onPreferencesChange: changeAttendancePreferences,
   onPreferencesSave: () => void saveAttendancePreferences(),
   onOffersSave: () => void saveAttendanceOffers(),
+  onOrdersSaved: () => void loadOnboarding(),
+  onOpenTab: (tab) => selectNavigationTab(tab),
   onTestAsCustomer: focusAttendanceSimulation,
 };
 
@@ -360,6 +370,7 @@ export function refreshAttendanceControls() {
   if (!root) return;
   const access = currentAccess.value;
   const active = attendanceChannels.filter((channel) => access?.channels?.[channel]?.can_operate);
+  const ordersActive = access?.vertical === 'orders' || access?.addons?.includes('orders') === true;
   mountScreen(
     root,
     h(AttendanceScreen, {
@@ -372,9 +383,19 @@ export function refreshAttendanceControls() {
           : '',
         selected: attendanceChannel.value,
         teamStructure: teamStructure.value,
-        preferences: attendanceOffersView()?.selection.updated_at
-          ? attendancePreferencesView()
-          : undefined,
+        ...(ordersActive
+          ? {
+              ordersAttendance: {
+                isSecondary: access?.vertical !== 'orders',
+                isSolo: teamStructure.value === 'solo',
+              },
+            }
+          : {}),
+        secondaryReadiness: access?.secondary_readiness,
+        preferences:
+          attendanceOffersView()?.selection.updated_at || access?.vertical === 'orders'
+            ? attendancePreferencesView()
+            : undefined,
         ...(attendanceOffersVertical()
           ? {
               offers: {

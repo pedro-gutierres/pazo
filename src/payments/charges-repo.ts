@@ -14,8 +14,12 @@ export type InformedCharge = {
   channel: string | null;
   contact_name: string | null;
   external_contact_id: string | null;
+  subject_type: ChargeSubjectType;
+  subject_id: string;
   product_name: string;
   value_cents: number | null;
+  proof_reference: string | null;
+  proof_data_json: string | null;
   created_at: string;
 };
 
@@ -64,8 +68,153 @@ export async function recordInformedCharge(
     .run();
 }
 
+export async function findChargeByProofReference(
+  db: D1Database,
+  tenantId: string,
+  proofReference: string,
+  excludeSubjectId?: string,
+): Promise<{ id: string; subject_type: ChargeSubjectType; subject_id: string } | null> {
+  return db
+    .prepare(
+      `SELECT id, subject_type, subject_id
+       FROM charges
+       WHERE tenant_id=?1
+         AND proof_reference=?2
+         AND status IN ('informed','confirmed')
+         AND (?3 IS NULL OR subject_id<>?3)
+       LIMIT 1`,
+    )
+    .bind(tenantId, proofReference, excludeSubjectId ?? null)
+    .first<{ id: string; subject_type: ChargeSubjectType; subject_id: string }>();
+}
+
+/** Peça de gravação do dono (`payments`): cria cobrança inicial vinculada a um pedido no mesmo batch. */
+export function createOrderChargeStatement(
+  db: D1Database,
+  input: {
+    tenantId: string;
+    contactId: string | null;
+    conversationId: string | null;
+    orderId: string;
+    subjectName: string;
+    amountCents: number;
+    method: ChargeMethod;
+  },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO charges
+         (id,tenant_id,contact_id,conversation_id,subject_type,subject_id,subject_name,amount_cents,method,status)
+       VALUES (?1,?2,?3,?4,'order',?5,?6,?7,?8,'pending')`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      input.tenantId,
+      input.contactId,
+      input.conversationId,
+      input.orderId,
+      input.subjectName,
+      input.amountCents > 0 ? input.amountCents : null,
+      input.method,
+    );
+}
+
+/** Peça de gravação do dono (`payments`): marca como paga a cobrança de pagamento na entrega ao concluir o pedido. */
+export function confirmOrderDeliveryChargeStatement(
+  db: D1Database,
+  input: {
+    tenantId: string;
+    orderId: string;
+    actorId: number | null;
+  },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE charges
+       SET status='confirmed', resolved_by=?3, resolved_at=datetime('now')
+       WHERE tenant_id=?1 AND subject_type='order' AND subject_id=?2
+         AND method IN ('cash','card_on_delivery') AND status IN ('pending','informed')`,
+    )
+    .bind(input.tenantId, input.orderId, input.actorId);
+}
+
+/** Registra comprovante conferido pela IA (status='informed') sem nunca marcar como confirmado. */
+export async function recordVerifiedProofCharge(
+  db: D1Database,
+  input: {
+    tenantId: string;
+    contactId?: string | null;
+    conversationId?: string | null;
+    subjectType: ChargeSubjectType;
+    subjectId: string;
+    subjectName: string;
+    amountCents: number | null;
+    method?: ChargeMethod;
+    proofMediaId?: string | null;
+    proofReference?: string | null;
+    proofDataJson?: string | null;
+  },
+): Promise<{ chargeId: string }> {
+  const existing = await db
+    .prepare(
+      `SELECT id FROM charges
+       WHERE tenant_id=?1 AND subject_type=?2 AND subject_id=?3 AND status IN ('pending','informed')
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .bind(input.tenantId, input.subjectType, input.subjectId)
+    .first<{ id: string }>();
+
+  if (existing) {
+    await db
+      .prepare(
+        `UPDATE charges
+         SET status='informed',
+             amount_cents=COALESCE(?3,amount_cents),
+             proof_media_id=COALESCE(?4,proof_media_id),
+             proof_reference=COALESCE(?5,proof_reference),
+             proof_data_json=?6
+         WHERE tenant_id=?1 AND id=?2 AND status IN ('pending','informed')`,
+      )
+      .bind(
+        input.tenantId,
+        existing.id,
+        input.amountCents && input.amountCents > 0 ? input.amountCents : null,
+        input.proofMediaId ?? null,
+        input.proofReference ?? null,
+        input.proofDataJson ?? null,
+      )
+      .run();
+    return { chargeId: existing.id };
+  }
+
+  const chargeId = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO charges
+         (id,tenant_id,contact_id,conversation_id,subject_type,subject_id,subject_name,amount_cents,method,status,proof_media_id,proof_reference,proof_data_json)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'informed',?10,?11,?12)`,
+    )
+    .bind(
+      chargeId,
+      input.tenantId,
+      input.contactId ?? null,
+      input.conversationId ?? null,
+      input.subjectType,
+      input.subjectId,
+      input.subjectName,
+      input.amountCents && input.amountCents > 0 ? input.amountCents : null,
+      input.method ?? 'pix',
+      input.proofMediaId ?? null,
+      input.proofReference ?? null,
+      input.proofDataJson ?? null,
+    )
+    .run();
+  return { chargeId };
+}
+
 const chargeColumns = `ch.id,ch.conversation_id,c.channel,ct.name AS contact_name,c.external_contact_id,
-  ch.subject_name AS product_name,ch.amount_cents AS value_cents,ch.created_at`;
+  ch.subject_type,ch.subject_id,ch.subject_name AS product_name,ch.amount_cents AS value_cents,
+  ch.proof_reference,ch.proof_data_json,ch.created_at`;
 const chargeTables = `FROM charges ch
   LEFT JOIN conversations c ON c.id=ch.conversation_id AND c.tenant_id=ch.tenant_id
   LEFT JOIN contacts ct ON ct.id=COALESCE(ch.contact_id,c.contact_id) AND ct.tenant_id=ch.tenant_id`;
@@ -107,7 +256,12 @@ export async function resolveInformedCharge(
         WHERE tenant_id=?1 AND id=?2 AND status='informed'`)
       .bind(input.tenantId, input.id, input.actor.id);
     if (!(await discard.run()).meta.changes) throw alreadyResolved();
-    return { sale: false };
+    return {
+      sale: false,
+      confirmed: false,
+      subject_type: charge.subject_type,
+      subject_id: charge.subject_id,
+    };
   }
   const cents = input.valueCents ?? charge.value_cents;
   if (cents === null) throw new ChargeError('Informe o valor recebido.');
@@ -117,7 +271,12 @@ export async function resolveInformedCharge(
     .bind(input.tenantId, input.id, input.actor.id, cents);
   if (!charge.conversation_id || !charge.channel) {
     if (!(await confirm.run()).meta.changes) throw alreadyResolved();
-    return { sale: false };
+    return {
+      sale: false,
+      confirmed: true,
+      subject_type: charge.subject_type,
+      subject_id: charge.subject_id,
+    };
   }
   // A venda depende de a confirmação ter entrado: se outra pessoa resolveu a cobrança entre a
   // leitura e a gravação, nada é gravado e quem chegou depois é avisado.
@@ -136,5 +295,10 @@ export async function resolveInformedCharge(
     }),
   ]);
   if (!resolved?.meta.changes) throw alreadyResolved();
-  return { sale: Boolean(sale?.meta.changes) };
+  return {
+    sale: Boolean(sale?.meta.changes),
+    confirmed: true,
+    subject_type: charge.subject_type,
+    subject_id: charge.subject_id,
+  };
 }

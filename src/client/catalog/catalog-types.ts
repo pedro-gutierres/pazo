@@ -8,12 +8,22 @@ export type CatalogRow = {
   usage: CatalogUsage;
 };
 
+export type ImportedOptionGroup = {
+  name: string;
+  min_select: number;
+  max_select: number;
+  allow_half_and_half: boolean;
+  pricing_rule: 'sum' | 'max' | 'average';
+  options: Array<{ name: string; price_cents: number }>;
+};
+
 export type CatalogPhotoDraft = {
   name: string;
   description: string;
   category: string;
   price_cents: number | null;
   duration_minutes: number | null;
+  option_groups?: ImportedOptionGroup[];
   selected: boolean;
 };
 
@@ -28,6 +38,8 @@ export type CatalogEditorState = {
   /** Muda a cada abertura: o formulário recomeça com os valores do item. */
   session: number;
   kind: CatalogSection;
+  itemId?: string;
+  ordersOptionsEnabled?: boolean;
   title: string;
   /** Valores iniciais dos campos, por `name`. */
   values: Record<string, string>;

@@ -9,6 +9,8 @@ import {
 } from './attendance-preferences-form';
 import { AttendanceOffersForm, type AttendanceOffersView } from './attendance-offers-form';
 import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
+import type { SecondaryVerticalReadiness } from '../../account/workspace-contract';
+import { OrdersAttendanceSection } from '../verticals/orders/orders-attendance-section';
 import { type AttendanceReadinessRow, AttendanceReadinessRows } from './attendance-readiness-rows';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
@@ -39,6 +41,8 @@ export type AttendanceState = {
   selected: SupportedChannel;
   offers?: { view: AttendanceOffersView | null; error: string; active?: boolean };
   preferences?: AttendancePreferencesView;
+  ordersAttendance?: { isSecondary: boolean; isSolo: boolean };
+  secondaryReadiness?: readonly SecondaryVerticalReadiness[];
   teamStructure?: 'solo' | 'team' | null;
   channels: Record<SupportedChannel, ChannelView>;
 };
@@ -55,6 +59,8 @@ export type AttendanceActions = {
   onOffersSave?: () => void;
   onPreferencesChange?: (settings: AttendanceSettings) => void;
   onPreferencesSave?: () => void;
+  onOrdersSaved?: () => void;
+  onOpenTab?: (tab: string) => void;
   onTestAsCustomer?: () => void;
 };
 
@@ -366,6 +372,44 @@ export function AttendanceScreen({
             </div>
           );
         })}
+        {state.secondaryReadiness?.some((item) => !item.ready) && (
+          <section
+            id="secondaryReadinessNotice"
+            aria-label="Ferramentas em preparação"
+            class="flex flex-col gap-2 rounded-xl border border-pz-line bg-pz-soft p-4 text-sm"
+          >
+            {state.secondaryReadiness
+              .filter((item) => !item.ready)
+              .map((item) => (
+                <div
+                  key={item.addon}
+                  data-secondary-readiness={item.addon}
+                  class="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <p class="m-0 text-pz-ink">
+                    <strong>{item.label}:</strong> {item.pending.join(' · ')}. Seu atendimento
+                    principal continua funcionando normalmente.
+                  </p>
+                  {actions.onOpenTab && (
+                    <button
+                      type="button"
+                      class={pz.secondary}
+                      onClick={() => actions.onOpenTab?.(item.actionTab)}
+                    >
+                      Completar
+                    </button>
+                  )}
+                </div>
+              ))}
+          </section>
+        )}
+        {state.ordersAttendance && (
+          <OrdersAttendanceSection
+            isSolo={state.ordersAttendance.isSolo}
+            isSecondary={state.ordersAttendance.isSecondary}
+            onSaved={actions.onOrdersSaved}
+          />
+        )}
         {state.offers?.view && actions.onOffersChange && actions.onOffersSave && (
           <AttendanceOffersForm
             view={state.offers.view}

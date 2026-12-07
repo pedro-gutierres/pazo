@@ -47,8 +47,17 @@ export type AttendanceBlocker =
   | 'agenda'
   | 'catalog_items'
   | 'closer_professional'
+  | 'orders_catalog'
   | 'whatsapp_connection'
   | 'instagram_connection';
+
+export interface SecondaryVerticalReadiness {
+  addon: VerticalId;
+  label: string;
+  ready: boolean;
+  pending: string[];
+  actionTab: string;
+}
 
 export interface WorkspaceReadiness {
   training: boolean;
@@ -84,6 +93,7 @@ export interface WorkspaceAccess {
   settings_missing: string[];
   schedule_mode: Tenant['schedule_mode'] | null;
   setup: { has_offer: boolean; has_business_info: boolean };
+  secondary_readiness?: SecondaryVerticalReadiness[];
   channels: {
     whatsapp: WorkspaceChannelAccess;
     instagram: WorkspaceChannelAccess;
@@ -117,6 +127,52 @@ const NICHE_KEYWORDS: readonly {
   label: string;
   patterns: RegExp;
 }[] = [
+  {
+    vertical: 'orders',
+    niche: 'pizzeria',
+    label: 'Pizzaria',
+    patterns: /\b(pizzaria|pizza|esfiharia|esfiha|forno\s+a\s+lenha)/i,
+  },
+  {
+    vertical: 'orders',
+    niche: 'burger_shop',
+    label: 'Hamburgueria',
+    patterns:
+      /\b(hamburgueria|hamb[uú]rguer|burger|lanchonete|lanche|hot\s*dog|cachorro\s+quente)/i,
+  },
+  {
+    vertical: 'orders',
+    niche: 'lunchbox',
+    label: 'Marmitaria',
+    patterns:
+      /\b(marmita|marmitaria|quentinha|comida\s+caseira|restaurante\s+delivery|prato\s+feito)/i,
+  },
+  {
+    vertical: 'orders',
+    niche: 'acai_shop',
+    label: 'Açaiteria',
+    patterns: /\b(a[cç]a[ií]|sorveteria|sorvete|gelateria|milk\s*shake)/i,
+  },
+  {
+    vertical: 'orders',
+    niche: 'japanese_food',
+    label: 'Comida japonesa',
+    patterns: /\b(sushi|temaki|sashimi|comida\s+japonesa|japon[eê]s|oriental|yakisoba)/i,
+  },
+  {
+    vertical: 'orders',
+    niche: 'bakery_confections',
+    label: 'Confeitaria e encomendas',
+    patterns:
+      /\b(confeitaria|bolo|bolos|doceria|doces|salgados|encomenda|torta|brigadeiro|cupcake|cestas?\s+de\s+caf[eé])/i,
+  },
+  {
+    vertical: 'orders',
+    niche: 'neighborhood_store',
+    label: 'Loja de bairro',
+    patterns:
+      /\b(padaria|a[cç]ougue|hortifruti|mercearia|mercado|supermercado|dep[oó]sito|bebidas|adega|distribuidora|g[aá]s\s+e\s+[aá]gua|delivery)/i,
+  },
   {
     vertical: 'agenda',
     niche: 'barbershop',

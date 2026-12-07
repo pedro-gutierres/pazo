@@ -3,6 +3,8 @@ import {
   parseWorkspaceModules,
   tenantConfig,
   workspaceSettingsMissing,
+  type AttendanceBlocker,
+  type SecondaryVerticalReadiness,
 } from '../account';
 import { loadChannelAttendance } from '../attendance';
 import { effectivePlan } from '../billing';
@@ -10,23 +12,62 @@ import { bookableCatalogServices } from '../catalog';
 import type { InstagramAccount, SupportedChannel } from '../channels';
 import { isServiceBooking, resolveAttendance, ruleMeeting, type ResolvedRule } from '../rules';
 import type { Env, Tenant } from '../shared/types';
+import { getClientVertical, isVerticalId, type VerticalId } from '../shared/vertical-contract';
 import { getTenantById } from './tenant-repo';
-
-type AttendanceBlocker =
-  | 'business_info'
-  | 'rule'
-  | 'agenda_setup'
-  | 'bookable_offer'
-  | 'agenda'
-  | 'catalog_items'
-  | 'closer_professional'
-  | 'whatsapp_connection'
-  | 'instagram_connection';
 
 function hasPreparedAgenda(tenant: Tenant) {
   return Boolean(
     tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
   );
+}
+
+function hasOrdersMenuItems(tenant: Tenant) {
+  return tenant.catalog.some(
+    (item) => item.checked !== false && item.kind !== 'service' && Boolean(item.name?.trim()),
+  );
+}
+
+/** Prontidão das verticais secundárias em `business_addons` sem bloquear a vertical principal. */
+function buildSecondaryReadiness(tenant: Tenant): SecondaryVerticalReadiness[] {
+  const primary = tenant.vertical ?? 'agenda';
+  const addons = (tenant.addons ?? []).filter(
+    (addon): addon is VerticalId => isVerticalId(addon) && addon !== primary,
+  );
+  return addons.map((addon) => {
+    const def = getClientVertical(addon);
+    const pending: string[] = [];
+    let actionTab = 'atendimento';
+    if (addon === 'orders') {
+      if (!hasOrdersMenuItems(tenant)) {
+        pending.push('Cadastre pelo menos um item no cardápio');
+        actionTab = 'catalogo/produtos';
+      }
+      if (!tenant.addon_attendance_snapshots?.orders) {
+        pending.push('Revise as preferências de pedidos em Atendimento');
+      }
+    } else if (addon === 'agenda') {
+      if (bookableCatalogServices(tenant.catalog).length === 0) {
+        pending.push('Cadastre pelo menos um serviço agendável');
+        actionTab = 'catalogo/servicos';
+      }
+      if (!hasPreparedAgenda(tenant)) {
+        pending.push('Prepare os horários da equipe na Agenda');
+        actionTab = 'agenda';
+      }
+    } else if (addon === 'store') {
+      if (!hasOrdersMenuItems(tenant)) {
+        pending.push('Cadastre pelo menos um produto no catálogo');
+        actionTab = 'catalogo/produtos';
+      }
+    }
+    return {
+      addon,
+      label: def.name,
+      ready: pending.length === 0,
+      pending,
+      actionTab,
+    };
+  });
 }
 
 export function commercialAccess(
@@ -43,7 +84,9 @@ export function commercialAccess(
   const requiresCatalog = isServiceBooking(rule);
   const setup = businessSetup(config, tenant.catalog);
   const settings_missing = workspaceSettingsMissing(config, modules);
+  const isOrdersPrimary = tenant.vertical === 'orders';
   const hasBookableOffer = !requiresCatalog || bookableCatalogServices(tenant.catalog).length > 0;
+  const hasOrdersMenu = !isOrdersPrimary || hasOrdersMenuItems(tenant);
   const closerReady = !ruleMeeting(rule) || rule?.professional_active === true;
   const connected =
     channel === 'instagram'
@@ -55,6 +98,7 @@ export function commercialAccess(
   if (!setup.has_business_info) blockers.push('business_info');
   if (requiresAgenda && !modules.agenda) blockers.push('agenda_setup');
   if (!hasBookableOffer) blockers.push('bookable_offer');
+  if (!hasOrdersMenu) blockers.push('orders_catalog');
   if (rule?.catalog_ready === false) blockers.push('catalog_items');
   if (requiresAgenda && modules.agenda && !hasPreparedAgenda(tenant)) blockers.push('agenda');
   if (!closerReady) blockers.push('closer_professional');
@@ -64,11 +108,13 @@ export function commercialAccess(
       Boolean(rule) &&
       setup.has_business_info &&
       hasBookableOffer &&
+      hasOrdersMenu &&
       closerReady &&
       rule?.catalog_ready !== false,
     whatsapp: channel === 'whatsapp' && connected && Boolean(tenant.whatsapp?.diagnosed_at),
     agenda: !requiresAgenda || (modules.agenda && hasPreparedAgenda(tenant)),
   };
+  const secondary_readiness = buildSecondaryReadiness(tenant);
   if (channel === 'instagram' ? !connected : !readiness.whatsapp) {
     blockers.push(channel === 'instagram' ? 'instagram_connection' : 'whatsapp_connection');
   }
@@ -91,6 +137,7 @@ export function commercialAccess(
     can_prepare: active,
     can_read_history: active,
     readiness,
+    secondary_readiness,
     rule: rule ?? null,
     requires_catalog: requiresCatalog,
     requires_agenda: requiresAgenda,

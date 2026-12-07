@@ -156,6 +156,19 @@ export const lineIcons = {
     { tag: 'path', attrs: { d: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.1 1.1' } },
     { tag: 'path', attrs: { d: 'M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.1-1.1' } },
   ],
+  bag: [
+    { tag: 'path', attrs: { d: 'M6 8h12l1 12H5L6 8z' } },
+    { tag: 'path', attrs: { d: 'M9 8V6a3 3 0 016 0v2' } },
+  ],
+  printer: [
+    { tag: 'path', attrs: { d: 'M7 8V4.5h10V8' } },
+    { tag: 'rect', attrs: { x: '4', y: '8', width: '16', height: '8', rx: '2' } },
+    { tag: 'path', attrs: { d: 'M7 14h10v5.5H7V14z' } },
+  ],
+  volume: [
+    { tag: 'path', attrs: { d: 'M5 9.5h3.5L13 5.5v13l-4.5-4H5v-5z' } },
+    { tag: 'path', attrs: { d: 'M16.5 9a4 4 0 010 6M19 6.8a7.2 7.2 0 010 10.4' } },
+  ],
 } as const;
 
 export function isBrandIcon(name: IconName): name is keyof typeof brandPaths {

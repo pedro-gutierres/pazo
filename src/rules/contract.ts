@@ -189,10 +189,28 @@ type Qualification =
   | MeetingSteps;
 type ProductSales = Playbook & { products: CatalogProductSelection[] };
 type SupportPlaybook = { faq_items: FaqItem[]; escalation_rule?: string };
+type OrdersAttendanceSteps = {
+  vertical: 'orders';
+  accepts_delivery: boolean;
+  accepts_pickup: boolean;
+  min_order_cents: number;
+  prep_time_minutes: number;
+  order_hours: string;
+  accepts_cash_change: boolean;
+  accepts_pay_on_delivery: boolean;
+  pix_key: string;
+  pix_recipient_name: string;
+  max_concurrent_orders: number | null;
+  suggest_upsell: boolean;
+  pre_order_enabled: boolean;
+  pre_order_min_hours: number;
+  pre_order_deposit_percent: number;
+  faq_items?: FaqItem[];
+};
 
 export type AttendanceDefinition = {
   behavior?: RuleBehavior;
-  steps: ServiceBooking | Qualification | ProductSales | SupportPlaybook;
+  steps: ServiceBooking | Qualification | ProductSales | SupportPlaybook | OrdersAttendanceSteps;
 };
 
 export type RuleDefinition = AttendanceDefinition;
@@ -222,7 +240,12 @@ export function productSteps(attendance?: AttendanceDefinition | null) {
 export function supportSteps(attendance?: AttendanceDefinition | null) {
   const steps = attendance?.steps;
   return steps &&
-    !('service_ids' in steps || 'qualification_questions' in steps || 'products' in steps)
+    !(
+      'service_ids' in steps ||
+      'qualification_questions' in steps ||
+      'products' in steps ||
+      'vertical' in steps
+    )
     ? steps
     : undefined;
 }

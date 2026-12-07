@@ -4,7 +4,7 @@ import { GROWTH_ADDONS, VERTICAL_CLIENT_REGISTRY } from './vertical-definitions'
 
 export { GROWTH_ADDONS, VERTICAL_CLIENT_REGISTRY };
 
-export const VERTICAL_IDS = ['agenda', 'consultive', 'store'] as const;
+export const VERTICAL_IDS = ['agenda', 'consultive', 'store', 'orders'] as const;
 export type VerticalId = (typeof VERTICAL_IDS)[number];
 
 /** Identificador estável usado para o atendimento compartilhado de negócio fora do Consultivo. */

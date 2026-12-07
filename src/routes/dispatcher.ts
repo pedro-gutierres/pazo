@@ -15,6 +15,7 @@ import { enforceCsrfProtection } from './csrf';
 import { handleInstagramConnect } from './instagram-connect-routes';
 import { handleInstagramMedia, handleInstagramWebhook } from './instagram-webhook-routes';
 import { handleMediaRoutes } from './media-routes';
+import { handleOrdersRoutes } from './orders-routes';
 import { handleOverviewRoutes } from './overview-routes';
 import { handleMainOnlyPageRoutes, handlePageRoutes } from './pages-routes';
 import { handlePaymentsRoutes } from './payments-routes';
@@ -138,6 +139,9 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   route('payments', 'main_and_team', prefix('/api/payments'), (c) =>
     handlePaymentsRoutes(c.request, c.env, c.url, c.portal, c.ctx),
   ),
+  route('orders', 'main_and_team', prefix('/api/orders'), (c) =>
+    handleOrdersRoutes(c.request, c.env, c.url, c.portal),
+  ),
   route('catalog', 'main_and_team', prefix('/api/catalog'), (c) =>
     handleCatalogRoutes(c.request, c.env, c.url, c.portal),
   ),
@@ -195,8 +199,6 @@ export async function dispatchRequest(
 async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const isSecure = url.protocol === 'https:';
-
-  // 1. Assets estáticos (/js/*, /css/*) servidos em qualquer host (incl. subdomínios e 404)
   if (
     env.ASSETS &&
     (request.method === 'GET' || request.method === 'HEAD') &&
@@ -204,15 +206,11 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
   ) {
     return env.ASSETS.fetch(request);
   }
-
-  // 2. Webhooks externos e mídia assinada da Meta (isentos de CSRF e resolução de portal)
   if (url.pathname === '/api/webhooks/stripe') return handleStripeWebhookRoute(request, env, ctx);
   const instagramWebhook = await handleInstagramWebhook(request, env, url);
   if (instagramWebhook) return instagramWebhook;
   const instagramMedia = await handleInstagramMedia(request, env, url);
   if (instagramMedia) return instagramMedia;
-
-  // 3. Resolução única do contexto de portal (domínio principal vs subdomínio da equipe)
   const portal = await resolvePortalHost(url, env.DB, env);
   if (portal.kind === 'unknown_subdomain') {
     if (url.pathname.startsWith('/api/')) {
@@ -223,18 +221,12 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
     }
     return htmlResponse(teamNotFoundHtml(portal.slug, portal.baseDomain), 404);
   }
-
-  // 4. Webhook WhatsApp (isento de CSRF, restrito ao domínio principal)
   if (url.pathname.replace(/\/+$/, '') === '/webhook') {
     if (portal.kind !== 'main') return portalNotFoundResponse(url, portal.kind);
     return handleWhatsAppWebhook(request, env, url);
   }
-
-  // 5. Proteção CSRF centralizada para mutações /api/*
   const csrfRejection = enforceCsrfProtection(request, url);
   if (csrfRejection) return csrfRejection;
-
-  // 6. Dispatch declarativo respeitando a política de portal de cada grupo
   const context: DispatchContext = { request, env, url, isSecure, portal, ctx };
   for (const entry of ROUTE_TABLE) {
     if (!entry.matches(url, request.method)) continue;
@@ -244,6 +236,5 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
     const response = await entry.handle(context);
     if (response) return response;
   }
-
   return portalNotFoundResponse(url, portal.kind);
 }

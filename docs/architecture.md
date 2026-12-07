@@ -55,7 +55,25 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
 - `POST /api/catalog/import-photo` recebe imagem multipart (até 5 MB via `readBounded` +
   `parseMultipartBytes`) e devolve até 40 rascunhos de itens extraídos por visão (`src/catalog/catalog-photo-import.ts`)
-  para revisão antes de salvar no Catálogo.
+  para revisão antes de salvar no Catálogo. Para negócios de Pedidos (`orders`), extrai também
+  grupos de opções (`option_groups`, como sabores, meio a meio, bordas e adicionais).
+- A vertical **Pedidos** (`src/verticals/orders/`, rotas `/api/orders*`, contrato puro em
+  `src/shared/orders-contract.ts`, telas em `src/client/verticals/orders/`) é dona de
+  `orders_attendance`, `order_option_groups`, `order_options`, `order_delivery_zones`, `orders`,
+  `order_items` e `order_drafts`. Entrega as ferramentas `ver_cardapio`, `montar_pedido`,
+  `definir_endereco_pedido` (usando `contact_addresses`), `calcular_total_pedido`, `fechar_pedido`
+  e `registrar_comprovante_pagamento` ao motor único (produção e simulador), com 7 modelos de nicho
+  (pizzaria, hamburgueria, marmitaria, açaiteria, comida japonesa, confeitaria e loja de bairro).
+- **Pagamentos nível 0 (`src/payments/receipt-reader.ts` e `charges-repo.ts`):** a IA confere
+  valor, recebedor, data e duplicidade do código de transação (`proof_reference`), grava
+  `status='informed'` com `proof_data_json` e nunca informa "confirmado" antes do toque do dono em
+  `/api/payments/charges`. Pedidos com pagamento na entrega (`cash` ou `card_on_delivery`) mudam
+  atomicamente para `payment_status='paid'` e `charges.status='confirmed'` ao avançar para `done`.
+- **Composição multi-vertical:** negócios podem combinar uma vertical principal (`tenants.vertical`)
+  com verticais operacionais secundárias em `business_addons` (ligadas em Configurações → Mais
+  ferramentas). `Tenant.addon_attendance_snapshots` carrega as preferências da vertical secundária
+  para o motor (`src/app/attendance-registration.ts`) e para a tela Atendimento; a prontidão da
+  vertical secundária é exposta em `WorkspaceAccess.secondary_readiness` sem bloquear a principal.
 - `POST /api/workspaces/suggest` recebe uma frase curta descrevendo o negócio (`workspaceSuggestionBody`),
   sugere tipo principal (`vertical`) e nicho (`niche_template`) via `src/account/workspace-suggestion.ts`
   e alimenta o cadastro guiado de novo negócio.

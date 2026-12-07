@@ -3,12 +3,15 @@ import type { CatalogItemInput, CatalogResponse } from '../../catalog/catalog-co
 
 export type CatalogData = CatalogResponse;
 
+import type { ImportedOptionGroup } from './catalog-types';
+
 export interface ImportedCatalogDraft {
   name: string;
   description: string;
   category: string;
   price_cents: number | null;
   duration_minutes: number | null;
+  option_groups?: ImportedOptionGroup[];
 }
 
 function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogResponse> {

@@ -191,12 +191,17 @@ export function OverviewScreen({
       (row) => row.setup.active && row.metrics.leads > 0 && !row.addons?.includes('followup'),
     ) ?? [];
   const settingUp = overview?.workspaces.filter((row) => !row.setup.active) ?? [];
+  const hasOrdersWorkspace =
+    overview?.workspaces.some(
+      (row) => row.vertical === 'orders' || row.addons?.includes('orders'),
+    ) ?? false;
   // Enquanto nenhum negócio atende e não há resultados, os números zerados só fazem ruído.
   const starting =
     Boolean(overview?.workspaces.length) &&
     settingUp.length === overview?.workspaces.length &&
     !totals?.leads &&
-    !totals?.sales;
+    !totals?.sales &&
+    !totals?.orders;
 
   return (
     <div class="mx-auto flex w-full max-w-[85rem] flex-col gap-4">
@@ -325,6 +330,16 @@ export function OverviewScreen({
                 value={formatNumber.format(totals.appointments)}
               />
               <Metric label="Confirmações" value={formatNumber.format(totals.confirmed)} />
+              {hasOrdersWorkspace && (
+                <>
+                  <Metric label="Pedidos" value={formatNumber.format(totals.orders)} />
+                  <Metric label="Em preparo" value={formatNumber.format(totals.orders_preparing)} />
+                  <Metric
+                    label="Faturamento em pedidos"
+                    value={formatMoney.format(totals.orders_revenue_cents / 100)}
+                  />
+                </>
+              )}
               <Metric label="Vendas registradas" value={formatNumber.format(totals.sales)} />
               <Metric
                 label="Receita registrada"

@@ -46,7 +46,12 @@ function fetchSelection(workspace: string, selection?: AttendanceSelectionInput)
 
 export async function loadAttendanceOffers() {
   const vertical = attendanceOffersVertical();
-  if (!vertical) return;
+  if (!vertical) {
+    if (currentAccess.value?.vertical === 'orders') {
+      await loadAttendancePreferences();
+    }
+    return;
+  }
   const workspace = ruleWorkspace();
   const revision = ++sequence;
   const current = () =>

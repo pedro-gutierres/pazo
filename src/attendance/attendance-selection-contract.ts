@@ -33,7 +33,27 @@ export const attendanceSelectionBody = v.variant('vertical', [
 ]);
 
 export type AttendanceSelectionInput = v.InferOutput<typeof attendanceSelectionBody>;
+export type OrdersAttendanceSelection = {
+  vertical: 'orders';
+  updated_at: string | null;
+  allow_catalog_actions: boolean;
+  accepts_delivery: boolean;
+  accepts_pickup: boolean;
+  min_order_cents: number;
+  prep_time_minutes: number;
+  order_hours: string;
+  accepts_cash_change: boolean;
+  accepts_pay_on_delivery: boolean;
+  pix_key: string;
+  pix_recipient_name: string;
+  max_concurrent_orders: number | null;
+  suggest_upsell: boolean;
+  pre_order_enabled: boolean;
+  pre_order_min_hours: number;
+  pre_order_deposit_percent: number;
+};
 export type AttendanceSelection = AttendanceSelectionInput;
+export type BusinessAttendanceSnapshot = AttendanceSelectionInput | OrdersAttendanceSelection;
 export type AttendanceSelectionResponse = { selection: AttendanceSelection | null };
 
 export { businessAttendanceId };

@@ -43,6 +43,7 @@ export type WorkspaceMenuInput = {
 
 const CONTRACT_ICON_MAP: Record<string, IconName> = {
   calendar: 'calendar',
+  bag: 'bag',
   message: 'chat',
   kanban: 'funnel',
   briefcase: 'tag',

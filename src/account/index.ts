@@ -75,6 +75,8 @@ export { registerAccount } from './registration';
 export {
   workspaceBody,
   workspaceQuotaBody,
+  type AttendanceBlocker,
+  type SecondaryVerticalReadiness,
   type WorkspaceAccess,
   type WorkspaceQuotaResponse,
 } from './workspace-contract';

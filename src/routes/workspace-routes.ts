@@ -14,6 +14,7 @@ import {
 import { initAgendaConfigStatement } from '../agenda';
 import { attendanceActivationBody } from '../attendance';
 import { reviewChannelActivation, toggleChannelActivation } from '../app/attendance-activation';
+import { seedOrdersAttendanceStatement } from '../app/orders';
 import { requireSession } from '../app/workspace-session';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -70,11 +71,14 @@ export async function handleWorkspaceRoutes(
         }
         const body = await readJsonBody(request, workspaceBody, WORKSPACE_BODY_LIMIT);
         return jsonResponse(
-          await createWorkspace(env.DB, user.id, body, ({ tenantId, vertical, addons }) =>
-            vertical === 'agenda' || addons.includes('agenda')
+          await createWorkspace(env.DB, user.id, body, ({ tenantId, vertical, addons }) => [
+            ...(vertical === 'agenda' || addons.includes('agenda')
               ? [initAgendaConfigStatement(env.DB, tenantId, 'pazo')]
-              : [],
-          ),
+              : []),
+            ...(vertical === 'orders' || addons.includes('orders')
+              ? [seedOrdersAttendanceStatement(env.DB, tenantId, body.niche_template)]
+              : []),
+          ]),
           201,
         );
       }
@@ -104,11 +108,20 @@ export async function handleWorkspaceRoutes(
       if (method === 'PATCH') {
         const body = await readJsonBody(request, workspaceBody, WORKSPACE_BODY_LIMIT);
         return jsonResponse(
-          await updateWorkspace(env.DB, tenant, body, ({ tenantId, vertical, addonsToEnable }) =>
-            vertical === 'agenda' || addonsToEnable.includes('agenda')
+          await updateWorkspace(env.DB, tenant, body, ({ tenantId, vertical, addonsToEnable }) => [
+            ...(vertical === 'agenda' || addonsToEnable.includes('agenda')
               ? [initAgendaConfigStatement(env.DB, tenantId, 'pazo')]
-              : [],
-          ),
+              : []),
+            ...(vertical === 'orders' || addonsToEnable.includes('orders')
+              ? [
+                  seedOrdersAttendanceStatement(
+                    env.DB,
+                    tenantId,
+                    body.niche_template !== undefined ? body.niche_template : tenant.niche_template,
+                  ),
+                ]
+              : []),
+          ]),
         );
       }
     }

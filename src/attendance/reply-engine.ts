@@ -107,6 +107,7 @@ export async function generateReplyDelivery(
   hooks?: {
     checkCurrent: () => Promise<{ conversation: ChannelConversation } | null>;
     resolveRegistered?: ResolveRegisteredAttendance;
+    contactId?: string | null;
   },
 ): Promise<Delivery | null> {
   const channel = job.channel ?? 'whatsapp';
@@ -190,6 +191,7 @@ export async function generateReplyDelivery(
         mode: 'production',
         tenantId: tenant.id,
         conversationId: job.conversationId,
+        contactId: hooks?.contactId ?? null,
         channel,
         config,
         catalog: tenant.catalog,

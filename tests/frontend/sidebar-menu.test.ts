@@ -88,6 +88,50 @@ test('Menu lateral de Consultivo e Loja inclui ferramentas padrão e nunca passa
   assert.equal(flatItems(storeTeam).length, 8);
 });
 
+test('Menu lateral de Pedidos (pizzaria, confeitaria, loja de bairro) e multi-vertical (Agenda + Pedidos)', () => {
+  const pizzaZones = buildWorkspaceSidebarZones({
+    vertical: 'orders',
+    nicheTemplate: 'pizzeria',
+    addons: [...VERTICAL_CLIENT_REGISTRY.orders.defaultAddons],
+    isTeam: false,
+    canManage: true,
+  });
+  assert.deepEqual(
+    pizzaZones.map((zone) => [zone.id, zone.items.map((item) => item.label)]),
+    [
+      ['operation', ['Pedidos', 'Conversas']],
+      ['business', ['Cardápio', 'Atendimento']],
+      ['footer', ['Conexões', 'Configurações']],
+    ],
+  );
+  assert.equal(flatItems(pizzaZones).length, 6);
+
+  const neighborhoodStore = buildWorkspaceSidebarZones({
+    vertical: 'orders',
+    nicheTemplate: 'neighborhood_store',
+    addons: [],
+    isTeam: false,
+    canManage: true,
+  });
+  assert.equal(
+    flatItems(neighborhoodStore).find((i) => i.tab === 'catalogo/produtos')?.label,
+    'Produtos',
+  );
+
+  const combined = buildWorkspaceSidebarZones({
+    vertical: 'agenda',
+    nicheTemplate: 'salon',
+    addons: ['orders'],
+    isTeam: false,
+    canManage: true,
+  });
+  assert.deepEqual(
+    combined.find((z) => z.id === 'operation')?.items.map((item) => item.label),
+    ['Agenda', 'Conversas', 'Pedidos'],
+  );
+  assert.ok(allRegisteredSidebarTabs.includes('pedidos'));
+});
+
 test('Nenhum tipo de negócio ultrapassa o teto de 8 itens mesmo com todas as ferramentas ligadas', () => {
   for (const vertical of VERTICAL_IDS) {
     for (const isTeam of [false, true]) {

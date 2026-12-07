@@ -1,4 +1,5 @@
 import type { RequestPortalContext } from '../account';
+import { syncOrderPaymentFromCharge } from '../app/orders';
 import { requireSession } from '../app/workspace-session';
 import { chargeResolutionBody, listPendingCharges, submitChargeResolution } from '../payments';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -22,5 +23,9 @@ export async function handlePaymentsRoutes(
   if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
   const body = await readJsonBody(request, chargeResolutionBody, chargeBodyLimit);
   const actor = { id: user.id, name: user.name || user.email };
-  return jsonResponse(await submitChargeResolution(env, tenant.id, actor, body, ctx));
+  const result = await submitChargeResolution(env, tenant.id, actor, body, ctx);
+  if (result.subject_type === 'order') {
+    await syncOrderPaymentFromCharge(env.DB, tenant.id, result.subject_id, result.confirmed);
+  }
+  return jsonResponse(result);
 }

@@ -3,8 +3,10 @@ import {
   defaultServiceModality,
 } from '../../account/business-profile-contract';
 import { showToast } from '../core/feedback';
+import { currentAccess } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
+import { ordersApi } from '../verticals/orders/orders-api';
 import { catalogApi, type CatalogData } from './catalog-api';
 import type { CatalogScreenState, CatalogSection } from './catalog-types';
 
@@ -62,13 +64,16 @@ export async function runConfirmCatalogPhotoImport(ctx: CatalogPhotoFlowContext)
       const latest = ctx.getData();
       if (activeScope !== ruleWorkspace() || !latest) return;
       const isSrv = ctx.getKind() === 'service';
+      const access = currentAccess.value;
+      const isOrders =
+        !isSrv && (access?.vertical === 'orders' || access?.addons?.includes('orders') === true);
       const payload = isSrv
         ? {
             kind: 'service' as const,
             name: draft.name,
-            description: draft.description,
+            note: draft.description,
             category: draft.category || undefined,
-            duration: draft.duration_minutes ? `${draft.duration_minutes} minutos` : '30 minutos',
+            duration: draft.duration_minutes ? String(draft.duration_minutes) : '30',
             pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
             price:
               draft.price_cents && draft.price_cents > 0
@@ -78,19 +83,42 @@ export async function runConfirmCatalogPhotoImport(ctx: CatalogPhotoFlowContext)
             revision: latest.revision,
           }
         : {
-            kind: defaultProductKind({ offerings: latest.offerings }),
+            ...(isOrders ? { vertical: 'orders' } : {}),
+            kind: isOrders
+              ? ('physical' as const)
+              : defaultProductKind({ offerings: latest.offerings }),
             name: draft.name,
-            description: draft.description,
+            note: draft.description,
             category: draft.category || undefined,
             pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
             price:
               draft.price_cents && draft.price_cents > 0
                 ? (draft.price_cents / 100).toFixed(2).replace('.', ',')
                 : '',
+            ...(isOrders && !draft.price_cents && draft.option_groups?.length
+              ? { price_type: 'by_option' as const }
+              : {}),
             revision: latest.revision,
           };
       const updated = await catalogApi.save(activeScope, undefined, payload);
       ctx.storeCatalog(updated);
+      if (isOrders && updated.item?.id && draft.option_groups?.length) {
+        for (const group of draft.option_groups) {
+          await ordersApi.createOptionGroup({
+            catalog_item_id: updated.item.id,
+            name: group.name,
+            min_select: group.min_select,
+            max_select: group.max_select,
+            allow_half_and_half: group.allow_half_and_half,
+            pricing_rule: group.pricing_rule,
+            options: group.options.map((opt) => ({
+              name: opt.name,
+              price_cents: opt.price_cents,
+              available: true,
+            })),
+          });
+        }
+      }
       added++;
     }
     ctx.view.photoImport = undefined;

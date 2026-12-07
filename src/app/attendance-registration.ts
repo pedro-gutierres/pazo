@@ -67,10 +67,11 @@ export function registeredAttendance(
 
   const addonInstructions = activeAddonVerticals.map((addonId) => {
     const addonDef = getVertical(addonId);
+    const addonConfig = tenant.addon_attendance_snapshots?.[addonId] ?? {};
     return addonDef.buildPromptInstructions({
       isTeam,
       vocabulary: addonDef.vocabulary,
-      attendanceConfig: { canBook },
+      attendanceConfig: { ...addonConfig, canBook },
     });
   });
 

@@ -1,4 +1,5 @@
 import { Button, controlClass, cx, FieldShell, PanelSection } from '../components';
+import { OrdersOptionsEditor } from '../verticals/orders/orders-options-editor';
 import { ProductFields, ServiceFields } from './catalog-editor-fields';
 import {
   type CatalogEditorState,
@@ -125,6 +126,9 @@ export function CatalogEditor({
           </Button>
         </div>
       </form>
+      {editor?.ordersOptionsEnabled && editor.itemId && (
+        <OrdersOptionsEditor key={editor.itemId} catalogItemId={editor.itemId} />
+      )}
     </section>
   );
 }

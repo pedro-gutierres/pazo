@@ -9,7 +9,7 @@ import { loadSidebarWorkspaces } from '../core/workspaces';
 import { confirmAction } from '../ui/confirmation-ui';
 import { h } from 'preact';
 import type { BotConfig } from '../../shared/types';
-import type { AddonId, GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
+import type { AddonId, VerticalId } from '../../shared/vertical-contract';
 import { configApi } from './config-api';
 import { mountScreen } from '../components';
 import {
@@ -68,7 +68,7 @@ function draw() {
   );
 }
 
-async function toggleWorkspaceAddon(addon: GrowthAddonId, enabled: boolean) {
+async function toggleWorkspaceAddon(addon: AddonId, enabled: boolean) {
   if (toolsBusy) return;
   const base = meta.addons ?? currentAccess.value?.addons ?? [];
   const nextAddons = enabled

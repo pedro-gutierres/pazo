@@ -226,6 +226,7 @@ export interface Tenant {
   /** Configuração comum usada na resposta e na revisão de ativação. */
   attendance_settings_snapshot?: string | null;
   attendance_selection_snapshot?: string | null;
+  addon_attendance_snapshots?: Partial<Record<VerticalId, Record<string, unknown>>>;
   legal_name?: string | null;
   cnpj?: string | null;
   admin_phone?: string | null;
@@ -248,6 +249,7 @@ export type TenantRow = Omit<
   | 'channels_snapshot'
   | 'attendance_settings_snapshot'
   | 'attendance_selection_snapshot'
+  | 'addon_attendance_snapshots'
   | 'addons'
   | 'addons_snapshot'
 >;

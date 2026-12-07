@@ -18,6 +18,7 @@ const flag = v.optional(v.boolean());
 /** Corpo de POST /api/catalog e de PATCH /api/catalog/{id}. `null` apaga o texto opcional. */
 export const catalogItemBody = v.strictObject({
   revision: v.optional(v.string()),
+  vertical: v.optional(v.string()),
   kind: v.optional(v.string()),
   name: text,
   note: text,
@@ -212,6 +213,18 @@ function validCheckoutUrl(value: unknown): boolean {
 export function catalogProductPending(item: Partial<CatalogItem>): string[] {
   const missing: string[] = [];
   const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
+  if (item.vertical === 'orders') {
+    if (!hasText(item.name)) missing.push('Nome');
+    if (
+      item.price_type !== 'by_option' &&
+      item.price_type !== 'quote' &&
+      item.pricing !== 'free' &&
+      !readCatalogPrice(item)
+    ) {
+      missing.push('Preço');
+    }
+    return missing;
+  }
   if (!hasText(item.name)) missing.push('Nome');
   if (item.kind !== 'physical' && item.kind !== 'digital') missing.push('Tipo');
   if (!hasText(item.note)) missing.push('Descrição');

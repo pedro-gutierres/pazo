@@ -68,7 +68,7 @@ CREATE TABLE tenants (
   legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT,
   is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT,
   slug TEXT, owner_user_id INTEGER REFERENCES users(id),
-  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store')),
+  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store','orders')),
   niche_template TEXT,
   monthly_responses_limit INTEGER
     CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0))
@@ -76,7 +76,7 @@ CREATE TABLE tenants (
 -- [1. Account & Workspaces]
 CREATE TABLE business_addons (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  addon TEXT NOT NULL CHECK(addon IN ('crm','followup','tracking','agenda','consultive','store')),
+  addon TEXT NOT NULL CHECK(addon IN ('crm','followup','tracking','agenda','consultive','store','orders')),
   enabled_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (tenant_id, addon)
 );
@@ -347,7 +347,7 @@ CREATE INDEX idx_consultive_channel_rule ON consultive_channel_rules(rule_id) WH
 CREATE TABLE catalog_items (
   id TEXT NOT NULL,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store')),
+  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store','orders')),
   kind TEXT NOT NULL DEFAULT 'service' CHECK(kind IN ('service','physical','digital')),
   name TEXT NOT NULL,
   category TEXT,
@@ -706,6 +706,7 @@ CREATE TABLE charges (
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','informed','confirmed','discarded')),
   proof_media_id TEXT,
   proof_reference TEXT,
+  proof_data_json TEXT,
   provider TEXT,
   provider_ref TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -716,6 +717,7 @@ CREATE UNIQUE INDEX charges_informed_subject
   ON charges(tenant_id, conversation_id, subject_type, subject_id)
   WHERE status='informed';
 CREATE INDEX charges_tenant_status ON charges(tenant_id, status, created_at, id);
+CREATE INDEX idx_charges_proof_ref ON charges(tenant_id, proof_reference) WHERE proof_reference IS NOT NULL;
 CREATE TRIGGER crm_charge_new_cycle AFTER INSERT ON charges
 WHEN NEW.status='informed' AND NEW.conversation_id IS NOT NULL
 BEGIN
@@ -1631,6 +1633,129 @@ BEGIN
   SELECT NEW.incident_id,t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),datetime('now'),'attendance_claude'
   FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=NEW.tenant_id AND t.active=1 AND u.active=1;
 END;
+
+-- [7. Vertical: Orders (Pedidos)]
+CREATE TABLE orders_attendance (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  accepts_delivery INTEGER NOT NULL DEFAULT 1 CHECK(accepts_delivery IN (0,1)),
+  accepts_pickup INTEGER NOT NULL DEFAULT 1 CHECK(accepts_pickup IN (0,1)),
+  min_order_cents INTEGER NOT NULL DEFAULT 0 CHECK(min_order_cents >= 0),
+  prep_time_minutes INTEGER NOT NULL DEFAULT 40 CHECK(prep_time_minutes > 0),
+  order_hours TEXT,
+  accepts_cash_change INTEGER NOT NULL DEFAULT 1 CHECK(accepts_cash_change IN (0,1)),
+  accepts_pay_on_delivery INTEGER NOT NULL DEFAULT 1 CHECK(accepts_pay_on_delivery IN (0,1)),
+  pix_key TEXT,
+  pix_recipient_name TEXT,
+  max_concurrent_orders INTEGER CHECK(max_concurrent_orders IS NULL OR max_concurrent_orders > 0),
+  suggest_upsell INTEGER NOT NULL DEFAULT 1 CHECK(suggest_upsell IN (0,1)),
+  pre_order_enabled INTEGER NOT NULL DEFAULT 0 CHECK(pre_order_enabled IN (0,1)),
+  pre_order_min_hours INTEGER NOT NULL DEFAULT 24 CHECK(pre_order_min_hours >= 0),
+  pre_order_deposit_percent INTEGER NOT NULL DEFAULT 0 CHECK(pre_order_deposit_percent >= 0 AND pre_order_deposit_percent <= 100),
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 1 CHECK(allow_catalog_actions IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE order_option_groups (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  catalog_item_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  min_select INTEGER NOT NULL DEFAULT 0 CHECK(min_select >= 0),
+  max_select INTEGER NOT NULL DEFAULT 1 CHECK(max_select >= 1),
+  allow_half_and_half INTEGER NOT NULL DEFAULT 0 CHECK(allow_half_and_half IN (0,1)),
+  pricing_rule TEXT NOT NULL DEFAULT 'sum' CHECK(pricing_rule IN ('sum','max','average')),
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (catalog_item_id, tenant_id) REFERENCES catalog_items(id, tenant_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_order_option_groups_item ON order_option_groups(tenant_id, catalog_item_id, position);
+CREATE TABLE order_options (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  group_id TEXT NOT NULL REFERENCES order_option_groups(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  price_cents INTEGER NOT NULL DEFAULT 0 CHECK(price_cents >= 0),
+  available INTEGER NOT NULL DEFAULT 1 CHECK(available IN (0,1)),
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_order_options_group ON order_options(tenant_id, group_id, position);
+CREATE TABLE order_delivery_zones (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  fee_cents INTEGER NOT NULL DEFAULT 0 CHECK(fee_cents >= 0),
+  estimated_minutes INTEGER NOT NULL DEFAULT 40 CHECK(estimated_minutes > 0),
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_order_delivery_zones_tenant ON order_delivery_zones(tenant_id, active, position);
+CREATE TABLE orders (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  order_number INTEGER NOT NULL CHECK(order_number > 0),
+  contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+  conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+  channel TEXT CHECK(channel IS NULL OR channel IN ('whatsapp','instagram','manual')),
+  customer_name TEXT,
+  customer_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','preparing','out','ready','done','canceled')),
+  fulfillment_type TEXT NOT NULL DEFAULT 'delivery' CHECK(fulfillment_type IN ('delivery','pickup')),
+  delivery_zone_id TEXT REFERENCES order_delivery_zones(id) ON DELETE SET NULL,
+  delivery_zone_name TEXT,
+  delivery_address_id TEXT REFERENCES contact_addresses(id) ON DELETE SET NULL,
+  delivery_address_text TEXT,
+  scheduled_for TEXT,
+  subtotal_cents INTEGER NOT NULL DEFAULT 0 CHECK(subtotal_cents >= 0),
+  delivery_fee_cents INTEGER NOT NULL DEFAULT 0 CHECK(delivery_fee_cents >= 0),
+  total_cents INTEGER NOT NULL DEFAULT 0 CHECK(total_cents >= 0),
+  payment_method TEXT NOT NULL DEFAULT 'pix' CHECK(payment_method IN ('pix','card_on_delivery','cash','link','provider')),
+  payment_status TEXT NOT NULL DEFAULT 'pending' CHECK(payment_status IN ('pending','informed','paid','on_delivery')),
+  change_for_cents INTEGER CHECK(change_for_cents IS NULL OR change_for_cents >= 0),
+  deposit_cents INTEGER CHECK(deposit_cents IS NULL OR deposit_cents >= 0),
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  prepared_at TEXT,
+  dispatched_at TEXT,
+  completed_at TEXT,
+  canceled_at TEXT,
+  UNIQUE(tenant_id, order_number)
+);
+CREATE INDEX idx_orders_tenant_status ON orders(tenant_id, status, created_at DESC);
+CREATE INDEX idx_orders_tenant_conversation ON orders(tenant_id, conversation_id, created_at DESC) WHERE conversation_id IS NOT NULL;
+CREATE TABLE order_items (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  catalog_item_id TEXT,
+  name TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity > 0),
+  unit_price_cents INTEGER NOT NULL DEFAULT 0 CHECK(unit_price_cents >= 0),
+  total_cents INTEGER NOT NULL DEFAULT 0 CHECK(total_cents >= 0),
+  options_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(options_json) AND json_type(options_json)='array'),
+  notes TEXT,
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_order_items_order ON order_items(tenant_id, order_id, position);
+CREATE TABLE order_drafts (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  items_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(items_json) AND json_type(items_json)='array'),
+  fulfillment_type TEXT NOT NULL DEFAULT 'delivery' CHECK(fulfillment_type IN ('delivery','pickup')),
+  delivery_zone_id TEXT REFERENCES order_delivery_zones(id) ON DELETE SET NULL,
+  delivery_address_id TEXT REFERENCES contact_addresses(id) ON DELETE SET NULL,
+  delivery_address_text TEXT,
+  scheduled_for TEXT,
+  payment_method TEXT CHECK(payment_method IS NULL OR payment_method IN ('pix','card_on_delivery','cash','link','provider')),
+  change_for_cents INTEGER CHECK(change_for_cents IS NULL OR change_for_cents >= 0),
+  notes TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (tenant_id, conversation_id)
+);
 
 -- ============================================================================
 -- INITIAL SEEDS

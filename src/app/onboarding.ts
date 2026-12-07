@@ -85,6 +85,7 @@ export function publicWorkspaceAccess(
     settings_missing: whatsapp.settings_missing,
     schedule_mode: whatsapp.schedule_mode,
     setup: whatsapp.setup,
+    secondary_readiness: whatsapp.secondary_readiness,
     channels: {
       whatsapp: channelState(
         whatsapp,

@@ -19,6 +19,7 @@ import {
   accountOverviewPath,
   isRetiredParameterTab,
 } from '../../shared/dashboard-navigation';
+import type { AddonId } from '../../shared/vertical-contract';
 import {
   type ChatChannel,
   activeChannel,
@@ -69,12 +70,23 @@ type DashboardScreen = {
   title: string;
   view: string;
   managerOnly?: boolean;
-  requiredAddon?: 'agenda' | 'crm' | 'tracking';
+  requiredAddon?: AddonId;
   permitted?: () => boolean;
   deniedMessage?: string;
   loadModule?: () => Promise<unknown>;
   enter?: (entry: ScreenEntry) => void | Promise<void>;
 };
+
+function hasActiveAddon(addon: AddonId): boolean {
+  const access = currentAccess.value;
+  if (!access) return false;
+  if (access.vertical === addon) return true;
+  if (access.addons?.includes(addon)) return true;
+  if (addon === 'agenda' || addon === 'crm' || addon === 'tracking') {
+    return access.modules?.[addon] === true;
+  }
+  return false;
+}
 
 const enterAndFocus = ({ load, focusField }: ScreenEntry) => {
   void load().then(focusField);
@@ -123,6 +135,13 @@ const dashboardScreens: Record<string, DashboardScreen> = {
       void agendaHooks.loadAppointments();
       focusField();
     },
+  },
+  pedidos: {
+    title: 'Pedidos',
+    view: 'viewOrders',
+    requiredAddon: 'orders',
+    loadModule: () => import('../verticals/orders/orders-page'),
+    enter: enterAndFocus,
   },
   pessoas: {
     title: 'Equipe',
@@ -332,9 +351,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (
       !permitted ||
       (hasWorkspace && requested.managerOnly && !canManage) ||
-      (hasWorkspace &&
-        requested.requiredAddon &&
-        currentAccess.value?.modules?.[requested.requiredAddon] !== true)
+      (hasWorkspace && requested.requiredAddon && !hasActiveAddon(requested.requiredAddon))
     ) {
       tabId = 'chat';
       route = channelRoute(conversationTab(route?.channel || activeChannel.value));

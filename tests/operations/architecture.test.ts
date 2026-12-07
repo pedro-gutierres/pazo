@@ -242,6 +242,13 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Lista de pagamentos informados pendentes com total em count(*) OVER ().',
   },
   {
+    file: 'src/verticals/orders/orders-repo.ts',
+    limit: 100,
+    occurrences: 2,
+    reason:
+      'Lista de pedidos do negócio (com ou sem filtro de status) acompanhada de count(*) OVER ().',
+  },
+  {
     file: 'src/crm/integration-deliveries-repo.ts',
     limit: 1000,
     occurrences: 1,

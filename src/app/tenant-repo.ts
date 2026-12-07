@@ -17,7 +17,11 @@ import {
   whatsappAccountJsonSql,
 } from '../channels';
 import type { Tenant, TenantRow } from '../shared/types';
-import { attendanceSelectionJsonSql } from './attendance-selection-repo';
+import type { VerticalId } from '../shared/vertical-contract';
+import {
+  addonAttendanceSnapshotsJsonSql,
+  attendanceSelectionJsonSql,
+} from './attendance-selection-repo';
 
 const tenantSelect = () =>
   `SELECT ${tenantOfferSelect},
@@ -26,6 +30,7 @@ const tenantSelect = () =>
     ${catalogItemsJsonSql('tenants.id')} AS catalog_json,
     ${attendanceSettingsJsonSql('tenants.id')} AS attendance_settings_snapshot,
     ${attendanceSelectionJsonSql('tenants.id', 'tenants.vertical')} AS attendance_selection_snapshot,
+    ${addonAttendanceSnapshotsJsonSql('tenants.id')} AS addon_attendance_snapshots_json,
     ${channelSettingsJsonSql('tenants.id')} AS channels_json,
     ${businessAddonsJsonSql('tenants.id')} AS addons_json
     ${tenantOfferFrom}`;
@@ -37,8 +42,27 @@ type RawTenantRow = TenantRow & {
   channels_json: string | null;
   attendance_settings_snapshot: string | null;
   attendance_selection_snapshot: string | null;
+  addon_attendance_snapshots_json: string | null;
   addons_json: string | null;
 };
+
+function parseAddonAttendanceSnapshots(
+  json: string | null,
+): Partial<Record<VerticalId, Record<string, unknown>>> {
+  if (!json) return {};
+  try {
+    const raw = JSON.parse(json) as Record<string, unknown>;
+    const out: Partial<Record<VerticalId, Record<string, unknown>>> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        out[key as VerticalId] = value as Record<string, unknown>;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
 
 /** Negócio com plano, conexão atual do WhatsApp, catálogo, canais e ferramentas, numa consulta só. */
 export async function getTenantById(db: D1Database, tenantId: string): Promise<Tenant | null> {
@@ -47,7 +71,14 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
     .bind(tenantId)
     .first<RawTenantRow>();
   if (!row) return null;
-  const { whatsapp, catalog_json, channels_json, addons_json, ...base } = row;
+  const {
+    whatsapp,
+    catalog_json,
+    channels_json,
+    addons_json,
+    addon_attendance_snapshots_json,
+    ...base
+  } = row;
   const catalogSnapshot = catalog_json ?? '[]';
   const channelsSnapshot = channels_json ?? '[]';
   const addonsSnapshot = addons_json ?? '[]';
@@ -60,6 +91,7 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
     channels_snapshot: channelsSnapshot,
     addons: parseBusinessAddons(addonsSnapshot),
     addons_snapshot: addonsSnapshot,
+    addon_attendance_snapshots: parseAddonAttendanceSnapshots(addon_attendance_snapshots_json),
   };
 }
 

@@ -280,6 +280,7 @@ export async function processReply(
         {
           checkCurrent: () => currentReply(env, job, run, expected, runtime),
           resolveRegistered: runtime.resolveRegistered,
+          contactId: context.conversation.contact_id ?? null,
         },
       );
       if (!delivery) {

@@ -45,6 +45,15 @@ export const platformScreens: PlatformScreen[] = [
       'mover contatos entre estágios, registrar uma venda, marcar como perdido com motivo e gerenciar os estágios.',
   },
   {
+    tabs: ['pedidos'],
+    name: 'Pedidos',
+    where: 'menu lateral > Pedidos',
+    purpose:
+      'quadro de pedidos organizados em colunas (Novos, Preparando, Saiu ou Pronto e Entregues), com avanço em um toque, aviso sonoro, impressão do pedido e conferência de comprovantes Pix. Pedidos marcados para pagar na entrega ficam pagos automaticamente ao concluir.',
+    tasks:
+      'avançar pedidos de coluna, anotar pedido manual, imprimir a comanda e confirmar pagamentos Pix informados pelos clientes.',
+  },
+  {
     tabs: ['agenda'],
     name: 'Agenda',
     where: 'menu lateral > Agenda',

@@ -94,11 +94,13 @@ export function parseItem(
   body: CatalogItemInput,
   id: string,
   before?: CatalogItem,
+  defaultProductVertical: 'store' | 'orders' = 'store',
 ): StoredCatalogItem {
   const { kind, pricing, modality } = body;
   if (kind !== 'service' && kind !== 'physical' && kind !== 'digital')
     throw new RuleInputError('Escolha o tipo do item.');
   expectFields(body, [
+    'vertical',
     'kind',
     'name',
     'note',
@@ -128,9 +130,16 @@ export function parseItem(
           'confirm_incomplete',
         ]),
   ]);
+  const requestedVertical =
+    body.vertical === 'orders' || body.vertical === 'store' || body.vertical === 'agenda'
+      ? body.vertical
+      : undefined;
   const item: StoredCatalogItem = {
     id,
-    vertical: before?.vertical ?? (kind === 'service' ? 'agenda' : 'store'),
+    vertical:
+      requestedVertical ??
+      before?.vertical ??
+      (kind === 'service' ? 'agenda' : defaultProductVertical),
     kind,
     checked: (body.checked ?? before?.checked) !== false,
     name: text(body.name, 120, 'o nome'),
@@ -330,7 +339,8 @@ export async function saveCatalogItem(
   if (input.revision !== (await catalogRevision(items, professionals)))
     throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
 
-  const item = parseItem(input, id, before);
+  const defaultProductVertical = tenant.vertical === 'orders' ? 'orders' : 'store';
+  const item = parseItem(input, id, before, defaultProductVertical);
   const service = item.kind === 'service';
   const wasService = before && (!before.kind || before.kind === 'service');
   if (before && wasService !== service)

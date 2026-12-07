@@ -8,12 +8,45 @@ import {
 } from '../shared/vertical-contract';
 import { agendaVertical } from '../verticals/agenda';
 import { consultiveVertical } from '../verticals/consultive';
+import {
+  advanceOrderStatus,
+  createManualOrder,
+  getOrdersAttendanceState,
+  listMenuOptionGroups,
+  listOrdersDeliveryZones,
+  listWorkspaceOrders,
+  ordersVertical,
+  removeMenuOptionGroup,
+  removeOrdersDeliveryZone,
+  saveMenuOptionGroup,
+  saveOrdersAttendanceConfig,
+  saveOrdersDeliveryZone,
+  seedOrdersAttendanceStatement,
+  syncOrderPaymentFromCharge,
+} from '../verticals/orders';
 import { storeVertical } from '../verticals/store';
 
 export const VERTICALS_REGISTRY: Record<VerticalId, VerticalDefinition> = {
   agenda: agendaVertical,
   consultive: consultiveVertical,
   store: storeVertical,
+  orders: ordersVertical,
+};
+
+export const ordersOperations = {
+  getAttendanceState: getOrdersAttendanceState,
+  saveAttendanceConfig: saveOrdersAttendanceConfig,
+  listDeliveryZones: listOrdersDeliveryZones,
+  saveDeliveryZone: saveOrdersDeliveryZone,
+  removeDeliveryZone: removeOrdersDeliveryZone,
+  listOptionGroups: listMenuOptionGroups,
+  saveOptionGroup: saveMenuOptionGroup,
+  removeOptionGroup: removeMenuOptionGroup,
+  listOrders: listWorkspaceOrders,
+  createManualOrder,
+  advanceOrderStatus,
+  syncOrderPaymentFromCharge,
+  seedAttendanceStatement: seedOrdersAttendanceStatement,
 };
 
 export function getVertical(id: VerticalId): VerticalDefinition {

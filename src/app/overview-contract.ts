@@ -14,6 +14,10 @@ export type OverviewMetrics = {
   revenue_cents: number;
   converted_leads: number;
   responses: number;
+  orders: number;
+  orders_preparing: number;
+  orders_revenue_cents: number;
+  orders_avg_prep_minutes: number;
 };
 
 export type OverviewSetupSteps = {

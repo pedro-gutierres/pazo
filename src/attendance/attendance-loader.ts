@@ -3,13 +3,18 @@ import { catalogReady } from '../catalog';
 import { loadChannelRule, loadWorkspaceRules, type ResolvedRule } from '../rules';
 import type { SupportedChannel, Tenant } from '../shared/types';
 import { verticalUsesChannelRules } from '../shared/vertical-contract';
-import { businessAttendanceId, type AttendanceSelection } from './attendance-selection-contract';
+import {
+  businessAttendanceId,
+  type BusinessAttendanceSnapshot,
+} from './attendance-selection-contract';
 
-export function readAttendanceSelection(snapshot?: string | null): AttendanceSelection | null {
-  return snapshot ? (JSON.parse(snapshot) as AttendanceSelection) : null;
+export function readAttendanceSelection(
+  snapshot?: string | null,
+): BusinessAttendanceSnapshot | null {
+  return snapshot ? (JSON.parse(snapshot) as BusinessAttendanceSnapshot) : null;
 }
 
-export function asAttendanceRule(selection: AttendanceSelection): ResolvedRule {
+export function asAttendanceRule(selection: BusinessAttendanceSnapshot): ResolvedRule {
   const info = {
     id: businessAttendanceId,
     updated_at: selection.updated_at ?? '',
@@ -28,6 +33,12 @@ export function asAttendanceRule(selection: AttendanceSelection): ResolvedRule {
         ...info,
         name: 'Atendimento da Loja',
         steps: { products: selection.products },
+      };
+    case 'orders':
+      return {
+        ...info,
+        name: 'Atendimento de Pedidos',
+        steps: { ...selection },
       };
   }
 }

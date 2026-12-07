@@ -143,6 +143,17 @@ function DashboardShell({
             </div>
           </section>
           <section
+            id="viewOrders"
+            data-dashboard-view
+            class={`${hidden('viewOrders')}flex-1 overflow-y-auto relative`}
+          >
+            <div
+              id="ordersRoot"
+              ref={dashboardRefs.ordersRoot}
+              class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-7xl flex-col gap-4"
+            ></div>
+          </section>
+          <section
             id="viewPeople"
             data-dashboard-view
             class={`${hidden('viewPeople')}flex-1 overflow-y-auto`}

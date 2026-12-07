@@ -18,16 +18,20 @@ export type BusinessToolsProps = {
   nicheTemplate: string | null;
   addons: readonly AddonId[];
   busy: boolean;
-  onToggleAddon: (addon: GrowthAddonId, enabled: boolean) => void;
+  onToggleAddon: (addon: AddonId, enabled: boolean) => void;
   onChangeVertical: (vertical: VerticalId, nicheTemplate: string | null) => void;
   onOpenAttendance: () => void;
   onOpenConnections: () => void;
 };
 
-const TOOL_DESCRIPTIONS: Record<GrowthAddonId, string> = {
+const OPERATIONAL_TOOL_IDS: readonly ('agenda' | 'orders')[] = ['agenda', 'orders'];
+
+const TOOL_DESCRIPTIONS: Record<GrowthAddonId | 'agenda' | 'orders', string> = {
   crm: 'Acompanhe cada contato em colunas, do primeiro oi até a venda fechada.',
   followup: 'Retome automaticamente quem parou de responder no WhatsApp.',
   tracking: 'Avise a Meta quando um anúncio gerar contato, horário ou venda.',
+  agenda: 'Deixe a IA consultar horários livres e marcar atendimentos na agenda.',
+  orders: 'Deixe a IA anotar pedidos pelo WhatsApp e acompanhe o preparo em colunas.',
 };
 
 export function BusinessToolsSection({
@@ -52,32 +56,40 @@ export function BusinessToolsSection({
     <>
       <PanelSection title="Mais ferramentas" data-business-card="more-tools">
         <div id="businessMoreTools" class="grid gap-3 sm:grid-cols-3">
-          {GROWTH_ADDON_IDS.map((addonId) => {
-            const addon = GROWTH_ADDONS[addonId];
-            const active = addons.includes(addonId);
+          {[
+            ...OPERATIONAL_TOOL_IDS.filter((id) => id !== vertical).map((id) => ({
+              id: id as AddonId,
+              name: VERTICAL_CLIENT_REGISTRY[id].name,
+              description: TOOL_DESCRIPTIONS[id],
+            })),
+            ...GROWTH_ADDON_IDS.map((addonId) => ({
+              id: addonId as AddonId,
+              name: GROWTH_ADDONS[addonId].name,
+              description: TOOL_DESCRIPTIONS[addonId],
+            })),
+          ].map((tool) => {
+            const active = addons.includes(tool.id);
             return (
               <article
-                key={addonId}
-                data-tool-card={addonId}
+                key={tool.id}
+                data-tool-card={tool.id}
                 class="flex flex-col justify-between gap-3 rounded-xl border border-pz-line bg-pz-bg p-4"
               >
                 <div class="flex flex-col gap-1.5">
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="m-0 text-sm font-semibold text-pz-ink">{addon.name}</h3>
+                    <h3 class="m-0 text-sm font-semibold text-pz-ink">{tool.name}</h3>
                     <Badge tone={active ? 'success' : 'neutral'} marker>
                       {active ? 'Ligada' : 'Desligada'}
                     </Badge>
                   </div>
-                  <p class="m-0 text-[13px] leading-snug text-pz-muted">
-                    {TOOL_DESCRIPTIONS[addonId]}
-                  </p>
+                  <p class="m-0 text-[13px] leading-snug text-pz-muted">{tool.description}</p>
                 </div>
                 <div class="flex justify-end">
                   <Button
-                    id={`btnToggleTool-${addonId}`}
+                    id={`btnToggleTool-${tool.id}`}
                     variant={active ? 'secondary' : 'primary'}
                     disabled={busy}
-                    onClick={() => onToggleAddon(addonId, !active)}
+                    onClick={() => onToggleAddon(tool.id, !active)}
                   >
                     {active ? 'Desligar' : 'Ligar'}
                   </Button>

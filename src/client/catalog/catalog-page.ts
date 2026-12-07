@@ -90,7 +90,7 @@ function draw() {
   const nicheLabel =
     vocab &&
     ((kind === 'service' && vertical === 'agenda') ||
-      (kind === 'product' && vertical === 'store') ||
+      (kind === 'product' && (vertical === 'store' || vertical === 'orders')) ||
       vertical === 'consultive')
       ? vocab.catalogLabel
       : undefined;
@@ -243,9 +243,15 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   if (!data) return;
   current = item;
   const values = editorValues(item, servicePricing);
+  const access = currentAccess.value;
+  const ordersOptionsEnabled =
+    kind === 'product' &&
+    (access?.vertical === 'orders' || access?.addons?.includes('orders') === true);
   const editor: CatalogEditorState = {
     session: ++session,
     kind,
+    itemId: item?.id,
+    ordersOptionsEnabled,
     title: item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto'),
     values,
     paymentMethods: item?.payment_methods ?? [],
