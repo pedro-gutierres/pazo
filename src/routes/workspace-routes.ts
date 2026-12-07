@@ -10,7 +10,8 @@ import {
   type RequestPortalContext,
 } from '../account';
 import { initAgendaConfigStatement } from '../agenda';
-import { handleAttendanceActivation } from '../app/attendance-activation';
+import { attendanceActivationBody } from '../attendance';
+import { reviewChannelActivation, toggleChannelActivation } from '../app/attendance-activation';
 import { requireSession } from '../app/workspace-session';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -19,6 +20,7 @@ import { workspaceCrmRoutes } from './crm-routes';
 import { handleTrackingRoutes } from './tracking-routes';
 
 const WORKSPACE_BODY_LIMIT = 32 * 1024;
+const noStore = { 'cache-control': 'no-store' };
 
 export async function handleWorkspaceRoutes(
   request: Request,
@@ -33,7 +35,6 @@ export async function handleWorkspaceRoutes(
   try {
     if (path === '/api/workspaces') {
       const account = await authenticateAccount(request, env, portal);
-      if ('response' in account) return account.response;
       const { user } = account;
       if (isSuperAdminAuthorized(user.email, user.role, env)) {
         return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
@@ -68,7 +69,6 @@ export async function handleWorkspaceRoutes(
     }
 
     const context = await requireSession(request, env, portal);
-    if ('response' in context) return context.response;
     const crm = await workspaceCrmRoutes(
       request,
       env,
@@ -100,7 +100,20 @@ export async function handleWorkspaceRoutes(
       }
     }
     if (path === '/api/workspace/operational') {
-      return await handleAttendanceActivation(request, env, tenant, user.id);
+      if (method === 'GET') {
+        return jsonResponse(
+          await reviewChannelActivation(env.DB, tenant, user.id, url.searchParams.get('channel')),
+          200,
+          noStore,
+        );
+      }
+      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+      const body = await readJsonBody(request, attendanceActivationBody, WORKSPACE_BODY_LIMIT);
+      return jsonResponse(
+        await toggleChannelActivation(env.DB, tenant, user.id, body),
+        200,
+        noStore,
+      );
     }
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {

@@ -6,7 +6,7 @@ import {
   type StripeCharge,
   type StripeWebhookEvent,
 } from './stripe-client';
-import { jsonResponse } from '../shared/http';
+import { eventError, eventReceived, type StripeEventOutcome } from './stripe-event-contract';
 import {
   findKnownPaymentTransactionId,
   insertBillingReview,
@@ -56,7 +56,10 @@ async function resolveAdjustmentTransactionId(
   return paymentIntentId || chargeId;
 }
 
-export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
+export async function processRiskEvent(
+  env: Env,
+  event: StripeWebhookEvent,
+): Promise<StripeEventOutcome> {
   const obj: StripeWebhookObject = event.data?.object || {};
   const occurredIso = new Date(
     (Number(event.created) || Math.floor(Date.now() / 1000)) * 1000,
@@ -65,16 +68,16 @@ export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
 
   if (event.type === 'radar.early_fraud_warning.created') {
     await review(env, tenantId, obj.id || event.id, 'early_fraud_warning');
-    return jsonResponse({ received: true });
+    return eventReceived();
   }
 
   const transactionId = await resolveAdjustmentTransactionId(env, obj);
-  if (!transactionId) return jsonResponse({ error: 'Transação não identificada.' }, 503);
+  if (!transactionId) return eventError('Transação não identificada.', 503);
 
   if (event.type === 'charge.refunded') {
     const amount = Number(obj.amount ?? 0);
     const refunded = Number(obj.amount_refunded ?? 0);
-    if (!Number.isFinite(refunded) || refunded <= 0) return jsonResponse({ received: true });
+    if (!Number.isFinite(refunded) || refunded <= 0) return eventReceived();
     const full = amount > 0 && refunded >= amount;
     const latestRefundId = obj.refunds?.data?.[0]?.id;
     const adjustmentId =
@@ -88,7 +91,7 @@ export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
       occurredIso,
     });
     if (!full) await review(env, tenantId, adjustmentId, 'partial_refund');
-    return jsonResponse({ received: true });
+    return eventReceived();
   }
 
   // charge.dispute.created / updated / closed
@@ -105,7 +108,7 @@ export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
           ].includes(status)
         ? 'chargeback'
         : null;
-  if (!action || typeof obj.id !== 'string') return jsonResponse({ received: true });
+  if (!action || typeof obj.id !== 'string') return eventReceived();
 
   await recordDisputeAdjustmentAndRefreshRevocation(env.DB, {
     disputeId: obj.id,
@@ -113,5 +116,5 @@ export async function processRiskEvent(env: Env, event: StripeWebhookEvent) {
     action,
     occurredIso,
   });
-  return jsonResponse({ received: true });
+  return eventReceived();
 }

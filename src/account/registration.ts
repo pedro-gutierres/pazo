@@ -1,14 +1,14 @@
 import { accountOverviewPath } from '../shared/dashboard-navigation';
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import { logError } from '../shared/log';
 import { generateUserSlug } from '../shared/slug';
 import type { Env } from '../shared/types';
-import { createSessionToken, hasAuthSecret, hashPassword, makeSessionCookie } from './auth';
+import { createSessionToken, hasAuthSecret, hashPassword } from './auth';
 import type { RegistrationInput } from './auth-contract';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
 import { createRegisteredUserAndClearVerification, getUserByEmail } from './users-repo';
 
-export async function registerAccount(body: RegistrationInput, env: Env, isSecure: boolean) {
+export async function registerAccount(body: RegistrationInput, env: Env) {
   try {
     const email = (body.email ?? '').trim().toLowerCase();
     const password = body.password ?? '';
@@ -19,17 +19,20 @@ export async function registerAccount(body: RegistrationInput, env: Env, isSecur
       password.length > 256 ||
       (body.confirmPassword !== undefined && body.confirmPassword !== password)
     ) {
-      return jsonResponse({ error: 'Revise o e-mail e a senha.' }, 400);
+      throw new AppError(400, undefined, 'Revise o e-mail e a senha.');
     }
-    if (!hasAuthSecret(env.AUTH_SECRET))
-      return jsonResponse({ error: 'Cadastro temporariamente indisponível.' }, 503);
+    if (!hasAuthSecret(env.AUTH_SECRET)) {
+      throw new AppError(503, undefined, 'Cadastro temporariamente indisponível.');
+    }
     const authSecret = env.AUTH_SECRET!.trim();
-    if (await getUserByEmail(env.DB, email))
-      return jsonResponse({ error: 'Este e-mail já está cadastrado. Acesse sua conta.' }, 409);
+    if (await getUserByEmail(env.DB, email)) {
+      throw new AppError(409, undefined, 'Este e-mail já está cadastrado. Acesse sua conta.');
+    }
     if (!(await registrationTokenValid(env.DB, email, token, authSecret))) {
-      return jsonResponse(
-        { error: 'Confirme seu e-mail com o código antes de criar a conta.' },
+      throw new AppError(
         403,
+        undefined,
+        'Confirme seu e-mail com o código antes de criar a conta.',
       );
     }
 
@@ -40,7 +43,7 @@ export async function registerAccount(body: RegistrationInput, env: Env, isSecur
 
     const user = await getUserByEmail(env.DB, email);
     if (!user) throw new Error('REGISTER_USER_MISSING');
-    const session = await createSessionToken(
+    const sessionToken = await createSessionToken(
       {
         userId: user.id,
         userSlug,
@@ -53,20 +56,21 @@ export async function registerAccount(body: RegistrationInput, env: Env, isSecur
       },
       env.AUTH_SECRET,
     );
-    return jsonResponse(
-      {
+    return {
+      sessionToken,
+      payload: {
         success: true,
         redirect: accountOverviewPath(userSlug),
         userSlug,
         user: { name: '', email, role: 'user', slug: userSlug, tenantId: '' },
       },
-      201,
-      { 'Set-Cookie': makeSessionCookie(session, isSecure) },
-    );
+    };
   } catch (error) {
-    if (String(error).includes('UNIQUE'))
-      return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
+    if (error instanceof AppError) throw error;
+    if (String(error).includes('UNIQUE')) {
+      throw new AppError(409, undefined, 'Este e-mail já está cadastrado.');
+    }
     logError('REGISTER_FAILED', { error });
-    return jsonResponse({ error: 'Não foi possível concluir o cadastro.' }, 500);
+    throw new AppError(500, undefined, 'Não foi possível concluir o cadastro.');
   }
 }

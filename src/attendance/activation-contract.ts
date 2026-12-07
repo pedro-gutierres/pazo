@@ -6,3 +6,4 @@ export const attendanceActivationBody = v.object({
   enabled: v.optional(v.boolean()),
   reviewId: v.optional(v.string()),
 });
+export type AttendanceActivationInput = v.InferOutput<typeof attendanceActivationBody>;

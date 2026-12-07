@@ -13,6 +13,20 @@ export interface CheckoutIntentRow {
   expected_amount?: number | null;
 }
 
+export interface StripeEventOutcome {
+  ok: boolean;
+  status: number;
+  body: Record<string, unknown>;
+}
+
+export function eventReceived(extra: Record<string, unknown> = {}): StripeEventOutcome {
+  return { ok: true, status: 200, body: { received: true, ...extra } };
+}
+
+export function eventError(error: string, status: number): StripeEventOutcome {
+  return { ok: false, status, body: { error } };
+}
+
 export function eventMetadata(
   obj: StripeWebhookObject | null | undefined,
 ): Record<string, string | undefined> {

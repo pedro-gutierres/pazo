@@ -205,7 +205,7 @@ export {
   sendInstagramMedia,
   downloadInstagramMedia,
   getInstagramContact,
-  serveInstagramMedia,
+  loadSignedInstagramMedia,
   hexBytes,
   InstagramSendError,
 } from './instagram/instagram';

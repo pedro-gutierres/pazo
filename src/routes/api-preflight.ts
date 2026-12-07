@@ -1,15 +1,15 @@
 import type { RequestPortalContext } from '../account';
-import { agendaBlocks } from '../agenda';
+import { agendaModeBody } from '../agenda';
 import { registeredAttendance } from '../app/attendance-registration';
-import { handleOnboarding } from '../app/onboarding';
+import { loadWorkspaceAccess, saveOnboardingAgendaMode } from '../app/onboarding';
 import { authenticatedBusiness } from '../app/workspace-session';
 import { loadCommercialAccess } from '../app/workspace-readiness';
-import { handleAttendanceSimulation } from '../attendance';
-import { handleBilling } from '../billing';
-import { jsonResponse } from '../shared/http';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
-import { handleSupport } from '../support';
+import { handleBillingRoutes } from './billing-routes';
 import { handleChannelConversationApi } from './conversations-routes';
+import { handleAttendanceSimulationRoute } from './simulation-routes';
+import { handleSupportRoutes } from './support-routes';
 
 export async function preflightApi(
   request: Request,
@@ -30,10 +30,9 @@ export async function preflightApi(
     return null;
 
   if (path === '/api/support' || path.startsWith('/api/support/'))
-    return handleSupport(request, env, url, ctx, portal);
+    return handleSupportRoutes(request, env, url, ctx, portal);
 
   const business = await authenticatedBusiness(request, env, portal);
-  if ('response' in business) return business.response;
   const { tenant, access, canManageWorkspace, canManageBilling } = business;
   const conversations = path.match(
     /^\/api\/channels\/([a-z][a-z0-9_-]*)\/conversations(?:\/(.*))?$/,
@@ -49,7 +48,7 @@ export async function preflightApi(
         403,
       );
     }
-    return handleBilling(
+    return handleBillingRoutes(
       request,
       env,
       tenant,
@@ -58,7 +57,7 @@ export async function preflightApi(
     );
   }
   if (path === '/api/attendance/simulation')
-    return handleAttendanceSimulation(request, env, business, registeredAttendance);
+    return handleAttendanceSimulationRoute(request, env, business, registeredAttendance);
 
   const agendaRoute =
     path === '/api/professionals' ||
@@ -83,9 +82,18 @@ export async function preflightApi(
     if (!allowed) return adminOnly();
   }
 
-  if (path === '/api/agenda/blocks') return agendaBlocks(request, env, tenant, canManageWorkspace);
-  if (path.startsWith('/api/onboarding'))
-    return handleOnboarding(request, env, tenant, canManageWorkspace);
+  if (path.startsWith('/api/onboarding')) {
+    if (path === '/api/onboarding' && request.method === 'GET') {
+      return jsonResponse({ access: await loadWorkspaceAccess(env.DB, tenant) });
+    }
+    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+    if (!canManageWorkspace) return adminOnly();
+    if (path === '/api/onboarding/agenda') {
+      const body = await readJsonBody(request, agendaModeBody, 32 * 1024);
+      return jsonResponse(await saveOnboardingAgendaMode(env.DB, tenant, canManageWorkspace, body));
+    }
+    return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+  }
 
   if (
     path === '/api/appointments/run-confirmations' &&

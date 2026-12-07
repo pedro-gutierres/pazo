@@ -109,6 +109,13 @@ export async function verifyWebhookToken(
 
 class BodyTooLargeError extends RangeError {}
 
+export async function parseMultipartBytes(
+  bytes: ArrayBuffer,
+  contentType: string,
+): Promise<FormData> {
+  return new Response(bytes, { headers: { 'content-type': contentType } }).formData();
+}
+
 export async function readBounded(
   body: ReadableStream<Uint8Array> | null,
   max: number,

@@ -15,8 +15,7 @@ export async function handleMediaRoutes(
   // APIS DO ATENDIMENTO WHATSAPP MULTI-CHAT (AUTENTICADAS)
   // -------------------------------------------------------------------------
   if (url.pathname === '/api/time') {
-    const auth = await authenticateAccount(request, env, portal);
-    if ('response' in auth) return auth.response;
+    await authenticateAccount(request, env, portal);
     return jsonResponse(
       {
         server_time: new Date().toISOString(),
@@ -30,7 +29,6 @@ export async function handleMediaRoutes(
   // Entrega segura e isolada por negócio de fotos/áudios armazenados no R2 (com suporte a Range e download)
   if (url.pathname === '/api/media' && request.method === 'GET') {
     const auth = await requireSession(request, env, portal);
-    if ('response' in auth) return auth.response;
 
     const msgId = parseInt(url.searchParams.get('msg_id') || '0', 10);
     if (!msgId) {

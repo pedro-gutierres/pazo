@@ -1,56 +1,53 @@
 import { parseWorkspaceModules, type WorkspaceAccess } from '../account';
-import { agendaModeBody, setScheduleModeIfAvailable } from '../agenda';
+import { setScheduleModeIfAvailable, type AgendaModeInput } from '../agenda';
 import { loadWorkspaceAttendance } from '../attendance';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import { ruleSummary } from '../rules';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import type { Env, Tenant } from '../shared/types';
+import { AppError } from '../shared/errors';
+import type { Tenant } from '../shared/types';
 import { getTenantById } from './tenant-repo';
 import { commercialAccess } from './workspace-readiness';
 
-export async function handleOnboarding(
-  request: Request,
-  env: Env,
+export async function saveOnboardingAgendaMode(
+  db: D1Database,
   tenant: Tenant,
   canManage: boolean,
+  body: AgendaModeInput,
 ) {
-  const path = new URL(request.url).pathname;
-  if (path === '/api/onboarding' && request.method === 'GET') {
-    return jsonResponse({ access: await loadWorkspaceAccess(env.DB, tenant) });
+  if (!canManage) {
+    throw new AppError(403, undefined, 'Acesso exclusivo à administração do negócio.');
   }
-  if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-  if (!canManage)
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
-  if (path === '/api/onboarding/agenda') {
-    if (!parseWorkspaceModules(tenant).agenda)
-      return jsonResponse({ error: 'A Agenda está desativada.' }, 403);
-    const body = await readJsonBody(request, agendaModeBody, 32 * 1024);
-    if (body.mode === undefined || !['pazo', 'dedicated', 'external_manual'].includes(body.mode))
-      return jsonResponse({ error: 'Escolha como a agenda será utilizada.' }, 400);
-    if (
-      ['dedicated', 'external_manual'].includes(body.mode) &&
-      body.maintenanceAcknowledged !== true
-    ) {
-      return jsonResponse(
-        { error: 'Confirme como manterá os horários externos atualizados ou reservados.' },
-        400,
-      );
-    }
-    const updatedScheduleMode = await setScheduleModeIfAvailable(
-      env.DB,
-      tenant.id,
-      body.mode,
-      new Date().toISOString(),
+  if (!parseWorkspaceModules(tenant).agenda) {
+    throw new AppError(403, undefined, 'A Agenda está desativada.');
+  }
+  if (body.mode === undefined || !['pazo', 'dedicated', 'external_manual'].includes(body.mode)) {
+    throw new AppError(400, undefined, 'Escolha como a agenda será utilizada.');
+  }
+  if (
+    ['dedicated', 'external_manual'].includes(body.mode) &&
+    body.maintenanceAcknowledged !== true
+  ) {
+    throw new AppError(
+      400,
+      undefined,
+      'Confirme como manterá os horários externos atualizados ou reservados.',
     );
-    if (!updatedScheduleMode)
-      return jsonResponse(
-        { error: 'Confira os dias e expedientes dos profissionais ativos na Agenda.' },
-        409,
-      );
-    const updated = await getTenantById(env.DB, tenant.id);
-    return jsonResponse({ access: await loadWorkspaceAccess(env.DB, updated ?? tenant) });
   }
-  return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+  const updatedScheduleMode = await setScheduleModeIfAvailable(
+    db,
+    tenant.id,
+    body.mode,
+    new Date().toISOString(),
+  );
+  if (!updatedScheduleMode) {
+    throw new AppError(
+      409,
+      undefined,
+      'Confira os dias e expedientes dos profissionais ativos na Agenda.',
+    );
+  }
+  const updated = await getTenantById(db, tenant.id);
+  return { access: await loadWorkspaceAccess(db, updated ?? tenant) };
 }
 
 export function publicWorkspaceAccess(

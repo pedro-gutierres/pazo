@@ -1,6 +1,6 @@
 import { metaMediaUserAgent } from '../../shared/media';
 import type { Env, InstagramAttachment, InstagramMessage } from '../../shared/types';
-import { readBounded, SECURITY_HEADERS } from '../../shared/http';
+import { readBounded } from '../../shared/http';
 import { logInfo, logWarn } from '../../shared/log';
 
 export const instagramGraph = 'https://graph.facebook.com/v27.0';
@@ -510,14 +510,17 @@ export async function instagramMediaUrl(env: Env, origin: string, key: string) {
   return url.toString();
 }
 
-export async function serveInstagramMedia(
-  request: Request,
+export type SignedInstagramMediaResult =
+  | { found: false }
+  | { found: true; body: ReadableStream | null; contentType: string; size: number };
+
+export async function loadSignedInstagramMedia(
   env: Env,
   url: URL,
-): Promise<Response | null> {
+  method: string,
+): Promise<SignedInstagramMediaResult | null> {
   if (url.pathname !== mediaPath) return null;
-  const rejected = () => new Response(null, { status: 404, headers: SECURITY_HEADERS });
-  if (!['GET', 'HEAD'].includes(request.method) || !env.MEDIA_BUCKET) return rejected();
+  if (!['GET', 'HEAD'].includes(method) || !env.MEDIA_BUCKET) return { found: false };
   const key = url.searchParams.get('key') || '';
   const expires = Number(url.searchParams.get('expires'));
   const signature = url.searchParams.get('signature') || '';
@@ -527,7 +530,7 @@ export async function serveInstagramMedia(
     !Number.isSafeInteger(expires) ||
     expires <= Date.now() / 1000
   )
-    return rejected();
+    return { found: false };
   if (
     !(await crypto.subtle.verify(
       'HMAC',
@@ -536,16 +539,14 @@ export async function serveInstagramMedia(
       mediaPayload(key, expires),
     ))
   )
-    return rejected();
+    return { found: false };
   const file = await env.MEDIA_BUCKET.get(key);
-  if (!file) return rejected();
-  if (request.method === 'HEAD') await file.body.cancel();
-  return new Response(request.method === 'HEAD' ? null : file.body, {
-    headers: {
-      ...SECURITY_HEADERS,
-      'content-type': file.httpMetadata?.contentType || 'application/octet-stream',
-      'content-length': String(file.size),
-      'cache-control': 'private, no-store',
-    },
-  });
+  if (!file) return { found: false };
+  if (method === 'HEAD') await file.body.cancel();
+  return {
+    found: true,
+    body: method === 'HEAD' ? null : file.body,
+    contentType: file.httpMetadata?.contentType || 'application/octet-stream',
+    size: file.size,
+  };
 }

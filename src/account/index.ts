@@ -38,13 +38,11 @@ export {
 } from './auth-contract';
 export {
   confirmPasswordReset,
-  getAdminOverview,
-  handleAdminRequest,
   inspectAuthSession,
   loginAccount,
   logoutAllSessions,
-  logoutSession,
   requestPasswordReset,
+  type LoginResult,
 } from './auth-service';
 export {
   businessConfigPatchBody,
@@ -73,7 +71,6 @@ export {
   updateBusinessProfile,
   type BusinessWorkspacePatch,
 } from './business-repo';
-export { enforceCsrfProtection } from './csrf';
 export { registerAccount } from './registration';
 export {
   workspaceBody,
@@ -96,6 +93,7 @@ export {
   type InboxPageContext,
   type InboxPageResolution,
   type LoginPageResolution,
+  type PageAction,
   type PublishedPageOffers,
   type RegisterPageResolution,
 } from './pages-service';
@@ -118,7 +116,7 @@ export {
   peekRateLimit,
   purgeExpiredAuthRateLimits,
   releaseRateLimit,
-  tooManyRequestsResponse,
+  tooManyRequestsError,
 } from './rate-limit';
 export { handleRegistrationVerification } from './registration-verification';
 export {

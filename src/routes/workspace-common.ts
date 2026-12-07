@@ -20,7 +20,6 @@ export async function requireActiveWorkspaceUser(
   portal?: RequestPortalContext,
 ): Promise<{ auth: ActiveWorkspaceAuth } | { response: Response }> {
   const context = await requireSession(request, env, portal);
-  if ('response' in context) return { response: context.response };
   if (adminOnly && !context.canManageWorkspace) {
     return {
       response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403),

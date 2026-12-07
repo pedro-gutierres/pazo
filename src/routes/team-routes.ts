@@ -12,7 +12,7 @@ import {
 import type { RequestPortalContext } from '../account';
 import { teamPortalOrigin } from '../account';
 import { resolvePortalLandingPath } from '../account';
-import { tooManyRequestsResponse } from '../account';
+import { tooManyRequestsError } from '../account';
 import {
   acceptTeamInvite,
   cancelTeamInvite,
@@ -111,7 +111,6 @@ export async function handleTeamRoutes(
     }
 
     const account = await authenticateAccount(request, env, portal);
-    if ('response' in account) return account.response;
     const { user } = account;
     if (isSuperAdminAuthorized(user.email, user.role, env)) {
       return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
@@ -197,8 +196,9 @@ export async function handleTeamRoutes(
 
     return jsonResponse({ error: 'Rota não encontrada.' }, 404);
   } catch (error) {
-    if (error instanceof TeamError && error.retryAfterSeconds !== undefined)
-      return tooManyRequestsResponse(error.message, error.retryAfterSeconds);
+    if (error instanceof TeamError && error.retryAfterSeconds !== undefined) {
+      throw tooManyRequestsError(error.message, error.retryAfterSeconds);
+    }
     if (error instanceof AppError) throw error;
     logError('TEAM_ROUTE_ERROR', { request_id: resolveRequestId(request), error });
     return jsonResponse({ error: 'Não foi possível concluir a operação da equipe.' }, 500);

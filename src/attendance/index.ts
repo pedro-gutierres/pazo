@@ -18,7 +18,10 @@ export {
   validateAttendanceSettings,
   type AttendanceSettings,
 } from './attendance-settings-contract';
-export { attendanceActivationBody } from './activation-contract';
+export {
+  attendanceActivationBody,
+  type AttendanceActivationInput,
+} from './activation-contract';
 export {
   activationConnectionFields,
   enableChannelAttendance,
@@ -34,7 +37,12 @@ export {
 } from './attendance-settings-repo';
 export { conversationQualification } from './qualification-repo';
 export { generateReplyDelivery, type ResolveRegisteredAttendance } from './reply-engine';
-export { handleAttendanceSimulation, purgeExpiredSimulationData } from './simulation';
+export {
+  purgeExpiredSimulationData,
+  runAttendanceSimulation,
+  type SimulationBusiness,
+} from './simulation';
+export { readSimulationInput } from './simulation-upload';
 export {
   chatFormatting,
   cleanAssistantHistory,

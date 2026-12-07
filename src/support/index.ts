@@ -1,4 +1,8 @@
-export { handleSupport } from './chat';
+export {
+  getSupportConversationState,
+  listSupportConversationsPage,
+  sendSupportMessage,
+} from './chat';
 export { purgeExpiredSupportData } from './store';
 export type {
   SupportConversation,

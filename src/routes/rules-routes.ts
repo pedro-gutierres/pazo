@@ -42,7 +42,6 @@ export async function handleRuleRoutes(
   const match = url.pathname.match(/^\/api\/rules(?:\/([a-zA-Z0-9_-]{1,80}))?$/);
   if (!match) return null;
   const auth = await requireSession(request, env, portal);
-  if ('response' in auth) return auth.response;
   if (!auth.canManageWorkspace)
     return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 

@@ -1,5 +1,4 @@
 import type { Env, Tenant } from '../shared/types';
-import { jsonResponse } from '../shared/http';
 import {
   type StripeWebhookEvent,
   invoiceSubscriptionId,
@@ -11,7 +10,12 @@ import {
   unixToIso,
 } from './stripe-client';
 import { riskEvents, processRiskEvent, review } from './stripe-risk';
-import { eventMetadata } from './stripe-event-contract';
+import {
+  eventError,
+  eventMetadata,
+  eventReceived,
+  type StripeEventOutcome,
+} from './stripe-event-contract';
 import { getBillingTenantById } from './plans-repo';
 import { offerForPrice, storedTier } from './plans';
 import { verifyPaidInvoice } from './stripe-invoice';
@@ -48,9 +52,9 @@ function mapStripeSubscriptionStatus(
   }
 }
 
-export async function processStripeEvent(rawEvent: unknown, env: Env) {
+export async function processStripeEvent(rawEvent: unknown, env: Env): Promise<StripeEventOutcome> {
   if (!rawEvent || typeof rawEvent !== 'object') {
-    return jsonResponse({ error: 'Evento inválido.' }, 400);
+    return eventError('Evento inválido.', 400);
   }
   const event = rawEvent as Partial<StripeWebhookEvent>;
   if (typeof event.type === 'string' && riskEvents.has(event.type)) {
@@ -65,7 +69,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     type === 'customer.subscription.created' ||
     type === 'customer.subscription.updated' ||
     type === 'customer.subscription.deleted';
-  if (!isCheckout && !isInvoice && !isSubscription) return jsonResponse({ received: true });
+  if (!isCheckout && !isInvoice && !isSubscription) return eventReceived();
 
   const obj = event.data?.object;
   if (
@@ -74,7 +78,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     !Number.isFinite(event.created) ||
     !obj
   ) {
-    return jsonResponse({ error: 'Evento inválido.' }, 400);
+    return eventError('Evento inválido.', 400);
   }
 
   const objMeta = eventMetadata(obj);
@@ -85,10 +89,10 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
       : stripeId(obj.subscription);
   if (isCheckout && obj.payment_status === 'unpaid') {
     // Async payment methods (e.g. boleto) arrive completed before async_payment_succeeded.
-    return jsonResponse({ received: true });
+    return eventReceived();
   }
   if (!rawSubId || !String(rawSubId).startsWith('sub_')) {
-    return jsonResponse({ error: 'Pagamento sem assinatura reconhecida.' }, 409);
+    return eventError('Pagamento sem assinatura reconhecida.', 409);
   }
 
   // Load or resolve checkout intent / tenant.
@@ -101,7 +105,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
   let tenant: Tenant | null = null;
   if (intent) {
     if (objMeta.tenant_id && intent.tenant_id !== objMeta.tenant_id) {
-      return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+      return eventError('Contratação não reconhecida.', 409);
     }
     tenant = await getBillingTenantById(env.DB, intent.tenant_id);
   } else {
@@ -109,7 +113,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
     const tenantRow = await findTenantIdBySubscriptionAndCustomer(env.DB, rawSubId, custId ?? '');
     if (tenantRow) {
       if (objMeta.tenant_id && tenantRow.id !== objMeta.tenant_id) {
-        return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+        return eventError('Contratação não reconhecida.', 409);
       }
       tenant = await getBillingTenantById(env.DB, tenantRow.id);
       if (tenant) {
@@ -117,16 +121,17 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
       }
     }
   }
-  if (!tenant) return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
+  if (!tenant) return eventError('Vínculo de assinatura inválido.', 409);
 
   const duplicate = await hasProcessedBillingEvent(env.DB, event.id);
-  if (duplicate) return jsonResponse({ received: true });
+  if (duplicate) return eventReceived();
 
   // Always verify Subscription against Stripe API for checkout/invoice events.
   let sub: StripeSubscription = obj as StripeSubscription;
   if (!isSubscription) {
-    if (!env.STRIPE_SECRET_KEY)
-      return jsonResponse({ error: 'Conferência de pagamento indisponível.' }, 503);
+    if (!env.STRIPE_SECRET_KEY) {
+      return eventError('Conferência de pagamento indisponível.', 503);
+    }
     try {
       sub = await stripeRequest<StripeSubscription>(
         env,
@@ -136,8 +141,8 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
         { timeoutMs: 1500 },
       );
     } catch {
-      return jsonResponse(
-        { error: 'Não foi possível conferir a assinatura. A notificação deve ser reenviada.' },
+      return eventError(
+        'Não foi possível conferir a assinatura. A notificação deve ser reenviada.',
         502,
       );
     }
@@ -145,18 +150,19 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
 
   const subCustomerId = stripeId(sub.customer);
   if (!sub?.id?.startsWith('sub_') || !subCustomerId?.startsWith('cus_')) {
-    return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
+    return eventError('Vínculo de assinatura inválido.', 409);
   }
   if (sub.metadata?.tenant_id && sub.metadata.tenant_id !== tenant.id) {
-    return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
+    return eventError('Vínculo de assinatura inválido.', 409);
   }
   if (intent && sub.metadata?.checkout_intent && sub.metadata.checkout_intent !== intent.id) {
-    return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
+    return eventError('Vínculo de assinatura inválido.', 409);
   }
   if (!intent && sub.metadata?.checkout_intent) {
     intent = await findCheckoutIntentById(env.DB, sub.metadata.checkout_intent);
-    if (!intent || intent.tenant_id !== tenant.id)
-      return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+    if (!intent || intent.tenant_id !== tenant.id) {
+      return eventError('Contratação não reconhecida.', 409);
+    }
   }
 
   if (
@@ -166,7 +172,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
   ) {
     if (isCheckout || type === 'invoice.paid')
       await review(env, tenant.id, obj.id || sub.id, 'duplicate_subscription');
-    return jsonResponse({ error: 'Vínculo de assinatura inválido.' }, 409);
+    return eventError('Vínculo de assinatura inválido.', 409);
   }
 
   const subItem = subscriptionItem(sub);
@@ -178,7 +184,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
   if (!selectedPrice) {
     if (isCheckout || type === 'invoice.paid')
       await review(env, tenant.id, obj.id || sub.id, 'unknown_price');
-    return jsonResponse({ error: 'Preço não reconhecido.' }, 409);
+    return eventError('Preço não reconhecido.', 409);
   }
 
   if (
@@ -189,11 +195,11 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
       : storedTier(selectedPrice.plan_id) !== intent.plan_tier) ||
       selectedPrice.cycle !== intent.billing_cycle)
   ) {
-    return jsonResponse({ error: 'Preço divergente do checkout.' }, 409);
+    return eventError('Preço divergente do checkout.', 409);
   }
 
   const mappedStatus = mapStripeSubscriptionStatus(sub.status);
-  if (!mappedStatus) return jsonResponse({ error: 'Condição de assinatura não reconhecida.' }, 400);
+  if (!mappedStatus) return eventError('Condição de assinatura não reconhecida.', 400);
 
   const requiresPayment = type === 'invoice.paid' || isCheckout;
   const receipt = await verifyPaidInvoice({
@@ -209,7 +215,7 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
       !isCheckout || !intent?.transaction_id || obj.id === intent.transaction_id,
     shouldVerifyPaidInvoice: mappedStatus === 'active' || requiresPayment,
   });
-  if (receipt instanceof Response) return receipt;
+  if (receipt.kind === 'outcome') return receipt.outcome;
   const { paidAmount, invoice } = receipt;
   let { paidEnd, paidStart, paidPlan, paidPriceId, transactionId } = receipt;
 
@@ -288,12 +294,12 @@ export async function processStripeEvent(rawEvent: unknown, env: Env) {
         },
       );
     }
-    return jsonResponse({ received: true });
+    return eventReceived();
   } catch (error) {
     if (String(error).includes('UNIQUE') && (await hasProcessedBillingEvent(env.DB, event.id))) {
-      return jsonResponse({ received: true });
+      return eventReceived();
     }
     logError('STRIPE_WEBHOOK', { error, details: { event_id: event.id } });
-    return jsonResponse({ error: 'Falha ao registrar evento.' }, 500);
+    return eventError('Falha ao registrar evento.', 500);
   }
 }

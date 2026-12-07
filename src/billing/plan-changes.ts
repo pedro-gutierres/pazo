@@ -17,7 +17,7 @@ import {
   subscriptionItem,
 } from './stripe-client';
 import { preview } from './plan-preview';
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import { findTenantOwnerUserId } from './plans-repo';
 import {
   cancelOpenMigrationsForSubscription,
@@ -249,9 +249,10 @@ export async function changeRenewal(
   tenant: Tenant,
   body: Record<string, unknown>,
   userId?: number,
-) {
-  if (typeof body.enabled !== 'boolean')
-    return jsonResponse({ error: 'Informe o estado da renovação.' }, 400);
+): Promise<{ success: true }> {
+  if (typeof body.enabled !== 'boolean') {
+    throw new AppError(400, undefined, 'Informe o estado da renovação.');
+  }
   if (!isPaidPlan(effectivePlan(tenant))) throw new Error('RENEWAL_LOCKED');
   const pending = await openChange(env, tenant.id, userId);
   if (pending?.status === 'prepared') throw new Error('BILLING_BUSY');
@@ -271,7 +272,7 @@ export async function changeRenewal(
           'POST',
         );
     await finishRenewalCancellation(env, tenant, scheduled);
-    return jsonResponse({ success: true });
+    return { success: true };
   }
   const keepChange = Boolean(!canceled && pending && pending.plan_tier !== 'free');
   if (canceled) {
@@ -298,5 +299,5 @@ export async function changeRenewal(
   const targetUserId =
     userId || tenant.owner_user_id || (await findTenantOwnerUserId(env.DB, tenant.id));
   await reactivateRenewalOnAccount(env.DB, tenant.id, targetUserId ?? null, keepChange);
-  return jsonResponse({ success: true });
+  return { success: true };
 }

@@ -82,12 +82,14 @@ export const agendaBlockBody = v.object({
   startsAt: optionalText,
   endsAt: optionalText,
 });
+export type AgendaBlockInput = v.InferOutput<typeof agendaBlockBody>;
 
 /** Corpo de POST /api/onboarding/agenda: como a agenda será usada. */
 export const agendaModeBody = v.object({
   mode: optionalText,
   maintenanceAcknowledged: v.optional(v.boolean()),
 });
+export type AgendaModeInput = v.InferOutput<typeof agendaModeBody>;
 
 /** Dia no formato AAAA-MM-DD, como a Agenda guarda as datas. */
 const isoDay = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/));

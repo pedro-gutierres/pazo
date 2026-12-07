@@ -1,9 +1,9 @@
 import {
   activationConnectionFields,
-  attendanceActivationBody,
   enableChannelAttendance,
   loadWorkspaceAttendance,
   pauseChannelAttendance,
+  type AttendanceActivationInput,
 } from '../attendance';
 import {
   instagramAccountForWorkspace,
@@ -11,8 +11,8 @@ import {
   type SupportedChannel,
 } from '../channels';
 import { ruleReference } from '../rules';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import type { Env, Tenant } from '../shared/types';
+import { AppError } from '../shared/errors';
+import type { Tenant } from '../shared/types';
 import { attendanceSelectionJsonSql } from './attendance-selection-repo';
 import { loadWorkspaceAccess, publicWorkspaceAccess } from './onboarding';
 import { getTenantById } from './tenant-repo';
@@ -65,52 +65,18 @@ async function reviewId(
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function handleAttendanceActivation(
-  request: Request,
-  env: Env,
-  tenant: Tenant,
-  userId: number,
-) {
-  const reviewing = request.method === 'GET';
-  if (!reviewing && request.method !== 'POST')
-    return jsonResponse({ error: 'Método não permitido.' }, 405);
-  const body = reviewing ? null : await readJsonBody(request, attendanceActivationBody, 32 * 1024);
-  const channel = reviewing ? new URL(request.url).searchParams.get('channel') : body?.channel;
-  if (
-    (channel !== 'whatsapp' && channel !== 'instagram') ||
-    (!reviewing && body?.enabled === undefined)
-  ) {
-    return jsonResponse({ error: 'Informe um canal e uma ação válidos.' }, 400);
-  }
+function activationConflictError(access: unknown) {
+  return new AppError(
+    409,
+    undefined,
+    'A configuração do canal mudou. Confira os requisitos e tente ativar novamente.',
+    noStore,
+    { access },
+  );
+}
 
-  const [instagram, rules] = await Promise.all([
-    instagramAccountForWorkspace(env.DB, tenant.id),
-    loadWorkspaceAttendance(env.DB, tenant),
-  ]);
-  const access = publicWorkspaceAccess(tenant, instagram, rules);
-  const state = access.channels[channel];
-  const conflicts = (updated = access) =>
-    jsonResponse(
-      {
-        error: 'A configuração do canal mudou. Confira os requisitos e tente ativar novamente.',
-        access: updated,
-      },
-      409,
-      noStore,
-    );
-  const refreshAccess = async () =>
-    loadWorkspaceAccess(env.DB, (await getTenantById(env.DB, tenant.id)) ?? tenant);
-
-  if (body?.enabled === false) {
-    const paused = await pauseChannelAttendance(env.DB, channel, tenant.id, userId);
-    const updated = await refreshAccess();
-    if (!paused && updated.channels[channel].enabled) return conflicts(updated);
-    return jsonResponse({ success: true, access: updated }, 200, noStore);
-  }
-
-  const rule = rules[channel];
-  if (!access.can_prepare || !state.ready || state.enabled || !rule) return conflicts();
-  const configuration = [
+function buildConfigurationSnapshot(tenant: Tenant, userId: number) {
+  return [
     tenant.id,
     userId,
     tenant.business_profile,
@@ -127,12 +93,69 @@ export async function handleAttendanceActivation(
     tenant.attendance_selection_snapshot ?? null,
     tenant.active_people_count,
   ];
+}
+
+export async function reviewChannelActivation(
+  db: D1Database,
+  tenant: Tenant,
+  userId: number,
+  channel: string | null,
+) {
+  if (channel !== 'whatsapp' && channel !== 'instagram') {
+    throw new AppError(400, undefined, 'Informe um canal e uma ação válidos.');
+  }
+  const [instagram, rules] = await Promise.all([
+    instagramAccountForWorkspace(db, tenant.id),
+    loadWorkspaceAttendance(db, tenant),
+  ]);
+  const access = publicWorkspaceAccess(tenant, instagram, rules);
+  const state = access.channels[channel];
+  const rule = rules[channel];
+  if (!access.can_prepare || !state.ready || state.enabled || !rule) {
+    throw activationConflictError(access);
+  }
+  const configuration = buildConfigurationSnapshot(tenant, userId);
   const connection = connectionSnapshot(tenant, instagram, channel);
   const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);
-  if (reviewing) return jsonResponse({ access, review: { channel, id } }, 200, noStore);
-  if (body?.reviewId !== id) return conflicts();
+  return { access, review: { channel, id } };
+}
 
-  const enabled = await enableChannelAttendance(env.DB, {
+export async function toggleChannelActivation(
+  db: D1Database,
+  tenant: Tenant,
+  userId: number,
+  body: AttendanceActivationInput,
+) {
+  const channel = body.channel;
+  if ((channel !== 'whatsapp' && channel !== 'instagram') || body.enabled === undefined) {
+    throw new AppError(400, undefined, 'Informe um canal e uma ação válidos.');
+  }
+  const [instagram, rules] = await Promise.all([
+    instagramAccountForWorkspace(db, tenant.id),
+    loadWorkspaceAttendance(db, tenant),
+  ]);
+  const access = publicWorkspaceAccess(tenant, instagram, rules);
+  const state = access.channels[channel];
+  const refreshAccess = async () =>
+    loadWorkspaceAccess(db, (await getTenantById(db, tenant.id)) ?? tenant);
+
+  if (body.enabled === false) {
+    const paused = await pauseChannelAttendance(db, channel, tenant.id, userId);
+    const updated = await refreshAccess();
+    if (!paused && updated.channels[channel].enabled) throw activationConflictError(updated);
+    return { success: true, access: updated };
+  }
+
+  const rule = rules[channel];
+  if (!access.can_prepare || !state.ready || state.enabled || !rule) {
+    throw activationConflictError(access);
+  }
+  const configuration = buildConfigurationSnapshot(tenant, userId);
+  const connection = connectionSnapshot(tenant, instagram, channel);
+  const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);
+  if (body.reviewId !== id) throw activationConflictError(access);
+
+  const enabled = await enableChannelAttendance(db, {
     channel,
     configuration,
     connection,
@@ -141,6 +164,6 @@ export async function handleAttendanceActivation(
     attendanceSelectionSql: attendanceSelectionJsonSql('t.id', 't.vertical'),
   });
   const updated = await refreshAccess();
-  if (!enabled) return conflicts(updated);
-  return jsonResponse({ success: true, access: updated }, 200, noStore);
+  if (!enabled) throw activationConflictError(updated);
+  return { success: true, access: updated };
 }

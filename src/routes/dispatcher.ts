@@ -1,8 +1,6 @@
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
-import { enforceCsrfProtection, resolvePortalHost, type RequestPortalContext } from '../account';
-import { stripeWebhook } from '../billing';
-import { serveInstagramMedia } from '../channels';
+import { resolvePortalHost, type RequestPortalContext } from '../account';
 import { AppError } from '../shared/errors';
 import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
@@ -13,14 +11,16 @@ import { handleAttendanceSelectionRoutes } from './attendance-selection-routes';
 import { handleAgendaRoutes } from './agenda-routes';
 import { handleCatalogRoutes } from './catalog-routes';
 import { handleConfigRoutes } from './config-routes';
+import { enforceCsrfProtection } from './csrf';
 import { handleInstagramConnect } from './instagram-connect-routes';
-import { handleInstagramWebhook } from './instagram-webhook-routes';
+import { handleInstagramMedia, handleInstagramWebhook } from './instagram-webhook-routes';
 import { handleMediaRoutes } from './media-routes';
 import { handleOverviewRoutes } from './overview-routes';
 import { handleMainOnlyPageRoutes, handlePageRoutes } from './pages-routes';
 import { handlePaymentsRoutes } from './payments-routes';
 import { handleProfileRoutes } from './profile-routes';
 import { handleRuleRoutes } from './rules-routes';
+import { handleStripeWebhookRoute } from './stripe-webhook-routes';
 import { handleTeamRoutes } from './team-routes';
 import { handleWhatsAppConnectRoutes, isWhatsAppConnectPath } from './whatsapp-connect-routes';
 import { handleWhatsAppWebhook } from './whatsapp-webhook-routes';
@@ -182,8 +182,12 @@ export async function dispatchRequest(
   try {
     return await routeRequest(request, env, ctx);
   } catch (error) {
-    if (error instanceof AppError)
-      return jsonResponse({ error: error.message, code: error.code }, error.status, error.headers);
+    if (error instanceof AppError) {
+      const payload = error.extra
+        ? { ...error.extra, error: error.message, code: error.code }
+        : { error: error.message, code: error.code };
+      return jsonResponse(payload, error.status, error.headers);
+    }
     throw error;
   }
 }
@@ -202,10 +206,10 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
   }
 
   // 2. Webhooks externos e mídia assinada da Meta (isentos de CSRF e resolução de portal)
-  if (url.pathname === '/api/webhooks/stripe') return stripeWebhook(request, env, ctx);
+  if (url.pathname === '/api/webhooks/stripe') return handleStripeWebhookRoute(request, env, ctx);
   const instagramWebhook = await handleInstagramWebhook(request, env, url);
   if (instagramWebhook) return instagramWebhook;
-  const instagramMedia = await serveInstagramMedia(request, env, url);
+  const instagramMedia = await handleInstagramMedia(request, env, url);
   if (instagramMedia) return instagramMedia;
 
   // 3. Resolução única do contexto de portal (domínio principal vs subdomínio da equipe)

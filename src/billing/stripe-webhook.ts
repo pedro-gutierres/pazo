@@ -1,5 +1,5 @@
 import type { Env } from '../shared/types';
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import {
   stripeEntitlementsEnabled,
   type StripeWebhookEvent,
@@ -93,33 +93,41 @@ export async function verifyStripeSignature(
   return (await inspectStripeSignature(raw, header, secret, now, toleranceSeconds)).valid;
 }
 
-export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionContext) {
-  if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-  if (!env.STRIPE_WEBHOOK_SECRET) return jsonResponse({ error: 'Webhook não configurado.' }, 503);
-  const raw = await request.text();
-  if (raw.length > 1000000) return jsonResponse({ error: 'Evento muito grande.' }, 413);
+export async function ingestStripeWebhook(
+  raw: string,
+  signatureHeader: string | null,
+  env: Env,
+  ctx?: ExecutionContext,
+): Promise<{ received: true; queued?: true; sandbox_access_disabled?: true }> {
+  if (!env.STRIPE_WEBHOOK_SECRET) {
+    throw new AppError(503, undefined, 'Webhook não configurado.');
+  }
+  if (raw.length > 1000000) {
+    throw new AppError(413, undefined, 'Evento muito grande.');
+  }
   const verification = await inspectStripeSignature(
     raw,
-    request.headers.get('Stripe-Signature'),
+    signatureHeader,
     env.STRIPE_WEBHOOK_SECRET,
   );
   if (!verification.valid) {
     logWarn('STRIPE_SIGNATURE_REJECTED', {
       details: { reason: verification.reason, age_seconds: verification.ageSeconds },
     });
-    return jsonResponse({ error: 'Assinatura inválida.' }, 401);
+    throw new AppError(401, undefined, 'Assinatura inválida.');
   }
   if (!stripeEntitlementsEnabled(env)) {
-    return jsonResponse({ received: true, sandbox_access_disabled: true });
+    return { received: true, sandbox_access_disabled: true };
   }
   let rawEvent: unknown;
   try {
     rawEvent = JSON.parse(raw);
   } catch {
-    return jsonResponse({ error: 'JSON inválido.' }, 400);
+    throw new AppError(400, undefined, 'JSON inválido.');
   }
-  if (!rawEvent || typeof rawEvent !== 'object')
-    return jsonResponse({ error: 'Evento inválido.' }, 400);
+  if (!rawEvent || typeof rawEvent !== 'object') {
+    throw new AppError(400, undefined, 'Evento inválido.');
+  }
   const event = rawEvent as Partial<StripeWebhookEvent>;
 
   const type = typeof event.type === 'string' ? event.type : '';
@@ -133,7 +141,7 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
     !obj ||
     typeof obj !== 'object'
   ) {
-    return jsonResponse({ error: 'Evento inválido.' }, 400);
+    throw new AppError(400, undefined, 'Evento inválido.');
   }
 
   const isCheckout =
@@ -146,7 +154,7 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
   const isRisk = riskEvents.has(type);
 
   if (!isCheckout && !isInvoice && !isSubscription && !isRisk) {
-    return jsonResponse({ received: true });
+    return { received: true };
   }
 
   try {
@@ -159,7 +167,9 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
         (typeof obj.id === 'string' && obj.id.startsWith('ch_') ? obj.id : null);
       const custId = stripeId(obj.customer);
       resolved = await resolveRiskWebhookTarget(env.DB, invId, piId, chId, custId);
-      if (!resolved) return jsonResponse({ error: 'Aguardando vínculo da transação.' }, 503);
+      if (!resolved) {
+        throw new AppError(503, undefined, 'Aguardando vínculo da transação.');
+      }
     } else {
       const meta = eventMetadata(obj);
       const subId = isSubscription
@@ -171,23 +181,23 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
       if (typeof meta.checkout_intent === 'string' && meta.checkout_intent) {
         const intent = await findCheckoutIntentTargetById(env.DB, meta.checkout_intent);
         if (!intent || intent.tenant_id !== meta.tenant_id) {
-          return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+          throw new AppError(409, undefined, 'Contratação não reconhecida.');
         }
         resolved = intent;
       } else if (subId && custId) {
         const row = await findTenantTargetBySubscriptionAndCustomer(env.DB, subId, custId);
         if (!row || (meta.tenant_id && row.tenant_id !== meta.tenant_id)) {
-          return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+          throw new AppError(409, undefined, 'Contratação não reconhecida.');
         }
         resolved = row;
       } else if (isCheckout && typeof obj.id === 'string') {
         const bySession = await findCheckoutIntentTargetByTransactionId(env.DB, obj.id);
         if (!bySession || (meta.tenant_id && bySession.tenant_id !== meta.tenant_id)) {
-          return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+          throw new AppError(409, undefined, 'Contratação não reconhecida.');
         }
         resolved = bySession;
       } else {
-        return jsonResponse({ error: 'Contratação não reconhecida.' }, 409);
+        throw new AppError(409, undefined, 'Contratação não reconhecida.');
       }
     }
 
@@ -217,13 +227,14 @@ export async function stripeWebhook(request: Request, env: Env, ctx?: ExecutionC
         });
       }),
     );
-    return jsonResponse({ received: true, queued: true });
+    return { received: true, queued: true };
   } catch (error) {
+    if (error instanceof AppError) throw error;
     logError('STRIPE_RECEIPT_FAILED', {
       error,
       details: { event_id: event.id, reason: 'storage_unavailable' },
     });
-    return jsonResponse({ error: 'Não foi possível registrar o evento. Tente novamente.' }, 503);
+    throw new AppError(503, undefined, 'Não foi possível registrar o evento. Tente novamente.');
   }
 }
 

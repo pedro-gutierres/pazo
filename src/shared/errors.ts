@@ -5,6 +5,7 @@ export class AppError extends Error {
     readonly code: string | undefined,
     message: string,
     readonly headers?: Record<string, string>,
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
     this.name = new.target.name;

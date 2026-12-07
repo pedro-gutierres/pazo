@@ -2,9 +2,9 @@ import {
   ASSISTANT_REQUEST_LEASE_MS,
   MAX_ASSISTANT_MESSAGE_LENGTH,
   assistantDigest,
+  assistantError,
   assistantRequestMismatch,
   assistantRequestPending,
-  assistantResponse,
   assistantTemporarilyLimited,
   assistantUnavailable,
   isAssistantRequestId,
@@ -28,7 +28,7 @@ import { businessAttendanceId } from '../shared/vertical-contract';
 import { askContactSimulation } from './simulation-ai';
 import type { ResolveRegisteredAttendance } from './reply-engine';
 import { redactAssistantText } from './text';
-import { prepareSimulationMedia, readSimulationInput } from './simulation-upload';
+import { prepareSimulationMedia, type SimulationFile } from './simulation-upload';
 import {
   completeSimulationRequest,
   failSimulationRequest,
@@ -37,46 +37,23 @@ import {
   reserveSimulationRequest,
 } from './simulation-repo';
 import type { Env, Tenant } from '../shared/types';
-import { logError, logWarn } from '../shared/log';
+import { logWarn } from '../shared/log';
 
 export { purgeExpiredSimulationData };
 
-type SimulationBusiness = { tenant: Tenant; user: { id: number }; canManageWorkspace: boolean };
+export type SimulationBusiness = {
+  tenant: Tenant;
+  user: { id: number };
+  canManageWorkspace: boolean;
+};
 
-export async function handleAttendanceSimulation(
-  request: Request,
-  env: Env,
-  business: SimulationBusiness,
-  resolveRegistered?: ResolveRegisteredAttendance,
-) {
-  if (!business.canManageWorkspace)
-    return assistantResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
-  if (request.method !== 'POST') return assistantResponse({ error: 'Método não permitido.' }, 405);
-  try {
-    return await simulateAttendance(request, env, business, resolveRegistered);
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    logError('SIMULATION_REQUEST_FAILED', {
-      tenant_id: business.tenant.id,
-      channel: 'simulation',
-      error,
-    });
-    return assistantResponse(
-      { error: 'Não foi possível acessar o simulador agora. Tente novamente.' },
-      503,
-    );
-  }
-}
-
-async function simulateAttendance(
-  request: Request,
+export async function runAttendanceSimulation(
   env: Env,
   { tenant, user }: SimulationBusiness,
+  input: { body: Record<string, unknown>; file: SimulationFile | null },
   resolveRegistered?: ResolveRegisteredAttendance,
-) {
-  const parsed = await readSimulationInput(request);
-  if (parsed instanceof Response) return parsed;
-  const { body, file } = parsed;
+): Promise<unknown> {
+  const { body, file } = input;
   const requestId = body.requestId;
   const message = typeof body.message === 'string' ? body.message.trim() : '';
   const requestedThread = body.threadId ?? null;
@@ -89,18 +66,19 @@ async function simulateAttendance(
     (requestedThread !== null &&
       (typeof requestedThread !== 'string' || requestedThread.length > 100))
   ) {
-    return assistantResponse({ error: 'Envie uma mensagem válida com até 2.000 caracteres.' }, 400);
+    throw assistantError(400, 'Envie uma mensagem válida com até 2.000 caracteres.');
   }
   const channel = body.channel ?? 'whatsapp';
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
-    return assistantResponse({ error: 'Canal indisponível para simulação.' }, 400);
+    throw assistantError(400, 'Canal indisponível para simulação.');
   }
   if (
     tenant.vertical !== 'consultive' &&
     (body.draftRule !== undefined ||
       (body.ruleId !== undefined && body.ruleId !== businessAttendanceId))
-  )
-    return assistantResponse({ error: 'Abra Ativação para testar as ofertas atuais.' }, 409);
+  ) {
+    throw assistantError(409, 'Abra Ativação para testar as ofertas atuais.');
+  }
   let rule: ResolvedRule | null;
   if (body.draftRule !== undefined) {
     let field = 'draftRule';
@@ -127,26 +105,23 @@ async function simulateAttendance(
       await validateEffectiveRule(env.DB, tenant, rule);
     } catch (error) {
       if (!(error instanceof RuleInputError)) throw error;
-      return assistantResponse(
-        { error: error.message, fieldErrors: { [field]: error.message } },
-        400,
-      );
+      throw assistantError(400, error.message, undefined, {
+        fieldErrors: { [field]: error.message },
+      });
     }
   } else if (body.ruleId === businessAttendanceId || body.ruleId === undefined) {
     rule = await loadBusinessAttendance(env.DB, tenant);
-    if (!rule) return assistantResponse({ error: 'Escolha as ofertas antes de testar.' }, 409);
+    if (!rule) throw assistantError(409, 'Escolha as ofertas antes de testar.');
   } else {
     if (typeof body.ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.ruleId)) {
-      return assistantResponse({ error: 'Selecione uma regra existente.' }, 400);
+      throw assistantError(400, 'Selecione uma regra existente.');
     }
     rule = await findRule(env.DB, tenant.id, body.ruleId);
-    if (!rule) return assistantResponse({ error: 'Regra não encontrada.' }, 404);
+    if (!rule) throw assistantError(404, 'Regra não encontrada.');
   }
-  if (rule.catalog_ready === false)
-    return assistantResponse(
-      { error: 'Revise os itens do catálogo nesta regra antes de simular.' },
-      409,
-    );
+  if (rule.catalog_ready === false) {
+    throw assistantError(409, 'Revise os itens do catálogo nesta regra antes de simular.');
+  }
 
   const db = env.DB;
   const safeMessage = redactAssistantText(message);
@@ -195,24 +170,23 @@ async function simulateAttendance(
   const hash = await assistantDigest(new TextEncoder().encode(JSON.stringify(metadata)));
   const key = [tenant.id, user.id, requestId] as const;
   const existing = await findSimulationRequest(db, ...key);
-  if (existing && existing.payload_hash !== hash) return assistantRequestMismatch();
+  if (existing && existing.payload_hash !== hash) throw assistantRequestMismatch();
   if (requestedThread) {
-    return assistantResponse(
-      {
-        error: 'A conversa mudou. Abra a conversa atual e tente novamente.',
-        code: 'SUPPORT_THREAD_CHANGED',
-      },
+    throw assistantError(
       409,
+      'A conversa mudou. Abra a conversa atual e tente novamente.',
+      'SUPPORT_THREAD_CHANGED',
     );
   }
   if (existing?.status === 'completed') {
     const cached = JSON.parse(existing.reply ?? '{}');
-    return assistantResponse(cached.result ?? cached);
+    return cached.result ?? cached;
   }
 
   const now = Date.now();
-  if (existing?.status === 'pending' && existing.lease_until > now)
-    return assistantRequestPending();
+  if (existing?.status === 'pending' && existing.lease_until > now) {
+    throw assistantRequestPending();
+  }
   const lease = crypto.randomUUID();
   const leaseUntil = now + (file?.kind === 'audio' ? 90_000 : ASSISTANT_REQUEST_LEASE_MS);
   try {
@@ -226,17 +200,19 @@ async function simulateAttendance(
       leaseUntil,
       now,
     });
-    if (!reserved) return assistantRequestPending();
+    if (!reserved) throw assistantRequestPending();
   } catch (error) {
+    if (error instanceof AppError) throw error;
     const reason = String(error);
     if (reason.includes('SIMULATION_BUSY')) {
-      return (await findSimulationRequest(db, ...key))
+      throw (await findSimulationRequest(db, ...key))
         ? assistantRequestPending()
         : assistantTemporarilyLimited(3);
     }
-    if (reason.includes('SIMULATION_RATE_LIMIT')) return assistantTemporarilyLimited(60);
-    if (reason.includes('SIMULATION_ACCESS_CHANGED'))
-      return assistantResponse({ error: 'A sessão ou o acesso mudou.' }, 403);
+    if (reason.includes('SIMULATION_RATE_LIMIT')) throw assistantTemporarilyLimited(60);
+    if (reason.includes('SIMULATION_ACCESS_CHANGED')) {
+      throw assistantError(403, 'A sessão ou o acesso mudou.');
+    }
     throw error;
   }
 
@@ -277,7 +253,7 @@ async function simulateAttendance(
       updatedAt: Date.now(),
       replyJson: JSON.stringify({ result, scope, state: nextState }),
     });
-    if (updated) return assistantResponse(result);
+    if (updated) return result;
   } catch (error) {
     await failSimulationRequest(db, ...key, lease);
     if (error instanceof AppError) throw error;
@@ -291,21 +267,19 @@ async function simulateAttendance(
         file.kind === 'pdf'
           ? 'Não foi possível ler o PDF. Envie um PDF válido e sem senha.'
           : 'Não foi possível ler a imagem. Envie outro JPEG ou PNG.';
-      return assistantResponse({ error: message }, 422);
+      throw assistantError(422, message);
     }
     logWarn('SIMULATION_ASSISTANT_UNAVAILABLE', {
       tenant_id: tenant.id,
       channel: 'simulation',
       error,
     });
-    return assistantUnavailable(false);
+    throw assistantUnavailable(false);
   }
   await failSimulationRequest(db, ...key, lease);
-  return assistantResponse(
-    {
-      error: 'A conversa mudou. Abra a conversa atual e tente novamente.',
-      code: 'SUPPORT_THREAD_CHANGED',
-    },
+  throw assistantError(
     409,
+    'A conversa mudou. Abra a conversa atual e tente novamente.',
+    'SUPPORT_THREAD_CHANGED',
   );
 }

@@ -1,6 +1,6 @@
 import { publishedOffers } from '../billing';
 import { accountOverviewPath, connectionTab } from '../shared/dashboard-navigation';
-import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import type {
   AccountTeamRecord,
   Env,
@@ -13,7 +13,6 @@ import {
   getSessionFromRequest,
   isSessionVersionValid,
   isSuperAdminAuthorized,
-  makeLogoutCookie,
   makeSessionCookie,
   type SessionUser,
 } from './auth';
@@ -37,16 +36,19 @@ export type InboxPageContext = {
   sessionCookie: string;
 };
 
-export type InboxPageResolution =
-  | { kind: 'response'; response: Response }
-  | { kind: 'render'; context: InboxPageContext };
+export type PageAction =
+  | { kind: 'redirect'; location: string; clearCookie?: boolean }
+  | { kind: 'html'; html: string; status: number }
+  | { kind: 'not_found' };
+
+export type InboxPageResolution = PageAction | { kind: 'render'; context: InboxPageContext };
 
 export type LoginPageResolution =
-  | { kind: 'response'; response: Response }
+  | PageAction
   | { kind: 'team_login'; team: AccountTeamRecord }
   | { kind: 'main_login' };
 
-export type RegisterPageResolution = { kind: 'response'; response: Response } | { kind: 'render' };
+export type RegisterPageResolution = PageAction | { kind: 'render' };
 
 type ResolvedPageSession = {
   session: SessionUser;
@@ -71,13 +73,6 @@ const RESERVED_PAGE_PREFIXES = new Set([
   'reset-password',
   'convite',
 ]);
-
-function pageNotFoundHtmlResponse(): Response {
-  return htmlResponse(
-    '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
-    404,
-  );
-}
 
 export async function resolvePageSession(
   request: Request,
@@ -123,15 +118,8 @@ function buildPortalSummary(
   return { kind: 'main' };
 }
 
-function redirectToLoginClearingCookie(url: URL, isSecure: boolean): Response {
-  return new Response(null, {
-    status: 302,
-    headers: {
-      ...SECURITY_HEADERS,
-      Location: `${url.origin}/login`,
-      'Set-Cookie': makeLogoutCookie(isSecure),
-    },
-  });
+function redirectToLoginClearingCookie(url: URL): PageAction {
+  return { kind: 'redirect', location: `${url.origin}/login`, clearCookie: true };
 }
 
 async function buildInboxPageContext(
@@ -171,8 +159,8 @@ export function loadPublishedPageOffers(db: D1Database): Promise<PublishedPageOf
   return publishedOffers(db);
 }
 
-export function resolveCheckoutRedirect(url: URL, portal: RequestPortalContext): Response {
-  if (portal.kind !== 'main') return pageNotFoundHtmlResponse();
+export function resolveCheckoutRedirect(url: URL, portal: RequestPortalContext): PageAction {
+  if (portal.kind !== 'main') return { kind: 'not_found' };
   const target = new URL('/inbox', url.origin);
   const workspace = url.searchParams.get('workspace');
   const plan = url.searchParams.get('plan');
@@ -182,7 +170,7 @@ export function resolveCheckoutRedirect(url: URL, portal: RequestPortalContext):
   if (cycle === 'monthly' || cycle === 'yearly') target.searchParams.set('checkout_cycle', cycle);
   target.searchParams.set('tab', 'plan');
   target.hash = 'plan';
-  return Response.redirect(target.toString(), 302);
+  return { kind: 'redirect', location: target.toString() };
 }
 
 export async function resolveTeamRootRedirect(
@@ -190,14 +178,14 @@ export async function resolveTeamRootRedirect(
   env: Env,
   url: URL,
   portal: RequestPortalContext,
-): Promise<Response> {
+): Promise<PageAction> {
   const auth = await resolvePageSession(request, env, portal);
   if (auth) {
     await ensureUserSlug(env.DB, auth.dbUser);
     const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-    return Response.redirect(url.origin + dest, 302);
+    return { kind: 'redirect', location: url.origin + dest };
   }
-  return Response.redirect(`${url.origin}/login`, 302);
+  return { kind: 'redirect', location: `${url.origin}/login` };
 }
 
 export async function resolveLoginPage(
@@ -212,11 +200,11 @@ export async function resolveLoginPage(
       portal.kind === 'main' &&
       isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)
     ) {
-      return { kind: 'response', response: Response.redirect(`${url.origin}/admin`, 302) };
+      return { kind: 'redirect', location: `${url.origin}/admin` };
     }
     await ensureUserSlug(env.DB, auth.dbUser);
     const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-    return { kind: 'response', response: Response.redirect(url.origin + dest, 302) };
+    return { kind: 'redirect', location: url.origin + dest };
   }
   if (portal.kind === 'team') return { kind: 'team_login', team: portal.team };
   return { kind: 'main_login' };
@@ -228,19 +216,14 @@ export async function resolveRegisterPage(
   url: URL,
   portal: RequestPortalContext,
 ): Promise<RegisterPageResolution> {
-  if (portal.kind !== 'main') {
-    return { kind: 'response', response: pageNotFoundHtmlResponse() };
-  }
+  if (portal.kind !== 'main') return { kind: 'not_found' };
   const auth = await resolvePageSession(request, env, portal);
   if (auth) {
     if (isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)) {
-      return { kind: 'response', response: Response.redirect(`${url.origin}/admin`, 302) };
+      return { kind: 'redirect', location: `${url.origin}/admin` };
     }
     const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
-    return {
-      kind: 'response',
-      response: Response.redirect(url.origin + accountOverviewPath(userSlug), 302),
-    };
+    return { kind: 'redirect', location: url.origin + accountOverviewPath(userSlug) };
   }
   return { kind: 'render' };
 }
@@ -249,17 +232,16 @@ export async function resolveHomeRedirect(
   request: Request,
   env: Env,
   url: URL,
-  isSecure: boolean,
   portal: RequestPortalContext,
-): Promise<Response> {
+): Promise<PageAction> {
   const auth = await resolvePageSession(request, env, portal);
-  if (!auth) return redirectToLoginClearingCookie(url, isSecure);
+  if (!auth) return redirectToLoginClearingCookie(url);
   if (portal.kind === 'main' && isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)) {
-    return Response.redirect(`${url.origin}/admin`, 302);
+    return { kind: 'redirect', location: `${url.origin}/admin` };
   }
   await ensureUserSlug(env.DB, auth.dbUser);
   const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-  return Response.redirect(url.origin + dest, 302);
+  return { kind: 'redirect', location: url.origin + dest };
 }
 
 export type WorkspaceAuthorizer = (
@@ -267,28 +249,24 @@ export type WorkspaceAuthorizer = (
   identifier: string,
   userId: number,
   activePortal?: RequestPortalContext,
-) => Promise<
-  | {
-      tenant: Tenant;
-      workspaceRole: WorkspaceRole;
-      canManageWorkspace: boolean;
-      canManageBilling: boolean;
-    }
-  | { response: Response }
->;
+) => Promise<{
+  tenant: Tenant;
+  workspaceRole: WorkspaceRole;
+  canManageWorkspace: boolean;
+  canManageBilling: boolean;
+}>;
 
 export async function resolveLegacyInboxRedirect(
   request: Request,
   env: Env,
   url: URL,
-  isSecure: boolean,
   portal: RequestPortalContext,
   authorize: WorkspaceAuthorizer,
-): Promise<Response> {
+): Promise<PageAction> {
   const auth = await resolvePageSession(request, env, portal);
-  if (!auth) return redirectToLoginClearingCookie(url, isSecure);
+  if (!auth) return redirectToLoginClearingCookie(url);
   if (portal.kind === 'main' && isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)) {
-    return Response.redirect(`${url.origin}/admin`, 302);
+    return { kind: 'redirect', location: `${url.origin}/admin` };
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
@@ -296,8 +274,12 @@ export async function resolveLegacyInboxRedirect(
     url.searchParams.get('w') || auth.session.activeWorkspaceSlug || auth.session.tenantId;
   let targetWs: Tenant | null = null;
   if (targetWsIdentifier) {
-    const context = await authorize(env.DB, targetWsIdentifier, auth.dbUser.id, portal);
-    if (!('response' in context)) targetWs = context.tenant;
+    try {
+      const context = await authorize(env.DB, targetWsIdentifier, auth.dbUser.id, portal);
+      targetWs = context.tenant;
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+    }
   }
   if (targetWs?.active !== 1) {
     if (portal.kind === 'team') {
@@ -307,8 +289,12 @@ export async function resolveLegacyInboxRedirect(
         auth.dbUser.id,
       );
       if (firstSlug) {
-        const ctx = await authorize(env.DB, firstSlug, auth.dbUser.id, portal);
-        if (!('response' in ctx)) targetWs = ctx.tenant;
+        try {
+          const ctx = await authorize(env.DB, firstSlug, auth.dbUser.id, portal);
+          targetWs = ctx.tenant;
+        } catch (err) {
+          if (!(err instanceof AppError)) throw err;
+        }
       }
     } else {
       targetWs = await firstOwnedWorkspace(env.DB, auth.dbUser.id);
@@ -346,10 +332,10 @@ export async function resolveLegacyInboxRedirect(
     } else if (portal.kind === 'main' && url.searchParams.get('tab') === 'plan') {
       target.hash = 'plan';
     }
-    return Response.redirect(target.toString(), 302);
+    return { kind: 'redirect', location: target.toString() };
   }
   const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
-  return Response.redirect(url.origin + dest, 302);
+  return { kind: 'redirect', location: url.origin + dest };
 }
 
 export async function resolveOverviewPage(
@@ -361,9 +347,9 @@ export async function resolveOverviewPage(
   routeUserSlug: string,
 ): Promise<InboxPageResolution> {
   const auth = await resolvePageSession(request, env, portal);
-  if (!auth) return { kind: 'response', response: redirectToLoginClearingCookie(url, isSecure) };
+  if (!auth) return redirectToLoginClearingCookie(url);
   if (portal.kind === 'main' && isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)) {
-    return { kind: 'response', response: Response.redirect(`${url.origin}/admin`, 302) };
+    return { kind: 'redirect', location: `${url.origin}/admin` };
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
@@ -376,27 +362,19 @@ export async function resolveOverviewPage(
     );
     if (firstWs) {
       return {
-        kind: 'response',
-        response: Response.redirect(
-          `${url.origin}/${encodeURIComponent(userSlug)}/${encodeURIComponent(firstWs)}#conversas`,
-          302,
-        ),
+        kind: 'redirect',
+        location: `${url.origin}/${encodeURIComponent(userSlug)}/${encodeURIComponent(firstWs)}#conversas`,
       };
     }
     return {
-      kind: 'response',
-      response: htmlResponse(
-        `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:2rem;"><div><h2>Nenhum negócio liberado no momento</h2><p style="color:#94a3b8">Peça ao responsável da equipe para liberar acesso a pelo menos um negócio.</p></div></body></html>`,
-        200,
-      ),
+      kind: 'html',
+      status: 200,
+      html: `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:2rem;"><div><h2>Nenhum negócio liberado no momento</h2><p style="color:#94a3b8">Peça ao responsável da equipe para liberar acesso a pelo menos um negócio.</p></div></body></html>`,
     };
   }
 
   if (routeUserSlug !== userSlug) {
-    return {
-      kind: 'response',
-      response: Response.redirect(url.origin + accountOverviewPath(userSlug), 302),
-    };
+    return { kind: 'redirect', location: url.origin + accountOverviewPath(userSlug) };
   }
 
   return {
@@ -423,31 +401,30 @@ export async function resolveWorkspacePage(
   }
 
   const auth = await resolvePageSession(request, env, portal);
-  if (!auth) return { kind: 'response', response: redirectToLoginClearingCookie(url, isSecure) };
+  if (!auth) return redirectToLoginClearingCookie(url);
   if (portal.kind === 'main' && isSuperAdminAuthorized(auth.dbUser.email, auth.dbUser.role, env)) {
-    return { kind: 'response', response: Response.redirect(`${url.origin}/admin`, 302) };
+    return { kind: 'redirect', location: `${url.origin}/admin` };
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
-  const context = await authorize(env.DB, routeWsSlug, auth.dbUser.id, portal);
-  if ('response' in context) {
+  let workspace: Tenant;
+  try {
+    const context = await authorize(env.DB, routeWsSlug, auth.dbUser.id, portal);
+    workspace = context.tenant;
+  } catch (err) {
+    if (!(err instanceof AppError)) throw err;
     const message =
-      context.response.status === 404
-        ? 'Negócio não encontrado ou inativo'
-        : 'Acesso não autorizado';
+      err.status === 404 ? 'Negócio não encontrado ou inativo' : 'Acesso não autorizado';
     const fallbackHref =
       portal.kind === 'team' && auth.teamRole === 'member'
         ? await resolvePortalLandingPath(env.DB, auth.dbUser, portal)
         : accountOverviewPath(userSlug);
     return {
-      kind: 'response',
-      response: htmlResponse(
-        `<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2><a href="${fallbackHref}">Voltar ao painel</a></body></html>`,
-        context.response.status,
-      ),
+      kind: 'html',
+      status: err.status,
+      html: `<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2><a href="${fallbackHref}">Voltar ao painel</a></body></html>`,
     };
   }
-  const { tenant: workspace } = context;
   const activeWorkspaceSlug = workspace.slug || workspace.id;
 
   if (
@@ -457,7 +434,7 @@ export async function resolveWorkspacePage(
   ) {
     const target = new URL(`/${userSlug}/${activeWorkspaceSlug}`, url.origin);
     target.search = url.search;
-    return { kind: 'response', response: Response.redirect(target.toString(), 302) };
+    return { kind: 'redirect', location: target.toString() };
   }
 
   return {

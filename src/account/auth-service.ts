@@ -1,22 +1,19 @@
-import { billingAdmin } from '../billing';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
+import { sendPasswordResetEmail } from '../shared/email';
 import { AppError } from '../shared/errors';
-import { jsonResponse, timingSafeEqual } from '../shared/http';
+import { timingSafeEqual } from '../shared/http';
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
-import { authenticateAccount, requireSuperAdmin, selectedWorkspace } from './api-auth';
+import { authenticateAccount, selectedWorkspace } from './api-auth';
 import {
   createSessionToken,
   hasAuthSecret,
   hashAuthSecret,
   hashPassword,
   isSuperAdminAuthorized,
-  makeLogoutCookie,
-  makeSessionCookie,
   verifyPassword,
 } from './auth';
 import type { AuthEmailInput, LoginInput, PasswordResetInput } from './auth-contract';
-import { sendPasswordResetEmail } from '../shared/email';
 import type { RequestPortalContext } from './portal-host';
 import {
   AUTH_RATE_LIMITS,
@@ -26,7 +23,7 @@ import {
   extractClientIp,
   peekRateLimit,
   releaseRateLimit,
-  tooManyRequestsResponse,
+  tooManyRequestsError,
 } from './rate-limit';
 import { resolvePortalLandingPath, resolveUserTeamRole } from './team-access';
 import {
@@ -41,14 +38,28 @@ import {
   type UserRecord,
 } from './users-repo';
 
-async function issueLoginResponse(
+export type LoginResult = {
+  sessionToken: string;
+  payload: {
+    success: true;
+    redirect: string;
+    user: {
+      name: string;
+      email: string;
+      role: string;
+      slug: string | undefined;
+      tenantId: string;
+    };
+  };
+};
+
+async function issueLoginResult(
   user: UserRecord,
   redirect: string,
   env: Env,
-  isSecure: boolean,
   teamId?: string,
-): Promise<Response> {
-  const token = await createSessionToken(
+): Promise<LoginResult> {
+  const sessionToken = await createSessionToken(
     {
       userId: user.id,
       userSlug: user.slug,
@@ -61,8 +72,9 @@ async function issueLoginResponse(
     },
     env.AUTH_SECRET,
   );
-  return jsonResponse(
-    {
+  return {
+    sessionToken,
+    payload: {
       success: true,
       redirect,
       user: {
@@ -73,22 +85,19 @@ async function issueLoginResponse(
         tenantId: '',
       },
     },
-    200,
-    { 'Set-Cookie': makeSessionCookie(token, isSecure) },
-  );
+  };
 }
 
 export async function loginAccount(
   request: Request,
   env: Env,
-  isSecure: boolean,
   portal: RequestPortalContext,
   readBody: () => Promise<LoginInput>,
-): Promise<Response> {
+): Promise<LoginResult> {
   try {
     if (!hasAuthSecret(env.AUTH_SECRET)) {
       logError('AUTH_SECRET_MISSING', { details: { context: 'login' } });
-      return jsonResponse({ error: 'Autenticação temporariamente indisponível.' }, 503);
+      throw new AppError(503, undefined, 'Autenticação temporariamente indisponível.');
     }
 
     // O IP bloqueado recebe 429 antes de o corpo ser lido. Depois, cada tentativa é
@@ -96,22 +105,22 @@ export async function loginAccount(
     // quem acerta devolve a reserva.
     const clientIp = extractClientIp(request);
     const tooManyLogins = (retryAfterSeconds: number) =>
-      tooManyRequestsResponse(
+      tooManyRequestsError(
         'Muitas tentativas de login. Aguarde alguns minutos antes de tentar novamente.',
         retryAfterSeconds,
       );
     const ipStatus = await peekRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
-    if (!ipStatus.allowed) return tooManyLogins(ipStatus.retryAfterSeconds);
+    if (!ipStatus.allowed) throw tooManyLogins(ipStatus.retryAfterSeconds);
 
     const body = await readBody();
     const email = body.email?.trim().toLowerCase();
     const password = body.password ?? '';
     if (!email || !password) {
-      return jsonResponse({ error: 'E-mail e senha são obrigatórios.' }, 400);
+      throw new AppError(400, undefined, 'E-mail e senha são obrigatórios.');
     }
 
     const ipLimit = await consumeRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_IP, clientIp);
-    if (!ipLimit.allowed) return tooManyLogins(ipLimit.retryAfterSeconds);
+    if (!ipLimit.allowed) throw tooManyLogins(ipLimit.retryAfterSeconds);
     const accountLimitKey = `${clientIp}:${email}`;
     const accountLimit = await consumeRateLimit(
       env.DB,
@@ -119,7 +128,7 @@ export async function loginAccount(
       accountLimitKey,
     );
     if (!accountLimit.allowed) {
-      return tooManyRequestsResponse(
+      throw tooManyRequestsError(
         'Muitas tentativas inválidas para esta conta. Tente novamente mais tarde.',
         accountLimit.retryAfterSeconds,
       );
@@ -127,7 +136,7 @@ export async function loginAccount(
 
     const user = await getUserByEmail(env.DB, email);
     if (!user || !(await verifyPassword(password, user.password_hash))) {
-      return jsonResponse({ error: 'Credenciais inválidas. Verifique seu e-mail e senha.' }, 401);
+      throw new AppError(401, undefined, 'Credenciais inválidas. Verifique seu e-mail e senha.');
     }
 
     await Promise.all([
@@ -136,7 +145,7 @@ export async function loginAccount(
     ]);
 
     if (user.active === 0) {
-      return jsonResponse({ error: 'Sua conta foi pausada pelo administrador.' }, 403);
+      throw new AppError(403, undefined, 'Sua conta foi pausada pelo administrador.');
     }
 
     await ensureUserSlug(env.DB, user);
@@ -144,53 +153,44 @@ export async function loginAccount(
 
     if (portal.kind === 'main') {
       if (user.account_kind === 'team_only' && !isSuperAdmin) {
-        return jsonResponse(
-          {
-            error:
-              'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
-            code: 'TEAM_ONLY_ACCOUNT',
-          },
+        throw new AppError(
           403,
+          'TEAM_ONLY_ACCOUNT',
+          'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
         );
       }
       const redirect = isSuperAdmin ? '/admin' : accountOverviewPath(user.slug);
-      return issueLoginResponse(user, redirect, env, isSecure);
+      return issueLoginResult(user, redirect, env);
     }
 
     if (portal.kind === 'team') {
       const teamRole = await resolveUserTeamRole(env.DB, portal.team, user.id);
       if (!teamRole) {
-        return jsonResponse({ error: 'Esta conta não possui acesso ao portal desta equipe.' }, 403);
+        throw new AppError(403, undefined, 'Esta conta não possui acesso ao portal desta equipe.');
       }
       const redirect = await resolvePortalLandingPath(env.DB, user, portal);
-      return issueLoginResponse(user, redirect, env, isSecure, portal.team.id);
+      return issueLoginResult(user, redirect, env, portal.team.id);
     }
 
-    return jsonResponse({ error: 'Portal de equipe não encontrado.' }, 404);
+    throw new AppError(404, undefined, 'Portal de equipe não encontrado.');
   } catch (err) {
     if (err instanceof AppError) throw err;
     logError('API_ROUTE_FAILED', {
       error: err,
       details: { method: 'POST', route: '/api/auth/login' },
     });
-    return jsonResponse({ error: 'Erro interno ao autenticar.' }, 500);
+    throw new AppError(500, undefined, 'Erro interno ao autenticar.');
   }
-}
-
-export function logoutSession(isSecure: boolean): Response {
-  return jsonResponse({ success: true }, 200, { 'Set-Cookie': makeLogoutCookie(isSecure) });
 }
 
 export async function logoutAllSessions(
   request: Request,
   env: Env,
-  isSecure: boolean,
   portal: RequestPortalContext,
-): Promise<Response> {
+): Promise<{ success: true }> {
   const auth = await authenticateAccount(request, env, portal);
-  if ('response' in auth) return auth.response;
   await revokeUserSessions(env.DB, auth.user.id);
-  return logoutSession(isSecure);
+  return { success: true };
 }
 
 export async function requestPasswordReset(
@@ -199,17 +199,17 @@ export async function requestPasswordReset(
   url: URL,
   portal: RequestPortalContext,
   readBody: () => Promise<AuthEmailInput>,
-): Promise<Response> {
+): Promise<{ success: true; message: string }> {
   try {
     const authSecret = env.AUTH_SECRET?.trim();
     if (!authSecret) {
-      return jsonResponse({ error: 'Recuperação de senha temporariamente indisponível.' }, 503);
+      throw new AppError(503, undefined, 'Recuperação de senha temporariamente indisponível.');
     }
 
     const clientIp = extractClientIp(request);
     const ipLimit = await consumeRateLimit(env.DB, AUTH_RATE_LIMITS.FORGOT_IP, clientIp);
     if (!ipLimit.allowed) {
-      return tooManyRequestsResponse(
+      throw tooManyRequestsError(
         'Muitas solicitações de recuperação. Aguarde alguns minutos antes de tentar novamente.',
         ipLimit.retryAfterSeconds,
       );
@@ -218,7 +218,7 @@ export async function requestPasswordReset(
     const body = await readBody();
     const email = body.email?.trim().toLowerCase();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-      return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
+      throw new AppError(400, undefined, 'Informe um e-mail válido.');
     }
 
     // Cooldown antes da consulta ao DB: bloqueia spam de e-mail sem permitir enumeração de contas.
@@ -228,7 +228,7 @@ export async function requestPasswordReset(
       email,
     );
     if (!emailCooldown.allowed) {
-      return tooManyRequestsResponse(
+      throw tooManyRequestsError(
         'Aguarde um minuto antes de solicitar outro código de recuperação.',
         emailCooldown.retryAfterSeconds,
       );
@@ -270,27 +270,23 @@ export async function requestPasswordReset(
       }
     }
 
-    return jsonResponse(
-      {
-        success: true,
-        message:
-          'Se o e-mail estiver cadastrado, enviamos as instruções e o código de recuperação.',
-      },
-      200,
-    );
+    return {
+      success: true,
+      message: 'Se o e-mail estiver cadastrado, enviamos as instruções e o código de recuperação.',
+    };
   } catch (err) {
     if (err instanceof AppError) throw err;
     logError('API_ROUTE_FAILED', {
       error: err,
       details: { method: 'POST', route: '/api/auth/forgot-password' },
     });
-    return jsonResponse({ error: 'Não foi possível processar a recuperação de senha.' }, 500);
+    throw new AppError(500, undefined, 'Não foi possível processar a recuperação de senha.');
   }
 }
 
-async function exhaustResetAttempts(db: D1Database, resetId: number): Promise<Response> {
+async function exhaustResetAttempts(db: D1Database, resetId: number): Promise<never> {
   await markPasswordResetUsed(db, resetId);
-  return tooManyRequestsResponse(
+  throw tooManyRequestsError(
     'Muitas tentativas inválidas. Solicite uma nova recuperação de senha.',
     60,
   );
@@ -300,23 +296,23 @@ export async function confirmPasswordReset(
   request: Request,
   env: Env,
   readBody: () => Promise<PasswordResetInput>,
-): Promise<Response> {
+): Promise<{ success: true; message: string }> {
   try {
     const authSecret = env.AUTH_SECRET?.trim();
     if (!authSecret) {
-      return jsonResponse({ error: 'Redefinição de senha temporariamente indisponível.' }, 503);
+      throw new AppError(503, undefined, 'Redefinição de senha temporariamente indisponível.');
     }
 
     // Mesmo desenho do login: 429 cedo para o IP bloqueado, reserva atômica antes de
     // conferir o código e devolução da reserva no acerto.
     const clientIp = extractClientIp(request);
     const tooManyResets = (retryAfterSeconds: number) =>
-      tooManyRequestsResponse(
+      tooManyRequestsError(
         'Muitas tentativas de redefinição. Aguarde alguns minutos antes de tentar novamente.',
         retryAfterSeconds,
       );
     const ipStatus = await peekRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
-    if (!ipStatus.allowed) return tooManyResets(ipStatus.retryAfterSeconds);
+    if (!ipStatus.allowed) throw tooManyResets(ipStatus.retryAfterSeconds);
 
     const body = await readBody();
     const email = body.email?.trim().toLowerCase();
@@ -325,28 +321,29 @@ export async function confirmPasswordReset(
     const newPassword = body.newPassword ?? '';
 
     if (!email || (!token && !code)) {
-      return jsonResponse({ error: 'E-mail e código de verificação são obrigatórios.' }, 400);
+      throw new AppError(400, undefined, 'E-mail e código de verificação são obrigatórios.');
     }
     if (newPassword.length < 8 || newPassword.length > 256) {
-      return jsonResponse({ error: 'A nova senha deve ter no mínimo 8 caracteres.' }, 400);
+      throw new AppError(400, undefined, 'A nova senha deve ter no mínimo 8 caracteres.');
     }
 
     const ipLimit = await consumeRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
-    if (!ipLimit.allowed) return tooManyResets(ipLimit.retryAfterSeconds);
+    if (!ipLimit.allowed) throw tooManyResets(ipLimit.retryAfterSeconds);
 
     const invalidMessage = 'Código ou link de recuperação inválido ou já utilizado.';
     const user = await getUserByEmail(env.DB, email);
     const reset =
       user && user.active !== 0 ? await findLatestActivePasswordReset(env.DB, email) : null;
     if (!user || user.active === 0 || !reset) {
-      return jsonResponse({ error: invalidMessage }, 400);
+      throw new AppError(400, undefined, invalidMessage);
     }
 
     if (Date.parse(reset.expires_at) < Date.now()) {
       await markPasswordResetUsed(env.DB, reset.id);
-      return jsonResponse(
-        { error: 'Código de recuperação expirado. Solicite um novo código.' },
+      throw new AppError(
         400,
+        undefined,
+        'Código de recuperação expirado. Solicite um novo código.',
       );
     }
 
@@ -378,37 +375,33 @@ export async function confirmPasswordReset(
 
     if (!matched) {
       if (attempt >= MAX_PASSWORD_RESET_ATTEMPTS) return exhaustResetAttempts(env.DB, reset.id);
-      return jsonResponse({ error: invalidMessage }, 400);
+      throw new AppError(400, undefined, invalidMessage);
     }
 
     const newHash = await hashPassword(newPassword);
     if (!(await consumePasswordReset(env.DB, reset.id, email, newHash))) {
-      return jsonResponse({ error: invalidMessage }, 400);
+      throw new AppError(400, undefined, invalidMessage);
     }
     await releaseRateLimit(env.DB, AUTH_RATE_LIMITS.RESET_IP, clientIp);
     await clearRateLimit(env.DB, AUTH_RATE_LIMITS.LOGIN_ACCOUNT, `${clientIp}:${email}`);
 
-    return jsonResponse(
-      {
-        success: true,
-        message: 'Senha atualizada com sucesso! Você já pode entrar com sua nova senha.',
-      },
-      200,
-    );
+    return {
+      success: true,
+      message: 'Senha atualizada com sucesso! Você já pode entrar com sua nova senha.',
+    };
   } catch (err) {
     if (err instanceof AppError) throw err;
     logError('API_ROUTE_FAILED', {
       error: err,
       details: { method: 'POST', route: '/api/auth/reset-password' },
     });
-    return jsonResponse({ error: 'Não foi possível redefinir a senha.' }, 500);
+    throw new AppError(500, undefined, 'Não foi possível redefinir a senha.');
   }
 }
 
 export async function inspectAuthSession(
   request: Request,
   env: Env,
-  isSecure: boolean,
   portal: RequestPortalContext,
   workspaceResolver: {
     authorizeWorkspace: (
@@ -416,29 +409,54 @@ export async function inspectAuthSession(
       identifier: string,
       userId: number,
       activePortal?: RequestPortalContext,
-    ) => Promise<
-      | {
-          tenant: import('../shared/types').Tenant;
-          workspaceRole: import('../shared/types').WorkspaceRole;
-          canManageWorkspace: boolean;
-          canManageBilling: boolean;
-        }
-      | { response: Response }
-    >;
+    ) => Promise<{
+      tenant: import('../shared/types').Tenant;
+      workspaceRole: import('../shared/types').WorkspaceRole;
+      canManageWorkspace: boolean;
+      canManageBilling: boolean;
+    }>;
     loadWorkspaceAccess: (
       db: D1Database,
       tenant: import('../shared/types').Tenant,
     ) => Promise<import('./workspace-contract').WorkspaceAccess>;
   },
-): Promise<Response> {
-  const auth = await authenticateAccount(request, env, portal);
-  if ('response' in auth) {
-    if (auth.response.status === 401) {
-      return jsonResponse({ authenticated: false }, 401, {
-        'Set-Cookie': makeLogoutCookie(isSecure),
-      });
+): Promise<
+  | { authenticated: false }
+  | {
+      authenticated: true;
+      portal:
+        | {
+            kind: 'team';
+            teamId: string;
+            teamName: string;
+            teamSlug: string;
+            teamRole: import('../shared/types').WorkspaceRole | null;
+          }
+        | { kind: 'main' };
+      user: {
+        userId: number;
+        slug: string | undefined;
+        tenantId: string;
+        name: string;
+        email: string;
+        role: string;
+        accountKind: string;
+        isSuperAdmin: boolean;
+        workspaceRole: import('../shared/types').WorkspaceRole | null;
+        canManageWorkspace: boolean;
+        canManageBilling: boolean;
+      };
+      access: import('./workspace-contract').WorkspaceAccess | null;
     }
-    return auth.response;
+> {
+  let auth: Awaited<ReturnType<typeof authenticateAccount>>;
+  try {
+    auth = await authenticateAccount(request, env, portal);
+  } catch (err) {
+    if (err instanceof AppError && err.status === 401) {
+      return { authenticated: false };
+    }
+    throw err;
   }
   const { user: dbUser, session, portal: activePortal, teamRole } = auth;
   const isSuperAdmin = isSuperAdminAuthorized(dbUser.email, dbUser.role, env);
@@ -448,7 +466,6 @@ export async function inspectAuthSession(
     identifier && !isSuperAdmin
       ? await workspaceResolver.authorizeWorkspace(env.DB, identifier, dbUser.id, activePortal)
       : null;
-  if (workspace && 'response' in workspace) return workspace.response;
 
   const portalSummary =
     activePortal.kind === 'team'
@@ -461,63 +478,24 @@ export async function inspectAuthSession(
         }
       : { kind: 'main' as const };
 
-  return jsonResponse(
-    {
-      authenticated: true,
-      portal: portalSummary,
-      user: {
-        userId: dbUser.id,
-        slug: dbUser.slug,
-        tenantId: workspace?.tenant.id ?? '',
-        name: dbUser.name,
-        email: dbUser.email,
-        role: isSuperAdmin ? 'superadmin' : 'user',
-        accountKind: dbUser.account_kind ?? 'owner',
-        isSuperAdmin,
-        workspaceRole: workspace?.workspaceRole ?? null,
-        canManageWorkspace: workspace?.canManageWorkspace ?? false,
-        canManageBilling: workspace?.canManageBilling ?? false,
-      },
-      access: workspace
-        ? await workspaceResolver.loadWorkspaceAccess(env.DB, workspace.tenant)
-        : null,
+  return {
+    authenticated: true,
+    portal: portalSummary,
+    user: {
+      userId: dbUser.id,
+      slug: dbUser.slug,
+      tenantId: workspace?.tenant.id ?? '',
+      name: dbUser.name,
+      email: dbUser.email,
+      role: isSuperAdmin ? 'superadmin' : 'user',
+      accountKind: dbUser.account_kind ?? 'owner',
+      isSuperAdmin,
+      workspaceRole: workspace?.workspaceRole ?? null,
+      canManageWorkspace: workspace?.canManageWorkspace ?? false,
+      canManageBilling: workspace?.canManageBilling ?? false,
     },
-    200,
-    { 'Cache-Control': 'no-store' },
-  );
-}
-
-export async function getAdminOverview(
-  request: Request,
-  env: Env,
-  portal: RequestPortalContext,
-  loadOverview: (db: D1Database) => Promise<unknown>,
-): Promise<Response> {
-  const auth = await requireSuperAdmin(request, env, false, portal);
-  if ('response' in auth) return auth.response;
-
-  try {
-    const overview = await loadOverview(env.DB);
-    return jsonResponse(overview, 200, { 'Cache-Control': 'no-store' });
-  } catch (err) {
-    logError('API_ROUTE_FAILED', {
-      error: err,
-      details: { method: 'GET', route: '/api/admin/overview' },
-    });
-    return jsonResponse({ error: 'Erro ao carregar visão global.' }, 500);
-  }
-}
-
-export async function handleAdminRequest(
-  request: Request,
-  env: Env,
-  url: URL,
-  portal: RequestPortalContext,
-): Promise<Response> {
-  const auth = await requireSuperAdmin(request, env, false, portal);
-  if ('response' in auth) return auth.response;
-  if (url.pathname === '/api/admin/billing' || url.pathname.startsWith('/api/admin/billing/')) {
-    return billingAdmin(request, env);
-  }
-  return jsonResponse({ error: 'Painel de monitoramento somente leitura.' }, 405);
+    access: workspace
+      ? await workspaceResolver.loadWorkspaceAccess(env.DB, workspace.tenant)
+      : null,
+  };
 }

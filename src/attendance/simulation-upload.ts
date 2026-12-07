@@ -1,7 +1,7 @@
 import { audioSeconds } from '../shared/audio-duration';
 import type { SimulationAttachment } from '../shared/claude';
 import { AppError } from '../shared/errors';
-import { readBounded } from '../shared/http';
+import { parseMultipartBytes, readBounded } from '../shared/http';
 import {
   SIMULATION_AUDIO_SECONDS,
   SIMULATION_MEDIA_HINT,
@@ -11,34 +11,40 @@ import {
 import { redactAssistantText } from './text';
 import {
   ASSISTANT_RESPONSE_HEADERS,
+  assistantError,
   sameOriginRequest,
   readAssistantBody,
-  assistantResponse,
 } from '../shared/assistant-http';
 import type { Env } from '../shared/types';
 import { arrayBufferToBase64 } from '../channels';
 
-type SimulationFile = NonNullable<ReturnType<typeof simulationFileType>> & { bytes: ArrayBuffer };
+export type SimulationFile = NonNullable<ReturnType<typeof simulationFileType>> & {
+  bytes: ArrayBuffer;
+};
 export class SimulationMediaError extends AppError {
   constructor(message: string, status = 400) {
     super(status, undefined, message, ASSISTANT_RESPONSE_HEADERS);
   }
 }
 
-export async function readSimulationInput(request: Request) {
+export async function readSimulationInput(request: Request): Promise<{
+  body: Record<string, unknown>;
+  file: SimulationFile | null;
+}> {
   const maxMetadata = 96 * 1024;
   const contentType = request.headers.get('content-type') ?? '';
   if (!/^multipart\/form-data\s*(;|$)/i.test(contentType)) {
     const body = await readAssistantBody(request, maxMetadata);
-    return body instanceof Response ? body : { body, file: null };
+    return { body, file: null };
   }
-  if (!sameOriginRequest(request))
-    return assistantResponse({ error: 'Origem da solicitação inválida.' }, 403);
+  if (!sameOriginRequest(request)) {
+    throw assistantError(403, 'Origem da solicitação inválida.');
+  }
   const maxBody = SIMULATION_MEDIA_LIMIT.audio + maxMetadata + 16 * 1024;
   try {
     if (Number(request.headers.get('content-length')) > maxBody) throw new RangeError();
     const bytes = await readBounded(request.body, maxBody);
-    const form = await new Response(bytes, { headers: { 'content-type': contentType } }).formData();
+    const form = await parseMultipartBytes(bytes, contentType);
     const data = form.get('data');
     const attachment = form.get('file');
     if (
@@ -48,11 +54,11 @@ export async function readSimulationInput(request: Request) {
       form.getAll('file').length > 1 ||
       typeof attachment === 'string'
     ) {
-      return assistantResponse({ error: 'Envie uma mensagem e até um anexo.' }, 400);
+      throw assistantError(400, 'Envie uma mensagem e até um anexo.');
     }
     const body: unknown = JSON.parse(data);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return assistantResponse({ error: 'Mensagem inválida.' }, 400);
+      throw assistantError(400, 'Mensagem inválida.');
     }
     return {
       body: body as Record<string, unknown>,
@@ -60,9 +66,10 @@ export async function readSimulationInput(request: Request) {
     };
   } catch (error) {
     if (error instanceof AppError) throw error;
-    if (error instanceof RangeError)
-      return assistantResponse({ error: 'Arquivo maior que o limite permitido.' }, 413);
-    return assistantResponse({ error: 'Não foi possível ler a mensagem ou o anexo.' }, 400);
+    if (error instanceof RangeError) {
+      throw assistantError(413, 'Arquivo maior que o limite permitido.');
+    }
+    throw assistantError(400, 'Não foi possível ler a mensagem ou o anexo.');
   }
 }
 

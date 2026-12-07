@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { billingAdmin } from '../../src/billing/offer-migrations';
+import { handleAdminBillingRoutes as billingAdmin } from '../../src/routes/admin-billing-routes';
 import { AppError } from '../../src/shared/errors';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 

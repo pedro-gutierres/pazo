@@ -6,18 +6,21 @@ import {
   buildMetaPayload,
   canSendInstagramCapi,
   processIntegrationDeliveries,
+  startIntegrationDeliveries,
 } from './integration-deliveries';
 import {
   defaultCapiEvents,
   trackingWebhookEvents,
   type CapiEvents,
   type CapiTestInput,
+  type ConversionInput,
   type TextTrackingRule,
   type TrackingConfigPatchInput,
   type WorkspaceTrackingConfig,
   type WorkspaceWebhook,
   type WorkspaceWebhookInput,
 } from './tracking-contract';
+import { findSale, insertSale, validReais } from './tracking-repo';
 import {
   deleteWorkspaceWebhook,
   insertTestDelivery,
@@ -389,4 +392,61 @@ export function sendWebhookTest(
     data: { test: true },
   };
   return runTestDelivery(env, tenantId, 'webhook', webhookId, 'webhook.test', event_id, payload);
+}
+
+export async function recordConversion(
+  env: Env,
+  tenantId: string,
+  channel: string,
+  conversationId: string,
+  actor: { id: number; name: string },
+  body: ConversionInput,
+  key: string | undefined,
+  ctx?: ExecutionContext,
+) {
+  const cents = validReais(body.value);
+  if (cents === null) {
+    throw new AppError(
+      400,
+      undefined,
+      'Informe um valor positivo em reais com até duas casas decimais.',
+    );
+  }
+  const notes = body.notes?.trim() ?? '';
+  if (notes.length > 1000) {
+    throw new AppError(400, undefined, 'A observação deve ter até 1.000 caracteres.');
+  }
+  if (!key) {
+    throw new AppError(400, undefined, 'Envie uma chave de idempotência válida.');
+  }
+  const expectedCount = body.expected_count;
+  if (expectedCount !== undefined && (!Number.isSafeInteger(expectedCount) || expectedCount < 0)) {
+    throw new AppError(400, undefined, 'Contagem de vendas inválida.');
+  }
+  const id = crypto.randomUUID();
+  const inserted = await insertSale(env.DB, {
+    id,
+    tenantId,
+    conversationId,
+    channel,
+    actor,
+    cents,
+    notes,
+    key,
+    expectedCount,
+  }).run();
+  const conversion = await findSale(env.DB, tenantId, conversationId, id, key);
+  if (!conversion) {
+    throw new AppError(
+      409,
+      undefined,
+      'O histórico de vendas mudou. Atualize a conversa e tente novamente.',
+    );
+  }
+  if (conversion.value_cents !== cents || conversion.notes !== notes) {
+    throw new AppError(409, undefined, 'Esta chave já foi usada para outra venda.');
+  }
+  const created = Boolean(inserted.meta.changes);
+  if (created) startIntegrationDeliveries(env, ctx, tenantId);
+  return { conversion, created };
 }

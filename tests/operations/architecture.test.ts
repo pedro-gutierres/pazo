@@ -15,6 +15,7 @@ const MAX = {
   domainImportsRoutes: 0,
   domainImportsApp: 0,
   symbolCycles: 0,
+  httpResponseInDomains: 0,
   sqlOutsideRepos: 0,
   clientImportsWorker: 0,
   routesImportRepos: 0,
@@ -48,6 +49,8 @@ const RULES: Record<MetricKey, string> = {
     'AGENTS.md (Mapa dos domínios — Pirâmide de camadas): domínios, verticais e shared nunca importam src/app/; src/app/ é a camada de composição no topo.',
   symbolCycles:
     'AGENTS.md (Arquitetura limpa): o backend não pode ter ciclos reais de dependência entre arquivos em nível de símbolo.',
+  httpResponseInDomains:
+    'AGENTS.md (Regra 5 — HTTP vs Domínio): só src/routes/ (além de src/shared/, src/views/ e src/index.ts) constrói respostas HTTP (jsonResponse, htmlResponse, assistantResponse, new Response, Response.redirect/json/error); domínios e src/app/ devolvem dados ou lançam AppError.',
   sqlOutsideRepos:
     'AGENTS.md (Mapa dos domínios): persistência SQL/D1 (.prepare, .batch, .exec) deve ficar nos arquivos *-repo.ts.',
   clientImportsWorker:
@@ -596,6 +599,7 @@ function collectMetrics() {
     domainImportsRoutes: [],
     domainImportsApp: [],
     symbolCycles: [],
+    httpResponseInDomains: [],
     sqlOutsideRepos: [],
     clientImportsWorker: [],
     routesImportRepos: [],
@@ -726,7 +730,27 @@ function collectMetrics() {
       }
     }
 
-    // 2. SQL fora de *-repo.ts
+    // 2. Resposta HTTP fora de src/routes/ (domínios e src/app/ devolvem dados ou lançam AppError)
+    if (
+      !isDts &&
+      topDir !== 'routes' &&
+      topDir !== 'shared' &&
+      topDir !== 'views' &&
+      topDir !== 'client' &&
+      normalizedFile !== 'src/index.ts'
+    ) {
+      const httpResponseRe =
+        /\b(?:jsonResponse|htmlResponse|assistantResponse|tooManyRequestsResponse|new\s+Response|Response\.(?:json|redirect|error))\b/g;
+      for (const match of stripped.matchAll(httpResponseRe)) {
+        findings.httpResponseInDomains.push({
+          file: normalizedFile,
+          line: lineAt(stripped, match.index ?? 0),
+          detail: `resposta HTTP '${match[0]}' fora de src/routes/`,
+        });
+      }
+    }
+
+    // 2b. SQL fora de *-repo.ts
     if (!isDts && !normalizedFile.endsWith('-repo.ts')) {
       const sqlMatch = /\.(?:prepare|batch|exec)\s*\(/.exec(stripped);
       if (sqlMatch) {

@@ -1,7 +1,10 @@
-import { instagramTransport } from '../channels';
-import { instagramEchoDelaySeconds } from '../channels';
+import {
+  connectedInstagramByExternalId,
+  instagramEchoDelaySeconds,
+  instagramTransport,
+  loadSignedInstagramMedia,
+} from '../channels';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
-import { connectedInstagramByExternalId } from '../channels';
 import type { Env, InstagramInboundJob } from '../shared/types';
 import { createTraceId, logInfo, logWarn, resolveRequestId } from '../shared/log';
 
@@ -118,4 +121,22 @@ export async function handleInstagramWebhook(
     },
   });
   return reply('ok');
+}
+
+export async function handleInstagramMedia(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
+  const media = await loadSignedInstagramMedia(env, url, request.method);
+  if (!media) return null;
+  if (!media.found) return new Response(null, { status: 404, headers: SECURITY_HEADERS });
+  return new Response(media.body, {
+    headers: {
+      ...SECURITY_HEADERS,
+      'content-type': media.contentType,
+      'content-length': String(media.size),
+      'cache-control': 'private, no-store',
+    },
+  });
 }

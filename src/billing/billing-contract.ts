@@ -17,6 +17,7 @@ export const billingActionBody = v.object({
   id: optionalText,
   enabled: v.optional(v.boolean()),
 });
+export type BillingActionInput = v.InferOutput<typeof billingActionBody>;
 
 /** Corpo de POST /api/admin/billing/*: publicação de oferta, migração e revisão. */
 export const adminBillingBody = v.object({
@@ -35,3 +36,4 @@ export const adminBillingBody = v.object({
   target_offer_id: optionalText,
   id: optionalText,
 });
+export type AdminBillingInput = v.InferOutput<typeof adminBillingBody>;

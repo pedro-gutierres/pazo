@@ -15,7 +15,6 @@ export async function handlePaymentsRoutes(
 ) {
   if (url.pathname !== '/api/payments/charges') return null;
   const auth = await requireSession(request, env, portal);
-  if ('response' in auth) return auth.response;
   const { tenant, user } = auth;
   if (request.method === 'GET') {
     return jsonResponse(await listPendingCharges(env.DB, tenant.id));

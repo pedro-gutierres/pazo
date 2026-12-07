@@ -25,7 +25,6 @@ export async function handleOverviewRoutes(
   if (path !== '/api/overview' && !path.startsWith('/api/overview/')) return null;
   try {
     const auth = await authenticateAccount(request, env, portal);
-    if ('response' in auth) return auth.response;
     const { user } = auth;
     if (isSuperAdminAuthorized(user.email, user.role, env)) return denied();
     if (auth.portal.kind === 'team' && auth.teamRole === 'member') {
@@ -51,7 +50,6 @@ export async function handleOverviewRoutes(
       if (request.method !== 'PATCH') return wrongMethod();
       if (auth.portal.kind === 'team') return denied();
       const workspace = await authorizeWorkspace(env.DB, quotaSlug, user.id, auth.portal);
-      if ('response' in workspace) return workspace.response;
       if (workspace.tenant.owner_user_id !== user.id) return denied();
       const { monthly_responses_limit: limit } = await readJsonBody(
         request,

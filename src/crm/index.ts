@@ -65,12 +65,14 @@ export {
 export { expireStaleLeads } from './stale-leads';
 export {
   capiTestBody,
+  conversionBody,
   defaultCapiEvents,
   trackingConfigPatchBody,
   trackingWebhookEvents,
   workspaceWebhookBody,
   type CapiEvents,
   type CapiTestInput,
+  type ConversionInput,
   type TextTrackingRule,
   type TrackingConfigPatchInput,
   type WorkspaceTrackingConfig,
@@ -81,6 +83,7 @@ export {
   getTrackingState,
   getWorkspaceWebhook,
   patchTrackingConfig,
+  recordConversion,
   removeWorkspaceWebhook,
   saveWorkspaceWebhook,
   sendCapiTest,
@@ -88,13 +91,7 @@ export {
   TrackingInputError,
   type TrackingActionResult,
 } from './tracking-service';
-export {
-  conversationTracking,
-  conversionKey,
-  insertSale,
-  recordConversion,
-  validReais,
-} from './tracking-repo';
+export { conversationTracking, conversionKey, insertSale, validReais } from './tracking-repo';
 export {
   deleteWorkspaceWebhook,
   insertTestDelivery,

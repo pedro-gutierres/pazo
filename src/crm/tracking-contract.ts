@@ -72,6 +72,7 @@ export const conversionBody = v.object({
 export type TrackingConfigPatchInput = v.InferOutput<typeof trackingConfigPatchBody>;
 export type WorkspaceWebhookInput = v.InferOutput<typeof workspaceWebhookBody>;
 export type CapiTestInput = v.InferOutput<typeof capiTestBody>;
+export type ConversionInput = v.InferOutput<typeof conversionBody>;
 export type TrackingWebhookEvent = (typeof trackingWebhookEvents)[number];
 export type CapiEvents = typeof defaultCapiEvents;
 export type AttributionSource = 'meta_ctwa' | 'meta_instagram' | 'text_rule' | 'organic';

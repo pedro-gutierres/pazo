@@ -42,6 +42,7 @@ export {
 } from './appointment-updates-repo';
 export { pendingAttendanceCountSql, settledAppointmentStatuses } from './attendance-sql';
 export {
+  agendaBlockBody,
   agendaDeleteBody,
   agendaModeBody,
   attendanceOutcomeBody,
@@ -51,6 +52,8 @@ export {
   parseAppointmentRange,
   updateAppointmentBody,
   updateProfessionalBody,
+  type AgendaBlockInput,
+  type AgendaModeInput,
   type AppointmentConflictResponse,
   type AppointmentItem,
   type AppointmentsListResponse,
@@ -87,7 +90,7 @@ export {
   pendingAttendance,
   recordAttendanceOutcome,
 } from './attendance-outcome';
-export { agendaBlocks } from './blocks';
+export { createAgendaBlock, listAgendaBlocks, removeAgendaBlock } from './blocks';
 export { runDayBeforeConfirmations } from './confirmations';
 export {
   initAgendaConfigStatement,

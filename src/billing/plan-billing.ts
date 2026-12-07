@@ -1,39 +1,39 @@
+import { AppError } from '../shared/errors';
 import type { Env, Tenant } from '../shared/types';
+import type { BillingActionInput } from './billing-contract';
+import { acceptMigration, migrationSummary, previewMigration } from './offer-migrations';
+import { changeRenewal, openChange, undoChange } from './plan-changes';
+import { markPlanChangeUndoRequested } from './plan-changes-repo';
 import {
-  type PlanOffer,
-  publishedOffers,
-  offerPriceId,
-  getOffer,
   activeOffer,
-  planUsage,
-  isPaidPlan,
   effectivePlan,
+  getOffer,
+  isPaidPlan,
+  offerPriceId,
   PLANS,
+  planUsage,
+  publishedOffers,
+  type PlanOffer,
 } from './plans';
-import {
-  stripeCheckoutAvailable,
-  stripeEnvironment,
-  withBillingLock,
-  StripeApiError,
-} from './stripe-client';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import { billingActionBody } from './billing-contract';
-import { openChange, undoChange, changeRenewal } from './plan-changes';
-import { migrationSummary, acceptMigration, previewMigration } from './offer-migrations';
-import {
-  openStripePortal,
-  confirmCheckout,
-  startPaymentMethodSetup,
-  confirmPaymentMethod,
-  previewOrStartCheckout,
-} from './stripe-sessions';
 import {
   downgradeTenantToFreePlan,
   findTenantOwnerUserId,
   getBillingTenantById,
   hasOpenBillingReview,
 } from './plans-repo';
-import { markPlanChangeUndoRequested } from './plan-changes-repo';
+import {
+  StripeApiError,
+  stripeCheckoutAvailable,
+  stripeEnvironment,
+  withBillingLock,
+} from './stripe-client';
+import {
+  confirmCheckout,
+  confirmPaymentMethod,
+  openStripePortal,
+  previewOrStartCheckout,
+  startPaymentMethodSetup,
+} from './stripe-sessions';
 
 export { stripeCheckoutAvailable };
 
@@ -55,124 +55,113 @@ function canSelectFree(tenant: Tenant) {
   return !hasPaidPeriod && (!tenant.stripe_subscription_id || tenant.billing_status === 'canceled');
 }
 
-export async function handleBilling(
-  request: Request,
+export async function getBillingSummary(env: Env, tenant: Tenant, userId?: number) {
+  const change = await openChange(env, tenant.id, userId);
+  const pending =
+    change?.plan_tier === 'free' && Date.parse(change.effective_at) <= Date.now() ? null : change;
+  const offer = pending?.offer_id ? await getOffer(env.DB, pending.offer_id) : null;
+  const plans = await publishedOffers(env.DB);
+  const current = activeOffer(tenant);
+  const usage = await planUsage(env, tenant, userId);
+  const [migration, review] = await Promise.all([
+    migrationSummary(env, tenant.id),
+    hasOpenBillingReview(env.DB, tenant.id),
+  ]);
+  const cancelingChange = Boolean(
+    tenant.renewal_canceled_at && pending && isPaidPlan(pending.plan_tier),
+  );
+  const available = stripeCheckoutAvailable(env);
+  return {
+    enabled: await billingEnabled(env, plans),
+    can_open_portal: available && Boolean(tenant.stripe_customer_id),
+    can_manage_payment_method: available && Boolean(tenant.stripe_customer_id),
+    publishable_key: available ? env.STRIPE_PUBLISHABLE_KEY : null,
+    environment: stripeEnvironment(env),
+    plans,
+    plan: effectivePlan(tenant),
+    current_offer: current,
+    paid_plan: tenant.plan_tier,
+    status: tenant.billing_status ?? null,
+    usage,
+    billing_cycle: tenant.billing_cycle ?? null,
+    migration,
+    review: Boolean(review),
+    next_charge_at: tenant.billing_next_at ?? tenant.subscription_ends_at ?? null,
+    can_select_free: canSelectFree(tenant),
+    selected: Boolean(tenant.plan_tier || tenant.commercial_status === 'free'),
+    ends_at: tenant.subscription_ends_at ?? null,
+    auto_renew: Boolean(
+      tenant.stripe_subscription_id &&
+        ['active', 'past_due'].includes(tenant.billing_status || '') &&
+        !tenant.renewal_canceled_at &&
+        (tenant.auto_renew || pending?.status === 'applied'),
+    ),
+    renewal_canceled: Boolean(tenant.renewal_canceled_at || tenant.billing_status === 'canceled'),
+    canceling_change: cancelingChange,
+    has_subscription: Boolean(tenant.stripe_subscription_id),
+    pending: pending
+      ? {
+          plan: offer?.plan_id || pending.plan_tier,
+          name: offer?.name || PLANS[pending.plan_tier].name,
+          cycle: pending.billing_cycle,
+          effective_at: pending.effective_at,
+          status: pending.undo_requested ? 'undoing' : pending.status,
+          amount: pending.expected_amount ?? null,
+        }
+      : null,
+  };
+}
+
+export async function runBillingAction(
   env: Env,
   tenant: Tenant,
-  canManageBilling: boolean,
+  path: string,
+  body: BillingActionInput,
+  url: URL,
   userId?: number,
-) {
-  if (!canManageBilling)
-    return jsonResponse({ error: 'Apenas o titular pode acessar o Plano.' }, 403);
-  const url = new URL(request.url);
-  const path = url.pathname;
-
-  if (path === '/api/billing' && request.method === 'GET') {
-    const change = await openChange(env, tenant.id, userId);
-    const pending =
-      change?.plan_tier === 'free' && Date.parse(change.effective_at) <= Date.now() ? null : change;
-    const offer = pending?.offer_id ? await getOffer(env.DB, pending.offer_id) : null;
-    const plans = await publishedOffers(env.DB);
-    const current = activeOffer(tenant);
-    const usage = await planUsage(env, tenant, userId);
-    const [migration, review] = await Promise.all([
-      migrationSummary(env, tenant.id),
-      hasOpenBillingReview(env.DB, tenant.id),
-    ]);
-    const cancelingChange = Boolean(
-      tenant.renewal_canceled_at && pending && isPaidPlan(pending.plan_tier),
-    );
-    const available = stripeCheckoutAvailable(env);
-    return jsonResponse(
-      {
-        enabled: await billingEnabled(env, plans),
-        can_open_portal: available && Boolean(tenant.stripe_customer_id),
-        can_manage_payment_method: available && Boolean(tenant.stripe_customer_id),
-        publishable_key: available ? env.STRIPE_PUBLISHABLE_KEY : null,
-        environment: stripeEnvironment(env),
-        plans,
-        plan: effectivePlan(tenant),
-        current_offer: current,
-        paid_plan: tenant.plan_tier,
-        status: tenant.billing_status ?? null,
-        usage,
-        billing_cycle: tenant.billing_cycle ?? null,
-        migration,
-        review: Boolean(review),
-        next_charge_at: tenant.billing_next_at ?? tenant.subscription_ends_at ?? null,
-        can_select_free: canSelectFree(tenant),
-        selected: Boolean(tenant.plan_tier || tenant.commercial_status === 'free'),
-        ends_at: tenant.subscription_ends_at ?? null,
-        auto_renew: Boolean(
-          tenant.stripe_subscription_id &&
-            ['active', 'past_due'].includes(tenant.billing_status || '') &&
-            !tenant.renewal_canceled_at &&
-            (tenant.auto_renew || pending?.status === 'applied'),
-        ),
-        renewal_canceled: Boolean(
-          tenant.renewal_canceled_at || tenant.billing_status === 'canceled',
-        ),
-        canceling_change: cancelingChange,
-        has_subscription: Boolean(tenant.stripe_subscription_id),
-        pending: pending
-          ? {
-              plan: offer?.plan_id || pending.plan_tier,
-              name: offer?.name || PLANS[pending.plan_tier].name,
-              cycle: pending.billing_cycle,
-              effective_at: pending.effective_at,
-              status: pending.undo_requested ? 'undoing' : pending.status,
-              amount: pending.expected_amount ?? null,
-            }
-          : null,
-      },
-      200,
-      { 'Cache-Control': 'no-store' },
-    );
+): Promise<{ data: unknown; noStore?: boolean }> {
+  if (path === '/api/billing/portal') {
+    return { data: await openStripePortal(env, tenant, url), noStore: true };
   }
-
-  if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-    return jsonResponse({ error: 'Envie os dados em JSON.' }, 415);
-  }
-  const body = await readJsonBody(request, billingActionBody, 32 * 1024);
-
-  if (path === '/api/billing/portal') return openStripePortal(env, tenant, url);
 
   if (path === '/api/billing/free') {
     const unavailable = () =>
-      jsonResponse(
-        { code: 'FREE_UNAVAILABLE', error: 'O Free fica disponível após o fim do plano pago.' },
-        409,
-      );
-    if (!canSelectFree(tenant)) return unavailable();
+      new AppError(409, 'FREE_UNAVAILABLE', 'O Free fica disponível após o fim do plano pago.');
+    if (!canSelectFree(tenant)) throw unavailable();
     try {
       return await withBillingLock(env, tenant.id, async () => {
         const targetUserId =
           userId || tenant.owner_user_id || (await findTenantOwnerUserId(env.DB, tenant.id));
         const downgraded = await downgradeTenantToFreePlan(env.DB, tenant.id, targetUserId ?? null);
-        return downgraded ? jsonResponse({ success: true }) : unavailable();
+        if (!downgraded) throw unavailable();
+        return { data: { success: true } };
       });
-    } catch {
-      return jsonResponse({ error: 'Há uma alteração em processamento. Aguarde.' }, 409);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(409, undefined, 'Há uma alteração em processamento. Aguarde.');
     }
   }
 
   const requiresCatalog = path === '/api/billing/checkout' || path === '/api/billing/preview';
   if (!(requiresCatalog ? await billingEnabled(env) : stripeCheckoutAvailable(env))) {
-    return jsonResponse({ error: 'O pagamento está temporariamente indisponível.' }, 503);
+    throw new AppError(503, undefined, 'O pagamento está temporariamente indisponível.');
   }
 
   try {
     return await withBillingLock(env, tenant.id, async () => {
       tenant = (await getBillingTenantById(env.DB, tenant.id))!;
 
-      if (path === '/api/billing/confirm') return await confirmCheckout(env, tenant, body);
+      if (path === '/api/billing/confirm') {
+        return { data: await confirmCheckout(env, tenant, body), noStore: true };
+      }
 
-      if (path === '/api/billing/payment-method')
-        return await startPaymentMethodSetup(env, tenant, userId);
+      if (path === '/api/billing/payment-method') {
+        return { data: await startPaymentMethodSetup(env, tenant, userId), noStore: true };
+      }
 
-      if (path === '/api/billing/payment-method/confirm')
-        return await confirmPaymentMethod(env, tenant, body);
+      if (path === '/api/billing/payment-method/confirm') {
+        return { data: await confirmPaymentMethod(env, tenant, body), noStore: true };
+      }
 
       if (
         [
@@ -183,12 +172,10 @@ export async function handleBilling(
         ].includes(path) &&
         (await hasOpenBillingReview(env.DB, tenant.id))
       ) {
-        return jsonResponse(
-          {
-            error:
-              'Há uma alteração de cobrança em análise. Confira os detalhes na Stripe ou fale com o suporte.',
-          },
+        throw new AppError(
           409,
+          undefined,
+          'Há uma alteração de cobrança em análise. Confira os detalhes na Stripe ou fale com o suporte.',
         );
       }
 
@@ -199,13 +186,23 @@ export async function handleBilling(
           body.offer_id === undefined ||
           body.fingerprint === undefined
         ) {
-          return jsonResponse({ error: 'Oferta inválida.' }, 400);
+          throw new AppError(400, undefined, 'Oferta inválida.');
         }
-        return await acceptMigration(env, tenant, body.id, userId, body.offer_id, body.fingerprint);
+        return {
+          data: await acceptMigration(
+            env,
+            tenant,
+            body.id,
+            userId,
+            body.offer_id,
+            body.fingerprint,
+          ),
+          noStore: true,
+        };
       }
       if (path === '/api/billing/preview-offer') {
-        if (body.id === undefined) return jsonResponse({ error: 'Oferta inválida.' }, 400);
-        return await previewMigration(env, tenant, body.id);
+        if (body.id === undefined) throw new AppError(400, undefined, 'Oferta inválida.');
+        return { data: await previewMigration(env, tenant, body.id), noStore: true };
       }
       if (path === '/api/billing/undo-change') {
         const change = await openChange(env, tenant.id, userId);
@@ -213,53 +210,46 @@ export async function handleBilling(
           throw new Error('RENEWAL_LOCKED');
         await markPlanChangeUndoRequested(env.DB, change.id);
         await undoChange(env, tenant, change);
-        return jsonResponse({ success: true });
+        return { data: { success: true } };
       }
-      if (path === '/api/billing/renewal') return await changeRenewal(env, tenant, body, userId);
+      if (path === '/api/billing/renewal') {
+        return { data: await changeRenewal(env, tenant, body, userId) };
+      }
 
-      if (!['/api/billing/checkout', '/api/billing/preview'].includes(path))
-        return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+      if (!['/api/billing/checkout', '/api/billing/preview'].includes(path)) {
+        throw new AppError(404, undefined, 'Rota não encontrada.');
+      }
       return await previewOrStartCheckout(env, tenant, body, url, userId);
     });
   } catch (error) {
+    if (error instanceof AppError) throw error;
     const code = String(error);
     if (code.includes('RENEWAL_DISABLED')) {
-      return jsonResponse(
-        {
-          code: 'RENEWAL_DISABLED',
-          error:
-            'Seu plano termina ao fim do período pago. Reative a renovação automática na página Plano antes de agendar uma troca.',
-        },
+      throw new AppError(
         409,
+        'RENEWAL_DISABLED',
+        'Seu plano termina ao fim do período pago. Reative a renovação automática na página Plano antes de agendar uma troca.',
       );
     }
     if (code.includes('UNSAFE_PREVIEW')) {
-      return jsonResponse(
-        {
-          code: 'PLAN_CHANGE_UNAVAILABLE',
-          error:
-            'Não foi possível confirmar essa frequência para a data atual de renovação. Tente outra frequência.',
-        },
+      throw new AppError(
         409,
+        'PLAN_CHANGE_UNAVAILABLE',
+        'Não foi possível confirmar essa frequência para a data atual de renovação. Tente outra frequência.',
       );
     }
     if (code.includes('CHECKOUT_PROCESSING')) {
-      return jsonResponse(
-        {
-          code: 'PAYMENT_PENDING',
-          error:
-            'Estamos conferindo o pagamento já iniciado. O plano será atualizado após a confirmação.',
-        },
+      throw new AppError(
         409,
+        'PAYMENT_PENDING',
+        'Estamos conferindo o pagamento já iniciado. O plano será atualizado após a confirmação.',
       );
     }
     if (code.includes('UNSAFE_CANCELLATION')) {
-      return jsonResponse(
-        {
-          error:
-            'A renovação foi desativada. Ainda estamos conferindo a remoção da troca de plano na Stripe.',
-        },
+      throw new AppError(
         409,
+        undefined,
+        'A renovação foi desativada. Ainda estamos conferindo a remoção da troca de plano na Stripe.',
       );
     }
     const message = code.includes('PRICE_MISMATCH')
@@ -269,16 +259,15 @@ export async function handleBilling(
         : code.includes('BILLING_BUSY')
           ? 'Há uma alteração em processamento. Aguarde a confirmação do plano.'
           : 'Não foi possível confirmar a alteração do plano. Confira o status antes de tentar novamente.';
-    return jsonResponse(
-      { error: message },
-      code.includes('PRICE_MISMATCH')
-        ? 503
-        : error instanceof StripeApiError && error.status >= 500
-          ? 502
-          : 409,
-    );
+    const status = code.includes('PRICE_MISMATCH')
+      ? 503
+      : error instanceof StripeApiError && error.status >= 500
+        ? 502
+        : 409;
+    throw new AppError(status, undefined, message);
   }
 }
+
 export { checkedPrice, preview } from './plan-preview';
 export { applyPlanChange, saveChange } from './plan-changes';
 export { reconcilePlanChanges } from './plan-reconciliation';

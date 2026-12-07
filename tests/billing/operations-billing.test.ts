@@ -28,7 +28,8 @@ import {
   usageWindow,
   planUsage,
 } from '../../src/billing/plans';
-import { billingAdmin, reconcileOfferMigrations } from '../../src/billing/offer-migrations';
+import { reconcileOfferMigrations } from '../../src/billing/offer-migrations';
+import { handleAdminBillingRoutes as billingAdmin } from '../../src/routes/admin-billing-routes';
 import { audioSeconds } from '../../src/shared/audio-duration';
 import { prepareVoice } from '../../src/attendance';
 import { assetPath } from '../../src/views/assets';

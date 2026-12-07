@@ -11,7 +11,6 @@ export async function handleAttendanceSelectionRoutes(
   portal: RequestPortalContext,
 ) {
   const auth = await requireSession(request, env, portal);
-  if ('response' in auth) return auth.response;
   if (!auth.canManageWorkspace)
     return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
   const { tenant } = auth;

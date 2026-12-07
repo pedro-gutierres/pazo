@@ -45,7 +45,6 @@ async function instagramCallback(
   portal?: RequestPortalContext,
 ): Promise<Response> {
   const account = await authenticateAccount(request, env, portal);
-  if ('response' in account) return account.response;
   if (account.portal.kind !== 'main') return denied();
   if (isSuperAdminAuthorized(account.user.email, account.user.role, env)) return denied();
 
@@ -59,7 +58,6 @@ async function instagramCallback(
     account.user.id,
     account.portal,
   );
-  if ('response' in workspace) return workspace.response;
   if (!workspace.canManageWorkspace) return denied();
 
   const result = await completeInstagramOAuthCallback(env, {
@@ -97,7 +95,6 @@ export async function handleInstagramConnect(
   if (action === '/callback') return instagramCallback(request, env, url, portal);
 
   const workspace = await requireSession(request, env, portal);
-  if ('response' in workspace) return workspace.response;
   if (!workspace.canManageWorkspace) return denied();
 
   const tenantId = workspace.tenant.id;

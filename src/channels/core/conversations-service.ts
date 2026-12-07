@@ -1,7 +1,7 @@
 import { conversationQualification } from '../../attendance';
 import { conversationCrm, conversationTracking } from '../../crm';
 import { AppError } from '../../shared/errors';
-import { readBounded } from '../../shared/http';
+import { parseMultipartBytes, readBounded } from '../../shared/http';
 import { logWarn } from '../../shared/log';
 import type { Env } from '../../shared/types';
 import { instagramMediaLimit } from '../instagram/instagram';
@@ -305,9 +305,7 @@ export function sendInstagramConversationMedia(
 ): Promise<ConversationServiceResult<unknown>> {
   return runInstagramConversationSend(env, tenantId, conversation, async () => {
     const bytes = await readBounded(body, instagramMediaLimit('audio') + 64 * 1024);
-    const form = await new Response(bytes, {
-      headers: { 'content-type': contentType },
-    }).formData();
+    const form = await parseMultipartBytes(bytes, contentType);
     const file = form.get('file');
     if (!file || typeof file === 'string' || form.getAll('file').length !== 1) {
       return { ok: false, status: 400, error: 'Selecione um arquivo por envio.' };

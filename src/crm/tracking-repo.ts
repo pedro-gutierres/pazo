@@ -1,12 +1,8 @@
-import { jsonResponse, readJsonBody } from '../shared/http';
-import { startIntegrationDeliveries } from './integration-deliveries';
-import {
-  conversionBody,
-  type ConversationAttribution,
-  type ConversationConversion,
-  type ConversationConversions,
+import type {
+  ConversationAttribution,
+  ConversationConversion,
+  ConversationConversions,
 } from './tracking-contract';
-import type { Env } from '../shared/types';
 
 export async function conversationTracking(
   db: D1Database,
@@ -120,54 +116,4 @@ export function findSale(
       WHERE tenant_id=?1 AND conversation_id=?2 AND (id=?3 OR idempotency_key=?4)`)
     .bind(tenantId, conversationId, id, key)
     .first<ConversationConversion>();
-}
-
-export async function recordConversion(
-  request: Request,
-  env: Env,
-  tenantId: string,
-  channel: string,
-  conversationId: string,
-  actor: { id: number; name: string },
-  ctx?: ExecutionContext,
-) {
-  const body = await readJsonBody(request, conversionBody, 32 * 1024);
-  const cents = validReais(body.value);
-  if (cents === null)
-    return jsonResponse(
-      { error: 'Informe um valor positivo em reais com até duas casas decimais.' },
-      400,
-    );
-  const notes = body.notes?.trim() ?? '';
-  if (notes.length > 1000)
-    return jsonResponse({ error: 'A observação deve ter até 1.000 caracteres.' }, 400);
-  const key = conversionKey(request);
-  if (!key) return jsonResponse({ error: 'Envie uma chave de idempotência válida.' }, 400);
-  const expectedCount = body.expected_count;
-  if (expectedCount !== undefined && (!Number.isSafeInteger(expectedCount) || expectedCount < 0)) {
-    return jsonResponse({ error: 'Contagem de vendas inválida.' }, 400);
-  }
-  const id = crypto.randomUUID();
-  const inserted = await insertSale(env.DB, {
-    id,
-    tenantId,
-    conversationId,
-    channel,
-    actor,
-    cents,
-    notes,
-    key,
-    expectedCount,
-  }).run();
-  const conversion = await findSale(env.DB, tenantId, conversationId, id, key);
-  if (!conversion)
-    return jsonResponse(
-      { error: 'O histórico de vendas mudou. Atualize a conversa e tente novamente.' },
-      409,
-    );
-  if (conversion.value_cents !== cents || conversion.notes !== notes) {
-    return jsonResponse({ error: 'Esta chave já foi usada para outra venda.' }, 409);
-  }
-  if (inserted.meta.changes) startIntegrationDeliveries(env, ctx, tenantId);
-  return jsonResponse({ conversion }, inserted.meta.changes ? 201 : 200);
 }

@@ -3,12 +3,13 @@ import { getUserByEmail } from './users-repo';
 import { sendVerificationEmail } from '../shared/email';
 import { hasAuthSecret } from './auth';
 import type { RegistrationVerificationInput } from './auth-contract';
-import { jsonResponse, timingSafeEqual } from '../shared/http';
+import { AppError } from '../shared/errors';
+import { timingSafeEqual } from '../shared/http';
 import {
   AUTH_RATE_LIMITS,
   clearRateLimit,
   consumeRateLimit,
-  tooManyRequestsResponse,
+  tooManyRequestsError,
 } from './rate-limit';
 import {
   deleteRegistrationVerificationByEmail,
@@ -70,28 +71,32 @@ export async function handleRegistrationVerification(
   body: RegistrationVerificationInput,
   env: Env,
   pathname: string,
-) {
+): Promise<{ success: true; message: string } | { success: true; verificationToken: string }> {
   const email = (body.email ?? '').trim().toLowerCase();
-  if (!validRegistrationEmail(email))
-    return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
-  if (!hasAuthSecret(env.AUTH_SECRET))
-    return jsonResponse({ error: 'Cadastro temporariamente indisponível.' }, 503);
+  if (!validRegistrationEmail(email)) {
+    throw new AppError(400, undefined, 'Informe um e-mail válido.');
+  }
+  if (!hasAuthSecret(env.AUTH_SECRET)) {
+    throw new AppError(503, undefined, 'Cadastro temporariamente indisponível.');
+  }
   const authSecret = env.AUTH_SECRET!.trim();
 
   if (pathname === '/api/auth/register/code') {
-    if (await getUserByEmail(env.DB, email))
-      return jsonResponse({ error: 'Este e-mail já está cadastrado. Acesse sua conta.' }, 409);
+    if (await getUserByEmail(env.DB, email)) {
+      throw new AppError(409, undefined, 'Este e-mail já está cadastrado. Acesse sua conta.');
+    }
     // A espera entre envios é reservada antes de enviar: pedidos simultâneos mandam um e-mail só.
     const cooldown = await consumeRateLimit(
       env.DB,
       AUTH_RATE_LIMITS.REGISTER_EMAIL_COOLDOWN,
       email,
     );
-    if (!cooldown.allowed)
-      return tooManyRequestsResponse(
+    if (!cooldown.allowed) {
+      throw tooManyRequestsError(
         'Aguarde um minuto antes de solicitar outro código.',
         cooldown.retryAfterSeconds,
       );
+    }
     const code = await createRegistrationVerification(env.DB, email, authSecret);
     const delivery = await sendVerificationEmail(env, email, code);
     if (!delivery.success) {
@@ -99,32 +104,37 @@ export async function handleRegistrationVerification(
         deleteRegistrationVerificationByEmail(env.DB, email),
         clearRateLimit(env.DB, AUTH_RATE_LIMITS.REGISTER_EMAIL_COOLDOWN, email),
       ]);
-      return jsonResponse(
-        { error: 'Não foi possível enviar o código agora. Tente novamente.' },
+      throw new AppError(
         503,
+        undefined,
+        'Não foi possível enviar o código agora. Tente novamente.',
       );
     }
-    return jsonResponse({
+    return {
       success: true,
       message: 'Enviamos um código de 6 dígitos para seu e-mail.',
-    });
+    };
   }
 
   const code = (body.code ?? '').trim();
-  if (!/^\d{6}$/.test(code)) return jsonResponse({ error: 'Informe o código de 6 dígitos.' }, 400);
+  if (!/^\d{6}$/.test(code)) {
+    throw new AppError(400, undefined, 'Informe o código de 6 dígitos.');
+  }
   // A tentativa é reservada antes de comparar o código, para o limite valer com pedidos simultâneos.
   const row = await reserveRegistrationVerificationAttempt(env.DB, email, maxCodeAttempts);
   if (!row) {
     const exists = await hasRegistrationVerificationForEmail(env.DB, email);
-    return exists
-      ? jsonResponse({ error: 'Muitas tentativas. Solicite outro código.' }, 429)
-      : jsonResponse({ error: 'Código expirado. Solicite outro.' }, 400);
+    throw exists
+      ? new AppError(429, undefined, 'Muitas tentativas. Solicite outro código.')
+      : new AppError(400, undefined, 'Código expirado. Solicite outro.');
   }
-  if (Date.parse(row.expires_at) <= Date.now())
-    return jsonResponse({ error: 'Código expirado. Solicite outro.' }, 400);
-  if (!(await timingSafeEqual(row.code_hash, await digest(authSecret, email + ':' + code))))
-    return jsonResponse({ error: 'Código inválido.' }, 400);
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    throw new AppError(400, undefined, 'Código expirado. Solicite outro.');
+  }
+  if (!(await timingSafeEqual(row.code_hash, await digest(authSecret, email + ':' + code)))) {
+    throw new AppError(400, undefined, 'Código inválido.');
+  }
   const token = crypto.randomUUID();
   await saveRegistrationVerificationTokenHash(env.DB, email, await digest(authSecret, token));
-  return jsonResponse({ success: true, verificationToken: token });
+  return { success: true, verificationToken: token };
 }

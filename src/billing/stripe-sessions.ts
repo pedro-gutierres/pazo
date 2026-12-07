@@ -1,5 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import {
   stripeCheckoutAvailable,
   stripeRequest,
@@ -44,20 +44,29 @@ function stripePortalUrl(value: unknown) {
   return null;
 }
 
-export async function openStripePortal(env: Env, tenant: Tenant, url: URL) {
-  const headers = { 'Cache-Control': 'no-store' };
-  if (!tenant.stripe_customer_id)
-    return jsonResponse(
-      { error: 'Ainda não há cobranças vinculadas a este negócio.' },
+const noStore = { 'Cache-Control': 'no-store' };
+
+export async function openStripePortal(
+  env: Env,
+  tenant: Tenant,
+  url: URL,
+): Promise<{ url: string }> {
+  if (!tenant.stripe_customer_id) {
+    throw new AppError(
       404,
-      headers,
+      undefined,
+      'Ainda não há cobranças vinculadas a este negócio.',
+      noStore,
     );
-  if (!stripeCheckoutAvailable(env))
-    return jsonResponse(
-      { error: 'O portal de cobrança está temporariamente indisponível.' },
+  }
+  if (!stripeCheckoutAvailable(env)) {
+    throw new AppError(
       503,
-      headers,
+      undefined,
+      'O portal de cobrança está temporariamente indisponível.',
+      noStore,
     );
+  }
   try {
     const session = await stripeRequest<StripeBillingPortalSession>(
       env,
@@ -69,39 +78,39 @@ export async function openStripePortal(env: Env, tenant: Tenant, url: URL) {
       'POST',
     );
     const portalUrl = stripePortalUrl(session?.url);
-    if (portalUrl) return jsonResponse({ url: portalUrl }, 200, headers);
+    if (portalUrl) return { url: portalUrl };
   } catch {
     /* Report retryable error without leaking details. */
   }
-  return jsonResponse(
-    { error: 'Não foi possível abrir o gerenciamento de cobrança na Stripe. Tente novamente.' },
+  throw new AppError(
     502,
-    headers,
+    undefined,
+    'Não foi possível abrir o gerenciamento de cobrança na Stripe. Tente novamente.',
+    noStore,
   );
 }
 
 export async function confirmCheckout(env: Env, tenant: Tenant, body: Record<string, unknown>) {
   if (typeof body.session_id !== 'string' || !body.session_id.startsWith('cs_')) {
-    return jsonResponse({ error: 'Sessão de checkout inválida.' }, 400);
+    throw new AppError(400, undefined, 'Sessão de checkout inválida.');
   }
   const status = await syncCheckoutSession(env, tenant, body.session_id);
   const updated = (await getBillingTenantById(env.DB, tenant.id))!;
-  return jsonResponse(
-    {
-      ...status,
-      plan: effectivePlan(updated),
-      ends_at: updated.subscription_ends_at ?? null,
-    },
-    200,
-    { 'Cache-Control': 'no-store' },
-  );
+  return {
+    ...status,
+    plan: effectivePlan(updated),
+    ends_at: updated.subscription_ends_at ?? null,
+  };
 }
 
 export async function startPaymentMethodSetup(env: Env, tenant: Tenant, userId?: number) {
   if (!tenant.stripe_customer_id) {
-    return jsonResponse({ error: 'Ainda não há cobranças vinculadas a este negócio.' }, 404, {
-      'Cache-Control': 'no-store',
-    });
+    throw new AppError(
+      404,
+      undefined,
+      'Ainda não há cobranças vinculadas a este negócio.',
+      noStore,
+    );
   }
   const targetUserId = userId || tenant.owner_user_id;
   const setupIntent = await stripeRequest<StripeSetupIntent>(
@@ -114,16 +123,12 @@ export async function startPaymentMethodSetup(env: Env, tenant: Tenant, userId?:
     },
     'POST',
   );
-  return jsonResponse(
-    {
-      setupIntentId: setupIntent.id,
-      clientSecret: setupIntent.client_secret,
-      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
-      environment: stripeEnvironment(env),
-    },
-    200,
-    { 'Cache-Control': 'no-store' },
-  );
+  return {
+    setupIntentId: setupIntent.id,
+    clientSecret: setupIntent.client_secret,
+    publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    environment: stripeEnvironment(env),
+  };
 }
 
 export async function confirmPaymentMethod(
@@ -136,7 +141,7 @@ export async function confirmPaymentMethod(
     typeof body.setup_intent_id !== 'string' ||
     !body.setup_intent_id.startsWith('seti_')
   ) {
-    return jsonResponse({ error: 'Atualização de pagamento inválida.' }, 400);
+    throw new AppError(400, undefined, 'Atualização de pagamento inválida.');
   }
   const setupIntent = await stripeRequest<StripeSetupIntent>(
     env,
@@ -150,9 +155,10 @@ export async function confirmPaymentMethod(
     stripeId(setupIntent?.customer) !== tenant.stripe_customer_id ||
     !pmId
   ) {
-    return jsonResponse(
-      { error: 'A confirmação do meio de pagamento ainda não foi concluída.' },
+    throw new AppError(
       409,
+      undefined,
+      'A confirmação do meio de pagamento ainda não foi concluída.',
     );
   }
   await stripeRequest(
@@ -173,7 +179,7 @@ export async function confirmPaymentMethod(
       'POST',
     );
   }
-  return jsonResponse({ success: true }, 200, { 'Cache-Control': 'no-store' });
+  return { success: true };
 }
 
 export async function previewOrStartCheckout(
@@ -182,22 +188,23 @@ export async function previewOrStartCheckout(
   body: Record<string, unknown>,
   url: URL,
   userId?: number,
-) {
+): Promise<{ data: unknown; noStore?: boolean }> {
   if (
     typeof body.plan !== 'string' ||
     body.plan === 'free' ||
     (body.cycle !== 'monthly' && body.cycle !== 'yearly')
   ) {
-    return jsonResponse({ error: 'Escolha o plano mensal ou anual na página Plano.' }, 400);
+    throw new AppError(400, undefined, 'Escolha o plano mensal ou anual na página Plano.');
   }
 
   const plans = await publishedOffers(env.DB);
   const offer = Object.hasOwn(plans, body.plan) ? plans[body.plan] : null;
-  if (!offer) return jsonResponse({ error: 'Esta oferta saiu do catálogo.' }, 409);
+  if (!offer) throw new AppError(409, undefined, 'Esta oferta saiu do catálogo.');
   if (typeof body.offer_id === 'string' && body.offer_id && body.offer_id !== offer.id) {
-    return jsonResponse(
-      { error: 'A oferta mudou. Reabra o pagamento para conferir o preço e as cotas.' },
+    throw new AppError(
       409,
+      undefined,
+      'A oferta mudou. Reabra o pagamento para conferir o preço e as cotas.',
     );
   }
 
@@ -206,22 +213,22 @@ export async function previewOrStartCheckout(
   if (await openChange(env, tenant.id)) throw new Error('BILLING_BUSY');
   const migration = await openMigration(env, tenant.id);
   if (migration && ['offered', 'accepted', 'review'].includes(migration.status)) {
-    return jsonResponse({ error: 'Confira a mudança de oferta na página Plano.' }, 409);
+    throw new AppError(409, undefined, 'Confira a mudança de oferta na página Plano.');
   }
   if (
     effectivePlan(tenant) === offer.plan_id &&
     (tenant.plan_offer_id || `${tenant.plan_tier}-v1`) === offer.id &&
     tenant.billing_cycle === choice.cycle
   ) {
-    return jsonResponse({ error: 'Esse já é seu plano atual.' }, 409);
+    throw new AppError(409, undefined, 'Esse já é seu plano atual.');
   }
 
   const summary = await preview(env, tenant, choice);
-  if (url.pathname === '/api/billing/preview') return jsonResponse(summary);
+  if (url.pathname === '/api/billing/preview') return { data: summary };
 
   if (summary.scheduled) {
     if (body.fingerprint !== summary.fingerprint) {
-      return jsonResponse({ error: 'As condições mudaram. Confira a prévia novamente.' }, 409);
+      throw new AppError(409, undefined, 'As condições mudaram. Confira a prévia novamente.');
     }
     const targetUserId = userId || tenant.owner_user_id;
     const change: PlanChange = {
@@ -240,7 +247,7 @@ export async function previewOrStartCheckout(
     };
     await saveChange(env, change);
     await applyPlanChange(env, change, tenant);
-    return jsonResponse({ success: true, scheduled: true, effective_at: change.effective_at });
+    return { data: { success: true, scheduled: true, effective_at: change.effective_at } };
   }
 
   const targetUserId = userId || tenant.owner_user_id;
@@ -250,17 +257,15 @@ export async function previewOrStartCheckout(
     targetUserId ?? null,
   );
 
-  const checkoutResult = (session: { id: string; client_secret: string }) =>
-    jsonResponse(
-      {
-        sessionId: session.id,
-        clientSecret: session.client_secret,
-        publishableKey: env.STRIPE_PUBLISHABLE_KEY,
-        environment: stripeEnvironment(env),
-      },
-      200,
-      { 'Cache-Control': 'no-store' },
-    );
+  const checkoutResult = (session: { id: string; client_secret: string }) => ({
+    noStore: true,
+    data: {
+      sessionId: session.id,
+      clientSecret: session.client_secret,
+      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+      environment: stripeEnvironment(env),
+    },
+  });
 
   if (existing) {
     if (!existing.transaction_id) throw new Error('BILLING_BUSY');

@@ -1,5 +1,5 @@
 // Rate limiting e proteção contra força bruta em autenticação via D1.
-import { jsonResponse } from '../shared/http';
+import { AppError } from '../shared/errors';
 import {
   deleteAuthRateLimitBucket,
   deleteExpiredAuthRateLimits,
@@ -186,11 +186,13 @@ export function purgeExpiredAuthRateLimits(db: D1Database, now: number) {
   return deleteExpiredAuthRateLimits(db, now);
 }
 
-export function tooManyRequestsResponse(message: string, retryAfterSeconds: number): Response {
+export function tooManyRequestsError(message: string, retryAfterSeconds: number): AppError {
   const retryAfter = Math.max(1, Math.ceil(retryAfterSeconds));
-  return jsonResponse(
-    { error: message, code: 'RATE_LIMITED', retryAfterSeconds: retryAfter },
+  return new AppError(
     429,
+    'RATE_LIMITED',
+    message,
     { 'Retry-After': String(retryAfter) },
+    { retryAfterSeconds: retryAfter },
   );
 }

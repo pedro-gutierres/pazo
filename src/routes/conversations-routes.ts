@@ -20,7 +20,7 @@ import {
   type ChannelConversationAccess,
   type ConversationServiceResult,
 } from '../channels';
-import { recordConversion } from '../crm';
+import { conversionBody, conversionKey, recordConversion } from '../crm';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
 import { patchConversationCrm } from './crm-routes';
@@ -120,7 +120,18 @@ export async function handleChannelConversationApi(
         403,
       );
     }
-    return recordConversion(request, env, tenantId, channel, id, access.actor, access.ctx);
+    const body = await readJsonBody(request, conversionBody, conversationBodyLimit);
+    const { conversion, created } = await recordConversion(
+      env,
+      tenantId,
+      channel,
+      id,
+      access.actor,
+      body,
+      conversionKey(request),
+      access.ctx,
+    );
+    return jsonResponse({ conversion }, created ? 201 : 200);
   }
   if (method === 'GET' && path[1] === 'sync') {
     return jsonResponse(await getConversationSyncPayload(env.DB, tenantId, channel, conversation));

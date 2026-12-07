@@ -51,7 +51,6 @@ export async function handleConfigRoutes(
   // -------------------------------------------------------------------------
   if (url.pathname === '/api/attendance/settings') {
     const auth = await requireSession(request, env, portal);
-    if ('response' in auth) return auth.response;
     if (!auth.canManageWorkspace)
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     const { tenant } = auth;
@@ -79,7 +78,6 @@ export async function handleConfigRoutes(
   const channelConfigMatch = url.pathname.match(/^\/api\/channels\/([a-z][a-z0-9_-]*)\/config$/);
   if (url.pathname === '/api/business/config' || channelConfigMatch) {
     const auth = await requireSession(request, env, portal);
-    if ('response' in auth) return auth.response;
     if (!auth.canManageWorkspace)
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     const tenantId = auth.session.tenantId;

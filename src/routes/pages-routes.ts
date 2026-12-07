@@ -1,5 +1,6 @@
 import {
   loadPublishedPageOffers,
+  makeLogoutCookie,
   requireSuperAdmin,
   resolveCheckoutRedirect,
   resolveHomeRedirect,
@@ -10,9 +11,11 @@ import {
   resolveTeamRootRedirect,
   resolveWorkspacePage,
   type InboxPageContext,
+  type PageAction,
   type RequestPortalContext,
 } from '../account';
 import { authorizeWorkspace } from '../app/workspace-session';
+import { AppError } from '../shared/errors';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
 import type { Env } from '../shared/types';
 import { ADMIN_HTML } from '../views/admin';
@@ -22,6 +25,27 @@ import { legalPageHtml } from '../views/legal';
 import { LOGIN_HTML } from '../views/login';
 import { REGISTER_HTML } from '../views/register';
 import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
+
+function toPageResponse(action: PageAction, isSecure: boolean): Response {
+  if (action.kind === 'not_found') {
+    return htmlResponse(
+      '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
+      404,
+    );
+  }
+  if (action.kind === 'html') return htmlResponse(action.html, action.status);
+  if (action.clearCookie) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        ...SECURITY_HEADERS,
+        Location: action.location,
+        'Set-Cookie': makeLogoutCookie(isSecure),
+      },
+    });
+  }
+  return Response.redirect(action.location, 302);
+}
 
 function renderInboxPage(context: InboxPageContext): Response {
   return htmlResponse(
@@ -43,20 +67,36 @@ export async function handleMainOnlyPageRoutes(
   url: URL,
   portal: RequestPortalContext,
 ): Promise<Response | null> {
+  const isSecure = url.protocol === 'https:';
+
   if (url.pathname === '/checkout' && request.method === 'GET') {
-    return resolveCheckoutRedirect(url, portal);
+    return toPageResponse(resolveCheckoutRedirect(url, portal), isSecure);
   }
 
   if (url.pathname === '/cadastro' || url.pathname === '/register') {
     const result = await resolveRegisterPage(request, env, url, portal);
-    if (result.kind === 'response') return result.response;
-    return htmlResponse(REGISTER_HTML);
+    return result.kind === 'render'
+      ? htmlResponse(REGISTER_HTML)
+      : toPageResponse(result, isSecure);
   }
 
   if (url.pathname === '/admin') {
-    const auth = await requireSuperAdmin(request, env, true, portal);
-    if ('response' in auth) return auth.response;
-    return htmlResponse(ADMIN_HTML);
+    try {
+      await requireSuperAdmin(request, env, portal);
+      return htmlResponse(ADMIN_HTML);
+    } catch (error) {
+      if (error instanceof AppError) {
+        if (error.status === 404) return toPageResponse({ kind: 'not_found' }, isSecure);
+        if (error.status === 401) return Response.redirect(`${url.origin}/login`, 302);
+        if (error.status === 403) {
+          return htmlResponse(
+            `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Acesso restrito ao Super Admin</h2><p style="color:#94a3b8">Sua conta não possui permissão administrativa global.</p><a href="/home" style="color:#34d399">Voltar ao Painel</a></div></body></html>`,
+            403,
+          );
+        }
+      }
+      throw error;
+    }
   }
 
   return null;
@@ -99,15 +139,16 @@ export async function handlePageRoutes(
   // Landing em pazo.dev; redireciona para login/painel no portal da equipe
   if (url.pathname === '/') {
     if (portal.kind === 'team') {
-      return resolveTeamRootRedirect(request, env, url, portal);
+      return toPageResponse(await resolveTeamRootRedirect(request, env, url, portal), isSecure);
     }
     return htmlResponse(landingHtml(await loadPublishedPageOffers(env.DB)));
   }
 
   if (url.pathname === '/login') {
     const result = await resolveLoginPage(request, env, url, portal);
-    if (result.kind === 'response') return result.response;
-    return htmlResponse(result.kind === 'team_login' ? teamLoginHtml(result.team) : LOGIN_HTML);
+    if (result.kind === 'team_login') return htmlResponse(teamLoginHtml(result.team));
+    if (result.kind === 'main_login') return htmlResponse(LOGIN_HTML);
+    return toPageResponse(result, isSecure);
   }
 
   if (
@@ -122,17 +163,22 @@ export async function handlePageRoutes(
   }
 
   if (url.pathname === '/home') {
-    return resolveHomeRedirect(request, env, url, isSecure, portal);
+    return toPageResponse(await resolveHomeRedirect(request, env, url, portal), isSecure);
   }
 
   if (url.pathname === '/inbox' || url.pathname === '/painel') {
-    return resolveLegacyInboxRedirect(request, env, url, isSecure, portal, authorizeWorkspace);
+    return toPageResponse(
+      await resolveLegacyInboxRedirect(request, env, url, portal, authorizeWorkspace),
+      isSecure,
+    );
   }
 
   const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/dashboard\/?$/);
   if (overviewMatch?.[1]) {
     const result = await resolveOverviewPage(request, env, url, isSecure, portal, overviewMatch[1]);
-    return result.kind === 'response' ? result.response : renderInboxPage(result.context);
+    return result.kind === 'render'
+      ? renderInboxPage(result.context)
+      : toPageResponse(result, isSecure);
   }
 
   const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);
@@ -148,7 +194,9 @@ export async function handlePageRoutes(
       authorizeWorkspace,
     );
     if (!result) return null;
-    return result.kind === 'response' ? result.response : renderInboxPage(result.context);
+    return result.kind === 'render'
+      ? renderInboxPage(result.context)
+      : toPageResponse(result, isSecure);
   }
 
   return null;

@@ -10,14 +10,31 @@ import {
   invoiceLineQuantity,
   unixToIso,
 } from './stripe-client';
-import type { CheckoutIntentRow } from './stripe-event-contract';
+import {
+  eventError,
+  eventReceived,
+  type CheckoutIntentRow,
+  type StripeEventOutcome,
+} from './stripe-event-contract';
 import { offerForPrice } from './plans';
-import { jsonResponse } from '../shared/http';
 import { review } from './stripe-risk';
 import {
   findOverlappingBillingPaymentTransactionId,
   findScheduledPlanChangeNearDate,
 } from './stripe-checkout-repo';
+
+export type VerifyPaidInvoiceResult =
+  | { kind: 'outcome'; outcome: StripeEventOutcome }
+  | {
+      kind: 'verified';
+      paidEnd: string | null;
+      paidStart: string | null;
+      paidPlan: Awaited<ReturnType<typeof offerForPrice>>;
+      paidPriceId: string | null;
+      transactionId: string | null;
+      paidAmount: number | null;
+      invoice: StripeInvoice | null;
+    };
 
 export async function verifyPaidInvoice({
   env,
@@ -41,7 +58,7 @@ export async function verifyPaidInvoice({
   requiresPayment: boolean;
   sessionMatchesIntent: boolean;
   shouldVerifyPaidInvoice: boolean;
-}) {
+}): Promise<VerifyPaidInvoiceResult> {
   let paidEnd: string | null = null;
   let paidStart: string | null = null;
   let paidPlan: Awaited<ReturnType<typeof offerForPrice>> = null;
@@ -51,8 +68,12 @@ export async function verifyPaidInvoice({
   let invoice: StripeInvoice | null = null;
 
   if (shouldVerifyPaidInvoice) {
-    if (!env.STRIPE_SECRET_KEY)
-      return jsonResponse({ error: 'Conferência de pagamento indisponível.' }, 503);
+    if (!env.STRIPE_SECRET_KEY) {
+      return {
+        kind: 'outcome',
+        outcome: eventError('Conferência de pagamento indisponível.', 503),
+      };
+    }
     try {
       if (targetInvoiceId) {
         invoice = await stripeRequest<StripeInvoice>(
@@ -146,7 +167,9 @@ export async function verifyPaidInvoice({
               invoice.id,
               original && original !== invoice.id ? 'duplicate_payment' : 'unexpected_payment',
             );
-            if (requiresPayment) return jsonResponse({ received: true, review: true });
+            if (requiresPayment) {
+              return { kind: 'outcome', outcome: eventReceived({ review: true }) };
+            }
           } else {
             paidEnd = endIso;
             paidStart = startIso;
@@ -158,25 +181,37 @@ export async function verifyPaidInvoice({
         }
       }
     } catch {
-      return jsonResponse(
-        { error: 'Não foi possível conferir o pagamento. A notificação deve ser reenviada.' },
-        502,
-      );
+      return {
+        kind: 'outcome',
+        outcome: eventError(
+          'Não foi possível conferir o pagamento. A notificação deve ser reenviada.',
+          502,
+        ),
+      };
     }
   }
 
   if (requiresPayment && !paidEnd) {
     if (invoice?.status === 'paid' && invoice.billing_reason === 'subscription_update') {
-      return jsonResponse({ received: true });
+      return { kind: 'outcome', outcome: eventReceived() };
     }
-    return jsonResponse(
-      {
-        error:
-          'A confirmação ainda não está disponível na consulta de pagamentos. A notificação deve ser reenviada.',
-      },
-      502,
-    );
+    return {
+      kind: 'outcome',
+      outcome: eventError(
+        'A confirmação ainda não está disponível na consulta de pagamentos. A notificação deve ser reenviada.',
+        502,
+      ),
+    };
   }
 
-  return { paidEnd, paidStart, paidPlan, paidPriceId, transactionId, paidAmount, invoice };
+  return {
+    kind: 'verified',
+    paidEnd,
+    paidStart,
+    paidPlan,
+    paidPriceId,
+    transactionId,
+    paidAmount,
+    invoice,
+  };
 }

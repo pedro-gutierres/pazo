@@ -9,7 +9,7 @@ import {
   consumeRateLimit,
   clearRateLimit,
   peekRateLimit,
-  tooManyRequestsResponse,
+  tooManyRequestsError,
 } from '../account';
 import type { RequestPortalContext } from '../account';
 import { getTenantById } from '../app/tenant';
@@ -122,7 +122,6 @@ export async function handleProfileRoutes(
 
   if (url.pathname === '/api/account/email' && request.method === 'PATCH') {
     const account = await authenticateAccount(request, env, portal);
-    if ('response' in account) return account.response;
     if (account.portal.kind === 'team') {
       return jsonResponse(
         { error: 'A alteração de e-mail é feita pelo titular ou no painel principal.' },
@@ -164,7 +163,6 @@ export async function handleProfileRoutes(
   // 2) ALTERAR PRÓPRIA SENHA (PBKDF2)
   if (url.pathname === '/api/account/password' && request.method === 'POST') {
     const account = await authenticateAccount(request, env, portal);
-    if ('response' in account) return account.response;
     const dbUser = account.user;
 
     try {
@@ -173,12 +171,12 @@ export async function handleProfileRoutes(
       // atômica antes de conferir a senha atual, e quem acerta zera a conta.
       const policy = AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER;
       const tooManyChanges = (retryAfterSeconds: number) =>
-        tooManyRequestsResponse(
+        tooManyRequestsError(
           'Muitas tentativas incorretas de senha. Aguarde alguns minutos antes de tentar novamente.',
           retryAfterSeconds,
         );
       const status = await peekRateLimit(env.DB, policy, userKey);
-      if (!status.allowed) return tooManyChanges(status.retryAfterSeconds);
+      if (!status.allowed) throw tooManyChanges(status.retryAfterSeconds);
 
       const body = await readJsonBody(request, accountPasswordBody, profileBodyLimit);
       const currentPassword = body.currentPassword ?? '';
@@ -192,7 +190,7 @@ export async function handleProfileRoutes(
       }
 
       const limit = await consumeRateLimit(env.DB, policy, userKey);
-      if (!limit.allowed) return tooManyChanges(limit.retryAfterSeconds);
+      if (!limit.allowed) throw tooManyChanges(limit.retryAfterSeconds);
 
       const validCurrent = await verifyPassword(currentPassword, dbUser.password_hash);
       if (!validCurrent) {
