@@ -221,6 +221,21 @@ export function AttendanceScreen({
         aria-label="Atendimento por canal"
         hidden={!state.visible}
       >
+        {actions.onTestAsCustomer && (
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="m-0 text-sm text-pz-muted">
+              Escolha o canal, ajuste como a IA responde e teste a conversa antes de ligar.
+            </p>
+            <button
+              type="button"
+              id="btnTestAsCustomer"
+              class={pz.secondary}
+              onClick={actions.onTestAsCustomer}
+            >
+              Testar como cliente
+            </button>
+          </div>
+        )}
         <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Canais de atendimento">
           {attendanceChannels.map((channel) => {
             const active = channel === state.selected;
@@ -370,18 +385,6 @@ export function AttendanceScreen({
           <p role="alert" class={pz.hint}>
             {state.offers.error}
           </p>
-        )}
-        {actions.onTestAsCustomer && (
-          <div class="flex justify-end">
-            <button
-              type="button"
-              id="btnTestAsCustomer"
-              class={pz.secondary}
-              onClick={actions.onTestAsCustomer}
-            >
-              Testar como cliente
-            </button>
-          </div>
         )}
       </section>
     </>
