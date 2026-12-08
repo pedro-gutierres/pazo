@@ -48,12 +48,23 @@ const env = {
   CLAUDE_ONBOARDING_MODEL: 'claude-sonnet-5-5',
 } as Env;
 
+/** O modelo devolve as perguntas em lista (um item por campo em aberto). */
+function asModelReply(reply: unknown): unknown {
+  const value = reply as { questions?: unknown };
+  if (!value || typeof value !== 'object' || Array.isArray(value.questions) || !value.questions)
+    return reply;
+  const questions = Object.entries(value.questions as Record<string, unknown>)
+    .filter(([, question]) => question)
+    .map(([field, question]) => ({ field, ...(question as object) }));
+  return { ...value, questions };
+}
+
 function fakeClaude(reply: unknown, seen: { body?: any; headers?: Headers } = {}) {
   return async (_url: string, init: RequestInit) => {
     seen.body = JSON.parse(String(init.body));
     seen.headers = new Headers(init.headers);
     return Response.json({
-      content: [{ type: 'text', text: JSON.stringify(reply) }],
+      content: [{ type: 'text', text: JSON.stringify(asModelReply(reply)) }],
       stop_reason: 'end_turn',
     });
   };
@@ -109,6 +120,36 @@ test('Passo: pede ao Sonnet a ficha em JSON com esquema e devolve a pergunta do 
   assert.match(seen.body.messages[0].content, /Barbearia, eu e mais 2 barbeiros/);
   // A instrução é fixa (cacheável) e lista os vocabulários permitidos por modelo.
   assert.match(seen.body.system[0].text, /orders_menu: pizzeria \(Pizzaria\)/);
+});
+
+test('Esquema da ficha cabe nos limites da API: sem união de tipos e perguntas em lista', async () => {
+  const schema = JSON.stringify(CREATION_OUTPUT_SCHEMA);
+  assert.equal(schema.includes('anyOf'), false);
+  assert.equal(schema.includes('"null"'), false);
+  assert.equal((CREATION_OUTPUT_SCHEMA as any).properties.questions.type, 'array');
+
+  // Texto vazio e certeza `unknown` viram "sem valor"; campo fora da lista fica sem pergunta.
+  const result = await runCreationStep(
+    env,
+    [{ question: 'Com o que você trabalha?', answer: 'Vendo curso online' }],
+    {
+      request: fakeClaude({
+        ...output({}),
+        sheet: {
+          ...output({}).sheet,
+          segment: { value: '', certainty: 'unknown' },
+          closes_by: { value: 'order', certainty: 'unknown' },
+        },
+        questions: [{ field: 'closes_by', text: 'Como o cliente compra de você?', options: [''] }],
+      }),
+    },
+  );
+  assert.deepEqual(result, {
+    kind: 'ask',
+    question: { text: 'Como o cliente compra de você?', options: [], field: 'closes_by' },
+    asked: 1,
+    max: 6,
+  });
 });
 
 test('Passo: sem a pergunta do modelo, usa a pergunta de reserva do campo', () => {

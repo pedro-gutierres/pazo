@@ -74,28 +74,50 @@ export const creationDecisionSchema = v.object({
 });
 export type CreationDecision = v.InferOutput<typeof creationDecisionSchema>;
 
+/** Campo da ficha; certeza `unknown` descarta o valor (o esquema do modelo não aceita `null`). */
 function sheetField<T extends v.GenericSchema>(value: T) {
-  return v.object({
-    value: v.nullable(value),
-    certainty: v.picklist(SHEET_CERTAINTIES),
-  });
+  return v.pipe(
+    v.object({
+      value: v.nullable(value),
+      certainty: v.picklist(SHEET_CERTAINTIES),
+    }),
+    v.transform((field) => (field.certainty === 'unknown' ? { ...field, value: null } : field)),
+  );
 }
 
+/**
+ * Texto da ficha. O esquema do modelo não aceita `null` em texto (a API limita os campos com
+ * união de tipos), então "sem valor" chega como texto vazio e vira `null` aqui.
+ */
+function sheetText(max: number) {
+  return v.pipe(
+    v.string(),
+    v.trim(),
+    v.maxLength(max),
+    v.transform((text) => text || null),
+  );
+}
+
+/** Pergunta do modelo; texto vazio quer dizer "campo resolvido, sem pergunta". */
 const modelQuestion = v.nullable(
-  v.object({
-    text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(300)),
-    options: v.pipe(
-      v.array(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80))),
-      v.maxLength(6),
-    ),
-  }),
+  v.pipe(
+    v.object({
+      text: v.pipe(v.string(), v.trim(), v.maxLength(300)),
+      options: v.pipe(
+        v.array(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+        v.maxLength(6),
+        v.transform((options) => options.filter(Boolean)),
+      ),
+    }),
+    v.transform((question) => (question.text ? question : null)),
+  ),
 );
 
 /** Resposta do modelo: a ficha inteira e uma pergunta pronta para cada campo decisivo em aberto. */
 export const creationModelOutput = v.object({
   sheet: v.object({
-    segment: sheetField(v.pipe(v.string(), v.maxLength(80))),
-    niche: sheetField(v.pipe(v.string(), v.maxLength(60))),
+    segment: sheetField(sheetText(80)),
+    niche: sheetField(sheetText(60)),
     closes_by: sheetField(v.picklist(CLOSES_BY)),
     offer: sheetField(v.picklist(SHEET_OFFERS)),
     fixed_price: sheetField(v.boolean()),
@@ -106,10 +128,10 @@ export const creationModelOutput = v.object({
     preorder: sheetField(v.boolean()),
     at_customer: sheetField(v.boolean()),
     team: sheetField(v.picklist(['solo', 'team'])),
-    name: sheetField(v.pipe(v.string(), v.maxLength(120))),
-    city: sheetField(v.pipe(v.string(), v.maxLength(120))),
-    address: sheetField(v.pipe(v.string(), v.maxLength(300))),
-    hours: sheetField(v.pipe(v.string(), v.maxLength(300))),
+    name: sheetField(sheetText(120)),
+    city: sheetField(sheetText(120)),
+    address: sheetField(sheetText(300)),
+    hours: sheetField(sheetText(300)),
   }),
   label: v.pipe(v.string(), v.maxLength(80)),
   questions: v.object(

@@ -208,11 +208,25 @@ async function createMessage(
   const header = response.headers.get('request-id') || '';
   const requestId = /^req_[A-Za-z0-9]{1,100}$/.test(header) ? header : undefined;
   if (!response.ok) {
+    // Tipo e mensagem do erro da Anthropic (ex.: esquema grande demais); sem eles, um 400 não
+    // diz o que mudar. A mensagem descreve o pedido, não traz a conversa do cliente.
+    const failure = (await response.json().catch(() => null)) as {
+      error?: { type?: unknown; message?: unknown };
+    } | null;
     logWarn('CLAUDE_ERROR', {
       tenant_id: options.tenantId,
       channel: options.channel,
       duration_ms: Date.now() - startedAt,
-      details: { http_status: response.status, request_id: requestId },
+      details: {
+        http_status: response.status,
+        request_id: requestId,
+        error_type:
+          typeof failure?.error?.type === 'string' ? failure.error.type.slice(0, 60) : undefined,
+        error_message:
+          typeof failure?.error?.message === 'string'
+            ? failure.error.message.slice(0, 300)
+            : undefined,
+      },
     });
     throw new ClaudeRequestError('CLAUDE_HTTP_ERROR', response.status, requestId);
   }

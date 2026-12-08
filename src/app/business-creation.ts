@@ -60,10 +60,10 @@ export function creationSystemPrompt(): string {
 Você recebe a conversa de criação (perguntas do Pazo e respostas do dono) e devolve:
 1. A ficha completa do negócio, refeita do zero a partir de TODA a conversa.
 2. Um rótulo curto do negócio em português ("Barbearia", "Pizzaria delivery").
-3. Para cada campo decisivo ainda sem certeza alta, uma pergunta curta para o dono. Para campo já resolvido, null.
+3. Uma lista de perguntas: para cada campo decisivo ainda sem certeza alta (${DECISIVE_FIELDS.join(', ')}), um item com o campo, uma pergunta curta para o dono e as opções. Campo já resolvido não entra na lista.
 
 ## Certeza
-Cada campo tem valor e certeza: high (o dono disse, ou é inequívoco pelo segmento), medium (provável), low (palpite), unknown (sem pista; valor null).
+Cada campo tem valor e certeza: high (o dono disse, ou é inequívoco pelo segmento), medium (provável), low (palpite), unknown (sem pista; nos campos de texto, deixe vazio; nos outros, qualquer valor, que será ignorado).
 Nunca invente: na dúvida, use medium ou low. O código só aceita high, então certeza alta errada cria o negócio errado.
 
 ## Campos
@@ -114,17 +114,16 @@ ${nicheLines()}
 
 // --- Esquema JSON da resposta (structured outputs) --------------------------------------------
 
-function nullable(schema: Record<string, unknown>): Record<string, unknown> {
-  return { anyOf: [schema, { type: 'null' }] };
-}
-
+// Sem união de tipos no esquema: a API limita quantos campos podem ter `null` e o tamanho da
+// gramática compilada. Certeza `unknown` quer dizer sem valor (o valor enviado é ignorado), texto
+// vazio também, e pergunta com texto vazio quer dizer nenhuma pergunta.
 function fieldSchema(value: Record<string, unknown>): Record<string, unknown> {
   return {
     type: 'object',
     additionalProperties: false,
     required: ['value', 'certainty'],
     properties: {
-      value: nullable(value),
+      value,
       certainty: { type: 'string', enum: ['high', 'medium', 'low', 'unknown'] },
     },
   };
@@ -155,12 +154,18 @@ const SHEET_SCHEMA_FIELDS: Record<keyof BusinessSheet, Record<string, unknown>> 
   hours: STRING,
 };
 
-const QUESTION_SCHEMA = nullable({
+// As perguntas vão numa lista (cada item diz o campo): um objeto por campo decisivo deixava a
+// gramática compilada grande demais para a API.
+const QUESTION_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['text', 'options'],
-  properties: { text: STRING, options: { type: 'array', items: STRING } },
-});
+  required: ['field', 'text', 'options'],
+  properties: {
+    field: { type: 'string', enum: [...DECISIVE_FIELDS] },
+    text: STRING,
+    options: { type: 'array', items: STRING },
+  },
+};
 
 export const CREATION_OUTPUT_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -176,12 +181,7 @@ export const CREATION_OUTPUT_SCHEMA: Record<string, unknown> = {
       ),
     },
     label: STRING,
-    questions: {
-      type: 'object',
-      additionalProperties: false,
-      required: [...DECISIVE_FIELDS],
-      properties: Object.fromEntries(DECISIVE_FIELDS.map((field) => [field, QUESTION_SCHEMA])),
-    },
+    questions: { type: 'array', items: QUESTION_SCHEMA },
   },
 };
 
@@ -240,6 +240,24 @@ export interface CreationStepOptions {
   request?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
+/** A lista de perguntas do modelo vira uma pergunta (ou `null`) por campo decisivo. */
+function questionsByField(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const output = raw as { questions?: unknown };
+  const list = Array.isArray(output.questions)
+    ? (output.questions as Record<string, unknown>[])
+    : [];
+  const questions = Object.fromEntries(
+    DECISIVE_FIELDS.map((field) => {
+      const item = list.find(
+        (entry) => typeof entry?.field === 'string' && entry.field.toLowerCase() === field,
+      );
+      return [field, item ? { text: item.text, options: item.options } : null];
+    }),
+  );
+  return { ...output, questions };
+}
+
 export async function readCreationSheet(
   env: Env,
   turns: readonly CreationTurn[],
@@ -257,7 +275,7 @@ export async function readCreationSheet(
     creationSystemPrompt(),
     transcript(turns),
   );
-  const parsed = v.safeParse(creationModelOutput, raw);
+  const parsed = v.safeParse(creationModelOutput, questionsByField(raw));
   if (!parsed.success) {
     throw new AppError(502, 'CREATION_UNREADABLE', 'Não entendi direito. Pode contar de novo?');
   }
