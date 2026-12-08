@@ -162,6 +162,10 @@ export const lineIcons = {
     { tag: 'path', attrs: { d: 'M6 8h12l1 12H5L6 8z' } },
     { tag: 'path', attrs: { d: 'M9 8V6a3 3 0 016 0v2' } },
   ],
+  receipt: [
+    { tag: 'path', attrs: { d: 'M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3v-17z' } },
+    { tag: 'path', attrs: { d: 'M9 8h6M9 11.5h6M9 15h3.5' } },
+  ],
   printer: [
     { tag: 'path', attrs: { d: 'M7 8V4.5h10V8' } },
     { tag: 'rect', attrs: { x: '4', y: '8', width: '16', height: '8', rx: '2' } },

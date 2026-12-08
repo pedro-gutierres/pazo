@@ -17,15 +17,11 @@ export type CreationScreenProps = {
 const OUT_MESSAGES: Record<CreationOutReason, { title: string; body: string }> = {
   closes_elsewhere: {
     title: 'Acho que o Pazo não é para você agora',
-    body: 'Hoje o Pazo funciona melhor quando a conversa termina em venda: horário marcado, pedido ou contato qualificado. Pelo que você contou, seus clientes fecham em outro lugar, e eu não quero te entregar algo pela metade.',
+    body: 'Hoje o Pazo funciona melhor quando a conversa termina em venda: horário marcado, pedido, orçamento aprovado ou contato qualificado. Pelo que você contou, seus clientes fecham em outro lugar, e eu não quero te entregar algo pela metade.',
   },
   unsupported: {
     title: 'Ainda não consigo te ajudar com isso',
-    body: 'O Pazo funciona melhor quando a conversa no WhatsApp ou no Instagram termina em venda: horário marcado, pedido, link de compra ou contato qualificado. Pelo que você contou, não é o caso do seu negócio.',
-  },
-  not_ready: {
-    title: 'Orçamento pelo WhatsApp chega em breve',
-    body: 'Pelo que você contou, seus clientes fecham depois de um orçamento. Essa parte do Pazo fica pronta nos próximos dias, e aí você monta o seu por aqui.',
+    body: 'O Pazo funciona melhor quando a conversa no WhatsApp ou no Instagram termina em venda: horário marcado, pedido, orçamento aprovado, link de compra ou contato qualificado. Pelo que você contou, não é o caso do seu negócio.',
   },
 };
 

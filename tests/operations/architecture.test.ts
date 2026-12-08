@@ -249,6 +249,30 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
       'Lista de pedidos do negócio (com ou sem filtro de status) acompanhada de count(*) OVER ().',
   },
   {
+    file: 'src/verticals/quotes/quotes-repo.ts',
+    limit: 300,
+    occurrences: 1,
+    reason: 'Lista de orçamentos do negócio acompanhada de count(*) OVER () e aviso na tela.',
+  },
+  {
+    file: 'src/verticals/quotes/quotes-repo.ts',
+    limit: 5,
+    occurrences: 1,
+    reason: 'Orçamentos em andamento de uma conversa, lidos pela IA (uma conversa tem poucos).',
+  },
+  {
+    file: 'src/verticals/quotes/quotes-repo.ts',
+    limit: 20,
+    occurrences: 1,
+    reason: 'Teto de fotos e áudios recentes ligados de uma vez a um orçamento.',
+  },
+  {
+    file: 'src/verticals/quotes/quotes-repo.ts',
+    limit: 50,
+    occurrences: 1,
+    reason: 'Lote da rotina de retomada de orçamentos; o restante sai na próxima rodada.',
+  },
+  {
     file: 'src/crm/integration-deliveries-repo.ts',
     limit: 1000,
     occurrences: 1,

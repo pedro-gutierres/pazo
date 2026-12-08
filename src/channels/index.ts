@@ -243,3 +243,10 @@ export {
   disconnectInstagramConnection,
   type StartInstagramOAuthResult,
 } from './instagram/instagram-connect-service';
+
+export {
+  BUSINESS_NOTICE_WINDOW_MS,
+  conversationLastInboundMs,
+  sendBusinessNotice,
+  type BusinessNoticeResult,
+} from './core/business-notice';

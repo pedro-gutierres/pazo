@@ -41,6 +41,10 @@ const formCopy: Record<OfferForm, { description: string; columns: [string, strin
     description: 'O que o cliente pode pedir, com preço e opções.',
     columns: ['Preço', 'Seção'],
   },
+  quote_service: {
+    description: 'O que você orça, com as perguntas que a IA faz antes de te passar o caso.',
+    columns: ['Preço', 'Perguntas'],
+  },
 };
 
 function description(state: CatalogScreenState) {

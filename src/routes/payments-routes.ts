@@ -1,5 +1,6 @@
 import type { RequestPortalContext } from '../account';
 import { syncOrderPaymentFromCharge } from '../app/orders';
+import { syncQuotePaymentFromCharge } from '../app/quotes';
 import { requireSession } from '../app/workspace-session';
 import { chargeResolutionBody, listPendingCharges, submitChargeResolution } from '../payments';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -26,6 +27,8 @@ export async function handlePaymentsRoutes(
   const result = await submitChargeResolution(env, tenant.id, actor, body, ctx);
   if (result.subject_type === 'order') {
     await syncOrderPaymentFromCharge(env.DB, tenant.id, result.subject_id, result.confirmed);
+  } else if (result.subject_type === 'quote') {
+    await syncQuotePaymentFromCharge(env.DB, tenant.id, result.subject_id, result.confirmed);
   }
   return jsonResponse(result);
 }

@@ -3,6 +3,7 @@ import {
   defaultProductKind,
   defaultServiceModality,
 } from '../../account/business-profile-contract';
+import { defaultQuoteQuestions } from '../../shared/quotes-contract';
 import { showToast } from '../core/feedback';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
@@ -13,6 +14,8 @@ import type { CatalogScreenState, OfferForm } from './catalog-types';
 export interface CatalogPhotoFlowContext {
   getPage: () => OfferPage;
   getForm: () => OfferForm;
+  /** Vocabulário do negócio, para as perguntas padrão do serviço sob orçamento. */
+  getNiche: () => string | null | undefined;
   getScope: () => string;
   getData: () => CatalogData | undefined;
   isWriting: () => boolean;
@@ -78,31 +81,41 @@ export async function runConfirmCatalogPhotoImport(ctx: CatalogPhotoFlowContext)
         revision: latest.revision,
       };
       const payload =
-        form === 'service'
+        form === 'quote_service'
           ? {
               ...common,
               kind: 'service' as const,
-              duration: draft.duration_minutes ? String(draft.duration_minutes) : '30',
-              pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
-              price,
-              modality: defaultServiceModality({ offerings: latest.offerings }),
+              // Preço lido na foto vira valor inicial; sem preço, fica sob orçamento.
+              ...(price
+                ? { price_type: 'from' as const, price }
+                : { price_type: 'quote' as const }),
+              questions: [...defaultQuoteQuestions(ctx.getNiche())],
             }
-          : isOrders
+          : form === 'service'
             ? {
                 ...common,
-                price,
-                ...(!draft.price_cents && draft.option_groups?.length
-                  ? { price_type: 'by_option' as const }
-                  : {}),
-                confirm_incomplete: true,
-              }
-            : {
-                ...common,
-                kind: defaultProductKind({ offerings: latest.offerings }),
+                kind: 'service' as const,
+                duration: draft.duration_minutes ? String(draft.duration_minutes) : '30',
                 pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
                 price,
-                confirm_incomplete: true,
-              };
+                modality: defaultServiceModality({ offerings: latest.offerings }),
+              }
+            : isOrders
+              ? {
+                  ...common,
+                  price,
+                  ...(!draft.price_cents && draft.option_groups?.length
+                    ? { price_type: 'by_option' as const }
+                    : {}),
+                  confirm_incomplete: true,
+                }
+              : {
+                  ...common,
+                  kind: defaultProductKind({ offerings: latest.offerings }),
+                  pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
+                  price,
+                  confirm_incomplete: true,
+                };
       const updated = await catalogApi.save(activeScope, undefined, payload);
       ctx.storeCatalog(updated);
       if (isOrders && updated.item?.id && draft.option_groups?.length) {

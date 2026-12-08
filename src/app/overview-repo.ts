@@ -56,6 +56,7 @@ const emptyMetrics = (): Metrics => ({
   orders_preparing: 0,
   orders_revenue_cents: 0,
   orders_avg_prep_minutes: 0,
+  quotes_waiting: 0,
 });
 
 const leadCtes = `cohort AS MATERIALIZED (
@@ -108,16 +109,20 @@ export async function aggregateMetrics(
         coalesce(round(avg(CASE WHEN o.completed_at IS NOT NULL AND o.created_at>=datetime(?2) AND o.created_at<datetime(?3)
           THEN (unixepoch(o.completed_at)-unixepoch(o.created_at))/60.0 END)),0) AS orders_avg_prep_minutes
       FROM orders o JOIN scope s ON s.id=o.tenant_id GROUP BY o.tenant_id
+    ), quote_stats AS (
+      SELECT q.tenant_id,count(*) AS waiting FROM quotes q JOIN scope s ON s.id=q.tenant_id
+      WHERE q.status='waiting' GROUP BY q.tenant_id
     )
     SELECT s.id,coalesce(l.leads,0) AS leads,coalesce(l.paid,0) AS paid,coalesce(l.organic,0) AS organic,
       coalesce(l.rule,0) AS rule,coalesce(l.unattributed,0) AS unattributed,coalesce(l.converted_leads,0) AS converted_leads,
       coalesce(b.total,0) AS appointments,coalesce(c.total,0) AS confirmed,
       coalesce(v.total,0) AS sales,coalesce(v.cents,0) AS revenue_cents,coalesce(r.total,0) AS responses,
       coalesce(os.orders,0) AS orders,coalesce(os.orders_preparing,0) AS orders_preparing,
-      coalesce(os.orders_revenue_cents,0) AS orders_revenue_cents,coalesce(os.orders_avg_prep_minutes,0) AS orders_avg_prep_minutes
+      coalesce(os.orders_revenue_cents,0) AS orders_revenue_cents,coalesce(os.orders_avg_prep_minutes,0) AS orders_avg_prep_minutes,
+      coalesce(qs.waiting,0) AS quotes_waiting
     FROM scope s LEFT JOIN leads l ON l.tenant_id=s.id LEFT JOIN bookings b ON b.tenant_id=s.id
     LEFT JOIN confirmations c ON c.tenant_id=s.id LEFT JOIN sales v ON v.tenant_id=s.id LEFT JOIN responses r ON r.tenant_id=s.id
-    LEFT JOIN order_stats os ON os.tenant_id=s.id`)
+    LEFT JOIN order_stats os ON os.tenant_id=s.id LEFT JOIN quote_stats qs ON qs.tenant_id=s.id`)
     .bind(userId, period.start, period.end, ...scope.binds)
     .all<Metrics & { id: string }>();
   return new Map(results.map(({ id, ...metrics }) => [id, metrics]));
@@ -273,6 +278,7 @@ export async function accountOverview(
       pending_claims:
         parseWorkspaceModules(tenant).crm ||
         tenant.vertical === 'orders' ||
+        tenant.vertical === 'quotes' ||
         tenant.vertical === 'store'
           ? Number(tenant.pending_claims)
           : 0,

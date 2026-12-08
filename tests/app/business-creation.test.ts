@@ -122,7 +122,7 @@ test('Passo: sem a pergunta do modelo, usa a pergunta de reserva do campo', () =
   assert.deepEqual(blank.kind === 'ask' && blank.question.options, []);
 });
 
-test('Passo: fora do alvo não cria e orçamento espera a vertical ficar pronta', () => {
+test('Passo: fora do alvo não cria e orçamento cria o modelo de Orçamentos', () => {
   assert.deepEqual(decideCreationStep(output({ closes_by: high('elsewhere') }), 1), {
     kind: 'out',
     reason: 'closes_elsewhere',
@@ -140,7 +140,7 @@ test('Passo: fora do alvo não cria e orçamento espera a vertical ficar pronta'
       }),
       1,
     ),
-    { kind: 'out', reason: 'not_ready' },
+    { kind: 'create', preset: 'quotes_services' },
   );
 });
 

@@ -7,7 +7,7 @@ import {
   getBusinessPreset,
   presetAllowsNiche,
   presetVerticals,
-  type CreatablePresetId,
+  type PresetId,
 } from '../shared/business-presets';
 import {
   getClientVertical,
@@ -47,7 +47,7 @@ function workspaceName(raw: string | undefined): string | undefined {
   return name;
 }
 
-function nicheForPreset(presetId: CreatablePresetId, niche: string | null | undefined) {
+function nicheForPreset(presetId: PresetId, niche: string | null | undefined) {
   const value = niche ?? null;
   if (!presetAllowsNiche(presetId, value))
     throw new Error('Esse tipo de negócio não combina com o que foi montado.');
@@ -109,7 +109,7 @@ export async function listUserWorkspaces(
 }
 
 function workspaceGrowthAddons(
-  presetId: CreatablePresetId,
+  presetId: PresetId,
   nicheTemplate: string | null,
   addons: readonly GrowthAddonId[] | undefined,
 ): GrowthAddonId[] {

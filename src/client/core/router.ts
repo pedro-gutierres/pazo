@@ -154,6 +154,13 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     loadModule: () => import('../verticals/orders/orders-page'),
     enter: enterAndFocus,
   },
+  orcamentos: {
+    title: 'Orçamentos',
+    view: 'viewQuotes',
+    requiredAddon: 'quotes',
+    loadModule: () => import('../verticals/quotes/quotes-page'),
+    enter: enterAndFocus,
+  },
   pessoas: {
     title: 'Equipe',
     view: 'viewPeople',

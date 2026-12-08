@@ -1,4 +1,4 @@
-import type { CreatablePresetId } from '../shared/business-presets';
+import type { PresetId } from '../shared/business-presets';
 import type { GrowthAddonId, VerticalId } from '../shared/vertical-contract';
 
 export type OverviewPeriod = { start: string; end: string };
@@ -19,6 +19,7 @@ export type OverviewMetrics = {
   orders_preparing: number;
   orders_revenue_cents: number;
   orders_avg_prep_minutes: number;
+  quotes_waiting: number;
 };
 
 export type OverviewSetupSteps = {
@@ -40,7 +41,7 @@ export type OverviewWorkspace = {
   slug: string;
   name: string;
   owns: boolean;
-  preset_id?: CreatablePresetId;
+  preset_id?: PresetId;
   vertical?: VerticalId;
   addons?: GrowthAddonId[];
   metrics: OverviewMetrics;

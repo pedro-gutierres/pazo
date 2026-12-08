@@ -75,9 +75,15 @@ export function commercialAccess(
   const requiresCatalog = isServiceBooking(rule);
   const setup = businessSetup(config, tenant.catalog);
   const settings_missing = workspaceSettingsMissing(config, modules);
-  const isOrdersPrimary = tenant.vertical === 'orders';
+  // Pedidos e Orçamentos só atendem com algo cadastrado na própria página de ofertas.
+  const needsOwnOffers = tenant.vertical === 'orders' || tenant.vertical === 'quotes';
   const hasBookableOffer = !requiresCatalog || bookableCatalogServices(tenant.catalog).length > 0;
-  const hasOrdersMenu = !isOrdersPrimary || hasCatalogProducts(tenant);
+  const hasOwnOffers =
+    !needsOwnOffers ||
+    tenant.catalog.some(
+      (item) =>
+        item.checked !== false && item.vertical === tenant.vertical && Boolean(item.name?.trim()),
+    );
   const closerReady = !ruleMeeting(rule) || rule?.professional_active === true;
   const connected =
     channel === 'instagram'
@@ -89,7 +95,7 @@ export function commercialAccess(
   if (!setup.has_business_info) blockers.push('business_info');
   if (requiresAgenda && !modules.agenda) blockers.push('agenda_setup');
   if (!hasBookableOffer) blockers.push('bookable_offer');
-  if (!hasOrdersMenu) blockers.push('orders_catalog');
+  if (!hasOwnOffers) blockers.push('offer_catalog');
   if (rule?.catalog_ready === false) blockers.push('catalog_items');
   if (requiresAgenda && modules.agenda && !hasPreparedAgenda(tenant)) blockers.push('agenda');
   if (!closerReady) blockers.push('closer_professional');
@@ -99,7 +105,7 @@ export function commercialAccess(
       Boolean(rule) &&
       setup.has_business_info &&
       hasBookableOffer &&
-      hasOrdersMenu &&
+      hasOwnOffers &&
       closerReady &&
       rule?.catalog_ready !== false,
     whatsapp: channel === 'whatsapp' && connected && Boolean(tenant.whatsapp?.diagnosed_at),

@@ -108,7 +108,6 @@ async function play(entry: CreationCase, env: Env) {
 }
 
 function matches(expected: Expected, result: string, created: unknown): boolean {
-  if (expected === 'quotes_services') return result === 'out:not_ready';
   if (expected.startsWith('out:')) return result === expected;
   return result === 'created' && created === expected;
 }

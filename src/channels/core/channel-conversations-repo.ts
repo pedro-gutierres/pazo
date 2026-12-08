@@ -539,3 +539,43 @@ export async function saveHumanChannelOutbound(
     )
     .run();
 }
+
+/** Conversa de qualquer canal, com a hora da última mensagem do cliente em epoch ms. */
+export async function businessNoticeConversation(
+  db: D1Database,
+  tenantId: string,
+  conversationId: string,
+): Promise<(ChannelConversation & { last_inbound_ms: number | null }) | null> {
+  return db
+    .prepare(`SELECT ${conversationFields},
+      CASE WHEN c.last_inbound_at IS NULL THEN NULL
+        ELSE CAST(round((julianday(c.last_inbound_at)-2440587.5)*86400000) AS INTEGER) END AS last_inbound_ms
+    FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id
+    WHERE c.id=?1 AND c.tenant_id=?2`)
+    .bind(conversationId, tenantId)
+    .first<ChannelConversation & { last_inbound_ms: number | null }>();
+}
+
+/** Aviso do negócio enviado: fica no histórico como mensagem do atendimento, sem pausar a IA. */
+export async function saveBusinessNoticeOutbound(
+  db: D1Database,
+  conversation: ChannelConversation,
+  text: string,
+  externalMessageId: string,
+): Promise<void> {
+  await db
+    .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,
+    wa_message_id,external_message_id,body,status)
+    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,?8,'sent')`)
+    .bind(
+      conversation.tenant_id,
+      conversation.channel,
+      conversation.channel_account_id,
+      conversation.id,
+      conversation.external_contact_id,
+      conversation.channel === 'whatsapp' ? externalMessageId : null,
+      externalMessageId,
+      text,
+    )
+    .run();
+}

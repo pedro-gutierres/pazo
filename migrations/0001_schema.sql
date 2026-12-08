@@ -70,9 +70,9 @@ CREATE TABLE tenants (
   slug TEXT, owner_user_id INTEGER REFERENCES users(id),
   -- Modelo do negócio (src/shared/business-presets.ts): única fonte da estrutura, travado na criação.
   preset_id TEXT NOT NULL DEFAULT 'agenda_services'
-    CHECK(preset_id IN ('agenda_services','agenda_services_products','orders_menu','orders_retail','link_sales','consultive_leads')),
+    CHECK(preset_id IN ('agenda_services','agenda_services_products','orders_menu','orders_retail','link_sales','consultive_leads','quotes_services')),
   -- Motor principal derivado do modelo (presetVerticalSql); não é gravável.
-  vertical TEXT GENERATED ALWAYS AS (CASE preset_id WHEN 'agenda_services' THEN 'agenda' WHEN 'agenda_services_products' THEN 'agenda' WHEN 'orders_menu' THEN 'orders' WHEN 'orders_retail' THEN 'orders' WHEN 'link_sales' THEN 'store' WHEN 'consultive_leads' THEN 'consultive' END) VIRTUAL,
+  vertical TEXT GENERATED ALWAYS AS (CASE preset_id WHEN 'agenda_services' THEN 'agenda' WHEN 'agenda_services_products' THEN 'agenda' WHEN 'orders_menu' THEN 'orders' WHEN 'orders_retail' THEN 'orders' WHEN 'link_sales' THEN 'store' WHEN 'consultive_leads' THEN 'consultive' WHEN 'quotes_services' THEN 'quotes' END) VIRTUAL,
   niche_template TEXT,
   monthly_responses_limit INTEGER
     CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0))
@@ -351,7 +351,7 @@ CREATE INDEX idx_consultive_channel_rule ON consultive_channel_rules(rule_id) WH
 CREATE TABLE catalog_items (
   id TEXT NOT NULL,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store','orders')),
+  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store','orders','quotes')),
   kind TEXT NOT NULL DEFAULT 'service' CHECK(kind IN ('service','physical','digital')),
   name TEXT NOT NULL,
   category TEXT,
@@ -1759,6 +1759,77 @@ CREATE TABLE order_drafts (
   notes TEXT,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (tenant_id, conversation_id)
+);
+
+-- [8. Vertical: Quotes (Orçamentos)]
+CREATE TABLE quotes_attendance (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  validity_days INTEGER NOT NULL DEFAULT 7 CHECK(validity_days BETWEEN 1 AND 90),
+  conditions TEXT,
+  deposit_percent INTEGER NOT NULL DEFAULT 0 CHECK(deposit_percent BETWEEN 0 AND 100),
+  pix_key TEXT,
+  pix_recipient_name TEXT,
+  follow_up INTEGER NOT NULL DEFAULT 1 CHECK(follow_up IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE quote_service_details (
+  tenant_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  questions_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(questions_json) AND json_type(questions_json)='array'),
+  PRIMARY KEY (tenant_id, item_id),
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog_items(tenant_id, id) ON DELETE CASCADE
+);
+CREATE TABLE quotes (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  quote_number INTEGER NOT NULL CHECK(quote_number > 0),
+  contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+  conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+  channel TEXT CHECK(channel IS NULL OR channel IN ('whatsapp','instagram')),
+  customer_name TEXT,
+  catalog_item_id TEXT,
+  service_name TEXT NOT NULL,
+  answers_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(answers_json) AND json_type(answers_json)='array'),
+  summary TEXT,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','sent','approved','done','declined')),
+  note TEXT,
+  valid_until TEXT,
+  agreed_date TEXT,
+  chosen_option_id TEXT,
+  approved_cents INTEGER CHECK(approved_cents IS NULL OR approved_cents > 0),
+  deposit_cents INTEGER CHECK(deposit_cents IS NULL OR deposit_cents > 0),
+  payment_status TEXT NOT NULL DEFAULT 'none' CHECK(payment_status IN ('none','pending','informed','paid')),
+  decline_reason TEXT,
+  sent_at TEXT,
+  follow_up_due_at TEXT,
+  follow_up_sent_at TEXT,
+  approved_at TEXT,
+  declined_at TEXT,
+  done_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(tenant_id, quote_number),
+  CHECK(status NOT IN ('approved','done') OR approved_cents IS NOT NULL)
+);
+CREATE INDEX idx_quotes_tenant_status ON quotes(tenant_id, status, created_at DESC);
+CREATE INDEX idx_quotes_tenant_conversation ON quotes(tenant_id, conversation_id, created_at DESC) WHERE conversation_id IS NOT NULL;
+CREATE INDEX idx_quotes_follow_up ON quotes(follow_up_due_at) WHERE status='sent' AND follow_up_sent_at IS NULL AND follow_up_due_at IS NOT NULL;
+CREATE TABLE quote_options (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  quote_id TEXT NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  price_cents INTEGER NOT NULL CHECK(price_cents > 0),
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_quote_options_quote ON quote_options(tenant_id, quote_id, position);
+CREATE TABLE quote_media (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  quote_id TEXT NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  media_type TEXT NOT NULL CHECK(media_type IN ('image','audio')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (quote_id, message_id)
 );
 
 -- ============================================================================

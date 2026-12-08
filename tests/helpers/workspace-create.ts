@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import type { CreationDecision } from '../../src/app/business-creation-contract';
-import type { CreatablePresetId } from '../../src/shared/business-presets';
+import type { PresetId } from '../../src/shared/business-presets';
 import type { GrowthAddonId, VerticalId } from '../../src/shared/vertical-contract';
 
 /** Opções curtas dos testes para montar o corpo de POST /api/workspaces. */
@@ -12,16 +12,17 @@ export interface TestWorkspaceShape {
   health?: boolean;
 }
 
-const PRESET_BY_VERTICAL: Record<VerticalId, CreatablePresetId> = {
+const PRESET_BY_VERTICAL: Record<VerticalId, PresetId> = {
   // A Agenda dos testes vende serviço e produto: usa o modelo com as duas páginas de oferta.
   agenda: 'agenda_services_products',
   consultive: 'consultive_leads',
   store: 'link_sales',
   orders: 'orders_menu',
+  quotes: 'quotes_services',
 };
 
 /** Modelo mais simples de cada tipo, para os testes que gravam o negócio direto no banco. */
-export function testDefaultPreset(vertical: VerticalId): CreatablePresetId {
+export function testDefaultPreset(vertical: VerticalId): PresetId {
   return vertical === 'agenda' ? 'agenda_services' : PRESET_BY_VERTICAL[vertical];
 }
 

@@ -99,6 +99,9 @@ export function professionalOffersService(professional: ProfessionalRecord, serv
 }
 
 export function catalogPending(item: CatalogItem): string[] {
+  if (item.vertical === 'quotes') {
+    return item.price_type === 'from' && !readCatalogPrice(item) ? ['Preço inicial'] : [];
+  }
   if (item.kind && item.kind !== 'service') return catalogProductPending(item);
   const missing: string[] = [];
   if (durationMinutes(item.duration) === null) missing.push('Duração');

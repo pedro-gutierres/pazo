@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import type { RuleSummary } from '../rules/contract';
-import type { CreatablePresetId } from '../shared/business-presets';
+import type { PresetId } from '../shared/business-presets';
 import { GROWTH_ADDON_IDS, type GrowthAddonId, type VerticalId } from '../shared/vertical-contract';
 import type {
   BusinessOffering,
@@ -18,7 +18,7 @@ import type {
  */
 export interface WorkspaceCreateInput {
   name: string;
-  preset_id: CreatablePresetId;
+  preset_id: PresetId;
   niche_template: string | null;
   /** Ferramentas de crescimento iniciais; sem a lista, valem as padrão do tipo e do vocabulário. */
   addons?: GrowthAddonId[];
@@ -47,7 +47,7 @@ export type AttendanceBlocker =
   | 'agenda'
   | 'catalog_items'
   | 'closer_professional'
-  | 'orders_catalog'
+  | 'offer_catalog'
   | 'whatsapp_connection'
   | 'instagram_connection';
 
@@ -84,7 +84,7 @@ export interface WorkspaceAccess {
   can_read_history: boolean;
   can_operate: boolean;
   readiness: WorkspaceReadiness;
-  preset_id?: CreatablePresetId;
+  preset_id?: PresetId;
   vertical?: VerticalId;
   niche_template?: string | null;
   addons?: GrowthAddonId[];

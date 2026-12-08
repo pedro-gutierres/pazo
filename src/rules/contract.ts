@@ -208,9 +208,26 @@ type OrdersAttendanceSteps = {
   faq_items?: FaqItem[];
 };
 
+type QuotesAttendanceSteps = {
+  vertical: 'quotes';
+  validity_days: number;
+  conditions: string;
+  deposit_percent: number;
+  pix_key: string;
+  pix_recipient_name: string;
+  follow_up: boolean;
+  faq_items?: FaqItem[];
+};
+
 export type AttendanceDefinition = {
   behavior?: RuleBehavior;
-  steps: ServiceBooking | Qualification | ProductSales | SupportPlaybook | OrdersAttendanceSteps;
+  steps:
+    | ServiceBooking
+    | Qualification
+    | ProductSales
+    | SupportPlaybook
+    | OrdersAttendanceSteps
+    | QuotesAttendanceSteps;
 };
 
 export type RuleDefinition = AttendanceDefinition;

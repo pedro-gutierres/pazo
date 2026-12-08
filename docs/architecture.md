@@ -64,6 +64,23 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `definir_endereco_pedido` (usando `contact_addresses`), `calcular_total_pedido`, `fechar_pedido`
   e `registrar_comprovante_pagamento` ao motor único (produção e simulador), com 7 modelos de nicho
   (pizzaria, hamburgueria, marmitaria, açaiteria, comida japonesa, confeitaria e loja de bairro).
+- A vertical **Orçamentos** (`src/verticals/quotes/`, rotas `/api/quotes*`, contrato puro em
+  `src/shared/quotes-contract.ts`, tela `#orcamentos` em `src/client/verticals/quotes/`) é dona de
+  `quotes_attendance`, `quote_service_details`, `quotes`, `quote_options` e `quote_media`. O
+  serviço orçado é um item `service` da vertical `quotes` (preço "Sob orçamento" ou "A partir de")
+  com até 8 perguntas de coleta; a Agenda ignora esses itens (`isAgendaService`). A IA usa
+  `ver_servicos_orcamento`, `registrar_pedido_orcamento` (junta as fotos e áudios dos últimos 2
+  dias), `anexar_ao_orcamento`, `responder_orcamento` e `registrar_comprovante_pagamento`
+  (sinal, `subject_type='quote'`), nunca fala preço e não grava nada no simulador. O dono
+  responde o valor (até 4 opções) em `PATCH /api/quotes/:id` (`price`, `approve`, `done`,
+  `decline`, `agreed_date`); o orçamento sai pelo aviso do negócio e, se não sair, a resposta
+  traz `delivery` e o texto para o dono copiar. A retomada é uma só, cerca de 20 h depois do
+  envio e sempre antes de a janela de 24 h do canal fechar (`quoteFollowUpDueMs`), pela rotina
+  de minuto `quote_follow_ups`; é dispensada se o cliente respondeu ou a IA está pausada.
+- **Aviso do negócio** (`src/channels/core/business-notice.ts`): `sendBusinessNotice` manda um
+  texto do negócio numa conversa (WhatsApp ou Instagram) fora do motor de resposta, só dentro da
+  janela de 24 h aberta pela última mensagem do cliente, sem pausar a IA, e grava a mensagem no
+  histórico. Devolve `window_closed`, `not_connected` ou `failed` quando não envia.
 - **Pagamentos nível 0 (`src/payments/receipt-reader.ts` e `charges-repo.ts`):** a IA confere
   valor, recebedor, data e duplicidade do código de transação (`proof_reference`), grava
   `status='informed'` com `proof_data_json` e nunca informa "confirmado" antes do toque do dono em
@@ -71,7 +88,7 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   atomicamente para `payment_status='paid'` e `charges.status='confirmed'` ao avançar para `done`.
 - **Modelo do negócio (`tenants.preset_id`):** cada negócio nasce de um dos modelos de
   `src/shared/business-presets.ts` (`agenda_services`, `agenda_services_products`, `orders_menu`,
-  `orders_retail`, `link_sales`, `consultive_leads`), escolhido na criação e travado depois.
+  `orders_retail`, `link_sales`, `consultive_leads`, `quotes_services`), escolhido na criação e travado depois.
   O modelo é a fonte única: `tenants.vertical` é uma coluna gerada a partir dele, e o modelo diz
   quais motores entram juntos (Agenda com produtos soma a Loja; o Consultivo soma a Agenda para
   marcar visitas e reuniões), quais páginas de oferta existem (`services`, `products`, `menu`) e
@@ -84,7 +101,8 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   página fora do modelo, item de outra página e campo de outro formulário. Os formulários saem da
   vertical dona da página: serviço (Agenda: duração, modalidade, quem atende, pagamento
   antecipado), produto (Loja: físico ou digital, link de compra ou instruções) e item de pedido
-  (Pedidos: seção, preço fixo ou pelas opções e os grupos de opções). Onde a venda fecha pelo
+  (Pedidos: seção, preço fixo ou pelas opções e os grupos de opções) e serviço sob orçamento
+  (Orçamentos: "Sob orçamento" ou "A partir de" e as perguntas de coleta). Onde a venda fecha pelo
   link (`link_sales`, `requiresCheckoutLink`), todo produto precisa do link. A importação por
   foto também recebe `page` e lê a imagem conforme a página.
   `Tenant.addon_attendance_snapshots` carrega as preferências dos motores secundários para o
@@ -105,8 +123,9 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   Pedidos (entrega, retirada, encomenda) e ferramentas de crescimento num lote só. Enquanto o
   negócio está vazio (sem item na oferta, canal conectado ou conversa), o titular pode contar de
   novo pelo cartão em Meus negócios: `POST /api/workspace/rebuild` remonta o negócio no mesmo endereço com
-  uma nova decisão. Orçamentos (`quotes_services`) ainda não é criado: as perguntas avisam que
-  chega em breve.
+  uma nova decisão. Quem fecha por orçamento aprovado nasce em Orçamentos (`quotes_services`).
+- A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
+  Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio
   (tela Conexões → Avançado), sem exigir o complemento de Tráfego (`tracking`) ligado.
 - O motor combina `attendance_settings` (dono: `attendance`) com a vertical principal e os
@@ -150,7 +169,8 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   chega depois (outra pessoa ou a rotina de 14 dias) recebe 409.
 - Listas de trabalho e históricos com corte fixo trazem o total junto
   (`count(*) OVER ()`, em `src/shared/list-total.ts`): "Para confirmar" e "A receber"
-  (`to_confirm_total`, `to_receive_total`, 100 cada, os mais antigos primeiro),
+  (`to_confirm_total`, `to_receive_total`, 100 cada, os mais antigos primeiro), orçamentos
+  (`total`, 300),
   pagamentos informados (`total`, 100), auditoria do follow-up (`upcoming_total`,
   `recent_total`, 30) e histórico de disparos (`deliveries_total`, 30). O painel conta o
   total no título e avisa "Mostrando X de Y" quando corta (`PartialListNote`).

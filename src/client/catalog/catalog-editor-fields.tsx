@@ -62,7 +62,7 @@ function FilteredInput({ chars, format, class: className, ...rest }: FilteredInp
   return <input ref={input} type="text" class={cx(controlClass, 'h-11', className)} {...rest} />;
 }
 
-function PriceFields({
+export function PriceFields({
   kind,
   values,
   hidden,

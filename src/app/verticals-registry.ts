@@ -24,6 +24,17 @@ import {
   seedOrdersAttendanceStatement,
   syncOrderPaymentFromCharge,
 } from '../verticals/orders';
+import {
+  applyQuoteAction,
+  getQuotesAttendanceState,
+  listWorkspaceQuotes,
+  quotesSummary,
+  quotesVertical,
+  runQuoteFollowUps,
+  saveQuotesAttendanceConfig,
+  seedQuotesAttendanceStatement,
+  syncQuotePaymentFromCharge,
+} from '../verticals/quotes';
 import { storeVertical } from '../verticals/store';
 
 export const VERTICALS_REGISTRY: Record<VerticalId, VerticalDefinition> = {
@@ -31,6 +42,7 @@ export const VERTICALS_REGISTRY: Record<VerticalId, VerticalDefinition> = {
   consultive: consultiveVertical,
   store: storeVertical,
   orders: ordersVertical,
+  quotes: quotesVertical,
 };
 
 export const ordersOperations = {
@@ -47,6 +59,17 @@ export const ordersOperations = {
   advanceOrderStatus,
   syncOrderPaymentFromCharge,
   seedAttendanceStatement: seedOrdersAttendanceStatement,
+};
+
+export const quotesOperations = {
+  getAttendanceState: getQuotesAttendanceState,
+  saveAttendanceConfig: saveQuotesAttendanceConfig,
+  listQuotes: listWorkspaceQuotes,
+  applyAction: applyQuoteAction,
+  summary: quotesSummary,
+  runFollowUps: runQuoteFollowUps,
+  syncPaymentFromCharge: syncQuotePaymentFromCharge,
+  seedAttendanceStatement: seedQuotesAttendanceStatement,
 };
 
 export function getVertical(id: VerticalId): VerticalDefinition {

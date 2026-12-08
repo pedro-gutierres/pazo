@@ -11,6 +11,7 @@ import { AttendanceOffersForm, type AttendanceOffersView } from './attendance-of
 import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
 import type { SecondaryVerticalReadiness } from '../../account/workspace-contract';
 import { OrdersAttendanceSection } from '../verticals/orders/orders-attendance-section';
+import { QuotesAttendanceSection } from '../verticals/quotes/quotes-attendance-section';
 import { type AttendanceReadinessRow, AttendanceReadinessRows } from './attendance-readiness-rows';
 
 export const attendanceChannels = ['whatsapp', 'instagram'] as const;
@@ -42,6 +43,8 @@ export type AttendanceState = {
   offers?: { view: AttendanceOffersView | null; error: string; active?: boolean };
   preferences?: AttendancePreferencesView;
   ordersAttendance?: { isSecondary: boolean; isSolo: boolean };
+  /** Negócio que fecha por orçamento: validade, condições, sinal e lembrete. */
+  quotesAttendance?: boolean;
   secondaryReadiness?: readonly SecondaryVerticalReadiness[];
   teamStructure?: 'solo' | 'team' | null;
   channels: Record<SupportedChannel, ChannelView>;
@@ -410,6 +413,7 @@ export function AttendanceScreen({
             onSaved={actions.onOrdersSaved}
           />
         )}
+        {state.quotesAttendance && <QuotesAttendanceSection onSaved={actions.onOrdersSaved} />}
         {state.offers?.view && actions.onOffersChange && actions.onOffersSave && (
           <AttendanceOffersForm
             view={state.offers.view}

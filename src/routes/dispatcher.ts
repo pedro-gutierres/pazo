@@ -16,6 +16,7 @@ import { handleInstagramConnect } from './instagram-connect-routes';
 import { handleInstagramMedia, handleInstagramWebhook } from './instagram-webhook-routes';
 import { handleMediaRoutes } from './media-routes';
 import { handleOrdersRoutes } from './orders-routes';
+import { handleQuotesRoutes } from './quotes-routes';
 import { handleOverviewRoutes } from './overview-routes';
 import { handleMainOnlyPageRoutes, handlePageRoutes } from './pages-routes';
 import { handlePaymentsRoutes } from './payments-routes';
@@ -145,6 +146,9 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   ),
   route('orders', 'main_and_team', prefix('/api/orders'), (c) =>
     handleOrdersRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('quotes', 'main_and_team', prefix('/api/quotes'), (c) =>
+    handleQuotesRoutes(c.request, c.env, c.url, c.portal),
   ),
   route('catalog', 'main_and_team', prefix('/api/catalog'), (c) =>
     handleCatalogRoutes(c.request, c.env, c.url, c.portal),

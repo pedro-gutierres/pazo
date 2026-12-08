@@ -404,4 +404,110 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
       },
     ],
   },
+  quotes: {
+    id: 'quotes',
+    name: 'Orçamentos',
+    vocabulary: {
+      catalogLabel: 'Serviços',
+      catalogItemSingular: 'serviço',
+      catalogItemPlural: 'serviços',
+      operationLabel: 'Orçamentos',
+      customerSingular: 'cliente',
+      customerPlural: 'clientes',
+    },
+    catalogItemTypes: ['service'],
+    overviewCards: [
+      { id: 'quotes_waiting', label: 'Esperando preço', metric: 'quotes_waiting' },
+      { id: 'quotes_sent', label: 'Enviados sem resposta', metric: 'quotes_sent' },
+      { id: 'quotes_approved', label: 'Aprovados no mês', metric: 'quotes_approved_month' },
+    ],
+    suggestedIntegrations: [{ id: 'mercado_pago', label: 'Mercado Pago', available: false }],
+    asksSoloOrTeam: true,
+    defaultAddons: [],
+    simulationExample: {
+      personaLabel: 'Cliente pedindo orçamento',
+      message: 'Oi! Queria um orçamento. Como funciona?',
+    },
+    nicheTemplates: [
+      {
+        id: 'tattoo',
+        label: 'Estúdio de tatuagem',
+        vertical: 'quotes',
+        vocabularyOverride: {
+          catalogLabel: 'Tatuagens',
+          catalogItemSingular: 'tatuagem',
+          catalogItemPlural: 'tatuagens',
+        },
+        sampleCatalog: [{ name: 'Tatuagem fina', category: 'Tatuagem' }],
+        simulationExample: {
+          personaLabel: 'Cliente querendo tatuar',
+          message: 'Oi! Quanto fica uma rosa fineline no antebraço, uns 10cm?',
+        },
+      },
+      {
+        id: 'renovation',
+        label: 'Reforma e pintura',
+        vertical: 'quotes',
+        simulationExample: {
+          personaLabel: 'Cliente com obra',
+          message: 'Bom dia! Preciso pintar um apartamento de 2 quartos. Vocês fazem orçamento?',
+        },
+      },
+      {
+        id: 'custom_furniture',
+        label: 'Marcenaria e planejados',
+        vertical: 'quotes',
+        vocabularyOverride: {
+          catalogLabel: 'Móveis',
+          catalogItemSingular: 'móvel',
+          catalogItemPlural: 'móveis',
+        },
+        simulationExample: {
+          personaLabel: 'Cliente de planejados',
+          message: 'Oi! Quero um guarda-roupa planejado pro quarto. Como faço o orçamento?',
+        },
+      },
+      {
+        id: 'print_shop',
+        label: 'Gráfica',
+        vertical: 'quotes',
+        vocabularyOverride: {
+          catalogLabel: 'Produtos gráficos',
+          catalogItemSingular: 'produto',
+          catalogItemPlural: 'produtos',
+        },
+        simulationExample: {
+          personaLabel: 'Cliente da gráfica',
+          message: 'Oi! Quanto sai 500 cartões de visita com verniz?',
+        },
+      },
+      {
+        id: 'tech_repair',
+        label: 'Assistência técnica e oficina',
+        vertical: 'quotes',
+        simulationExample: {
+          personaLabel: 'Cliente com aparelho quebrado',
+          message: 'Oi, a tela do meu celular quebrou. Vocês trocam? Quanto fica?',
+        },
+      },
+      {
+        id: 'photographer',
+        label: 'Fotografia',
+        vertical: 'quotes',
+        simulationExample: {
+          personaLabel: 'Cliente com evento',
+          message: 'Oi! Vou casar em março e queria saber o valor da cobertura do casamento.',
+        },
+      },
+      {
+        id: 'event_services',
+        label: 'Buffet e festas',
+        vertical: 'quotes',
+        simulationExample: {
+          personaLabel: 'Cliente planejando festa',
+          message: 'Olá! Queria orçamento de buffet para um aniversário de 60 pessoas em maio.',
+        },
+      },
+    ],
+  },
 };

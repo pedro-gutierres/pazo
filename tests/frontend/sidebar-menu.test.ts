@@ -5,7 +5,7 @@ import {
   allRegisteredSidebarTabs,
   type WorkspaceMenuInput,
 } from '../../src/client/core/sidebar-items';
-import { CREATABLE_PRESET_IDS } from '../../src/shared/business-presets';
+import { PRESET_IDS } from '../../src/shared/business-presets';
 import { MAX_WORKSPACE_MENU_ITEMS } from '../../src/shared/vertical-contract';
 
 function menu(input: Partial<WorkspaceMenuInput> & Pick<WorkspaceMenuInput, 'presetId'>) {
@@ -100,7 +100,7 @@ test('Sem o modelo do negócio o menu fica vazio, e quem não gerencia vê só o
 });
 
 test('Nenhum modelo passa de 8 itens em Dia a dia e Do negócio, e o rodapé é sempre o mesmo', () => {
-  for (const presetId of CREATABLE_PRESET_IDS) {
+  for (const presetId of PRESET_IDS) {
     for (const isTeam of [false, true]) {
       const zones = buildWorkspaceSidebarZones({
         presetId,

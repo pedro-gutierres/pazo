@@ -3,11 +3,10 @@ import { createWorkspace, rebuildEmptyWorkspace, type WorkspaceCreateInput } fro
 import { initAgendaConfigStatement } from '../agenda';
 import {
   BUSINESS_PRESETS,
-  CREATABLE_PRESET_IDS,
+  PRESET_IDS,
   getBusinessPreset,
-  isCreatablePresetId,
   presetAllowsNiche,
-  type CreatablePresetId,
+  type PresetId,
 } from '../shared/business-presets';
 import {
   CREATION_MAX_FOLLOWUPS,
@@ -31,6 +30,7 @@ import {
   type CreationTurn,
 } from './business-creation-contract';
 import { seedOrdersAttendanceStatement } from './orders';
+import { seedQuotesAttendanceStatement } from './quotes';
 
 // Perguntas de criação do negócio (Marco 3.5.2). O Sonnet só lê a conversa e preenche a ficha,
 // com certeza por campo; quem decide o modelo ou a próxima pergunta é `choosePreset`, sem IA.
@@ -44,7 +44,7 @@ const DECISION_CONTEXT = 'business-creation';
 // --- Instrução do modelo ---------------------------------------------------------------------
 
 function nicheLines(): string {
-  return CREATABLE_PRESET_IDS.map((id) => {
+  return PRESET_IDS.map((id) => {
     const recipe = BUSINESS_PRESETS[id];
     const niches = recipe.nicheTemplates
       .map((niche) => `${niche} (${resolveNicheTemplate(recipe.vertical, niche)?.label ?? niche})`)
@@ -268,7 +268,7 @@ export async function readCreationSheet(
 export function decideCreationStep(
   output: CreationModelOutput,
   followups: number,
-): CreationStepResult | { kind: 'create'; preset: CreatablePresetId } {
+): CreationStepResult | { kind: 'create'; preset: PresetId } {
   // Nome em branco não é nome: volta para a pergunta do nome.
   const sheet: BusinessSheet = output.sheet.name.value?.trim()
     ? output.sheet
@@ -284,8 +284,6 @@ export function decideCreationStep(
       max: CREATION_MAX_FOLLOWUPS,
     };
   }
-  // Orçamentos entra no bloco 3.5.5; até lá o negócio não é criado pela metade.
-  if (!isCreatablePresetId(choice.preset)) return { kind: 'out', reason: 'not_ready' };
   return { kind: 'create', preset: choice.preset };
 }
 
@@ -297,7 +295,7 @@ function known(field: { value: string | null }): string | undefined {
 /** Monta a decisão que cria o negócio a partir da ficha já decidida. */
 export function creationDecisionFrom(
   output: CreationModelOutput,
-  preset: CreatablePresetId,
+  preset: PresetId,
   now = Date.now(),
 ): CreationDecision {
   const sheet = output.sheet;
@@ -459,6 +457,7 @@ function seedStatements(env: Env, decision: CreationDecision) {
           }),
         ]
       : []),
+    ...(verticals.includes('quotes') ? [seedQuotesAttendanceStatement(env.DB, tenantId)] : []),
   ];
 }
 

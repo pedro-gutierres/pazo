@@ -16,6 +16,7 @@ import {
   type PresetOfferPage,
 } from '../shared/business-presets';
 import { durationMinutes } from '../shared/dates';
+import { QUOTE_MAX_QUESTIONS, QUOTE_QUESTION_LIMIT } from '../shared/quotes-contract';
 import type { BotConfig, CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
 import { catalogName, catalogPending } from './catalog';
 import {
@@ -23,6 +24,7 @@ import {
   type CatalogEntry,
   type CatalogItemInput,
   catalogPriceAmount,
+  isAgendaService,
   formatCentsAsDecimal,
   isCatalogCurrency,
   parseCatalogPriceToCents,
@@ -131,16 +133,18 @@ export function parseItem(
           'payment_methods',
           'payment_instructions',
         ]
-      : form === 'product'
-        ? [
-            'pricing',
-            'checkout_url',
-            'no_checkout_url',
-            'payment_instructions',
-            'fulfillment',
-            'confirm_incomplete',
-          ]
-        : ['confirm_incomplete']),
+      : form === 'quote_service'
+        ? ['questions']
+        : form === 'product'
+          ? [
+              'pricing',
+              'checkout_url',
+              'no_checkout_url',
+              'payment_instructions',
+              'fulfillment',
+              'confirm_incomplete',
+            ]
+          : ['confirm_incomplete']),
   ]);
   const item: StoredCatalogItem = {
     id,
@@ -155,6 +159,25 @@ export function parseItem(
         : text(body.category, 120, 'a categoria', true),
     price: text(body.price, 300, 'o preço', true),
   };
+  if (form === 'quote_service') {
+    // Serviço sob orçamento: o dono dá o preço caso a caso, ou diz um valor inicial.
+    const priceType = body.price_type ?? before?.price_type ?? 'quote';
+    if (priceType !== 'quote' && priceType !== 'from')
+      throw new RuleInputError('Escolha se o preço é sob orçamento ou a partir de um valor.');
+    const questions = (body.questions ?? before?.questions ?? [])
+      .map((question) => text(question, QUOTE_QUESTION_LIMIT, 'a pergunta', true) ?? '')
+      .filter(Boolean);
+    if (questions.length > QUOTE_MAX_QUESTIONS)
+      throw new RuleInputError(`Use até ${QUOTE_MAX_QUESTIONS} perguntas.`);
+    return {
+      ...item,
+      price_type: priceType,
+      questions,
+      ...(priceType === 'from'
+        ? validatedPrice(item.price, 'BRL', before, true, body.price_cents)
+        : { price: undefined, currency: 'BRL' as const }),
+    };
+  }
   if (form === 'order_item') {
     // Item de pedido: preço fixo ou pelo que o cliente escolher nas opções (tamanho, sabor).
     const priceType = body.price_type ?? before?.price_type ?? 'fixed';
@@ -284,7 +307,7 @@ export function directory(
     items: items.flatMap((item) => {
       if (!item?.id) return [];
       const itemId = item.id;
-      const service = !item.kind || item.kind === 'service';
+      const service = isAgendaService(item);
       const professional_ids = service
         ? scopes.filter((pro) => professionalOffers(pro.scope, itemId)).map((pro) => pro.id)
         : [];
@@ -367,7 +390,7 @@ export async function saveCatalogItem(
   if (before && catalogItemPage(tenant.preset_id, before) !== input.page)
     throw new RuleInputError('Este item mora em outra página do catálogo.');
   const item = parseItem(input, id, before, page);
-  const service = item.kind === 'service';
+  const service = isAgendaService(item);
   if (
     items.some(
       (other) =>
@@ -474,8 +497,8 @@ export async function deleteCatalogItem(
     throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
 
   const referencingSql = params.referencingSql ?? '';
-  const service = !before.kind || before.kind === 'service';
-  const label = service ? 'serviço' : 'produto';
+  const service = isAgendaService(before);
+  const label = !before.kind || before.kind === 'service' ? 'serviço' : 'produto';
   const rules = await rulesUsingCatalogItem(db, tenant.id, id, referencingSql);
   if (rules.length)
     throw new RuleInputError(

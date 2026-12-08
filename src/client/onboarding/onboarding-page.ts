@@ -1,4 +1,9 @@
-import { businessVerticals, firstOfferTab } from '../../shared/business-presets';
+import {
+  BUSINESS_PRESETS,
+  businessVerticals,
+  firstOfferTab,
+  offerPageVocabulary,
+} from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
   activePhone,
@@ -135,6 +140,15 @@ function setOnboardingRefreshNotice(message: string) {
   sidebarOnboardingNotice.value = message;
 }
 type ReadinessAction = { label: string; tab: string; focus: string };
+
+/** Pedidos e Orçamentos só atendem com a própria página de ofertas preenchida. */
+function ownOffersWords() {
+  const access = currentAccess.value;
+  if (!access?.preset_id) return null;
+  if (access.vertical !== 'orders' && access.vertical !== 'quotes') return null;
+  const page = BUSINESS_PRESETS[access.preset_id].offerPages[0]?.page;
+  return page ? offerPageVocabulary(access.preset_id, page, access.niche_template) : null;
+}
 function readinessAction(
   blocker: Exclude<ReadinessBlocker, 'rule'>,
   channel: SupportedChannel,
@@ -148,9 +162,9 @@ function readinessAction(
       tab: 'servicos',
       focus: 'createService',
     },
-    orders_catalog: {
-      label: 'Adicionar itens ao cardápio',
-      tab: firstOfferTab(currentAccess.value?.preset_id) ?? 'cardapio',
+    offer_catalog: {
+      label: `Cadastrar ${ownOffersWords()?.plural ?? 'itens'}`,
+      tab: firstOfferTab(currentAccess.value?.preset_id) ?? 'atendimento',
       focus: 'createProduct',
     },
     catalog_items: { label: 'Revisar os itens da regra', tab: 'atendimento', focus: focusRule },
@@ -233,8 +247,9 @@ function readinessRows(
   ];
   if (state.requires_catalog)
     items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
-  if (currentAccess.value?.vertical === 'orders' || state.blockers.includes('orders_catalog')) {
-    items.push({ key: 'orders_catalog', title: 'Itens no cardápio' });
+  const ownOffers = ownOffersWords();
+  if (ownOffers || state.blockers.includes('offer_catalog')) {
+    items.push({ key: 'offer_catalog', title: ownOffers?.label ?? 'Ofertas' });
   }
   if (
     state.requires_catalog ||
@@ -392,9 +407,12 @@ export function refreshAttendanceControls() {
               },
             }
           : {}),
+        quotesAttendance: access?.vertical === 'quotes',
         secondaryReadiness: access?.secondary_readiness,
         preferences:
-          attendanceOffersView()?.selection.updated_at || access?.vertical === 'orders'
+          attendanceOffersView()?.selection.updated_at ||
+          access?.vertical === 'orders' ||
+          access?.vertical === 'quotes'
             ? attendancePreferencesView()
             : undefined,
         ...(attendanceOffersVertical()

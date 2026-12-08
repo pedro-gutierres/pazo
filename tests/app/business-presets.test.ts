@@ -3,14 +3,13 @@ import fs from 'node:fs';
 import test from 'node:test';
 import {
   BUSINESS_PRESETS,
-  CREATABLE_PRESET_IDS,
   OFFER_FORM_KINDS,
   OFFER_PAGE_TABS,
   OFFER_PAGES,
   PRESET_IDS,
   catalogItemPage,
   firstOfferTab,
-  isCreatablePresetId,
+  isPresetId,
   offerPageForm,
   offerPageVocabulary,
   presetVerticalSql,
@@ -107,7 +106,7 @@ test('Criação: resposta vaga ("oi") nunca vira negócio, e sem nome não se cr
 
 test('Modelos: receitas coerentes com o registro de tipos e com os vocabulários', () => {
   const coveredNiches = new Set<string>();
-  for (const id of CREATABLE_PRESET_IDS) {
+  for (const id of PRESET_IDS) {
     const recipe = BUSINESS_PRESETS[id];
     assert.equal(recipe.id, id);
     assert.ok(VERTICAL_IDS.includes(recipe.vertical));
@@ -128,9 +127,7 @@ test('Modelos: receitas coerentes com o registro de tipos e com os vocabulários
       );
     }
   }
-  for (const id of PRESET_IDS) {
-    if (!isCreatablePresetId(id)) assert.equal(id, 'quotes_services');
-  }
+  for (const id of PRESET_IDS) assert.ok(isPresetId(id));
 });
 
 test('Modelos: a coluna gerada tenants.vertical usa a mesma projeção das receitas', () => {
@@ -142,13 +139,13 @@ test('Modelos: a coluna gerada tenants.vertical usa a mesma projeção das recei
     ),
     'atualize a coluna gerada tenants.vertical para a projeção de presetVerticalSql',
   );
-  const check = `preset_id IN (${CREATABLE_PRESET_IDS.map((id) => `'${id}'`).join(',')})`;
+  const check = `preset_id IN (${PRESET_IDS.map((id) => `'${id}'`).join(',')})`;
   assert.ok(normalize(schema).includes(check), 'CHECK de tenants.preset_id desatualizado');
 });
 
 test('Ofertas: cada item mora numa página só, e nenhuma página mostra item de outra', () => {
   const kinds = ['service', 'physical', 'digital'] as const;
-  for (const id of CREATABLE_PRESET_IDS) {
+  for (const id of PRESET_IDS) {
     const recipe = BUSINESS_PRESETS[id];
     // Duas páginas do mesmo modelo nunca dividem a mesma vertical: a página sai dela.
     const verticals = recipe.offerPages.map((entry) => entry.vertical);
@@ -193,7 +190,7 @@ test('Ofertas: endereço, campos e palavras de cada página saem do modelo', () 
   assert.equal(firstOfferTab('consultive_leads'), 'servicos');
   assert.equal(firstOfferTab(null), undefined);
   const forms = Object.fromEntries(
-    CREATABLE_PRESET_IDS.map((id) => [
+    PRESET_IDS.map((id) => [
       id,
       BUSINESS_PRESETS[id].offerPages.map((entry) => `${entry.page}:${offerPageForm(entry)}`),
     ]),
@@ -205,10 +202,11 @@ test('Ofertas: endereço, campos e palavras de cada página saem do modelo', () 
     orders_retail: ['products:order_item'],
     link_sales: ['products:product'],
     consultive_leads: ['services:service'],
+    quotes_services: ['services:quote_service'],
   });
   // Só quem vende pelo link exige o link em todo produto.
   assert.deepEqual(
-    CREATABLE_PRESET_IDS.filter((id) =>
+    PRESET_IDS.filter((id) =>
       BUSINESS_PRESETS[id].offerPages.some((entry) => entry.requiresCheckoutLink),
     ),
     ['link_sales'],

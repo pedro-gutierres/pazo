@@ -47,6 +47,8 @@ export type CatalogEditorState = {
   requiresCheckoutLink?: boolean;
   /** Item de pedido: preço fixo ou pelo que o cliente escolher nas opções. */
   priceType?: 'fixed' | 'by_option';
+  /** Serviço sob orçamento: perguntas que a IA faz antes de passar o caso ao dono. */
+  questions?: string[];
   /** Valores iniciais dos campos, por `name`. */
   values: Record<string, string>;
   paymentMethods: string[];
@@ -132,6 +134,16 @@ export const serviceHelp = {
     }
     return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, você ou sua equipe podem apresentar um serviço pago adequado às necessidades do cliente.';
   },
+};
+
+export const quoteServiceHelp = {
+  name: 'Use o nome pelo qual os clientes pedem esse serviço, de forma curta e clara.',
+  description:
+    'Conte o que entra no serviço e como você costuma trabalhar. A IA usa isso para tirar dúvidas, sem falar de preço.',
+  priceType:
+    'Sob orçamento: a IA nunca fala de valor e espera você responder. A partir de: a IA pode dizer o valor inicial, deixando claro que o final vem no orçamento.',
+  questions:
+    'A IA faz essas perguntas na conversa, uma ou duas por vez, e junta as respostas e as fotos no orçamento.',
 };
 
 export const orderItemHelp = {

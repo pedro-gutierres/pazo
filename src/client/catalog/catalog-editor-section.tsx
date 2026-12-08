@@ -1,16 +1,23 @@
 import { Button, controlClass, cx, FieldShell, PanelSection } from '../components';
 import { OrdersOptionsEditor } from '../verticals/orders/orders-options-editor';
 import { OrderItemFields, ProductFields, ServiceFields } from './catalog-editor-fields';
+import { QuoteServiceFields } from './catalog-quote-fields';
 import {
   type CatalogEditorState,
   type CatalogScreenActions,
   type CatalogScreenRefs,
   orderItemHelp,
   productHelp,
+  quoteServiceHelp,
   serviceHelp,
 } from './catalog-types';
 
-const helpByForm = { service: serviceHelp, product: productHelp, order_item: orderItemHelp };
+const helpByForm = {
+  service: serviceHelp,
+  product: productHelp,
+  order_item: orderItemHelp,
+  quote_service: quoteServiceHelp,
+};
 
 function EditorFields({
   editor,
@@ -64,6 +71,7 @@ function EditorFields({
       {editor.kind === 'product' && <ProductFields editor={editor} actions={actions} />}
       {editor.kind === 'service' && <ServiceFields editor={editor} actions={actions} refs={refs} />}
       {editor.kind === 'order_item' && <OrderItemFields editor={editor} actions={actions} />}
+      {editor.kind === 'quote_service' && <QuoteServiceFields editor={editor} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
-import type { CreatablePresetId } from './business-presets';
+import type { PresetId } from './business-presets';
 import type { CatalogPriceType, GrowthAddonId, VerticalId } from './vertical-contract';
 
 export type SupportedChannel = 'whatsapp' | 'instagram';
@@ -199,7 +199,7 @@ export interface Tenant {
   auto_renew?: number;
   commercial_status?: 'free' | 'active' | 'ended';
   /** Modelo do negócio: única fonte da estrutura (motores e páginas de oferta). */
-  preset_id?: CreatablePresetId;
+  preset_id?: PresetId;
   /** Motor principal, derivado de `preset_id` (coluna gerada). */
   vertical?: VerticalId;
   niche_template?: string | null;
@@ -266,7 +266,7 @@ export interface WorkspaceSummary {
   id: string;
   slug: string;
   name: string;
-  preset_id?: CreatablePresetId;
+  preset_id?: PresetId;
   vertical?: VerticalId;
   niche_template?: string | null;
   addons?: GrowthAddonId[];
@@ -375,6 +375,8 @@ export interface CatalogItem {
   payment_methods?: string[];
   payment_instructions?: string;
   fulfillment?: string;
+  /** Perguntas de coleta do serviço sob orçamento (vertical `quotes`). */
+  questions?: string[];
 }
 
 export type StoredCatalogItem = CatalogItem & { id: string };

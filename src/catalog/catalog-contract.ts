@@ -43,6 +43,8 @@ export const catalogItemBody = v.strictObject({
   no_checkout_url: flag,
   fulfillment: text,
   confirm_incomplete: flag,
+  // Serviço sob orçamento
+  questions: v.optional(v.array(v.string())),
 });
 export type CatalogItemInput = v.InferOutput<typeof catalogItemBody>;
 
@@ -114,10 +116,15 @@ export function formatCatalogPrice(
 
 /** Preço de um item do catálogo para exibir; serviço ou produto gratuito aparece como "Gratuito". */
 export function formatOfferPrice(
-  item: Parameters<typeof readCatalogPrice>[0] & { pricing?: 'paid' | 'free' },
+  item: Parameters<typeof readCatalogPrice>[0] & {
+    pricing?: 'paid' | 'free';
+    price_type?: CatalogItem['price_type'];
+  },
 ) {
+  if (item.price_type === 'quote') return 'Sob orçamento';
   if (item.pricing === 'free' || item.price_cents === 0) return 'Gratuito';
-  return formatCatalogPrice(item);
+  const price = formatCatalogPrice(item);
+  return price && item.price_type === 'from' ? `A partir de ${price}` : price;
 }
 
 /** Preço em centavos de real; `null` sem preço ou em outra moeda. */
@@ -151,10 +158,15 @@ export function catalogItems(items?: readonly CatalogItem[] | null): CatalogItem
   return Array.isArray(items) ? [...items] : [];
 }
 
+/** Serviços da Agenda (agendáveis). O serviço sob orçamento mora em Orçamentos e fica de fora. */
 export function catalogServices(items?: readonly CatalogItem[] | null): StoredCatalogItem[] {
   return catalogItems(items).filter((item): item is StoredCatalogItem =>
-    Boolean(item?.id && (!item.kind || item.kind === 'service')),
+    Boolean(item?.id && isAgendaService(item)),
   );
+}
+
+export function isAgendaService(item: Pick<CatalogItem, 'kind' | 'vertical'>): boolean {
+  return (!item.kind || item.kind === 'service') && item.vertical !== 'quotes';
 }
 
 export function professionalScope(professional: ProfessionalRecord): ProfessionalScope {

@@ -7,7 +7,7 @@ import {
   SHEET_OFFERS,
   type DecisiveField,
 } from '../shared/business-sheet';
-import { CREATABLE_PRESET_IDS } from '../shared/business-presets';
+import { PRESET_IDS } from '../shared/business-presets';
 import { GROWTH_ADDON_IDS } from '../shared/vertical-contract';
 
 // Contratos das perguntas de criação do negócio. Roda no painel e no Worker: não importe nada
@@ -39,7 +39,7 @@ export interface CreationQuestion {
   field: DecisiveField;
 }
 
-export type CreationOutReason = 'closes_elsewhere' | 'unsupported' | 'not_ready';
+export type CreationOutReason = 'closes_elsewhere' | 'unsupported';
 
 export type CreationStepResult =
   | { kind: 'ask'; question: CreationQuestion; asked: number; max: number }
@@ -59,7 +59,7 @@ export type CreationProfile = v.InferOutput<typeof creationProfileSchema>;
 export const creationDecisionSchema = v.object({
   v: v.literal(1),
   exp: v.number(),
-  preset_id: v.picklist(CREATABLE_PRESET_IDS),
+  preset_id: v.picklist(PRESET_IDS),
   niche_template: v.nullable(v.string()),
   name: v.pipe(v.string(), v.minLength(1), v.maxLength(120)),
   team_structure: v.nullable(v.picklist(['solo', 'team'])),

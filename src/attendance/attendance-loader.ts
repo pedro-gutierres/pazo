@@ -40,6 +40,12 @@ export function asAttendanceRule(selection: BusinessAttendanceSnapshot): Resolve
         name: 'Atendimento de Pedidos',
         steps: { ...selection },
       };
+    case 'quotes':
+      return {
+        ...info,
+        name: 'Atendimento de Orçamentos',
+        steps: { ...selection },
+      };
   }
 }
 

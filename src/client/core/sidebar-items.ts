@@ -1,9 +1,9 @@
 import {
   BUSINESS_PRESETS,
-  CREATABLE_PRESET_IDS,
+  PRESET_IDS,
   OFFER_PAGE_TABS,
   offerPageVocabulary,
-  type CreatablePresetId,
+  type PresetId,
 } from '../../shared/business-presets';
 import type { IconName } from '../../shared/icons';
 import {
@@ -29,7 +29,7 @@ export type SidebarZone = {
 
 export type WorkspaceMenuInput = {
   /** Modelo do negócio: a única fonte do menu. Sem ele, o menu fica vazio até o acesso chegar. */
-  presetId: CreatablePresetId | null | undefined;
+  presetId: PresetId | null | undefined;
   nicheTemplate?: string | null;
   addons?: readonly GrowthAddonId[];
   /** Ferramentas de crescimento como o servidor as resolve para o acesso atual. */
@@ -42,7 +42,7 @@ export type WorkspaceMenuInput = {
   canManage: boolean;
 };
 
-type DailyTab = 'agenda' | 'pedidos' | 'crm' | 'conversas';
+type DailyTab = 'agenda' | 'pedidos' | 'orcamentos' | 'crm' | 'conversas';
 
 interface PresetMenu {
   /** Dia a dia: o que o dono abre toda hora, na ordem do modelo. */
@@ -55,7 +55,7 @@ interface PresetMenu {
 
 // Menu de cada modelo (contrato em ~/Documents/pazo-nichos/marco-3-5-presets-e-ux.md, seção 5.2).
 // O Consultivo soma a Agenda para marcar visitas e reuniões (decisão do titular em 07/12/2026).
-const PRESET_MENUS: Record<CreatablePresetId, PresetMenu> = {
+const PRESET_MENUS: Record<PresetId, PresetMenu> = {
   agenda_services: {
     daily: ['agenda', 'conversas'],
     growth: ['followup', 'crm', 'tracking'],
@@ -68,11 +68,13 @@ const PRESET_MENUS: Record<CreatablePresetId, PresetMenu> = {
   orders_retail: { daily: ['pedidos', 'conversas'], growth: ['followup', 'tracking'] },
   link_sales: { daily: ['conversas'], growth: ['crm', 'followup', 'tracking'], teamOnly: true },
   consultive_leads: { daily: ['crm', 'agenda', 'conversas'], growth: ['followup', 'tracking'] },
+  quotes_services: { daily: ['orcamentos', 'conversas'], growth: ['followup', 'crm', 'tracking'] },
 };
 
 const DAILY_ITEMS: Record<DailyTab, Omit<SidebarItem, 'zone'>> = {
   agenda: { tab: 'agenda', label: 'Agenda', icon: 'calendar' },
   pedidos: { tab: 'pedidos', label: 'Pedidos', icon: 'bag' },
+  orcamentos: { tab: 'orcamentos', label: 'Orçamentos', icon: 'receipt' },
   crm: { tab: 'crm', label: 'Funil', icon: 'funnel' },
   conversas: { tab: 'conversas', label: 'Conversas', icon: 'chat' },
 };
@@ -160,7 +162,7 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
 /** Todas as rotas que podem aparecer no menu de algum negócio (usada na conferência do suporte). */
 export const allRegisteredSidebarTabs: readonly string[] = Array.from(
   new Set(
-    CREATABLE_PRESET_IDS.flatMap((presetId) =>
+    PRESET_IDS.flatMap((presetId) =>
       buildWorkspaceSidebarZones({
         presetId,
         addons: [...GROWTH_ADDON_IDS],

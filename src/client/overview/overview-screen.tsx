@@ -1,4 +1,4 @@
-import { firstOfferTab, type CreatablePresetId } from '../../shared/business-presets';
+import { firstOfferTab, type PresetId } from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { cx, Diamond } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
@@ -29,8 +29,8 @@ const primary =
 
 /** Número do dia de cada modelo: o que o dono quer saber ao abrir a conta. */
 const DAY_NUMBER: Record<
-  CreatablePresetId,
-  { metric: 'appointments' | 'orders' | 'leads'; one: string; many: string }
+  PresetId,
+  { metric: 'appointments' | 'orders' | 'leads' | 'quotes_waiting'; one: string; many: string }
 > = {
   agenda_services: {
     metric: 'appointments',
@@ -46,6 +46,11 @@ const DAY_NUMBER: Record<
   orders_retail: { metric: 'orders', one: 'pedido hoje', many: 'pedidos hoje' },
   link_sales: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
   consultive_leads: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
+  quotes_services: {
+    metric: 'quotes_waiting',
+    one: 'orçamento esperando preço',
+    many: 'orçamentos esperando preço',
+  },
 };
 
 /** Próximo passo de um negócio que ainda não está com a IA atendendo. */

@@ -12,6 +12,7 @@ const lazyPanels = [
   ['inbox/followup', 'crm/followup-page.ts'],
   ['inbox/overview', 'overview/overview-page.ts'],
   ['inbox/orders', 'verticals/orders/orders-page.ts'],
+  ['inbox/quotes', 'verticals/quotes/quotes-page.ts'],
   ['inbox/team', 'team/team-page.ts'],
   ['inbox/simulation', 'simulation/simulation-page.ts'],
 ];

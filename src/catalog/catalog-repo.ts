@@ -39,6 +39,7 @@ interface CatalogItemRow {
   no_checkout_url: number | null;
   product_payment_instructions: string | null;
   fulfillment: string | null;
+  questions_json: string | null;
   revision?: string;
 }
 
@@ -52,11 +53,13 @@ export function catalogItemsJsonSql(tenantExpr: string) {
     'payment_methods_json',asd.payment_methods_json,'service_payment_instructions',asd.payment_instructions,
     'checkout_url',spd.checkout_url,'no_checkout_url',spd.no_checkout_url,
     'product_payment_instructions',spd.payment_instructions,'fulfillment',spd.fulfillment,
+    'questions_json',qsd.questions_json,
     'revision',c.revision
   ) ORDER BY c.position, c.id)
   FROM catalog_items c
   LEFT JOIN agenda_service_details asd ON asd.tenant_id=c.tenant_id AND asd.item_id=c.id
   LEFT JOIN store_product_details spd ON spd.tenant_id=c.tenant_id AND spd.item_id=c.id
+  LEFT JOIN quote_service_details qsd ON qsd.tenant_id=c.tenant_id AND qsd.item_id=c.id
   WHERE c.tenant_id=${tenantExpr})`;
 }
 
@@ -108,6 +111,9 @@ export function parseCatalogItems(json: unknown): StoredCatalogItem[] {
       ...(methods ? { payment_methods: methods } : {}),
       ...(paymentInstructions != null ? { payment_instructions: paymentInstructions } : {}),
       ...(row.fulfillment != null ? { fulfillment: row.fulfillment } : {}),
+      ...(row.questions_json != null
+        ? { questions: JSON.parse(row.questions_json) as string[] }
+        : {}),
     };
   });
 }

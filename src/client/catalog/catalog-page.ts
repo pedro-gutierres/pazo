@@ -30,6 +30,7 @@ import {
   type CatalogEntry,
 } from '../../catalog/catalog-contract';
 import { durationMinutes } from '../../shared/dates';
+import { defaultQuoteQuestions } from '../../shared/quotes-contract';
 import { confirmRuleAction, ruleWorkspace } from '../rules/rules-api';
 import type { CatalogItem } from '../../shared/types';
 import { mountScreen } from '../components';
@@ -156,7 +157,9 @@ function rows(): CatalogRow[] {
           ? [item.duration ?? '—', price]
           : form === 'order_item'
             ? [item.price_type === 'by_option' ? 'Pelas opções' : price, item.category ?? '—']
-            : [price, item.kind === 'digital' ? 'Digital' : 'Físico'];
+            : form === 'quote_service'
+              ? [price, String(item.questions?.length ?? 0)]
+              : [price, item.kind === 'digital' ? 'Digital' : 'Físico'];
       return {
         id: item.id,
         name: item.name,
@@ -275,6 +278,13 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
     title: item?.name ?? `Cadastrar ${info.vocabulary.singular}`,
     requiresCheckoutLink: info.requiresCheckoutLink,
     priceType: item?.price_type === 'by_option' ? 'by_option' : 'fixed',
+    ...(info.form === 'quote_service'
+      ? {
+          questions: item
+            ? (item.questions ?? [])
+            : [...defaultQuoteQuestions(currentAccess.value?.niche_template)],
+        }
+      : {}),
     values,
     paymentMethods: item?.payment_methods ?? [],
     productType: item
@@ -369,6 +379,14 @@ async function submit() {
   const workspace = scope;
   const itemId = current?.id;
   const service = info.form === 'service';
+  const quote = info.form === 'quote_service';
+  const questions = values
+    .getAll('question')
+    .filter((entry): entry is string => typeof entry === 'string');
+  if (quote) {
+    delete body.question;
+    if (body.price_type !== 'from') delete body.price;
+  }
   const setWriting = (value: boolean) => {
     writing = value;
     editor.writing = value;
@@ -377,9 +395,10 @@ async function submit() {
   setWriting(true);
   showError();
   try {
-    const pending = service
-      ? []
-      : catalogProductPending({ ...body, vertical: info.vertical } as Partial<CatalogItem>);
+    const pending =
+      service || quote
+        ? []
+        : catalogProductPending({ ...body, vertical: info.vertical } as Partial<CatalogItem>);
     if (pending.length) {
       const confirmed = await confirmRuleAction(
         'Informações incompletas',
@@ -407,6 +426,7 @@ async function submit() {
       ...body,
       page,
       revision: data.revision,
+      ...(quote ? { kind: 'service', questions } : {}),
       ...(service
         ? {
             kind: 'service',
@@ -528,6 +548,7 @@ const actions: CatalogScreenActions = {
 const photoContext = {
   getPage: () => page,
   getForm: () => pageInfo().form,
+  getNiche: () => currentAccess.value?.niche_template,
   getScope: () => scope,
   getData: () => data,
   isWriting: () => writing,

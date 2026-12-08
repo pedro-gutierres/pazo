@@ -5,7 +5,7 @@ import { resolveVerticalVocabulary, type VerticalId } from './vertical-contract'
 // somados e páginas de oferta) e fica travado depois da criação. Módulo puro: roda no Worker e
 // no painel.
 
-/** Todos os modelos que a escolha conhece, inclusive os que ainda não podem ser criados. */
+/** Os modelos de negócio. `tenants.preset_id` só aceita estes. */
 export const PRESET_IDS = [
   'agenda_services',
   'agenda_services_products',
@@ -16,17 +16,6 @@ export const PRESET_IDS = [
   'quotes_services',
 ] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
-
-/** Modelos com motor pronto. `tenants.preset_id` só aceita estes. */
-export const CREATABLE_PRESET_IDS = [
-  'agenda_services',
-  'agenda_services_products',
-  'orders_menu',
-  'orders_retail',
-  'link_sales',
-  'consultive_leads',
-] as const satisfies readonly PresetId[];
-export type CreatablePresetId = (typeof CREATABLE_PRESET_IDS)[number];
 
 export const OFFER_PAGES = ['services', 'products', 'menu'] as const;
 export type OfferPage = (typeof OFFER_PAGES)[number];
@@ -47,13 +36,14 @@ export interface PresetOfferPage {
 }
 
 /** Formulário de cada página: quem é dono do item decide os campos dele. */
-export type OfferForm = 'service' | 'product' | 'order_item';
+export type OfferForm = 'service' | 'product' | 'order_item' | 'quote_service';
 
 const OFFER_FORMS: Record<VerticalId, OfferForm> = {
   agenda: 'service',
   consultive: 'service',
   store: 'product',
   orders: 'order_item',
+  quotes: 'quote_service',
 };
 
 /** Tipos de item (`catalog_items.kind`) que cada formulário grava. */
@@ -62,10 +52,11 @@ export const OFFER_FORM_KINDS: Record<OfferForm, readonly ('service' | 'physical
     service: ['service'],
     product: ['physical', 'digital'],
     order_item: ['physical'],
+    quote_service: ['service'],
   };
 
 export interface BusinessPresetRecipe {
-  id: CreatablePresetId;
+  id: PresetId;
   /** Motor principal: dono das telas de operação e das ferramentas principais da IA. */
   vertical: VerticalId;
   /** Motores somados pela composição (ex.: venda de produtos junto da Agenda). */
@@ -83,7 +74,7 @@ const AGENDA_NICHES = [
   'personal_trainer',
 ] as const;
 
-export const BUSINESS_PRESETS: Record<CreatablePresetId, BusinessPresetRecipe> = {
+export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
   agenda_services: {
     id: 'agenda_services',
     vertical: 'agenda',
@@ -143,27 +134,38 @@ export const BUSINESS_PRESETS: Record<CreatablePresetId, BusinessPresetRecipe> =
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: ['real_estate', 'law_firm', 'accounting', 'consulting'],
   },
+  quotes_services: {
+    id: 'quotes_services',
+    vertical: 'quotes',
+    secondaryVerticals: [],
+    offerPages: [{ page: 'services', vertical: 'quotes' }],
+    nicheTemplates: [
+      'tattoo',
+      'renovation',
+      'custom_furniture',
+      'print_shop',
+      'tech_repair',
+      'photographer',
+      'event_services',
+    ],
+  },
 };
 
 export function isPresetId(value: unknown): value is PresetId {
   return typeof value === 'string' && (PRESET_IDS as readonly string[]).includes(value);
 }
 
-export function isCreatablePresetId(value: unknown): value is CreatablePresetId {
-  return typeof value === 'string' && (CREATABLE_PRESET_IDS as readonly string[]).includes(value);
-}
-
-export function getBusinessPreset(id: CreatablePresetId): BusinessPresetRecipe {
+export function getBusinessPreset(id: PresetId): BusinessPresetRecipe {
   return BUSINESS_PRESETS[id];
 }
 
 /** Motor principal seguido dos motores somados, sem repetição. */
-export function presetVerticals(id: CreatablePresetId): readonly VerticalId[] {
+export function presetVerticals(id: PresetId): readonly VerticalId[] {
   const recipe = BUSINESS_PRESETS[id];
   return [...new Set([recipe.vertical, ...recipe.secondaryVerticals])];
 }
 
-export function presetSecondaryVerticals(id: CreatablePresetId): readonly VerticalId[] {
+export function presetSecondaryVerticals(id: PresetId): readonly VerticalId[] {
   return BUSINESS_PRESETS[id].secondaryVerticals;
 }
 
@@ -172,7 +174,7 @@ export function isOfferPage(value: unknown): value is OfferPage {
 }
 
 export function presetOfferPage(
-  id: CreatablePresetId | null | undefined,
+  id: PresetId | null | undefined,
   page: OfferPage,
 ): PresetOfferPage | undefined {
   return id ? BUSINESS_PRESETS[id].offerPages.find((entry) => entry.page === page) : undefined;
@@ -188,7 +190,7 @@ export function offerPageForm(page: PresetOfferPage): OfferForm {
  * nenhuma.
  */
 export function catalogItemPage(
-  id: CreatablePresetId | null | undefined,
+  id: PresetId | null | undefined,
   item: { vertical?: VerticalId | null; kind?: string | null },
 ): OfferPage | undefined {
   if (!id) return undefined;
@@ -211,7 +213,7 @@ export interface OfferPageVocabulary {
  * Imóveis, Consultas…); com duas, cada uma usa a palavra da vertical dona dela.
  */
 export function offerPageVocabulary(
-  id: CreatablePresetId,
+  id: PresetId,
   page: OfferPage,
   nicheTemplate?: string | null,
 ): OfferPageVocabulary {
@@ -227,12 +229,12 @@ export function offerPageVocabulary(
 }
 
 /** Primeira página de oferta do modelo (o atalho "ofertas" leva até ela). */
-export function firstOfferTab(id: CreatablePresetId | null | undefined): string | undefined {
+export function firstOfferTab(id: PresetId | null | undefined): string | undefined {
   const page = id ? BUSINESS_PRESETS[id].offerPages[0]?.page : undefined;
   return page ? OFFER_PAGE_TABS[page] : undefined;
 }
 
-export function presetAllowsNiche(id: CreatablePresetId, niche: string | null): boolean {
+export function presetAllowsNiche(id: PresetId, niche: string | null): boolean {
   return niche === null || BUSINESS_PRESETS[id].nicheTemplates.includes(niche);
 }
 
@@ -241,17 +243,15 @@ export function presetAllowsNiche(id: CreatablePresetId, niche: string | null): 
  * coluna gerada `tenants.vertical` em `migrations/0001_schema.sql`; um teste confere as duas.
  */
 export function presetVerticalSql(column: string): string {
-  const branches = CREATABLE_PRESET_IDS.map(
+  const branches = PRESET_IDS.map(
     (id) => `WHEN '${id}' THEN '${BUSINESS_PRESETS[id].vertical}'`,
   ).join(' ');
   return `CASE ${column} ${branches} END`;
 }
 
 /** Modelos que somam esta vertical como motor secundário. */
-export function presetsWithSecondary(vertical: VerticalId): readonly CreatablePresetId[] {
-  return CREATABLE_PRESET_IDS.filter((id) =>
-    BUSINESS_PRESETS[id].secondaryVerticals.includes(vertical),
-  );
+export function presetsWithSecondary(vertical: VerticalId): readonly PresetId[] {
+  return PRESET_IDS.filter((id) => BUSINESS_PRESETS[id].secondaryVerticals.includes(vertical));
 }
 
 /** Motores ativos do negócio: os do modelo, ou só a vertical quando o modelo não veio junto. */
@@ -259,16 +259,16 @@ export function businessVerticals(business: {
   preset_id?: string | null;
   vertical?: string | null;
 }): readonly VerticalId[] {
-  if (isCreatablePresetId(business.preset_id)) return presetVerticals(business.preset_id);
-  const vertical = CREATABLE_PRESET_IDS.map((id) => BUSINESS_PRESETS[id].vertical).find(
+  if (isPresetId(business.preset_id)) return presetVerticals(business.preset_id);
+  const vertical = PRESET_IDS.map((id) => BUSINESS_PRESETS[id].vertical).find(
     (id) => id === business.vertical,
   );
   return [vertical ?? 'agenda'];
 }
 
 /** Modelos que têm esta vertical como motor, principal ou somado. */
-export function presetsWithVertical(vertical: VerticalId): readonly CreatablePresetId[] {
-  return CREATABLE_PRESET_IDS.filter((id) => presetVerticals(id).includes(vertical));
+export function presetsWithVertical(vertical: VerticalId): readonly PresetId[] {
+  return PRESET_IDS.filter((id) => presetVerticals(id).includes(vertical));
 }
 
 /** Condição SQL: o negócio tem esta vertical como motor, principal ou somado. */

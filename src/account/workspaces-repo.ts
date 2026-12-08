@@ -1,6 +1,6 @@
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
-import type { CreatablePresetId } from '../shared/business-presets';
+import type { PresetId } from '../shared/business-presets';
 import type { GrowthAddonId, VerticalId } from '../shared/vertical-contract';
 import { teamMemberHasWorkspaceSql } from './team-access-repo';
 import { activePeopleCountSql } from './people-repo';
@@ -10,7 +10,7 @@ export type WorkspaceRow = {
   id: string;
   slug: string | null;
   name: string;
-  preset_id: CreatablePresetId;
+  preset_id: PresetId;
   vertical: VerticalId;
   niche_template: string | null;
   addons_json: string | null;
@@ -108,7 +108,7 @@ export async function insertWorkspaceWithinPlanLimit(
     slug: string;
     name: string;
     botConfigJson: string;
-    presetId: CreatablePresetId;
+    presetId: PresetId;
     nicheTemplate: string | null;
     addons: readonly GrowthAddonId[];
     createdAt: string;
@@ -268,7 +268,7 @@ export async function rebuildWorkspaceRow(
     ownerUserId: number;
     name: string;
     botConfigJson: string;
-    presetId: CreatablePresetId;
+    presetId: PresetId;
     nicheTemplate: string | null;
     addons: readonly GrowthAddonId[];
     extraStatements?: readonly D1PreparedStatement[];

@@ -17,7 +17,7 @@ export const platformScreens: PlatformScreen[] = [
     where:
       'barra superior da conta > Meus negócios (ou, dentro de um negócio, "← Meus negócios" no topo do menu lateral)',
     purpose:
-      'os negócios da conta em cartões: se a IA está atendendo ou pausada, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos ou contatos novos). Negócio que ainda não está atendendo mostra "Continuar de onde parei". Quem tem um negócio só entra direto nele ao fazer login.',
+      'os negócios da conta em cartões: se a IA está atendendo ou pausada, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos, orçamentos esperando preço ou contatos novos). Negócio que ainda não está atendendo mostra "Continuar de onde parei". Quem tem um negócio só entra direto nele ao fazer login.',
     tasks:
       'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas e limitar o uso por negócio. Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas.',
   },
@@ -52,6 +52,15 @@ export const platformScreens: PlatformScreen[] = [
       'quadro de pedidos organizados em colunas (Novos, Preparando, Saiu ou Pronto e Entregues), com avanço em um toque, aviso sonoro, impressão do pedido e conferência de comprovantes Pix. Pedidos marcados para pagar na entrega ficam pagos automaticamente ao concluir.',
     tasks:
       'avançar pedidos de coluna, anotar pedido manual, imprimir a comanda e confirmar pagamentos Pix informados pelos clientes.',
+  },
+  {
+    tabs: ['orcamentos'],
+    name: 'Orçamentos',
+    where: 'menu lateral > Orçamentos',
+    purpose:
+      'quadro dos pedidos de orçamento em colunas (Esperando preço, Enviados, Aprovados e Concluídos, mais Recusados). A IA coleta o caso com as perguntas de cada serviço, junta fotos e áudios e nunca inventa preço. O dono responde o valor (uma ou mais opções, com uma observação) e o cliente recebe o orçamento na conversa, com validade e condições. Se o cliente não responde, a IA lembra uma vez no dia seguinte. No aceite, se o negócio pede sinal, a IA manda o Pix e o comprovante fica para o dono conferir. A data combinada é anotada no próprio orçamento.',
+    tasks:
+      'responder o preço, marcar como aprovado ou concluído, anotar a data combinada, recusar e confirmar o sinal Pix informado pelo cliente.',
   },
   {
     tabs: ['agenda'],

@@ -52,8 +52,22 @@ export type OrdersAttendanceSelection = {
   pre_order_min_hours: number;
   pre_order_deposit_percent: number;
 };
+export type QuotesAttendanceSelection = {
+  vertical: 'quotes';
+  updated_at: string | null;
+  allow_catalog_actions: boolean;
+  validity_days: number;
+  conditions: string;
+  deposit_percent: number;
+  pix_key: string;
+  pix_recipient_name: string;
+  follow_up: boolean;
+};
 export type AttendanceSelection = AttendanceSelectionInput;
-export type BusinessAttendanceSnapshot = AttendanceSelectionInput | OrdersAttendanceSelection;
+export type BusinessAttendanceSnapshot =
+  | AttendanceSelectionInput
+  | OrdersAttendanceSelection
+  | QuotesAttendanceSelection;
 export type AttendanceSelectionResponse = { selection: AttendanceSelection | null };
 
 export { businessAttendanceId };

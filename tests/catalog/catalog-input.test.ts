@@ -3,7 +3,8 @@ import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account';
 import { getTenantById } from '../../src/app/tenant-repo';
 import { buildCatalogDetailStatements } from '../../src/app/catalog-details';
-import { deleteCatalogItem, listCatalog, saveCatalogItem } from '../../src/catalog';
+import { deleteCatalogItem, listCatalog, parseItem, saveCatalogItem } from '../../src/catalog';
+import { BUSINESS_PRESETS } from '../../src/shared/business-presets';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
@@ -343,5 +344,57 @@ test('Cada página de oferta grava só os campos dela, e quem vende pelo link ex
   assert.equal(
     ((await moved.json()) as { error: string }).error,
     'Este item mora em outra página do catálogo.',
+  );
+});
+
+test('Catálogo: serviço sob orçamento guarda as perguntas e só cobra preço quando é "a partir de"', () => {
+  const page = BUSINESS_PRESETS.quotes_services.offerPages[0]!;
+  type Body = Parameters<typeof parseItem>[0];
+  const quote = parseItem(
+    { page: 'services', name: 'Tatuagem', questions: [' Em que parte? ', '', 'Tamanho?'] } as Body,
+    'tattoo',
+    undefined,
+    page,
+  );
+  assert.deepEqual(
+    [quote.vertical, quote.kind, quote.price_type, quote.price_cents ?? null, quote.questions],
+    ['quotes', 'service', 'quote', null, ['Em que parte?', 'Tamanho?']],
+  );
+  const from = parseItem(
+    { page: 'services', name: 'Fine line', price_type: 'from', price: '300' } as Body,
+    'fine',
+    undefined,
+    page,
+  );
+  assert.deepEqual([from.price_type, from.price_cents], ['from', 30000]);
+  // Editar sem mandar as perguntas mantém as que já existiam.
+  assert.deepEqual(
+    parseItem({ page: 'services', name: 'Tatuagem' } as Body, 'tattoo', quote, page).questions,
+    ['Em que parte?', 'Tamanho?'],
+  );
+  assert.throws(
+    () =>
+      parseItem({ page: 'services', name: 'X', price_type: 'from' } as Body, 'x', undefined, page),
+    /preço/i,
+  );
+  assert.throws(
+    () =>
+      parseItem(
+        { page: 'services', name: 'X', price_type: 'by_option' } as Body,
+        'x',
+        undefined,
+        page,
+      ),
+    /sob orçamento/,
+  );
+  assert.throws(
+    () =>
+      parseItem(
+        { page: 'services', name: 'X', questions: Array(9).fill('Pergunta?') } as Body,
+        'x',
+        undefined,
+        page,
+      ),
+    /até 8 perguntas/,
   );
 });
