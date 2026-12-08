@@ -62,6 +62,15 @@ STRIPE_ULTRA_YEARLY_PRICE_ID=
 STRIPE_TEST_ENTITLEMENTS=
 
 # =============================================================================
+# Integrações (cada serviço só aparece no painel quando as variáveis dele existem)
+# =============================================================================
+MP_CLIENT_ID=
+MP_CLIENT_SECRET=
+MP_WEBHOOK_SECRET=
+GOOGLE_OAUTH_CLIENT_ID=
+GOOGLE_OAUTH_CLIENT_SECRET=
+
+# =============================================================================
 # Overrides opcionais (valores padrão já estão em wrangler.jsonc)
 # =============================================================================
 # GRAPH_VERSION=v26.0

@@ -14,6 +14,7 @@ import { handleConfigRoutes } from './config-routes';
 import { enforceCsrfProtection } from './csrf';
 import { handleInstagramConnect } from './instagram-connect-routes';
 import { handleInstagramMedia, handleInstagramWebhook } from './instagram-webhook-routes';
+import { handleIntegrationsRoutes, isIntegrationsUrl } from './integrations-routes';
 import { handleMediaRoutes } from './media-routes';
 import { handleOrdersRoutes } from './orders-routes';
 import { handleQuotesRoutes } from './quotes-routes';
@@ -52,6 +53,10 @@ const isPathOrPrefix = (pathname: string, base: string) =>
   pathname === base || pathname.startsWith(`${base}/`);
 
 const prefix = (base: string) => (url: URL) => isPathOrPrefix(url.pathname, base);
+const exact =
+  (...paths: string[]) =>
+  (url: URL) =>
+    paths.includes(url.pathname);
 const MAIN_ONLY_PAGES = new Set(['/admin', '/cadastro', '/register', '/checkout']);
 
 const route = (
@@ -76,6 +81,9 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   ),
   route('instagram_connect', 'main_and_team', prefix('/api/channels/instagram'), (c) =>
     handleInstagramConnect(c.request, c.env, c.url, c.portal),
+  ),
+  route('integrations', 'main_and_team', isIntegrationsUrl, (c) =>
+    handleIntegrationsRoutes(c.request, c.env, c.url, c.portal),
   ),
   route('team', 'main_and_team', prefix('/api/team'), (c) =>
     handleTeamRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
@@ -117,10 +125,7 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   route(
     'profile',
     'main_and_team',
-    (url) =>
-      url.pathname === '/api/business/profile' ||
-      url.pathname === '/api/account/email' ||
-      url.pathname === '/api/account/password',
+    exact('/api/business/profile', '/api/account/email', '/api/account/password'),
     (c) => handleProfileRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
   ),
   route(
@@ -160,16 +165,12 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     'config',
     'main_and_team',
     (url) =>
-      url.pathname === '/api/attendance/settings' ||
-      url.pathname === '/api/business/config' ||
+      exact('/api/attendance/settings', '/api/business/config')(url) ||
       /^\/api\/channels\/[a-z][a-z0-9_-]*\/config$/.test(url.pathname),
     (c) => handleConfigRoutes(c.request, c.env, c.url, c.portal),
   ),
-  route(
-    'media',
-    'main_and_team',
-    (url) => url.pathname === '/api/time' || url.pathname === '/api/media',
-    (c) => handleMediaRoutes(c.request, c.env, c.url, c.portal),
+  route('media', 'main_and_team', exact('/api/time', '/api/media'), (c) =>
+    handleMediaRoutes(c.request, c.env, c.url, c.portal),
   ),
 ];
 

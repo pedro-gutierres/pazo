@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "access_token": "test-access-2",
+    "refresh_token": "test-refresh-2",
+    "expires_in": 3600,
+    "scope": "calendar"
+  }
+}

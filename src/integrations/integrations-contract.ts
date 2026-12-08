@@ -1,0 +1,50 @@
+import * as v from 'valibot';
+
+// Contrato das integrações com serviços de fora. Roda no painel e no Worker: não importe nada
+// que dependa do Worker.
+
+/** Serviços que viram uma ligação em `integration_connections`. */
+export const INTEGRATION_PROVIDERS = ['mercadopago', 'google_calendar', 'shopify'] as const;
+export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
+
+/** Serviços que entram por login OAuth (a Shopify entra pelo endereço da loja). */
+export const OAUTH_INTEGRATION_PROVIDERS = ['mercadopago', 'google_calendar'] as const;
+export type OAuthIntegrationProvider = (typeof OAUTH_INTEGRATION_PROVIDERS)[number];
+
+/** Todo `state` de OAuth do Pazo: canais (Instagram) e integrações. */
+export type OAuthStateProvider = 'instagram' | OAuthIntegrationProvider;
+
+export const CONNECTION_STATUSES = ['connected', 'needs_reconnect', 'disconnected'] as const;
+export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
+
+export function isIntegrationProvider(value: unknown): value is IntegrationProvider {
+  return (INTEGRATION_PROVIDERS as readonly unknown[]).includes(value);
+}
+
+export function isOAuthIntegrationProvider(value: unknown): value is OAuthIntegrationProvider {
+  return (OAUTH_INTEGRATION_PROVIDERS as readonly unknown[]).includes(value);
+}
+
+/** Serviços que aceitam ligação por pessoa do negócio (além da ligação do negócio). */
+const PERSON_PROVIDERS: readonly IntegrationProvider[] = ['google_calendar'];
+
+export function providerAllowsPerson(provider: IntegrationProvider): boolean {
+  return PERSON_PROVIDERS.includes(provider);
+}
+
+const personId = v.optional(v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1))));
+
+/** Pedido do painel para começar uma ligação: do negócio (sem pessoa) ou de uma pessoa. */
+export const integrationConnectBody = v.object({
+  person_id: personId,
+  /** Caminho do painel para onde o login volta (ex.: `/ana/salao#conexoes`). */
+  return_to: v.optional(v.pipe(v.string(), v.maxLength(300))),
+});
+export type IntegrationConnectInput = v.InferOutput<typeof integrationConnectBody>;
+
+export const integrationDisconnectBody = v.object({ person_id: personId });
+export type IntegrationDisconnectInput = v.InferOutput<typeof integrationDisconnectBody>;
+
+/** Resultado do login que volta para o painel em `?integration_result=`. */
+export const INTEGRATION_CONNECT_RESULTS = ['connected', 'canceled', 'failed'] as const;
+export type IntegrationConnectResult = (typeof INTEGRATION_CONNECT_RESULTS)[number];

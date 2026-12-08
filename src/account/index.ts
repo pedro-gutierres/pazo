@@ -106,6 +106,7 @@ export {
   type RegisterPageResolution,
 } from './pages-service';
 export {
+  mainPortalOrigin,
   resolvePortalHost,
   teamPortalOrigin,
   type RequestPortalContext,

@@ -75,6 +75,13 @@ export interface Env {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   APP_BASE_DOMAIN?: string;
+
+  // Integrações (cada serviço só aparece no painel quando as variáveis dele existem)
+  MP_CLIENT_ID?: string; // app do Pazo no Mercado Pago (OAuth)
+  MP_CLIENT_SECRET?: string;
+  MP_WEBHOOK_SECRET?: string; // assinatura dos avisos do Mercado Pago
+  GOOGLE_OAUTH_CLIENT_ID?: string; // app do Pazo no Google Cloud (Google Agenda)
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
 }
 
 // Uma mensagem recebida do contato, já "limpa", que viaja pela fila.

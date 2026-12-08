@@ -24,6 +24,9 @@ const MAX = {
   silentListLimits: 0,
   largeFiles: 0,
   routeFileLines: 0,
+  integrationsImportsOwners: 0,
+  integrationTokensOutsideIntegrations: 0,
+  integrationHostsOutsideIntegrations: 0,
 };
 
 type MetricKey = keyof typeof MAX;
@@ -67,6 +70,12 @@ const RULES: Record<MetricKey, string> = {
     'AGENTS.md (Coesão de arquivos): arquivos de src/ acima de 600 linhas precisam estar justificados em LARGE_FILE_EXCEPTIONS.',
   routeFileLines:
     'AGENTS.md (Regra 5 — Rotas finas): arquivos em src/routes/ não podem passar de 250 linhas; mova regras de negócio para o domínio.',
+  integrationsImportsOwners:
+    'ADR 0004 (Base de integrações): src/integrations/ só fala com os serviços; não importa payments, agenda, catalog, contacts nem verticais. Quem liga o resultado ao dono do dado é src/app/.',
+  integrationTokensOutsideIntegrations:
+    'ADR 0004 (Base de integrações): os tokens das integrações (refresh_token_enc, code_verifier_enc, pending_tokens_enc e access_token_enc de integration_connections) só aparecem em src/integrations/.',
+  integrationHostsOutsideIntegrations:
+    'ADR 0004 (Base de integrações): endereços dos serviços (Mercado Pago, Google, products.json da Shopify) só aparecem nos adaptadores de src/integrations/.',
 };
 
 const BUSINESS_DOMAINS = new Set([
@@ -78,10 +87,23 @@ const BUSINESS_DOMAINS = new Set([
   'channels',
   'contacts',
   'crm',
+  'integrations',
   'payments',
   'rules',
   'support',
 ]);
+
+// Domínios donos dos dados que as integrações alimentam (ligados só por src/app/).
+const INTEGRATION_OWNER_DOMAINS = new Set([
+  'payments',
+  'agenda',
+  'catalog',
+  'contacts',
+  'verticals',
+]);
+const INTEGRATION_TOKEN_RE = /\b(?:refresh_token_enc|code_verifier_enc|pending_tokens_enc)\b/g;
+const INTEGRATION_HOST_RE =
+  /\b(?:api\.mercadopago\.com|auth\.mercadopago\.com(?:\.br)?|(?:[a-z0-9-]+\.)?googleapis\.com|accounts\.google\.com)\b|\/products\.json\b/g;
 
 const LIMIT_EXCEPTIONS: ReadonlyArray<{
   file: string;
@@ -89,6 +111,19 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
   occurrences: number;
   reason: string;
 }> = [
+  {
+    file: 'src/integrations/integration-events-repo.ts',
+    limit: 20,
+    occurrences: 1,
+    reason: 'Lote por minuto dos avisos das integrações; o resto fica para o minuto seguinte.',
+  },
+  {
+    file: 'src/integrations/integration-jobs-repo.ts',
+    limit: 20,
+    occurrences: 1,
+    reason:
+      'Lote por minuto das chamadas de saída das integrações; o resto fica para o minuto seguinte.',
+  },
   {
     file: 'src/billing/plan-changes-repo.ts',
     limit: 5,
@@ -639,6 +674,9 @@ function collectMetrics() {
     silentListLimits: [],
     largeFiles: [],
     routeFileLines: [],
+    integrationsImportsOwners: [],
+    integrationTokensOutsideIntegrations: [],
+    integrationHostsOutsideIntegrations: [],
   };
 
   const limitCounts = new Map<string, number>();
@@ -752,11 +790,44 @@ function collectMetrics() {
         });
       }
 
+      if (topDir === 'integrations' && INTEGRATION_OWNER_DOMAINS.has(targetTop ?? '')) {
+        findings.integrationsImportsOwners.push({
+          file: normalizedFile,
+          line: imp.line,
+          detail: `integrações importam '${target}'`,
+        });
+      }
+
       if ((BUSINESS_DOMAINS.has(topDir) || topDir === 'verticals') && targetTop === 'app') {
         findings.domainImportsApp.push({
           file: normalizedFile,
           line: imp.line,
           detail: `'${relFromSrc}' importa camada de composição '${target}'`,
+        });
+      }
+    }
+
+    // 1b. Tokens e endereços dos serviços só dentro de src/integrations/
+    if (topDir !== 'integrations' && !isDts) {
+      for (const match of stripped.matchAll(INTEGRATION_TOKEN_RE)) {
+        findings.integrationTokensOutsideIntegrations.push({
+          file: normalizedFile,
+          line: lineAt(stripped, match.index ?? 0),
+          detail: `coluna '${match[0]}' fora de src/integrations/`,
+        });
+      }
+      if (/\bintegration_connections\b/.test(stripped) && /\baccess_token_enc\b/.test(stripped)) {
+        findings.integrationTokensOutsideIntegrations.push({
+          file: normalizedFile,
+          line: 1,
+          detail: 'lê access_token_enc de integration_connections fora de src/integrations/',
+        });
+      }
+      for (const match of raw.matchAll(INTEGRATION_HOST_RE)) {
+        findings.integrationHostsOutsideIntegrations.push({
+          file: normalizedFile,
+          line: lineAt(raw, match.index ?? 0),
+          detail: `endereço '${match[0]}' fora de src/integrations/`,
         });
       }
     }

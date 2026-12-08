@@ -23,6 +23,7 @@ import { createRequestLimiter } from '../shared/limited-fetch';
 import { logError, logInfo, logWarn } from '../shared/log';
 import type { Env } from '../shared/types';
 import { getMaintenanceCheckpoint, upsertMaintenanceCheckpoint } from './checkpoints-repo';
+import { purgeIntegrationWork, runIntegrationWork } from './integrations-processing';
 import { runQuoteFollowUps } from './quotes';
 import { getTenantById } from './tenant-repo';
 import { canStillOperate, loadCommercialAccess } from './workspace-readiness';
@@ -121,6 +122,7 @@ export async function runHourlyMaintenance(
       run: () => purgeExpiredAuthRateLimits(env.DB, scheduledTime),
     },
     { name: 'purge_password_resets', run: () => purgeExpiredPasswordResets(env.DB) },
+    { name: 'purge_integration_work', run: () => purgeIntegrationWork(env.DB, scheduledTime) },
     { name: 'purge_queue_dead_letters', run: () => purgeDeadLetters(env.DB, scheduledTime) },
     { name: 'expire_stale_leads', run: () => expireStaleLeads(env.DB, scheduledTime) },
     {
@@ -155,6 +157,7 @@ export async function runMinuteTasks(env: Env, scheduledTime: number): Promise<v
       run: () => resumeUnansweredHandoffs(env.DB, scheduledTime),
     },
     { name: 'quote_follow_ups', run: () => runQuoteFollowUps(env, scheduledTime) },
+    { name: 'process_integration_work', run: () => runIntegrationWork(env.DB) },
   ];
 
   // Auto-recuperação: se o cron horário (0 * * * *) atrasou ou falhou, compensa aqui.

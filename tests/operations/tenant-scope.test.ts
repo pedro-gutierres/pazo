@@ -57,6 +57,101 @@ const TABLE_REFERENCE =
   /\b(?:FROM|JOIN|UPDATE(?:\s+OR\s+(?:IGNORE|REPLACE|ROLLBACK|ABORT|FAIL))?)\s+(?:[a-zA-Z_][a-zA-Z0-9_]*\.)?[`"[]?([a-zA-Z_][a-zA-Z0-9_]*)[`"\]]?/gi;
 
 const EXCEPTIONS: TenantScopeException[] = [
+  // src/integrations/
+  {
+    file: 'src/integrations/integration-events-repo.ts',
+    snippet: "SELECT id FROM integration_events WHERE status='pending' AND next_attempt_at<=?1",
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason: 'Lote por minuto dos avisos das integrações de todos os negócios.',
+  },
+  {
+    file: 'src/integrations/integration-events-repo.ts',
+    snippet: 'UPDATE integration_events SET lease_until=?3,attempts=attempts+1 WHERE id=?1',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'Reserva o aviso escolhido pelo lote pelo id PRIMARY KEY.',
+  },
+  {
+    file: 'src/integrations/integration-events-repo.ts',
+    snippet: 'UPDATE integration_events SET status=?2,last_error_code=?3,finished_at=?4',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'Encerra o aviso reservado pelo id PRIMARY KEY.',
+  },
+  {
+    file: 'src/integrations/integration-events-repo.ts',
+    snippet:
+      'UPDATE integration_events SET last_error_code=?2,next_attempt_at=?3,lease_until=0 WHERE id=?1',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'Reagenda o aviso reservado pelo id PRIMARY KEY.',
+  },
+  {
+    file: 'src/integrations/integration-events-repo.ts',
+    snippet: 'DELETE FROM integration_events WHERE finished_at IS NOT NULL AND finished_at<?1',
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason: 'Limpeza do histórico antigo de avisos de todos os negócios.',
+  },
+  {
+    file: 'src/integrations/integration-jobs-repo.ts',
+    snippet: "SELECT id FROM integration_jobs WHERE status='pending' AND next_attempt_at<=?1",
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason: 'Lote por minuto das chamadas de saída de todos os negócios.',
+  },
+  {
+    file: 'src/integrations/integration-jobs-repo.ts',
+    snippet: 'UPDATE integration_jobs SET lease_until=?3,attempts=attempts+1,rerun=0 WHERE id=?1',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'Reserva a chamada escolhida pelo lote pelo id PRIMARY KEY.',
+  },
+  {
+    file: 'src/integrations/integration-jobs-repo.ts',
+    snippet: "UPDATE integration_jobs SET status=CASE WHEN rerun=1 THEN 'pending' ELSE ?2 END",
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'Encerra a chamada reservada pelo id PRIMARY KEY.',
+  },
+  {
+    file: 'src/integrations/integration-jobs-repo.ts',
+    snippet:
+      'UPDATE integration_jobs SET last_error_code=?2,next_attempt_at=?3,lease_until=0 WHERE id=?1',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason: 'Reagenda a chamada reservada pelo id PRIMARY KEY.',
+  },
+  {
+    file: 'src/integrations/integration-jobs-repo.ts',
+    snippet: 'DELETE FROM integration_jobs WHERE finished_at IS NOT NULL AND finished_at<?1',
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason: 'Limpeza do histórico antigo de chamadas de todos os negócios.',
+  },
+  {
+    file: 'src/integrations/integration-oauth-states-repo.ts',
+    snippet: 'DELETE FROM oauth_states WHERE expires_at<=?1',
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason: 'Remove estados OAuth vencidos de todos os negócios.',
+    occurrences: 2,
+  },
+  {
+    file: 'src/integrations/integration-oauth-states-repo.ts',
+    snippet: 'SELECT * FROM oauth_states WHERE state_hash=?1 AND provider=?2',
+    category: 'chave globalmente única no schema',
+    reason:
+      'state_hash é PRIMARY KEY; o negócio vem do próprio state (retorno do serviço sem sessão).',
+  },
+  {
+    file: 'src/integrations/integration-oauth-states-repo.ts',
+    snippet: 'UPDATE oauth_states SET pending_tokens_enc=?3 WHERE state_hash=?1',
+    category: 'chave globalmente única no schema',
+    reason: 'state_hash é PRIMARY KEY; o negócio vem do próprio state.',
+  },
+  {
+    file: 'src/integrations/integration-oauth-states-repo.ts',
+    snippet: 'UPDATE oauth_states SET consumed_at=?4 WHERE state_hash=?1',
+    category: 'chave globalmente única no schema',
+    reason: 'state_hash é PRIMARY KEY e o consumo exige o mesmo user_id que criou o state.',
+  },
+  {
+    file: 'src/integrations/integration-oauth-states-repo.ts',
+    snippet: 'UPDATE oauth_states SET pending_tokens_enc=NULL WHERE state_hash=?1',
+    category: 'chave globalmente única no schema',
+    reason: 'state_hash é PRIMARY KEY; limpa o token pendente do state já consumido.',
+  },
   // src/account/
   {
     file: 'src/account/team-invites-repo.ts',
@@ -569,12 +664,6 @@ const EXCEPTIONS: TenantScopeException[] = [
     category: 'chave globalmente única no schema',
     reason:
       'idx_connected_channel_account garante conta Instagram conectada única por external_account_id.',
-  },
-  {
-    file: 'src/channels/instagram/instagram-accounts-repo.ts',
-    snippet: 'DELETE FROM oauth_states WHERE expires_at<=?1',
-    category: 'rotina de manutenção ou fila sobre todos os negócios',
-    reason: 'Remove estados OAuth vencidos globalmente.',
   },
   {
     file: 'src/channels/instagram/instagram-echo-repo.ts',
@@ -1143,7 +1232,7 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 67);
+  assert.equal(tenantTables.size, 70);
   for (const required of [
     'agenda_config',
     'agenda_attendance',
@@ -1176,6 +1265,9 @@ test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceç
     'rules',
     'messages',
     'followup_jobs',
+    'integration_connections',
+    'integration_events',
+    'integration_jobs',
   ]) {
     assert.ok(tenantTables.has(required), `Tabela esperada ausente: ${required}`);
   }

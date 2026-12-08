@@ -48,7 +48,7 @@ export function requireAuthSecret(secret?: string): string {
   throw new Error('AUTH_SECRET_MISSING');
 }
 
-function resolveTokenEncryptionSecret(env: Env): string | null {
+function resolveTokenEncryptionSecret(env: Pick<Env, 'TOKEN_ENCRYPTION_KEY'>): string | null {
   return env.TOKEN_ENCRYPTION_KEY?.trim() || null;
 }
 
@@ -327,7 +327,10 @@ export async function decryptTenantToken(
   }
 }
 
-export async function encryptTenantTokenForEnv(plaintext: string, env: Env): Promise<string> {
+export async function encryptTenantTokenForEnv(
+  plaintext: string,
+  env: Pick<Env, 'TOKEN_ENCRYPTION_KEY'>,
+): Promise<string> {
   const masterSecret = resolveTokenEncryptionSecret(env);
   if (!masterSecret) {
     logMissingTokenEncryptionKey('encrypt_token');
@@ -338,7 +341,7 @@ export async function encryptTenantTokenForEnv(plaintext: string, env: Env): Pro
 
 export function decryptEncryptedTenantTokenForEnv(
   stored: string | null,
-  env: Env,
+  env: Pick<Env, 'TOKEN_ENCRYPTION_KEY'>,
 ): Promise<string | null> {
   if (!stored || !isEncryptedTenantToken(stored)) return Promise.resolve(null);
   const masterSecret = resolveTokenEncryptionSecret(env);

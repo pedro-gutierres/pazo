@@ -23,9 +23,9 @@ openssl rand -hex 32 | npx wrangler secret put AUTH_SECRET
 
 ## 2. Gestão de `TOKEN_ENCRYPTION_KEY` (Tokens de Canais, CAPI e Webhooks)
 
-**Impacto:** chave **dedicada obrigatória** (sem fallback para `AUTH_SECRET` nem aceitação de tokens em texto puro) usada em AES-GCM (`enc:v1:`) para `channel_accounts.access_token_enc` (WhatsApp e Instagram), `workspace_tracking_configs.meta_access_token_enc`, `workspace_webhooks.secret_enc` e PINs de coexistência.
+**Impacto:** chave **dedicada obrigatória** (sem fallback para `AUTH_SECRET` nem aceitação de tokens em texto puro) usada em AES-GCM (`enc:v1:`) para `channel_accounts.access_token_enc` (WhatsApp e Instagram), os tokens das integrações (`integration_connections.access_token_enc`/`refresh_token_enc` e os logins em andamento de `oauth_states`), `workspace_tracking_configs.meta_access_token_enc`, `workspace_webhooks.secret_enc` e PINs de coexistência.
 
-- **Nunca altere `TOKEN_ENCRYPTION_KEY` sem re-criptografar os registros existentes** (em pré-lançamento sem contas conectadas, pode ser definida diretamente).
+- **Nunca altere `TOKEN_ENCRYPTION_KEY` sem re-criptografar os registros existentes** (em pré-lançamento sem contas conectadas, pode ser definida diretamente). Sem re-criptografar, toda integração ligada (Mercado Pago, Google Agenda) passa a pedir um novo login (`needs_reconnect`) no primeiro uso.
 
 ```sh
 openssl rand -hex 32 | npx wrangler secret put TOKEN_ENCRYPTION_KEY
@@ -57,7 +57,29 @@ O Pazo aceita múltiplos app secrets separados por vírgula em `META_APP_SECRETS
 
 ---
 
-## 5. Atualização de `SUPERADMIN_EMAILS`
+## 5. Integrações: Mercado Pago e Google Agenda
+
+Cada serviço só aparece no painel quando as variáveis dele existem. Copie os valores do painel do serviço direto para o Worker, sem passar por chat ou arquivo versionado.
+
+| Variável | Onde pegar | Efeito de trocar |
+|---|---|---|
+| `MP_CLIENT_ID`, `MP_CLIENT_SECRET` | Aplicação do Pazo no Mercado Pago (Credenciais) | Trocar o secret não derruba as ligações; as renovações seguintes usam o novo. Trocar de aplicação exige reconectar todos os negócios. |
+| `MP_WEBHOOK_SECRET` | Aplicação do Pazo no Mercado Pago (Webhooks → assinatura secreta) | Avisos assinados com a chave antiga passam a ser recusados (`401`) e o Mercado Pago tenta de novo; troque nos dois lados juntos. |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Projeto do Pazo no Google Cloud (Credenciais → cliente OAuth Web) | Trocar o secret do mesmo cliente não derruba as ligações. Trocar de cliente invalida os refresh tokens: todas as pessoas precisam conectar de novo. |
+
+```sh
+npx wrangler secret put MP_CLIENT_ID
+npx wrangler secret put MP_CLIENT_SECRET
+npx wrangler secret put MP_WEBHOOK_SECRET
+npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
+npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
+```
+
+Os endereços de retorno cadastrados nos serviços ficam no domínio principal: `https://pazo.dev/integrations/mercadopago/callback` e `https://pazo.dev/integrations/google_calendar/callback`.
+
+---
+
+## 6. Atualização de `SUPERADMIN_EMAILS`
 
 `SUPERADMIN_EMAILS` fica em `wrangler.jsonc` (`vars`) como allowlist separada por vírgula (somente contas com `users.role = 'superadmin'` **e** presentes na allowlist têm acesso a `/admin` e `/api/admin/*`).
 

@@ -131,15 +131,6 @@ CREATE TABLE team_invite_password_limits (
   window_ends_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL CHECK (attempts > 0)
 );
--- [1. Account & Workspaces]
-CREATE TABLE oauth_states (
-  state_hash TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL,
-  expires_at INTEGER NOT NULL,
-  consumed_at INTEGER
-);
 -- [2. Billing & Plans]
 CREATE TABLE plan_offer_prices (
   environment TEXT NOT NULL,
@@ -923,13 +914,90 @@ CREATE TABLE queue_dead_letters (
 CREATE INDEX idx_queue_dead_letters_created_at ON queue_dead_letters(created_at);
 CREATE INDEX idx_queue_dead_letters_queue_created_at ON queue_dead_letters(queue_name, created_at);
 
+-- [10. Integrations]
+-- Estado de uso único de todo login OAuth do Pazo (canais e integrações). Só o hash do
+-- state fica no banco; verificador PKCE e tokens pendentes ficam criptografados (enc:v1).
+CREATE TABLE oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK(provider IN ('instagram','mercadopago','google_calendar')),
+  person_id INTEGER REFERENCES business_people(id) ON DELETE CASCADE,
+  code_verifier_enc TEXT,
+  finish_origin TEXT,
+  return_to TEXT,
+  pending_tokens_enc TEXT,
+  expires_at INTEGER NOT NULL,
+  consumed_at INTEGER
+);
+-- [10. Integrations]
+-- Ligação de um negócio (person_id nulo) ou de uma pessoa do negócio com um serviço de fora.
+CREATE TABLE integration_connections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK(provider IN ('mercadopago','google_calendar','shopify')),
+  person_id INTEGER REFERENCES business_people(id) ON DELETE CASCADE,
+  external_account_id TEXT NOT NULL,
+  display_label TEXT,
+  status TEXT NOT NULL DEFAULT 'connected' CHECK(status IN ('connected','needs_reconnect','disconnected')),
+  access_token_enc TEXT,
+  refresh_token_enc TEXT,
+  token_expires_at INTEGER,
+  token_version INTEGER NOT NULL DEFAULT 1,
+  scopes TEXT,
+  settings_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(settings_json) AND json_type(settings_json)='object'),
+  last_ok_at INTEGER,
+  last_error_code TEXT,
+  connected_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+-- [10. Integrations]
+-- Todo aviso recebido de um serviço, gravado antes de tratar. Sem o corpo: o tratamento
+-- reconsulta o serviço.
+CREATE TABLE integration_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider TEXT NOT NULL CHECK(provider IN ('mercadopago','google_calendar','shopify')),
+  external_event_id TEXT NOT NULL,
+  tenant_id TEXT REFERENCES tenants(id) ON DELETE CASCADE,
+  connection_id INTEGER REFERENCES integration_connections(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  resource_id TEXT,
+  received_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','done','ignored','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  last_error_code TEXT,
+  finished_at INTEGER,
+  UNIQUE(provider, external_event_id)
+);
+-- [10. Integrations]
+-- Chamadas de saída que precisam acontecer mesmo com o serviço fora do ar.
+CREATE TABLE integration_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  connection_id INTEGER NOT NULL REFERENCES integration_connections(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  subject_ref TEXT NOT NULL,
+  dedupe_key TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','done','failed')),
+  -- Pedido repetido enquanto a chamada corria: ela roda de novo ao terminar.
+  rerun INTEGER NOT NULL DEFAULT 0 CHECK(rerun IN (0,1)),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  last_error_code TEXT,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+
 -- ============================================================================
 -- INDEXES
 -- ============================================================================
 
 -- --- 1. Account & Workspaces ---
 CREATE UNIQUE INDEX idx_google_subject ON users(google_subject) WHERE google_subject IS NOT NULL;
-CREATE INDEX idx_oauth_states_expiry ON oauth_states(expires_at);
 CREATE INDEX idx_password_resets_active
   ON password_resets (email, used_at, expires_at);
 CREATE INDEX idx_password_resets_token_hash
@@ -1044,6 +1112,20 @@ CREATE INDEX support_chat_requests_thread ON support_chat_requests(thread_id);
 CREATE INDEX support_messages_thread ON support_messages(thread_id,id);
 CREATE INDEX support_thread_retention ON support_threads(updated_at);
 CREATE INDEX support_threads_user_activity ON support_threads(user_id,updated_at DESC,id DESC);
+
+-- --- 10. Integrations ---
+CREATE INDEX idx_oauth_states_expiry ON oauth_states(expires_at);
+CREATE UNIQUE INDEX idx_integration_connection_owner
+  ON integration_connections(tenant_id, provider, ifnull(person_id, 0));
+CREATE INDEX idx_integration_connection_account
+  ON integration_connections(provider, external_account_id);
+CREATE INDEX idx_integration_events_due ON integration_events(status, next_attempt_at);
+CREATE INDEX idx_integration_events_finished ON integration_events(finished_at) WHERE finished_at IS NOT NULL;
+CREATE INDEX idx_integration_jobs_due ON integration_jobs(status, next_attempt_at);
+CREATE UNIQUE INDEX idx_integration_jobs_pending_dedupe
+  ON integration_jobs(dedupe_key) WHERE status='pending';
+CREATE INDEX idx_integration_jobs_finished ON integration_jobs(finished_at) WHERE finished_at IS NOT NULL;
+CREATE INDEX idx_integration_jobs_connection ON integration_jobs(connection_id);
 
 -- ============================================================================
 -- VIEWS

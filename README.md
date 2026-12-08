@@ -61,7 +61,7 @@ A CI usa Node 24 e executa os mesmos seis comandos de validação exigidos pelo 
 
 Todas as variáveis e segredos suportados pelo Worker estão documentados em [`.dev.vars.example`](.dev.vars.example). Para desenvolvimento local, copie-o para `.dev.vars` (ignorado pelo Git) e preencha os valores necessários.
 
-Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em `wrangler.jsonc`). Para rotação de `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `META_APP_SECRET(S)` e manutenção de `SUPERADMIN_EMAILS`, siga o [runbook de rotação de segredos](docs/runbooks/rotate-secrets.md).
+Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em `wrangler.jsonc`). Para rotação de `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `META_APP_SECRET(S)`, das variáveis das integrações (`MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_WEBHOOK_SECRET`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`) e manutenção de `SUPERADMIN_EMAILS`, siga o [runbook de rotação de segredos](docs/runbooks/rotate-secrets.md).
 
 Os limites de autenticação são armazenados no D1.
 
@@ -74,7 +74,7 @@ Os limites de autenticação são armazenados no D1.
 
 ## Filas e Monitoramento
 
-O Worker usa `INBOX` para atendimento e `WA_IMPORT` para importação do WhatsApp. Quando um job esgota as tentativas, sua fila de falhas (DLQ) registra somente metadados operacionais no D1, por 30 dias. O painel `/admin`, exclusivo para superadmins, mostra totais de 24 horas e 7 dias e até 10 ocorrências recentes. Consulte o [runbook de filas](docs/runbooks/queue-dead-letters.md) antes de configurar o ambiente ou investigar falhas.
+O Worker usa `INBOX` para atendimento e `WA_IMPORT` para importação do WhatsApp. Quando um job esgota as tentativas, sua fila de falhas (DLQ) registra somente metadados operacionais no D1, por 30 dias. O painel `/admin`, exclusivo para superadmins, mostra totais de 24 horas e 7 dias e até 10 ocorrências recentes. Consulte o [runbook de filas](docs/runbooks/queue-dead-letters.md) antes de configurar o ambiente ou investigar falhas. Avisos e chamadas das integrações (Mercado Pago, Google Agenda, Shopify) seguem o [runbook de integrações](docs/runbooks/integrations.md).
 
 ## Banco de Dados e Migrações (D1)
 

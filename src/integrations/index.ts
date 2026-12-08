@@ -1,0 +1,89 @@
+// Fronteira pública das integrações com serviços de fora (ADR 0004). Os adaptadores só falam
+// com o serviço; quem decide e grava é o domínio dono do dado, ligado por `src/app/`.
+export {
+  CONNECTION_STATUSES,
+  INTEGRATION_CONNECT_RESULTS,
+  INTEGRATION_PROVIDERS,
+  OAUTH_INTEGRATION_PROVIDERS,
+  integrationConnectBody,
+  integrationDisconnectBody,
+  isIntegrationProvider,
+  isOAuthIntegrationProvider,
+  providerAllowsPerson,
+} from './integrations-contract';
+export type {
+  ConnectionStatus,
+  IntegrationConnectInput,
+  IntegrationConnectResult,
+  IntegrationDisconnectInput,
+  IntegrationProvider,
+  OAuthIntegrationProvider,
+  OAuthStateProvider,
+} from './integrations-contract';
+export {
+  findIntegrationConnection,
+  getIntegrationConnection,
+  listIntegrationConnections,
+} from './integration-connections-repo';
+export type { IntegrationConnectionRow } from './integration-connections-repo';
+export {
+  disconnectIntegrationConnection,
+  integrationAccessToken,
+  IntegrationReconnectError,
+  TOKEN_RENEW_MARGIN_MS,
+} from './integration-connections';
+export { hmacSha256Hex, verifyHmacSha256Hex } from './integration-crypto';
+export { integrationFetch, IntegrationHttpError } from './integration-http';
+export type {
+  FetchLike,
+  IntegrationHttpRuntime,
+  IntegrationRequest,
+  IntegrationResponse,
+} from './integration-http';
+export {
+  consumeOAuthState,
+  createOAuthState,
+  findPendingIntegrationOAuth,
+  finishIntegrationOAuth,
+  integrationCallbackUrl,
+  integrationReturnUrl,
+  OAUTH_STATE_TTL_MS,
+  receiveIntegrationOAuthCallback,
+  safeReturnPath,
+  startIntegrationOAuth,
+} from './integration-oauth';
+export type { OAuthCallbackOutcome } from './integration-oauth';
+export {
+  deleteTenantOAuthStatesStatement,
+  purgeExpiredOAuthStates,
+} from './integration-oauth-states-repo';
+export { integrationRuntime } from './integration-provider';
+export type {
+  IntegrationEnv,
+  IntegrationRuntime,
+  OAuthAccount,
+  OAuthProviderAdapter,
+  OAuthRefreshResult,
+  OAuthTokens,
+} from './integration-provider';
+export { configuredOAuthAdapter } from './integration-providers';
+export {
+  INTEGRATION_MAX_ATTEMPTS,
+  INTEGRATION_RETRY_DELAYS_MS,
+  integrationErrorCode,
+  processDueIntegrationEvents,
+  processDueIntegrationJobs,
+  processIntegrationEvent,
+  processIntegrationJob,
+  recordIntegrationEvent,
+  requestIntegrationJob,
+} from './integration-work';
+export type {
+  IntegrationEventHandler,
+  IntegrationJobHandler,
+  IntegrationWorkOutcome,
+} from './integration-work';
+export type { IntegrationEventRow } from './integration-events-repo';
+export type { IntegrationJobRow } from './integration-jobs-repo';
+export { purgeFinishedIntegrationEvents } from './integration-events-repo';
+export { purgeFinishedIntegrationJobs } from './integration-jobs-repo';

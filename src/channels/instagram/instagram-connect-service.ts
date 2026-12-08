@@ -1,7 +1,6 @@
 import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret } from '../../account';
 import type { Env } from '../../shared/types';
 import {
-  hexBytes,
   instagramGraph,
   instagramGraphFailure,
   instagramGraphGet,
@@ -9,10 +8,9 @@ import {
   instagramLinkedPage,
   type InstagramLinkedPage,
 } from './instagram';
+import { consumeOAuthState, createOAuthState } from '../../integrations';
 import {
   connectedInstagramByExternalId,
-  consumeInstagramOAuthState,
-  createInstagramOAuthState,
   disconnectWorkspaceInstagram,
   instagramAccountForWorkspace,
   saveInstagramConnection,
@@ -63,11 +61,6 @@ function instagramUsername(value: unknown) {
   return /^[a-z0-9_.]{1,30}$/.test(username) ? username : null;
 }
 
-async function stateHash(state: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(state));
-  return hexBytes(digest);
-}
-
 function linkedPage(account: InstagramAccount | null): InstagramLinkedPage | null {
   if (account?.status !== 'connected') return null;
   try {
@@ -105,11 +98,9 @@ export async function consumeInstagramCallbackOAuthState(
   state: string,
   userId: number,
 ): Promise<{ tenantId: string; stateHash: string } | null> {
-  if (!/^[a-f0-9-]{36}$/.test(state)) return null;
-  const hash = await stateHash(state);
-  const stored = await consumeInstagramOAuthState(db, hash, userId, Date.now());
+  const stored = await consumeOAuthState(db, 'instagram', state, userId, Date.now());
   if (!stored) return null;
-  return { tenantId: stored.tenant_id, stateHash: hash };
+  return { tenantId: stored.tenant_id, stateHash: stored.state_hash };
 }
 
 export async function completeInstagramOAuthCallback(
@@ -268,15 +259,10 @@ export async function startInstagramOAuthConnection(
       code: 'INVALID_LOGIN',
     };
   }
-  const state = crypto.randomUUID();
-  const now = Date.now();
-  await createInstagramOAuthState(
+  const state = await createOAuthState(
     env.DB,
-    await stateHash(state),
-    params.tenantId,
-    params.userId,
-    now,
-    now + 600_000,
+    { provider: 'instagram', tenantId: params.tenantId, userId: params.userId },
+    Date.now(),
   );
   const login = new URL('https://www.facebook.com/dialog/oauth');
   login.search = new URLSearchParams({
