@@ -4,7 +4,7 @@ import {
   businessTextLimits,
 } from '../../account/business-profile-contract';
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
-import type { AddonId, VerticalId } from '../../shared/vertical-contract';
+import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 import type { BotConfig } from '../../shared/types';
 
 // Estado da página Configurações enquanto a pessoa edita, e a conversão de/para o `business_profile`.
@@ -50,7 +50,7 @@ export type BusinessMeta = {
   services?: boolean;
   vertical?: VerticalId;
   nicheTemplate?: string | null;
-  addons?: AddonId[];
+  addons?: GrowthAddonId[];
 };
 
 export const councilTypes = ['CRO', 'CRM', 'CRBM', 'COREN', 'COFFITO'] as const;

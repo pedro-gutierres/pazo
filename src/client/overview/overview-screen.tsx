@@ -1,3 +1,4 @@
+import { businessVerticals } from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
 import {
   getClientVertical,
@@ -192,9 +193,7 @@ export function OverviewScreen({
     ) ?? [];
   const settingUp = overview?.workspaces.filter((row) => !row.setup.active) ?? [];
   const hasOrdersWorkspace =
-    overview?.workspaces.some(
-      (row) => row.vertical === 'orders' || row.addons?.includes('orders'),
-    ) ?? false;
+    overview?.workspaces.some((row) => businessVerticals(row).includes('orders')) ?? false;
   // Enquanto nenhum negócio atende e não há resultados, os números zerados só fazem ruído.
   const starting =
     Boolean(overview?.workspaces.length) &&

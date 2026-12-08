@@ -7,7 +7,8 @@ import {
   listUserWorkspaces,
   suggestBusinessVertical,
   updateWorkspace,
-  workspaceBody,
+  workspaceCreateBody,
+  workspaceSettingsBody,
   workspaceSuggestionBody,
   type RequestPortalContext,
 } from '../account';
@@ -69,14 +70,14 @@ export async function handleWorkspaceRoutes(
             403,
           );
         }
-        const body = await readJsonBody(request, workspaceBody, WORKSPACE_BODY_LIMIT);
+        const body = await readJsonBody(request, workspaceCreateBody, WORKSPACE_BODY_LIMIT);
         return jsonResponse(
-          await createWorkspace(env.DB, user.id, body, ({ tenantId, vertical, addons }) => [
-            ...(vertical === 'agenda' || addons.includes('agenda')
+          await createWorkspace(env.DB, user.id, body, ({ tenantId, verticals }) => [
+            ...(verticals.includes('agenda')
               ? [initAgendaConfigStatement(env.DB, tenantId, 'pazo')]
               : []),
-            ...(vertical === 'orders' || addons.includes('orders')
-              ? [seedOrdersAttendanceStatement(env.DB, tenantId, body.niche_template)]
+            ...(verticals.includes('orders')
+              ? [seedOrdersAttendanceStatement(env.DB, tenantId, body.niche_template ?? null)]
               : []),
           ]),
           201,
@@ -106,23 +107,8 @@ export async function handleWorkspaceRoutes(
       if (method === 'GET')
         return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
       if (method === 'PATCH') {
-        const body = await readJsonBody(request, workspaceBody, WORKSPACE_BODY_LIMIT);
-        return jsonResponse(
-          await updateWorkspace(env.DB, tenant, body, ({ tenantId, vertical, addonsToEnable }) => [
-            ...(vertical === 'agenda' || addonsToEnable.includes('agenda')
-              ? [initAgendaConfigStatement(env.DB, tenantId, 'pazo')]
-              : []),
-            ...(vertical === 'orders' || addonsToEnable.includes('orders')
-              ? [
-                  seedOrdersAttendanceStatement(
-                    env.DB,
-                    tenantId,
-                    body.niche_template !== undefined ? body.niche_template : tenant.niche_template,
-                  ),
-                ]
-              : []),
-          ]),
-        );
+        const body = await readJsonBody(request, workspaceSettingsBody, WORKSPACE_BODY_LIMIT);
+        return jsonResponse(await updateWorkspace(env.DB, tenant, body));
       }
     }
     if (path === '/api/workspace/operational') {

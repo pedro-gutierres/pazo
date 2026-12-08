@@ -57,11 +57,16 @@ test('Negócios indicam o campo com tipo inválido sem alterar o banco', async (
 
   for (const [method, route, body, field] of [
     ['POST', workspaces, { name: 123 }, 'name'],
-    ['POST', workspaces, { name: 'Clínica', modules: { agenda: 'sim' } }, 'modules.agenda'],
-    ['POST', workspaces, { name: 'Clínica', modules: { loja: true } }, 'modules.loja'],
+    ['POST', workspaces, { name: 'Clínica' }, 'preset_id'],
+    ['POST', workspaces, { name: 'Pousada', preset_id: 'reservations_units' }, 'preset_id'],
+    [
+      'POST',
+      workspaces,
+      { name: 'Clínica', preset_id: 'agenda_services', niche_template: 5 },
+      'niche_template',
+    ],
     ['PATCH', settings, { name: null }, 'name'],
-    ['PATCH', settings, { modules: [] }, 'modules'],
-    ['PATCH', settings, { modules: { followup: 1 } }, 'modules.followup'],
+    ['PATCH', settings, { addons: 'crm' }, 'addons'],
     ['POST', operational, { channel: 'whatsapp', enabled: 'false' }, 'enabled'],
     ['POST', operational, { channel: 1, enabled: false }, 'channel'],
     ['POST', operational, { channel: 'whatsapp', enabled: true, reviewId: 9 }, 'reviewId'],
@@ -114,8 +119,19 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
 
   const before = totalChanges();
   for (const [method, route, body, error] of [
-    ['POST', workspaces, {}, 'Informe o nome do negócio.'],
-    ['POST', workspaces, { name: ' X ' }, 'O nome do negócio deve ter entre 2 e 120 caracteres.'],
+    ['POST', workspaces, { preset_id: 'agenda_services' }, 'Informe o nome do negócio.'],
+    [
+      'POST',
+      workspaces,
+      { name: ' X ', preset_id: 'agenda_services' },
+      'O nome do negócio deve ter entre 2 e 120 caracteres.',
+    ],
+    [
+      'POST',
+      workspaces,
+      { name: 'Pizzaria', preset_id: 'agenda_services', niche_template: 'pizzeria' },
+      'Esse tipo de negócio não combina com o que foi montado.',
+    ],
     [
       'PATCH',
       settings,
@@ -138,12 +154,15 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
 
   const renamed = await call('PATCH', settings, {
     name: ' Negócio Renomeado ',
-    modules: { followup: true },
+    addons: ['crm', 'followup'],
+    preset_id: 'orders_menu',
     extra: 'ignorado',
   });
   assert.equal(renamed.status, 200);
   assert.equal(tenant().name, 'Negócio Renomeado');
-  assert.ok(tenant().addons.includes('followup'));
+  assert.deepEqual(tenant().addons, ['crm', 'followup']);
+  // O modelo é travado na criação: a edição ignora qualquer tentativa de trocar.
+  assert.equal(tenant().vertical, 'agenda');
 
   connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990000', aiEnabled: true });
   const disabled = await call('POST', operational, { channel: 'whatsapp', enabled: false });

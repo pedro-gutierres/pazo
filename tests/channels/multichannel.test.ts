@@ -62,7 +62,9 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     hours: 'Segunda 09h',
   };
   await db
-    .prepare("INSERT INTO tenants(id,name,business_profile,vertical) VALUES(?1,?2,?3,'consultive')")
+    .prepare(
+      "INSERT INTO tenants(id,name,business_profile,preset_id) VALUES(?1,?2,?3,'consultive_leads')",
+    )
     .bind('a', 'Uma clínica', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'a', [{ id: 'consulta', name: 'Consulta', duration: '30 min' }]);
@@ -269,7 +271,9 @@ test('separate authenticated save routes preserve business and WhatsApp values',
     hours: 'Segunda 09h',
   };
   await db
-    .prepare("INSERT INTO tenants(id,name,business_profile,vertical) VALUES(?1,?2,?3,'consultive')")
+    .prepare(
+      "INSERT INTO tenants(id,name,business_profile,preset_id) VALUES(?1,?2,?3,'consultive_leads')",
+    )
     .bind('tenant', 'Teste', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'tenant', [

@@ -1,5 +1,6 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { signal } from '@preact/signals';
+import { presetForNiche } from '../../shared/business-presets';
 import {
   classifyBusinessDescription,
   type WorkspaceSuggestion,
@@ -213,7 +214,6 @@ export async function handleCreateWorkspaceSubmit() {
   }
   createWorkspaceDialog.value = { ...dialog, error: '', planUrl: '', pending: true };
   const verticalDef = getClientVertical(dialog.vertical);
-  const addons = [...verticalDef.defaultAddons];
   let planUrl = '';
   try {
     const res = await apiFetch('/api/workspaces', {
@@ -221,9 +221,8 @@ export async function handleCreateWorkspaceSubmit() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         name,
-        vertical: dialog.vertical,
+        preset_id: presetForNiche(dialog.vertical, dialog.nicheTemplate),
         niche_template: dialog.nicheTemplate,
-        addons,
       }),
     });
     const data = await res.json();

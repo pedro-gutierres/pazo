@@ -1,9 +1,5 @@
-import {
-  isAddonId,
-  isVerticalId,
-  type AddonId,
-  type VerticalId,
-} from '../shared/vertical-contract';
+import { businessVerticals } from '../shared/business-presets';
+import { isGrowthAddonId, type GrowthAddonId, type VerticalId } from '../shared/vertical-contract';
 
 export const defaultWorkspaceModules = {
   agenda: true,
@@ -36,27 +32,29 @@ export function businessAddonsJsonSql(tenantExpr: string) {
   return `(SELECT coalesce(json_group_array(a.addon ORDER BY a.addon),'[]') FROM business_addons a WHERE a.tenant_id=${tenantExpr})`;
 }
 
-export function parseBusinessAddons(raw: unknown): AddonId[] {
-  if (Array.isArray(raw)) return raw.filter(isAddonId);
+export function parseBusinessAddons(raw: unknown): GrowthAddonId[] {
+  if (Array.isArray(raw)) return raw.filter(isGrowthAddonId);
   if (typeof raw !== 'string' || !raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isAddonId) : [];
+    return Array.isArray(parsed) ? parsed.filter(isGrowthAddonId) : [];
   } catch {
     return [];
   }
 }
 
 export function parseWorkspaceModules(tenant: {
+  preset_id?: string | null;
   vertical?: VerticalId | string | null;
   niche_template?: string | null;
-  addons?: readonly AddonId[] | null;
+  addons?: readonly GrowthAddonId[] | null;
   addons_json?: string | null;
 }): WorkspaceModules {
-  const vertical: VerticalId = isVerticalId(tenant.vertical) ? tenant.vertical : 'agenda';
+  const verticals = businessVerticals(tenant);
+  const vertical = verticals[0];
   const addons = tenant.addons ?? parseBusinessAddons(tenant.addons_json);
   return {
-    agenda: vertical === 'agenda' || addons.includes('agenda'),
+    agenda: verticals.includes('agenda'),
     crm: vertical === 'consultive' || addons.includes('crm'),
     followup: addons.includes('followup'),
     tracking: addons.includes('tracking'),

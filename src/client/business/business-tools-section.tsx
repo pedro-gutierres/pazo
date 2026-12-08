@@ -1,73 +1,41 @@
-import { useState } from 'preact/hooks';
 import { pz } from '../../shared/pz-classes';
 import {
   GROWTH_ADDONS,
   GROWTH_ADDON_IDS,
-  VERTICAL_CLIENT_REGISTRY,
-  VERTICAL_IDS,
-  getClientVertical,
-  resolveNicheTemplate,
-  type AddonId,
   type GrowthAddonId,
-  type VerticalId,
 } from '../../shared/vertical-contract';
 import { Badge, Button, PanelSection } from '../components';
 
 export type BusinessToolsProps = {
-  vertical: VerticalId;
-  nicheTemplate: string | null;
-  addons: readonly AddonId[];
+  addons: readonly GrowthAddonId[];
   busy: boolean;
-  onToggleAddon: (addon: AddonId, enabled: boolean) => void;
-  onChangeVertical: (vertical: VerticalId, nicheTemplate: string | null) => void;
+  onToggleAddon: (addon: GrowthAddonId, enabled: boolean) => void;
   onOpenAttendance: () => void;
   onOpenConnections: () => void;
 };
 
-const OPERATIONAL_TOOL_IDS: readonly ('agenda' | 'orders')[] = ['agenda', 'orders'];
-
-const TOOL_DESCRIPTIONS: Record<GrowthAddonId | 'agenda' | 'orders', string> = {
+const TOOL_DESCRIPTIONS: Record<GrowthAddonId, string> = {
   crm: 'Acompanhe cada contato em colunas, do primeiro oi até a venda fechada.',
   followup: 'Retome automaticamente quem parou de responder no WhatsApp.',
   tracking: 'Avise a Meta quando um anúncio gerar contato, horário ou venda.',
-  agenda: 'Deixe a IA consultar horários livres e marcar atendimentos na agenda.',
-  orders: 'Deixe a IA anotar pedidos pelo WhatsApp e acompanhe o preparo em colunas.',
 };
 
 export function BusinessToolsSection({
-  vertical,
-  nicheTemplate,
   addons,
   busy,
   onToggleAddon,
-  onChangeVertical,
   onOpenAttendance,
   onOpenConnections,
 }: BusinessToolsProps) {
-  const [editingVertical, setEditingVertical] = useState(false);
-  const [draftVertical, setDraftVertical] = useState<VerticalId>(vertical);
-  const [draftNiche, setDraftNiche] = useState<string | null>(nicheTemplate);
-
-  const currentDef = getClientVertical(vertical);
-  const currentNiche = resolveNicheTemplate(vertical, nicheTemplate);
-  const draftDef = getClientVertical(draftVertical);
-
   return (
     <>
       <PanelSection title="Mais ferramentas" data-business-card="more-tools">
         <div id="businessMoreTools" class="grid gap-3 sm:grid-cols-3">
-          {[
-            ...OPERATIONAL_TOOL_IDS.filter((id) => id !== vertical).map((id) => ({
-              id: id as AddonId,
-              name: VERTICAL_CLIENT_REGISTRY[id].name,
-              description: TOOL_DESCRIPTIONS[id],
-            })),
-            ...GROWTH_ADDON_IDS.map((addonId) => ({
-              id: addonId as AddonId,
-              name: GROWTH_ADDONS[addonId].name,
-              description: TOOL_DESCRIPTIONS[addonId],
-            })),
-          ].map((tool) => {
+          {GROWTH_ADDON_IDS.map((addonId) => ({
+            id: addonId,
+            name: GROWTH_ADDONS[addonId].name,
+            description: TOOL_DESCRIPTIONS[addonId],
+          })).map((tool) => {
             const active = addons.includes(tool.id);
             return (
               <article
@@ -97,93 +65,6 @@ export function BusinessToolsSection({
               </article>
             );
           })}
-        </div>
-      </PanelSection>
-
-      <PanelSection title="Tipo do negócio" data-business-card="vertical-switch">
-        <div id="businessVerticalCard" class="flex flex-col gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p class="m-0 text-sm font-semibold text-pz-ink">
-                {currentNiche ? `${currentDef.name} · ${currentNiche.label}` : currentDef.name}
-              </p>
-              <p class="m-0 mt-0.5 text-[13px] text-pz-muted">
-                Define o menu, o catálogo e como a IA conduz a conversa.
-              </p>
-            </div>
-            <Button
-              id="btnChangeBusinessVertical"
-              disabled={busy}
-              onClick={() => {
-                setDraftVertical(vertical);
-                setDraftNiche(nicheTemplate);
-                setEditingVertical((prev) => !prev);
-              }}
-            >
-              {editingVertical ? 'Cancelar' : 'Trocar tipo'}
-            </Button>
-          </div>
-          {editingVertical && (
-            <div
-              id="businessVerticalSwitcher"
-              class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-soft p-4"
-            >
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label class={pz.field}>
-                  Novo tipo
-                  <select
-                    id="selectBusinessVertical"
-                    name="business_vertical"
-                    data-native=""
-                    class={pz.control}
-                    value={draftVertical}
-                    onChange={(event) => {
-                      const next = event.currentTarget.value as VerticalId;
-                      setDraftVertical(next);
-                      setDraftNiche(null);
-                    }}
-                  >
-                    {VERTICAL_IDS.map((id) => (
-                      <option key={id} value={id}>
-                        {VERTICAL_CLIENT_REGISTRY[id].name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label class={pz.field}>
-                  Modelo do negócio
-                  <select
-                    id="selectBusinessNiche"
-                    name="business_niche"
-                    data-native=""
-                    class={pz.control}
-                    value={draftNiche ?? ''}
-                    onChange={(event) => setDraftNiche(event.currentTarget.value || null)}
-                  >
-                    <option value="">Outro ({draftDef.name})</option>
-                    {draftDef.nicheTemplates.map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div class="flex justify-end gap-2">
-                <Button
-                  id="btnConfirmBusinessVertical"
-                  variant="primary"
-                  disabled={busy || (draftVertical === vertical && draftNiche === nicheTemplate)}
-                  onClick={() => {
-                    onChangeVertical(draftVertical, draftNiche);
-                    setEditingVertical(false);
-                  }}
-                >
-                  Confirmar troca
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
       </PanelSection>
 

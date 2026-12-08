@@ -15,7 +15,9 @@ const day = 86_400_000;
 async function setup() {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite.prepare(`INSERT INTO tenants(id,name,vertical) VALUES('t','Studio','agenda')`).run();
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id,name,preset_id) VALUES('t','Studio','agenda_services')`)
+    .run();
   db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const professional = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bia', active: 1 });

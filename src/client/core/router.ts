@@ -19,7 +19,8 @@ import {
   accountOverviewPath,
   isRetiredParameterTab,
 } from '../../shared/dashboard-navigation';
-import type { AddonId } from '../../shared/vertical-contract';
+import { businessVerticals } from '../../shared/business-presets';
+import { isVerticalId, type GrowthAddonId, type VerticalId } from '../../shared/vertical-contract';
 import {
   type ChatChannel,
   activeChannel,
@@ -70,21 +71,19 @@ type DashboardScreen = {
   title: string;
   view: string;
   managerOnly?: boolean;
-  requiredAddon?: AddonId;
+  requiredAddon?: GrowthAddonId | VerticalId;
   permitted?: () => boolean;
   deniedMessage?: string;
   loadModule?: () => Promise<unknown>;
   enter?: (entry: ScreenEntry) => void | Promise<void>;
 };
 
-function hasActiveAddon(addon: AddonId): boolean {
+function hasActiveAddon(addon: GrowthAddonId | VerticalId): boolean {
   const access = currentAccess.value;
   if (!access) return false;
-  if (access.vertical === addon) return true;
+  if (isVerticalId(addon)) return businessVerticals(access).includes(addon);
   if (access.addons?.includes(addon)) return true;
-  if (addon === 'agenda' || addon === 'crm' || addon === 'tracking') {
-    return access.modules?.[addon] === true;
-  }
+  if (addon === 'crm' || addon === 'tracking') return access.modules?.[addon] === true;
   return false;
 }
 

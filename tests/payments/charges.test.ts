@@ -13,7 +13,9 @@ import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 function createDb() {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
-  db.sqlite.prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t1', 'Loja', 'store')`).run();
+  db.sqlite
+    .prepare(`INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Loja', 'link_sales')`)
+    .run();
   db.sqlite.prepare(`INSERT INTO business_addons(tenant_id, addon) VALUES ('t1', 'crm')`).run();
   connectWhatsAppFixture(db.sqlite, 't1', { phone: '100200300' });
   return db;
@@ -88,7 +90,9 @@ test('Pagamentos (charges): grava amount_cents ao confirmar cobrança sem valor 
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   db.sqlite
-    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t2', 'Loja Sem Funil', 'store')`)
+    .prepare(
+      `INSERT INTO tenants(id, name, preset_id) VALUES ('t2', 'Loja Sem Funil', 'link_sales')`,
+    )
     .run();
   connectWhatsAppFixture(db.sqlite, 't2', { phone: '100200301' });
   const d1 = db as unknown as D1Database;

@@ -76,6 +76,7 @@ export function publicWorkspaceAccess(
     can_read_history: whatsapp.can_read_history,
     can_operate: whatsapp.can_operate || instagram.can_operate,
     readiness: whatsapp.readiness,
+    preset_id: tenant.preset_id,
     vertical: tenant.vertical ?? 'agenda',
     niche_template: tenant.niche_template ?? null,
     addons: tenant.addons ?? [],

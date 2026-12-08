@@ -1,3 +1,4 @@
+import { presetsWithSecondary } from '../shared/business-presets';
 import { listVerticals } from './verticals-registry';
 
 export function attendanceSelectionJsonSql(tenant: string, vertical: string) {
@@ -9,15 +10,19 @@ export function attendanceSelectionJsonSql(tenant: string, vertical: string) {
   return `CASE ${vertical}\n    ${branches.join('\n    ')}\n    END`;
 }
 
-/** Snapshot das configurações de atendimento de verticais secundárias ligadas em `business_addons`. */
+/** Snapshot das configurações de atendimento dos motores secundários do modelo do negócio. */
 export function addonAttendanceSnapshotsJsonSql(tenant: string) {
   const entries = listVerticals()
-    .map((entry) => ({ id: entry.id, sql: entry.attendance.selectionSql(tenant) }))
-    .filter(({ sql }) => sql !== 'NULL');
+    .map((entry) => ({
+      id: entry.id,
+      sql: entry.attendance.selectionSql(tenant),
+      presets: presetsWithSecondary(entry.id),
+    }))
+    .filter(({ sql, presets }) => sql !== 'NULL' && presets.length > 0);
   if (!entries.length) return "'{}'";
   const pairs = entries.map(
-    ({ id, sql }) =>
-      `'${id}',CASE WHEN EXISTS (SELECT 1 FROM business_addons ba WHERE ba.tenant_id=${tenant} AND ba.addon='${id}') THEN json(${sql}) ELSE NULL END`,
+    ({ id, sql, presets }) =>
+      `'${id}',CASE WHEN (SELECT bp.preset_id FROM tenants bp WHERE bp.id=${tenant}) IN (${presets.map((preset) => `'${preset}'`).join(',')}) THEN json(${sql}) ELSE NULL END`,
   );
   return `json_object(${pairs.join(', ')})`;
 }

@@ -8,6 +8,7 @@ import {
   ruleWebUrl,
   text,
 } from '../rules';
+import { getBusinessPreset, presetCatalogVerticals } from '../shared/business-presets';
 import { durationMinutes } from '../shared/dates';
 import type { BotConfig, CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
 import { catalogName, catalogPending } from './catalog';
@@ -339,8 +340,17 @@ export async function saveCatalogItem(
   if (input.revision !== (await catalogRevision(items, professionals)))
     throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
 
-  const defaultProductVertical = tenant.vertical === 'orders' ? 'orders' : 'store';
+  const allowedVerticals = tenant.preset_id
+    ? presetCatalogVerticals(tenant.preset_id)
+    : [tenant.vertical ?? 'agenda'];
+  const productPage = tenant.preset_id
+    ? getBusinessPreset(tenant.preset_id).offerPages.find((page) => page.page !== 'services')
+    : undefined;
+  const defaultProductVertical = productPage?.vertical === 'orders' ? 'orders' : 'store';
   const item = parseItem(input, id, before, defaultProductVertical);
+  // Cada página de oferta só recebe itens do próprio motor: nada de cardápio numa advocacia.
+  if (!item.vertical || !allowedVerticals.includes(item.vertical))
+    throw new RuleInputError('Esse tipo de item não faz parte deste negócio.');
   const service = item.kind === 'service';
   const wasService = before && (!before.kind || before.kind === 'service');
   if (before && wasService !== service)

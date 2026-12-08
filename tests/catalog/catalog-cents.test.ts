@@ -27,7 +27,7 @@ test('Catálogo em centavos: conversão, formatação e separação comum + deta
   db.applyMigrations(path.resolve('migrations'));
   const d1 = db as unknown as D1Database;
   db.sqlite
-    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t1', 'Estúdio', 'agenda')`)
+    .prepare(`INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Estúdio', 'agenda_services')`)
     .run();
 
   const tenant = (await getTenantById(d1, 't1'))!;

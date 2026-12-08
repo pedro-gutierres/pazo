@@ -3,15 +3,21 @@ import type { Tenant, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
 import { getUserById } from './users-repo';
 import { accountOffer } from '../billing';
-import type { AddonId, VerticalId } from '../shared/vertical-contract';
 import {
-  defaultWorkspaceModules,
-  parseBusinessAddons,
-  parseWorkspaceModules,
-  type WorkspaceModules,
-} from './workspace-modules';
+  getBusinessPreset,
+  presetAllowsNiche,
+  presetVerticals,
+  type CreatablePresetId,
+} from '../shared/business-presets';
+import {
+  getClientVertical,
+  resolveNicheTemplate,
+  type GrowthAddonId,
+  type VerticalId,
+} from '../shared/vertical-contract';
+import { parseBusinessAddons, parseWorkspaceModules } from './workspace-modules';
 import { teamStructureForPeople } from './business-profile-contract';
-import type { WorkspaceInput } from './workspace-contract';
+import type { WorkspaceCreateInput, WorkspaceSettingsInput } from './workspace-contract';
 import type { RequestPortalContext } from './portal-host';
 import { hasAccountTeamMembersOrInvites } from './team-access-repo';
 import {
@@ -33,35 +39,18 @@ class WorkspaceLimitError extends AppError {
   }
 }
 
-function workspaceInput(body: WorkspaceInput) {
-  const name = body.name?.trim();
+function workspaceName(raw: string | undefined): string | undefined {
+  const name = raw?.trim();
   if (name !== undefined && (name.length < 2 || name.length > 120))
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
-  return {
-    name,
-    vertical: body.vertical,
-    niche_template: body.niche_template,
-    addons: body.addons,
-    modules: body.modules,
-  };
+  return name;
 }
 
-function modulesToVerticalAndAddons(
-  modules: WorkspaceModules,
-  explicitVertical?: VerticalId,
-): { vertical: VerticalId; addons: AddonId[]; nicheTemplate: string | null } {
-  const vertical: VerticalId =
-    explicitVertical ?? (modules.agenda ? 'agenda' : modules.crm ? 'consultive' : 'store');
-  const addons: AddonId[] = [];
-  if (modules.agenda && vertical !== 'agenda') addons.push('agenda');
-  if (modules.crm) addons.push('crm');
-  if (modules.followup) addons.push('followup');
-  if (modules.tracking) addons.push('tracking');
-  return {
-    vertical,
-    addons,
-    nicheTemplate: modules.health ? 'health_clinic' : null,
-  };
+function nicheForPreset(presetId: CreatablePresetId, niche: string | null | undefined) {
+  const value = niche ?? null;
+  if (!presetAllowsNiche(presetId, value))
+    throw new Error('Esse tipo de negócio não combina com o que foi montado.');
+  return value;
 }
 
 function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
@@ -71,6 +60,7 @@ function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
     id: r.id,
     slug: r.slug || r.id,
     name: r.name,
+    preset_id: r.preset_id,
     vertical: r.vertical,
     niche_template: r.niche_template,
     addons,
@@ -78,6 +68,7 @@ function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
     role: r.owner_user_id === userId ? 'owner' : r.role,
     team_structure: teamStructureForPeople(r.active_people_count) ?? null,
     modules: parseWorkspaceModules({
+      preset_id: r.preset_id,
       vertical: r.vertical,
       niche_template: r.niche_template,
       addons,
@@ -126,29 +117,30 @@ export async function listUserWorkspaces(
 export async function createWorkspace(
   db: D1Database,
   userId: number,
-  body: WorkspaceInput,
+  body: WorkspaceCreateInput,
   buildExtraStatements?: (params: {
     tenantId: string;
-    vertical: VerticalId;
-    addons: readonly AddonId[];
+    verticals: readonly VerticalId[];
   }) => readonly D1PreparedStatement[],
 ) {
-  const { name, vertical, niche_template, addons, modules } = workspaceInput(body);
+  const name = workspaceName(body.name);
   if (!name) throw new Error('Informe o nome do negócio.');
+  const presetId = body.preset_id;
+  const nicheTemplate = nicheForPreset(presetId, body.niche_template);
   const user = await getUserById(db, userId);
   if (user?.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
+  const recipe = getBusinessPreset(presetId);
+  const niche = resolveNicheTemplate(recipe.vertical, nicheTemplate);
+  const addons: GrowthAddonId[] = [
+    ...new Set(
+      body.addons ?? [
+        ...getClientVertical(recipe.vertical).defaultAddons,
+        ...(niche?.defaultAddons ?? []),
+      ],
+    ),
+  ];
   const config = { business_name: name };
-  const workspaceModules = { ...defaultWorkspaceModules, agenda: false, ...modules };
-  const derived = modulesToVerticalAndAddons(workspaceModules, vertical);
-  const nextVertical = vertical ?? derived.vertical;
-  const nextAddons = addons ? [...new Set(addons)] : derived.addons;
-  const nextNiche = niche_template !== undefined ? niche_template : derived.nicheTemplate;
-  const finalModules = parseWorkspaceModules({
-    vertical: nextVertical,
-    niche_template: nextNiche,
-    addons: nextAddons,
-  });
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
@@ -157,16 +149,12 @@ export async function createWorkspace(
     slug,
     name,
     botConfigJson: JSON.stringify(config),
-    vertical: nextVertical,
-    nicheTemplate: nextNiche,
-    addons: nextAddons,
+    presetId,
+    nicheTemplate,
+    addons,
     createdAt: now,
     ownerUserId: userId,
-    extraStatements: buildExtraStatements?.({
-      tenantId: id,
-      vertical: nextVertical,
-      addons: nextAddons,
-    }),
+    extraStatements: buildExtraStatements?.({ tenantId: id, verticals: presetVerticals(presetId) }),
   });
 
   if (!created) {
@@ -181,12 +169,17 @@ export async function createWorkspace(
       id,
       slug,
       name,
-      vertical: nextVertical,
-      niche_template: nextNiche,
-      addons: nextAddons,
+      preset_id: presetId,
+      vertical: recipe.vertical,
+      niche_template: nicheTemplate,
+      addons,
       is_owner: true,
       role: 'owner' as const,
-      modules: finalModules,
+      modules: parseWorkspaceModules({
+        preset_id: presetId,
+        niche_template: nicheTemplate,
+        addons,
+      }),
       owner_name: user.name,
       owner_email: user.email,
       wa_configured: false,
@@ -203,6 +196,7 @@ export async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwne
       id: tenant.id,
       slug: tenant.slug,
       name: tenant.name,
+      preset_id: tenant.preset_id,
       vertical: tenant.vertical ?? 'agenda',
       niche_template: tenant.niche_template ?? null,
       addons: tenant.addons ?? [],
@@ -219,64 +213,24 @@ export async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwne
 export async function updateWorkspace(
   db: D1Database,
   tenant: Tenant,
-  body: WorkspaceInput,
-  buildExtraStatements?: (params: {
-    tenantId: string;
-    vertical: VerticalId | null;
-    addonsToEnable: readonly AddonId[];
-  }) => readonly D1PreparedStatement[],
+  body: WorkspaceSettingsInput,
 ) {
-  const { name, vertical, niche_template, addons, modules } = workspaceInput(body);
-  const currentModules = parseWorkspaceModules(tenant);
-  const currentAddons = new Set<AddonId>(tenant.addons ?? []);
-  let nextVertical: VerticalId | null = vertical ?? null;
-  let updateNicheTemplate = niche_template !== undefined;
-  let nextNicheTemplate: string | null = niche_template ?? null;
-  const addonsToEnable = new Set<AddonId>();
-  const addonsToDisable = new Set<AddonId>();
-
-  if (addons !== undefined) {
-    const target = new Set<AddonId>(addons);
-    for (const addon of target) {
-      if (!currentAddons.has(addon)) addonsToEnable.add(addon);
-    }
-    for (const addon of currentAddons) {
-      if (!target.has(addon)) addonsToDisable.add(addon);
-    }
-  } else if (modules) {
-    const nextModules = { ...currentModules, ...modules };
-    const derived = modulesToVerticalAndAddons(nextModules, vertical);
-    nextVertical = derived.vertical;
-    const target = new Set<AddonId>(derived.addons);
-    for (const addon of target) {
-      if (!currentAddons.has(addon)) addonsToEnable.add(addon);
-    }
-    for (const addon of currentAddons) {
-      if (!target.has(addon)) addonsToDisable.add(addon);
-    }
-    if (Object.hasOwn(modules, 'health')) {
-      updateNicheTemplate = true;
-      nextNicheTemplate = modules.health
-        ? 'health_clinic'
-        : tenant.niche_template === 'health_clinic'
-          ? null
-          : (tenant.niche_template ?? null);
-    }
-  }
-
+  const name = workspaceName(body.name);
+  const updateNicheTemplate = body.niche_template !== undefined;
+  const nicheTemplate = updateNicheTemplate
+    ? tenant.preset_id
+      ? nicheForPreset(tenant.preset_id, body.niche_template)
+      : (body.niche_template ?? null)
+    : null;
+  const currentAddons = new Set<GrowthAddonId>(tenant.addons ?? []);
+  const target = body.addons ? new Set<GrowthAddonId>(body.addons) : currentAddons;
   const updated = await updateWorkspaceMetadataAndAddons(db, {
     tenantId: tenant.id,
     name: name ?? null,
-    vertical: nextVertical,
-    nicheTemplate: nextNicheTemplate,
+    nicheTemplate,
     updateNicheTemplate,
-    addonsToEnable: [...addonsToEnable],
-    addonsToDisable: [...addonsToDisable],
-    extraStatements: buildExtraStatements?.({
-      tenantId: tenant.id,
-      vertical: nextVertical,
-      addonsToEnable: [...addonsToEnable],
-    }),
+    addonsToEnable: [...target].filter((addon) => !currentAddons.has(addon)),
+    addonsToDisable: [...currentAddons].filter((addon) => !target.has(addon)),
   });
   if (!updated) throw new Error('Negócio inativo ou não encontrado.');
   return { success: true };

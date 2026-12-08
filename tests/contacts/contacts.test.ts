@@ -16,7 +16,9 @@ function createDb() {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   db.sqlite
-    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t1', 'Pizzaria', 'agenda')`)
+    .prepare(
+      `INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Pizzaria', 'agenda_services')`,
+    )
     .run();
   return db;
 }

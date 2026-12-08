@@ -16,7 +16,6 @@ import {
   businessAttendanceId,
   GROWTH_ADDON_IDS,
   getClientVertical,
-  isAddonId,
   isGrowthAddonId,
   isVerticalId,
   listClientVerticals,
@@ -94,26 +93,25 @@ test('Registro de verticais: ferramentas de crescimento e type guards', () => {
   for (const addon of GROWTH_ADDON_IDS) {
     assert.equal(getGrowthAddon(addon).id, addon);
     assert.equal(isGrowthAddonId(addon), true);
-    assert.equal(isAddonId(addon), true);
   }
 
   for (const id of VERTICAL_IDS) {
     assert.equal(isVerticalId(id), true);
-    assert.equal(isAddonId(id), true);
     assert.equal(isGrowthAddonId(id), false);
   }
 
   assert.equal(isVerticalId('unknown'), false);
-  assert.equal(isAddonId('unknown'), false);
+  assert.equal(isGrowthAddonId('unknown'), false);
 });
 
 test('Registro de verticais: soma complementos operacionais e executa ferramenta plugável no motor', async () => {
   const tenant = {
     id: 't-combo',
-    name: 'Loja com Agenda',
-    vertical: 'store',
-    niche_template: null,
-    addons: ['agenda'],
+    name: 'Salão com produtos',
+    preset_id: 'agenda_services_products',
+    vertical: 'agenda',
+    niche_template: 'salon',
+    addons: [],
     agenda_ready_at: '2026-12-06T00:00:00Z',
     schedule_mode: 'pazo',
   } as unknown as Tenant;
@@ -121,17 +119,17 @@ test('Registro de verticais: soma complementos operacionais e executa ferramenta
     tenant,
     {
       id: businessAttendanceId,
-      name: 'Atendimento da Loja',
+      name: 'Atendimento do Salão',
       updated_at: '2026-12-06T00:00:00Z',
       professional_active: false,
       allow_catalog_actions: false,
-      steps: { products: [{ id: 'p1' }] },
+      steps: { service_ids: ['s1'] },
     },
-    { business_name: 'Loja com Agenda' },
+    { business_name: 'Salão com produtos' },
     false,
   );
   assert.ok(combo);
-  assert.deepEqual(combo.activeVerticals, ['store', 'agenda']);
+  assert.deepEqual(combo.activeVerticals, ['agenda', 'store']);
   assert.ok(combo.toolNames.includes('obter_link_compra'));
   assert.ok(combo.toolNames.includes('agendar_horario'));
   assert.ok(combo.silentToolNames.includes('registrar_pagamento_informado'));

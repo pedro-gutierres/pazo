@@ -59,7 +59,7 @@ async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
   };
   db.sqlite
     .prepare(
-      `INSERT INTO tenants(id,name,vertical,business_profile) VALUES(?,'Estúdio','consultive',?)`,
+      `INSERT INTO tenants(id,name,preset_id,business_profile) VALUES(?,'Estúdio','consultive_leads',?)`,
     )
     .run(id, JSON.stringify(config));
   db.sqlite

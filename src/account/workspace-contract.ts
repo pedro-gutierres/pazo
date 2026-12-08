@@ -1,11 +1,15 @@
 import * as v from 'valibot';
 import type { RuleSummary } from '../rules/contract';
 import {
+  CREATABLE_PRESET_IDS,
+  presetForNiche,
+  type CreatablePresetId,
+} from '../shared/business-presets';
+import {
   GROWTH_ADDON_IDS,
-  VERTICAL_IDS,
   getClientVertical,
   resolveNicheTemplate,
-  type AddonId,
+  type GrowthAddonId,
   type VerticalId,
 } from '../shared/vertical-contract';
 import type {
@@ -18,26 +22,23 @@ import type {
 // Corpos e respostas de negócio / onboarding. Roda no painel e no Worker: não importe nada que
 // dependa do Worker.
 
-const moduleToggle = v.optional(v.boolean());
-const addonValues = [...GROWTH_ADDON_IDS, ...VERTICAL_IDS] as const;
-
-/** Corpo de POST /api/workspaces e PATCH /api/workspace/settings. */
-export const workspaceBody = v.object({
+/** Corpo de POST /api/workspaces: o modelo só é escolhido aqui e fica travado depois. */
+export const workspaceCreateBody = v.object({
   name: v.optional(v.string()),
-  vertical: v.optional(v.picklist(VERTICAL_IDS)),
+  preset_id: v.picklist(CREATABLE_PRESET_IDS),
   niche_template: v.nullish(v.string()),
-  addons: v.optional(v.array(v.picklist(addonValues))),
-  modules: v.optional(
-    v.strictObject({
-      agenda: moduleToggle,
-      crm: moduleToggle,
-      followup: moduleToggle,
-      tracking: moduleToggle,
-      health: moduleToggle,
-    } satisfies Record<keyof WorkspaceModules, v.GenericSchema>),
-  ),
+  /** Ferramentas de crescimento iniciais; sem a lista, valem as padrão do tipo e do vocabulário. */
+  addons: v.optional(v.array(v.picklist(GROWTH_ADDON_IDS))),
 });
-export type WorkspaceInput = v.InferOutput<typeof workspaceBody>;
+export type WorkspaceCreateInput = v.InferOutput<typeof workspaceCreateBody>;
+
+/** Corpo de PATCH /api/workspace/settings: nome, vocabulário e ferramentas de crescimento. */
+export const workspaceSettingsBody = v.object({
+  name: v.optional(v.string()),
+  niche_template: v.nullish(v.string()),
+  addons: v.optional(v.array(v.picklist(GROWTH_ADDON_IDS))),
+});
+export type WorkspaceSettingsInput = v.InferOutput<typeof workspaceSettingsBody>;
 
 export type AttendanceBlocker =
   | 'business_info'
@@ -84,9 +85,10 @@ export interface WorkspaceAccess {
   can_read_history: boolean;
   can_operate: boolean;
   readiness: WorkspaceReadiness;
+  preset_id?: CreatablePresetId;
   vertical?: VerticalId;
   niche_template?: string | null;
-  addons?: AddonId[];
+  addons?: GrowthAddonId[];
   modules: WorkspaceModules;
   team_structure: BusinessTeamStructure | null;
   offerings: BusinessOffering[];
@@ -114,10 +116,11 @@ export const workspaceSuggestionBody = v.object({
 });
 
 export interface WorkspaceSuggestion {
+  preset_id: CreatablePresetId;
   vertical: VerticalId;
   niche_template: string | null;
   label: string;
-  default_addons: AddonId[];
+  default_addons: GrowthAddonId[];
   asks_solo_or_team: boolean;
 }
 
@@ -285,6 +288,7 @@ export function classifyBusinessDescription(description: string): WorkspaceSugge
       const def = getClientVertical(rule.vertical);
       const validTemplate = resolveNicheTemplate(rule.vertical, rule.niche);
       return {
+        preset_id: presetForNiche(rule.vertical, validTemplate?.id ?? null),
         vertical: rule.vertical,
         niche_template: validTemplate?.id ?? null,
         label: validTemplate?.label ?? rule.label,
@@ -295,6 +299,7 @@ export function classifyBusinessDescription(description: string): WorkspaceSugge
   }
   const fallback = getClientVertical('agenda');
   return {
+    preset_id: 'agenda_services',
     vertical: 'agenda',
     niche_template: null,
     label: fallback.name,

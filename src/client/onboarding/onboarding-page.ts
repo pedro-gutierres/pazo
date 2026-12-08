@@ -1,3 +1,4 @@
+import { businessVerticals } from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
   activePhone,
@@ -370,7 +371,7 @@ export function refreshAttendanceControls() {
   if (!root) return;
   const access = currentAccess.value;
   const active = attendanceChannels.filter((channel) => access?.channels?.[channel]?.can_operate);
-  const ordersActive = access?.vertical === 'orders' || access?.addons?.includes('orders') === true;
+  const ordersActive = Boolean(access && businessVerticals(access).includes('orders'));
   mountScreen(
     root,
     h(AttendanceScreen, {

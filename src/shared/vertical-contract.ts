@@ -13,8 +13,6 @@ export const businessAttendanceId = 'attendance:business' as const;
 export const GROWTH_ADDON_IDS = ['crm', 'followup', 'tracking'] as const;
 export type GrowthAddonId = (typeof GROWTH_ADDON_IDS)[number];
 
-export type AddonId = GrowthAddonId | VerticalId;
-
 export const CATALOG_PRICE_TYPES = ['fixed', 'from', 'by_option', 'quote'] as const;
 export type CatalogPriceType = (typeof CATALOG_PRICE_TYPES)[number];
 
@@ -223,10 +221,6 @@ export function isVerticalId(value: unknown): value is VerticalId {
 
 export function isGrowthAddonId(value: unknown): value is GrowthAddonId {
   return typeof value === 'string' && (GROWTH_ADDON_IDS as readonly string[]).includes(value);
-}
-
-export function isAddonId(value: unknown): value is AddonId {
-  return isGrowthAddonId(value) || isVerticalId(value);
 }
 
 export function getClientVertical(id: VerticalId): VerticalClientDefinition {

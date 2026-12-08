@@ -115,18 +115,15 @@ test('Janela de novo negócio sugere nicho pela frase, permite trocar com Não �
   }
 });
 
-test('Mais ferramentas liga/desliga ferramentas, troca tipo principal e expõe Zona de perigo', async () => {
+test('Mais ferramentas liga/desliga ferramentas, não troca o tipo do negócio e expõe Zona de perigo', async () => {
   const dom = preactDom();
   try {
     const calls: unknown[][] = [];
     render(
       h(BusinessToolsSection, {
-        vertical: 'agenda',
-        nicheTemplate: 'barbershop',
         addons: ['crm'],
         busy: false,
         onToggleAddon: (addon, enabled) => calls.push(['addon', addon, enabled]),
-        onChangeVertical: (vertical, niche) => calls.push(['vertical', vertical, niche]),
         onOpenAttendance: () => calls.push(['attendance']),
         onOpenConnections: () => calls.push(['connections']),
       }),
@@ -140,13 +137,8 @@ test('Mais ferramentas liga/desliga ferramentas, troca tipo principal e expõe Z
     dom.document.getElementById('btnToggleTool-followup')!.click();
     dom.document.getElementById('btnToggleTool-crm')!.click();
 
-    dom.document.getElementById('btnChangeBusinessVertical')!.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const select = dom.document.getElementById('selectBusinessVertical') as HTMLSelectElement;
-    select.value = 'store';
-    select.dispatchEvent(new dom.window.Event('change'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    dom.document.getElementById('btnConfirmBusinessVertical')!.click();
+    // O tipo é escolhido na criação e não muda depois.
+    assert.equal(dom.document.getElementById('btnChangeBusinessVertical'), null);
 
     dom.document.getElementById('btnDangerPauseAi')!.click();
     dom.document.getElementById('btnDangerConnections')!.click();
@@ -154,7 +146,6 @@ test('Mais ferramentas liga/desliga ferramentas, troca tipo principal e expõe Z
     assert.deepEqual(calls, [
       ['addon', 'followup', true],
       ['addon', 'crm', false],
-      ['vertical', 'store', null],
       ['attendance'],
       ['connections'],
     ]);

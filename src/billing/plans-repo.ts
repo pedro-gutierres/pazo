@@ -45,6 +45,7 @@ const workspaceColumns = [
   'created_at',
   'owner_user_id',
   'business_profile',
+  'preset_id',
   'vertical',
   'niche_template',
   'monthly_responses_limit',

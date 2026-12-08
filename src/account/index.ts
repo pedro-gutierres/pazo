@@ -73,7 +73,8 @@ export {
 } from './business-repo';
 export { registerAccount } from './registration';
 export {
-  workspaceBody,
+  workspaceCreateBody,
+  workspaceSettingsBody,
   workspaceQuotaBody,
   type AttendanceBlocker,
   type SecondaryVerticalReadiness,

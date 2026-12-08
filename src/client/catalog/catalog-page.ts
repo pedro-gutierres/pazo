@@ -1,3 +1,4 @@
+import { businessVerticals } from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
 import {
@@ -74,9 +75,8 @@ function draw() {
   const vertical = access?.vertical && isVerticalId(access.vertical) ? access.vertical : undefined;
   const vocab = vertical ? resolveVerticalVocabulary(vertical, access?.niche_template) : undefined;
   const baseSections = vertical ? [...verticalCatalogSections(vertical)] : undefined;
-  if (baseSections && access?.addons?.length) {
-    for (const addon of access.addons) {
-      if (!isVerticalId(addon)) continue;
+  if (baseSections && access) {
+    for (const addon of businessVerticals(access).slice(1)) {
       for (const sec of verticalCatalogSections(addon)) {
         if (!baseSections.includes(sec)) baseSections.push(sec);
       }
@@ -245,8 +245,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   const values = editorValues(item, servicePricing);
   const access = currentAccess.value;
   const ordersOptionsEnabled =
-    kind === 'product' &&
-    (access?.vertical === 'orders' || access?.addons?.includes('orders') === true);
+    kind === 'product' && Boolean(access && businessVerticals(access).includes('orders'));
   const editor: CatalogEditorState = {
     session: ++session,
     kind,

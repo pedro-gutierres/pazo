@@ -5,10 +5,10 @@ import {
   ruleMeeting,
   type ResolvedRule,
 } from '../rules';
+import { businessVerticals } from '../shared/business-presets';
 import type { BotConfig, Tenant } from '../shared/types';
 import {
   businessAttendanceId,
-  isVerticalId,
   type RegisteredAttendance,
   type VerticalId,
   type VerticalToolExecutor,
@@ -53,10 +53,8 @@ export function registeredAttendance(
     tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
   );
 
-  // Verticais ativas: vertical principal + complementos de outras verticais ligados ao negócio.
-  const activeAddonVerticals = (tenant.addons ?? []).filter(
-    (addon): addon is VerticalId => isVerticalId(addon) && addon !== vertical,
-  );
+  // Verticais ativas: motor principal + motores secundários do modelo do negócio.
+  const activeAddonVerticals = businessVerticals(tenant).filter((id) => id !== vertical);
   const toolVerticals = new Set<VerticalId>([vertical, ...activeAddonVerticals]);
   if (meeting || allowCatalogActions) toolVerticals.add('agenda');
   if (allowCatalogActions) toolVerticals.add('store');

@@ -1,4 +1,5 @@
 import test, { type TestContext } from 'node:test';
+import { testWorkspaceBodyFor } from '../helpers/workspace-create';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker from '../../src/index';
@@ -61,10 +62,14 @@ async function createWorkspace(env: Env, cookie: string, name: string) {
     new Request('https://pazo.dev/api/workspaces', {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
-      body: JSON.stringify({
-        name,
-        modules: { agenda: true, crm: true, followup: true, tracking: true },
-      }),
+      body: JSON.stringify(
+        testWorkspaceBodyFor(name, undefined, {
+          agenda: true,
+          crm: true,
+          followup: true,
+          tracking: true,
+        }),
+      ),
     }),
     env,
   );

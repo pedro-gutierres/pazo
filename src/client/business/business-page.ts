@@ -6,10 +6,9 @@ import { currentAccess, currentConfig } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { loadSidebarWorkspaces } from '../core/workspaces';
-import { confirmAction } from '../ui/confirmation-ui';
 import { h } from 'preact';
 import type { BotConfig } from '../../shared/types';
-import type { AddonId, VerticalId } from '../../shared/vertical-contract';
+import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 import { configApi } from './config-api';
 import { mountScreen } from '../components';
 import {
@@ -59,8 +58,6 @@ function draw() {
         },
         onSave: (focus) => void saveBusinessConfig(focus),
         onToggleAddon: (addon, enabled) => void toggleWorkspaceAddon(addon, enabled),
-        onChangeVertical: (vertical, nicheTemplate) =>
-          void switchBusinessVertical(vertical, nicheTemplate),
         onOpenAttendance: () => selectNavigationTab('atendimento'),
         onOpenConnections: () => selectNavigationTab('conexoes'),
       },
@@ -68,7 +65,7 @@ function draw() {
   );
 }
 
-async function toggleWorkspaceAddon(addon: AddonId, enabled: boolean) {
+async function toggleWorkspaceAddon(addon: GrowthAddonId, enabled: boolean) {
   if (toolsBusy) return;
   const base = meta.addons ?? currentAccess.value?.addons ?? [];
   const nextAddons = enabled
@@ -92,41 +89,6 @@ async function toggleWorkspaceAddon(addon: AddonId, enabled: boolean) {
       err instanceof Error ? err.message : 'Não consegui atualizar a ferramenta agora.',
       'rose',
     );
-  } finally {
-    toolsBusy = false;
-    draw();
-  }
-}
-
-async function switchBusinessVertical(vertical: VerticalId, nicheTemplate: string | null) {
-  if (toolsBusy) return;
-  const confirmed = await confirmAction({
-    title: 'Trocar tipo de negócio?',
-    message: 'Os dados anteriores ficam guardados se você quiser voltar depois.',
-    action: 'Trocar tipo',
-  });
-  if (!confirmed) return;
-  toolsBusy = true;
-  draw();
-  try {
-    const res = await apiFetch('/api/workspace/settings', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ vertical, niche_template: nicheTemplate }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Não consegui trocar o tipo agora.');
-    meta = {
-      ...meta,
-      vertical,
-      nicheTemplate,
-      health: nicheTemplate === 'health_clinic',
-      services: vertical !== 'store',
-    };
-    await loadOnboarding();
-    showToast('Tipo do negócio atualizado.', 'emerald');
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : 'Não consegui trocar o tipo agora.', 'rose');
   } finally {
     toolsBusy = false;
     draw();
@@ -164,7 +126,7 @@ export function setBusinessWorkspaceMeta(next: {
   services?: boolean;
   vertical?: VerticalId;
   nicheTemplate?: string | null;
-  addons?: AddonId[];
+  addons?: GrowthAddonId[];
 }) {
   meta = {
     panelName: next.name ?? meta.panelName,

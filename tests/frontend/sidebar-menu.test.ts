@@ -88,7 +88,7 @@ test('Menu lateral de Consultivo e Loja inclui ferramentas padrão e nunca passa
   assert.equal(flatItems(storeTeam).length, 8);
 });
 
-test('Menu lateral de Pedidos (pizzaria, confeitaria, loja de bairro) e multi-vertical (Agenda + Pedidos)', () => {
+test('Menu lateral de Pedidos (pizzaria, confeitaria, loja de bairro) e modelos que somam a Agenda', () => {
   const pizzaZones = buildWorkspaceSidebarZones({
     vertical: 'orders',
     nicheTemplate: 'pizzeria',
@@ -118,16 +118,18 @@ test('Menu lateral de Pedidos (pizzaria, confeitaria, loja de bairro) e multi-ve
     'Produtos',
   );
 
-  const combined = buildWorkspaceSidebarZones({
-    vertical: 'agenda',
-    nicheTemplate: 'salon',
-    addons: ['orders'],
+  // O Consultivo já vem com a Agenda para marcar visitas e reuniões.
+  const consultive = buildWorkspaceSidebarZones({
+    presetId: 'consultive_leads',
+    vertical: 'consultive',
+    nicheTemplate: 'real_estate',
+    addons: ['crm'],
     isTeam: false,
     canManage: true,
   });
   assert.deepEqual(
-    combined.find((z) => z.id === 'operation')?.items.map((item) => item.label),
-    ['Agenda', 'Conversas', 'Pedidos'],
+    consultive.find((z) => z.id === 'operation')?.items.map((item) => item.label),
+    ['Funil', 'Conversas', 'Agenda'],
   );
   assert.ok(allRegisteredSidebarTabs.includes('pedidos'));
 });

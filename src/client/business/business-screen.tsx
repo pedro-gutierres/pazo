@@ -101,14 +101,11 @@ export function BusinessSettingsScreen({
       <BusinessProfileSection state={state} actions={actions} />
       <BusinessOperationSection state={state} actions={actions} />
       {draftIsHealth(draft) && <BusinessHealthSection state={state} actions={actions} />}
-      {actions.onToggleAddon && actions.onChangeVertical && (
+      {actions.onToggleAddon && (
         <BusinessToolsSection
-          vertical={state.meta.vertical ?? 'agenda'}
-          nicheTemplate={state.meta.nicheTemplate ?? null}
           addons={state.meta.addons ?? []}
           busy={Boolean(state.toolsBusy)}
           onToggleAddon={actions.onToggleAddon}
-          onChangeVertical={actions.onChangeVertical}
           onOpenAttendance={() => actions.onOpenAttendance?.()}
           onOpenConnections={() => actions.onOpenConnections?.()}
         />

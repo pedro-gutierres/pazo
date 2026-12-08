@@ -1,3 +1,4 @@
+import { presetForNiche } from '../shared/business-presets';
 import { askAssistantClaude } from '../shared/claude';
 import type { Env } from '../shared/types';
 import {
@@ -49,6 +50,7 @@ export async function suggestBusinessVertical(
         (typeof parsed.label === 'string' && parsed.label.trim().slice(0, 60)) ||
         def.name;
       return {
+        preset_id: presetForNiche(parsed.vertical, validNiche?.id ?? null),
         vertical: parsed.vertical,
         niche_template: validNiche?.id ?? null,
         label,

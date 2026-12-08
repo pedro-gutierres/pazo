@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { testWorkspaceBodyFor } from '../helpers/workspace-create';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker from '../../src/index';
@@ -248,10 +249,13 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify({
-        name: 'Odonto Matriz',
-        modules: { agenda: true, tracking: false, health: true },
-      }),
+      body: JSON.stringify(
+        testWorkspaceBodyFor('Odonto Matriz', undefined, {
+          agenda: true,
+          tracking: false,
+          health: true,
+        }),
+      ),
     }),
     env,
   );
@@ -297,10 +301,9 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify({
-        name: 'Estética Harmonização',
-        modules: { followup: true },
-      }),
+      body: JSON.stringify(
+        testWorkspaceBodyFor('Estética Harmonização', undefined, { followup: true }),
+      ),
     }),
     env,
   );
@@ -368,6 +371,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
       body: JSON.stringify({
         name: 'Odonto Matriz Prime',
         modules: { agenda: false, health: true },
+        preset_id: 'consultive_leads',
       }),
     }),
     env,
@@ -383,8 +387,10 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   );
   assert.equal(getSettings.status, 200);
   const editedWorkspace = ((await getSettings.clone().json()) as any).workspace;
+  // O modelo fica travado: a edição renomeia, mas não desliga a Agenda nem troca o tipo.
+  assert.equal(editedWorkspace.preset_id, 'agenda_services_products');
   assert.deepEqual(editedWorkspace.modules, {
-    agenda: false,
+    agenda: true,
     crm: true,
     followup: false,
     tracking: false,
@@ -607,7 +613,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify({ name: 'Clínica Convites' }),
+      body: JSON.stringify(testWorkspaceBodyFor('Clínica Convites', undefined)),
     }),
     env,
   );
@@ -747,7 +753,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
     '/api/workspaces',
     '',
     'POST',
-    { name: 'Negócio próprio' },
+    testWorkspaceBodyFor('Negócio próprio', undefined),
     'https://pazo.test',
     adminMainCookie,
   );
@@ -803,7 +809,7 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify({ name: 'Unidade A' }),
+      body: JSON.stringify(testWorkspaceBodyFor('Unidade A', undefined)),
     }),
     env,
   );
@@ -830,7 +836,7 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify({ name: 'Unidade B' }),
+      body: JSON.stringify(testWorkspaceBodyFor('Unidade B', undefined)),
     }),
     env,
   );
@@ -981,9 +987,7 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
-      body: JSON.stringify({
-        name: 'Consultório Júlia',
-      }),
+      body: JSON.stringify(testWorkspaceBodyFor('Consultório Júlia', undefined)),
     }),
     env,
   );
@@ -1050,7 +1054,7 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
       new Request('https://pazo.test/api/workspaces', {
         method: 'POST',
         headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(testWorkspaceBodyFor(name, undefined)),
       }),
       env,
     );

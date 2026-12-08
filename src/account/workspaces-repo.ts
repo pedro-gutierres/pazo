@@ -1,6 +1,7 @@
 import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
-import type { AddonId, VerticalId } from '../shared/vertical-contract';
+import type { CreatablePresetId } from '../shared/business-presets';
+import type { GrowthAddonId, VerticalId } from '../shared/vertical-contract';
 import { teamMemberHasWorkspaceSql } from './team-access-repo';
 import { activePeopleCountSql } from './people-repo';
 import { businessAddonsJsonSql } from './workspace-modules';
@@ -9,6 +10,7 @@ export type WorkspaceRow = {
   id: string;
   slug: string | null;
   name: string;
+  preset_id: CreatablePresetId;
   vertical: VerticalId;
   niche_template: string | null;
   addons_json: string | null;
@@ -39,7 +41,7 @@ export async function listOwnedWorkspaceRows(
   const { results } = await db
     .prepare(`
     SELECT
-      t.id, t.slug, t.name, t.vertical, t.niche_template,
+      t.id, t.slug, t.name, t.preset_id, t.vertical, t.niche_template,
       ${businessAddonsJsonSql('t.id')} AS addons_json,
       ${activePeopleCountSql('t.id')} AS active_people_count,
       t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
@@ -65,7 +67,7 @@ export async function listTeamMemberWorkspaceRows(
   const { results } = await db
     .prepare(`
       SELECT
-        t.id, t.slug, t.name, t.vertical, t.niche_template,
+        t.id, t.slug, t.name, t.preset_id, t.vertical, t.niche_template,
         ${businessAddonsJsonSql('t.id')} AS addons_json,
         ${activePeopleCountSql('t.id')} AS active_people_count,
         t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
@@ -91,9 +93,9 @@ export async function insertWorkspaceWithinPlanLimit(
     slug: string;
     name: string;
     botConfigJson: string;
-    vertical: VerticalId;
+    presetId: CreatablePresetId;
     nicheTemplate: string | null;
-    addons: readonly AddonId[];
+    addons: readonly GrowthAddonId[];
     createdAt: string;
     ownerUserId: number;
     extraStatements?: readonly D1PreparedStatement[];
@@ -101,7 +103,7 @@ export async function insertWorkspaceWithinPlanLimit(
 ): Promise<boolean> {
   const insertTenant = db
     .prepare(`
-    INSERT INTO tenants (id,slug,name,contact_email,business_profile,vertical,niche_template,
+    INSERT INTO tenants (id,slug,name,contact_email,business_profile,preset_id,niche_template,
       owner_user_id,created_at)
     SELECT ?1,?2,?3,u.email,?4,?5,?6,u.id,?7
     FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
@@ -113,7 +115,7 @@ export async function insertWorkspaceWithinPlanLimit(
       params.slug,
       params.name,
       params.botConfigJson,
-      params.vertical,
+      params.presetId,
       params.nicheTemplate,
       params.createdAt,
       params.ownerUserId,
@@ -143,7 +145,8 @@ export async function insertWorkspaceWithinPlanLimit(
 }
 
 /**
- * Atualiza nome, vertical, modelo de nicho e ferramentas (`business_addons`) num lote só.
+ * Atualiza nome, vocabulário e ferramentas de crescimento (`business_addons`) num lote só. O
+ * modelo (`preset_id`) é travado na criação e não muda aqui.
  * Remover `followup` ou `tracking` aciona `followup_addon_removed` / `tracking_addon_removed`.
  */
 export async function updateWorkspaceMetadataAndAddons(
@@ -151,25 +154,21 @@ export async function updateWorkspaceMetadataAndAddons(
   params: {
     tenantId: string;
     name: string | null;
-    vertical: VerticalId | null;
     nicheTemplate?: string | null;
     updateNicheTemplate: boolean;
-    addonsToEnable: readonly AddonId[];
-    addonsToDisable: readonly AddonId[];
-    extraStatements?: readonly D1PreparedStatement[];
+    addonsToEnable: readonly GrowthAddonId[];
+    addonsToDisable: readonly GrowthAddonId[];
   },
 ): Promise<boolean> {
   const updateTenant = db
     .prepare(`
     UPDATE tenants SET
       name=COALESCE(?1,name),
-      vertical=COALESCE(?2,vertical),
-      niche_template=CASE WHEN ?3=1 THEN ?4 ELSE niche_template END
-    WHERE id=?5 AND active=1
+      niche_template=CASE WHEN ?2=1 THEN ?3 ELSE niche_template END
+    WHERE id=?4 AND active=1
   `)
     .bind(
       params.name,
-      params.vertical,
       params.updateNicheTemplate ? 1 : 0,
       params.nicheTemplate ?? null,
       params.tenantId,
@@ -182,9 +181,6 @@ export async function updateWorkspaceMetadataAndAddons(
           SELECT ?1,?2 WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1 AND active=1)`)
         .bind(params.tenantId, addon),
     );
-  }
-  if (params.extraStatements?.length) {
-    statements.push(...params.extraStatements);
   }
   for (const addon of params.addonsToDisable) {
     statements.push(

@@ -25,7 +25,9 @@ function createDb() {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   db.sqlite
-    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t1', 'Studio Aurora', 'agenda')`)
+    .prepare(
+      `INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Studio Aurora', 'agenda_services')`,
+    )
     .run();
   return db;
 }
@@ -97,7 +99,9 @@ test('Pessoas do negócio: Consultivo e Loja gerenciam equipe e papéis sem prec
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   db.sqlite
-    .prepare(`INSERT INTO tenants(id, name, vertical) VALUES ('t-store', 'Loja Lumi', 'store')`)
+    .prepare(
+      `INSERT INTO tenants(id, name, preset_id) VALUES ('t-store', 'Loja Lumi', 'link_sales')`,
+    )
     .run();
   const d1 = db as unknown as D1Database;
   const storeTenant = {

@@ -69,18 +69,26 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `status='informed'` com `proof_data_json` e nunca informa "confirmado" antes do toque do dono em
   `/api/payments/charges`. Pedidos com pagamento na entrega (`cash` ou `card_on_delivery`) mudam
   atomicamente para `payment_status='paid'` e `charges.status='confirmed'` ao avançar para `done`.
-- **Composição multi-vertical:** negócios podem combinar uma vertical principal (`tenants.vertical`)
-  com verticais operacionais secundárias em `business_addons` (ligadas em Configurações → Mais
-  ferramentas). `Tenant.addon_attendance_snapshots` carrega as preferências da vertical secundária
-  para o motor (`src/app/attendance-registration.ts`) e para a tela Atendimento; a prontidão da
-  vertical secundária é exposta em `WorkspaceAccess.secondary_readiness` sem bloquear a principal.
+- **Modelo do negócio (`tenants.preset_id`):** cada negócio nasce de um dos modelos de
+  `src/shared/business-presets.ts` (`agenda_services`, `agenda_services_products`, `orders_menu`,
+  `orders_retail`, `link_sales`, `consultive_leads`), escolhido na criação e travado depois.
+  O modelo é a fonte única: `tenants.vertical` é uma coluna gerada a partir dele, e o modelo diz
+  quais motores entram juntos (Agenda com produtos soma a Loja; o Consultivo soma a Agenda para
+  marcar visitas e reuniões), quais páginas de oferta existem (`services`, `products`, `menu`) e
+  quais nichos combinam. O cadastro de item no Catálogo recusa o tipo que o modelo não oferece.
+  `Tenant.addon_attendance_snapshots` carrega as preferências dos motores secundários para o
+  motor (`src/app/attendance-registration.ts`), e a prontidão deles aparece em
+  `WorkspaceAccess.secondary_readiness` sem bloquear o principal. `business_addons` guarda só as
+  ferramentas de crescimento (`crm`, `followup`, `tracking`), ligadas em Configurações → Mais
+  ferramentas. `src/shared/business-sheet.ts` define a ficha que descreve o negócio e
+  `choosePreset`, o código puro que escolhe o modelo a partir dela.
 - `POST /api/workspaces/suggest` recebe uma frase curta descrevendo o negócio (`workspaceSuggestionBody`),
-  sugere tipo principal (`vertical`) e nicho (`niche_template`) via `src/account/workspace-suggestion.ts`
+  sugere modelo (`preset_id`), tipo principal (`vertical`) e nicho (`niche_template`) via `src/account/workspace-suggestion.ts`
   e alimenta o cadastro guiado de novo negócio.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio
   (tela Conexões → Avançado), sem exigir o complemento de Tráfego (`tracking`) ligado.
 - O motor combina `attendance_settings` (dono: `attendance`) com a vertical principal e os
-  complementos ativos (`business_addons`) resolvidos por `src/app/attendance-registration.ts`
+  motores secundários do modelo do negócio, resolvidos por `src/app/attendance-registration.ts`
   a partir de `src/app/verticals-registry.ts`. As regras em `rules` pertencem exclusivamente à
   qualificação do Consultivo (`rules.steps_json` validado pelo D1). Ferramentas extras,
   ferramentas silenciosas, executores e instruções de cada vertical entram pelo registro único,

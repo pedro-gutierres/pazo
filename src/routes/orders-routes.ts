@@ -24,12 +24,13 @@ import {
   orderStatusBody,
   type OrderStatus,
 } from '../shared/orders-contract';
+import { businessVerticals } from '../shared/business-presets';
 import type { Env, Tenant } from '../shared/types';
 
 const BODY_LIMIT = 64 * 1024;
 
 function ensureOrdersEnabled(tenant: Tenant) {
-  if (tenant.vertical !== 'orders' && !tenant.addons?.includes('orders')) {
+  if (!businessVerticals(tenant).includes('orders')) {
     throw new AppError(403, undefined, 'Pedidos não está ativo neste negócio.');
   }
 }

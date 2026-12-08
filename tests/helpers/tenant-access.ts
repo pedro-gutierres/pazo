@@ -3,6 +3,7 @@ import type { TestContext } from 'node:test';
 import path from 'node:path';
 import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
+import { presetForNiche } from '../../src/shared/business-presets';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from './catalog-fixtures';
 import { seedPersonWithSchedule } from './people-fixtures';
@@ -25,6 +26,9 @@ export async function tenantAccessFixture(
   t: TestContext,
   vertical: 'agenda' | 'consultive' | 'store' = 'agenda',
 ) {
+  // A Agenda dos testes vende serviço e produto: usa o modelo com as duas páginas de oferta.
+  const presetId =
+    vertical === 'agenda' ? 'agenda_services_products' : presetForNiche(vertical, null);
   const db = new MockD1Database();
   t.after(() => db.sqlite.close());
   db.applyMigrations(path.resolve('migrations'));
@@ -40,13 +44,11 @@ export async function tenantAccessFixture(
       team_structure: 'team',
     };
     db.sqlite
-      .prepare('INSERT INTO tenants(id,name,business_profile,vertical) VALUES(?,?,?,?)')
-      .run(id, id, JSON.stringify(config), vertical);
+      .prepare('INSERT INTO tenants(id,name,business_profile,preset_id) VALUES(?,?,?,?)')
+      .run(id, id, JSON.stringify(config), presetId);
     db.sqlite
-      .prepare(
-        `INSERT INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'tracking'),(?,'agenda')`,
-      )
-      .run(id, id, id);
+      .prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES(?,'crm'),(?,'tracking')`)
+      .run(id, id);
     seedCatalogFixture(db.sqlite, id, [
       {
         id: serviceId,

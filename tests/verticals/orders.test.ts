@@ -14,7 +14,6 @@ import {
   syncOrderPaymentFromCharge,
 } from '../../src/app/orders';
 import { getTenantById } from '../../src/app/tenant-repo';
-import { commercialAccess } from '../../src/app/workspace-readiness';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { parsePhotoImportDrafts } from '../../src/catalog/catalog-photo-import';
 import { ensureConversation } from '../../src/channels';
@@ -38,8 +37,8 @@ async function createPizzeriaFixture() {
   );
   db.sqlite
     .prepare(
-      `INSERT INTO tenants(id,name,vertical,niche_template,business_profile,owner_user_id)
-       VALUES('pizza-1','Pizzaria Bella','orders','pizzeria',?,?)`,
+      `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile,owner_user_id)
+       VALUES('pizza-1','Pizzaria Bella','orders_menu','pizzeria',?,?)`,
     )
     .run(JSON.stringify({ business_name: 'Pizzaria Bella', address: 'Rua Central, 10' }), userId);
   db.sqlite
@@ -397,98 +396,6 @@ test('Pedidos no simulador valida e calcula sem gravar pedido real no banco', as
   assert.equal(persisted.total, 0);
 });
 
-test('Composição multi-vertical (Agenda + Pedidos em business_addons): carrega config secundária e não bloqueia a principal', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
-  const d1 = db as unknown as D1Database;
-
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,vertical,niche_template,business_profile)
-       VALUES('pousada-1','Pousada Sol','agenda','salon',?)`,
-    )
-    .run(
-      JSON.stringify({
-        business_name: 'Pousada Sol',
-        business_description: 'Pousada e spa à beira-mar',
-        address: 'Av. Beira Mar, 100',
-        hours_mode: 'always',
-      }),
-    );
-  db.sqlite
-    .prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('pousada-1','orders')`)
-    .run();
-  const personId = Number(
-    db.sqlite
-      .prepare(`INSERT INTO business_people(tenant_id,name,active) VALUES('pousada-1','Maria',1)`)
-      .run().lastInsertRowid,
-  );
-  db.sqlite
-    .prepare(
-      `INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)
-       VALUES(?,'pousada-1','[1,2,3,4,5]','09:00','18:00')`,
-    )
-    .run(personId);
-  db.sqlite
-    .prepare(
-      `INSERT INTO agenda_config(tenant_id,schedule_mode,agenda_ready_at) VALUES('pousada-1','pazo',datetime('now'))`,
-    )
-    .run();
-  db.sqlite
-    .prepare(
-      `INSERT INTO catalog_items(id,tenant_id,vertical,kind,name,available,price_cents,currency,price_type)
-       VALUES('srv-1','pousada-1','agenda','service','Massagem',1,15000,'BRL','fixed')`,
-    )
-    .run();
-  db.sqlite
-    .prepare(
-      `INSERT INTO agenda_service_details(tenant_id,item_id,duration,modality)
-       VALUES('pousada-1','srv-1','60 min','presencial')`,
-    )
-    .run();
-  db.sqlite
-    .prepare(
-      `INSERT INTO agenda_attendance(tenant_id,service_ids_json,allow_catalog_actions)
-       VALUES('pousada-1','["srv-1"]',0)`,
-    )
-    .run();
-  connectWhatsAppFixture(db.sqlite, 'pousada-1', { phone: '5511966665555' });
-  db.sqlite
-    .prepare(
-      `UPDATE channel_accounts SET access_token_enc='tok',diagnosed_at=datetime('now'),health_status='connected' WHERE tenant_id='pousada-1'`,
-    )
-    .run();
-
-  // Sem cardápio nem orders_attendance ainda: Agenda principal continua pronta!
-  const beforeTenant = (await getTenantById(d1, 'pousada-1'))!;
-  const beforeRule = await loadBusinessAttendance(d1, beforeTenant);
-  const accessBefore = commercialAccess(beforeTenant, Date.now(), 'whatsapp', null, beforeRule);
-  assert.deepEqual(
-    accessBefore.blockers,
-    [],
-    'Vertical principal não deve ser bloqueada pela secundária',
-  );
-  assert.equal(accessBefore.ready, true);
-  assert.equal(accessBefore.secondary_readiness.length, 1);
-  assert.equal(accessBefore.secondary_readiness[0]?.addon, 'orders');
-  assert.equal(accessBefore.secondary_readiness[0]?.ready, false);
-
-  // Agora configura Pedidos secundário com horário próprio
-  await saveOrdersAttendanceConfig(d1, 'pousada-1', {
-    ...defaultOrdersAttendance('pizzeria'),
-    order_hours: '19h às 22h',
-    prep_time_minutes: 35,
-  });
-  const afterTenant = (await getTenantById(d1, 'pousada-1'))!;
-  assert.equal(afterTenant.addon_attendance_snapshots?.orders?.order_hours, '19h às 22h');
-
-  const reg = registeredAttendance(afterTenant, beforeRule, tenantConfig(afterTenant), false)!;
-  assert.deepEqual([...reg.activeVerticals].sort(), ['agenda', 'orders']);
-  assert.ok(reg.toolNames.includes('consultar_horarios'));
-  assert.ok(reg.toolNames.includes('fechar_pedido'));
-  assert.ok(reg.addonInstructions?.some((text) => text.includes('19h às 22h')));
-});
-
 test('Classificação por frase, padrões de encomenda e leitura de foto com grupos de opções', async () => {
   const pizza = classifyBusinessDescription('Tenho uma pizzaria artesanal com delivery');
   assert.equal(pizza.vertical, 'orders');
@@ -504,7 +411,7 @@ test('Classificação por frase, padrões de encomenda e leitura de foto com gru
   const d1 = db as unknown as D1Database;
   db.sqlite
     .prepare(
-      `INSERT INTO tenants(id,name,vertical,niche_template) VALUES('cake-1','Doces Ana','orders','bakery_confections')`,
+      `INSERT INTO tenants(id,name,preset_id,niche_template) VALUES('cake-1','Doces Ana','orders_menu','bakery_confections')`,
     )
     .run();
   const state = await getOrdersAttendanceState(d1, 'cake-1', 'bakery_confections');

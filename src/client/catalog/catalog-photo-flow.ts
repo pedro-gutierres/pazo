@@ -1,3 +1,4 @@
+import { businessVerticals } from '../../shared/business-presets';
 import {
   defaultProductKind,
   defaultServiceModality,
@@ -65,8 +66,7 @@ export async function runConfirmCatalogPhotoImport(ctx: CatalogPhotoFlowContext)
       if (activeScope !== ruleWorkspace() || !latest) return;
       const isSrv = ctx.getKind() === 'service';
       const access = currentAccess.value;
-      const isOrders =
-        !isSrv && (access?.vertical === 'orders' || access?.addons?.includes('orders') === true);
+      const isOrders = !isSrv && Boolean(access && businessVerticals(access).includes('orders'));
       const payload = isSrv
         ? {
             kind: 'service' as const,

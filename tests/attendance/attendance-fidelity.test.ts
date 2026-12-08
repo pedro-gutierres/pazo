@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { testWorkspaceBodyFor } from '../helpers/workspace-create';
+import type { VerticalId } from '../../src/shared/vertical-contract';
+import { presetForNiche } from '../../src/shared/business-presets';
 import path from 'node:path';
 import test from 'node:test';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
@@ -89,11 +92,16 @@ async function createWorkspace(
   const accountCookie = register.headers.get('set-cookie')!.split(';')[0];
   const { userSlug } = (await register.json()) as { userSlug: string };
 
-  const created = await api(env, '/api/workspaces', accountCookie, {
-    name: options.botConfig.business_name || 'Negócio Fidelidade',
-    vertical: options.vertical,
-    modules: options.modules ?? { agenda: true, crm: true, tracking: true },
-  });
+  const created = await api(
+    env,
+    '/api/workspaces',
+    accountCookie,
+    testWorkspaceBodyFor(
+      options.botConfig.business_name || 'Negócio Fidelidade',
+      options.vertical,
+      options.modules ?? { agenda: true, crm: true, tracking: true },
+    ),
+  );
   assert.equal(created.status, 201);
   const { workspace } = (await created.json()) as { workspace: { id: string; slug: string } };
 
@@ -205,12 +213,9 @@ async function createRule(env: Env, cookie: string, name: string, definition: Ru
 }
 
 function switchAttendanceType(db: MockD1Database, tenantId: string, vertical: string) {
-  db.sqlite.prepare('UPDATE tenants SET vertical=? WHERE id=?').run(vertical, tenantId);
-  if (vertical === 'consultive' || vertical === 'store') {
-    db.sqlite
-      .prepare("INSERT OR IGNORE INTO business_addons(tenant_id,addon) VALUES(?,'agenda')")
-      .run(tenantId);
-  }
+  db.sqlite
+    .prepare('UPDATE tenants SET preset_id=? WHERE id=?')
+    .run(presetForNiche(vertical as VerticalId, null), tenantId);
 }
 
 async function setChannelFunnel(

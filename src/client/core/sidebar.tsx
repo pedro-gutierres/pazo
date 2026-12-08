@@ -267,6 +267,7 @@ export function mountSidebar() {
     const zones = hasWorkspace
       ? buildWorkspaceSidebarZones({
           vertical,
+          presetId: access?.preset_id,
           nicheTemplate: access?.niche_template ?? null,
           addons: access?.addons,
           modules: access?.modules,

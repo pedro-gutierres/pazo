@@ -263,6 +263,7 @@ export async function accountOverview(
     return {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
+      preset_id: tenant.preset_id,
       vertical: tenant.vertical,
       addons: parseBusinessAddons(tenant.addons_json),
       owns,

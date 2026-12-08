@@ -42,7 +42,7 @@ async function setup() {
   } as Env;
   db.sqlite
     .prepare(
-      `INSERT INTO tenants(id,name,vertical,business_profile) VALUES('t','Studio','agenda',?)`,
+      `INSERT INTO tenants(id,name,preset_id,business_profile) VALUES('t','Studio','agenda_services',?)`,
     )
     .run(JSON.stringify(config));
   db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();

@@ -200,10 +200,10 @@ test('Limpeza dos vínculos deixa Consultivo e negócios que ainda precisam migr
   try {
     db.exec(readFileSync('migrations/0001_schema.sql', 'utf8'));
     db.exec(`
-      INSERT INTO tenants(id,name,vertical) VALUES
-        ('agenda-new','Agenda revisada','agenda'), ('agenda-old','Agenda a revisar','agenda'),
-        ('store-new','Loja revisada','store'), ('store-old','Loja a revisar','store'),
-        ('consultive','Consultoria','consultive');
+      INSERT INTO tenants(id,name,preset_id) VALUES
+        ('agenda-new','Agenda revisada','agenda_services'), ('agenda-old','Agenda a revisar','agenda_services'),
+        ('store-new','Loja revisada','link_sales'), ('store-old','Loja a revisar','link_sales'),
+        ('consultive','Consultoria','consultive_leads');
       INSERT INTO agenda_attendance(tenant_id,updated_at) VALUES ('agenda-new','seleção');
       INSERT INTO store_attendance(tenant_id) VALUES ('store-new');
       INSERT INTO rules(id,tenant_id,name,steps_json)

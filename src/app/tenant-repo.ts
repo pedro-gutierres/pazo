@@ -98,6 +98,7 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
 interface AdminOverviewRow {
   id: string;
   name: string;
+  preset_id: string;
   vertical: string;
   niche_template: string | null;
   addons_json: string | null;
@@ -118,7 +119,7 @@ interface AdminOverviewRow {
 export async function listAdminOverview(db: D1Database) {
   const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
     db
-      .prepare(`SELECT t.id,t.name,t.vertical,t.niche_template,
+      .prepare(`SELECT t.id,t.name,t.preset_id,t.vertical,t.niche_template,
     ${businessAddonsJsonSql('t.id')} AS addons_json,ac.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.business_profile,
     ${catalogItemsJsonSql('t.id')} AS catalog_json,
@@ -137,6 +138,7 @@ export async function listAdminOverview(db: D1Database) {
     ({ business_profile, catalog_json, whatsapp_configured, addons_json, ...row }) => {
       const config = parseTenantConfig(business_profile, row.id);
       const modules = parseWorkspaceModules({
+        preset_id: row.preset_id,
         vertical: row.vertical,
         niche_template: row.niche_template,
         addons_json,

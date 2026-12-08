@@ -1330,6 +1330,9 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     can_read_history: true,
     setup: { has_offer: false, has_business_info: false },
     channels: { whatsapp: state(false), instagram: state(true) },
+    // Consultivo: o Funil é a tela principal e a Agenda vem junto para marcar a reunião.
+    preset_id: 'consultive_leads',
+    vertical: 'consultive',
     modules: { agenda: true, crm: true, followup: false, tracking: true, health: false },
     readiness: { training: false, whatsapp: false, agenda: false },
   };
@@ -1814,6 +1817,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       true,
     );
     assert.deepEqual(simulatedChannels, ['whatsapp']);
+    // Negócio que vende por link não tem Agenda: o menu esconde a tela.
+    Object.assign(access, { preset_id: 'link_sales', vertical: 'store' });
     access.modules.agenda = false;
     panelModule(window, 'core/state').currentUser.value = {
       ...panelModule(window, 'core/state').currentUser.value,
@@ -3756,9 +3761,8 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
     assert.equal(name.value, 'Segundo negócio');
     assert.deepEqual(sent[0], {
       name: 'Segundo negócio',
-      vertical: 'agenda',
+      preset_id: 'agenda_services',
       niche_template: null,
-      addons: [],
     });
     assert.match(
       window.document.getElementById('createWsErrorText')!.textContent,
@@ -5063,6 +5067,8 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
           user: { slug: 'u_test', canManageWorkspace },
           access: workspaceAccess({
             can_read_history: true,
+            preset_id: 'link_sales',
+            vertical: 'store',
             modules: { agenda: false, followup: true },
           }),
         });

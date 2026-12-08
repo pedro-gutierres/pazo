@@ -8,7 +8,7 @@ import {
   SelectControl,
   type SelectOption,
 } from '../components';
-import type { AddonId, VerticalId } from '../../shared/vertical-contract';
+import type { GrowthAddonId } from '../../shared/vertical-contract';
 import type { BusinessDraft, BusinessMeta } from './business-draft';
 
 export type BusinessScreenState = {
@@ -24,8 +24,7 @@ export type BusinessScreenState = {
 export type BusinessScreenActions = {
   onChange: (patch: Partial<BusinessDraft>) => void;
   onSave: (focusField?: (id: string) => void) => void;
-  onToggleAddon?: (addon: AddonId, enabled: boolean) => void;
-  onChangeVertical?: (vertical: VerticalId, nicheTemplate: string | null) => void;
+  onToggleAddon?: (addon: GrowthAddonId, enabled: boolean) => void;
   onOpenAttendance?: () => void;
   onOpenConnections?: () => void;
 };

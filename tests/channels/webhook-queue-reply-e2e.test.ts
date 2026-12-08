@@ -106,7 +106,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   const igToken = await encryptTenantTokenForEnv('ig-provider-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, business_profile, vertical) VALUES (?, ?, 'Workspace E2E', '{}', 'consultive')`,
+      `INSERT INTO tenants (id, slug, name, business_profile, preset_id) VALUES (?, ?, 'Workspace E2E', '{}', 'consultive_leads')`,
     )
     .run(tenantId, tenantId);
   connectWhatsAppFixture(db.sqlite, tenantId, {
@@ -122,7 +122,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   ) VALUES (?, 'instagram', ?, ?, ?, 1)`)
     .run(tenantId, instagramId, igToken, new Date(now - day).toISOString());
   db.sqlite
-    .prepare("UPDATE tenants SET vertical='store',business_profile=? WHERE id=?")
+    .prepare("UPDATE tenants SET preset_id='link_sales',business_profile=? WHERE id=?")
     .run(JSON.stringify({ business_name: 'Workspace E2E', hours: 'Das 8h às 18h.' }), tenantId);
   seedCatalogFixture(db.sqlite, tenantId, [
     {
@@ -696,7 +696,7 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
   const waToken = await encryptTenantTokenForEnv('wa-trace-token', env);
   db.sqlite
     .prepare(
-      `INSERT INTO tenants (id, slug, name, business_profile, vertical) VALUES (?, ?, 'Workspace Trace', '{}', 'consultive')`,
+      `INSERT INTO tenants (id, slug, name, business_profile, preset_id) VALUES (?, ?, 'Workspace Trace', '{}', 'consultive_leads')`,
     )
     .run(tenantId, tenantId);
   connectWhatsAppFixture(db.sqlite, tenantId, {

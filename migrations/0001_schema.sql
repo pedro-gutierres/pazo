@@ -68,7 +68,11 @@ CREATE TABLE tenants (
   legal_name TEXT, cnpj TEXT, admin_phone TEXT, responsible_name TEXT, contact_email TEXT,
   is_test INTEGER NOT NULL DEFAULT 0 CHECK (is_test IN (0,1)), test_label TEXT,
   slug TEXT, owner_user_id INTEGER REFERENCES users(id),
-  vertical TEXT NOT NULL DEFAULT 'agenda' CHECK(vertical IN ('agenda','consultive','store','orders')),
+  -- Modelo do negócio (src/shared/business-presets.ts): única fonte da estrutura, travado na criação.
+  preset_id TEXT NOT NULL DEFAULT 'agenda_services'
+    CHECK(preset_id IN ('agenda_services','agenda_services_products','orders_menu','orders_retail','link_sales','consultive_leads')),
+  -- Motor principal derivado do modelo (presetVerticalSql); não é gravável.
+  vertical TEXT GENERATED ALWAYS AS (CASE preset_id WHEN 'agenda_services' THEN 'agenda' WHEN 'agenda_services_products' THEN 'agenda' WHEN 'orders_menu' THEN 'orders' WHEN 'orders_retail' THEN 'orders' WHEN 'link_sales' THEN 'store' WHEN 'consultive_leads' THEN 'consultive' END) VIRTUAL,
   niche_template TEXT,
   monthly_responses_limit INTEGER
     CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0))
@@ -76,7 +80,7 @@ CREATE TABLE tenants (
 -- [1. Account & Workspaces]
 CREATE TABLE business_addons (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  addon TEXT NOT NULL CHECK(addon IN ('crm','followup','tracking','agenda','consultive','store','orders')),
+  addon TEXT NOT NULL CHECK(addon IN ('crm','followup','tracking')),
   enabled_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (tenant_id, addon)
 );

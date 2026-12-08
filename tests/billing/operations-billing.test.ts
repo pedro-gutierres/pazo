@@ -1,4 +1,7 @@
 import { purgeExpiredSupportData } from '../../src/support/store';
+import { testWorkspaceBodyFor } from '../helpers/workspace-create';
+import type { VerticalId } from '../../src/shared/vertical-contract';
+import { presetForNiche } from '../../src/shared/business-presets';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -161,11 +164,16 @@ async function registerAccount(env: Env, email = crypto.randomUUID() + '@test.co
 async function account(env: Env, overrides: Record<string, unknown> = {}) {
   const email = String(overrides.email || crypto.randomUUID() + '@test.com').toLowerCase();
   const { cookie: accountCookie, userId, userSlug } = await registerAccount(env, email);
-  const create = await api(env, '/api/workspaces', accountCookie, {
-    name: String(overrides.businessName || 'Negócio real'),
-    modules: overrides.modules ?? { agenda: true },
-    vertical: overrides.vertical,
-  });
+  const create = await api(
+    env,
+    '/api/workspaces',
+    accountCookie,
+    testWorkspaceBodyFor(
+      String(overrides.businessName || 'Negócio real'),
+      overrides.vertical as VerticalId | undefined,
+      (overrides.modules ?? {}) as Record<string, boolean>,
+    ),
+  );
   assert.equal(create.status, 201);
   const workspace = ((await create.json()) as any).workspace;
   const enter = await api(env, `/${userSlug}/${workspace.slug}`, accountCookie);
@@ -713,9 +721,9 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
 test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async () => {
   const { env } = setup();
   for (const health of [false, true]) {
-    const workspace = await account(env, { modules: { agenda: false, tracking: false, health } });
+    const workspace = await account(env, { modules: { tracking: false, health } });
     const tenant = (await getTenantById(env.DB, workspace.id))!;
-    assert.equal(tenant.vertical, 'consultive');
+    assert.equal(tenant.vertical, 'agenda');
     assert.equal(tenant.niche_template, health ? 'health_clinic' : null);
     assert.deepEqual(tenant.addons, ['crm']);
     assert.equal(tenant.whatsapp, null);
@@ -762,7 +770,8 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
       diagnosedAt: new Date().toISOString(),
     });
     const { access } = (await (await api(env, '/api/onboarding', business.cookie)).json()) as any;
-    assert.equal(access.modules.agenda, false);
+    // O Consultivo já vem com a Agenda para marcar a visita, sem que ela trave a qualificação.
+    assert.equal(access.modules.agenda, business === consultive);
     assert.equal(access.channels.whatsapp.requires_agenda, false);
     assert.equal(access.channels.whatsapp.ready, true);
     assert.equal((await operate(env, business.cookie)).status, 200);
@@ -961,10 +970,12 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
     });
     assert.equal(sent.status, 200);
     const state = (await sent.json()) as { threadId: string };
-    const created = await api(env, '/api/workspaces', user.cookie, {
-      name: 'Primeiro negócio',
-      modules: { agenda: true },
-    });
+    const created = await api(
+      env,
+      '/api/workspaces',
+      user.cookie,
+      testWorkspaceBodyFor('Primeiro negócio', 'agenda'),
+    );
     assert.equal(created.status, 201);
     const { workspace } = (await created.json()) as { workspace: { slug: string } };
     const teamId = 'team-another-' + another.userId;
@@ -6239,7 +6250,14 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     );
   };
   const setVertical = (vertical: string) =>
-    db.sqlite.prepare('UPDATE tenants SET vertical=? WHERE id=?').run(vertical, owner.id);
+    db.sqlite
+      .prepare('UPDATE tenants SET preset_id=? WHERE id=?')
+      .run(
+        vertical === 'agenda'
+          ? 'agenda_services_products'
+          : presetForNiche(vertical as VerticalId, null),
+        owner.id,
+      );
   setVertical('store');
   assert.equal((await chooseOffers('store', { products: [{ id: incomplete.id }] })).status, 400);
   setVertical('agenda');

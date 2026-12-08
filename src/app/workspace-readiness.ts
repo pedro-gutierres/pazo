@@ -12,7 +12,8 @@ import { bookableCatalogServices } from '../catalog';
 import type { InstagramAccount, SupportedChannel } from '../channels';
 import { isServiceBooking, resolveAttendance, ruleMeeting, type ResolvedRule } from '../rules';
 import type { Env, Tenant } from '../shared/types';
-import { getClientVertical, isVerticalId, type VerticalId } from '../shared/vertical-contract';
+import { businessVerticals } from '../shared/business-presets';
+import { getClientVertical } from '../shared/vertical-contract';
 import { getTenantById } from './tenant-repo';
 
 function hasPreparedAgenda(tenant: Tenant) {
@@ -21,53 +22,43 @@ function hasPreparedAgenda(tenant: Tenant) {
   );
 }
 
-function hasOrdersMenuItems(tenant: Tenant) {
+function hasCatalogProducts(tenant: Tenant) {
   return tenant.catalog.some(
     (item) => item.checked !== false && item.kind !== 'service' && Boolean(item.name?.trim()),
   );
 }
 
-/** Prontidão das verticais secundárias em `business_addons` sem bloquear a vertical principal. */
+/** Prontidão dos motores secundários do modelo sem bloquear o motor principal. */
 function buildSecondaryReadiness(tenant: Tenant): SecondaryVerticalReadiness[] {
-  const primary = tenant.vertical ?? 'agenda';
-  const addons = (tenant.addons ?? []).filter(
-    (addon): addon is VerticalId => isVerticalId(addon) && addon !== primary,
-  );
-  return addons.map((addon) => {
-    const def = getClientVertical(addon);
-    const pending: string[] = [];
-    let actionTab = 'atendimento';
-    if (addon === 'orders') {
-      if (!hasOrdersMenuItems(tenant)) {
-        pending.push('Cadastre pelo menos um item no cardápio');
-        actionTab = 'catalogo/produtos';
+  return businessVerticals(tenant)
+    .slice(1)
+    .map((addon) => {
+      const def = getClientVertical(addon);
+      const pending: string[] = [];
+      let actionTab = 'atendimento';
+      if (addon === 'agenda') {
+        if (bookableCatalogServices(tenant.catalog).length === 0) {
+          pending.push('Cadastre pelo menos um serviço agendável');
+          actionTab = 'catalogo/servicos';
+        }
+        if (!hasPreparedAgenda(tenant)) {
+          pending.push('Prepare os horários da equipe na Agenda');
+          actionTab = 'agenda';
+        }
+      } else if (addon === 'store') {
+        if (!hasCatalogProducts(tenant)) {
+          pending.push('Cadastre pelo menos um produto no catálogo');
+          actionTab = 'catalogo/produtos';
+        }
       }
-      if (!tenant.addon_attendance_snapshots?.orders) {
-        pending.push('Revise as preferências de pedidos em Atendimento');
-      }
-    } else if (addon === 'agenda') {
-      if (bookableCatalogServices(tenant.catalog).length === 0) {
-        pending.push('Cadastre pelo menos um serviço agendável');
-        actionTab = 'catalogo/servicos';
-      }
-      if (!hasPreparedAgenda(tenant)) {
-        pending.push('Prepare os horários da equipe na Agenda');
-        actionTab = 'agenda';
-      }
-    } else if (addon === 'store') {
-      if (!hasOrdersMenuItems(tenant)) {
-        pending.push('Cadastre pelo menos um produto no catálogo');
-        actionTab = 'catalogo/produtos';
-      }
-    }
-    return {
-      addon,
-      label: def.name,
-      ready: pending.length === 0,
-      pending,
-      actionTab,
-    };
-  });
+      return {
+        addon,
+        label: def.name,
+        ready: pending.length === 0,
+        pending,
+        actionTab,
+      };
+    });
 }
 
 export function commercialAccess(
@@ -86,7 +77,7 @@ export function commercialAccess(
   const settings_missing = workspaceSettingsMissing(config, modules);
   const isOrdersPrimary = tenant.vertical === 'orders';
   const hasBookableOffer = !requiresCatalog || bookableCatalogServices(tenant.catalog).length > 0;
-  const hasOrdersMenu = !isOrdersPrimary || hasOrdersMenuItems(tenant);
+  const hasOrdersMenu = !isOrdersPrimary || hasCatalogProducts(tenant);
   const closerReady = !ruleMeeting(rule) || rule?.professional_active === true;
   const connected =
     channel === 'instagram'

@@ -37,6 +37,8 @@ test('Regra não pode associar serviço, produto ou profissional de outro negóc
     steps: { ...appointmentRule.steps, service_id: owner.serviceId },
   });
 
+  // O Consultivo não vende produto: o dono passa a vender por link para cadastrar o guia.
+  db.sqlite.prepare("UPDATE tenants SET preset_id='link_sales' WHERE id=?").run(owner.id);
   const catalog = await owner.call('GET', '/api/catalog');
   assert.equal(catalog.status, 200);
   const { revision } = (await catalog.json()) as { revision: string };
@@ -51,14 +53,14 @@ test('Regra não pode associar serviço, produto ou profissional de outro negóc
   });
   assert.equal(product.status, 201);
   const { item } = (await product.json()) as { item: { id: string } };
-  db.sqlite.prepare("UPDATE tenants SET vertical='store' WHERE id=?").run(other.id);
+  db.sqlite.prepare("UPDATE tenants SET preset_id='link_sales' WHERE id=?").run(other.id);
   await rejectForeignId('PUT', '/api/attendance/selection', {
     vertical: 'store',
     updated_at: null,
     products: [{ id: item.id }],
     allow_catalog_actions: false,
   });
-  db.sqlite.prepare("UPDATE tenants SET vertical='consultive' WHERE id=?").run(other.id);
+  db.sqlite.prepare("UPDATE tenants SET preset_id='consultive_leads' WHERE id=?").run(other.id);
 
   await rejectForeignId('POST', route, {
     name: 'Reunião',

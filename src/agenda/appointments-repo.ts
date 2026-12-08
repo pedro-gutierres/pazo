@@ -1,6 +1,7 @@
 import { catalogItemsJsonSql } from '../catalog';
 import { ensureContact } from '../contacts';
 import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
+import { presetHasVerticalSql } from '../shared/business-presets';
 import { businessAttendanceId } from '../shared/vertical-contract';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
@@ -122,7 +123,7 @@ export const currentAiWindow = (
       AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
         AND a.status='connected' AND a.ai_enabled=1)
       AND ac.schedule_mode IS NOT 'request'
-      AND (t.vertical='agenda' OR EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='agenda'))
+      AND ${presetHasVerticalSql('t.preset_id', 'agenda')}
       AND ((
         ${ruleId}='${businessAttendanceId}' AND ${version}=CASE t.vertical
           WHEN 'agenda' THEN aa.updated_at

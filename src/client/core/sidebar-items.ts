@@ -1,3 +1,4 @@
+import { businessVerticals, type CreatablePresetId } from '../../shared/business-presets';
 import type { IconName } from '../../shared/icons';
 import {
   GROWTH_ADDONS,
@@ -5,9 +6,7 @@ import {
   MAX_WORKSPACE_MENU_ITEMS,
   VERTICAL_IDS,
   getClientVertical,
-  isVerticalId,
   resolveVerticalVocabulary,
-  type AddonId,
   type GrowthAddonId,
   type VerticalId,
 } from '../../shared/vertical-contract';
@@ -28,8 +27,10 @@ export type SidebarZone = {
 
 export type WorkspaceMenuInput = {
   vertical: VerticalId;
+  /** Modelo do negócio: soma as telas de operação dos motores secundários. */
+  presetId?: CreatablePresetId;
   nicheTemplate?: string | null;
-  addons?: readonly AddonId[];
+  addons?: readonly GrowthAddonId[];
   /** Fallback quando o payload ainda carrega flags booleanas derivadas no servidor. */
   modules?: {
     agenda?: boolean;
@@ -58,10 +59,9 @@ function iconFor(contractIcon: string): IconName {
   return CONTRACT_ICON_MAP[contractIcon] ?? 'tag';
 }
 
-function activeAddonSet(input: WorkspaceMenuInput): Set<AddonId> {
-  const set = new Set<AddonId>(input.addons ?? []);
+function activeAddonSet(input: WorkspaceMenuInput): Set<GrowthAddonId> {
+  const set = new Set<GrowthAddonId>(input.addons ?? []);
   if (input.modules) {
-    if (input.modules.agenda && input.vertical !== 'agenda') set.add('agenda');
     if (input.modules.crm) set.add('crm');
     if (input.modules.followup) set.add('followup');
     if (input.modules.tracking) set.add('tracking');
@@ -100,8 +100,9 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
       zone: 'operation',
     });
   }
-  for (const addon of addons) {
-    if (!isVerticalId(addon) || addon === input.vertical) continue;
+  const secondary = businessVerticals({ preset_id: input.presetId, vertical: input.vertical });
+  for (const addon of secondary) {
+    if (addon === input.vertical) continue;
     const addonDef = getClientVertical(addon);
     const primaryOp = addonDef.menu.find(
       (entry) => entry.zone === 'operation' && entry.tab !== 'conversas',
@@ -159,7 +160,7 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
   for (const addonId of GROWTH_ADDON_IDS) {
     if (!addons.has(addonId)) continue;
     if ((addonId === 'followup' || addonId === 'tracking') && !input.canManage) continue;
-    const addon = GROWTH_ADDONS[addonId as GrowthAddonId];
+    const addon = GROWTH_ADDONS[addonId];
     pushUnique(tools, {
       tab: addon.tab,
       label: addon.name,

@@ -1,3 +1,4 @@
+import type { GrowthAddonId } from '../../shared/vertical-contract';
 import { dashboardMounts } from '../dashboard/mounts';
 import { syncWorkspaceGatingUI } from '../core/workspace-permissions';
 import { loadOnboarding } from '../onboarding/onboarding-page';
@@ -109,17 +110,26 @@ export async function loadFollowupView() {
   await loadAudit();
 }
 
+/** Ferramentas de crescimento do negócio com o Follow-up ligado ou desligado. */
+function followupAddons(enabled: boolean): GrowthAddonId[] {
+  const others = (currentAccess.value?.addons ?? []).filter((addon) => addon !== 'followup');
+  return enabled ? [...others, 'followup' as const] : others;
+}
+
 async function toggleModule(enabled: boolean) {
   update({ enabled, toggling: true });
   try {
     const response = await apiFetch('/api/workspace/settings', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ modules: { followup: enabled } }),
+      body: JSON.stringify({ addons: followupAddons(enabled) }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar o Follow-up.');
-    if (currentAccess.value?.modules) currentAccess.value.modules.followup = enabled;
+    if (currentAccess.value) {
+      currentAccess.value.addons = followupAddons(enabled);
+      if (currentAccess.value.modules) currentAccess.value.modules.followup = enabled;
+    }
     await loadOnboarding();
     syncWorkspaceGatingUI();
     await loadFollowupView();

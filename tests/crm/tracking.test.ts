@@ -1029,7 +1029,7 @@ test('rejects the sixth webhook and cancels old work when a configured target ch
       .get()?.n,
     3,
   );
-  await owner('/api/workspace/settings', 'PATCH', { modules: { tracking: false } });
+  await owner('/api/workspace/settings', 'PATCH', { addons: ['crm'] });
   assert.equal(
     db.sqlite
       .prepare("SELECT count(*) AS n FROM integration_deliveries WHERE status='pending'")
