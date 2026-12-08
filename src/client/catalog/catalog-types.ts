@@ -1,4 +1,6 @@
-export type CatalogSection = 'product' | 'service';
+import type { OfferForm, OfferPageVocabulary } from '../../shared/business-presets';
+
+export type { OfferForm, OfferPageVocabulary };
 export type CatalogUsage = 'ready' | 'pending' | 'out';
 export type CatalogRow = {
   id: string;
@@ -37,10 +39,14 @@ export type CatalogPhotoImportState = {
 export type CatalogEditorState = {
   /** Muda a cada abertura: o formulário recomeça com os valores do item. */
   session: number;
-  kind: CatalogSection;
+  /** Formulário da página: cada página de oferta tem os campos dela. */
+  kind: OfferForm;
   itemId?: string;
-  ordersOptionsEnabled?: boolean;
   title: string;
+  /** Página onde a venda fecha pelo link: o produto não pode ficar sem link. */
+  requiresCheckoutLink?: boolean;
+  /** Item de pedido: preço fixo ou pelo que o cliente escolher nas opções. */
+  priceType?: 'fixed' | 'by_option';
   /** Valores iniciais dos campos, por `name`. */
   values: Record<string, string>;
   paymentMethods: string[];
@@ -59,9 +65,11 @@ export type CatalogEditorState = {
 };
 
 export type CatalogScreenState = {
-  section: CatalogSection;
-  availableSections?: readonly CatalogSection[];
-  nicheLabel?: string;
+  form: OfferForm;
+  /** Palavras da página (Serviços, Produtos, Cardápio, Imóveis…). */
+  vocabulary: OfferPageVocabulary;
+  /** Página onde a venda fecha pelo link. */
+  requiresCheckoutLink?: boolean;
   status: string;
   rows: CatalogRow[];
   returnVisible: boolean;
@@ -75,8 +83,7 @@ export type CatalogScreenRefs = {
   editorHeading: HTMLHeadingElement | null;
   error: HTMLParagraphElement | null;
   saveButton: HTMLButtonElement | null;
-  createService: HTMLButtonElement | null;
-  createProduct: HTMLButtonElement | null;
+  create: HTMLButtonElement | null;
   rowButtons: Map<string, HTMLButtonElement>;
   professionalInputs: Map<number, HTMLInputElement>;
 };
@@ -94,6 +101,7 @@ export type CatalogScreenActions = {
   onNoCheckout: (checked: boolean) => void;
   onPricing: (pricing: string) => void;
   onAdvance: (advance: boolean) => void;
+  onPriceType: (priceType: 'fixed' | 'by_option') => void;
   onCreateProfessional: (opener: HTMLButtonElement) => void;
   onImportPhoto?: (file: File) => void;
   onTogglePhotoDraft?: (index: number, selected: boolean) => void;
@@ -124,4 +132,12 @@ export const serviceHelp = {
     }
     return 'Um serviço gratuito pode ser o primeiro contato do cliente com o seu negócio, em um atendimento presencial ou online. Durante esse atendimento, você ou sua equipe podem apresentar um serviço pago adequado às necessidades do cliente.';
   },
+};
+
+export const orderItemHelp = {
+  name: 'Use o nome que o cliente vê no seu cardápio ou na sua vitrine.',
+  description:
+    'Conte o que vem no item: ingredientes, tamanho ou os detalhes que ajudam o cliente a escolher.',
+  priceType:
+    'Quando o preço muda com o tamanho ou o sabor, escolha "Pelas opções" e cadastre as opções logo depois de salvar.',
 };

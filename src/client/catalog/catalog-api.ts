@@ -1,5 +1,6 @@
 import { apiFetch, apiJson } from '../core/fetch';
 import type { CatalogItemInput, CatalogResponse } from '../../catalog/catalog-contract';
+import type { OfferPage } from '../../shared/business-presets';
 
 export type CatalogData = CatalogResponse;
 
@@ -39,10 +40,12 @@ export const catalogApi = {
     }),
   importPhoto: async (
     workspace: string,
+    page: OfferPage,
     file: File,
   ): Promise<{ items: ImportedCatalogDraft[] }> => {
     const body = new FormData();
     body.set('photo', file);
+    body.set('page', page);
     const response = await apiFetch('/api/catalog/import-photo', {
       method: 'POST',
       headers: { 'X-Workspace-Slug': workspace },

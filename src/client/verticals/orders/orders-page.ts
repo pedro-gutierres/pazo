@@ -8,7 +8,8 @@ import { mountScreen } from '../../components';
 import { showToast } from '../../core/feedback';
 import { selectNavigationTab } from '../../core/router';
 import { registerScreen } from '../../core/screens';
-import { currentConfig } from '../../core/state';
+import { currentAccess, currentConfig } from '../../core/state';
+import { firstOfferTab } from '../../../shared/business-presets';
 import { dashboardMounts } from '../../dashboard/mounts';
 import { confirmAction } from '../../ui/confirmation-ui';
 import { ordersApi } from './orders-api';
@@ -56,7 +57,8 @@ function paint() {
         onPrintOrder: (order) =>
           printOrderTicket(order, currentConfig.value?.business_name || 'Pedido'),
         onCreateOrder: (input) => handleCreateOrder(input),
-        onOpenMenu: () => selectNavigationTab('catalogo/produtos'),
+        onOpenMenu: () =>
+          selectNavigationTab(firstOfferTab(currentAccess.value?.preset_id) ?? 'cardapio'),
         onOpenAttendance: () => selectNavigationTab('atendimento'),
       },
     }),

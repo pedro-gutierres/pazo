@@ -135,11 +135,6 @@ export function recommendedObjectives(cfg: Profile | undefined): AttendanceObjec
   ];
 }
 
-/** Seção do Catálogo que abre pelo menu: Serviços quando o negócio só oferece serviços. */
-export function defaultCatalogSection(cfg: Profile | undefined): 'product' | 'service' {
-  return offersServices(cfg) && !offersProducts(cfg) ? 'service' : 'product';
-}
-
 /** Tipo sugerido para um produto novo: digital quando o negócio só vende produtos digitais. */
 export function defaultProductKind(cfg: Profile | undefined): 'physical' | 'digital' {
   return offers(cfg, 'digital_products') && !offers(cfg, 'physical_products')

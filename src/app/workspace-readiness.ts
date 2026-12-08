@@ -12,7 +12,7 @@ import { bookableCatalogServices } from '../catalog';
 import type { InstagramAccount, SupportedChannel } from '../channels';
 import { isServiceBooking, resolveAttendance, ruleMeeting, type ResolvedRule } from '../rules';
 import type { Env, Tenant } from '../shared/types';
-import { businessVerticals } from '../shared/business-presets';
+import { businessVerticals, OFFER_PAGE_TABS } from '../shared/business-presets';
 import { getClientVertical } from '../shared/vertical-contract';
 import { getTenantById } from './tenant-repo';
 
@@ -39,7 +39,7 @@ function buildSecondaryReadiness(tenant: Tenant): SecondaryVerticalReadiness[] {
       if (addon === 'agenda') {
         if (bookableCatalogServices(tenant.catalog).length === 0) {
           pending.push('Cadastre pelo menos um serviço agendável');
-          actionTab = 'catalogo/servicos';
+          actionTab = OFFER_PAGE_TABS.services;
         }
         if (!hasPreparedAgenda(tenant)) {
           pending.push('Prepare os horários da equipe na Agenda');
@@ -48,7 +48,7 @@ function buildSecondaryReadiness(tenant: Tenant): SecondaryVerticalReadiness[] {
       } else if (addon === 'store') {
         if (!hasCatalogProducts(tenant)) {
           pending.push('Cadastre pelo menos um produto no catálogo');
-          actionTab = 'catalogo/produtos';
+          actionTab = OFFER_PAGE_TABS.products;
         }
       }
       return {

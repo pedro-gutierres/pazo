@@ -1,4 +1,4 @@
-import type { BotConfig, SupportedChannel } from './types';
+import type { SupportedChannel } from './types';
 
 export const channelNames: Record<SupportedChannel, string> = {
   whatsapp: 'WhatsApp',
@@ -39,16 +39,8 @@ export function isRetiredParameterTab(tab: string) {
   return retiredParameterTabs.has(tab);
 }
 
-export function canonicalDashboardTab(tab: string, profile?: Pick<BotConfig, 'offerings'> | null) {
+export function canonicalDashboardTab(tab: string) {
   switch (tab) {
-    case 'offers': {
-      const offerings = profile?.offerings ?? [];
-      const hasServices =
-        offerings.includes('in_person_services') || offerings.includes('online_services');
-      const hasProducts =
-        offerings.includes('physical_products') || offerings.includes('digital_products');
-      return hasServices && !hasProducts ? 'catalogo/servicos' : 'catalogo/produtos';
-    }
     case 'painel':
     case 'attendance-base':
     case 'funis':

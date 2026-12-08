@@ -11,6 +11,7 @@ test('Catálogo recusa editar ou excluir item de outro negócio e vincular profi
   const service = {
     revision,
     kind: 'service',
+    page: 'services',
     name: 'Sessão de orientação',
     duration: '30',
     modality: 'online',

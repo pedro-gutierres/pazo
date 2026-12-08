@@ -1,11 +1,15 @@
-import { businessVerticals } from '../../shared/business-presets';
+import {
+  catalogItemPage,
+  OFFER_PAGE_TABS,
+  OFFER_PAGES,
+  offerPageForm,
+  offerPageVocabulary,
+  presetOfferPage,
+  type OfferPage,
+  type OfferPageVocabulary,
+} from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
-import {
-  isVerticalId,
-  resolveVerticalVocabulary,
-  verticalCatalogSections,
-} from '../../shared/vertical-contract';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
@@ -36,7 +40,7 @@ import {
   type CatalogScreenActions,
   type CatalogScreenRefs,
   type CatalogScreenState,
-  type CatalogSection,
+  type OfferForm,
   serviceHelp,
 } from './catalog-screen';
 
@@ -52,13 +56,12 @@ const refs: CatalogScreenRefs = {
   editorHeading: null,
   error: null,
   saveButton: null,
-  createService: null,
-  createProduct: null,
+  create: null,
   rowButtons: new Map(),
   professionalInputs: new Map(),
 };
 
-let kind: CatalogSection = 'product';
+let page: OfferPage = 'products';
 let data: CatalogData | undefined;
 let current: CatalogEntry | undefined;
 let scope = '';
@@ -67,37 +70,56 @@ let session = 0;
 let dirty = false;
 let writing = false;
 let returnToRule = false;
-const view: CatalogScreenState = { section: 'product', status: '', rows: [], returnVisible: false };
+const FALLBACK_VOCABULARY: Record<OfferPage, OfferPageVocabulary> = {
+  services: { label: 'Serviços', singular: 'serviço', plural: 'serviços' },
+  products: { label: 'Produtos', singular: 'produto', plural: 'produtos' },
+  menu: { label: 'Cardápio', singular: 'item', plural: 'itens' },
+};
+const FALLBACK_FORMS: Record<OfferPage, OfferForm> = {
+  services: 'service',
+  products: 'product',
+  menu: 'order_item',
+};
+
+const view: CatalogScreenState = {
+  form: 'product',
+  vocabulary: FALLBACK_VOCABULARY.products,
+  status: '',
+  rows: [],
+  returnVisible: false,
+};
+
+/** A página aberta no modelo do negócio: formulário, palavras e se fecha pelo link. */
+function pageInfo() {
+  const access = currentAccess.value;
+  const preset = access?.preset_id ?? null;
+  const entry = presetOfferPage(preset, page);
+  return {
+    preset,
+    tab: OFFER_PAGE_TABS[page],
+    vertical: entry?.vertical,
+    form: entry ? offerPageForm(entry) : FALLBACK_FORMS[page],
+    vocabulary: preset
+      ? offerPageVocabulary(preset, page, access?.niche_template)
+      : FALLBACK_VOCABULARY[page],
+    requiresCheckoutLink: entry?.requiresCheckoutLink === true,
+  };
+}
+
+const onPage = () => document.body.dataset.view === OFFER_PAGE_TABS[page];
 
 function draw() {
   if (!root) return;
-  const access = currentAccess.value;
-  const vertical = access?.vertical && isVerticalId(access.vertical) ? access.vertical : undefined;
-  const vocab = vertical ? resolveVerticalVocabulary(vertical, access?.niche_template) : undefined;
-  const baseSections = vertical ? [...verticalCatalogSections(vertical)] : undefined;
-  if (baseSections && access) {
-    for (const addon of businessVerticals(access).slice(1)) {
-      for (const sec of verticalCatalogSections(addon)) {
-        if (!baseSections.includes(sec)) baseSections.push(sec);
-      }
-    }
-  }
-  const availableSections = baseSections
-    ? baseSections.includes(kind)
-      ? baseSections
-      : [...baseSections, kind]
-    : undefined;
-  const nicheLabel =
-    vocab &&
-    ((kind === 'service' && vertical === 'agenda') ||
-      (kind === 'product' && (vertical === 'store' || vertical === 'orders')) ||
-      vertical === 'consultive')
-      ? vocab.catalogLabel
-      : undefined;
+  const info = pageInfo();
   mountScreen(
     root,
     h(CatalogScreen, {
-      state: { ...view, section: kind, availableSections, nicheLabel },
+      state: {
+        ...view,
+        form: info.form,
+        vocabulary: info.vocabulary,
+        requiresCheckoutLink: info.requiresCheckoutLink,
+      },
       actions,
       refs,
     }),
@@ -122,21 +144,24 @@ function storeCatalog(result: CatalogData) {
   currentCatalog.value = items;
 }
 
-const isService = (item: CatalogEntry) => !item.kind || item.kind === 'service';
-
 function rows(): CatalogRow[] {
-  const service = kind === 'service';
+  const { preset, form } = pageInfo();
   return (data?.items ?? [])
-    .filter((item) => isService(item) === service)
+    .filter((item) => catalogItemPage(preset, item) === page)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     .map((item) => {
       const price = formatOfferPrice(item) ?? '—';
-      const type = item.kind === 'digital' ? 'Digital' : 'Físico';
+      const details: [string, string] =
+        form === 'service'
+          ? [item.duration ?? '—', price]
+          : form === 'order_item'
+            ? [item.price_type === 'by_option' ? 'Pelas opções' : price, item.category ?? '—']
+            : [price, item.kind === 'digital' ? 'Digital' : 'Físico'];
       return {
         id: item.id,
         name: item.name,
-        category: item.category ?? undefined,
-        details: service ? [item.duration ?? '—', price] : [price, type],
+        category: form === 'order_item' ? undefined : (item.category ?? undefined),
+        details,
         usage: item.pending.length ? 'pending' : item.eligible ? 'ready' : 'out',
       };
     });
@@ -146,9 +171,7 @@ function renderDirectory() {
   view.rows = rows();
   view.status = view.rows.length
     ? ''
-    : kind === 'service'
-      ? 'Nenhum serviço cadastrado ainda. Cadastre o que você atende: a IA só agenda e informa preços do que estiver aqui.'
-      : 'Nenhum produto cadastrado ainda. Cadastre o que você vende ou entrega de graça, por link ou com instruções.';
+    : 'Nada cadastrado ainda. A IA só oferece o que estiver aqui.';
   draw();
 }
 
@@ -178,7 +201,7 @@ function openProfessionalFromService(opener: HTMLElement) {
   const editing = session;
   const stillOpen = () =>
     activeScope === ruleWorkspace() &&
-    document.body.dataset.view === 'catalogo/servicos' &&
+    document.body.dataset.view === OFFER_PAGE_TABS.services &&
     view.editor?.session === editing;
   agendaHooks.openProfessionalsModal({
     opener,
@@ -230,8 +253,9 @@ function editorValues(item: CatalogEntry | undefined, servicePricing?: 'paid' | 
   values.price = savedPrice?.amount.replace('.', ',') ?? '';
   values.currency = savedPrice?.currency ?? item?.currency ?? 'BRL';
   // Produto cadastrado antes da condição de pagamento: quem tem preço é pago.
-  if (kind === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
-  if (kind === 'service' && !item) {
+  const { form } = pageInfo();
+  if (form === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
+  if (form === 'service' && !item) {
     if (servicePricing) values.pricing = servicePricing;
     const modality = defaultServiceModality(data);
     if (modality) values.modality = modality;
@@ -243,15 +267,14 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
   if (!data) return;
   current = item;
   const values = editorValues(item, servicePricing);
-  const access = currentAccess.value;
-  const ordersOptionsEnabled =
-    kind === 'product' && Boolean(access && businessVerticals(access).includes('orders'));
+  const info = pageInfo();
   const editor: CatalogEditorState = {
     session: ++session,
-    kind,
+    kind: info.form,
     itemId: item?.id,
-    ordersOptionsEnabled,
-    title: item?.name ?? (kind === 'service' ? 'Cadastrar serviço' : 'Cadastrar produto'),
+    title: item?.name ?? `Cadastrar ${info.vocabulary.singular}`,
+    requiresCheckoutLink: info.requiresCheckoutLink,
+    priceType: item?.price_type === 'by_option' ? 'by_option' : 'fixed',
     values,
     paymentMethods: item?.payment_methods ?? [],
     productType: item
@@ -284,19 +307,14 @@ function leaveEditor() {
   view.editor = undefined;
   dirty = false;
   renderDirectory();
-  (
-    (id ? refs.rowButtons.get(id) : undefined) ??
-    (kind === 'service' ? refs.createService : refs.createProduct)
-  )?.focus();
+  ((id ? refs.rowButtons.get(id) : undefined) ?? refs.create)?.focus();
 }
 
 function remove(id: string, button: HTMLButtonElement) {
   if (writing || !data) return;
   const item = data.items.find((entry) => entry.id === id);
   if (!item) return;
-  const service = isService(item);
-  const label = service ? 'serviço' : 'produto';
-  const route = service ? 'catalogo/servicos' : 'catalogo/produtos';
+  const label = pageInfo().vocabulary.singular;
   const version = revision;
   const workspace = scope;
   const catalogVersion = data.revision;
@@ -304,19 +322,13 @@ function remove(id: string, button: HTMLButtonElement) {
     if (
       !(await confirmRuleAction(
         `Excluir ${label}?`,
-        `O ${label} “${item.name}” será excluído do catálogo.`,
-        `Excluir ${label}`,
+        `“${item.name}” sai da lista e a IA para de oferecer.`,
+        'Excluir',
         button,
       ))
     )
       return;
-    if (
-      writing ||
-      version !== revision ||
-      workspace !== ruleWorkspace() ||
-      document.body.dataset.view !== route
-    )
-      return;
+    if (writing || version !== revision || workspace !== ruleWorkspace() || !onPage()) return;
     writing = true;
     view.removing = id;
     draw();
@@ -325,14 +337,11 @@ function remove(id: string, button: HTMLButtonElement) {
       if (version !== revision || workspace !== ruleWorkspace()) return;
       storeCatalog(result);
       renderDirectory();
-      if (document.body.dataset.view === route) {
+      if (onPage()) {
         const firstId = view.rows[0]?.id;
-        (
-          (firstId ? refs.rowButtons.get(firstId) : undefined) ??
-          (service ? refs.createService : refs.createProduct)
-        )?.focus();
+        ((firstId ? refs.rowButtons.get(firstId) : undefined) ?? refs.create)?.focus();
       }
-      showToast(service ? 'Serviço excluído.' : 'Produto excluído.');
+      showToast(`Tirei “${item.name}” da lista.`);
       void loadOnboarding();
     } catch (err) {
       if (version === revision && workspace === ruleWorkspace()) setStatus((err as Error).message);
@@ -349,6 +358,7 @@ async function submit() {
   const editor = view.editor;
   if (!element || !editor || !data || writing || scope !== ruleWorkspace()) return;
   const values = new FormData(element);
+  const info = pageInfo();
   const body = Object.fromEntries<FormDataEntryValue | boolean>(values);
   if (values.has('no_checkout_url')) body.no_checkout_url = true;
   const advancePayment = values.get('advance_payment') === 'yes';
@@ -358,7 +368,7 @@ async function submit() {
   const version = revision;
   const workspace = scope;
   const itemId = current?.id;
-  const service = kind === 'service';
+  const service = info.form === 'service';
   const setWriting = (value: boolean) => {
     writing = value;
     editor.writing = value;
@@ -367,11 +377,13 @@ async function submit() {
   setWriting(true);
   showError();
   try {
-    const pending = service ? [] : catalogProductPending(body as Partial<CatalogItem>);
+    const pending = service
+      ? []
+      : catalogProductPending({ ...body, vertical: info.vertical } as Partial<CatalogItem>);
     if (pending.length) {
       const confirmed = await confirmRuleAction(
         'Informações incompletas',
-        'O produto ficará indisponível no atendimento até que você complete o cadastro.\n\n' +
+        'A IA só vai oferecer depois que você completar o cadastro.\n\n' +
           'Falta preencher ' +
           pending.map((field) => field.toLocaleLowerCase('pt-BR')).join(', ') +
           '.',
@@ -383,7 +395,7 @@ async function submit() {
         version !== revision ||
         workspace !== ruleWorkspace() ||
         view.editor !== editor ||
-        document.body.dataset.view !== 'catalogo/produtos'
+        !onPage()
       )
         return;
     }
@@ -393,6 +405,7 @@ async function submit() {
         : values.getAll('professional').map(Number);
     const result = await catalogApi.save(workspace, itemId, {
       ...body,
+      page,
       revision: data.revision,
       ...(service
         ? {
@@ -413,14 +426,20 @@ async function submit() {
     if (version !== revision || scope !== ruleWorkspace()) return;
     storeCatalog(result);
     current = result.item;
-    const savedMessage = service ? 'Serviço salvo.' : 'Produto salvo.';
+    const savedMessage = `Salvei “${result.item?.name ?? ''}”.`;
+    void loadOnboarding();
+    // Item de pedido novo: o cadastro continua aberto para as opções (tamanho, sabor, adicionais).
+    if (info.form === 'order_item' && !itemId && result.item && onPage()) {
+      showToast(savedMessage + ' Se tiver tamanhos, sabores ou adicionais, cadastre logo abaixo.');
+      openEditor(result.item);
+      return;
+    }
     if (service && current?.pending.length) {
-      showToast(savedMessage + ' Complete o cadastro para oferecê-lo no atendimento.', 'amber');
+      showToast(savedMessage + ' Complete o cadastro para a IA oferecer.', 'amber');
     } else {
       showToast(savedMessage);
     }
-    void loadOnboarding();
-    if (document.body.dataset.view?.startsWith('catalogo/')) leaveEditor();
+    if (onPage()) leaveEditor();
   } catch (err) {
     if (version === revision && scope === ruleWorkspace()) showError((err as Error).message);
   } finally {
@@ -485,6 +504,12 @@ const actions: CatalogScreenActions = {
     view.editor.advance = advance;
     draw();
   },
+  onPriceType: (priceType) => {
+    if (!view.editor) return;
+    view.editor.priceType = priceType;
+    dirty = true;
+    draw();
+  },
   onCreateProfessional: openProfessionalFromService,
   onImportPhoto: (file) => void runCatalogPhotoImport(photoContext, file),
   onTogglePhotoDraft: (index, selected) => {
@@ -501,7 +526,8 @@ const actions: CatalogScreenActions = {
 };
 
 const photoContext = {
-  getKind: () => kind,
+  getPage: () => page,
+  getForm: () => pageInfo().form,
   getScope: () => scope,
   getData: () => data,
   isWriting: () => writing,
@@ -511,11 +537,11 @@ const photoContext = {
   draw,
 };
 
-async function loadCatalogView(section: CatalogSection, options: CatalogLoadOptions = {}) {
+async function loadCatalogView(target: OfferPage, options: CatalogLoadOptions = {}) {
   if (!root) return;
   const nextScope = ruleWorkspace();
   const version = ++revision;
-  kind = section;
+  page = target;
   scope = nextScope;
   returnToRule = Boolean(options.returnToRule);
   current = undefined;
@@ -527,12 +553,7 @@ async function loadCatalogView(section: CatalogSection, options: CatalogLoadOpti
   setStatus('Carregando catálogo…');
   try {
     const result = await catalogApi.list(nextScope);
-    if (
-      version !== revision ||
-      nextScope !== ruleWorkspace() ||
-      !document.body.dataset.view?.startsWith('catalogo/')
-    )
-      return;
+    if (version !== revision || nextScope !== ruleWorkspace() || !onPage()) return;
     storeCatalog(result);
     if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
     else renderDirectory();
@@ -544,11 +565,10 @@ async function loadCatalogView(section: CatalogSection, options: CatalogLoadOpti
   }
 }
 
-registerScreen('catalogo/produtos', (options) =>
-  loadCatalogView('product', (options as CatalogLoadOptions | undefined) ?? {}),
-);
-registerScreen('catalogo/servicos', (options) =>
-  loadCatalogView('service', (options as CatalogLoadOptions | undefined) ?? {}),
-);
+for (const target of OFFER_PAGES) {
+  registerScreen(OFFER_PAGE_TABS[target], (options) =>
+    loadCatalogView(target, (options as CatalogLoadOptions | undefined) ?? {}),
+  );
+}
 
 draw();

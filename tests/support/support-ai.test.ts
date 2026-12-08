@@ -681,7 +681,7 @@ test('Mapa do suporte cobre todo item do menu e identifica a tela atual', async 
   const tabs = [...allRegisteredSidebarTabs, 'overview', 'acessos', 'account', 'plan'];
   assert.ok(tabs.length > 10);
   for (const tab of tabs) assert.ok(screenForTab(tab), `Tela sem descrição no suporte: ${tab}`);
-  assert.equal(screenForTab('#catalogo/servicos')?.name, 'Catálogo');
+  assert.equal(screenForTab('#cardapio')?.name, 'Catálogo');
   assert.equal(screenForTab('#conexoes/instagram')?.name, 'Conexões');
   assert.equal(screenForTab('desconhecida'), undefined);
   assert.match(platformGuide(), /Simular rascunho/);

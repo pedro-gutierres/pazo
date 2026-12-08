@@ -1,4 +1,4 @@
-import { BUSINESS_PRESETS, type CreatablePresetId } from '../../shared/business-presets';
+import { firstOfferTab, type CreatablePresetId } from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { cx, Diamond } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
@@ -48,18 +48,11 @@ const DAY_NUMBER: Record<
   consultive_leads: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
 };
 
-const OFFER_TABS = {
-  services: 'catalogo/servicos',
-  products: 'catalogo/produtos',
-  menu: 'catalogo/produtos',
-} as const;
-
 /** Próximo passo de um negócio que ainda não está com a IA atendendo. */
 function nextStepTab(row: OverviewWorkspace): string {
   if (!row.setup.settings) return 'workspace-settings';
   if (!row.setup.catalog) {
-    const page = row.preset_id ? BUSINESS_PRESETS[row.preset_id].offerPages[0]?.page : undefined;
-    return page ? OFFER_TABS[page] : 'atendimento';
+    return firstOfferTab(row.preset_id) ?? 'atendimento';
   }
   if (!row.setup.rule) return 'atendimento';
   if (!row.setup.channel) return 'conexoes/whatsapp';

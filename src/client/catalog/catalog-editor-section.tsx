@@ -1,13 +1,16 @@
 import { Button, controlClass, cx, FieldShell, PanelSection } from '../components';
 import { OrdersOptionsEditor } from '../verticals/orders/orders-options-editor';
-import { ProductFields, ServiceFields } from './catalog-editor-fields';
+import { OrderItemFields, ProductFields, ServiceFields } from './catalog-editor-fields';
 import {
   type CatalogEditorState,
   type CatalogScreenActions,
   type CatalogScreenRefs,
+  orderItemHelp,
   productHelp,
   serviceHelp,
 } from './catalog-types';
+
+const helpByForm = { service: serviceHelp, product: productHelp, order_item: orderItemHelp };
 
 function EditorFields({
   editor,
@@ -18,7 +21,7 @@ function EditorFields({
   actions: CatalogScreenActions;
   refs?: CatalogScreenRefs;
 }) {
-  const help = editor.kind === 'service' ? serviceHelp : productHelp;
+  const help = helpByForm[editor.kind];
   const id = (name: string) => `catalog-${editor.kind}-${name}`;
   return (
     <div class="flex flex-col gap-5">
@@ -44,12 +47,23 @@ function EditorFields({
             class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
           />
         </FieldShell>
+        {editor.kind === 'order_item' && (
+          <FieldShell id={id('category')} label="Seção" class="sm:max-w-md">
+            <input
+              id={id('category')}
+              type="text"
+              name="category"
+              maxLength={120}
+              placeholder="Ex.: Pizzas, Bebidas"
+              defaultValue={editor.values.category}
+              class={cx(controlClass, 'h-11')}
+            />
+          </FieldShell>
+        )}
       </PanelSection>
-      {editor.kind === 'product' ? (
-        <ProductFields editor={editor} actions={actions} />
-      ) : (
-        <ServiceFields editor={editor} actions={actions} refs={refs} />
-      )}
+      {editor.kind === 'product' && <ProductFields editor={editor} actions={actions} />}
+      {editor.kind === 'service' && <ServiceFields editor={editor} actions={actions} refs={refs} />}
+      {editor.kind === 'order_item' && <OrderItemFields editor={editor} actions={actions} />}
     </div>
   );
 }
@@ -126,7 +140,7 @@ export function CatalogEditor({
           </Button>
         </div>
       </form>
-      {editor?.ordersOptionsEnabled && editor.itemId && (
+      {editor?.kind === 'order_item' && editor.itemId && (
         <OrdersOptionsEditor key={editor.itemId} catalogItemId={editor.itemId} />
       )}
     </section>

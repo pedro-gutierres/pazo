@@ -313,7 +313,7 @@ export function AppointmentModal({
               <span id="appointmentServicesManager" hidden={!state.canManage}>
                 Cadastre um serviço com duração em{' '}
                 <a
-                  href="#catalogo/servicos"
+                  href="#servicos"
                   data-close-appointment-modal
                   class="font-medium text-pz-ink underline underline-offset-2"
                 >

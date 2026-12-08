@@ -1,4 +1,4 @@
-import type { VerticalId } from './vertical-contract';
+import { resolveVerticalVocabulary, type VerticalId } from './vertical-contract';
 
 // Modelos de negócio (presets). Existem só no backend e no código do painel: o dono nunca vê nem
 // escolhe um modelo. O modelo é a única fonte da estrutura do negócio (motor principal, motores
@@ -31,11 +31,38 @@ export type CreatablePresetId = (typeof CREATABLE_PRESET_IDS)[number];
 export const OFFER_PAGES = ['services', 'products', 'menu'] as const;
 export type OfferPage = (typeof OFFER_PAGES)[number];
 
+/** Endereço de cada página de oferta no painel (`#servicos`, `#produtos`, `#cardapio`). */
+export const OFFER_PAGE_TABS: Record<OfferPage, string> = {
+  services: 'servicos',
+  products: 'produtos',
+  menu: 'cardapio',
+};
+
 export interface PresetOfferPage {
   page: OfferPage;
   /** Vertical dona dos detalhes dos itens desta página (`catalog_items.vertical`). */
   vertical: VerticalId;
+  /** Todo produto da página fecha pelo link de compra: sem link, fica fora do atendimento. */
+  requiresCheckoutLink?: boolean;
 }
+
+/** Formulário de cada página: quem é dono do item decide os campos dele. */
+export type OfferForm = 'service' | 'product' | 'order_item';
+
+const OFFER_FORMS: Record<VerticalId, OfferForm> = {
+  agenda: 'service',
+  consultive: 'service',
+  store: 'product',
+  orders: 'order_item',
+};
+
+/** Tipos de item (`catalog_items.kind`) que cada formulário grava. */
+export const OFFER_FORM_KINDS: Record<OfferForm, readonly ('service' | 'physical' | 'digital')[]> =
+  {
+    service: ['service'],
+    product: ['physical', 'digital'],
+    order_item: ['physical'],
+  };
 
 export interface BusinessPresetRecipe {
   id: CreatablePresetId;
@@ -99,7 +126,7 @@ export const BUSINESS_PRESETS: Record<CreatablePresetId, BusinessPresetRecipe> =
     id: 'link_sales',
     vertical: 'store',
     secondaryVerticals: [],
-    offerPages: [{ page: 'products', vertical: 'store' }],
+    offerPages: [{ page: 'products', vertical: 'store', requiresCheckoutLink: true }],
     nicheTemplates: [
       'infoproduct',
       'online_store',
@@ -140,13 +167,69 @@ export function presetSecondaryVerticals(id: CreatablePresetId): readonly Vertic
   return BUSINESS_PRESETS[id].secondaryVerticals;
 }
 
-/** Verticais que podem gravar itens no catálogo deste negócio. */
-export function presetCatalogVerticals(id: CreatablePresetId): readonly VerticalId[] {
-  return [...new Set(BUSINESS_PRESETS[id].offerPages.map((page) => page.vertical))];
+export function isOfferPage(value: unknown): value is OfferPage {
+  return typeof value === 'string' && (OFFER_PAGES as readonly string[]).includes(value);
 }
 
-export function presetHasPage(id: CreatablePresetId, page: OfferPage): boolean {
-  return BUSINESS_PRESETS[id].offerPages.some((entry) => entry.page === page);
+export function presetOfferPage(
+  id: CreatablePresetId | null | undefined,
+  page: OfferPage,
+): PresetOfferPage | undefined {
+  return id ? BUSINESS_PRESETS[id].offerPages.find((entry) => entry.page === page) : undefined;
+}
+
+export function offerPageForm(page: PresetOfferPage): OfferForm {
+  return OFFER_FORMS[page.vertical];
+}
+
+/**
+ * Página de oferta de um item do catálogo neste modelo. Sai da vertical dona e do tipo do item:
+ * cada página só mostra o que é dela, e um item fora das páginas do modelo não aparece em
+ * nenhuma.
+ */
+export function catalogItemPage(
+  id: CreatablePresetId | null | undefined,
+  item: { vertical?: VerticalId | null; kind?: string | null },
+): OfferPage | undefined {
+  if (!id) return undefined;
+  const kind = item.kind || 'service';
+  return BUSINESS_PRESETS[id].offerPages.find(
+    (entry) =>
+      entry.vertical === item.vertical &&
+      (OFFER_FORM_KINDS[offerPageForm(entry)] as readonly string[]).includes(kind),
+  )?.page;
+}
+
+export interface OfferPageVocabulary {
+  label: string;
+  singular: string;
+  plural: string;
+}
+
+/**
+ * Palavras de uma página de oferta. Com uma página só, ela usa a palavra do nicho (Cardápio,
+ * Imóveis, Consultas…); com duas, cada uma usa a palavra da vertical dona dela.
+ */
+export function offerPageVocabulary(
+  id: CreatablePresetId,
+  page: OfferPage,
+  nicheTemplate?: string | null,
+): OfferPageVocabulary {
+  const recipe = BUSINESS_PRESETS[id];
+  const entry = recipe.offerPages.find((candidate) => candidate.page === page);
+  const vertical = recipe.offerPages.length === 1 || !entry ? recipe.vertical : entry.vertical;
+  const vocabulary = resolveVerticalVocabulary(vertical, nicheTemplate ?? null);
+  return {
+    label: vocabulary.catalogLabel,
+    singular: vocabulary.catalogItemSingular,
+    plural: vocabulary.catalogItemPlural,
+  };
+}
+
+/** Primeira página de oferta do modelo (o atalho "ofertas" leva até ela). */
+export function firstOfferTab(id: CreatablePresetId | null | undefined): string | undefined {
+  const page = id ? BUSINESS_PRESETS[id].offerPages[0]?.page : undefined;
+  return page ? OFFER_PAGE_TABS[page] : undefined;
 }
 
 export function presetAllowsNiche(id: CreatablePresetId, niche: string | null): boolean {

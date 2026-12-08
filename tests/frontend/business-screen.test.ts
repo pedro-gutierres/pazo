@@ -12,11 +12,9 @@ import {
 } from '../../src/client/business/business-draft';
 import { BusinessSettingsScreen } from '../../src/client/business/business-screen';
 import {
-  defaultCatalogSection,
   defaultProductKind,
   recommendedObjectives,
 } from '../../src/account/business-profile-contract';
-import { canonicalDashboardTab } from '../../src/shared/dashboard-navigation';
 import type { BotConfig } from '../../src/shared/types';
 import { preactDom } from '../helpers/preact-dom';
 
@@ -237,15 +235,10 @@ test('Saúde da equipe pede responsável e registro; convênios só pedem nomes 
   }
 });
 
-test('As ofertas sugerem a seção do Catálogo, o tipo do produto e os objetivos de regra', () => {
+test('As ofertas sugerem o tipo do produto e os objetivos de regra', () => {
   const services = { offerings: ['in_person_services' as const] };
   const digital = { offerings: ['digital_products' as const] };
   const mixed = { offerings: ['online_services' as const, 'physical_products' as const] };
-  assert.equal(defaultCatalogSection(services), 'service');
-  assert.equal(defaultCatalogSection(mixed), 'product');
-  assert.equal(defaultCatalogSection(null), 'product');
-  assert.equal(canonicalDashboardTab('offers', services), 'catalogo/servicos');
-  assert.equal(canonicalDashboardTab('offers'), 'catalogo/produtos');
   assert.equal(defaultProductKind(digital), 'digital');
   assert.equal(defaultProductKind(mixed), 'physical');
   assert.deepEqual(recommendedObjectives(services), ['booking']);

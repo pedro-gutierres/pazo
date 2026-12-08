@@ -36,6 +36,7 @@ async function catalogFixture(t: TestContext) {
     ((await (await owner.call('GET', catalog)).json()) as { revision: string }).revision;
   const changes = db.sqlite.prepare('SELECT total_changes() AS total');
   return {
+    db,
     owner,
     raw,
     revision,
@@ -47,7 +48,7 @@ async function catalogFixture(t: TestContext) {
 test('Catálogo indica o campo com tipo inválido ou desconhecido sem alterar o banco', async (t) => {
   const { owner, service, revision, totalChanges } = await catalogFixture(t);
   const current = await revision();
-  const product = { kind: 'digital', name: 'Guia', revision: current };
+  const product = { kind: 'digital', page: 'products', name: 'Guia', revision: current };
   const before = totalChanges();
 
   for (const [method, route, body, field] of [
@@ -56,9 +57,24 @@ test('Catálogo indica o campo com tipo inválido ou desconhecido sem alterar o 
     ['POST', catalog, { ...product, checked: 'sim' }, 'checked'],
     ['POST', catalog, { ...product, no_checkout_url: 'on' }, 'no_checkout_url'],
     ['POST', catalog, { ...product, extra: true }, 'extra'],
-    ['PATCH', service, { kind: 'service', professional_ids: ['1'] }, 'professional_ids.0'],
-    ['PATCH', service, { kind: 'service', advance_payment: 'yes' }, 'advance_payment'],
-    ['PATCH', service, { kind: 'service', payment_methods: 'pix' }, 'payment_methods'],
+    [
+      'PATCH',
+      service,
+      { kind: 'service', page: 'services', professional_ids: ['1'] },
+      'professional_ids.0',
+    ],
+    [
+      'PATCH',
+      service,
+      { kind: 'service', page: 'services', advance_payment: 'yes' },
+      'advance_payment',
+    ],
+    [
+      'PATCH',
+      service,
+      { kind: 'service', page: 'services', payment_methods: 'pix' },
+      'payment_methods',
+    ],
     ['DELETE', service, { revision: current, name: 'Sessão' }, 'name'],
     ['DELETE', service, { revision: [current] }, 'revision'],
   ] as const) {
@@ -111,25 +127,59 @@ test('Catálogo mantém as regras de cada tipo de item e salva corpos válidos',
 
   const before = totalChanges();
   for (const [method, route, body, status, error] of [
-    ['POST', catalog, { name: 'Guia', revision: current }, 400, 'Escolha o tipo do item.'],
     [
       'POST',
       catalog,
-      { kind: 'digital', name: 'Guia', duration: '30', revision: current },
+      { page: 'products', name: 'Guia', revision: current },
+      400,
+      'Escolha o tipo do item.',
+    ],
+    // Cada página só aceita o que é dela: nada de serviço em Produtos nem de Cardápio na Agenda.
+    [
+      'POST',
+      catalog,
+      { page: 'services', kind: 'digital', name: 'Guia', revision: current },
+      400,
+      'Escolha o tipo do item.',
+    ],
+    [
+      'POST',
+      catalog,
+      { page: 'menu', name: 'Pizza', price: '50', revision: current },
+      400,
+      'Esse tipo de item não faz parte deste negócio.',
+    ],
+    [
+      'PATCH',
+      service,
+      { page: 'products', kind: 'physical', name: 'Sessão', revision: current },
+      400,
+      'Este item mora em outra página do catálogo.',
+    ],
+    [
+      'POST',
+      catalog,
+      { kind: 'digital', page: 'products', name: 'Guia', duration: '30', revision: current },
       400,
       'Há campos que não se aplicam a esta configuração.',
     ],
     [
       'PATCH',
       service,
-      { kind: 'service', name: 'Sessão', revision: 'versão antiga' },
+      { kind: 'service', page: 'services', name: 'Sessão', revision: 'versão antiga' },
       409,
       'O catálogo mudou. Atualize a página antes de salvar.',
     ],
     [
       'POST',
       catalog,
-      { kind: 'digital', name: 'Guia', checkout_url: 'ftp://guia', revision: current },
+      {
+        kind: 'digital',
+        page: 'products',
+        name: 'Guia',
+        checkout_url: 'ftp://guia',
+        revision: current,
+      },
       400,
       'Informe um link HTTP ou HTTPS válido.',
     ],
@@ -142,6 +192,7 @@ test('Catálogo mantém as regras de cada tipo de item e salva corpos válidos',
 
   const created = await owner.call('POST', catalog, {
     kind: 'digital',
+    page: 'products',
     name: 'Guia',
     price: '10',
     checkout_url: 'https://loja.test/guia',
@@ -176,6 +227,7 @@ test('Serviço do domínio salva e remove item do catálogo sem HTTP', async (t)
     tenant,
     input: {
       kind: 'digital',
+      page: 'products',
       name: 'E-book Direto',
       note: 'Importado sem HTTP',
       pricing: 'paid',
@@ -202,5 +254,94 @@ test('Serviço do domínio salva e remove item do catálogo sem HTTP', async (t)
   assert.equal(
     deleted.items.some((entry) => entry.id === saved.item.id),
     false,
+  );
+});
+
+test('Cada página de oferta grava só os campos dela, e quem vende pelo link exige o link', async (t) => {
+  const { db, owner, revision } = await catalogFixture(t);
+  const setPreset = (preset: string) =>
+    db.sqlite.prepare('UPDATE tenants SET preset_id=? WHERE id=?').run(preset, owner.id);
+  const post = async (body: object) => {
+    const response = await owner.call('POST', catalog, { ...body, revision: await revision() });
+    return { status: response.status, body: (await response.json()) as any };
+  };
+
+  setPreset('link_sales');
+  const noLink = await post({
+    page: 'products',
+    kind: 'digital',
+    name: 'Curso',
+    no_checkout_url: true,
+  });
+  assert.deepEqual(
+    [noLink.status, noLink.body.error],
+    [400, 'Informe o link de compra deste produto.'],
+  );
+  const course = await post({
+    page: 'products',
+    kind: 'digital',
+    name: 'Curso',
+    checkout_url: 'https://loja.test/curso',
+    confirm_incomplete: true,
+  });
+  assert.equal(course.status, 201);
+  assert.equal(course.body.item.vertical, 'store');
+  const service = await post({ page: 'services', name: 'Mentoria', duration: '30' });
+  assert.deepEqual(
+    [service.status, service.body.error],
+    [400, 'Esse tipo de item não faz parte deste negócio.'],
+  );
+
+  setPreset('orders_menu');
+  for (const [body, error] of [
+    [
+      { page: 'menu', name: 'Pizza', checkout_url: 'https://x.test' },
+      'Há campos que não se aplicam a esta configuração.',
+    ],
+    [
+      { page: 'menu', name: 'Pizza', duration: '30' },
+      'Há campos que não se aplicam a esta configuração.',
+    ],
+    [{ page: 'menu', kind: 'digital', name: 'Pizza' }, 'Escolha o tipo do item.'],
+    [
+      { page: 'menu', name: 'Pizza', price_type: 'quote' },
+      'Escolha se o preço é fixo ou sai das opções.',
+    ],
+    [
+      { page: 'products', kind: 'physical', name: 'Pizza' },
+      'Esse tipo de item não faz parte deste negócio.',
+    ],
+  ] as const) {
+    const result = await post(body);
+    assert.deepEqual([result.status, result.body.error], [400, error], JSON.stringify(body));
+  }
+  const pizza = await post({
+    page: 'menu',
+    name: 'Pizza',
+    category: 'Pizzas',
+    price_type: 'by_option',
+  });
+  assert.equal(pizza.status, 201);
+  assert.deepEqual(
+    [
+      pizza.body.item.vertical,
+      pizza.body.item.kind,
+      pizza.body.item.price_type,
+      pizza.body.item.eligible,
+    ],
+    ['orders', 'physical', 'by_option', true],
+  );
+  const soda = await post({ page: 'menu', name: 'Refrigerante', price: '8' });
+  assert.deepEqual([soda.status, soda.body.item.price_cents], [201, 800]);
+  // O curso da Loja não vira item do Cardápio: fica fora de qualquer página e não pode ser editado nela.
+  const moved = await owner.call('PATCH', catalog + '/' + course.body.item.id, {
+    page: 'menu',
+    name: 'Curso',
+    price: '10',
+    revision: await revision(),
+  });
+  assert.equal(
+    ((await moved.json()) as { error: string }).error,
+    'Este item mora em outra página do catálogo.',
   );
 });

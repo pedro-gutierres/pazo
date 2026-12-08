@@ -10,37 +10,44 @@ import {
   type CatalogScreenActions,
   type CatalogScreenRefs,
   type CatalogScreenState,
-  type CatalogSection,
   type CatalogUsage,
+  type OfferForm,
+  orderItemHelp,
   productHelp,
   serviceHelp,
 } from './catalog-types';
 
-export { productHelp, serviceHelp };
+export { orderItemHelp, productHelp, serviceHelp };
 export type {
   CatalogEditorState,
   CatalogRow,
   CatalogScreenActions,
   CatalogScreenRefs,
   CatalogScreenState,
-  CatalogSection,
   CatalogUsage,
+  OfferForm,
 };
 
-const sectionCopy = {
-  product: {
-    heading: 'Produtos cadastrados',
-    description: 'O que o negócio vende ou entrega de graça, por link ou com instruções.',
-    columns: ['Preço', 'Tipo'],
-    create: 'Cadastrar produto',
-  },
+const formCopy: Record<OfferForm, { description: string; columns: [string, string] }> = {
   service: {
-    heading: 'Serviços cadastrados',
     description: 'O que a IA pode agendar, com duração, preço e quem atende.',
     columns: ['Duração', 'Preço'],
-    create: 'Cadastrar serviço',
+  },
+  product: {
+    description: 'O que o negócio vende ou entrega de graça, por link ou com instruções.',
+    columns: ['Preço', 'Tipo'],
+  },
+  order_item: {
+    description: 'O que o cliente pode pedir, com preço e opções.',
+    columns: ['Preço', 'Seção'],
   },
 };
+
+function description(state: CatalogScreenState) {
+  return state.form === 'product' && state.requiresCheckoutLink
+    ? 'O que você vende, cada um com o link de compra.'
+    : formCopy[state.form].description;
+}
 
 function UsageStatus({ usage }: { usage: CatalogUsage }) {
   if (usage === 'pending')
@@ -68,46 +75,6 @@ function UsageStatus({ usage }: { usage: CatalogUsage }) {
   );
 }
 
-function CatalogTabs({
-  section,
-  availableSections,
-}: {
-  section: CatalogSection;
-  availableSections?: readonly CatalogSection[];
-}) {
-  const tabs = [
-    { id: 'product', href: '#catalogo/produtos', label: 'Produtos' },
-    { id: 'service', href: '#catalogo/servicos', label: 'Serviços' },
-  ] as const;
-  const visibleTabs = availableSections?.length
-    ? tabs.filter((tab) => availableSections.includes(tab.id))
-    : tabs;
-  return (
-    <>
-      {visibleTabs.map((tab) => {
-        const current = tab.id === section;
-        return (
-          <a
-            key={tab.id}
-            href={tab.href}
-            data-catalog-section={tab.id}
-            aria-current={current ? 'page' : undefined}
-            class={cx(
-              '-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium no-underline transition-colors',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
-              current
-                ? 'border-pz-accent text-pz-ink'
-                : 'border-transparent text-pz-muted hover:text-pz-ink',
-            )}
-          >
-            {tab.label}
-          </a>
-        );
-      })}
-    </>
-  );
-}
-
 function Directory({
   state,
   actions,
@@ -117,10 +84,9 @@ function Directory({
   actions: CatalogScreenActions;
   refs?: CatalogScreenRefs;
 }) {
-  const copy = sectionCopy[state.section];
-  const service = state.section === 'service';
-  const label = service ? 'serviço' : 'produto';
-  const heading = state.nicheLabel || copy.heading;
+  const copy = formCopy[state.form];
+  const label = state.vocabulary.singular;
+  const heading = state.vocabulary.label;
   const photoInput = useRef<HTMLInputElement>(null);
   const photo = state.photoImport;
   const selectedDrafts = photo?.drafts.filter((draft) => draft.selected).length ?? 0;
@@ -152,7 +118,7 @@ function Directory({
           >
             {heading}
           </h2>
-          <p class="m-0 text-base leading-normal text-pz-muted">{copy.description}</p>
+          <p class="m-0 text-base leading-normal text-pz-muted">{description(state)}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           {actions.onImportPhoto && state.rows.length > 0 && (
@@ -165,26 +131,14 @@ function Directory({
             </Button>
           )}
           <Button
-            id="createProduct"
+            id={state.form === 'service' ? 'createService' : 'createProduct'}
             variant="primary"
-            hidden={service}
             buttonRef={(el) => {
-              if (refs) refs.createProduct = el;
+              if (refs) refs.create = el;
             }}
             onClick={actions.onCreate}
           >
-            {sectionCopy.product.create}
-          </Button>
-          <Button
-            id="createService"
-            variant="primary"
-            hidden={!service}
-            buttonRef={(el) => {
-              if (refs) refs.createService = el;
-            }}
-            onClick={actions.onCreate}
-          >
-            {sectionCopy.service.create}
+            {`Cadastrar ${label}`}
           </Button>
         </div>
       </header>
@@ -261,12 +215,9 @@ function Directory({
       {!state.rows.length && !photo?.drafts.length && !state.status.startsWith('Carregando') && (
         <section id="catalogEmptyState" class={`${pz.panel} flex flex-col items-start gap-4 p-6`}>
           <div class="flex flex-col gap-1">
-            <h3 class="m-0 text-base font-semibold text-pz-ink">
-              Como prefere montar seu catálogo?
-            </h3>
+            <h3 class="m-0 text-base font-semibold text-pz-ink">Como prefere começar?</h3>
             <p class="m-0 text-sm text-pz-muted">
-              Envie uma foto da tabela de preços para a IA montar a lista, ou cadastre um item por
-              vez.
+              Mande uma foto da sua tabela de preços que eu monto a lista, ou cadastre um por vez.
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -367,7 +318,7 @@ function Directory({
   );
 }
 
-/** Catálogo do negócio: listas de produtos e serviços e o cadastro de cada item. */
+/** Uma página de oferta (Serviços, Produtos ou Cardápio): a lista e o cadastro de cada item. */
 export function CatalogScreen({
   state,
   actions,
@@ -377,17 +328,8 @@ export function CatalogScreen({
   actions: CatalogScreenActions;
   refs?: CatalogScreenRefs;
 }) {
-  const showTabs = !state.availableSections || state.availableSections.length > 1;
   return (
     <div class="flex flex-col gap-5">
-      <nav
-        id="catalogTabs"
-        aria-label="Catálogo"
-        hidden={Boolean(state.editor) || !showTabs}
-        class="flex gap-1 border-b border-pz-line"
-      >
-        <CatalogTabs section={state.section} availableSections={state.availableSections} />
-      </nav>
       <Button
         id="catalogReturn"
         variant="ghost"

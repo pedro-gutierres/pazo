@@ -86,7 +86,6 @@ function Sidebar(props: SidebarProps) {
     const warning = isSettings && props.settingsWarning;
     const active =
       props.currentTab === tab ||
-      (tab.startsWith('catalogo/') && props.currentTab === 'offers') ||
       (tab === 'pessoas' && props.currentTab === 'agenda/profissionais') ||
       (tab === 'atendimento' && (props.currentTab === 'ativacao' || props.currentTab === 'regras'));
     return (

@@ -19,7 +19,7 @@ import {
   accountOverviewPath,
   isRetiredParameterTab,
 } from '../../shared/dashboard-navigation';
-import { businessVerticals } from '../../shared/business-presets';
+import { businessVerticals, presetOfferPage, type OfferPage } from '../../shared/business-presets';
 import { isVerticalId, type GrowthAddonId, type VerticalId } from '../../shared/vertical-contract';
 import {
   type ChatChannel,
@@ -94,6 +94,21 @@ const enterCatalog = ({ load, options, focusField }: ScreenEntry) => {
 };
 
 const loadCatalog = () => import('../catalog/catalog-page');
+
+/** Página de oferta: só existe nos negócios cujo modelo tem essa página. */
+function offerScreen(page: OfferPage, title: string): DashboardScreen {
+  return {
+    title,
+    view: 'viewOffers',
+    managerOnly: true,
+    permitted: () => {
+      const access = currentAccess.value;
+      return !access || Boolean(presetOfferPage(access.preset_id, page));
+    },
+    loadModule: loadCatalog,
+    enter: enterCatalog,
+  };
+}
 const loadSettings = () => import('../business/settings-page');
 const dashboardScreens: Record<string, DashboardScreen> = {
   plan: {
@@ -218,20 +233,9 @@ const dashboardScreens: Record<string, DashboardScreen> = {
         .then(focusField);
     },
   },
-  'catalogo/produtos': {
-    title: 'Produtos',
-    view: 'viewOffers',
-    managerOnly: true,
-    loadModule: loadCatalog,
-    enter: enterCatalog,
-  },
-  'catalogo/servicos': {
-    title: 'Serviços',
-    view: 'viewOffers',
-    managerOnly: true,
-    loadModule: loadCatalog,
-    enter: enterCatalog,
-  },
+  servicos: offerScreen('services', 'Serviços'),
+  produtos: offerScreen('products', 'Produtos'),
+  cardapio: offerScreen('menu', 'Cardápio'),
   unavailable: {
     title: 'Página indisponível',
     view: 'viewUnavailable',
@@ -317,7 +321,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
   isNavigating = true;
   try {
     const hasWorkspace = isWorkspaceSelected();
-    tabId = canonicalDashboardTab(tabId, currentAccess.value);
+    tabId = canonicalDashboardTab(tabId);
     if (ACCOUNT_TABS.has(tabId) && isTeamMember()) tabId = 'chat';
     if (!hasWorkspace && !accountTabAllowed(tabId)) tabId = 'overview';
     if (hasWorkspace && ACCOUNT_TABS.has(tabId)) {
@@ -352,14 +356,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       route = channelRoute(conversationTab(route?.channel || activeChannel.value));
     }
     const currentTab = retiredTab || route?.tab || tabId;
-    const menuTab =
-      tabId === 'chat'
-        ? 'conversas'
-        : tabId === 'conexoes'
-          ? 'conexoes'
-          : currentTab.startsWith('catalogo/')
-            ? 'offers'
-            : currentTab;
+    const menuTab = tabId === 'chat' ? 'conversas' : tabId === 'conexoes' ? 'conexoes' : currentTab;
     const page = dashboardScreens[tabId];
     if (!page) return;
     const visibleView = page.view;

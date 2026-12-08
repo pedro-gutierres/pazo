@@ -1,15 +1,15 @@
 import {
   BUSINESS_PRESETS,
   CREATABLE_PRESET_IDS,
+  OFFER_PAGE_TABS,
+  offerPageVocabulary,
   type CreatablePresetId,
-  type OfferPage,
 } from '../../shared/business-presets';
 import type { IconName } from '../../shared/icons';
 import {
   GROWTH_ADDONS,
   GROWTH_ADDON_IDS,
   MAX_WORKSPACE_MENU_ITEMS,
-  resolveVerticalVocabulary,
   type GrowthAddonId,
 } from '../../shared/vertical-contract';
 
@@ -77,12 +77,6 @@ const DAILY_ITEMS: Record<DailyTab, Omit<SidebarItem, 'zone'>> = {
   conversas: { tab: 'conversas', label: 'Conversas', icon: 'chat' },
 };
 
-const OFFER_ITEMS: Record<OfferPage, Omit<SidebarItem, 'zone'>> = {
-  services: { tab: 'catalogo/servicos', label: 'Serviços', icon: 'tag' },
-  products: { tab: 'catalogo/produtos', label: 'Produtos', icon: 'tag' },
-  menu: { tab: 'catalogo/produtos', label: 'Cardápio', icon: 'tag' },
-};
-
 const GROWTH_ICONS: Record<GrowthAddonId, IconName> = {
   crm: 'funnel',
   followup: 'followup',
@@ -119,12 +113,13 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
 
   const business: Omit<SidebarItem, 'zone'>[] = [];
   if (input.canManage) {
-    // Com uma página de oferta só, ela usa a palavra do nicho (Cardápio, Imóveis, Consultas…).
-    const single = recipe.offerPages.length === 1;
-    const vocabulary = resolveVerticalVocabulary(recipe.vertical, input.nicheTemplate ?? null);
+    // Cada página de oferta usa a palavra do nicho (Cardápio, Imóveis, Consultas…).
     for (const { page } of recipe.offerPages) {
-      const item = OFFER_ITEMS[page];
-      business.push(single ? { ...item, label: vocabulary.catalogLabel } : item);
+      business.push({
+        tab: OFFER_PAGE_TABS[page],
+        label: offerPageVocabulary(input.presetId, page, input.nicheTemplate).label,
+        icon: 'tag',
+      });
     }
     if (!menu.teamOnly || input.isTeam) {
       business.push({ tab: 'pessoas', label: 'Equipe', icon: 'team' });

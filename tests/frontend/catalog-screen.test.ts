@@ -29,6 +29,10 @@ const editor = (patch: Partial<CatalogEditorState> = {}): CatalogEditorState => 
   ...patch,
 });
 
+const services = { label: 'Serviços', singular: 'serviço', plural: 'serviços' };
+const products = { label: 'Produtos', singular: 'produto', plural: 'produtos' };
+const menu = { label: 'Cardápio', singular: 'item', plural: 'itens' };
+
 function screen(state: Partial<CatalogScreenState>) {
   const dom = preactDom();
   const calls: unknown[][] = [];
@@ -41,7 +45,14 @@ function screen(state: Partial<CatalogScreenState>) {
   const draw = (next: Partial<CatalogScreenState>) =>
     render(
       h(CatalogScreen, {
-        state: { section: 'product', status: '', rows: [], returnVisible: false, ...next },
+        state: {
+          form: 'product',
+          vocabulary: products,
+          status: '',
+          rows: [],
+          returnVisible: false,
+          ...next,
+        },
         actions,
       }),
       dom.container,
@@ -54,20 +65,21 @@ function screen(state: Partial<CatalogScreenState>) {
   return { ...dom, calls, byId, named, draw };
 }
 
-test('Lista mostra o estado de uso e marca a aba da seção', () => {
+test('Lista mostra o estado de uso com as palavras da página, sem abas entre páginas', () => {
   const dom = screen({
-    section: 'service',
+    form: 'service',
+    vocabulary: services,
     rows: [
       { id: 'a', name: 'Avaliação', details: ['35 min', 'Gratuito'], usage: 'ready' },
       { id: 'b', name: 'Revisão', details: ['25 min', 'USD 75,00'], usage: 'pending' },
     ],
   });
   try {
-    assert.equal(dom.byId('catalogHeading').textContent, 'Serviços cadastrados');
-    assert.equal(dom.byId('createProduct').hidden, true);
-    assert.equal(dom.byId('createService').hidden, false);
-    const current = dom.container.querySelector('[aria-current="page"]')!;
-    assert.equal(current.getAttribute('data-catalog-section'), 'service');
+    assert.equal(dom.byId('catalogHeading').textContent, 'Serviços');
+    assert.equal(dom.byId('createProduct'), null);
+    assert.equal(dom.byId('createService').textContent, 'Cadastrar serviço');
+    assert.equal(dom.byId('catalogTabs'), null);
+    assert.equal(dom.container.querySelector('[data-catalog-section]'), null);
     const rows = dom.byId('catalogRows').querySelectorAll('tr');
     assert.deepEqual(
       Array.from(rows[0].children, (cell) => cell.textContent),
@@ -87,19 +99,22 @@ test('Lista mostra o estado de uso e marca a aba da seção', () => {
 });
 
 test('Serviço pago mostra o preço obrigatório e o pagamento antecipado só quando marcado', () => {
-  const dom = screen({ section: 'service', editor: editor() });
+  const dom = screen({ form: 'service', vocabulary: services, editor: editor() });
   try {
-    assert.equal(dom.byId('catalogTabs').hidden, true);
     assert.equal(dom.byId('catalogDirectory').hidden, true);
     assert.equal(dom.named<HTMLInputElement>('price').required, true);
     assert.equal(dom.named<HTMLSelectElement>('advance_payment').disabled, false);
     assert.equal(dom.named<HTMLTextAreaElement>('payment_instructions').disabled, true);
     const price = dom.named<HTMLInputElement>('price');
     price.value = '99';
-    dom.draw({ section: 'service', editor: editor({ advance: true }) });
+    dom.draw({ form: 'service', vocabulary: services, editor: editor({ advance: true }) });
     assert.equal(dom.named<HTMLTextAreaElement>('payment_instructions').disabled, false);
     assert.equal(dom.named<HTMLInputElement>('price').value, '99');
-    dom.draw({ section: 'service', editor: editor({ pricing: 'free', advance: true }) });
+    dom.draw({
+      form: 'service',
+      vocabulary: services,
+      editor: editor({ pricing: 'free', advance: true }),
+    });
     assert.equal(dom.named<HTMLInputElement>('price').disabled, true);
     assert.equal(dom.named<HTMLSelectElement>('advance_payment').disabled, true);
     assert.equal(dom.named<HTMLTextAreaElement>('payment_instructions').disabled, true);
@@ -135,7 +150,7 @@ test('Produto sem link pede as instruções de pagamento e troca o texto pelo ti
 });
 
 test('Campos numéricos recusam letras e voltam ao último valor válido', () => {
-  const dom = screen({ section: 'service', editor: editor() });
+  const dom = screen({ form: 'service', vocabulary: services, editor: editor() });
   try {
     const duration = dom.named<HTMLInputElement>('duration');
     const typed = new dom.window.InputEvent('beforeinput', { data: 'a', cancelable: true });
@@ -166,6 +181,7 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
     onNoCheckout: () => calls.push('noCheckout'),
     onPricing: () => calls.push('pricing'),
     onAdvance: () => calls.push('advance'),
+    onPriceType: () => calls.push('priceType'),
     onCreateProfessional: () => calls.push('createProfessional'),
   };
   const refs: CatalogScreenRefs = {
@@ -173,8 +189,7 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
     editorHeading: null,
     error: null,
     saveButton: null,
-    createService: null,
-    createProduct: null,
+    create: null,
     rowButtons: new Map(),
     professionalInputs: new Map(),
   };
@@ -182,7 +197,8 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
     render(
       h(CatalogScreen, {
         state: {
-          section: 'service',
+          form: 'service',
+          vocabulary: services,
           status: '',
           rows: [{ id: 's1', name: 'Consulta', details: ['30 min', 'BRL 100,00'], usage: 'ready' }],
           returnVisible: true,
@@ -203,8 +219,7 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
     assert.equal(refs.editorHeading?.id, 'catalogEditorHeading');
     assert.equal(refs.error?.id, 'catalogError');
     assert.equal(refs.saveButton?.id, 'saveCatalogItem');
-    assert.equal(refs.createService?.id, 'createService');
-    assert.equal(refs.createProduct?.id, 'createProduct');
+    assert.equal(refs.create?.id, 'createService');
     assert.equal(refs.rowButtons.get('s1')?.dataset.catalogId, 's1');
     assert.equal(refs.professionalInputs.get(1)?.checked, true);
     assert.equal(refs.professionalInputs.get(2)?.checked, false);
@@ -222,8 +237,8 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
 
 test('Catálogo vazio oferece Foto do catálogo e Adicionar manualmente, e revisão de foto seleciona itens', () => {
   const dom = screen({
-    section: 'service',
-    nicheLabel: 'Imóveis',
+    form: 'service',
+    vocabulary: { label: 'Imóveis', singular: 'imóvel', plural: 'imóveis' },
     rows: [],
   });
   try {
@@ -234,8 +249,8 @@ test('Catálogo vazio oferece Foto do catálogo e Adicionar manualmente, e revis
     assert.deepEqual(dom.calls, [['onCreate']]);
 
     dom.draw({
-      section: 'service',
-      nicheLabel: 'Serviços',
+      form: 'service',
+      vocabulary: services,
       rows: [],
       photoImport: {
         loading: false,
@@ -273,22 +288,52 @@ test('Catálogo vazio oferece Foto do catálogo e Adicionar manualmente, e revis
   }
 });
 
-test('Catálogo oculta abas Produtos/Serviços quando a vertical usa apenas uma seção', () => {
+test('Produto onde a venda fecha pelo link não oferece a opção sem link', () => {
   const dom = screen({
-    section: 'service',
-    availableSections: ['service'],
-    nicheLabel: 'Serviços',
-    rows: [],
+    form: 'product',
+    requiresCheckoutLink: true,
+    editor: editor({ kind: 'product', title: 'Curso', requiresCheckoutLink: true }),
   });
   try {
-    assert.equal(dom.byId('catalogTabs').hidden, true);
+    assert.equal(dom.named('no_checkout_url'), null);
+    assert.equal(dom.named<HTMLInputElement>('checkout_url').disabled, false);
+    dom.draw({ form: 'product', editor: editor({ kind: 'product', title: 'Guia' }) });
+    assert.ok(dom.named('no_checkout_url'));
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Cardápio tem os campos dele: seção e preço fixo ou pelas opções, sem link nem duração', () => {
+  const dom = screen({
+    form: 'order_item',
+    vocabulary: menu,
+    rows: [{ id: 'p1', name: 'Pizza grande', details: ['Pelas opções', 'Pizzas'], usage: 'ready' }],
+  });
+  try {
+    assert.equal(dom.byId('catalogHeading').textContent, 'Cardápio');
+    assert.equal(dom.byId('createProduct').textContent, 'Cadastrar item');
+    assert.deepEqual(
+      Array.from(dom.byId('catalogRows').querySelectorAll('tr')[0].children, (c) => c.textContent),
+      ['Pizza grande', 'Pelas opções', 'Pizzas', ''],
+    );
     dom.draw({
-      section: 'service',
-      availableSections: ['product', 'service'],
-      nicheLabel: 'Catálogo',
-      rows: [],
+      form: 'order_item',
+      vocabulary: menu,
+      editor: editor({ kind: 'order_item', title: 'Cadastrar item', priceType: 'fixed' }),
     });
-    assert.equal(dom.byId('catalogTabs').hidden, false);
+    for (const name of ['checkout_url', 'no_checkout_url', 'fulfillment', 'duration', 'modality'])
+      assert.equal(dom.named(name), null, name);
+    assert.equal(dom.named('currency'), null);
+    assert.ok(dom.named('category'));
+    assert.equal(dom.named<HTMLInputElement>('price').required, true);
+    dom.draw({
+      form: 'order_item',
+      vocabulary: menu,
+      editor: editor({ session: 2, kind: 'order_item', title: 'Pizza', priceType: 'by_option' }),
+    });
+    assert.equal(dom.named<HTMLInputElement>('price').disabled, true);
+    assert.equal(dom.named<HTMLSelectElement>('price_type').value, 'by_option');
   } finally {
     dom.cleanup();
   }

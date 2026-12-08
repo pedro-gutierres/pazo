@@ -1,18 +1,18 @@
-import { businessVerticals } from '../../shared/business-presets';
+import type { OfferPage } from '../../shared/business-presets';
 import {
   defaultProductKind,
   defaultServiceModality,
 } from '../../account/business-profile-contract';
 import { showToast } from '../core/feedback';
-import { currentAccess } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
 import { ordersApi } from '../verticals/orders/orders-api';
 import { catalogApi, type CatalogData } from './catalog-api';
-import type { CatalogScreenState, CatalogSection } from './catalog-types';
+import type { CatalogScreenState, OfferForm } from './catalog-types';
 
 export interface CatalogPhotoFlowContext {
-  getKind: () => CatalogSection;
+  getPage: () => OfferPage;
+  getForm: () => OfferForm;
   getScope: () => string;
   getData: () => CatalogData | undefined;
   isWriting: () => boolean;
@@ -28,7 +28,7 @@ export async function runCatalogPhotoImport(ctx: CatalogPhotoFlowContext, file: 
   ctx.view.photoImport = { loading: true, saving: false, error: '', drafts: [] };
   ctx.draw();
   try {
-    const result = await catalogApi.importPhoto(activeScope, file);
+    const result = await catalogApi.importPhoto(activeScope, ctx.getPage(), file);
     if (activeScope !== ruleWorkspace()) return;
     ctx.view.photoImport = {
       loading: false,
@@ -64,42 +64,45 @@ export async function runConfirmCatalogPhotoImport(ctx: CatalogPhotoFlowContext)
     for (const draft of chosen) {
       const latest = ctx.getData();
       if (activeScope !== ruleWorkspace() || !latest) return;
-      const isSrv = ctx.getKind() === 'service';
-      const access = currentAccess.value;
-      const isOrders = !isSrv && Boolean(access && businessVerticals(access).includes('orders'));
-      const payload = isSrv
-        ? {
-            kind: 'service' as const,
-            name: draft.name,
-            note: draft.description,
-            category: draft.category || undefined,
-            duration: draft.duration_minutes ? String(draft.duration_minutes) : '30',
-            pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
-            price:
-              draft.price_cents && draft.price_cents > 0
-                ? (draft.price_cents / 100).toFixed(2).replace('.', ',')
-                : '',
-            modality: defaultServiceModality({ offerings: latest.offerings }),
-            revision: latest.revision,
-          }
-        : {
-            ...(isOrders ? { vertical: 'orders' } : {}),
-            kind: isOrders
-              ? ('physical' as const)
-              : defaultProductKind({ offerings: latest.offerings }),
-            name: draft.name,
-            note: draft.description,
-            category: draft.category || undefined,
-            pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
-            price:
-              draft.price_cents && draft.price_cents > 0
-                ? (draft.price_cents / 100).toFixed(2).replace('.', ',')
-                : '',
-            ...(isOrders && !draft.price_cents && draft.option_groups?.length
-              ? { price_type: 'by_option' as const }
-              : {}),
-            revision: latest.revision,
-          };
+      const form = ctx.getForm();
+      const isOrders = form === 'order_item';
+      const price =
+        draft.price_cents && draft.price_cents > 0
+          ? (draft.price_cents / 100).toFixed(2).replace('.', ',')
+          : '';
+      const common = {
+        page: ctx.getPage(),
+        name: draft.name,
+        note: draft.description,
+        category: draft.category || undefined,
+        revision: latest.revision,
+      };
+      const payload =
+        form === 'service'
+          ? {
+              ...common,
+              kind: 'service' as const,
+              duration: draft.duration_minutes ? String(draft.duration_minutes) : '30',
+              pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
+              price,
+              modality: defaultServiceModality({ offerings: latest.offerings }),
+            }
+          : isOrders
+            ? {
+                ...common,
+                price,
+                ...(!draft.price_cents && draft.option_groups?.length
+                  ? { price_type: 'by_option' as const }
+                  : {}),
+                confirm_incomplete: true,
+              }
+            : {
+                ...common,
+                kind: defaultProductKind({ offerings: latest.offerings }),
+                pricing: (draft.price_cents === 0 ? 'free' : 'paid') as 'free' | 'paid',
+                price,
+                confirm_incomplete: true,
+              };
       const updated = await catalogApi.save(activeScope, undefined, payload);
       ctx.storeCatalog(updated);
       if (isOrders && updated.item?.id && draft.option_groups?.length) {

@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { OFFER_PAGES } from '../shared/business-presets';
 import { CATALOG_PRICE_TYPES } from '../shared/vertical-contract';
 import type {
   BusinessOffering,
@@ -18,7 +19,8 @@ const flag = v.optional(v.boolean());
 /** Corpo de POST /api/catalog e de PATCH /api/catalog/{id}. `null` apaga o texto opcional. */
 export const catalogItemBody = v.strictObject({
   revision: v.optional(v.string()),
-  vertical: v.optional(v.string()),
+  /** Página de oferta onde o item mora; dela saem a vertical dona e os campos aceitos. */
+  page: v.picklist(OFFER_PAGES),
   kind: v.optional(v.string()),
   name: text,
   note: text,

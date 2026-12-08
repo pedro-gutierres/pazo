@@ -36,7 +36,7 @@ test('extractCatalogFromPhoto rejeita MIME inválido, imagem vazia e falha fecha
         env,
         bytes: new Uint8Array([1, 2, 3]),
         mimeType: 'application/pdf',
-        vertical: 'agenda',
+        page: { page: 'services', vertical: 'agenda' },
       }),
     /JPG, PNG ou WebP/,
   );
@@ -46,7 +46,7 @@ test('extractCatalogFromPhoto rejeita MIME inválido, imagem vazia e falha fecha
         env,
         bytes: new Uint8Array([]),
         mimeType: 'image/jpeg',
-        vertical: 'store',
+        page: { page: 'products', vertical: 'store' },
       }),
     /até 5 MB/,
   );
@@ -56,7 +56,7 @@ test('extractCatalogFromPhoto rejeita MIME inválido, imagem vazia e falha fecha
         env,
         bytes: new Uint8Array([0xff, 0xd8, 0xff]),
         mimeType: 'image/jpeg',
-        vertical: 'agenda',
+        page: { page: 'services', vertical: 'agenda' },
       }),
     /leitura de fotos ainda não está pronta/i,
   );
@@ -89,7 +89,7 @@ test('extractCatalogFromPhoto lê resposta JSON da visão da IA e devolve rascun
       env: { ANTHROPIC_API_KEY: 'test-key', CLAUDE_MODEL: 'claude-haiku-5-5' } as Env,
       bytes: new Uint8Array([137, 80, 78, 71]),
       mimeType: 'image/png',
-      vertical: 'agenda',
+      page: { page: 'services', vertical: 'agenda' },
     });
     assert.equal(result.items.length, 1);
     assert.equal(result.items[0].name, 'Escova modelada');

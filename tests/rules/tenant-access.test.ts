@@ -45,6 +45,7 @@ test('Regra não pode associar serviço, produto ou profissional de outro negóc
   const product = await owner.call('POST', '/api/catalog', {
     revision,
     kind: 'digital',
+    page: 'products',
     name: 'Guia',
     note: 'Guia em PDF',
     pricing: 'free',

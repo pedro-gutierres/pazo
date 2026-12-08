@@ -120,7 +120,7 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
     assert.equal(sweets.querySelector('[data-business-day]'), null);
     assert.equal(
       sweets.querySelector('[data-business-next]')!.getAttribute('href'),
-      '/u/c#catalogo/produtos',
+      '/u/c#cardapio',
     );
     sweets.querySelector<HTMLButtonElement>('[data-rebuild-business]')!.click();
 

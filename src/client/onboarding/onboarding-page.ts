@@ -1,4 +1,4 @@
-import { businessVerticals } from '../../shared/business-presets';
+import { businessVerticals, firstOfferTab } from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
   activePhone,
@@ -145,12 +145,12 @@ function readinessAction(
     business_info: { label: 'Abrir Configurações', tab: 'workspace-settings', focus: 'wsStepTeam' },
     bookable_offer: {
       label: 'Cadastrar um serviço com duração',
-      tab: 'catalogo/servicos',
+      tab: 'servicos',
       focus: 'createService',
     },
     orders_catalog: {
       label: 'Adicionar itens ao cardápio',
-      tab: 'catalogo/produtos',
+      tab: firstOfferTab(currentAccess.value?.preset_id) ?? 'cardapio',
       focus: 'createProduct',
     },
     catalog_items: { label: 'Revisar os itens da regra', tab: 'atendimento', focus: focusRule },

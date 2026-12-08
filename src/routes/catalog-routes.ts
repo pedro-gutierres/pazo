@@ -11,6 +11,7 @@ import {
   saveCatalogItem,
   type CatalogResponse,
 } from '../catalog';
+import { isOfferPage, presetOfferPage } from '../shared/business-presets';
 import { AppError } from '../shared/errors';
 import { jsonResponse, parseMultipartBytes, readBounded, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
@@ -43,11 +44,16 @@ export async function handleCatalogRoutes(
     if (!(file instanceof File)) {
       throw new AppError(400, undefined, 'Escolha uma foto do catálogo para enviar.');
     }
+    const requested = form.get('page');
+    const page = isOfferPage(requested)
+      ? presetOfferPage(auth.tenant.preset_id, requested)
+      : undefined;
+    if (!page) throw new AppError(400, undefined, 'Abra a página onde os itens vão entrar.');
     const result = await extractCatalogFromPhoto({
       env,
       bytes: new Uint8Array(await file.arrayBuffer()),
       mimeType: file.type,
-      vertical: auth.tenant.vertical ?? 'agenda',
+      page,
     });
     return jsonResponse(result);
   }

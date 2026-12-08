@@ -36,6 +36,7 @@ test('Catálogo em centavos: conversão, formatação e separação comum + deta
     tenant,
     input: {
       kind: 'service',
+      page: 'services',
       name: 'Corte',
       duration: '45',
       modality: 'presencial',

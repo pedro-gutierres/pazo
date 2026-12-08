@@ -84,12 +84,12 @@ export const platformScreens: PlatformScreen[] = [
       'ligar ou pausar a IA em cada canal, ajustar ofertas e preferências, criar ou editar regras no Consultivo e testar com "Testar como cliente" ou "Simular rascunho" antes de atender clientes de verdade.',
   },
   {
-    tabs: ['offers', 'catalogo/produtos', 'catalogo/servicos'],
+    tabs: ['servicos', 'produtos', 'cardapio'],
     name: 'Catálogo',
     where:
-      'menu lateral > Catálogo (o nome acompanha o tipo do negócio: Serviços, Produtos ou Cardápio)',
+      'menu lateral > Serviços, Produtos ou Cardápio (cada negócio tem as páginas do que vende; o nome acompanha o nicho, como Consultas ou Imóveis)',
     purpose:
-      'cadastro do que o negócio oferece. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento. Dá para enviar uma foto do catálogo, tabela ou cardápio para a IA extrair os itens e revisar antes de salvar. A IA só oferece e agenda itens do catálogo.',
+      'cadastro do que o negócio oferece, em páginas separadas, cada uma com os campos dela. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento, e quem vende só pelo link precisa do link em todo produto. Cardápio (e os produtos da loja de bairro) tem preço fixo ou pelas opções, seção e as opções do item: tamanhos, sabores, meio a meio e adicionais. Dá para enviar uma foto da tabela ou do cardápio para a IA extrair os itens e revisar antes de salvar. A IA só oferece e agenda itens cadastrados.',
   },
   {
     tabs: [

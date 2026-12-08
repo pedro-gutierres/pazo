@@ -735,6 +735,7 @@ test('Agenda individual simplifica os formulários e mantém aberta a gestão de
     canManageBilling: true,
   };
   panelModule(window, 'core/state').currentAccess.value = {
+    preset_id: 'agenda_services',
     can_prepare: true,
     can_read_history: true,
     can_operate: true,
@@ -836,7 +837,7 @@ test('Agenda individual simplifica os formulários e mantém aberta a gestão de
 
     // Catálogo de serviços não mostra seletor de profissionais nem botão cadastrar profissional,
     // e traz Modalidade obrigatória com 3 opções e pré-selecionada para online
-    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('servicos');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createService') as HTMLButtonElement).click();
     assert.equal(doc.getElementById('catalogProfessionals'), null);
@@ -2507,7 +2508,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
         'agenda',
         'conversas',
         'separator',
-        'catalogo/servicos',
+        'servicos',
         'pessoas',
         'atendimento',
         'separator',
@@ -2841,6 +2842,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       {
         id: 'avaliacao',
         kind: 'service',
+        vertical: 'agenda',
         name: 'Avaliação',
         duration: '35 min',
         pricing: 'free',
@@ -2851,6 +2853,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       {
         id: 'consulta',
         kind: 'service',
+        vertical: 'agenda',
         name: 'Consulta',
         duration: '50 min',
         pricing: 'paid',
@@ -2863,6 +2866,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       {
         id: 'revisao',
         kind: 'service',
+        vertical: 'agenda',
         name: 'Revisão',
         duration: '25 min',
         pricing: 'paid',
@@ -2882,7 +2886,10 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    const workspace = workspaceAccess({ modules: { agenda: true } });
+    const workspace = workspaceAccess({
+      preset_id: 'agenda_services_products',
+      modules: { agenda: true },
+    });
     panelModule(window, 'core/state').currentAccess.value = workspace;
     watchToasts(window, (message, color) => notifications.push([message, color]));
     window.fetch = (async (path: string, init?: RequestInit) => {
@@ -2921,6 +2928,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
         ];
         const item = {
           ...submitted,
+          vertical: submitted.page === 'services' ? 'agenda' : 'store',
           id: 'produto-' + items.length,
           eligible: !pending.length,
           pending,
@@ -2931,7 +2939,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       }
       return window.Response.json({ items, professionals, revision: 'primeira' });
     }) as any;
-    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('servicos');
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(
       Array.from(
@@ -2961,10 +2969,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(removeService.getAttribute('aria-label'), 'Excluir Revisão');
     removeService.click();
     const serviceConfirmation = field('pazoConfirmDialog') as HTMLDialogElement;
-    assert.match(
-      serviceConfirmation.textContent!,
-      /Excluir serviço\?.*O serviço “Revisão” será excluído/s,
-    );
+    assert.match(serviceConfirmation.textContent!, /Excluir serviço\?.*“Revisão” sai da lista/s);
     serviceConfirmation.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.ok(field('catalogRows').textContent!.includes('Revisão'));
@@ -2972,7 +2977,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     serviceConfirmation.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.ok(!field('catalogRows').textContent!.includes('Revisão'));
-    assert.deepEqual(notifications.pop(), ['Serviço excluído.', undefined]);
+    assert.deepEqual(notifications.pop(), ['Tirei “Revisão” da lista.', undefined]);
     click('createService');
     assert.match(field('catalogEditor').textContent!, /Profissionais que atendem.*Ana/s);
     const duration = serviceForm.querySelector<HTMLInputElement>('[name="duration"]')!;
@@ -3026,12 +3031,12 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     servicePricing.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(servicePrice.disabled, true);
     assert.equal(serviceCurrency.disabled, true);
-    panelModule(window, 'core/router').selectNavigationTab('offers');
+    panelModule(window, 'core/router').selectNavigationTab('produtos');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#catalogo/produtos');
+    assert.equal(window.location.hash, '#produtos');
     assert.equal(
       field('catalogStatus').textContent,
-      'Nenhum produto cadastrado ainda. Cadastre o que você vende ou entrega de graça, por link ou com instruções.',
+      'Nada cadastrado ainda. A IA só oferece o que estiver aqui.',
     );
     click('createProduct');
     const form = field('catalogForm');
@@ -3124,6 +3129,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     click('saveCatalogItem');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(writes, 1);
+    assert.equal(submitted.page, 'products');
     assert.equal(submitted.kind, 'physical');
     assert.equal(submitted.pricing, 'paid');
     assert.equal(submitted.price, '129,90');
@@ -3150,7 +3156,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
         '[data-catalog-usage="ready"][aria-label="Pronto para o atendimento"]',
       ),
     );
-    assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
+    assert.deepEqual(notifications.pop(), ['Salvei “Álbum impresso”.', undefined]);
     const labelSelector = 'label[for="catalog-product-fulfillment"]';
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
     assert.equal(
@@ -3175,9 +3181,9 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     await window.happyDOM.whenAsyncComplete();
     assert.equal(
       field('catalogStatus').textContent,
-      'Nenhum produto cadastrado ainda. Cadastre o que você vende ou entrega de graça, por link ou com instruções.',
+      'Nada cadastrado ainda. A IA só oferece o que estiver aqui.',
     );
-    assert.deepEqual(notifications.pop(), ['Produto excluído.', undefined]);
+    assert.deepEqual(notifications.pop(), ['Tirei “Álbum impresso” da lista.', undefined]);
 
     click('createProduct');
     input('name').value = 'Guia digital';
@@ -3230,7 +3236,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     click('saveCatalogItem');
     const dialog = field('pazoConfirmDialog') as HTMLDialogElement;
     assert.equal(dialog.open, true);
-    assert.match(dialog.textContent!, /Informações incompletas.*indisponível no atendimento/s);
+    assert.match(dialog.textContent!, /Informações incompletas.*só vai oferecer depois/s);
     assert.equal(writes, 1);
     dialog.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!.click();
     await window.happyDOM.whenAsyncComplete();
@@ -3249,7 +3255,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       /Guia digital.*Digital.*Informações incompletas/s,
     );
     assert.ok(field('catalogRows').querySelector('[data-catalog-usage="pending"]'));
-    assert.deepEqual(notifications.pop(), ['Produto salvo.', undefined]);
+    assert.deepEqual(notifications.pop(), ['Salvei “Guia digital”.', undefined]);
     field('catalogRows').querySelector<HTMLButtonElement>('[data-catalog-id]')!.click();
     assert.equal(form.querySelector(labelSelector)!.textContent, 'Como o cliente recebe o acesso');
     assert.equal(input('fulfillment').value, 'Por e-mail');
@@ -5866,7 +5872,10 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
+    panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'consultive_leads',
+      modules: { agenda: true },
+    };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/catalog') {
         if (init?.method === 'POST') {
@@ -5896,7 +5905,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     await window.happyDOM.whenAsyncComplete();
     field('ruleConfig').querySelector<HTMLButtonElement>('[data-catalog-new]')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#catalogo/servicos');
+    assert.equal(window.location.hash, '#servicos');
     const form = field('catalogForm');
     assert.equal(form.querySelector<HTMLSelectElement>('[name="pricing"]')!.value, 'paid');
     form.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Consulta inicial';
@@ -5958,7 +5967,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    const workspace = workspaceAccess({ modules: { agenda: true } });
+    const workspace = workspaceAccess({ preset_id: 'agenda_services', modules: { agenda: true } });
     panelModule(window, 'core/state').currentAccess.value = workspace;
     watchToasts(window, (message, color) => notifications.push([message, color]));
     window.fetch = (async (path: string, init?: RequestInit) => {
@@ -5988,7 +5997,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
       return window.Response.json({ items: [], professionals: personnel, revision, agenda: true });
     }) as any;
 
-    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('servicos');
     await window.happyDOM.whenAsyncComplete();
     click('createService');
     const service = field('catalogForm');
@@ -6031,7 +6040,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     assert.equal(saveBody.revision, 'equipe-2');
     assert.equal(saveBody.checked, undefined);
     assert.deepEqual(notifications.pop(), [
-      'Serviço salvo. Complete o cadastro para oferecê-lo no atendimento.',
+      'Salvei “Consulta inicial”. Complete o cadastro para a IA oferecer.',
       'amber',
     ]);
   } finally {
@@ -6960,7 +6969,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     );
 
     // Ajuda de condição de pagamento no Catálogo de Serviços adapta para Solo
-    panelModule(window, 'core/router').selectNavigationTab('catalogo/servicos');
+    panelModule(window, 'core/router').selectNavigationTab('servicos');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createService') as HTMLButtonElement).click();
     const pricingHelpBtn = doc.querySelector('[aria-label="Ajuda sobre condição de pagamento"]');

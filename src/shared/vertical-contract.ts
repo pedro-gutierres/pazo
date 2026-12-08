@@ -188,21 +188,6 @@ export function verticalUsesChannelRules(vertical?: string | null): boolean {
     : false;
 }
 
-export function verticalCatalogSections(
-  vertical?: string | null,
-): readonly ('product' | 'service')[] {
-  if (!isVerticalId(vertical)) return ['product', 'service'];
-  const types = VERTICAL_CLIENT_REGISTRY[vertical].catalogItemTypes;
-  const sections: ('product' | 'service')[] = [];
-  if (types.some((type) => type === 'physical' || type === 'digital' || type === 'product')) {
-    sections.push('product');
-  }
-  if (types.includes('service')) {
-    sections.push('service');
-  }
-  return sections.length ? sections : ['product', 'service'];
-}
-
 export const MAX_WORKSPACE_MENU_ITEMS = 8;
 
 export function isVerticalId(value: unknown): value is VerticalId {

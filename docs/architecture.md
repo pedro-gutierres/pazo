@@ -55,8 +55,8 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
 - `POST /api/catalog/import-photo` recebe imagem multipart (até 5 MB via `readBounded` +
   `parseMultipartBytes`) e devolve até 40 rascunhos de itens extraídos por visão (`src/catalog/catalog-photo-import.ts`)
-  para revisão antes de salvar no Catálogo. Para negócios de Pedidos (`orders`), extrai também
-  grupos de opções (`option_groups`, como sabores, meio a meio, bordas e adicionais).
+  para revisão antes de salvar na página aberta (campo `page`). No Cardápio e nos produtos de
+  Pedidos, extrai também grupos de opções (`option_groups`, como sabores, meio a meio, bordas e adicionais).
 - A vertical **Pedidos** (`src/verticals/orders/`, rotas `/api/orders*`, contrato puro em
   `src/shared/orders-contract.ts`, telas em `src/client/verticals/orders/`) é dona de
   `orders_attendance`, `order_option_groups`, `order_options`, `order_delivery_zones`, `orders`,
@@ -75,7 +75,18 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   O modelo é a fonte única: `tenants.vertical` é uma coluna gerada a partir dele, e o modelo diz
   quais motores entram juntos (Agenda com produtos soma a Loja; o Consultivo soma a Agenda para
   marcar visitas e reuniões), quais páginas de oferta existem (`services`, `products`, `menu`) e
-  quais nichos combinam. O cadastro de item no Catálogo recusa o tipo que o modelo não oferece.
+  quais nichos combinam.
+- **Páginas de oferta:** `Serviços` (`#servicos`), `Produtos` (`#produtos`) e `Cardápio`
+  (`#cardapio`) são páginas independentes; cada negócio só tem as do seu modelo. Não existe
+  coluna de página: a página de um item sai da vertical dona (`catalog_items.vertical`) e do
+  tipo (`catalogItemPage` em `src/shared/business-presets.ts`), e cada página lista só os itens
+  dela. `POST`/`PATCH /api/catalog` exigem `page`; o servidor tira a vertical da página, recusa
+  página fora do modelo, item de outra página e campo de outro formulário. Os formulários saem da
+  vertical dona da página: serviço (Agenda: duração, modalidade, quem atende, pagamento
+  antecipado), produto (Loja: físico ou digital, link de compra ou instruções) e item de pedido
+  (Pedidos: seção, preço fixo ou pelas opções e os grupos de opções). Onde a venda fecha pelo
+  link (`link_sales`, `requiresCheckoutLink`), todo produto precisa do link. A importação por
+  foto também recebe `page` e lê a imagem conforme a página.
   `Tenant.addon_attendance_snapshots` carrega as preferências dos motores secundários para o
   motor (`src/app/attendance-registration.ts`), e a prontidão deles aparece em
   `WorkspaceAccess.secondary_readiness` sem bloquear o principal. `business_addons` guarda só as

@@ -84,6 +84,7 @@ const catalog: CatalogItemFixture[] = [
   {
     id: 'avaliacao',
     kind: 'service',
+    page: 'services',
     modality: 'presencial',
     name: 'Avaliação',
     duration: '30 min',
@@ -503,10 +504,11 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
   const owner = await account(env);
   await ready(db, owner.id, false);
   seedCatalogFixture(db.sqlite, owner.id, [
-    { ...catalog[0]!, kind: 'service', modality: 'presencial', pricing: 'free' },
+    { ...catalog[0]!, kind: 'service', page: 'services', modality: 'presencial', pricing: 'free' },
     {
       id: 'limpeza',
       kind: 'service',
+      page: 'services',
       modality: 'presencial',
       name: 'Limpeza',
       checked: true,
@@ -518,6 +520,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     {
       id: 'kit',
       kind: 'physical',
+      page: 'products',
       pricing: 'paid',
       name: 'Kit de cuidados',
       checked: true,
@@ -530,6 +533,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     {
       id: 'desativado',
       kind: 'service',
+      page: 'services',
       name: 'Desativado',
       checked: false,
       duration: '30 min',
@@ -800,6 +804,7 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
       id: 'kit',
       name: 'Kit',
       kind: 'physical',
+      page: 'products',
       pricing: 'paid',
       price: '50',
       note: 'Kit completo.',
@@ -5400,6 +5405,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     {
       id: 'estrategia',
       kind: 'service',
+      page: 'services',
       modality: 'online',
       name: 'Sessão de estratégia',
       duration: '45 min',
@@ -5592,6 +5598,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
     {
       id: 'reuniao',
       kind: 'service',
+      page: 'services',
       modality: 'online',
       name: 'Reunião de estratégia',
       duration: '30 min',
@@ -6130,6 +6137,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
 
   const service = {
     kind: 'service',
+    page: 'services',
     modality: 'presencial',
     name: 'Limpeza',
     pricing: 'paid',
@@ -6171,6 +6179,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     .item;
   const physical = {
     kind: 'physical',
+    page: 'products',
     pricing: 'paid',
     name: 'Kit',
     note: 'Kit de cuidados',
@@ -6186,6 +6195,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const gift = (
     await write({
       kind: 'digital',
+      page: 'products',
       pricing: 'free',
       name: 'E-book de brinde',
       note: 'Guia rápido de cuidados',
@@ -6202,6 +6212,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const giftLink = (
     await write({
       kind: 'digital',
+      page: 'products',
       pricing: 'free',
       name: 'Checklist grátis',
       note: 'Checklist',
@@ -6212,7 +6223,12 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.deepEqual(giftLink.pending, ['Link de entrega']);
   await write({ ...physical, name: 'Preço com letras', price: '20USD' }, undefined, 400);
   await write({ ...physical, name: 'Moeda inválida', currency: 'CAD' }, undefined, 400);
-  const draft = { kind: 'digital', name: 'Guia', checkout_url: 'https://example.test/guia' };
+  const draft = {
+    kind: 'digital',
+    page: 'products',
+    name: 'Guia',
+    checkout_url: 'https://example.test/guia',
+  };
   assert.match((await write(draft, undefined, 409)).error, /Confirme o salvamento/);
   assert.ok(!(await read()).items.some((row: any) => row.name === draft.name));
   const incomplete = (await write({ ...draft, confirm_incomplete: true })).item;
@@ -6224,7 +6240,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     'Como o cliente recebe o acesso',
   ]);
   await write(
-    { kind: 'digital', name: 'Guia', checkout_url: 'javascript:void(0)' },
+    { kind: 'digital', page: 'products', name: 'Guia', checkout_url: 'javascript:void(0)' },
     incomplete.id,
     400,
   );
@@ -6559,6 +6575,7 @@ test('Catálogo aceita cadastros incompletos de serviços e produtos', async () 
       revision: directory.revision,
       name,
       kind,
+      page: kind === 'service' ? 'services' : 'products',
       checked,
       ...(kind === 'physical'
         ? { confirm_incomplete: true }

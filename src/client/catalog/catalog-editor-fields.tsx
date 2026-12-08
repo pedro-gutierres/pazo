@@ -22,7 +22,8 @@ import {
   type CatalogEditorState,
   type CatalogScreenActions,
   type CatalogScreenRefs,
-  type CatalogSection,
+  type OfferForm,
+  orderItemHelp,
   productHelp,
 } from './catalog-types';
 
@@ -66,16 +67,23 @@ function PriceFields({
   values,
   hidden,
   required,
+  currency: showCurrency = true,
 }: {
-  kind: CatalogSection;
+  kind: OfferForm;
   values: Record<string, string>;
   hidden?: boolean;
   required?: boolean;
+  /** Pedidos são sempre em reais: sem a escolha da moeda. */
+  currency?: boolean;
 }) {
   const price = `catalog-${kind}-price`;
   const currency = `catalog-${kind}-currency`;
   return (
-    <div class="grid grid-cols-[minmax(0,10rem)_6.5rem] gap-3" data-catalog-price hidden={hidden}>
+    <div
+      class={cx('grid gap-3', showCurrency && 'grid-cols-[minmax(0,10rem)_6.5rem]')}
+      data-catalog-price
+      hidden={hidden}
+    >
       <FieldShell id={price} label="Preço">
         <FilteredInput
           id={price}
@@ -91,16 +99,18 @@ function PriceFields({
           format={/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/}
         />
       </FieldShell>
-      <FieldShell id={currency} label="Moeda">
-        <SelectControl
-          id={currency}
-          name="currency"
-          labelledBy={`${currency}-label`}
-          defaultValue={values.currency}
-          disabled={hidden}
-          options={catalogCurrencies.map((value) => ({ value, label: value }))}
-        />
-      </FieldShell>
+      {showCurrency && (
+        <FieldShell id={currency} label="Moeda">
+          <SelectControl
+            id={currency}
+            name="currency"
+            labelledBy={`${currency}-label`}
+            defaultValue={values.currency}
+            disabled={hidden}
+            options={catalogCurrencies.map((value) => ({ value, label: value }))}
+          />
+        </FieldShell>
+      )}
     </div>
   );
 }
@@ -111,7 +121,7 @@ function PricingField({
   actions,
   help,
 }: {
-  kind: CatalogSection;
+  kind: OfferForm;
   editor: CatalogEditorState;
   actions: CatalogScreenActions;
   help?: string;
@@ -178,16 +188,18 @@ export function ProductFields({
           <label for="catalog-product-checkout" class="text-sm font-medium text-pz-ink">
             {linkLabel}
           </label>
-          <label class="flex cursor-pointer items-center gap-2 text-[13px] text-pz-muted">
-            <input
-              type="checkbox"
-              name="no_checkout_url"
-              defaultChecked={editor.noCheckout}
-              onChange={(event) => actions.onNoCheckout(event.currentTarget.checked)}
-              class="h-4 w-4 accent-[var(--pz-primary)]"
-            />
-            {`O produto não possui ${linkLabel.toLocaleLowerCase('pt-BR')}`}
-          </label>
+          {!editor.requiresCheckoutLink && (
+            <label class="flex cursor-pointer items-center gap-2 text-[13px] text-pz-muted">
+              <input
+                type="checkbox"
+                name="no_checkout_url"
+                defaultChecked={editor.noCheckout}
+                onChange={(event) => actions.onNoCheckout(event.currentTarget.checked)}
+                class="h-4 w-4 accent-[var(--pz-primary)]"
+              />
+              {`O produto não possui ${linkLabel.toLocaleLowerCase('pt-BR')}`}
+            </label>
+          )}
         </div>
         <input
           id="catalog-product-checkout"
@@ -426,5 +438,49 @@ export function ServiceFields({
         </fieldset>
       )}
     </>
+  );
+}
+
+/** Item de pedido (cardápio ou produto da loja de bairro): preço e as opções do item. */
+export function OrderItemFields({
+  editor,
+  actions,
+}: {
+  editor: CatalogEditorState;
+  actions: CatalogScreenActions;
+}) {
+  const byOption = editor.priceType === 'by_option';
+  return (
+    <PanelSection title="Preço">
+      <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
+        <FieldShell
+          id="catalog-order_item-price-type"
+          label="Como cobra"
+          help={orderItemHelp.priceType}
+          helpSymbol="i"
+        >
+          <SelectControl
+            id="catalog-order_item-price-type"
+            name="price_type"
+            labelledBy="catalog-order_item-price-type-label"
+            defaultValue={editor.priceType ?? 'fixed'}
+            onChange={(event) =>
+              actions.onPriceType(event.currentTarget.value === 'by_option' ? 'by_option' : 'fixed')
+            }
+            options={[
+              { value: 'fixed', label: 'Preço fixo' },
+              { value: 'by_option', label: 'Pelas opções' },
+            ]}
+          />
+        </FieldShell>
+        <PriceFields
+          kind="order_item"
+          values={editor.values}
+          hidden={byOption}
+          required={!byOption}
+          currency={false}
+        />
+      </div>
+    </PanelSection>
   );
 }

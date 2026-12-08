@@ -20,7 +20,6 @@ import {
   listClientVerticals,
   listGrowthAddons,
   VERTICAL_IDS,
-  verticalCatalogSections,
   verticalUsesChannelRules,
 } from '../../src/shared/vertical-contract';
 
@@ -234,11 +233,8 @@ test('Registro de verticais: soma complementos operacionais e executa ferramenta
   }
 });
 
-test('Registro de verticais: modelos de nicho, regras por canal e seções de catálogo são consistentes', () => {
+test('Registro de verticais: só o Consultivo usa regras por canal', () => {
   assert.equal(verticalUsesChannelRules('consultive'), true);
   assert.equal(verticalUsesChannelRules('agenda'), false);
   assert.equal(verticalUsesChannelRules('store'), false);
-  assert.deepEqual(verticalCatalogSections('agenda'), ['service']);
-  assert.deepEqual(verticalCatalogSections('store'), ['product']);
-  assert.deepEqual(verticalCatalogSections('consultive'), ['product', 'service']);
 });

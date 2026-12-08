@@ -215,7 +215,7 @@ export const configActions: ConfigActions = {
   },
   onCreateItem: () => {
     const service = objective === 'booking';
-    selectNavigationTab(service ? 'catalogo/servicos' : 'catalogo/produtos', {
+    selectNavigationTab(service ? 'servicos' : 'produtos', {
       createCatalogItem: true,
       returnToRule: true,
       servicePricing:

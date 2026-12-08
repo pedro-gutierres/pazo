@@ -1,7 +1,7 @@
 import { askAssistantClaude, ClaudeRequestError } from '../shared/claude';
 import { AppError } from '../shared/errors';
 import type { Env } from '../shared/types';
-import type { VerticalId } from '../shared/vertical-contract';
+import { offerPageForm, type PresetOfferPage } from '../shared/business-presets';
 
 export interface ImportedOptionGroupDraft {
   name: string;
@@ -138,7 +138,8 @@ export async function extractCatalogFromPhoto(params: {
   env: Env;
   bytes: Uint8Array;
   mimeType: string;
-  vertical: VerticalId;
+  /** Página de oferta que recebe os itens: decide o que ler na foto. */
+  page: PresetOfferPage;
 }): Promise<{ items: ImportedCatalogDraft[] }> {
   const mime = params.mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
   if (!ALLOWED_IMAGE_TYPES.has(mime)) {
@@ -148,15 +149,16 @@ export async function extractCatalogFromPhoto(params: {
     throw new AppError(400, undefined, 'A foto precisa ter até 5 MB.');
   }
 
-  const isOrders = params.vertical === 'orders';
+  const form = offerPageForm(params.page);
+  const isOrders = form === 'order_item';
   const kindHint =
-    params.vertical === 'agenda'
+    form === 'service'
       ? 'serviços, procedimentos ou consultas (com duração em minutos se aparecer)'
-      : isOrders
-        ? 'itens de cardápio ou produtos (e seus grupos de opções: tamanhos, sabores, meio a meio, bordas ou adicionais quando visíveis)'
-        : params.vertical === 'store'
-          ? 'produtos à venda'
-          : 'itens, serviços, planos ou produtos oferecidos';
+      : params.page.page === 'menu'
+        ? 'itens de cardápio (e seus grupos de opções: tamanhos, sabores, meio a meio, bordas ou adicionais quando visíveis)'
+        : isOrders
+          ? 'produtos à venda (e suas variações, como tamanhos, cores ou sabores, quando visíveis)'
+          : 'produtos à venda';
 
   const system = [
     'Você lê fotos de tabelas de preços, cardápios e listas de serviços/produtos de pequenos negócios brasileiros.',

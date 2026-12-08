@@ -8,7 +8,13 @@ import {
   ruleWebUrl,
   text,
 } from '../rules';
-import { getBusinessPreset, presetCatalogVerticals } from '../shared/business-presets';
+import {
+  catalogItemPage,
+  OFFER_FORM_KINDS,
+  offerPageForm,
+  presetOfferPage,
+  type PresetOfferPage,
+} from '../shared/business-presets';
 import { durationMinutes } from '../shared/dates';
 import type { BotConfig, CatalogItem, ProfessionalRecord, Tenant } from '../shared/types';
 import { catalogName, catalogPending } from './catalog';
@@ -94,14 +100,17 @@ export function validatedPrice(
 export function parseItem(
   body: CatalogItemInput,
   id: string,
-  before?: CatalogItem,
-  defaultProductVertical: 'store' | 'orders' = 'store',
+  before: CatalogItem | undefined,
+  page: PresetOfferPage,
 ): StoredCatalogItem {
-  const { kind, pricing, modality } = body;
-  if (kind !== 'service' && kind !== 'physical' && kind !== 'digital')
-    throw new RuleInputError('Escolha o tipo do item.');
+  const form = offerPageForm(page);
+  // Serviço e item de pedido têm um tipo só; o produto escolhe entre físico e digital.
+  const requestedKind = body.kind ?? (form === 'product' ? undefined : OFFER_FORM_KINDS[form][0]);
+  const kind = OFFER_FORM_KINDS[form].find((entry) => entry === requestedKind);
+  const { pricing, modality } = body;
+  if (!kind) throw new RuleInputError('Escolha o tipo do item.');
   expectFields(body, [
-    'vertical',
+    'page',
     'kind',
     'name',
     'note',
@@ -112,7 +121,7 @@ export function parseItem(
     'category',
     'checked',
     'revision',
-    ...(kind === 'service'
+    ...(form === 'service'
       ? [
           'duration',
           'pricing',
@@ -122,25 +131,20 @@ export function parseItem(
           'payment_methods',
           'payment_instructions',
         ]
-      : [
-          'pricing',
-          'checkout_url',
-          'no_checkout_url',
-          'payment_instructions',
-          'fulfillment',
-          'confirm_incomplete',
-        ]),
+      : form === 'product'
+        ? [
+            'pricing',
+            'checkout_url',
+            'no_checkout_url',
+            'payment_instructions',
+            'fulfillment',
+            'confirm_incomplete',
+          ]
+        : ['confirm_incomplete']),
   ]);
-  const requestedVertical =
-    body.vertical === 'orders' || body.vertical === 'store' || body.vertical === 'agenda'
-      ? body.vertical
-      : undefined;
   const item: StoredCatalogItem = {
     id,
-    vertical:
-      requestedVertical ??
-      before?.vertical ??
-      (kind === 'service' ? 'agenda' : defaultProductVertical),
+    vertical: page.vertical,
     kind,
     checked: (body.checked ?? before?.checked) !== false,
     name: text(body.name, 120, 'o nome'),
@@ -151,6 +155,20 @@ export function parseItem(
         : text(body.category, 120, 'a categoria', true),
     price: text(body.price, 300, 'o preço', true),
   };
+  if (form === 'order_item') {
+    // Item de pedido: preço fixo ou pelo que o cliente escolher nas opções (tamanho, sabor).
+    const priceType = body.price_type ?? before?.price_type ?? 'fixed';
+    if (priceType !== 'fixed' && priceType !== 'by_option')
+      throw new RuleInputError('Escolha se o preço é fixo ou sai das opções.');
+    return {
+      ...item,
+      pricing: 'paid',
+      price_type: priceType,
+      ...(priceType === 'by_option'
+        ? { price: undefined, currency: 'BRL' as const }
+        : validatedPrice(item.price, body.currency, before, false, body.price_cents)),
+    };
+  }
   if (kind === 'service') {
     const raw = text(body.duration, 40, 'a duração', true);
     const minutes = durationMinutes(raw);
@@ -210,6 +228,9 @@ export function parseItem(
     throw new RuleInputError('Escolha uma condição de pagamento válida.');
   const free = pricing === 'free';
   const noCheckoutUrl = body.no_checkout_url === true;
+  // Onde a venda fecha pelo link, o produto sem link não tem como ser vendido.
+  if (noCheckoutUrl && page.requiresCheckoutLink)
+    throw new RuleInputError('Informe o link de compra deste produto.');
   const url = noCheckoutUrl ? undefined : text(body.checkout_url, 2048, 'o link', true);
   const checkout_url = ruleWebUrl(url);
   if (url && !checkout_url) throw new RuleInputError('Informe um link HTTP ou HTTPS válido.');
@@ -340,26 +361,18 @@ export async function saveCatalogItem(
   if (input.revision !== (await catalogRevision(items, professionals)))
     throw new RuleInputError('O catálogo mudou. Atualize a página antes de salvar.', 409);
 
-  const allowedVerticals = tenant.preset_id
-    ? presetCatalogVerticals(tenant.preset_id)
-    : [tenant.vertical ?? 'agenda'];
-  const productPage = tenant.preset_id
-    ? getBusinessPreset(tenant.preset_id).offerPages.find((page) => page.page !== 'services')
-    : undefined;
-  const defaultProductVertical = productPage?.vertical === 'orders' ? 'orders' : 'store';
-  const item = parseItem(input, id, before, defaultProductVertical);
   // Cada página de oferta só recebe itens do próprio motor: nada de cardápio numa advocacia.
-  if (!item.vertical || !allowedVerticals.includes(item.vertical))
-    throw new RuleInputError('Esse tipo de item não faz parte deste negócio.');
+  const page = presetOfferPage(tenant.preset_id, input.page);
+  if (!page) throw new RuleInputError('Esse tipo de item não faz parte deste negócio.');
+  if (before && catalogItemPage(tenant.preset_id, before) !== input.page)
+    throw new RuleInputError('Este item mora em outra página do catálogo.');
+  const item = parseItem(input, id, before, page);
   const service = item.kind === 'service';
-  const wasService = before && (!before.kind || before.kind === 'service');
-  if (before && wasService !== service)
-    throw new RuleInputError('O tipo serviço ou produto é definido no cadastro.');
   if (
     items.some(
       (other) =>
         other.id !== id &&
-        (!other.kind || other.kind === 'service') === service &&
+        catalogItemPage(tenant.preset_id, other) === input.page &&
         catalogName(other.name) === catalogName(item.name) &&
         (!before || catalogName(before.name) !== catalogName(item.name)),
     )
