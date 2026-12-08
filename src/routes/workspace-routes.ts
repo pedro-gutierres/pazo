@@ -1,9 +1,11 @@
 import {
   authenticateAccount,
   getWorkspaceDetails,
+  growWorkspace,
   isSuperAdminAuthorized,
   listUserWorkspaces,
   updateWorkspace,
+  workspaceGrowBody,
   workspaceSettingsBody,
   type RequestPortalContext,
 } from '../account';
@@ -11,6 +13,7 @@ import { attendanceActivationBody } from '../attendance';
 import { reviewChannelActivation, toggleChannelActivation } from '../app/attendance-activation';
 import { createBusinessFromDecision, rebuildBusinessFromDecision } from '../app/business-creation';
 import { creationDecisionBody } from '../app/business-creation-contract';
+import { loadWorkspaceHome } from '../app/workspace-home';
 import { requireSession } from '../app/workspace-session';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -75,6 +78,19 @@ export async function handleWorkspaceRoutes(
       const body = await readJsonBody(request, creationDecisionBody, WORKSPACE_BODY_LIMIT);
       return jsonResponse(
         await rebuildBusinessFromDecision(env, tenant, user.id, body.decision),
+        200,
+        noStore,
+      );
+    }
+    if (path === '/api/workspace/home') {
+      if (method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
+      return jsonResponse(await loadWorkspaceHome(env.DB, tenant, user.id), 200, noStore);
+    }
+    if (path === '/api/workspace/grow') {
+      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+      const body = await readJsonBody(request, workspaceGrowBody, WORKSPACE_BODY_LIMIT);
+      return jsonResponse(
+        await growWorkspace(env.DB, tenant, user.id, body.preset_id),
         200,
         noStore,
       );

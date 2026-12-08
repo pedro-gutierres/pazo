@@ -38,7 +38,7 @@ export interface CreationState {
   error: string;
   planUrl: string;
   out: CreationOutReason | null;
-  done: { name: string; slug: string; team: boolean } | null;
+  done: { name: string; slug: string } | null;
 }
 
 const FIRST: CreationState['question'] = {
@@ -194,7 +194,6 @@ export async function answerBusinessCreation(answer: string) {
 
 interface CreatedBusiness {
   workspace?: { slug?: string; name?: string };
-  team_structure?: 'solo' | 'team' | null;
 }
 
 async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
@@ -220,7 +219,6 @@ async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
       done: {
         name: created.workspace?.name ?? '',
         slug,
-        team: created.team_structure === 'team',
       },
     });
     if (!rebuild) await loadSidebarWorkspaces();
@@ -241,11 +239,11 @@ async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
   }
 }
 
-/** Depois de pronto: entra no negócio, pela Equipe quando o dono disse que tem equipe. */
+/** Depois de pronto: entra no Início do negócio, que mostra o caminho até a IA atender. */
 export function enterCreatedBusiness() {
   const done = creationState.value.done;
   if (!done?.slug) return;
-  const hash = done.team ? '#pessoas' : '#atendimento';
+  const hash = '#inicio';
   const rebuilt = creationState.value.mode === 'rebuild';
   creationState.value = closed;
   if (!rebuilt) {

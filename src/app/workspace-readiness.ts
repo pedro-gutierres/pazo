@@ -16,7 +16,7 @@ import { businessVerticals, OFFER_PAGE_TABS } from '../shared/business-presets';
 import { getClientVertical } from '../shared/vertical-contract';
 import { getTenantById } from './tenant-repo';
 
-function hasPreparedAgenda(tenant: Tenant) {
+export function hasPreparedAgenda(tenant: Tenant) {
   return Boolean(
     tenant.agenda_ready_at && tenant.schedule_mode && tenant.schedule_mode !== 'request',
   );

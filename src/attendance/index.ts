@@ -42,6 +42,7 @@ export {
   runAttendanceSimulation,
   type SimulationBusiness,
 } from './simulation';
+export { attendanceTestedSql } from './simulation-repo';
 export { readSimulationInput } from './simulation-upload';
 export {
   chatFormatting,

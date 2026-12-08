@@ -12,7 +12,7 @@ import {
   type OverviewState,
 } from './overview-screen';
 import { dashboardContext } from '../core/context';
-import { openBusinessCreation, openBusinessRebuild } from '../creation/creation-flow';
+import { openBusinessCreation } from '../creation/creation-flow';
 import { isTeamPortal } from '../core/router';
 
 // Molde das telas do painel: o estado mora aqui, a tela é desenhada só a partir dele, e o
@@ -42,7 +42,6 @@ const actions: OverviewActions = {
   },
   onQuotaClose: () => update({ quota: null }),
   onQuotaSave: () => void saveQuota(),
-  onRebuild: (slug) => openBusinessRebuild(slug),
 };
 
 function draw() {

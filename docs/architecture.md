@@ -122,8 +122,21 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   e só ela cria: `POST /api/workspaces` recebe `{ decision }` e grava negócio, perfil, opções de
   Pedidos (entrega, retirada, encomenda) e ferramentas de crescimento num lote só. Enquanto o
   negócio está vazio (sem item na oferta, canal conectado ou conversa), o titular pode contar de
-  novo pelo cartão em Meus negócios: `POST /api/workspace/rebuild` remonta o negócio no mesmo endereço com
+  novo pelo Início do negócio: `POST /api/workspace/rebuild` remonta o negócio no mesmo endereço com
   uma nova decisão. Quem fecha por orçamento aprovado nasce em Orçamentos (`quotes_services`).
+  Depois de criado, o dono cai no Início (`#inicio`).
+- O Início (`GET /api/workspace/home`, `src/app/workspace-home.ts`, contrato em
+  `src/app/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada
+  do modelo (`homeJourney` na receita de `src/shared/business-presets.ts`: horários, ofertas,
+  entrega e pagamento, perguntas de qualificação, sinal, teste como cliente e conectar), cada
+  passo com a aba que o resolve; o teste como cliente fica guardado em `attendance_milestones`
+  (dono: `attendance`), porque as tentativas do simulador são apagadas. Depois, mostra as
+  pendências que existem (Pix para conferir, conversa esperando alguém, canal que caiu e
+  orçamento enviado há mais de um dia sem resposta) e os números do dia do modelo
+  (`homeNumbers`). É a entrada padrão de quem cuida do negócio; a equipe entra em Conversas.
+- Crescer é só acréscimo, pelos caminhos da receita (`growsTo`): hoje, `agenda_services` passa a
+  `agenda_services_products` (`POST /api/workspace/grow`, só o titular), pelo Início ou pela
+  página Serviços. Trocar o jeito de fechar continua sendo outro negócio.
 - A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio

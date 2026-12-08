@@ -100,7 +100,7 @@ test('Criação: fora do alvo explica com respeito e o fim leva para o negócio'
 
     drawCreation(
       dom,
-      { ...baseState, done: { name: 'Barbearia Navalha', slug: 'ws_abc', team: false } },
+      { ...baseState, done: { name: 'Barbearia Navalha', slug: 'ws_abc' } },
       events,
     );
     assert.equal(

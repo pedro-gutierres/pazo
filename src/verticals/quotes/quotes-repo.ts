@@ -539,6 +539,8 @@ export async function claimQuoteFollowUp(
 }
 
 // --- Números do Início ----------------------------------------------------------------------------
+// Parado: enviado há mais de um dia sem resposta. A retomada da IA (~20 h) já passou ou a janela
+// de 24 h fechou; agora é com o dono.
 
 export async function quotesSummary(db: D1Database, tenantId: string) {
   return (
@@ -547,6 +549,7 @@ export async function quotesSummary(db: D1Database, tenantId: string) {
         `SELECT
            sum(status='waiting') AS waiting,
            sum(status='sent') AS sent,
+           sum(status='sent' AND sent_at <= datetime('now','-1 day')) AS stalled,
            sum(status IN ('approved','done') AND approved_at >= datetime('now','start of month')) AS approved_month,
            coalesce(sum(CASE WHEN status IN ('approved','done') AND approved_at >= datetime('now','start of month')
              THEN approved_cents END),0) AS approved_month_cents
@@ -556,8 +559,9 @@ export async function quotesSummary(db: D1Database, tenantId: string) {
       .first<{
         waiting: number | null;
         sent: number | null;
+        stalled: number | null;
         approved_month: number | null;
         approved_month_cents: number;
-      }>()) ?? { waiting: 0, sent: 0, approved_month: 0, approved_month_cents: 0 }
+      }>()) ?? { waiting: 0, sent: 0, stalled: 0, approved_month: 0, approved_month_cents: 0 }
   );
 }

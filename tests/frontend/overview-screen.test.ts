@@ -11,7 +11,6 @@ import {
 import { preactDom } from '../helpers/preact-dom';
 
 const metrics = { leads: 4, appointments: 3, orders: 1, sales: 1 };
-const ready = { settings: true, catalog: true, rule: true, channel: true, active: true };
 const overview = {
   pool: { used: 9, limit: 10, allocated: 10, available: 1, reset_at: null },
   workspaces: [
@@ -22,11 +21,9 @@ const overview = {
       owns: false,
       whatsapp: 'connected',
       instagram: 'error',
-      ai_paused: false,
-      can_rebuild: false,
+      ai_active: true,
       metrics,
       quota: { used: 1, limit: null, state: 'ok' },
-      setup: ready,
     },
     {
       slug: 'b',
@@ -35,11 +32,9 @@ const overview = {
       owns: true,
       whatsapp: 'unconfigured',
       instagram: 'unconfigured',
-      ai_paused: true,
-      can_rebuild: false,
+      ai_active: true,
       metrics: { ...metrics, orders: 1 },
       quota: { used: 9, limit: 10, state: 'warning' },
-      setup: ready,
     },
     {
       slug: 'c',
@@ -48,11 +43,9 @@ const overview = {
       owns: true,
       whatsapp: 'unconfigured',
       instagram: 'unconfigured',
-      ai_paused: true,
-      can_rebuild: true,
+      ai_active: false,
       metrics,
       quota: { used: 0, limit: null, state: 'ok' },
-      setup: { settings: true, catalog: false, rule: false, channel: false, active: false },
     },
   ],
 } as unknown as Overview;
@@ -63,7 +56,6 @@ const noop: OverviewActions = {
   onQuotaInput: () => {},
   onQuotaSave: () => {},
   onQuotaClose: () => {},
-  onRebuild: () => {},
 };
 const screen = (state: Partial<OverviewState>, actions: Partial<OverviewActions> = {}) =>
   h(OverviewScreen, {
@@ -84,7 +76,6 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
         {
           onCreate: () => events.push(['create']),
           onQuota: (slug) => events.push(['quota', slug]),
-          onRebuild: (slug) => events.push(['rebuild', slug]),
         },
       ),
       dom.container,
@@ -108,28 +99,25 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
     assert.equal(barber.querySelector('[data-overview-quota]'), null, 'sem cota para convidado');
 
     const pizza = card(root, 'b');
-    assert.match(pizza.textContent!, /IA pausada/);
+    assert.match(pizza.textContent!, /IA atendendo/);
     assert.match(pizza.querySelector('[data-business-day]')!.textContent!, /1\s*pedido hoje/);
     assert.equal(pizza.querySelector('[data-business-channel]'), null);
     assert.match(pizza.textContent!, /Mais de 80% do limite usado/);
     pizza.querySelector<HTMLButtonElement>('[data-overview-quota]')!.click();
 
-    // Negócio ainda montando: leva ao próximo passo e pode ser contado de novo.
+    // Negócio ainda montando: leva ao Início dele, que mostra o caminho (e o "Conte de novo").
     const sweets = card(root, 'c');
     assert.match(sweets.textContent!, /Falta pouco para a IA atender/);
     assert.equal(sweets.querySelector('[data-business-day]'), null);
-    assert.equal(
-      sweets.querySelector('[data-business-next]')!.getAttribute('href'),
-      '/u/c#cardapio',
-    );
-    sweets.querySelector<HTMLButtonElement>('[data-rebuild-business]')!.click();
+    assert.equal(sweets.querySelector('[data-business-next]')!.getAttribute('href'), '/u/c#inicio');
+    assert.equal(sweets.querySelector('[data-rebuild-business]'), null);
 
     assert.equal(
       root.querySelector('#overviewPool [role="progressbar"]')!.getAttribute('aria-valuenow'),
       '9',
     );
     root.querySelector<HTMLButtonElement>('#btnNewBusiness')!.click();
-    assert.deepEqual(events, [['quota', 'b'], ['rebuild', 'c'], ['create']]);
+    assert.deepEqual(events, [['quota', 'b'], ['create']]);
     assert.doesNotMatch(root.textContent!, /Visão geral|workspace|vertical|módulo/i);
   } finally {
     dom.cleanup();

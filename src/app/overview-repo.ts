@@ -2,20 +2,14 @@ import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import {
-  emptyWorkspaceSql,
-  activePeopleCountSql,
   businessAddonsJsonSql,
   parseBusinessAddons,
-  teamStructureForPeople,
   parseWorkspaceModules,
   teamMemberHasWorkspaceSql,
-  parseTenantConfig,
-  workspaceSettingsMissing,
   type RequestPortalContext,
 } from '../account';
 import type { TenantRow } from '../shared/types';
 import type { Overview, OverviewMetrics, OverviewPeriod } from './overview-contract';
-import { listVerticals } from './verticals-registry';
 
 type Period = OverviewPeriod;
 
@@ -73,15 +67,30 @@ const leadCtes = `cohort AS MATERIALIZED (
       ORDER BY ca.occurred_at,ca.id LIMIT 1)
   )`;
 
-export async function aggregateMetrics(
+export function aggregateMetrics(
   db: D1Database,
   userId: number,
   period: Period,
   portal?: RequestPortalContext,
 ) {
   const scope = managedScope('t', '?1', portal, 4);
+  return metricsFor(db, scope.sql, [userId, period.start, period.end, ...scope.binds]);
+}
+
+/** Números de um negócio só no período (o Início usa os de hoje). */
+export async function workspaceMetrics(
+  db: D1Database,
+  tenantId: string,
+  period: Period,
+): Promise<Metrics> {
+  const metrics = await metricsFor(db, 't.id=?1', [tenantId, period.start, period.end]);
+  return metrics.get(tenantId) ?? emptyMetrics();
+}
+
+/** `?1` fica para o escopo; `?2` e `?3` são o começo e o fim do período. */
+async function metricsFor(db: D1Database, scopeSql: string, binds: unknown[]) {
   const { results } = await db
-    .prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${scope.sql}),
+    .prepare(`WITH scope AS MATERIALIZED (SELECT t.id FROM tenants t WHERE ${scopeSql}),
     ${leadCtes},
     leads AS (
       SELECT c.tenant_id,count(*) AS leads,sum(origin IN ('meta_ctwa','meta_instagram')) AS paid,sum(origin='organic') AS organic,
@@ -123,7 +132,7 @@ export async function aggregateMetrics(
     FROM scope s LEFT JOIN leads l ON l.tenant_id=s.id LEFT JOIN bookings b ON b.tenant_id=s.id
     LEFT JOIN confirmations c ON c.tenant_id=s.id LEFT JOIN sales v ON v.tenant_id=s.id LEFT JOIN responses r ON r.tenant_id=s.id
     LEFT JOIN order_stats os ON os.tenant_id=s.id LEFT JOIN quote_stats qs ON qs.tenant_id=s.id`)
-    .bind(userId, period.start, period.end, ...scope.binds)
+    .bind(...binds)
     .all<Metrics & { id: string }>();
   return new Map(results.map(({ id, ...metrics }) => [id, metrics]));
 }
@@ -151,41 +160,16 @@ type InstagramHealth = {
   updated_at: string | null;
 };
 type OverviewTenant = TenantRow & {
-  active_people_count: number;
   addons_json: string | null;
-  whatsapp_status: 'connected' | 'disconnected' | 'error' | null;
-  whatsapp_token: string | null;
   whatsapp_health: 'unknown' | 'connected' | 'disconnected' | 'error' | null;
   whatsapp_health_updated_at: string | null;
   whatsapp_ai_enabled: number | null;
   instagram_status: InstagramHealth['status'] | null;
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
-  has_catalog: number;
-  still_empty: number;
-  has_attendance: number;
   pending_attendance: number;
   pending_claims: number;
 };
-
-/** Progresso dos primeiros passos de um negócio, a partir dos dados que a Ativação já usa. */
-function firstSteps(tenant: OverviewTenant, whatsappHealth?: string | null) {
-  const config = {
-    ...parseTenantConfig(tenant.business_profile, tenant.id),
-    team_structure: teamStructureForPeople(tenant.active_people_count),
-  };
-  const whatsapp =
-    tenant.whatsapp_status === 'connected' &&
-    Boolean(tenant.whatsapp_token?.trim()) &&
-    !['disconnected', 'error'].includes(whatsappHealth ?? 'unknown');
-  return {
-    settings: workspaceSettingsMissing(config, parseWorkspaceModules(tenant)).length === 0,
-    catalog: Number(tenant.has_catalog) === 1,
-    rule: Number(tenant.has_attendance) === 1,
-    channel: whatsapp || tenant.instagram_status === 'connected',
-    active: tenant.whatsapp_ai_enabled === 1 || tenant.instagram_ai_enabled === 1,
-  };
-}
 
 export async function accountOverview(
   db: D1Database,
@@ -197,20 +181,9 @@ export async function accountOverview(
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, ${activePeopleCountSql('tenants.id')} AS active_people_count, ${businessAddonsJsonSql('tenants.id')} AS addons_json, wa.status AS whatsapp_status,wa.access_token_enc AS whatsapp_token,
+      .prepare(`SELECT ${tenantOfferSelect}, ${businessAddonsJsonSql('tenants.id')} AS addons_json,
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
-      EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,
-      (${emptyWorkspaceSql('tenants.id')}) AS still_empty,
-      CASE tenants.vertical
-        ${listVerticals()
-          .map(
-            (vertical) =>
-              `WHEN '${vertical.id}' THEN (${vertical.attendance.configuredSql('tenants.id')})`,
-          )
-          .join('\n        ')}
-        ELSE 0
-      END AS has_attendance,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
       (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims
       ${tenantOfferFrom}
@@ -286,9 +259,7 @@ export async function accountOverview(
       health_updated_at: tenant.whatsapp_health_updated_at,
       instagram: tenant.instagram_status ?? ('unconfigured' as const),
       instagram_updated_at: tenant.instagram_updated_at,
-      ai_paused: tenant.whatsapp_ai_enabled !== 1 && tenant.instagram_ai_enabled !== 1,
-      can_rebuild: owns && Number(tenant.still_empty) === 1,
-      setup: firstSteps(tenant, health),
+      ai_active: tenant.whatsapp_ai_enabled === 1 || tenant.instagram_ai_enabled === 1,
       quota: {
         limit,
         used,

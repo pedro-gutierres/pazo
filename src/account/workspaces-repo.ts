@@ -307,3 +307,20 @@ export async function rebuildWorkspaceRow(
   ]);
   return Boolean(updated?.meta.changes);
 }
+
+/**
+ * Leva o negócio para o modelo em que ele cresceu. Confere o modelo de partida na própria
+ * gravação: se ele mudou no meio do caminho, nada muda.
+ */
+export async function growWorkspaceRow(
+  db: D1Database,
+  params: { tenantId: string; from: PresetId; to: PresetId; nicheTemplate: string | null },
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE tenants SET preset_id=?3, niche_template=?4 WHERE id=?1 AND preset_id=?2 AND active=1`,
+    )
+    .bind(params.tenantId, params.from, params.to, params.nicheTemplate)
+    .run();
+  return result.meta.changes === 1;
+}

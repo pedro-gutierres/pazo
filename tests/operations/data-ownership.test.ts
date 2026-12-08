@@ -87,6 +87,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   quote_media: { row: 'quotes' },
   attendance_simulation_requests: { row: 'attendance' },
   attendance_simulation_attempts: { row: 'attendance' },
+  attendance_milestones: { row: 'attendance' },
   attendance_qualification_evidence: { row: 'attendance' },
   attendance_claude_circuits: { row: 'attendance' },
   agenda_schedules: { row: 'agenda' },

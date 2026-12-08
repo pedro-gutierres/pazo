@@ -17,9 +17,18 @@ export const platformScreens: PlatformScreen[] = [
     where:
       'barra superior da conta > Meus negócios (ou, dentro de um negócio, "← Meus negócios" no topo do menu lateral)',
     purpose:
-      'os negócios da conta em cartões: se a IA está atendendo ou pausada, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos, orçamentos esperando preço ou contatos novos). Negócio que ainda não está atendendo mostra "Continuar de onde parei". Quem tem um negócio só entra direto nele ao fazer login.',
+      'os negócios da conta em cartões: se a IA está atendendo, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos, orçamentos esperando preço ou contatos novos). Negócio que ainda não está atendendo mostra "Continuar de onde parei", que leva ao Início dele. Quem tem um negócio só entra direto nele ao fazer login.',
     tasks:
-      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas e limitar o uso por negócio. Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas.',
+      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas e limitar o uso por negócio.',
+  },
+  {
+    tabs: ['inicio'],
+    name: 'Início',
+    where: 'menu lateral > Início (primeiro item dentro do negócio; só para quem cuida do negócio)',
+    purpose:
+      'antes de a IA atender, mostra os 3 ou 4 passos que faltam para este tipo de negócio (por exemplo: horários, serviços, testar como cliente, conectar e ligar a IA), cada um com um botão que leva direto à tela certa. Depois que a IA atende, mostra o que espera o dono agora (Pix para conferir, conversa esperando alguém, canal desconectado, orçamento enviado sem resposta) e os números do dia, com atalhos para as telas do dia a dia.',
+    tasks:
+      'seguir o próximo passo até a IA atender, ver as pendências e os números do dia. Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas e monta o negócio de novo. Quem só trabalha com horário marcado pode passar a vender produtos por "Quer vender produtos por aqui também?" (também na página Serviços).',
   },
   {
     tabs: ['acessos'],

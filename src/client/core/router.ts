@@ -127,6 +127,12 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     permitted: () => !isTeamPortal(),
     loadModule: () => import('../team/team-page'),
   },
+  inicio: {
+    title: 'Início',
+    view: 'viewHome',
+    managerOnly: true,
+    loadModule: () => import('../home/home-page'),
+  },
   chat: {
     title: 'Conversas',
     view: 'viewChat',
@@ -313,7 +319,7 @@ export function navigationTabFromHash() {
   if (ACCOUNT_TABS.has(tab)) return tab;
   if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
     return tab;
-  return currentUser.value?.canManageWorkspace ? 'atendimento' : 'conversas';
+  return currentUser.value?.canManageWorkspace ? 'inicio' : 'conversas';
 }
 
 function replaceNavigationHash(hash: string) {

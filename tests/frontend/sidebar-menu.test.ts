@@ -19,7 +19,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
   assert.deepEqual(
     menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop', isTeam: true }),
     [
-      ['operation', ['Agenda', 'Conversas']],
+      ['operation', ['Início', 'Agenda', 'Conversas']],
       ['business', ['Serviços', 'Equipe', 'Atendimento']],
       ['footer', ['Conexões', 'Configurações']],
     ],
@@ -36,7 +36,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
       addons: ['followup', 'crm', 'tracking'],
     }),
     [
-      ['operation', ['Agenda', 'Conversas']],
+      ['operation', ['Início', 'Agenda', 'Conversas']],
       ['business', ['Serviços', 'Produtos', 'Equipe', 'Atendimento']],
       ['tools', ['Follow-up', 'Funil', 'Tráfego']],
       ['footer', ['Conexões', 'Configurações']],
@@ -45,7 +45,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
   assert.deepEqual(
     menu({ presetId: 'orders_menu', nicheTemplate: 'pizzeria', addons: ['crm', 'followup'] }),
     [
-      ['operation', ['Pedidos', 'Conversas']],
+      ['operation', ['Início', 'Pedidos', 'Conversas']],
       ['business', ['Cardápio', 'Equipe', 'Atendimento']],
       ['tools', ['Follow-up']],
       ['footer', ['Conexões', 'Configurações']],
@@ -59,7 +59,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
   assert.deepEqual(
     menu({ presetId: 'consultive_leads', nicheTemplate: 'real_estate', addons: ['followup'] }),
     [
-      ['operation', ['Funil', 'Agenda', 'Conversas']],
+      ['operation', ['Início', 'Funil', 'Agenda', 'Conversas']],
       ['business', ['Imóveis', 'Equipe', 'Atendimento']],
       ['tools', ['Follow-up']],
       ['footer', ['Conexões', 'Configurações']],
@@ -70,7 +70,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
 test('Venda por link: Equipe só aparece quando o dono já trabalha com alguém', () => {
   const solo = menu({ presetId: 'link_sales', nicheTemplate: 'infoproduct', addons: ['crm'] });
   assert.deepEqual(solo, [
-    ['operation', ['Conversas']],
+    ['operation', ['Início', 'Conversas']],
     ['business', ['Produtos', 'Atendimento']],
     ['tools', ['Funil']],
     ['footer', ['Conexões', 'Configurações']],

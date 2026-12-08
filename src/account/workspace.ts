@@ -4,6 +4,7 @@ import { generateWorkspaceSlug } from '../shared/slug';
 import { getUserById } from './users-repo';
 import { accountOffer } from '../billing';
 import {
+  canGrowPreset,
   getBusinessPreset,
   presetAllowsNiche,
   presetVerticals,
@@ -21,6 +22,7 @@ import type { WorkspaceCreateInput, WorkspaceSettingsInput } from './workspace-c
 import type { RequestPortalContext } from './portal-host';
 import {
   findFirstOwnedWorkspace,
+  growWorkspaceRow,
   insertWorkspaceWithinPlanLimit,
   listOwnedWorkspaceRows,
   listTeamMemberWorkspaceRows,
@@ -244,6 +246,44 @@ export async function rebuildEmptyWorkspace(
     success: true,
     workspace: { id: tenant.id, slug: tenant.slug, name },
   };
+}
+
+/**
+ * Cresce o negócio por um caminho definido no modelo (só acréscimos: passar a vender produtos
+ * junto da Agenda). Trocar o jeito de fechar continua sendo outro negócio.
+ */
+export async function growWorkspace(
+  db: D1Database,
+  tenant: Pick<Tenant, 'id' | 'owner_user_id' | 'preset_id' | 'niche_template'>,
+  userId: number,
+  to: PresetId,
+) {
+  if (tenant.owner_user_id !== userId) {
+    throw new AppError(403, 'WORKSPACE_OWNER_ONLY', 'Só quem criou o negócio pode fazer isso.');
+  }
+  const from = tenant.preset_id;
+  if (!from || !canGrowPreset(from, to)) {
+    throw new AppError(
+      409,
+      'WORKSPACE_GROWTH_UNAVAILABLE',
+      'Esse negócio não cresce por esse caminho. Para outro jeito de vender, crie um negócio novo.',
+    );
+  }
+  const niche = tenant.niche_template ?? null;
+  const grown = await growWorkspaceRow(db, {
+    tenantId: tenant.id,
+    from,
+    to,
+    nicheTemplate: presetAllowsNiche(to, niche) ? niche : null,
+  });
+  if (!grown) {
+    throw new AppError(
+      409,
+      'WORKSPACE_CHANGED',
+      'O negócio mudou agora há pouco. Recarregue a página.',
+    );
+  }
+  return { success: true, preset_id: to };
 }
 
 function workspaceNotEmptyError() {

@@ -55,6 +55,40 @@ export const OFFER_FORM_KINDS: Record<OfferForm, readonly ('service' | 'physical
     quote_service: ['service'],
   };
 
+/**
+ * Passos da jornada do Início até a IA atender. `offers` vale para todas as páginas de oferta do
+ * modelo; `connect` é o último passo (canal conectado e IA ligada).
+ */
+export const HOME_STEP_IDS = [
+  'hours',
+  'offers',
+  'delivery_pix',
+  'qualification',
+  'deposit_pix',
+  'test',
+  'connect',
+] as const;
+export type HomeStepId = (typeof HOME_STEP_IDS)[number];
+
+/** Números do dia no Início, depois que a IA já atende. */
+export const HOME_NUMBER_IDS = [
+  'appointments_today',
+  'confirmed_today',
+  'new_contacts',
+  'sales_today',
+  'sales_revenue',
+  'converted',
+  'orders_today',
+  'orders_open',
+  'orders_revenue',
+  'orders_prep_minutes',
+  'quotes_waiting',
+  'quotes_sent',
+  'quotes_approved_month',
+  'quotes_approved_month_value',
+] as const;
+export type HomeNumberId = (typeof HOME_NUMBER_IDS)[number];
+
 export interface BusinessPresetRecipe {
   id: PresetId;
   /** Motor principal: dono das telas de operação e das ferramentas principais da IA. */
@@ -64,6 +98,12 @@ export interface BusinessPresetRecipe {
   offerPages: readonly PresetOfferPage[];
   /** Vocabulários (`niche_template`) permitidos neste modelo. */
   nicheTemplates: readonly string[];
+  /** Jornada do Início até a IA atender, na ordem. */
+  homeJourney: readonly HomeStepId[];
+  /** Números do dia no Início. */
+  homeNumbers: readonly HomeNumberId[];
+  /** Caminhos de crescimento: só acréscimos, nunca troca do jeito de fechar. */
+  growsTo: readonly PresetId[];
 }
 
 const AGENDA_NICHES = [
@@ -81,6 +121,9 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: AGENDA_NICHES,
+    homeJourney: ['hours', 'offers', 'test', 'connect'],
+    homeNumbers: ['appointments_today', 'confirmed_today', 'new_contacts'],
+    growsTo: ['agenda_services_products'],
   },
   agenda_services_products: {
     id: 'agenda_services_products',
@@ -91,6 +134,9 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
       { page: 'products', vertical: 'store' },
     ],
     nicheTemplates: AGENDA_NICHES,
+    homeJourney: ['hours', 'offers', 'test', 'connect'],
+    homeNumbers: ['appointments_today', 'confirmed_today', 'new_contacts'],
+    growsTo: [],
   },
   orders_menu: {
     id: 'orders_menu',
@@ -105,6 +151,9 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
       'japanese_food',
       'bakery_confections',
     ],
+    homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
+    homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'orders_prep_minutes'],
+    growsTo: [],
   },
   orders_retail: {
     id: 'orders_retail',
@@ -112,6 +161,9 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'products', vertical: 'orders' }],
     nicheTemplates: ['neighborhood_store'],
+    homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
+    homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'orders_prep_minutes'],
+    growsTo: [],
   },
   link_sales: {
     id: 'link_sales',
@@ -125,6 +177,9 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
       'cosmetics_store',
       'electronics_store',
     ],
+    homeJourney: ['offers', 'test', 'connect'],
+    homeNumbers: ['new_contacts', 'sales_today', 'sales_revenue'],
+    growsTo: [],
   },
   consultive_leads: {
     id: 'consultive_leads',
@@ -133,6 +188,9 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: ['agenda'],
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: ['real_estate', 'law_firm', 'accounting', 'consulting'],
+    homeJourney: ['qualification', 'test', 'connect'],
+    homeNumbers: ['new_contacts', 'converted', 'appointments_today'],
+    growsTo: [],
   },
   quotes_services: {
     id: 'quotes_services',
@@ -148,6 +206,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
       'photographer',
       'event_services',
     ],
+    homeJourney: ['offers', 'deposit_pix', 'test', 'connect'],
+    homeNumbers: [
+      'quotes_waiting',
+      'quotes_sent',
+      'quotes_approved_month',
+      'quotes_approved_month_value',
+    ],
+    growsTo: [],
   },
 };
 
@@ -232,6 +298,11 @@ export function offerPageVocabulary(
 export function firstOfferTab(id: PresetId | null | undefined): string | undefined {
   const page = id ? BUSINESS_PRESETS[id].offerPages[0]?.page : undefined;
   return page ? OFFER_PAGE_TABS[page] : undefined;
+}
+
+/** O negócio pode crescer de um modelo para o outro (só os caminhos definidos na receita). */
+export function canGrowPreset(from: PresetId, to: PresetId): boolean {
+  return BUSINESS_PRESETS[from].growsTo.includes(to);
 }
 
 export function presetAllowsNiche(id: PresetId, niche: string | null): boolean {

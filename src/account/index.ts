@@ -74,6 +74,7 @@ export {
 export { registerAccount } from './registration';
 export {
   type WorkspaceCreateInput,
+  workspaceGrowBody,
   workspaceSettingsBody,
   workspaceQuotaBody,
   type AttendanceBlocker,
@@ -175,6 +176,7 @@ export {
   createWorkspace,
   firstOwnedWorkspace,
   getWorkspaceDetails,
+  growWorkspace,
   listUserWorkspaces,
   rebuildEmptyWorkspace,
   updateWorkspace,

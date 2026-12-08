@@ -345,6 +345,19 @@ export function CatalogScreen({
       </Button>
       <Directory state={state} actions={actions} refs={refs} />
       <CatalogEditor editor={state.editor} actions={actions} refs={refs} />
+      {state.growProducts && actions.onGrowProducts && (
+        <p class="m-0 text-[13px] text-pz-muted" data-catalog-grow>
+          Também vende produtos?{' '}
+          <button
+            type="button"
+            id="btnCatalogGrowProducts"
+            class="border-0 bg-transparent p-0 text-[13px] text-pz-ink underline"
+            onClick={actions.onGrowProducts}
+          >
+            Vender por aqui também
+          </button>
+        </p>
+      )}
     </div>
   );
 }

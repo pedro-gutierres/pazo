@@ -22,14 +22,6 @@ export type OverviewMetrics = {
   quotes_waiting: number;
 };
 
-export type OverviewSetupSteps = {
-  settings: boolean;
-  catalog: boolean;
-  rule: boolean;
-  channel: boolean;
-  active: boolean;
-};
-
 export type OverviewWorkspaceQuota = {
   limit: number | null;
   used: number;
@@ -52,10 +44,8 @@ export type OverviewWorkspace = {
   health_updated_at: string | null | undefined;
   instagram: 'connected' | 'disconnected' | 'error' | 'unconfigured';
   instagram_updated_at: string | null;
-  ai_paused: boolean;
-  /** Titular de um negócio ainda vazio: pode contar de novo e remontar o negócio. */
-  can_rebuild: boolean;
-  setup: OverviewSetupSteps;
+  /** A IA está ligada em pelo menos um canal. O caminho até lá fica no Início do negócio. */
+  ai_active: boolean;
   quota: OverviewWorkspaceQuota;
 };
 

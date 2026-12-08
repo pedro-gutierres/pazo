@@ -1298,7 +1298,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     userSlug: 'u_test',
     workspaceSlug: 'test',
   });
-  window.history.replaceState(null, '', '/u_test/test');
+  // Abre direto no Atendimento: a entrada padrão (Início) tem o próprio teste.
+  window.history.replaceState(null, '', '/u_test/test#atendimento');
   window.console.error = (...values: any[]) =>
     errors.push(values.map((value) => value?.stack || String(value)).join(' '));
   window.setInterval = (() => 0) as any;
@@ -1648,8 +1649,12 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       window.history.replaceState(null, '', hash);
       await panelModule(window, 'core/session').init();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Atendimento');
+      // Endereço desconhecido leva quem cuida do negócio ao Início.
+      assert.equal(window.document.getElementById('selectedMenuLabel')!.textContent, 'Início');
     }
+    window.history.replaceState(null, '', '#atendimento');
+    await panelModule(window, 'core/session').init();
+    await window.happyDOM.whenAsyncComplete();
     const whatsappState = access.channels.whatsapp;
     const instagram = access.channels.instagram;
     const channel = doc.querySelector<HTMLSelectElement>('#simulationChannel')!;
@@ -2505,6 +2510,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
         'pz-brand',
         'sidebarBackToBusinesses',
         'sidebarWorkspaceBtn',
+        'inicio',
         'agenda',
         'conversas',
         'separator',
@@ -5144,7 +5150,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     assert.equal(doc.querySelector('[data-nav-tab="reports"]'), null);
     for (const [canManage, section] of [
       [false, 'conversas'],
-      [true, 'atendimento'],
+      [true, 'inicio'],
     ] as const) {
       canManageWorkspace = canManage;
       window.history.replaceState(null, '', '/u_test/estudio?origem=atalho#reports');
@@ -5200,7 +5206,7 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
             name: 'Cliente A',
             owns: false,
             whatsapp: 'disconnected',
-            ai_paused: false,
+            ai_active: true,
             metrics: {
               leads: 4,
               paid: 2,
@@ -5210,7 +5216,6 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
               revenue_cents: 24000,
             },
             quota: { used: 1, limit: 2, state: 'ok' },
-            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
         ],
       });
@@ -5292,10 +5297,9 @@ test('Meus negócios edita o teto de um negócio pela janela e recarrega a lista
             name: 'Meu negócio',
             owns: true,
             whatsapp: 'connected',
-            ai_paused: false,
+            ai_active: true,
             metrics,
             quota: { used: 1, limit, state: 'ok' },
-            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
         ],
       });
@@ -5667,7 +5671,7 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
             instagram: 'error',
             metrics,
             quota: { limit: null, used: 2, state: 'ok' },
-            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
+            ai_active: true,
           },
           {
             slug: 'ws_b',
@@ -5678,7 +5682,7 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
             instagram: 'unconfigured',
             metrics,
             quota: { limit: 10, used: 0, state: 'ok' },
-            setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
+            ai_active: true,
           },
         ],
       });

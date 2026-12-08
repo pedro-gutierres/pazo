@@ -9,6 +9,7 @@ import {
   type OfferPageVocabulary,
 } from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
+import { canGrowToProducts, growToProducts } from '../business/business-growth';
 import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
@@ -120,6 +121,7 @@ function draw() {
         form: info.form,
         vocabulary: info.vocabulary,
         requiresCheckoutLink: info.requiresCheckoutLink,
+        growProducts: page === 'services' && canGrowToProducts(),
       },
       actions,
       refs,
@@ -479,6 +481,7 @@ const actions: CatalogScreenActions = {
   },
   onDelete: remove,
   onReturn: () => selectNavigationTab('atendimento', { resumeCatalog: true }),
+  onGrowProducts: () => void growToProducts(),
   onCancel: async () => {
     if (writing) return;
     if (

@@ -42,7 +42,7 @@ export type WorkspaceMenuInput = {
   canManage: boolean;
 };
 
-type DailyTab = 'agenda' | 'pedidos' | 'orcamentos' | 'crm' | 'conversas';
+type DailyTab = 'inicio' | 'agenda' | 'pedidos' | 'orcamentos' | 'crm' | 'conversas';
 
 interface PresetMenu {
   /** Dia a dia: o que o dono abre toda hora, na ordem do modelo. */
@@ -72,6 +72,7 @@ const PRESET_MENUS: Record<PresetId, PresetMenu> = {
 };
 
 const DAILY_ITEMS: Record<DailyTab, Omit<SidebarItem, 'zone'>> = {
+  inicio: { tab: 'inicio', label: 'Início', icon: 'overview' },
   agenda: { tab: 'agenda', label: 'Agenda', icon: 'calendar' },
   pedidos: { tab: 'pedidos', label: 'Pedidos', icon: 'bag' },
   orcamentos: { tab: 'orcamentos', label: 'Orçamentos', icon: 'receipt' },
@@ -108,9 +109,11 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
       .map((item) => ({ ...item, zone: id })),
   });
 
+  // O Início abre o dia de quem cuida do negócio; a equipe entra direto nas Conversas.
+  const daily: readonly DailyTab[] = input.canManage ? ['inicio', ...menu.daily] : menu.daily;
   const operation = zone(
     'operation',
-    menu.daily.map((tab) => DAILY_ITEMS[tab]),
+    daily.map((tab) => DAILY_ITEMS[tab]),
   );
 
   const business: Omit<SidebarItem, 'zone'>[] = [];

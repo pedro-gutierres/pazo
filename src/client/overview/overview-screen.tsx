@@ -1,4 +1,4 @@
-import { firstOfferTab, type PresetId } from '../../shared/business-presets';
+import type { PresetId } from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { cx, Diamond } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
@@ -53,17 +53,6 @@ const DAY_NUMBER: Record<
   },
 };
 
-/** Próximo passo de um negócio que ainda não está com a IA atendendo. */
-function nextStepTab(row: OverviewWorkspace): string {
-  if (!row.setup.settings) return 'workspace-settings';
-  if (!row.setup.catalog) {
-    return firstOfferTab(row.preset_id) ?? 'atendimento';
-  }
-  if (!row.setup.rule) return 'atendimento';
-  if (!row.setup.channel) return 'conexoes/whatsapp';
-  return 'atendimento';
-}
-
 function businessUrl(userSlug: string, slug: string) {
   return '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug);
 }
@@ -79,12 +68,8 @@ function BusinessCard({
 }) {
   const day = row.preset_id ? DAY_NUMBER[row.preset_id] : null;
   const count = day ? row.metrics[day.metric] : 0;
-  const status = !row.setup.active
-    ? 'Falta pouco para a IA atender'
-    : row.ai_paused
-      ? 'IA pausada'
-      : 'IA atendendo';
-  const live = row.setup.active && !row.ai_paused;
+  const live = row.ai_active;
+  const status = live ? 'IA atendendo' : 'Falta pouco para a IA atender';
   const channels = overviewChannels.filter((channel) => row[channel] !== 'unconfigured');
   const quotaAlert = row.quota.state !== 'ok';
   const heading = 'business-card-' + row.slug;
@@ -108,14 +93,14 @@ function BusinessCard({
             'inline-flex shrink-0 items-center gap-1.5 text-[13px]',
             live ? 'text-pz-ink' : 'text-pz-muted',
           )}
-          data-business-status={live ? 'live' : row.setup.active ? 'paused' : 'setup'}
+          data-business-status={live ? 'live' : 'setup'}
         >
           {live && <Diamond size={6} class="text-pz-accent" />}
           {status}
         </span>
       </div>
 
-      {row.setup.active && day && (
+      {live && day && (
         <p class="m-0 text-sm text-pz-muted" data-business-day>
           <strong class="mr-1 text-[22px] font-semibold tabular-nums text-pz-ink">
             {formatNumber.format(count)}
@@ -124,10 +109,10 @@ function BusinessCard({
         </p>
       )}
 
-      {!row.setup.active && (
+      {!live && (
         <a
           class={cx(overviewLinkClass, 'self-start text-sm')}
-          href={workspacePath(userSlug, row.slug, nextStepTab(row))}
+          href={workspacePath(userSlug, row.slug, 'inicio')}
           data-business-next
         >
           Continuar de onde parei
@@ -171,17 +156,6 @@ function BusinessCard({
           {quotaAlert && <span>{overviewStates[row.quota.state]}</span>}
           <QuotaButton slug={row.slug} onQuota={actions.onQuota} />
         </div>
-      )}
-
-      {row.can_rebuild && (
-        <button
-          type="button"
-          data-rebuild-business={row.slug}
-          class="self-start bg-transparent p-0 text-[13px] text-pz-muted underline underline-offset-2 hover:text-pz-ink"
-          onClick={() => actions.onRebuild(row.slug)}
-        >
-          Não era bem isso? Conte de novo
-        </button>
       )}
     </li>
   );

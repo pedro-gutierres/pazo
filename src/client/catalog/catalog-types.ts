@@ -78,6 +78,8 @@ export type CatalogScreenState = {
   removing?: string;
   editor?: CatalogEditorState;
   photoImport?: CatalogPhotoImportState;
+  /** Só Agenda: convite discreto para passar a vender produtos. */
+  growProducts?: boolean;
 };
 
 export type CatalogScreenRefs = {
@@ -109,6 +111,7 @@ export type CatalogScreenActions = {
   onTogglePhotoDraft?: (index: number, selected: boolean) => void;
   onConfirmPhotoImport?: () => void;
   onCancelPhotoImport?: () => void;
+  onGrowProducts?: () => void;
 };
 
 export const productHelp = {

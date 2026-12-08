@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import type { RuleSummary } from '../rules/contract';
-import type { PresetId } from '../shared/business-presets';
+import { PRESET_IDS, type PresetId } from '../shared/business-presets';
 import { GROWTH_ADDON_IDS, type GrowthAddonId, type VerticalId } from '../shared/vertical-contract';
 import type {
   BusinessOffering,
@@ -100,6 +100,12 @@ export interface WorkspaceAccess {
     instagram: WorkspaceChannelAccess;
   };
 }
+
+/** Crescer o negócio por um caminho definido (ex.: passar a vender produtos junto da Agenda). */
+export const workspaceGrowBody = v.object({
+  preset_id: v.picklist(PRESET_IDS),
+});
+export type WorkspaceGrowInput = v.InferOutput<typeof workspaceGrowBody>;
 
 /** Teto mensal de respostas de um negócio na Visão geral; `null` remove o teto. */
 export const workspaceQuotaBody = v.object({

@@ -305,6 +305,11 @@ CREATE TABLE attendance_settings (
   escalation_rule TEXT,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+-- Marcos do atendimento: o primeiro teste como cliente fica guardado para a jornada do Início.
+CREATE TABLE attendance_milestones (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  first_simulated_at TEXT
+);
 CREATE TABLE agenda_config (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),

@@ -8,7 +8,6 @@ import { finishPlanUsage, reservePlanUsage } from '../../src/billing/plans';
 import { periodRange } from '../../src/app/overview';
 import { aggregateMetrics } from '../../src/app/overview-repo';
 import { disconnectWhatsApp } from '../../src/channels';
-import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { flushWhatsAppAlerts, observeWhatsAppSend, recordWhatsAppHealth } from '../../src/channels';
 import { sendText } from '../../src/channels';
@@ -167,44 +166,19 @@ test('overview is account-scoped, uses a constant number of queries, and separat
   );
 });
 
-test('overview reports the first steps of each business from its saved setup', async () => {
+test('overview says whether the AI is answering; the path until there lives in the Início', async () => {
   const { db, env } = setup();
   const owner = { Cookie: await cookie(env, 1) };
-  const steps = async () =>
+  const row = async () =>
     ((await (await api(env, '/api/overview', owner)).json()) as any).workspaces.find(
-      (row: any) => row.slug === 'clienta',
-    ).setup;
-  assert.deepEqual(await steps(), {
-    settings: false,
-    catalog: false,
-    rule: false,
-    channel: false,
-    active: false,
-  });
+      (item: any) => item.slug === 'clienta',
+    );
+  const before = await row();
+  assert.equal(before.ai_active, false);
+  assert.equal(before.setup, undefined);
+  assert.equal(before.can_rebuild, undefined);
   connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '12345', aiEnabled: true });
-  db.sqlite.prepare('UPDATE tenants SET business_profile=?1 WHERE id=?2').run(
-    JSON.stringify({
-      business_name: 'Negócio A',
-      team_structure: 'solo',
-      offerings: ['online_services'],
-      hours_mode: 'always',
-    }),
-    'clienta',
-  );
-  seedCatalogFixture(db.sqlite, 'clienta', [{ id: 'corte', name: 'Corte', kind: 'service' }]);
-  db.sqlite.exec(
-    `INSERT INTO rules(id,tenant_id,name,steps_json) VALUES('r1','clienta','Qualificar','{"qualification_questions":["Qual o interesse?"],"attendance_mode":"chat"}')`,
-  );
-  assert.equal((await steps()).rule, false);
-  db.sqlite.exec(`INSERT INTO agenda_attendance(tenant_id,service_ids_json,updated_at)
-    VALUES('clienta','["corte"]','2026-12-06T00:00:00.000Z')
-    ON CONFLICT(tenant_id) DO UPDATE SET
-      service_ids_json=excluded.service_ids_json,updated_at=excluded.updated_at`);
-  const after = await steps();
-  assert.equal(after.catalog, true);
-  assert.equal(after.rule, true);
-  assert.equal(after.active, true);
-  assert.equal(after.channel, false);
+  assert.equal((await row()).ai_active, true);
 });
 
 test('overview aggregates leads and sales in the selected São Paulo period', async () => {
