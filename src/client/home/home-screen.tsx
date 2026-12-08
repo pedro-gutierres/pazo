@@ -275,16 +275,27 @@ function Shortcuts({
   );
 }
 
-/** Caminho de crescimento: hoje só Agenda → Agenda com produtos. */
+/**
+ * Caminho de crescimento (hoje só Agenda → Agenda com produtos). No Início, aparece quando
+ * clientes pediram produto nas conversas; a página Serviços oferece o mesmo caminho a qualquer hora.
+ */
 function Growth({ state, actions }: { state: HomeScreenState; actions: HomeScreenActions }) {
   const target = state.home?.growth.find((id) => id === 'agenda_services_products');
-  if (!target) return null;
+  const requests = state.home?.product_requests ?? 0;
+  if (!target || requests < 1) return null;
   return (
     <section
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-line bg-pz-panel p-4"
       data-home-growth={target}
     >
-      <span class="text-sm text-pz-ink">Quer vender produtos por aqui também?</span>
+      <div class="flex min-w-0 flex-col">
+        <span class="text-sm font-semibold text-pz-ink">
+          {requests === 1
+            ? 'Um cliente quis comprar um produto'
+            : `${requests} clientes quiseram comprar produtos`}
+        </span>
+        <span class="text-[13px] text-pz-muted">Quer vender produtos por aqui também?</span>
+      </div>
       <Button
         id="btnHomeGrowProducts"
         disabled={state.growing}

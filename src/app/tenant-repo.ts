@@ -18,6 +18,7 @@ import {
 } from '../channels';
 import type { Tenant, TenantRow } from '../shared/types';
 import type { VerticalId } from '../shared/vertical-contract';
+import type { PresetId } from '../shared/business-presets';
 import {
   addonAttendanceSnapshotsJsonSql,
   attendanceSelectionJsonSql,
@@ -98,7 +99,7 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
 interface AdminOverviewRow {
   id: string;
   name: string;
-  preset_id: string;
+  preset_id: PresetId;
   vertical: string;
   niche_template: string | null;
   addons_json: string | null;
@@ -139,7 +140,6 @@ export async function listAdminOverview(db: D1Database) {
       const config = parseTenantConfig(business_profile, row.id);
       const modules = parseWorkspaceModules({
         preset_id: row.preset_id,
-        vertical: row.vertical,
         niche_template: row.niche_template,
         addons_json,
       });

@@ -36,4 +36,6 @@ export type WorkspaceHome = {
   can_rebuild: boolean;
   /** Modelos para onde o negócio pode crescer (só para o titular). */
   growth: PresetId[];
+  /** Conversas em que clientes pediram produto, num negócio que ainda não vende. */
+  product_requests: number;
 };

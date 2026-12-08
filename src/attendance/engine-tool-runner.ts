@@ -444,6 +444,16 @@ export async function executeEngineTool(
       break;
     }
 
+    case 'anotar_pedido_de_produto': {
+      await runtime.recordProductRequest?.();
+      payload = {
+        ok: true,
+        message:
+          'Anotado para o dono. Responda com o que o negócio oferece hoje, sem prometer o produto.',
+      };
+      break;
+    }
+
     case 'registrar_crm': {
       const rawTags = Array.isArray(args.tags)
         ? args.tags

@@ -84,8 +84,8 @@ export interface WorkspaceAccess {
   can_read_history: boolean;
   can_operate: boolean;
   readiness: WorkspaceReadiness;
-  preset_id?: PresetId;
-  vertical?: VerticalId;
+  preset_id: PresetId;
+  vertical: VerticalId;
   niche_template?: string | null;
   addons?: GrowthAddonId[];
   modules: WorkspaceModules;

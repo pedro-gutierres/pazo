@@ -310,6 +310,12 @@ CREATE TABLE attendance_milestones (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   first_simulated_at TEXT
 );
+CREATE TABLE attendance_product_requests (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (tenant_id, conversation_id)
+);
 CREATE TABLE agenda_config (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),

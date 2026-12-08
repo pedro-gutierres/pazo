@@ -135,8 +135,11 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   orçamento enviado há mais de um dia sem resposta) e os números do dia do modelo
   (`homeNumbers`). É a entrada padrão de quem cuida do negócio; a equipe entra em Conversas.
 - Crescer é só acréscimo, pelos caminhos da receita (`growsTo`): hoje, `agenda_services` passa a
-  `agenda_services_products` (`POST /api/workspace/grow`, só o titular), pelo Início ou pela
-  página Serviços. Trocar o jeito de fechar continua sendo outro negócio.
+  `agenda_services_products` (`POST /api/workspace/grow`, só o titular). A página Serviços
+  oferece o caminho a qualquer hora; o Início, só quando clientes pediram produto. Para isso, em
+  produção e só nos negócios que podem crescer, a IA tem a ferramenta silenciosa
+  `anotar_pedido_de_produto`, que grava uma linha por conversa em `attendance_product_requests`
+  (dono: `attendance`). Trocar o jeito de fechar continua sendo outro negócio.
 - A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio

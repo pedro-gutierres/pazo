@@ -1,8 +1,9 @@
 import { emptyWorkspaceSql } from '../account';
-import { attendanceTestedSql } from '../attendance';
+import { attendanceTestedSql, productRequestsSql } from '../attendance';
 
 export type WorkspaceHomeFacts = {
   tested: number;
+  product_requests: number;
   still_empty: number;
   pix_to_check: number;
   waiting_conversations: number;
@@ -25,6 +26,7 @@ export async function workspaceHomeFacts(
   const row = await db
     .prepare(
       `SELECT ${attendanceTestedSql('?1')} AS tested,
+              ${productRequestsSql('?1')} AS product_requests,
         (${emptyWorkspaceSql('?1')}) AS still_empty,
         (SELECT count(*) FROM charges ch WHERE ch.tenant_id=?1 AND ch.status='informed') AS pix_to_check,
         (SELECT count(*) FROM conversations c WHERE c.tenant_id=?1 AND c.ai_paused=1
@@ -38,6 +40,7 @@ export async function workspaceHomeFacts(
   return (
     row ?? {
       tested: 0,
+      product_requests: 0,
       still_empty: 0,
       pix_to_check: 0,
       waiting_conversations: 0,

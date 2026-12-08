@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completeSimulationRequest } from '../../src/attendance/simulation-repo';
+import {
+  completeSimulationRequest,
+  recordProductRequest,
+} from '../../src/attendance/simulation-repo';
 import type { WorkspaceHome } from '../../src/app/workspace-home-contract';
 import { BUSINESS_PRESETS, canGrowPreset, PRESET_IDS } from '../../src/shared/business-presets';
 import { buildWorkspaceSidebarZones } from '../../src/client/core/sidebar-items';
@@ -190,7 +193,15 @@ test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só u
       "UPDATE tenants SET preset_id='agenda_services', niche_template='barbershop' WHERE id=?",
     )
     .run(owner.id);
-  assert.deepEqual((await home(owner.call)).growth, ['agenda_services_products']);
+  let data = await home(owner.call);
+  assert.deepEqual(data.growth, ['agenda_services_products']);
+  assert.equal(data.product_requests, 0);
+  // A IA anota cada conversa em que pediram produto, uma vez só por conversa.
+  await recordProductRequest(db as unknown as D1Database, owner.id, 'conv-a');
+  await recordProductRequest(db as unknown as D1Database, owner.id, 'conv-a');
+  await recordProductRequest(db as unknown as D1Database, owner.id, 'conv-b');
+  data = await home(owner.call);
+  assert.equal(data.product_requests, 2);
 
   const wrong = await owner.call('POST', '/api/workspace/grow', { preset_id: 'quotes_services' });
   assert.equal(wrong.status, 409);
@@ -221,5 +232,7 @@ test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só u
     preset_id: 'agenda_services_products',
   });
   assert.equal(again.status, 409);
-  assert.deepEqual((await home(owner.call)).growth, []);
+  data = await home(owner.call);
+  assert.deepEqual(data.growth, []);
+  assert.equal(data.product_requests, 0, 'já vende produtos: o sinal some');
 });

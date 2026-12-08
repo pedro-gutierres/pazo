@@ -1,5 +1,5 @@
-import { businessVerticals } from '../shared/business-presets';
-import { isGrowthAddonId, type GrowthAddonId, type VerticalId } from '../shared/vertical-contract';
+import { businessVerticals, type PresetId } from '../shared/business-presets';
+import { isGrowthAddonId, type GrowthAddonId } from '../shared/vertical-contract';
 
 export const defaultWorkspaceModules = {
   agenda: true,
@@ -44,8 +44,7 @@ export function parseBusinessAddons(raw: unknown): GrowthAddonId[] {
 }
 
 export function parseWorkspaceModules(tenant: {
-  preset_id?: string | null;
-  vertical?: VerticalId | string | null;
+  preset_id: PresetId;
   niche_template?: string | null;
   addons?: readonly GrowthAddonId[] | null;
   addons_json?: string | null;

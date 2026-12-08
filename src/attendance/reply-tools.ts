@@ -28,10 +28,12 @@ import {
   qualificationSteps,
   type ResolvedRule,
 } from '../rules';
+import { canGrowPreset } from '../shared/business-presets';
 import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import type { AttendanceRuntime, MeetingProposalOutcome } from './engine';
 import { saveQualification } from './qualification-repo';
+import { recordProductRequest } from './simulation-repo';
 
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
 
@@ -348,6 +350,10 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
         await recordReplyOptOut(env.DB, job, run);
       }
     },
+
+    ...(canGrowPreset(tenant.preset_id, 'agenda_services_products')
+      ? { recordProductRequest: () => recordProductRequest(env.DB, tenant.id, job.conversationId) }
+      : {}),
 
     recordPaymentClaim: (claim) =>
       recordInformedCharge(env.DB, {

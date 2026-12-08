@@ -199,9 +199,9 @@ export interface Tenant {
   auto_renew?: number;
   commercial_status?: 'free' | 'active' | 'ended';
   /** Modelo do negócio: única fonte da estrutura (motores e páginas de oferta). */
-  preset_id?: PresetId;
+  preset_id: PresetId;
   /** Motor principal, derivado de `preset_id` (coluna gerada). */
-  vertical?: VerticalId;
+  vertical: VerticalId;
   niche_template?: string | null;
   addons?: GrowthAddonId[];
   addons_snapshot?: string;

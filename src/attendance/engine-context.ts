@@ -97,6 +97,8 @@ export interface AttendanceRuntime {
     customerName?: string;
   }) => Promise<{ ok: boolean; message: string }>;
   recordCrm?: (input: { tags?: string[]; optOut?: boolean }) => Promise<void>;
+  /** Negócio que só agenda: anota que um cliente pediu produto (só produção). */
+  recordProductRequest?: () => Promise<void>;
   /** Produção grava o aviso para o Funil; o simulador não grava nada. */
   recordPaymentClaim?: (input: {
     productId: string;
@@ -315,10 +317,12 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     registeredTools: input.registered?.toolNames,
     extraTools: input.registered?.extraTools,
     simulation,
+    productRequests: Boolean(input.runtime.recordProductRequest),
   });
 
   const silentToolNames = new Set<string>([
     'registrar_crm',
+    'anotar_pedido_de_produto',
     'transferir_para_equipe',
     ...(input.registered
       ? input.registered.silentToolNames

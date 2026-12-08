@@ -23,6 +23,8 @@ import type { Env, Tenant } from '../../src/shared/types';
 const tenant: Tenant = {
   id: 'tenant-private',
   name: 'Clínica Fictícia',
+  preset_id: 'agenda_services_products',
+  vertical: 'agenda',
   phone_number_id: '100000000000001',
   waba_id: 'private-waba-id',
   access_token_enc: 'private-encrypted-token',
@@ -607,7 +609,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
   assert.match(scheduling, /Ações fora da regra DESATIVADAS/);
   assert.match(scheduling, /Condução ao agendamento: Explique como chegar/);
   assert.match(scheduling, /Emojis: Evite emojis/);
-  assert.match(scheduling, /BRL 100,00/);
+  assert.match(scheduling, /R\$ 100,00/);
   assert.match(scheduling, /agendar_horario/);
   assert.match(scheduling, /confirmar_agendamento/);
   assert.doesNotMatch(scheduling, /<<<AGENDAR:|<<<TRANSFERIR:/);
@@ -625,7 +627,7 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     steps: { service_ids: ['avaliacao', 'cortesia'] },
   }).staticPrompt;
   assert.match(mixed, /ordem de preferência configurada na regra/);
-  assert.match(mixed, /Avaliação.*BRL 100,00/);
+  assert.match(mixed, /Avaliação.*R\$ 100,00/);
   assert.match(mixed, /Cortesia.*Gratuito/);
 
   const blocked = build(serviceRule, false).staticPrompt;

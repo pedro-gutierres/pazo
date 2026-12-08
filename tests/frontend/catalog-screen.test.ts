@@ -200,7 +200,7 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
           form: 'service',
           vocabulary: services,
           status: '',
-          rows: [{ id: 's1', name: 'Consulta', details: ['30 min', 'BRL 100,00'], usage: 'ready' }],
+          rows: [{ id: 's1', name: 'Consulta', details: ['30 min', 'R$ 100,00'], usage: 'ready' }],
           returnVisible: true,
           editor: editor({
             professionals: [

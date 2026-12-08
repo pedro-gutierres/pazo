@@ -589,11 +589,11 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     const infoReply = await send('Quanto custa o kit?', (body, round) => {
       if (round === 1) return claudeToolUse('consultar_catalogo', { query: 'Kit de cuidados' });
       const result = lastToolResult(body);
-      assert.equal(result?.items?.[0]?.price, 'BRL 50,00');
+      assert.equal(result?.items?.[0]?.price, 'R$ 50,00');
       assert.equal(result?.items?.[0]?.can_act, false);
-      return claudeText('O Kit de cuidados custa BRL 50,00.');
+      return claudeText('O Kit de cuidados custa R$ 50,00.');
     });
-    assert.match(infoReply, /BRL 50,00/);
+    assert.match(infoReply, /R\$ 50,00/);
     assert.doesNotMatch(infoReply, /https:/);
 
     const blockedBuy = await send('Quero comprar o kit.', (body, round) => {
@@ -6443,8 +6443,8 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     );
     const prompt = invalidBooking.calls.find((call) => call.url.includes('anthropic'))!.body
       .system[0].text;
-    assert.match(prompt, /Limpeza completa[^\n]*?USD 130,00[^\n]*?Pix, Boleto[^\n]*?Sinal de 30%/);
-    assert.match(prompt, /Revisão[^\n]*?BRL 180,00/);
+    assert.match(prompt, /Limpeza completa[^\n]*?US\$ 130,00[^\n]*?Pix, Boleto[^\n]*?Sinal de 30%/);
+    assert.match(prompt, /Revisão[^\n]*?R\$ 180,00/);
     assert.doesNotMatch(prompt, /MEIO LEGADO|Revisão[^\n]*?Pagamento antecipado/);
   } finally {
     invalidBooking.restore();
@@ -6496,7 +6496,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     assert.equal(prompts.length, 2);
     for (const prompt of prompts) {
       assert.match(prompt, /https:\/\/example\.test\/kit-atual/);
-      assert.match(prompt, /USD 20,50/);
+      assert.match(prompt, /US\$ 20,50/);
       assert.match(
         prompt,
         /- Guia \(Produto digital\)[^\\]*\| Sem link de pagamento \| Como pagar: Pague por Pix após a confirmação/,

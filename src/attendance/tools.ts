@@ -34,6 +34,8 @@ export interface AttendanceToolOptions {
   registeredTools?: readonly string[];
   extraTools?: readonly ClaudeTool[];
   simulation: boolean;
+  /** O negócio ainda não vende produtos e pode passar a vender: a IA anota quem pede. */
+  productRequests?: boolean;
 }
 
 const cleanText = (value: string | undefined, limit = 600) =>
@@ -253,6 +255,15 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     },
   });
 
+  if (!simulation && options.productRequests) {
+    tools.push({
+      name: 'anotar_pedido_de_produto',
+      description:
+        'Anota, sem avisar o contato, que ele quis comprar um produto (algo para levar, não um serviço). O negócio ainda não vende produtos por aqui; o dono vê quantos clientes pediram. Use no máximo uma vez por conversa e continue o atendimento normalmente, sem prometer o produto.',
+      input_schema: { type: 'object', properties: {} },
+    });
+  }
+
   if (!simulation && (modules.crm || modules.followup)) {
     tools.push({
       name: 'registrar_crm',
@@ -285,6 +296,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           'consultar_catalogo',
           'transferir_para_equipe',
           'registrar_crm',
+          'anotar_pedido_de_produto',
         ]);
         return tools.filter(({ name }) => allowed.has(name));
       })();

@@ -325,16 +325,9 @@ export function presetsWithSecondary(vertical: VerticalId): readonly PresetId[] 
   return PRESET_IDS.filter((id) => BUSINESS_PRESETS[id].secondaryVerticals.includes(vertical));
 }
 
-/** Motores ativos do negócio: os do modelo, ou só a vertical quando o modelo não veio junto. */
-export function businessVerticals(business: {
-  preset_id?: string | null;
-  vertical?: string | null;
-}): readonly VerticalId[] {
-  if (isPresetId(business.preset_id)) return presetVerticals(business.preset_id);
-  const vertical = PRESET_IDS.map((id) => BUSINESS_PRESETS[id].vertical).find(
-    (id) => id === business.vertical,
-  );
-  return [vertical ?? 'agenda'];
+/** Motores ativos do negócio: o principal e os somados pelo modelo. Sem modelo, nenhum. */
+export function businessVerticals(business: { preset_id: PresetId }): readonly VerticalId[] {
+  return isPresetId(business.preset_id) ? presetVerticals(business.preset_id) : [];
 }
 
 /** Modelos que têm esta vertical como motor, principal ou somado. */

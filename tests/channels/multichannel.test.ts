@@ -1038,7 +1038,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       assert.match(prompt, /Instagram Direct/);
       assert.doesNotMatch(prompt, /MARCADOR_WHATSAPP/);
       assert.match(prompt, /Ações fora da regra DESATIVADAS/);
-      assert.match(prompt, /Consulta \(Agendável, duração: 30 min\) \[Preço: BRL 125,00\]/);
+      assert.match(prompt, /Consulta \(Agendável, duração: 30 min\) \[Preço: R\$ 125,00\]/);
       return Response.json(
         claudeToolUse('agendar_horario', {
           customer_name: 'Contato',

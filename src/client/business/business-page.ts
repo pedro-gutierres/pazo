@@ -40,7 +40,7 @@ function draw() {
   const access = currentAccess.value;
   const effectiveMeta: BusinessMeta = {
     ...meta,
-    vertical: meta.vertical ?? access?.vertical ?? 'agenda',
+    vertical: meta.vertical ?? access?.vertical,
     nicheTemplate:
       meta.nicheTemplate !== undefined ? meta.nicheTemplate : (access?.niche_template ?? null),
     addons: meta.addons ?? access?.addons ?? [],

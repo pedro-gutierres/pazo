@@ -19,7 +19,7 @@ test('Catálogo em centavos: conversão, formatação e separação comum + deta
   assert.equal(parseCatalogPriceToCents('abc'), null);
   assert.equal(formatCentsAsDecimal(15000), '150');
   assert.equal(formatCentsAsDecimal(1990), '19.90');
-  assert.equal(formatCatalogPrice({ price_cents: 1990, currency: 'BRL' }), 'BRL 19,90');
+  assert.equal(formatCatalogPrice({ price_cents: 1990, currency: 'BRL' }), 'R$ 19,90');
   assert.equal(catalogPriceCents({ price_cents: 1990, currency: 'BRL' }), 1990);
   assert.equal(catalogPriceCents({ price_cents: 1990, currency: 'USD' }), null);
 

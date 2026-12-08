@@ -72,7 +72,7 @@ export function replySignature(
     tenant.attendance_settings_snapshot ?? null,
     tenant.attendance_selection_snapshot ?? null,
     ruleReference(rule),
-    tenant.vertical ?? 'agenda',
+    tenant.vertical,
     tenant.niche_template ?? null,
     tenant.addons_snapshot ?? '[]',
     tenant.schedule_mode,

@@ -104,6 +104,9 @@ export function readCatalogPrice(item: {
   }
 }
 
+/** Símbolo de cada moeda, como o cliente lê o preço (R$ 19,90). */
+const CURRENCY_SYMBOLS: Record<CatalogCurrency, string> = { BRL: 'R$', USD: 'US$', EUR: '€' };
+
 export function formatCatalogPrice(
   item: Parameters<typeof readCatalogPrice>[0],
 ): string | undefined {
@@ -111,7 +114,7 @@ export function formatCatalogPrice(
   if (!price) return;
   const whole = Math.floor(price.cents / 100);
   const decimals = String(price.cents % 100).padStart(2, '0');
-  return `${price.currency} ${BigInt(whole).toLocaleString('pt-BR')},${decimals}`;
+  return `${CURRENCY_SYMBOLS[price.currency]} ${BigInt(whole).toLocaleString('pt-BR')},${decimals}`;
 }
 
 /** Preço de um item do catálogo para exibir; serviço ou produto gratuito aparece como "Gratuito". */

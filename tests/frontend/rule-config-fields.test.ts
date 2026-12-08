@@ -96,8 +96,8 @@ test('Catálogo lista itens, guarda a ordem e oferece cadastro quando falta item
       message: '',
       canCreate: false,
       choices: [
-        { id: 'kit', name: 'Kit', details: 'Físico · BRL 90,00' },
-        { id: 'guia', name: 'Guia', details: 'Digital · BRL 30,00' },
+        { id: 'kit', name: 'Kit', details: 'Físico · R$ 90,00' },
+        { id: 'guia', name: 'Guia', details: 'Digital · R$ 30,00' },
       ],
     },
     checked: ['kit', 'guia'],

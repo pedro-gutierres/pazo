@@ -72,7 +72,6 @@ function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
     team_structure: teamStructureForPeople(r.active_people_count) ?? null,
     modules: parseWorkspaceModules({
       preset_id: r.preset_id,
-      vertical: r.vertical,
       niche_template: r.niche_template,
       addons,
     }),
@@ -302,7 +301,7 @@ export async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwne
       slug: tenant.slug,
       name: tenant.name,
       preset_id: tenant.preset_id,
-      vertical: tenant.vertical ?? 'agenda',
+      vertical: tenant.vertical,
       niche_template: tenant.niche_template ?? null,
       addons: tenant.addons ?? [],
       created_at: tenant.created_at,

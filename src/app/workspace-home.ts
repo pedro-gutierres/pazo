@@ -151,5 +151,6 @@ export async function loadWorkspaceHome(
     numbers: recipe.homeNumbers.map((id) => ({ id, value: Number(values[id] ?? 0) })),
     can_rebuild: owner && Number(facts.still_empty) === 1,
     growth: owner ? [...recipe.growsTo] : [],
+    product_requests: recipe.growsTo.length ? Number(facts.product_requests) : 0,
   };
 }

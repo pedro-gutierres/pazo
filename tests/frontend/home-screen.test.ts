@@ -28,6 +28,7 @@ function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
     ],
     can_rebuild: false,
     growth: [],
+    product_requests: 0,
     ...overrides,
   };
 }
@@ -57,9 +58,17 @@ test('Início antes da IA atender: jornada do modelo, próximo passo em destaque
   const dom = preactDom();
   try {
     const events = draw(dom.container, {
-      home: sample({ can_rebuild: true, growth: ['agenda_services_products'] }),
+      home: sample({
+        can_rebuild: true,
+        growth: ['agenda_services_products'],
+        product_requests: 3,
+      }),
     });
     const root = dom.container;
+    assert.match(
+      root.querySelector('[data-home-growth]')!.textContent!,
+      /3 clientes quiseram comprar produtos/,
+    );
     assert.equal(
       root.querySelector('#homeJourneyTitle')!.textContent,
       'Falta pouco para a IA atender',
@@ -144,6 +153,9 @@ test('Início com a IA atendendo: pendências que existem, números do dia e ata
     ]);
     assert.equal(root.querySelector('#btnHomeRebuild'), null);
     assert.equal(root.querySelector('[data-home-growth]'), null);
+    // Pode crescer, mas nenhum cliente pediu produto: o convite fica só na página Serviços.
+    draw(dom.container, { home: sample({ growth: ['agenda_services_products'] }) });
+    assert.equal(dom.container.querySelector('[data-home-growth]'), null);
   } finally {
     dom.cleanup();
   }

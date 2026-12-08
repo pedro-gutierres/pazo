@@ -2482,6 +2482,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
       canManageWorkspace: true,
     };
     panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
       ...workspaceAccess({
         vertical: 'agenda',
         niche_template: 'barbershop',
@@ -2692,6 +2693,7 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
     window.history.replaceState(null, '', '/u_test/consultorio?origem=atalho');
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
     panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
       modules: { agenda: true, followup: true },
     };
     const destinations: string[] = [];
@@ -2960,7 +2962,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
       ['Avaliação', '35 min', 'Gratuito', ''],
     );
     assert.ok(serviceRows[0].querySelector('[aria-label="Pronto para o atendimento"]'));
-    assert.match(serviceRows[1].textContent!, /EUR 125,50/);
+    assert.match(serviceRows[1].textContent!, /€ 125,50/);
     assert.ok(serviceRows[1].querySelector('[aria-label="Fora do atendimento"]'));
     assert.ok(serviceRows[2].querySelector('[data-catalog-usage="pending"]'));
     assert.match(serviceRows[2].textContent!, /Informações incompletas/);
@@ -3155,7 +3157,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     const cells = Array.from(field('catalogRows').querySelectorAll('tr > *'));
     assert.deepEqual(
       cells.map((cell) => cell.textContent),
-      ['Álbum impresso', 'EUR 129,90', 'Físico', ''],
+      ['Álbum impresso', '€ 129,90', 'Físico', ''],
     );
     assert.ok(
       cells[3].querySelector(
@@ -4994,6 +4996,7 @@ test('Conversa mostra a origem do contato só para leitura, sem venda, agendamen
       canManageWorkspace: true,
     };
     panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
       can_read_history: true,
       modules: { agenda: true, tracking: true },
     };
@@ -6077,7 +6080,10 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
+    panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
+      modules: { agenda: true },
+    };
     window.fetch = (async (path: string, init?: RequestInit) => {
       assert.match(path, /^\/api\/professionals/);
       if (init?.method === 'DELETE') {
@@ -6304,7 +6310,10 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
+    panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
+      modules: { agenda: true },
+    };
     const team: Array<{ id: number; name: string; active: number }> = [];
     const appointment = (
       id: number,
@@ -6388,7 +6397,10 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
+    panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
+      modules: { agenda: true },
+    };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/rules' && init?.method === 'POST') {
         const data = JSON.parse(String(init.body));
@@ -6578,7 +6590,10 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    panelModule(window, 'core/state').currentAccess.value = { modules: { agenda: true } };
+    panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services_products',
+      modules: { agenda: true },
+    };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         saved = {
@@ -7045,6 +7060,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     canManageBilling: true,
   };
   panelModule(window, 'core/state').currentAccess.value = {
+    preset_id: 'agenda_services_products',
     can_prepare: true,
     can_read_history: true,
     can_operate: false,

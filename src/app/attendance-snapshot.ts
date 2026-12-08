@@ -32,7 +32,7 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
     JSON.stringify([
-      tenant.vertical ?? 'agenda',
+      tenant.vertical,
       tenant.niche_template ?? null,
       tenant.addons_snapshot ?? '[]',
     ]),

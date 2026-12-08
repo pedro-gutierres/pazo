@@ -818,7 +818,7 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
     assert.match(prompt, /OFERTAS PRIORITÁRIAS DESTA REGRA/);
     assert.match(
       prompt,
-      /Limpeza Profunda[^\n]*BRL 150,00[^\n]*Pagamento antecipado[^\n]*Sinal de 30%/,
+      /Limpeza Profunda[^\n]*R\$ 150,00[^\n]*Pagamento antecipado[^\n]*Sinal de 30%/,
     );
     assert.match(prompt, /Consulta de Cortesia[^\n]*Gratuito/);
     assert.ok(
@@ -949,7 +949,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
     assert.equal(bookingError?.ok, false);
     assert.equal(bookingError?.error, 'outside_rule_not_allowed');
     // Mesmo que o modelo tente vazar o link do produto fora da regra no texto, catalogCheckoutReply bloqueia
-    return claudeText('O Kit Cuidados custa BRL 50,00. Link: https://example.test/kit');
+    return claudeText('O Kit Cuidados custa R$ 50,00. Link: https://example.test/kit');
   });
   try {
     await runInbound(env, ws.id, 'Quanto custa o Kit Cuidados? E pode agendar Limpeza Profunda?');
@@ -1153,7 +1153,8 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     agendaEnabled: true,
   }).staticPrompt;
   assert.match(neverPrompt, /NUNCA fale sobre preços ou valores no chat/);
-  assert.doesNotMatch(neverPrompt, /BRL 150,00|BRL 100,00|BRL 50,00/);
+  // O exemplo fixo de tom cita um preço; o catálogo não pode citar nenhum.
+  assert.doesNotMatch(neverPrompt, /Preço: R\$|R\$ 100,00|R\$ 50,00/);
 
   const neverLookup = executeCatalogLookup(catalog, neverFunnel, true, {});
   const limpezaNever = neverLookup.items.find((i) => i.id === 'limpeza');
@@ -1189,11 +1190,11 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     directPrompt,
     /Fale abertamente sobre os preços e valores cadastrados de forma direta/,
   );
-  assert.match(directPrompt, /BRL 150,00/);
+  assert.match(directPrompt, /Preço: R\$ 150,00/);
   const directLookup = executeCatalogLookup(catalog, directFunnel, false, {
     query: 'Limpeza Profunda',
   });
-  assert.equal(directLookup.items[0]?.price, 'BRL 150,00');
+  assert.equal(directLookup.items[0]?.price, 'R$ 150,00');
 
   // C) avaliacao: instrui avaliação presencial
   const evalFunnel: RuleDefinition = {
@@ -1219,7 +1220,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   }).staticPrompt;
   assert.match(valuePrompt, /destacando benefícios ou características descritas no catálogo/);
   const valueLookup = executeCatalogLookup(catalog, valueFunnel, false, { query: 'Kit Cuidados' });
-  assert.equal(valueLookup.items[0]?.price, 'BRL 50,00');
+  assert.equal(valueLookup.items[0]?.price, 'R$ 50,00');
   assert.match(valueLookup.items[0]?.description ?? '', /escova e creme especial/);
 });
 
@@ -2517,7 +2518,7 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
   const sent: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo, init?: RequestInit) => {
     const url = String(input);
-    if (url.includes('anthropic')) return Response.json(claudeText('O valor é BRL 99,90.'));
+    if (url.includes('anthropic')) return Response.json(claudeText('O valor é R$ 99,90.'));
     if (url.includes('elevenlabs')) {
       tts.push({ url, text: JSON.parse(String(init?.body)).text });
       return new Response('', { status: 503 });

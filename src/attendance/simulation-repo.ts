@@ -89,6 +89,24 @@ export async function completeSimulationRequest(
   return true;
 }
 
+/** Um cliente pediu produto num negócio que ainda só agenda; conta uma vez por conversa. */
+export async function recordProductRequest(
+  db: D1Database,
+  tenantId: string,
+  conversationId: string,
+) {
+  await db
+    .prepare(
+      'INSERT OR IGNORE INTO attendance_product_requests(tenant_id,conversation_id) VALUES(?1,?2)',
+    )
+    .bind(tenantId, conversationId)
+    .run();
+}
+
+/** Expressão SQL: em quantas conversas clientes pediram produto. */
+export const productRequestsSql = (tenantExpr: string) =>
+  `(SELECT count(*) FROM attendance_product_requests pr WHERE pr.tenant_id=${tenantExpr})`;
+
 /** Expressão SQL: o negócio já testou o atendimento como cliente pelo menos uma vez. */
 export const attendanceTestedSql = (tenantExpr: string) =>
   `EXISTS (SELECT 1 FROM attendance_milestones am WHERE am.tenant_id=${tenantExpr} AND am.first_simulated_at IS NOT NULL)`;
