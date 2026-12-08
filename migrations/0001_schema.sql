@@ -375,7 +375,7 @@ CREATE TABLE agenda_service_details (
   item_id TEXT NOT NULL,
   duration TEXT,
   modality TEXT CHECK(modality IS NULL OR modality IN ('presencial','online','ambos')),
-  advance_payment INTEGER NOT NULL DEFAULT 0 CHECK(advance_payment IN (0,1)),
+  deposit_percent INTEGER NOT NULL DEFAULT 0 CHECK(deposit_percent BETWEEN 0 AND 100),
   payment_methods_json TEXT CHECK(payment_methods_json IS NULL OR (json_valid(payment_methods_json) AND json_type(payment_methods_json)='array')),
   payment_instructions TEXT,
   PRIMARY KEY (tenant_id, item_id),
@@ -651,7 +651,8 @@ CREATE TABLE appointments (
   contact_name TEXT NOT NULL,
   service_name TEXT,
   scheduled_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','confirmed','completed','no_show','canceled')),
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('awaiting_payment','scheduled','confirmed','completed','no_show','canceled')),
+  cancel_reason TEXT CHECK(cancel_reason IS NULL OR cancel_reason IN ('payment_expired')),
   notes TEXT,
   duration TEXT DEFAULT '30 min',
   confirmed_at TEXT,
@@ -663,7 +664,7 @@ CREATE TABLE appointments (
   created_by_name TEXT,
   origin_conversation_id TEXT REFERENCES conversations(id),
   origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
-, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','paid')));
+, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','deposit_paid','paid')));
 CREATE INDEX idx_appointments_contact_id ON appointments(tenant_id, contact_id) WHERE contact_id IS NOT NULL;
 -- [6. CRM & Follow-up]
 CREATE TABLE crm_tags (
@@ -709,12 +710,15 @@ CREATE TABLE charges (
   subject_name TEXT NOT NULL,
   amount_cents INTEGER CHECK(amount_cents IS NULL OR amount_cents > 0),
   method TEXT NOT NULL DEFAULT 'pix' CHECK(method IN ('pix','card_on_delivery','cash','link','provider')),
-  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','informed','confirmed','discarded')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','informed','confirmed','discarded','expired')),
   proof_media_id TEXT,
   proof_reference TEXT,
   proof_data_json TEXT,
-  provider TEXT,
+  provider TEXT CHECK(provider IS NULL OR provider IN ('mercadopago')),
+  provider_kind TEXT CHECK(provider_kind IS NULL OR provider_kind IN ('pix','link')),
   provider_ref TEXT,
+  provider_url TEXT,
+  expires_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   resolved_at TEXT
@@ -724,6 +728,7 @@ CREATE UNIQUE INDEX charges_informed_subject
   WHERE status='informed';
 CREATE INDEX charges_tenant_status ON charges(tenant_id, status, created_at, id);
 CREATE INDEX idx_charges_proof_ref ON charges(tenant_id, proof_reference) WHERE proof_reference IS NOT NULL;
+CREATE INDEX idx_charges_provider_due ON charges(expires_at) WHERE status='pending' AND provider IS NOT NULL;
 CREATE TRIGGER crm_charge_new_cycle AFTER INSERT ON charges
 WHEN NEW.status='informed' AND NEW.conversation_id IS NOT NULL
 BEGIN
@@ -1799,7 +1804,8 @@ CREATE TABLE orders (
   channel TEXT CHECK(channel IS NULL OR channel IN ('whatsapp','instagram','manual')),
   customer_name TEXT,
   customer_phone TEXT,
-  status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','preparing','out','ready','done','canceled')),
+  status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('awaiting_payment','new','preparing','out','ready','done','canceled')),
+  cancel_reason TEXT CHECK(cancel_reason IS NULL OR cancel_reason IN ('payment_expired')),
   fulfillment_type TEXT NOT NULL DEFAULT 'delivery' CHECK(fulfillment_type IN ('delivery','pickup')),
   delivery_zone_id TEXT REFERENCES order_delivery_zones(id) ON DELETE SET NULL,
   delivery_zone_name TEXT,

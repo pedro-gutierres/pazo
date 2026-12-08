@@ -23,7 +23,8 @@ import {
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
   seedOrdersAttendanceStatement,
-  syncOrderPaymentFromCharge,
+  settleOrderCharge,
+  orderPaymentSubject,
 } from './orders-service';
 import { executeOrdersTool, ORDERS_AI_TOOLS } from './orders-tools';
 
@@ -40,7 +41,8 @@ export {
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
   seedOrdersAttendanceStatement,
-  syncOrderPaymentFromCharge,
+  settleOrderCharge,
+  orderPaymentSubject,
 };
 
 function buildOrdersPromptInstructions(ctx: VerticalPromptContext): string {

@@ -80,7 +80,9 @@ async function createWorkspace(
   const code = await createRegistrationVerification(env.DB, email, env.AUTH_SECRET!);
   const verify = await api(env, '/api/auth/register/verify', '', { email, code });
   assert.equal(verify.status, 200);
-  const { verificationToken } = (await verify.json()) as { verificationToken: string };
+  const { verificationToken } = (await verify.json()) as {
+    verificationToken: string;
+  };
   const register = await api(env, '/api/auth/register', '', {
     email,
     password: 'Password123!',
@@ -103,7 +105,9 @@ async function createWorkspace(
     ),
   );
   assert.equal(created.status, 201);
-  const { workspace } = (await created.json()) as { workspace: { id: string; slug: string } };
+  const { workspace } = (await created.json()) as {
+    workspace: { id: string; slug: string };
+  };
 
   const entered = await api(env, `/${userSlug}/${workspace.slug}`, accountCookie);
   assert.equal(entered.status, 200);
@@ -347,7 +351,7 @@ function baseCatalog(): CatalogItem[] {
       currency: 'BRL',
       checked: true,
       note: 'Procedimento completo de limpeza.',
-      advance_payment: true,
+      deposit_percent: 30,
       payment_methods: ['Pix'],
       payment_instructions: 'Sinal de 30% via Pix antes do atendimento.',
     },
@@ -526,7 +530,9 @@ test('Atendimento comum é lido na produção e no simulador junto com a oferta 
   assert.equal(invalid.status, 400);
   const saved = await api(env, url, ws.cookie, body, 'PUT');
   assert.equal(saved.status, 200);
-  const { settings } = (await saved.json()) as { settings: { updated_at: string } };
+  const { settings } = (await saved.json()) as {
+    settings: { updated_at: string };
+  };
   assert.ok(settings.updated_at);
   const stale = await api(env, url, ws.cookie, { ...body, faq_items: [] }, 'PUT');
   assert.equal(stale.status, 409);
@@ -571,7 +577,9 @@ for (const vertical of ['agenda', 'store'] as const) {
     };
     const saved = await api(env, endpoint, ws.cookie, input, 'PUT');
     assert.equal(saved.status, 200, await saved.clone().text());
-    const { selection } = (await saved.json()) as { selection: { updated_at: string } };
+    const { selection } = (await saved.json()) as {
+      selection: { updated_at: string };
+    };
     assert.equal((await api(env, endpoint, ws.cookie, input, 'PUT')).status, 409);
     assert.deepEqual(await (await api(env, endpoint, ws.cookie)).json(), { selection });
     const { access } = (await (await api(env, '/api/onboarding', ws.cookie)).json()) as any;
@@ -818,7 +826,7 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
     assert.match(prompt, /OFERTAS PRIORITÁRIAS DESTA REGRA/);
     assert.match(
       prompt,
-      /Limpeza Profunda[^\n]*R\$ 150,00[^\n]*Pagamento antecipado[^\n]*Sinal de 30%/,
+      /Limpeza Profunda[^\n]*R\$ 150,00[^\n]*Sinal de 30% do preço para reservar/,
     );
     assert.match(prompt, /Consulta de Cortesia[^\n]*Gratuito/);
     assert.ok(
@@ -1828,7 +1836,12 @@ test('9. Horários livres: produção e simulador consultam a mesma agenda real,
   const before = await appointmentCount();
 
   const consult = async (run: () => Promise<unknown>) => {
-    const seen: { tools: string[]; system: string; outside?: string; free?: unknown } = {
+    const seen: {
+      tools: string[];
+      system: string;
+      outside?: string;
+      free?: unknown;
+    } = {
       tools: [],
       system: '',
     };
@@ -2163,7 +2176,10 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
     'PATCH',
   );
   assert.equal(patchRes.status, 200);
-  const patchData = (await patchRes.json()) as { success: boolean; config: BotConfig };
+  const patchData = (await patchRes.json()) as {
+    success: boolean;
+    config: BotConfig;
+  };
   assert.equal(patchData.success, true);
   assert.deepEqual(patchData.config.offerings, ['online_services']);
   assert.equal(patchData.config.hours_mode, 'always');

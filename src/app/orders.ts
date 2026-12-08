@@ -15,5 +15,5 @@ export const removeMenuOptionGroup = ordersOperations.removeOptionGroup;
 export const listWorkspaceOrders = ordersOperations.listOrders;
 export const createManualOrder = ordersOperations.createManualOrder;
 export const advanceOrderStatus = ordersOperations.advanceOrderStatus;
-export const syncOrderPaymentFromCharge = ordersOperations.syncOrderPaymentFromCharge;
+export const settleOrderCharge = ordersOperations.settleOrderCharge;
 export const seedOrdersAttendanceStatement = ordersOperations.seedAttendanceStatement;

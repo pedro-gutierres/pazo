@@ -35,7 +35,7 @@ export const catalogItemBody = v.strictObject({
   duration: text,
   modality: text,
   professional_ids: v.optional(v.array(v.number())),
-  advance_payment: flag,
+  deposit_percent: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(100))),
   payment_methods: v.optional(v.array(v.string())),
   payment_instructions: text,
   // Produto

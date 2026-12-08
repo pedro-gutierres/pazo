@@ -169,7 +169,13 @@ export function parseAppointmentConflictQuery(params: URLSearchParams): Appointm
   return parsed.output;
 }
 
-export type AppointmentStatus = 'scheduled' | 'confirmed' | 'canceled' | 'completed' | 'no_show';
+export type AppointmentStatus =
+  | 'awaiting_payment'
+  | 'scheduled'
+  | 'confirmed'
+  | 'canceled'
+  | 'completed'
+  | 'no_show';
 
 export interface AppointmentItem {
   id: number;

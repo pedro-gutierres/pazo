@@ -49,7 +49,7 @@ export const agendaVertical: VerticalDefinition = {
       upsertAgendaServiceDetailStatement(db, tenantId, item.id, revision, {
         duration: item.duration ?? null,
         modality: item.modality ?? null,
-        advancePayment: item.advance_payment === true,
+        depositPercent: item.deposit_percent ?? 0,
         paymentMethods: item.payment_methods ?? null,
         paymentInstructions: item.payment_instructions ?? null,
       }),

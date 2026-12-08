@@ -32,7 +32,7 @@ interface CatalogItemRow {
   price_type: CatalogPriceType;
   duration: string | null;
   modality: ServiceModality | null;
-  advance_payment: number | null;
+  deposit_percent: number | null;
   payment_methods_json: string | null;
   service_payment_instructions: string | null;
   checkout_url: string | null;
@@ -49,7 +49,7 @@ export function catalogItemsJsonSql(tenantExpr: string) {
     'id',c.id,'vertical',c.vertical,'kind',c.kind,'name',c.name,
     'category',c.category,'note',c.note,'photo_media_id',c.photo_media_id,
     'available',c.available,'price_cents',c.price_cents,'currency',c.currency,'price_type',c.price_type,
-    'duration',asd.duration,'modality',asd.modality,'advance_payment',asd.advance_payment,
+    'duration',asd.duration,'modality',asd.modality,'deposit_percent',asd.deposit_percent,
     'payment_methods_json',asd.payment_methods_json,'service_payment_instructions',asd.payment_instructions,
     'checkout_url',spd.checkout_url,'no_checkout_url',spd.no_checkout_url,
     'product_payment_instructions',spd.payment_instructions,'fulfillment',spd.fulfillment,
@@ -107,7 +107,7 @@ export function parseCatalogItems(json: unknown): StoredCatalogItem[] {
       ...(row.modality != null ? { modality: row.modality } : {}),
       ...(row.checkout_url != null ? { checkout_url: row.checkout_url } : {}),
       ...(row.no_checkout_url === 1 ? { no_checkout_url: true } : {}),
-      ...(row.advance_payment === 1 ? { advance_payment: true } : {}),
+      ...(row.deposit_percent ? { deposit_percent: row.deposit_percent } : {}),
       ...(methods ? { payment_methods: methods } : {}),
       ...(paymentInstructions != null ? { payment_instructions: paymentInstructions } : {}),
       ...(row.fulfillment != null ? { fulfillment: row.fulfillment } : {}),

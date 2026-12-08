@@ -132,6 +132,8 @@ function pendingText(item: HomePending) {
       return n === 1
         ? '1 orçamento enviado ficou sem resposta'
         : `${n} orçamentos enviados ficaram sem resposta`;
+    case 'online_payments':
+      return `Você já conferiu ${n} Pix à mão. Quer que o Mercado Pago confira por você?`;
   }
 }
 
@@ -140,6 +142,7 @@ const pendingAction: Record<HomePending['id'], string> = {
   waiting_conversations: 'Responder',
   channel_down: 'Reconectar',
   stalled_quotes: 'Ver orçamentos',
+  online_payments: 'Conectar',
 };
 
 function Journey({ home, actions }: { home: WorkspaceHome; actions: HomeScreenActions }) {

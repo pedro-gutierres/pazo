@@ -1,4 +1,9 @@
-export { chargeResolutionBody, type ChargeResolutionInput } from './charges-contract';
+export {
+  chargeResolutionBody,
+  paymentLinkBody,
+  type ChargeResolutionInput,
+  type PaymentLinkInput,
+} from './charges-contract';
 export {
   ChargeError,
   confirmOrderDeliveryChargeStatement,
@@ -23,3 +28,15 @@ export {
   type ProofVerificationExpected,
   type ProofVerificationResult,
 } from './receipt-reader';
+export {
+  attachProviderLink,
+  countManuallyConfirmedCharges,
+  createPendingCharge,
+  discardSubjectChargesStatement,
+  expireDueProviderCharges,
+  openSubjectCharge,
+  providerChargeById,
+  settleProviderCharge,
+  type ProviderChargeRow,
+  type ProviderName,
+} from './provider-charges-repo';

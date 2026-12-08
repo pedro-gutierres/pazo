@@ -9,6 +9,7 @@ const EXPR = '$' + '{...}';
 type ExceptionCategory =
   | 'rotina de manutenção ou fila sobre todos os negócios'
   | 'webhook da Stripe'
+  | 'aviso de integração que chega sem o negócio'
   | 'linha localizada antes por negócio e atualizada por ID interno ou lease_token'
   | 'chave globalmente única no schema'
   | 'SQL dinâmico cujo WHERE já inclui tenant_id';
@@ -58,6 +59,13 @@ const TABLE_REFERENCE =
 
 const EXCEPTIONS: TenantScopeException[] = [
   // src/integrations/
+  {
+    file: 'src/integrations/integration-connections-repo.ts',
+    snippet: 'SELECT * FROM integration_connections WHERE provider=?1 AND external_account_id=?2',
+    category: 'aviso de integração que chega sem o negócio',
+    reason:
+      'O aviso do Mercado Pago só traz a conta do vendedor; a cobrança confere o negócio depois.',
+  },
   {
     file: 'src/integrations/integration-events-repo.ts',
     snippet: "SELECT id FROM integration_events WHERE status='pending' AND next_attempt_at<=?1",

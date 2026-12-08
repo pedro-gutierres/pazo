@@ -129,7 +129,7 @@ export function parseItem(
           'pricing',
           'modality',
           'professional_ids',
-          'advance_payment',
+          'deposit_percent',
           'payment_methods',
           'payment_instructions',
         ]
@@ -204,8 +204,15 @@ export function parseItem(
         'Escolha a modalidade do serviço (Presencial, Online ou Presencial e Online).',
       );
     }
-    const advancePayment =
-      pricing === 'paid' && (body.advance_payment ?? before?.advance_payment) === true;
+    // Sinal: percentual do preço cobrado antes (1–100), só em serviço pago com preço fixo.
+    const depositPercent =
+      pricing === 'paid' && (item.price_type ?? 'fixed') === 'fixed'
+        ? ((body.deposit_percent === undefined ? before?.deposit_percent : body.deposit_percent) ??
+          0)
+        : 0;
+    if (!Number.isInteger(depositPercent) || depositPercent < 0 || depositPercent > 100)
+      throw new RuleInputError('Informe o sinal de 0 a 100% do preço.');
+    const advancePayment = depositPercent > 0;
     const methods =
       body.payment_methods ?? (advancePayment ? before?.payment_methods : undefined) ?? [];
     if (
@@ -221,7 +228,7 @@ export function parseItem(
       modality,
       ...(advancePayment
         ? {
-            advance_payment: true,
+            deposit_percent: depositPercent,
             payment_methods: [...new Set(methods)],
             payment_instructions: text(
               body.payment_instructions === undefined

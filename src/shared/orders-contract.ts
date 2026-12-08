@@ -3,7 +3,15 @@ import * as v from 'valibot';
 // Contratos, tipos e cálculos puros de Pedidos (vertical `orders`).
 // Roda no Worker e no painel: não importe nada do backend.
 
-export const ORDER_STATUSES = ['new', 'preparing', 'out', 'ready', 'done', 'canceled'] as const;
+export const ORDER_STATUSES = [
+  'awaiting_payment',
+  'new',
+  'preparing',
+  'out',
+  'ready',
+  'done',
+  'canceled',
+] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_FULFILLMENT_TYPES = ['delivery', 'pickup'] as const;
@@ -97,7 +105,11 @@ export interface OrderItemRecord {
 
 export interface OrderProofSummary {
   charge_id: string;
-  charge_status: 'pending' | 'informed' | 'confirmed' | 'discarded';
+  charge_status: 'pending' | 'informed' | 'confirmed' | 'discarded' | 'expired';
+  /** Serviço que recebeu (pagamento online); `null` quando o Pix é conferido à mão. */
+  provider: 'mercadopago' | null;
+  /** Link de pagamento ainda valendo, para mandar de novo. */
+  payment_url: string | null;
   amount_cents: number | null;
   proof_reference: string | null;
   recipient_name: string | null;
@@ -134,6 +146,8 @@ export interface OrderRecord {
   dispatched_at: string | null;
   completed_at: string | null;
   canceled_at: string | null;
+  /** `payment_expired`: o link de pagamento venceu sem pagamento. */
+  cancel_reason: 'payment_expired' | null;
   items: OrderItemRecord[];
   proof: OrderProofSummary | null;
 }
@@ -193,6 +207,8 @@ export function nextOrderStatus(
 
 export function orderStatusLabel(status: OrderStatus): string {
   switch (status) {
+    case 'awaiting_payment':
+      return 'Esperando pagamento';
     case 'new':
       return 'Novo';
     case 'preparing':

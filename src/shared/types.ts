@@ -80,6 +80,7 @@ export interface Env {
   MP_CLIENT_ID?: string; // app do Pazo no Mercado Pago (OAuth)
   MP_CLIENT_SECRET?: string;
   MP_WEBHOOK_SECRET?: string; // assinatura dos avisos do Mercado Pago
+  MP_TEST_MODE?: string; // "1": o login devolve tokens de teste (contas de teste do Mercado Pago)
   GOOGLE_OAUTH_CLIENT_ID?: string; // app do Pazo no Google Cloud (Google Agenda)
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
 }
@@ -378,7 +379,8 @@ export interface CatalogItem {
   modality?: ServiceModality;
   checkout_url?: string;
   no_checkout_url?: boolean;
-  advance_payment?: boolean;
+  /** Sinal cobrado antes, em % do preço (1–100); ausente = sem sinal. */
+  deposit_percent?: number;
   payment_methods?: string[];
   payment_instructions?: string;
   fulfillment?: string;

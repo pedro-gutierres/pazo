@@ -15,6 +15,7 @@ import { enforceCsrfProtection } from './csrf';
 import { handleInstagramConnect } from './instagram-connect-routes';
 import { handleInstagramMedia, handleInstagramWebhook } from './instagram-webhook-routes';
 import { handleIntegrationsRoutes, isIntegrationsUrl } from './integrations-routes';
+import { handleMercadoPagoWebhook } from './integrations-webhook-routes';
 import { handleMediaRoutes } from './media-routes';
 import { handleOrdersRoutes } from './orders-routes';
 import { handleQuotesRoutes } from './quotes-routes';
@@ -208,18 +209,15 @@ export async function dispatchRequest(
 async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const isSecure = url.protocol === 'https:';
-  if (
-    env.ASSETS &&
-    (request.method === 'GET' || request.method === 'HEAD') &&
-    (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/'))
-  ) {
+  const asset = url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/');
+  if (env.ASSETS && (request.method === 'GET' || request.method === 'HEAD') && asset)
     return env.ASSETS.fetch(request);
-  }
   if (url.pathname === '/api/webhooks/stripe') return handleStripeWebhookRoute(request, env, ctx);
-  const instagramWebhook = await handleInstagramWebhook(request, env, url);
-  if (instagramWebhook) return instagramWebhook;
-  const instagramMedia = await handleInstagramMedia(request, env, url);
-  if (instagramMedia) return instagramMedia;
+  const webhook =
+    (await handleMercadoPagoWebhook(request, env, url, ctx)) ??
+    (await handleInstagramWebhook(request, env, url)) ??
+    (await handleInstagramMedia(request, env, url));
+  if (webhook) return webhook;
   const portal = await resolvePortalHost(url, env.DB, env);
   if (portal.kind === 'unknown_subdomain') {
     if (url.pathname.startsWith('/api/')) {

@@ -59,6 +59,44 @@ export function findIntegrationConnection(
     .first<IntegrationConnectionRow>();
 }
 
+/**
+ * Ligações ativas de uma conta do serviço (o aviso diz só a conta). Em geral uma; a mesma conta
+ * do Mercado Pago pode estar ligada a mais de um negócio do mesmo dono.
+ */
+export async function connectionsForExternalAccount(
+  db: D1Database,
+  provider: IntegrationProvider,
+  externalAccountId: string,
+) {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM integration_connections
+      WHERE provider=?1 AND external_account_id=?2 AND status='connected'
+      ORDER BY id LIMIT 20`,
+    )
+    .bind(provider, externalAccountId)
+    .all<IntegrationConnectionRow>();
+  return results;
+}
+
+/** Ajustes da ligação (JSON pequeno, validado por quem chama). */
+export async function saveIntegrationSettings(
+  db: D1Database,
+  tenantId: string,
+  id: number,
+  settingsJson: string,
+  now: number,
+) {
+  const result = await db
+    .prepare(
+      `UPDATE integration_connections SET settings_json=?3, updated_at=?4
+      WHERE id=?1 AND tenant_id=?2`,
+    )
+    .bind(id, tenantId, settingsJson, now)
+    .run();
+  return result.meta.changes === 1;
+}
+
 /** Todas as ligações do negócio (uma por serviço e dono: o total é pequeno e fixo). */
 export async function listIntegrationConnections(db: D1Database, tenantId: string) {
   const { results } = await db

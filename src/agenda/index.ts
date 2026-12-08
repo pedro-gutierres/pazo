@@ -107,3 +107,7 @@ export {
   formatProfessionalDailySchedule,
   syncSoloProfessional,
 } from './solo';
+export {
+  releaseAwaitingAppointment,
+  settleAppointmentDeposit,
+} from './appointment-payments-repo';

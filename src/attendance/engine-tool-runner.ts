@@ -3,6 +3,7 @@ import { formatBookingTime } from '../catalog';
 import { qualificationSteps, ruleWhatsAppLink, supportSteps } from '../rules';
 import { validLocalDate } from '../shared/dates';
 import { logInfo } from '../shared/log';
+import { formatBrlCents } from '../shared/orders-contract';
 import {
   cleanString,
   PAYMENT_CLAIM_REPLY,
@@ -54,6 +55,7 @@ export async function executeEngineTool(
       contactId: input.contactId,
       catalog,
       allowCatalogActions,
+      onlinePayment: input.onlinePayment,
     });
     if (verticalOutcome) {
       return {
@@ -303,7 +305,9 @@ export async function executeEngineTool(
         state.canonicalReply =
           booking.message ||
           `📅 ${validService.name} · ${formatBookingTime(booking.scheduledAt ?? scheduledAt)} · com ${booking.professionalName}`;
-        if (isMeeting && meeting?.room_link) {
+        if (booking.payment) {
+          state.canonicalLink = `Para guardar o horário, pague ${formatBrlCents(booking.payment.amountCents)} por este link (vale ${booking.payment.validFor}). Aceita Pix e cartão: ${booking.payment.url}`;
+        } else if (isMeeting && meeting?.room_link) {
           state.canonicalLink = simulation
             ? 'Link da sala (exemplo): https://example.com/sala'
             : 'Link da sala: ' + meeting.room_link;
@@ -321,7 +325,16 @@ export async function executeEngineTool(
         professional_name: booking.professionalName,
         outside_hours: booking.outsideHours,
         outside_hours_instruction: booking.outsideHoursInstruction,
-        room_link_will_be_attached: Boolean(booking.ok && isMeeting && meeting?.room_link),
+        room_link_will_be_attached: Boolean(
+          booking.ok && !booking.payment && isMeeting && meeting?.room_link,
+        ),
+        ...(booking.payment
+          ? {
+              payment_link_will_be_attached: true,
+              awaiting_payment: true,
+              deposit: formatBrlCents(booking.payment.amountCents),
+            }
+          : {}),
         next_offer: booking.nextOffer
           ? {
               scheduled_at: booking.nextOffer.scheduledAt,

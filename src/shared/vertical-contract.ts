@@ -1,3 +1,4 @@
+import type { OnlinePaymentPort } from './online-payment-contract';
 import type * as v from 'valibot';
 import type { CatalogItem, StoredCatalogItem } from './types';
 import { GROWTH_ADDONS, VERTICAL_CLIENT_REGISTRY } from './vertical-definitions';
@@ -31,11 +32,8 @@ export interface VerticalOverviewCard {
   metric: string;
 }
 
-export interface VerticalIntegrationSuggestion {
-  id: string;
-  label: string;
-  available: boolean;
-}
+/** Serviços de fora que o tipo de negócio sugere, na ordem de destaque em Conexões. */
+export type SuggestedIntegration = 'mercadopago' | 'google_calendar' | 'shopify';
 
 export interface VerticalSimulationExample {
   personaLabel: string;
@@ -49,7 +47,11 @@ export interface VerticalNicheTemplate {
   vocabularyOverride?: Partial<VerticalVocabulary>;
   defaultAddons?: readonly GrowthAddonId[];
   professionalRegistryLabel?: string;
-  sampleCatalog?: ReadonlyArray<{ name: string; category?: string; price_cents?: number }>;
+  sampleCatalog?: ReadonlyArray<{
+    name: string;
+    category?: string;
+    price_cents?: number;
+  }>;
   simulationExample?: VerticalSimulationExample;
 }
 
@@ -61,7 +63,7 @@ export interface VerticalClientDefinition {
   /** true apenas para verticais que mantêm regras de qualificação por canal (ex.: Consultivo). */
   usesChannelRules?: boolean;
   overviewCards: readonly VerticalOverviewCard[];
-  suggestedIntegrations: readonly VerticalIntegrationSuggestion[];
+  suggestedIntegrations: readonly SuggestedIntegration[];
   asksSoloOrTeam: boolean;
   defaultAddons: readonly GrowthAddonId[];
   nicheTemplates: readonly VerticalNicheTemplate[];
@@ -97,6 +99,8 @@ export interface VerticalToolContext {
   contactId?: string | null;
   catalog?: readonly CatalogItem[];
   allowCatalogActions?: boolean;
+  /** Cobrança online (link com Pix e cartão). Só existe com o serviço de pagamento ligado. */
+  onlinePayment?: OnlinePaymentPort;
 }
 
 export interface VerticalToolOutcome {

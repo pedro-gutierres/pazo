@@ -297,7 +297,7 @@ function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
     customDelivery: item?.kind !== 'digital' && Boolean(item?.fulfillment?.trim()),
     noCheckout: item?.no_checkout_url === true,
     pricing: values.pricing ?? '',
-    advance: item?.advance_payment === true,
+    deposit: item?.deposit_percent ?? 0,
     professionals: professionalList(item ? new Set(item.professional_ids) : undefined),
     agenda: Boolean(data.agenda),
     pricingHelp: serviceHelp.pricing(data.team_structure ?? workspaceTeamStructure()),
@@ -373,8 +373,9 @@ async function submit() {
   const info = pageInfo();
   const body = Object.fromEntries<FormDataEntryValue | boolean>(values);
   if (values.has('no_checkout_url')) body.no_checkout_url = true;
-  const advancePayment = values.get('advance_payment') === 'yes';
-  delete body.advance_payment;
+  const depositPercent = Number(values.get('deposit_percent') ?? 0) || 0;
+  const advancePayment = depositPercent > 0;
+  delete body.deposit_percent;
   delete body.payment_methods;
   delete body.professional;
   const version = revision;
@@ -433,7 +434,7 @@ async function submit() {
         ? {
             kind: 'service',
             professional_ids: selectedProfessionals,
-            advance_payment: advancePayment,
+            deposit_percent: depositPercent,
             ...(advancePayment
               ? {
                   payment_methods: values
@@ -522,9 +523,9 @@ const actions: CatalogScreenActions = {
     view.editor.pricing = pricing;
     draw();
   },
-  onAdvance: (advance) => {
+  onDeposit: (percent) => {
     if (!view.editor) return;
-    view.editor.advance = advance;
+    view.editor.deposit = percent;
     draw();
   },
   onPriceType: (priceType) => {

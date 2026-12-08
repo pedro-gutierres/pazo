@@ -67,8 +67,8 @@ test('Catálogo indica o campo com tipo inválido ou desconhecido sem alterar o 
     [
       'PATCH',
       service,
-      { kind: 'service', page: 'services', advance_payment: 'yes' },
-      'advance_payment',
+      { kind: 'service', page: 'services', deposit_percent: 120 },
+      'deposit_percent',
     ],
     [
       'PATCH',

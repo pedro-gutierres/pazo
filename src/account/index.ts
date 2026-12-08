@@ -107,6 +107,7 @@ export {
 } from './pages-service';
 export {
   mainPortalOrigin,
+  resolveBaseDomain,
   resolvePortalHost,
   teamPortalOrigin,
   type RequestPortalContext,

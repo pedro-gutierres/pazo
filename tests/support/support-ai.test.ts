@@ -127,7 +127,7 @@ test('simulation shares unified engine with tools, fictional booking markers, an
         kind: 'service' as const,
         pricing: 'paid' as const,
         price: '100',
-        advance_payment: true,
+        deposit_percent: 100,
         payment_methods: ['Pix'],
         payment_instructions: 'Pague metade antes da consulta.',
       },
@@ -191,7 +191,7 @@ test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado
       price: '100',
       currency: 'BRL' as const,
       duration: '30 min',
-      advance_payment: true,
+      deposit_percent: 100,
       payment_methods: ['Pix'],
       payment_instructions: 'Sinal de 30% antes da revisão.',
     },
@@ -245,11 +245,10 @@ test('Consulta de catálogo prioriza itens da regra, mostra pagamento antecipado
     ],
   );
 
-  const serviceInfo = executeCatalogLookup(catalog, sellFunnel, true, { query: 'Revisão' });
-  assert.match(
-    serviceInfo.items[0].advance_payment ?? '',
-    /Pagamento antecipado.*Pix.*Sinal de 30%/,
-  );
+  const serviceInfo = executeCatalogLookup(catalog, sellFunnel, true, {
+    query: 'Revisão',
+  });
+  assert.match(serviceInfo.items[0].deposit ?? '', /Pagamento antecipado.*Pix.*Sinal de 30%/);
 
   const blockedLink = executeGetCheckoutLink(catalog, sellFunnel, false, {
     product_name: 'Volume avulso',

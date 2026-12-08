@@ -5,6 +5,7 @@ import {
   type OrderPaymentMethod,
   type OrderPaymentStatus,
 } from '../../shared/orders-contract';
+import { onlinePaymentPayload } from '../../shared/online-payment-contract';
 import type { VerticalToolContext, VerticalToolOutcome } from '../../shared/vertical-contract';
 import { getOrdersAttendance, listDeliveryZones, listOptionGroups } from './orders-config-repo';
 import {
@@ -14,6 +15,7 @@ import {
   saveOrderDraft,
   type OrderDraftRecord,
 } from './orders-repo';
+import { releaseAwaitingOrder } from './orders-payments-repo';
 import { handleOrderAddressTool, handleOrderReceiptTool } from './orders-tool-handlers';
 import {
   buildValidatedOrderItems,
@@ -371,6 +373,9 @@ export async function executeOrdersTool(
 
     const paymentStatus: OrderPaymentStatus =
       paymentMethod === 'cash' || paymentMethod === 'card_on_delivery' ? 'on_delivery' : 'pending';
+    // Com pagamento online, Pix e link viram um link do serviço; o pedido espera o pagamento.
+    const online = paymentStatus === 'pending' ? ctx.onlinePayment : undefined;
+    const chargeCents = depositCents && depositCents > 0 ? depositCents : totalCents;
     const summary = formatOrderCartSummary(
       items,
       fulfillment,
@@ -382,6 +387,17 @@ export async function executeOrdersTool(
     const estimatedMinutes = zone?.estimated_minutes ?? attendance.prep_time_minutes;
 
     if (ctx.mode === 'simulation') {
+      const link =
+        online && chargeCents > 0
+          ? await online.requestLink({
+              subjectType: 'order',
+              subjectId: 'sim-order-1',
+              subjectName: 'Pedido #101',
+              amountCents: chargeCents,
+              contactId: null,
+              conversationId: null,
+            })
+          : null;
       return {
         payload: {
           ok: true,
@@ -391,8 +407,14 @@ export async function executeOrdersTool(
           ...summary,
           deposit_cents: depositCents,
           estimated_minutes: estimatedMinutes,
-          pix_key: paymentMethod === 'pix' ? attendance.pix_key || null : null,
-          message: `Pedido #101 simulado com sucesso! Total: ${formatBrlCents(totalCents)}. Tempo estimado: ${estimatedMinutes} min.`,
+          ...(link
+            ? onlinePaymentPayload(link)
+            : {
+                pix_key: paymentMethod === 'pix' ? attendance.pix_key || null : null,
+              }),
+          message: link
+            ? `Pedido #101 simulado. Mande o link de pagamento; o pedido vai para a cozinha quando o pagamento entrar.`
+            : `Pedido #101 simulado com sucesso! Total: ${formatBrlCents(totalCents)}. Tempo estimado: ${estimatedMinutes} min.`,
         },
       };
     }
@@ -415,6 +437,7 @@ export async function executeOrdersTool(
       totalCents,
       paymentMethod,
       paymentStatus,
+      status: online && chargeCents > 0 ? 'awaiting_payment' : 'new',
       changeForCents: paymentMethod === 'cash' ? changeForCents : null,
       depositCents,
       notes: cleanOrderStr(args.notes, 500) || currentDraft.notes || null,
@@ -428,6 +451,32 @@ export async function executeOrdersTool(
         notes: item.notes,
       })),
     });
+
+    if (created.status === 'awaiting_payment' && online) {
+      const link = await online.requestLink({
+        subjectType: 'order',
+        subjectId: created.id,
+        subjectName: `Pedido #${created.order_number}`,
+        amountCents: chargeCents,
+        contactId: ctx.contactId ?? null,
+        conversationId: ctx.conversationId ?? null,
+      });
+      if (link) {
+        return {
+          payload: {
+            ok: true,
+            order_id: created.id,
+            order_number: created.order_number,
+            ...summary,
+            deposit_cents: depositCents,
+            estimated_minutes: estimatedMinutes,
+            ...onlinePaymentPayload(link),
+            message: `Pedido #${created.order_number} registrado. Mande o link de pagamento (vale ${link.validFor}). O pedido vai para a cozinha assim que o pagamento entrar; se o link vencer, o pedido é cancelado.`,
+          },
+        };
+      }
+      await releaseAwaitingOrder(ctx.db, ctx.tenantId, created.id);
+    }
 
     return {
       payload: {

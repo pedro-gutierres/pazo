@@ -25,8 +25,7 @@ import type { ResolvedRule } from '../rules';
 import { findRule, qualificationSteps, ruleReference } from '../rules';
 import { loadBusinessAttendance } from './attendance-loader';
 import { businessAttendanceId, verticalUsesChannelRules } from '../shared/vertical-contract';
-import { askContactSimulation } from './simulation-ai';
-import type { ResolveRegisteredAttendance } from './reply-engine';
+import { askContactSimulation, type SimulationHooks } from './simulation-ai';
 import { redactAssistantText } from './text';
 import { prepareSimulationMedia, type SimulationFile } from './simulation-upload';
 import {
@@ -51,7 +50,7 @@ export async function runAttendanceSimulation(
   env: Env,
   { tenant, user }: SimulationBusiness,
   input: { body: Record<string, unknown>; file: SimulationFile | null },
-  resolveRegistered?: ResolveRegisteredAttendance,
+  hooks: SimulationHooks = {},
 ): Promise<unknown> {
   const { body, file } = input;
   const requestId = body.requestId;
@@ -236,7 +235,7 @@ export async function runAttendanceSimulation(
       rule,
       returningCustomer,
       state?.scope === scope ? state.state : undefined,
-      resolveRegistered,
+      hooks,
     );
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
     const { state: nextState, ...output } = simulation;

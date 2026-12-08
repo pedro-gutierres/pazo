@@ -9,6 +9,9 @@ export {
   integrationDisconnectBody,
   isIntegrationProvider,
   isOAuthIntegrationProvider,
+  MP_ORDER_MINUTES,
+  mercadoPagoNoticeBody,
+  mercadoPagoSettingsBody,
   providerAllowsPerson,
 } from './integrations-contract';
 export type {
@@ -17,13 +20,18 @@ export type {
   IntegrationConnectResult,
   IntegrationDisconnectInput,
   IntegrationProvider,
+  MercadoPagoSettingsInput,
   OAuthIntegrationProvider,
   OAuthStateProvider,
+  WorkspaceIntegration,
 } from './integrations-contract';
 export {
+  connectionsForExternalAccount,
   findIntegrationConnection,
   getIntegrationConnection,
   listIntegrationConnections,
+  saveIntegrationSettings,
+  touchIntegrationConnection,
 } from './integration-connections-repo';
 export type { IntegrationConnectionRow } from './integration-connections-repo';
 export {
@@ -87,3 +95,18 @@ export type { IntegrationEventRow } from './integration-events-repo';
 export type { IntegrationJobRow } from './integration-jobs-repo';
 export { purgeFinishedIntegrationEvents } from './integration-events-repo';
 export { purgeFinishedIntegrationJobs } from './integration-jobs-repo';
+export { mercadoPagoOAuthAdapter } from './mercadopago-oauth';
+export {
+  createMercadoPagoLink,
+  getMercadoPagoPayment,
+  type MercadoPagoLink,
+  type MercadoPagoLinkInput,
+  type MercadoPagoPayment,
+  type MercadoPagoPaymentState,
+} from './mercadopago-payments';
+export {
+  MP_SIGNATURE_MAX_AGE_MS,
+  parseMercadoPagoNotice,
+  verifyMercadoPagoSignature,
+  type MercadoPagoNotice,
+} from './mercadopago-webhook';

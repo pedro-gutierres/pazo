@@ -36,12 +36,17 @@ export {
   writeAttendanceSettings,
 } from './attendance-settings-repo';
 export { conversationQualification } from './qualification-repo';
-export { generateReplyDelivery, type ResolveRegisteredAttendance } from './reply-engine';
+export {
+  generateReplyDelivery,
+  type ResolveOnlinePayment,
+  type ResolveRegisteredAttendance,
+} from './reply-engine';
 export {
   purgeExpiredSimulationData,
   runAttendanceSimulation,
   type SimulationBusiness,
 } from './simulation';
+export type { SimulationHooks } from './simulation-ai';
 export { attendanceTestedSql, productRequestsSql } from './simulation-repo';
 export { readSimulationInput } from './simulation-upload';
 export {

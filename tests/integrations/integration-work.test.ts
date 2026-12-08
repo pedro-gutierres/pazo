@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { handleIntegrationEvent, runIntegrationWork } from '../../src/app/integrations-processing';
+import { integrationEventHandler, runIntegrationWork } from '../../src/app/integrations-processing';
+import type { Env } from '../../src/shared/types';
 import {
   INTEGRATION_MAX_ATTEMPTS,
   INTEGRATION_RETRY_DELAYS_MS,
@@ -73,7 +74,10 @@ test('Integrações: aviso repetido é gravado uma vez só e tratado uma vez só
   assert.equal(await processIntegrationEvent(ctx.d1, first.id!, handler, ctx.clock), 'done');
   // O cron e um `waitUntil` atrasado não tratam de novo o que já terminou.
   assert.equal(await processIntegrationEvent(ctx.d1, first.id!, handler, ctx.clock), 'busy');
-  assert.deepEqual(await runIntegrationWork(ctx.d1, ctx.clock), { events: 0, jobs: 0 });
+  assert.deepEqual(await runIntegrationWork({ DB: ctx.d1 } as Env, ctx.clock), {
+    events: 0,
+    jobs: 0,
+  });
   assert.equal(handled, 1);
   assert.equal(ctx.event(first.id!).status, 'done');
   assert.equal(ctx.event(first.id!).finished_at, START);
@@ -130,7 +134,12 @@ test('Integrações: aviso de tipo desconhecido encerra como ignorado sem nova t
     ctx.clock(),
   );
   assert.equal(
-    await processIntegrationEvent(ctx.d1, id!, handleIntegrationEvent, ctx.clock),
+    await processIntegrationEvent(
+      ctx.d1,
+      id!,
+      integrationEventHandler({ DB: ctx.d1 } as Env),
+      ctx.clock,
+    ),
     'ignored',
   );
   assert.equal(ctx.event(id!).status, 'ignored');
@@ -151,12 +160,18 @@ test('Integrações: cron retoma os avisos vencidos', async (t) => {
     ),
     'retry',
   );
-  assert.deepEqual(await runIntegrationWork(ctx.d1, ctx.clock), { events: 0, jobs: 0 });
+  assert.deepEqual(await runIntegrationWork({ DB: ctx.d1 } as Env, ctx.clock), {
+    events: 0,
+    jobs: 0,
+  });
   ctx.advance(INTEGRATION_RETRY_DELAYS_MS[0]);
-  assert.deepEqual(await runIntegrationWork(ctx.d1, ctx.clock), { events: 1, jobs: 0 });
-  // Sem quem trate o tipo, o cron encerra como ignorado.
+  assert.deepEqual(await runIntegrationWork({ DB: ctx.d1 } as Env, ctx.clock), {
+    events: 1,
+    jobs: 0,
+  });
+  // O pagamento chega sem ligação ao Mercado Pago: o cron encerra como ignorado.
   assert.equal(ctx.event(id!).status, 'ignored');
-  assert.equal(ctx.event(id!).last_error_code, 'UNKNOWN_KIND');
+  assert.equal(ctx.event(id!).last_error_code, 'NO_CONNECTION');
 });
 
 test('Integrações: chamada de saída repetida não empilha e roda de novo se pedida durante a execução', async (t) => {

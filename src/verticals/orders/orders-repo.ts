@@ -1,6 +1,7 @@
 import {
   confirmOrderDeliveryChargeStatement,
   createOrderChargeStatement,
+  discardSubjectChargesStatement,
   type ChargeMethod,
 } from '../../payments';
 import { splitTotal, totalColumn } from '../../shared/list-total';
@@ -143,7 +144,10 @@ interface OrderRow {
   completed_at: string | null;
   canceled_at: string | null;
   charge_id: string | null;
-  charge_status: 'pending' | 'informed' | 'confirmed' | 'discarded' | null;
+  charge_status: 'pending' | 'informed' | 'confirmed' | 'discarded' | 'expired' | null;
+  charge_provider: 'mercadopago' | null;
+  charge_url: string | null;
+  cancel_reason: 'payment_expired' | null;
   charge_amount_cents: number | null;
   charge_proof_reference: string | null;
   charge_proof_data_json: string | null;
@@ -184,6 +188,8 @@ function parseProofSummary(row: OrderRow): OrderProofSummary | null {
   return {
     charge_id: row.charge_id,
     charge_status: row.charge_status,
+    provider: row.charge_provider,
+    payment_url: row.charge_status === 'pending' ? row.charge_url : null,
     amount_cents: row.charge_amount_cents,
     proof_reference: row.charge_proof_reference,
     recipient_name,
@@ -239,6 +245,7 @@ function hydrateOrders(orderRows: OrderRow[], itemRows: OrderItemRow[]): OrderRe
     dispatched_at: row.dispatched_at,
     completed_at: row.completed_at,
     canceled_at: row.canceled_at,
+    cancel_reason: row.cancel_reason,
     items: byOrder.get(row.id) ?? [],
     proof: parseProofSummary(row),
   }));
@@ -246,7 +253,8 @@ function hydrateOrders(orderRows: OrderRow[], itemRows: OrderItemRow[]): OrderRe
 
 const orderSelectColumns = `o.*,
   ch.id AS charge_id, ch.status AS charge_status, ch.amount_cents AS charge_amount_cents,
-  ch.proof_reference AS charge_proof_reference, ch.proof_data_json AS charge_proof_data_json`;
+  ch.proof_reference AS charge_proof_reference, ch.proof_data_json AS charge_proof_data_json,
+  ch.provider AS charge_provider, ch.provider_url AS charge_url`;
 
 const orderJoinCharge = `LEFT JOIN charges ch ON ch.id=(
   SELECT c2.id FROM charges c2
@@ -365,6 +373,8 @@ export async function insertOrderWithCharge(
     totalCents: number;
     paymentMethod: OrderPaymentMethod;
     paymentStatus: OrderPaymentStatus;
+    /** `awaiting_payment` quando o pagamento é online: só entra em "Novos" depois de pago. */
+    status?: 'new' | 'awaiting_payment';
     changeForCents: number | null;
     depositCents: number | null;
     notes: string | null;
@@ -394,7 +404,7 @@ export async function insertOrderWithCharge(
            status,fulfillment_type,delivery_zone_id,delivery_zone_name,delivery_address_id,
            delivery_address_text,scheduled_for,subtotal_cents,delivery_fee_cents,total_cents,
            payment_method,payment_status,change_for_cents,deposit_cents,notes
-         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'new',?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)`,
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?23,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)`,
       )
       .bind(
         orderId,
@@ -419,6 +429,7 @@ export async function insertOrderWithCharge(
         input.changeForCents,
         input.depositCents,
         input.notes,
+        input.status ?? 'new',
       ),
   ];
 
@@ -512,6 +523,16 @@ export async function updateOrderStatus(
       )
       .bind(tenantId, orderId, status),
   ];
+
+  if (status === 'canceled') {
+    statements.push(
+      discardSubjectChargesStatement(db, {
+        tenantId,
+        subjectType: 'order',
+        subjectId: orderId,
+      }),
+    );
+  }
 
   if (markPaidOnDelivery) {
     statements.push(

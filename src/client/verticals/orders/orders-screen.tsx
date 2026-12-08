@@ -25,6 +25,8 @@ export interface OrdersScreenState {
   soundEnabled: boolean;
   busyOrderId: string | null;
   creating: boolean;
+  /** Mercado Pago ligado: o pedido sem pagamento ganha o botão "Mandar link". */
+  canSendPaymentLink: boolean;
 }
 
 export interface OrdersScreenActions {
@@ -34,21 +36,38 @@ export interface OrdersScreenActions {
   onAdvanceStatus: (orderId: string, status: OrderStatus) => void;
   onCancelOrder: (orderId: string) => void;
   onConfirmPayment: (chargeId: string, confirm: boolean) => void;
+  onSendPaymentLink: (orderId: string) => void;
   onPrintOrder: (order: OrderRecord) => void;
   onCreateOrder: (input: ManualOrderInput) => Promise<boolean>;
   onOpenMenu: () => void;
   onOpenAttendance: () => void;
 }
 
+function paymentBadge(order: OrderRecord) {
+  if (order.payment_status === 'paid')
+    return order.proof?.provider === 'mercadopago' ? 'Pago pelo Mercado Pago' : 'Pago';
+  if (order.payment_status === 'informed') return 'Conferir Pix';
+  if (order.payment_status === 'on_delivery') return 'Na entrega';
+  return order.status === 'awaiting_payment' ? 'Esperando pagamento' : 'Aguardando';
+}
+
 function OrderCard({
   order,
   busy,
+  canSendLink,
   actions,
 }: {
   order: OrderRecord;
   busy: boolean;
+  canSendLink: boolean;
   actions: OrdersScreenActions;
 }) {
+  const sendLink =
+    canSendLink &&
+    order.payment_status === 'pending' &&
+    order.status !== 'done' &&
+    order.status !== 'canceled' &&
+    (order.payment_method === 'pix' || order.payment_method === 'link');
   const nextStatus = nextOrderStatus(order.status, order.fulfillment_type);
   const nextLabel = orderNextActionLabel(order.status, order.fulfillment_type);
   const hasInformedProof =
@@ -143,13 +162,7 @@ function OrderCard({
           }
           marker
         >
-          {order.payment_status === 'paid'
-            ? 'Pago'
-            : order.payment_status === 'informed'
-              ? 'Conferir Pix'
-              : order.payment_status === 'on_delivery'
-                ? 'Na entrega'
-                : 'Aguardando'}
+          {paymentBadge(order)}
         </Badge>
       </div>
 
@@ -191,6 +204,10 @@ function OrderCard({
         </div>
       )}
 
+      {order.cancel_reason === 'payment_expired' && (
+        <p class="m-0 text-xs text-pz-muted">O link de pagamento venceu sem pagamento.</p>
+      )}
+
       {order.notes && (
         <p class="m-0 rounded-lg bg-pz-soft px-3 py-1.5 text-xs text-pz-muted">
           Obs: {order.notes}
@@ -207,6 +224,17 @@ function OrderCard({
             onClick={() => actions.onAdvanceStatus(order.id, nextStatus)}
           >
             {nextLabel}
+          </Button>
+        )}
+        {sendLink && (
+          <Button
+            variant="secondary"
+            class="min-h-[44px]"
+            data-send-payment-link={order.id}
+            disabled={busy}
+            onClick={() => actions.onSendPaymentLink(order.id)}
+          >
+            Mandar link
           </Button>
         )}
         <Button
@@ -242,6 +270,7 @@ export function OrdersScreen({
 }) {
   const [showNewForm, setShowNewForm] = useState(false);
 
+  const awaitingOrders = state.orders.filter((o) => o.status === 'awaiting_payment');
   const newOrders = state.orders.filter((o) => o.status === 'new');
   const preparingOrders = state.orders.filter((o) => o.status === 'preparing');
   const outOrders = state.orders.filter((o) => o.status === 'out' || o.status === 'ready');
@@ -344,42 +373,70 @@ export function OrdersScreen({
           WhatsApp.
         </EmptyState>
       ) : state.filter === 'active' ? (
-        <div class="grid gap-4 lg:grid-cols-3">
-          {(
-            [
-              ['new', 'Novos', newOrders],
-              ['preparing', 'Preparando', preparingOrders],
-              ['out', 'Saiu / Pronto', outOrders],
-            ] as const
-          ).map(([colKey, colTitle, list]) => (
+        <div class="flex flex-col gap-4">
+          {awaitingOrders.length > 0 && (
             <section
-              key={colKey}
-              data-orders-column={colKey}
-              aria-label={colTitle}
-              class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-soft/50 p-3"
+              data-orders-column="awaiting_payment"
+              aria-label="Esperando pagamento"
+              class="flex flex-col gap-3 rounded-xl border border-dashed border-pz-line p-3"
             >
               <header class="flex items-center justify-between px-1">
-                <h2 class="m-0 text-sm font-semibold text-pz-ink">{colTitle}</h2>
-                <span class="rounded-full bg-pz-panel px-2 py-0.5 text-xs font-semibold tabular-nums text-pz-muted">
-                  {list.length}
+                <h2 class="m-0 text-sm font-semibold text-pz-muted">Esperando pagamento</h2>
+                <span class="rounded-full bg-pz-soft px-2 py-0.5 text-xs font-semibold tabular-nums text-pz-muted">
+                  {awaitingOrders.length}
                 </span>
               </header>
-              {list.length === 0 ? (
-                <p class="m-0 rounded-lg border border-dashed border-pz-line py-8 text-center text-xs text-pz-muted">
-                  Nenhum pedido em {colTitle.toLowerCase()}.
-                </p>
-              ) : (
-                list.map((order) => (
+              <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {awaitingOrders.map((order) => (
                   <OrderCard
                     key={order.id}
                     order={order}
                     busy={state.busyOrderId === order.id}
+                    canSendLink={state.canSendPaymentLink}
                     actions={actions}
                   />
-                ))
-              )}
+                ))}
+              </div>
             </section>
-          ))}
+          )}
+          <div class="grid gap-4 lg:grid-cols-3">
+            {(
+              [
+                ['new', 'Novos', newOrders],
+                ['preparing', 'Preparando', preparingOrders],
+                ['out', 'Saiu / Pronto', outOrders],
+              ] as const
+            ).map(([colKey, colTitle, list]) => (
+              <section
+                key={colKey}
+                data-orders-column={colKey}
+                aria-label={colTitle}
+                class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-soft/50 p-3"
+              >
+                <header class="flex items-center justify-between px-1">
+                  <h2 class="m-0 text-sm font-semibold text-pz-ink">{colTitle}</h2>
+                  <span class="rounded-full bg-pz-panel px-2 py-0.5 text-xs font-semibold tabular-nums text-pz-muted">
+                    {list.length}
+                  </span>
+                </header>
+                {list.length === 0 ? (
+                  <p class="m-0 rounded-lg border border-dashed border-pz-line py-8 text-center text-xs text-pz-muted">
+                    Nenhum pedido em {colTitle.toLowerCase()}.
+                  </p>
+                ) : (
+                  list.map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      busy={state.busyOrderId === order.id}
+                      canSendLink={state.canSendPaymentLink}
+                      actions={actions}
+                    />
+                  ))
+                )}
+              </section>
+            ))}
+          </div>
         </div>
       ) : (
         <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -395,6 +452,7 @@ export function OrdersScreen({
                 key={order.id}
                 order={order}
                 busy={state.busyOrderId === order.id}
+                canSendLink={false}
                 actions={actions}
               />
             ))

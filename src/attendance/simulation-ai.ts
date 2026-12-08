@@ -2,7 +2,7 @@ import { tenantConfig } from '../account';
 import { businessOfferings } from '../account';
 import { parseWorkspaceModules } from '../account';
 import { listProfessionals } from '../agenda';
-import { formatBookingTime, professionalOffersService } from '../catalog';
+import { formatBookingTime, professionalOffersService, serviceDepositCents } from '../catalog';
 import type { SupportedChannel } from '../channels';
 import { channelConfig } from '../channels';
 import {
@@ -18,7 +18,7 @@ import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
 import type { AttendanceSettings } from './attendance-settings-contract';
 import { readAttendanceSettings } from './attendance-settings-repo';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
-import type { ResolveRegisteredAttendance } from './reply-engine';
+import type { ResolveOnlinePayment, ResolveRegisteredAttendance } from './reply-engine';
 import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
 
 function shorten(text: unknown, max = 240): string | undefined {
@@ -45,7 +45,7 @@ function simulationCatalog(items: readonly CatalogItem[]): CatalogItem[] {
       checkout_url: item.checkout_url,
       no_checkout_url: item.no_checkout_url,
       fulfillment: shorten(item.fulfillment, 1000),
-      advance_payment: item.advance_payment,
+      deposit_percent: item.deposit_percent,
       payment_methods: item.payment_methods,
       payment_instructions: shorten(item.payment_instructions, 1000),
     };
@@ -102,6 +102,12 @@ function sanitizeSimulationPrompt(value: unknown): unknown {
   return value;
 }
 
+/** O que `src/app/` entrega ao simulador: ferramentas do tipo de negócio e cobrança de mentira. */
+export interface SimulationHooks {
+  resolveRegistered?: ResolveRegisteredAttendance;
+  resolveOnlinePayment?: ResolveOnlinePayment;
+}
+
 export async function askContactSimulation(
   env: Env,
   tenant: Tenant,
@@ -111,8 +117,9 @@ export async function askContactSimulation(
   selectedRule: ResolvedRule | null = null,
   returningCustomer = false,
   previous: { qualification?: number[]; offeredSlot?: string } = {},
-  resolveRegistered?: ResolveRegisteredAttendance,
+  hooks: SimulationHooks = {},
 ) {
+  const onlinePayment = await hooks.resolveOnlinePayment?.(env, tenant);
   const latest = history.at(-1);
   const recent = cleanAssistantHistory(history);
   const lastRecent = recent.at(-1);
@@ -188,12 +195,24 @@ export async function askContactSimulation(
       const professionalName =
         professionals.find((professional) => professional.id === professionalId)?.name ??
         sampleProfessional;
+      const depositCents = onlinePayment ? serviceDepositCents(offer) : null;
+      const payment = depositCents
+        ? await onlinePayment?.requestLink({
+            subjectType: 'appointment',
+            subjectId: 'sim-appointment',
+            subjectName: `Sinal · ${offer.name}`,
+            amountCents: depositCents,
+            contactId: null,
+            conversationId: null,
+          })
+        : null;
       return {
         ok: true,
         scheduledAt,
         formattedTime,
         professionalName,
         message: `📅 ${offer.name} · ${formattedTime} · com ${professionalName} (simulação)`,
+        ...(payment && depositCents ? { payment, depositCents } : {}),
       };
     },
     confirmAppointment: async () => ({
@@ -220,7 +239,8 @@ export async function askContactSimulation(
     allowCatalogActions,
     canBookCatalog,
     scheduleMode: tenant.schedule_mode,
-    registered: resolveRegistered?.(tenant, selectedRule, original, allowCatalogActions),
+    registered: hooks.resolveRegistered?.(tenant, selectedRule, original, allowCatalogActions),
+    onlinePayment,
     professionals,
     returningCustomer,
     customerProfile: returningCustomer

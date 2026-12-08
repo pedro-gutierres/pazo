@@ -29,10 +29,7 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
       { id: 'pending_confirmations', label: 'Confirmações pendentes', metric: 'confirmations_due' },
       { id: 'no_shows', label: 'Faltas', metric: 'appointments_no_show' },
     ],
-    suggestedIntegrations: [
-      { id: 'google_calendar', label: 'Google Agenda', available: false },
-      { id: 'mercado_pago', label: 'Mercado Pago', available: false },
-    ],
+    suggestedIntegrations: ['google_calendar', 'mercadopago'],
     asksSoloOrTeam: true,
     defaultAddons: [],
     simulationExample: {
@@ -207,12 +204,13 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     catalogItemTypes: ['physical', 'digital'],
     overviewCards: [
       { id: 'sales_today', label: 'Vendas de hoje', metric: 'sales_today' },
-      { id: 'pending_payments', label: 'Pagamentos a conferir', metric: 'charges_informed' },
+      {
+        id: 'pending_payments',
+        label: 'Pagamentos a conferir',
+        metric: 'charges_informed',
+      },
     ],
-    suggestedIntegrations: [
-      { id: 'shopify', label: 'Shopify', available: false },
-      { id: 'mercado_pago', label: 'Mercado Pago', available: false },
-    ],
+    suggestedIntegrations: ['shopify', 'mercadopago'],
     asksSoloOrTeam: true,
     defaultAddons: ['crm', 'followup'],
     simulationExample: {
@@ -283,14 +281,23 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     catalogItemTypes: ['product'],
     overviewCards: [
       { id: 'orders_today', label: 'Pedidos de hoje', metric: 'orders_today' },
-      { id: 'orders_preparing', label: 'Em preparo', metric: 'orders_preparing' },
-      { id: 'orders_revenue', label: 'Faturamento do dia', metric: 'orders_revenue_cents' },
-      { id: 'orders_avg_time', label: 'Tempo médio', metric: 'orders_avg_prep_minutes' },
+      {
+        id: 'orders_preparing',
+        label: 'Em preparo',
+        metric: 'orders_preparing',
+      },
+      {
+        id: 'orders_revenue',
+        label: 'Faturamento do dia',
+        metric: 'orders_revenue_cents',
+      },
+      {
+        id: 'orders_avg_time',
+        label: 'Tempo médio',
+        metric: 'orders_avg_prep_minutes',
+      },
     ],
-    suggestedIntegrations: [
-      { id: 'ifood', label: 'iFood', available: false },
-      { id: 'mercado_pago', label: 'Mercado Pago', available: false },
-    ],
+    suggestedIntegrations: ['mercadopago'],
     asksSoloOrTeam: false,
     defaultAddons: [],
     simulationExample: {
@@ -421,7 +428,7 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
       { id: 'quotes_sent', label: 'Enviados sem resposta', metric: 'quotes_sent' },
       { id: 'quotes_approved', label: 'Aprovados no mês', metric: 'quotes_approved_month' },
     ],
-    suggestedIntegrations: [{ id: 'mercado_pago', label: 'Mercado Pago', available: false }],
+    suggestedIntegrations: ['mercadopago'],
     asksSoloOrTeam: true,
     defaultAddons: [],
     simulationExample: {

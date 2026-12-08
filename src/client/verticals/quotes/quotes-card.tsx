@@ -13,6 +13,8 @@ export interface QuoteCardActions {
   onAct: (quoteId: string, input: QuoteActionInput) => Promise<boolean>;
   onConfirmPayment: (chargeId: string, confirm: boolean) => void;
   onDecline: (quote: QuoteRecord) => void;
+  /** Só com o Mercado Pago ligado: manda o link do sinal na conversa. */
+  onSendPaymentLink?: (quoteId: string) => void;
 }
 
 type PriceRow = { label: string; value: string };
@@ -252,6 +254,20 @@ function PaymentBox({
               : 'Esperando sinal'}
         </Badge>
       </div>
+      {quote.status === 'approved' &&
+        quote.payment_status === 'pending' &&
+        actions.onSendPaymentLink && (
+          <div class="flex justify-end">
+            <Button
+              variant="secondary"
+              data-send-payment-link={quote.id}
+              disabled={busy}
+              onClick={() => actions.onSendPaymentLink?.(quote.id)}
+            >
+              Mandar link
+            </Button>
+          </div>
+        )}
       {proof && quote.payment_status === 'informed' && (
         <div
           data-quote-proof={proof.charge_id}

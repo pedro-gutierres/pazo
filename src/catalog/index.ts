@@ -20,6 +20,7 @@ export {
   professionalScope,
   selectedCatalogItems,
   serviceAdvancePayment,
+  serviceDepositCents,
   serviceIds,
   servicePaymentInstructionsLimit,
   servicePaymentMethods,

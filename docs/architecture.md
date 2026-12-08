@@ -284,7 +284,7 @@ Exceção documentada: termos do módulo opcional de saúde (`health: true`, `cl
 O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](../AGENTS.md). Detalhes que não estão lá:
 
 - `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/routes/csrf.ts`), filas a `src/app/queue.ts` e crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/app/scheduler.ts`. Cada domínio expõe sua fronteira pública pelo próprio `index.ts`.
-- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `workspace-routes.ts`, `api-preflight.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `stripe-webhook-routes.ts`, `billing-routes.ts`, `admin-billing-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `simulation-routes.ts`, `support-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`, `integrations-routes.ts`), sempre delegando à camada `src/app/` e aos domínios (pirâmide estrita `routes → app → domínios/verticais → shared`, com `domainImportsRoutes = 0`, `domainImportsApp = 0`, `symbolCycles = 0` e `httpResponseInDomains = 0`). `dispatcher.ts`, `csrf.ts` e `workspace-common.ts` são a tabela de rotas, o middleware CSRF e os auxiliares comuns. Só `src/routes/` constrói respostas HTTP; domínios e `src/app/` devolvem dados ou lançam `AppError`.
+- As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `workspace-routes.ts`, `api-preflight.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `stripe-webhook-routes.ts`, `integrations-webhook-routes.ts`, `billing-routes.ts`, `admin-billing-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `simulation-routes.ts`, `support-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`, `integrations-routes.ts`), sempre delegando à camada `src/app/` e aos domínios (pirâmide estrita `routes → app → domínios/verticais → shared`, com `domainImportsRoutes = 0`, `domainImportsApp = 0`, `symbolCycles = 0` e `httpResponseInDomains = 0`). `dispatcher.ts`, `csrf.ts` e `workspace-common.ts` são a tabela de rotas, o middleware CSRF e os auxiliares comuns. Só `src/routes/` constrói respostas HTTP; domínios e `src/app/` devolvem dados ou lançam `AppError`.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O painel e as páginas públicas carregam a fonte Onest em WOFF2 de `public/fonts/`, com licença OFL, e usam ícones SVG do Pazo. A CSP limita estilos e fontes à origem do Pazo. `style-src` ainda permite estilos inline para o fallback de erro do Worker e as páginas de acesso restrito.
 - Navegação: sem negócio aberto, o painel é a Conta (`body.pz-account-level`), com barra superior (Meus negócios, Acessos, Plano e Conta) e sem menu lateral; essas telas formam `ACCOUNT_TABS` em `src/client/core/router.ts` e, pedidas de dentro de um negócio, levam à Conta. `/<usuário>/novo-negocio` serve a mesma página e abre as perguntas de criação. No portal principal, login e `/home` levam direto ao negócio quando o titular tem um só (`resolvePortalLandingPath`). `GET /api/overview?period=today` devolve `{ pool, workspaces }` para os cartões de Meus negócios; o Plano usa como endereço da cobrança qualquer negócio do titular (`billingWorkspaceSlug` em `src/client/core/state.ts`). O menu de cada negócio vem do modelo (`PRESET_MENUS` em `src/client/core/sidebar-items.ts`).
@@ -319,6 +319,32 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   desconhecido encerra como `ignored`). O cron de minuto roda `process_integration_work` e o de
   hora, `purge_integration_work`. Avisos e chamadas que esgotam as tentativas aparecem no
   [runbook de integrações](runbooks/integrations.md).
+
+### Pagamento online (Mercado Pago)
+
+- **Porta da IA:** `OnlinePaymentPort` (`src/shared/online-payment-contract.ts`) chega às
+  ferramentas pelo motor. Com o Mercado Pago ligado, `fechar_pedido`, o sinal do orçamento e o
+  agendamento com sinal (`deposit_percent` do serviço) deixam o assunto em `awaiting_payment` e
+  mandam um link do Checkout Pro (Pix e cartão, sem boleto). Sem link (serviço fora), o assunto
+  volta ao Pix conferido à mão. No simulador o link é de mentira e nada é gravado.
+- **Validade:** pedido 15, 30 ou 60 minutos (ajuste do cartão em Conexões, padrão 30); sinal de
+  orçamento e de horário, 24 horas. O cron de minuto (`expire_online_payments`) vence a cobrança
+  com 2 minutos de folga, cancela o pedido (`cancel_reason = payment_expired`), libera o horário
+  e avisa o cliente na conversa.
+- **Cobrança:** `src/app/online-payments.ts` cria ou reaproveita a cobrança pendente
+  (`charges.provider = 'mercadopago'`, `provider_url`, `expires_at`) e cria a preferência com
+  `external_reference` = id da cobrança e `notification_url` =
+  `https://<domínio>/integrations/mercadopago/webhook?source_news=webhooks`.
+- **Aviso:** `POST /integrations/mercadopago/webhook` confere `x-signature` (HMAC-SHA256 de
+  `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` com `MP_WEBHOOK_SECRET`, até 30 minutos)
+  antes de gravar; aviso repetido é descartado por `integration_events`. O tratamento relê o
+  pagamento com o token do vendedor e só confirma com conta, valor e moeda (`BRL`) iguais.
+  Confirmado, `settleChargeSubject` (`src/app/payments-settlement.ts`) passa o assunto adiante e
+  o cliente recebe o aviso na conversa.
+- **Painel:** cartão em Conexões (`GET /api/integrations`, `POST /api/integrations/mercadopago/settings`
+  com `{ max_installments, order_minutes }`), botão "Mandar link" em Pedidos e Orçamentos
+  (`POST /api/payments/link` com `{ subject_type, subject_id }`) e sugestão no Início depois do
+  3º Pix conferido à mão. `MP_TEST_MODE=1` pede tokens de teste (contas de teste do Mercado Pago).
 
 ## Ajuda de preenchimento
 

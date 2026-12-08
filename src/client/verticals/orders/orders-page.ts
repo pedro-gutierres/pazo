@@ -12,6 +12,11 @@ import { currentAccess, currentConfig } from '../../core/state';
 import { firstOfferTab } from '../../../shared/business-presets';
 import { dashboardMounts } from '../../dashboard/mounts';
 import { confirmAction } from '../../ui/confirmation-ui';
+import {
+  copyPaymentLink,
+  paymentLinksAvailable,
+  sendPaymentLink,
+} from '../../payments/payment-links';
 import { ordersApi } from './orders-api';
 import { printOrderTicket } from './orders-print';
 import { OrdersScreen, type OrdersFilter, type OrdersScreenState } from './orders-screen';
@@ -28,6 +33,7 @@ let state: OrdersScreenState = {
   soundEnabled: true,
   busyOrderId: null,
   creating: false,
+  canSendPaymentLink: false,
 };
 
 let knownNewIds = new Set<string>();
@@ -54,6 +60,7 @@ function paint() {
         onAdvanceStatus: (orderId, status) => void handleStatusChange(orderId, status),
         onCancelOrder: (orderId) => void handleCancel(orderId),
         onConfirmPayment: (chargeId, confirm) => void handlePayment(chargeId, confirm),
+        onSendPaymentLink: (orderId) => void handleSendLink(orderId),
         onPrintOrder: (order) =>
           printOrderTicket(order, currentConfig.value?.business_name || 'Pedido'),
         onCreateOrder: (input) => handleCreateOrder(input),
@@ -71,9 +78,10 @@ async function fetchOrders(silent = false) {
     paint();
   }
   try {
-    const [{ orders }, zonesRes] = await Promise.all([
+    const [{ orders }, zonesRes, canSendPaymentLink] = await Promise.all([
       ordersApi.listOrders(),
       loadedOnce ? Promise.resolve({ zones: state.zones }) : ordersApi.listZones(),
+      loadedOnce ? Promise.resolve(state.canSendPaymentLink) : paymentLinksAvailable(),
     ]);
     const nextNewIds = new Set(orders.filter((o) => o.status === 'new').map((o) => o.id));
     if (loadedOnce && state.soundEnabled) {
@@ -88,6 +96,7 @@ async function fetchOrders(silent = false) {
       error: '',
       orders,
       zones: zonesRes.zones as OrderDeliveryZone[],
+      canSendPaymentLink,
     };
   } catch (err) {
     state = {
@@ -147,6 +156,25 @@ async function handlePayment(chargeId: string, confirm: boolean) {
     state = {
       ...state,
       error: err instanceof Error ? err.message : 'Não consegui atualizar o pagamento.',
+    };
+  } finally {
+    state = { ...state, busyOrderId: null };
+    paint();
+  }
+}
+
+async function handleSendLink(orderId: string) {
+  if (state.busyOrderId) return;
+  state = { ...state, busyOrderId: orderId, error: '' };
+  paint();
+  try {
+    const result = await sendPaymentLink('order', orderId);
+    if (result.sent) showToast('Link mandado na conversa.', 'emerald');
+    else await copyPaymentLink(result.url);
+  } catch (err) {
+    state = {
+      ...state,
+      error: err instanceof Error ? err.message : 'Não deu para mandar o link agora.',
     };
   } finally {
     state = { ...state, busyOrderId: null };

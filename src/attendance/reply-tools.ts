@@ -4,13 +4,16 @@ import {
   findNextMeetingSlot,
   getAppointmentById,
   listProfessionals,
+  releaseAwaitingAppointment,
 } from '../agenda';
 import {
   formatBookingTime,
   futureCatalogSlot,
   professionalOffersService,
   selectedCatalogItems,
+  serviceDepositCents,
 } from '../catalog';
+import type { OnlinePaymentPort } from '../shared/online-payment-contract';
 import {
   lastMeetingOffer,
   recordReplyOptOut,
@@ -125,10 +128,13 @@ export interface ProductionRuntimeParams {
   expected: string;
   answeredQuestionIds: number[] | null;
   checkCurrent: () => Promise<{ conversation: ChannelConversation } | null>;
+  onlinePayment?: OnlinePaymentPort;
+  contactId?: string | null;
 }
 
 export function createProductionRuntime(params: ProductionRuntimeParams): AttendanceRuntime {
   const { env, job, run, tenant, channel, rule, rows, answeredQuestionIds, checkCurrent } = params;
+  const { onlinePayment } = params;
   const meeting = ruleMeeting(rule);
   let loadedOffer: MeetingOffer | null | undefined;
   const getPreviousOffer = async () => {
@@ -255,6 +261,8 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
       const phoneId = job.channel === 'instagram' ? undefined : job.phoneNumberId;
       const contactPhone = job.channel === 'instagram' ? null : job.from;
 
+      // Sinal pago online: só com o serviço de pagamento ligado e preço fixo do serviço.
+      const depositCents = onlinePayment ? serviceDepositCents(offer) : null;
       const created = await createAppointment(
         env.DB,
         tenant.id,
@@ -262,7 +270,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
         customerName || context.conversation.contact_name || 'Contato',
         offer.name,
         finalScheduledAt,
-        'scheduled',
+        depositCents ? 'awaiting_payment' : 'scheduled',
         notes ||
           (channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp'),
         offer.duration!,
@@ -311,12 +319,26 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
       const booking = await getAppointmentById(env.DB, tenant.id, created.id!);
       if (!booking) throw new Error('ATTENDANCE_BOOKING_NOT_FOUND');
       const formattedTime = formatBookingTime(booking.scheduled_at);
+      const summary = `📅 ${booking.service_name} · ${formattedTime} · com ${booking.professional_name}`;
+      const payment =
+        depositCents && onlinePayment && booking.status === 'awaiting_payment'
+          ? await onlinePayment.requestLink({
+              subjectType: 'appointment',
+              subjectId: String(booking.id),
+              subjectName: `${depositCents >= (offer.price_cents ?? 0) ? 'Pagamento' : 'Sinal'} · ${booking.service_name}`,
+              amountCents: depositCents,
+              contactId: params.contactId ?? null,
+              conversationId: job.conversationId,
+            })
+          : null;
+      if (depositCents && !payment) await releaseAwaitingAppointment(env.DB, tenant.id, booking.id);
       return {
         ok: true,
         scheduledAt: booking.scheduled_at,
         formattedTime,
         professionalName: booking.professional_name ?? undefined,
-        message: `📅 ${booking.service_name} · ${formattedTime} · com ${booking.professional_name}`,
+        message: payment ? `${summary}\nO horário fica guardado até o pagamento.` : summary,
+        ...(payment && depositCents ? { payment, depositCents } : {}),
       };
     },
 

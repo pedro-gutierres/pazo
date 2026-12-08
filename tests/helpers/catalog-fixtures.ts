@@ -6,7 +6,9 @@ import type {
   SupportedChannel,
 } from '../../src/shared/types';
 
-export type CatalogItemFixture = Omit<CatalogItem, 'checked'> & { checked?: boolean };
+export type CatalogItemFixture = Omit<CatalogItem, 'checked'> & {
+  checked?: boolean;
+};
 
 /** Grava os itens do catálogo do negócio de teste em `catalog_items` e detalhes da vertical (substitui os anteriores). */
 export function seedCatalogFixture(
@@ -20,7 +22,7 @@ export function seedCatalogFixture(
     price_cents,currency,price_type,position,revision
   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const insertServiceDetail = sqlite.prepare(`INSERT INTO agenda_service_details(
-    tenant_id,item_id,duration,modality,advance_payment,payment_methods_json,payment_instructions
+    tenant_id,item_id,duration,modality,deposit_percent,payment_methods_json,payment_instructions
   ) VALUES(?,?,?,?,?,?,?)`);
   const insertProductDetail = sqlite.prepare(`INSERT INTO store_product_details(
     tenant_id,item_id,checkout_url,no_checkout_url,payment_instructions,fulfillment
@@ -63,7 +65,7 @@ export function seedCatalogFixture(
         id,
         item.duration ?? null,
         item.modality ?? null,
-        item.advance_payment === true ? 1 : 0,
+        item.deposit_percent ?? 0,
         item.payment_methods ? JSON.stringify(item.payment_methods) : null,
         item.payment_instructions ?? null,
       );

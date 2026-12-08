@@ -2111,7 +2111,12 @@ test('Simulador reinicia ao trocar canal e mantém o anexo para retentar', async
   const window = await dom(INBOX_HTML, ['public/js/inbox/simulation.js']);
   const field = (id: string) => window.document.getElementById(id) as any;
   const calls: Array<{
-    body: { channel: string; requestId: string; message: string; history: unknown[] };
+    body: {
+      channel: string;
+      requestId: string;
+      message: string;
+      history: unknown[];
+    };
     file?: File;
     resolve: (response: unknown) => void;
   }> = [];
@@ -5921,16 +5926,16 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     form.querySelector<HTMLInputElement>('[name="price"]')!.value = '160,50';
     form.querySelector<HTMLSelectElement>('[name="currency"]')!.value = 'USD';
     const pricing = form.querySelector<HTMLSelectElement>('[name="pricing"]')!;
-    const advance = form.querySelector<HTMLSelectElement>('[name="advance_payment"]')!;
+    const advance = form.querySelector<HTMLSelectElement>('[name="deposit_percent"]')!;
     const methods = form.querySelectorAll<HTMLInputElement>('[name="payment_methods"]');
     const details = form.querySelector<HTMLTextAreaElement>('[name="payment_instructions"]')!;
     const change = (select: HTMLSelectElement, value: string) => {
       select.value = value;
       select.dispatchEvent(new window.Event('change', { bubbles: true }));
     };
-    assert.equal(advance.value, 'no');
+    assert.equal(advance.value, '0');
     assert.equal(details.disabled, true);
-    change(advance, 'yes');
+    change(advance, '30');
     for (const method of methods) method.checked = ['Pix', 'Boleto'].includes(method.value);
     details.value = 'Sinal de 30% antes do atendimento.';
     change(pricing, 'free');
@@ -5944,7 +5949,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     assert.deepEqual(saved.professional_ids, [1]);
     assert.equal(saved.price, '160,50');
     assert.equal(saved.currency, 'USD');
-    assert.equal(saved.advance_payment, true);
+    assert.equal(saved.deposit_percent, 30);
     assert.deepEqual(saved.payment_methods, ['Pix', 'Boleto']);
     assert.equal(saved.payment_instructions, 'Sinal de 30% antes do atendimento.');
     assert.equal(window.location.hash, '#atendimento');

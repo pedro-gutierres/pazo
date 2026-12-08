@@ -4,6 +4,7 @@ import {
   recordVerifiedProofCharge,
   verifyPaymentProof,
 } from '../../payments';
+import { onlinePaymentPayload } from '../../shared/online-payment-contract';
 import { formatBrlCents } from '../../shared/orders-contract';
 import {
   defaultQuoteQuestions,
@@ -369,6 +370,29 @@ export async function executeQuotesTool(
       depositCents: deposit,
     });
     if (!approved) return error('quote_changed', 'Esse orçamento mudou. Confira com o cliente.');
+    const link =
+      deposit && ctx.onlinePayment
+        ? await ctx.onlinePayment.requestLink({
+            subjectType: 'quote',
+            subjectId: quote.id,
+            subjectName: `Sinal · Orçamento #${quote.quote_number}`,
+            amountCents: deposit,
+            contactId: ctx.contactId ?? null,
+            conversationId: ctx.conversationId ?? null,
+          })
+        : null;
+    if (link && deposit) {
+      return {
+        payload: {
+          ok: true,
+          status: 'approved',
+          approved: formatBrlCents(option.price_cents),
+          deposit: formatBrlCents(deposit),
+          ...onlinePaymentPayload(link),
+          message: `Aceite registrado. Mande o link do sinal (vale ${link.validFor}). A data é combinada com o responsável.`,
+        },
+      };
+    }
     return {
       payload: {
         ok: true,

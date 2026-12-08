@@ -11,7 +11,7 @@ import {
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
   seedOrdersAttendanceStatement,
-  syncOrderPaymentFromCharge,
+  settleOrderCharge,
 } from '../../src/app/orders';
 import { getTenantById } from '../../src/app/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
@@ -346,7 +346,7 @@ test('Pagamentos nível 0 em Pedidos: comprovante Pix marca informado, bloqueia 
     actor: { id: userId, name: 'Carlos' },
   });
   assert.equal(resolved.confirmed, true);
-  await syncOrderPaymentFromCharge(d1, 'pizza-1', order1Id, resolved.confirmed);
+  await settleOrderCharge(d1, 'pizza-1', order1Id, resolved.confirmed ? 'paid' : 'pending');
 
   const paidOrder = (await listWorkspaceOrders(d1, 'pizza-1')).orders.find(
     (o) => o.id === order1Id,

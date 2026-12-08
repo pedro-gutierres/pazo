@@ -67,6 +67,8 @@ STRIPE_TEST_ENTITLEMENTS=
 MP_CLIENT_ID=
 MP_CLIENT_SECRET=
 MP_WEBHOOK_SECRET=
+# 1 = contas de teste do Mercado Pago (tokens de teste); vazio em produção
+MP_TEST_MODE=
 GOOGLE_OAUTH_CLIENT_ID=
 GOOGLE_OAUTH_CLIENT_SECRET=
 

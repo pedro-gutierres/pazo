@@ -19,7 +19,8 @@ import {
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
   seedQuotesAttendanceStatement,
-  syncQuotePaymentFromCharge,
+  settleQuoteCharge,
+  quotePaymentSubject,
   type QuoteActionResult,
   type QuoteDelivery,
 } from './quotes-service';
@@ -33,7 +34,8 @@ export {
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
   seedQuotesAttendanceStatement,
-  syncQuotePaymentFromCharge,
+  settleQuoteCharge,
+  quotePaymentSubject,
   type QuoteActionResult,
   type QuoteDelivery,
 };

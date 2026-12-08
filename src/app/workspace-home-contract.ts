@@ -15,6 +15,7 @@ export const HOME_PENDING_IDS = [
   'waiting_conversations',
   'channel_down',
   'stalled_quotes',
+  'online_payments',
 ] as const;
 export type HomePendingId = (typeof HOME_PENDING_IDS)[number];
 

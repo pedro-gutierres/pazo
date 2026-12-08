@@ -112,9 +112,9 @@ async function metricsFor(db: D1Database, scopeSql: string, binds: unknown[]) {
       WHERE u.metric='responses' AND u.status='completed' AND u.reserved_at>=?2 AND u.reserved_at<?3 GROUP BY u.tenant_id
     ), order_stats AS (
       SELECT o.tenant_id,
-        sum(CASE WHEN o.status<>'canceled' AND o.created_at>=datetime(?2) AND o.created_at<datetime(?3) THEN 1 ELSE 0 END) AS orders,
+        sum(CASE WHEN o.status NOT IN ('canceled','awaiting_payment') AND o.created_at>=datetime(?2) AND o.created_at<datetime(?3) THEN 1 ELSE 0 END) AS orders,
         sum(CASE WHEN o.status IN ('new','preparing') THEN 1 ELSE 0 END) AS orders_preparing,
-        sum(CASE WHEN o.status<>'canceled' AND o.created_at>=datetime(?2) AND o.created_at<datetime(?3) THEN o.total_cents ELSE 0 END) AS orders_revenue_cents,
+        sum(CASE WHEN o.status NOT IN ('canceled','awaiting_payment') AND o.created_at>=datetime(?2) AND o.created_at<datetime(?3) THEN o.total_cents ELSE 0 END) AS orders_revenue_cents,
         coalesce(round(avg(CASE WHEN o.completed_at IS NOT NULL AND o.created_at>=datetime(?2) AND o.created_at<datetime(?3)
           THEN (unixepoch(o.completed_at)-unixepoch(o.created_at))/60.0 END)),0) AS orders_avg_prep_minutes
       FROM orders o JOIN scope s ON s.id=o.tenant_id GROUP BY o.tenant_id

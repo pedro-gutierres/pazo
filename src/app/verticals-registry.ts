@@ -22,7 +22,8 @@ import {
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
   seedOrdersAttendanceStatement,
-  syncOrderPaymentFromCharge,
+  orderPaymentSubject,
+  settleOrderCharge,
 } from '../verticals/orders';
 import {
   applyQuoteAction,
@@ -33,7 +34,8 @@ import {
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
   seedQuotesAttendanceStatement,
-  syncQuotePaymentFromCharge,
+  quotePaymentSubject,
+  settleQuoteCharge,
 } from '../verticals/quotes';
 import { storeVertical } from '../verticals/store';
 
@@ -57,7 +59,8 @@ export const ordersOperations = {
   listOrders: listWorkspaceOrders,
   createManualOrder,
   advanceOrderStatus,
-  syncOrderPaymentFromCharge,
+  settleOrderCharge,
+  paymentSubject: orderPaymentSubject,
   seedAttendanceStatement: seedOrdersAttendanceStatement,
 };
 
@@ -68,7 +71,8 @@ export const quotesOperations = {
   applyAction: applyQuoteAction,
   summary: quotesSummary,
   runFollowUps: runQuoteFollowUps,
-  syncPaymentFromCharge: syncQuotePaymentFromCharge,
+  settleCharge: settleQuoteCharge,
+  paymentSubject: quotePaymentSubject,
   seedAttendanceStatement: seedQuotesAttendanceStatement,
 };
 

@@ -1,6 +1,7 @@
 import type { RequestPortalContext } from '../account';
 import { agendaModeBody } from '../agenda';
 import { registeredAttendance } from '../app/attendance-registration';
+import { simulatedOnlinePayment } from '../app/online-payments';
 import { loadWorkspaceAccess, saveOnboardingAgendaMode } from '../app/onboarding';
 import { authenticatedBusiness } from '../app/workspace-session';
 import { loadCommercialAccess } from '../app/workspace-readiness';
@@ -57,7 +58,10 @@ export async function preflightApi(
     );
   }
   if (path === '/api/attendance/simulation')
-    return handleAttendanceSimulationRoute(request, env, business, registeredAttendance);
+    return handleAttendanceSimulationRoute(request, env, business, {
+      resolveRegistered: registeredAttendance,
+      resolveOnlinePayment: simulatedOnlinePayment,
+    });
 
   const agendaRoute =
     path.startsWith('/api/appointments') ||

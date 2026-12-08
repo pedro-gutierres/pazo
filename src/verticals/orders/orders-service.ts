@@ -1,4 +1,5 @@
 import { AppError } from '../../shared/errors';
+import type { PaymentSubjectInfo } from '../../shared/online-payment-contract';
 import {
   computeOptionGroupCents,
   type DeliveryZoneInput,
@@ -24,13 +25,8 @@ import {
   updateDeliveryZone,
   upsertOrdersAttendance,
 } from './orders-config-repo';
-import {
-  getOrderById,
-  insertOrderWithCharge,
-  listOrders,
-  updateOrderPaymentStatus,
-  updateOrderStatus,
-} from './orders-repo';
+import { getOrderById, insertOrderWithCharge, listOrders, updateOrderStatus } from './orders-repo';
+import { settleOrderPayment } from './orders-payments-repo';
 
 export { seedOrdersAttendanceStatement };
 
@@ -224,11 +220,33 @@ export async function advanceOrderStatus(
   return updated;
 }
 
-export async function syncOrderPaymentFromCharge(
+/** A cobrança do pedido foi resolvida (pelo dono ou pelo pagamento online). */
+export async function settleOrderCharge(
   db: D1Database,
   tenantId: string,
   orderId: string,
-  confirmed: boolean,
+  outcome: 'paid' | 'pending' | 'expired',
 ): Promise<boolean> {
-  return updateOrderPaymentStatus(db, tenantId, orderId, confirmed ? 'paid' : 'pending');
+  return settleOrderPayment(db, tenantId, orderId, outcome);
+}
+
+/** Pedido ainda sem pagamento que pode receber um link (Pix ou link, nem cancelado nem entregue). */
+export async function orderPaymentSubject(
+  db: D1Database,
+  tenantId: string,
+  orderId: string,
+): Promise<PaymentSubjectInfo | null> {
+  const order = await getOrderById(db, tenantId, orderId);
+  if (order?.payment_status !== 'pending') return null;
+  if (order.status === 'canceled' || order.status === 'done') return null;
+  if (order.payment_method === 'cash' || order.payment_method === 'card_on_delivery') return null;
+  const amountCents =
+    order.deposit_cents && order.deposit_cents > 0 ? order.deposit_cents : order.total_cents;
+  if (amountCents <= 0) return null;
+  return {
+    subjectName: `Pedido #${order.order_number}`,
+    amountCents,
+    contactId: order.contact_id,
+    conversationId: order.conversation_id,
+  };
 }

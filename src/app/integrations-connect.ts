@@ -2,17 +2,25 @@
 // na ligação por pessoa) e delega o login OAuth à base de integrações.
 import { getBusinessPersonById, type RequestPortalContext } from '../account';
 import {
+  configuredOAuthAdapter,
   disconnectIntegrationConnection,
   findIntegrationConnection,
   findPendingIntegrationOAuth,
   finishIntegrationOAuth,
+  type IntegrationEnv,
   type IntegrationRuntime,
+  listIntegrationConnections,
+  type MercadoPagoSettingsInput,
+  OAUTH_INTEGRATION_PROVIDERS,
   type OAuthIntegrationProvider,
   type OAuthProviderAdapter,
   providerAllowsPerson,
+  saveIntegrationSettings,
   startIntegrationOAuth,
+  type WorkspaceIntegration,
 } from '../integrations';
 import { AppError } from '../shared/errors';
+import { readMercadoPagoSettings } from './online-payments';
 import { authorizeWorkspace } from './workspace-session';
 
 interface ConnectingWorkspace {
@@ -101,7 +109,11 @@ export async function disconnectIntegration(
   runtime: IntegrationRuntime,
   adapter: OAuthProviderAdapter | null,
   provider: OAuthIntegrationProvider,
-  params: { workspace: ConnectingWorkspace; userId: number; personId: number | null },
+  params: {
+    workspace: ConnectingWorkspace;
+    userId: number;
+    personId: number | null;
+  },
 ): Promise<void> {
   await assertCanManageConnection(
     runtime.db,
@@ -118,4 +130,48 @@ export async function disconnectIntegration(
   );
   if (!connection || connection.status === 'disconnected') return;
   await disconnectIntegrationConnection(runtime, adapter, connection);
+}
+
+/** Serviços configurados neste ambiente, com a ligação do negócio (sem pessoa). */
+export async function listWorkspaceIntegrations(
+  db: D1Database,
+  env: IntegrationEnv,
+  tenantId: string,
+): Promise<WorkspaceIntegration[]> {
+  const connections = await listIntegrationConnections(db, tenantId);
+  return OAUTH_INTEGRATION_PROVIDERS.filter((provider) =>
+    configuredOAuthAdapter(env, provider),
+  ).map((provider) => {
+    const connection = connections.find(
+      (row) => row.provider === provider && row.person_id === null,
+    );
+    return {
+      provider,
+      status: connection?.status ?? 'disconnected',
+      account: connection?.status === 'disconnected' ? null : (connection?.display_label ?? null),
+      settings:
+        provider === 'mercadopago' ? readMercadoPagoSettings(connection?.settings_json) : null,
+    };
+  });
+}
+
+/** Parcelas e validade do link do pedido: só quem cuida do negócio, com o Mercado Pago ligado. */
+export async function saveMercadoPagoSettings(
+  db: D1Database,
+  workspace: ConnectingWorkspace,
+  settings: MercadoPagoSettingsInput,
+  now: number,
+): Promise<void> {
+  if (!workspace.canManageWorkspace)
+    throw new AppError(403, 'ACCESS_DENIED', 'Só quem cuida do negócio pode mudar isso.');
+  const connection = await findIntegrationConnection(db, workspace.tenant.id, 'mercadopago', null);
+  if (!connection || connection.status === 'disconnected')
+    throw new AppError(409, 'INTEGRATION_NOT_CONNECTED', 'Conecte o Mercado Pago primeiro.');
+  await saveIntegrationSettings(
+    db,
+    workspace.tenant.id,
+    connection.id,
+    JSON.stringify(settings),
+    now,
+  );
 }

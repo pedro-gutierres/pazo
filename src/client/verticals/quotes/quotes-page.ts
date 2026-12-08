@@ -9,6 +9,11 @@ import { currentAccess } from '../../core/state';
 import { dashboardMounts } from '../../dashboard/mounts';
 import { focusAttendanceSimulation } from '../../simulation/simulation-hooks';
 import { confirmAction } from '../../ui/confirmation-ui';
+import {
+  copyPaymentLink,
+  paymentLinksAvailable,
+  sendPaymentLink,
+} from '../../payments/payment-links';
 import { quotesApi } from './quotes-api';
 import { QuotesScreen, type QuotesFilter, type QuotesScreenState } from './quotes-screen';
 
@@ -23,6 +28,8 @@ let state: QuotesScreenState = {
   busyQuoteId: null,
   copyNotice: null,
 };
+/** Mercado Pago ligado: o sinal pendente ganha o botão "Mandar link". */
+let canSendPaymentLink = false;
 let pollTimer: number | null = null;
 /** Pedidos esperando preço já vistos nesta visita, para avisar só os que chegaram depois. */
 let seenWaiting: Set<string> | null = null;
@@ -61,6 +68,9 @@ function paint() {
         onAct: act,
         onConfirmPayment: (chargeId, confirm) => void resolvePayment(chargeId, confirm),
         onDecline: (quote) => void decline(quote),
+        ...(canSendPaymentLink
+          ? { onSendPaymentLink: (quoteId: string) => void sendLink(quoteId) }
+          : {}),
         onCopy: (text) => void copy(text),
         onDismissCopy: () => set({ copyNotice: null }),
         onOpenServices: () =>
@@ -147,7 +157,25 @@ async function resolvePayment(chargeId: string, confirm: boolean) {
     showToast(confirm ? 'Sinal confirmado.' : 'Anotei que o sinal não chegou.', 'emerald');
     await fetchQuotes(true);
   } catch (err) {
-    set({ error: err instanceof Error ? err.message : 'Não consegui atualizar o pagamento.' });
+    set({
+      error: err instanceof Error ? err.message : 'Não consegui atualizar o pagamento.',
+    });
+  } finally {
+    set({ busyQuoteId: null });
+  }
+}
+
+async function sendLink(quoteId: string) {
+  if (state.busyQuoteId) return;
+  set({ busyQuoteId: quoteId, error: '' });
+  try {
+    const result = await sendPaymentLink('quote', quoteId);
+    if (result.sent) showToast('Link do sinal mandado na conversa.', 'emerald');
+    else await copyPaymentLink(result.url);
+  } catch (err) {
+    set({
+      error: err instanceof Error ? err.message : 'Não deu para mandar o link agora.',
+    });
   } finally {
     set({ busyQuoteId: null });
   }
@@ -173,6 +201,7 @@ function startPolling() {
 export async function loadQuotesPage(): Promise<void> {
   seenWaiting = null;
   startPolling();
+  canSendPaymentLink = await paymentLinksAvailable();
   await fetchQuotes(false);
 }
 

@@ -35,6 +35,14 @@ O projeto registrou essas etapas como concluídas. Reaproveite o ambiente de hom
 
 Se houver uma conversa de teste sem clique ou com clique vencido, verificar também `Purchase` recente com o Page ID configurado e o fallback de identificação. Para verificar retries de webhook no receptor, devolver um `503` controlado antes de responder `2xx` e comparar o ID de entrega entre as tentativas.
 
+### Pagamento pelo Mercado Pago
+
+- [ ] **Conectar.** Com `MP_TEST_MODE=1` e as contas de teste, conectar o vendedor de teste em Conexões e conferir "Conectado" com o apelido da conta. Mudar parcelas e validade do link do pedido e recarregar a tela.
+- [ ] **Pedido.** No WhatsApp de teste, fechar um pedido com pagamento online e conferir o link na conversa e o pedido em "Esperando pagamento". Pagar com o comprador de teste (Pix e cartão de teste) e conferir o pedido em Novos, "Pago pelo Mercado Pago" e o aviso ao cliente.
+- [ ] **Vencimento.** Deixar outro link vencer e conferir o pedido cancelado com "O link de pagamento venceu" e o aviso ao cliente. No Agenda, fazer o mesmo com um serviço com sinal e conferir que o horário volta a ficar livre.
+- [ ] **Mandar link.** Em Pedidos e em Orçamentos aprovados com sinal, usar "Mandar link" e conferir a mensagem na conversa.
+- [ ] **Aviso falso.** Enviar ao webhook um aviso sem assinatura válida e conferir `401` sem nada gravado.
+
 ## Etapa 4 · Mini-CRM e Follow-up
 
 - [ ] **Funil e venda.** Conferir no navegador a progressão de um lead da entrada à resposta confirmada da IA e ao agendamento. Registrar uma venda no chat e conferir no Kanban e na lista o estágio ganho, a contagem e a soma das vendas. Fechar um card que já tenha venda e verificar que o total não duplica. Marcar outra conversa como perdida com motivo e verificar o cancelamento da cadência pendente.

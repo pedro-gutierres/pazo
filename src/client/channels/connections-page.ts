@@ -15,6 +15,7 @@ import {
   saveConnectionWebhook,
   updateConnectionWebhookEditor,
 } from './connections-webhooks';
+import { integrationsActions, integrationsState, loadIntegrations } from './integrations-panel';
 import {
   instagramSettingsActions,
   instagramSettingsState,
@@ -45,6 +46,8 @@ function ensureMounted() {
         whatsapp: whatsappSettingsState.value,
         instagram: instagramSettingsState.value,
         webhooks: connectionsWebhooksState.value,
+        integrations: integrationsState.value,
+        integrationActions: integrationsActions,
         onSelectChannel: (channel) => {
           activeDetailChannel.value = channel;
         },
@@ -69,7 +72,12 @@ function ensureMounted() {
 export async function openConnectionsPage(focusChannel?: ConnectionDetailChannel) {
   ensureMounted();
   if (focusChannel !== undefined) activeDetailChannel.value = focusChannel;
-  await Promise.all([loadBusinessSettingsView(), loadInstagramStatus(), loadConnectionWebhooks()]);
+  await Promise.all([
+    loadBusinessSettingsView(),
+    loadInstagramStatus(),
+    loadConnectionWebhooks(),
+    loadIntegrations(),
+  ]);
 }
 
 registerScreen('conexoes', (options) => {

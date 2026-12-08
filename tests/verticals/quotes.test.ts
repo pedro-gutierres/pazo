@@ -10,7 +10,7 @@ import {
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
   seedQuotesAttendanceStatement,
-  syncQuotePaymentFromCharge,
+  settleQuoteCharge,
 } from '../../src/app/quotes';
 import { getTenantById } from '../../src/app/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
@@ -103,7 +103,9 @@ function captureWhatsApp(status = 200) {
   globalThis.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     assert.match(url, /graph\.facebook\.com/);
-    const body = JSON.parse(String(init?.body ?? '{}')) as { text?: { body?: string } };
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      text?: { body?: string };
+    };
     if (body.text?.body) sent.push(body.text.body);
     return status === 200
       ? Response.json({ messages: [{ id: `wamid.${crypto.randomUUID()}` }] })
@@ -310,7 +312,7 @@ test('Orçamentos (produção): a IA coleta, o dono manda o valor, o cliente apr
     actor: { id: userId, name: 'Lia' },
   });
   assert.ok(resolved);
-  await syncQuotePaymentFromCharge(env.DB, TENANT, quoteId, true);
+  await settleQuoteCharge(env.DB, TENANT, quoteId, 'paid');
   await applyQuoteAction(env, TENANT, quoteId, {
     action: 'agreed_date',
     agreed_date: '2026-12-20 14:00',
@@ -471,7 +473,9 @@ test('Orçamentos no simulador: a IA conversa igual, sem gravar nada', async () 
     (await execute('responder_orcamento', { decision: 'accept' }, ctx))?.payload.ok,
     true,
   );
-  const count = db.sqlite.prepare(`SELECT count(*) AS n FROM quotes`).get() as { n: number };
+  const count = db.sqlite.prepare(`SELECT count(*) AS n FROM quotes`).get() as {
+    n: number;
+  };
   assert.equal(count.n, 0);
 });
 

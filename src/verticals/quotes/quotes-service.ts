@@ -5,6 +5,7 @@ import {
 } from '../../channels';
 import { AppError } from '../../shared/errors';
 import { logError } from '../../shared/log';
+import type { PaymentSubjectInfo } from '../../shared/online-payment-contract';
 import {
   quoteDepositCents,
   quoteFollowUpDueMs,
@@ -165,14 +166,35 @@ export async function applyQuoteAction(
   return { quote: await requireQuote(env.DB, tenantId, quote.id) };
 }
 
-/** O dono conferiu o sinal: o orçamento acompanha a cobrança. */
-export async function syncQuotePaymentFromCharge(
+/**
+ * A cobrança do sinal foi resolvida (pelo dono ou pelo pagamento online). Sinal vencido deixa o
+ * orçamento aprovado com o sinal pendente: a IA manda outro link quando o cliente voltar.
+ */
+export async function settleQuoteCharge(
   db: D1Database,
   tenantId: string,
   quoteId: string,
-  confirmed: boolean,
-): Promise<void> {
-  await setQuotePaymentStatus(db, tenantId, quoteId, confirmed ? 'paid' : 'pending');
+  outcome: 'paid' | 'pending' | 'expired',
+): Promise<boolean> {
+  await setQuotePaymentStatus(db, tenantId, quoteId, outcome === 'paid' ? 'paid' : 'pending');
+  return true;
+}
+
+/** Orçamento aprovado com sinal ainda não pago, que pode receber um link. */
+export async function quotePaymentSubject(
+  db: D1Database,
+  tenantId: string,
+  quoteId: string,
+): Promise<PaymentSubjectInfo | null> {
+  const quote = await getQuote(db, tenantId, quoteId);
+  if (quote?.status !== 'approved' || quote.payment_status !== 'pending') return null;
+  if (!quote.deposit_cents || quote.deposit_cents <= 0) return null;
+  return {
+    subjectName: `Sinal · Orçamento #${quote.quote_number}`,
+    amountCents: quote.deposit_cents,
+    contactId: quote.contact_id,
+    conversationId: quote.conversation_id,
+  };
 }
 
 /**

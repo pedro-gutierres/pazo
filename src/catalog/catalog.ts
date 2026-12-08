@@ -112,15 +112,23 @@ export function catalogPending(item: CatalogItem): string[] {
   return missing;
 }
 
+/** Valor do sinal do serviço em centavos, só com preço fixo; `null` sem sinal. */
+export function serviceDepositCents(item: CatalogItem): number | null {
+  if ((item.kind && item.kind !== 'service') || item.pricing !== 'paid') return null;
+  if (item.price_type && item.price_type !== 'fixed') return null;
+  const percent = Math.min(100, item.deposit_percent ?? 0);
+  const price = item.price_cents;
+  if (percent <= 0 || typeof price !== 'number' || price <= 0) return null;
+  return Math.max(1, Math.round((price * percent) / 100));
+}
+
 export function serviceAdvancePayment(item: CatalogItem) {
-  if (
-    (item.kind && item.kind !== 'service') ||
-    item.pricing !== 'paid' ||
-    item.advance_payment !== true
-  )
+  if ((item.kind && item.kind !== 'service') || item.pricing !== 'paid' || !item.deposit_percent)
     return;
   return [
-    'Pagamento antecipado.',
+    item.deposit_percent >= 100
+      ? 'Pagamento antecipado.'
+      : `Sinal de ${item.deposit_percent}% do preço para reservar.`,
     Array.isArray(item.payment_methods) && item.payment_methods.length
       ? 'Formas de pagamento: ' + item.payment_methods.join(', ') + '.'
       : '',
@@ -210,7 +218,10 @@ export function catalogCheckoutReply(
   text: string,
   items: readonly CatalogItem[],
   rule?: AttendanceDefinition | null,
-  options?: { allowCatalogActions?: boolean; extraAllowedUrls?: Iterable<string> },
+  options?: {
+    allowCatalogActions?: boolean;
+    extraAllowedUrls?: Iterable<string>;
+  },
 ) {
   const links = text.match(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`]+/gi) ?? [];
   if (!links.length) return text;

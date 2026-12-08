@@ -20,7 +20,11 @@ export async function conversationTracking(
       attribution_campaign AS campaign_label,attributed_at,ctwa_clid IS NOT NULL AS has_ctwa_clid
       FROM conversations WHERE tenant_id=?1 AND id=?2 AND attribution_source IS NOT NULL`)
           .bind(tenantId, conversationId)
-          .first<Omit<ConversationAttribution, 'has_ctwa_clid'> & { has_ctwa_clid: number }>()
+          .first<
+            Omit<ConversationAttribution, 'has_ctwa_clid'> & {
+              has_ctwa_clid: number;
+            }
+          >()
       : null,
     db
       .prepare(`SELECT id,value_cents,notes,actor_name,created_at FROM conversation_conversions
@@ -60,7 +64,8 @@ type Sale = {
   tenantId: string;
   conversationId: string;
   channel: string;
-  actor: { id: number; name: string };
+  /** `id` nulo: venda confirmada sozinha (pagamento online). */
+  actor: { id: number | null; name: string };
   cents: number;
   notes: string;
   key: string;

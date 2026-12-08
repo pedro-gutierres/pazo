@@ -57,7 +57,8 @@ export type CatalogEditorState = {
   customDelivery: boolean;
   noCheckout: boolean;
   pricing: string;
-  advance: boolean;
+  /** Sinal cobrado antes, em % do preço (0 = sem sinal). */
+  deposit: number;
   /** `null` quando o negócio atende sozinho e não escolhe profissionais. */
   professionals: { id: number; name: string; checked: boolean }[] | null;
   agenda: boolean;
@@ -104,7 +105,7 @@ export type CatalogScreenActions = {
   onCustomDelivery: (checked: boolean) => void;
   onNoCheckout: (checked: boolean) => void;
   onPricing: (pricing: string) => void;
-  onAdvance: (advance: boolean) => void;
+  onDeposit: (percent: number) => void;
   onPriceType: (priceType: 'fixed' | 'by_option') => void;
   onCreateProfessional: (opener: HTMLButtonElement) => void;
   onImportPhoto?: (file: File) => void;

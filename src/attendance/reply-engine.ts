@@ -18,6 +18,7 @@ import { qualificationSteps, resolveAttendance, type ResolvedRule } from '../rul
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { logInfo, logWarn } from '../shared/log';
 import type { BotConfig, ChannelReplyJob, Env, Tenant } from '../shared/types';
+import type { OnlinePaymentPort } from '../shared/online-payment-contract';
 import type { RegisteredAttendance } from '../shared/vertical-contract';
 
 export type ResolveRegisteredAttendance = (
@@ -26,6 +27,12 @@ export type ResolveRegisteredAttendance = (
   config: BotConfig,
   allowCatalogActions: boolean,
 ) => RegisteredAttendance | undefined;
+
+/** Cobrança online do negócio (só com serviço de pagamento ligado); vem de `src/app/`. */
+export type ResolveOnlinePayment = (
+  env: Env,
+  tenant: Tenant,
+) => Promise<OnlinePaymentPort | undefined>;
 import { attendanceBehavior, readAttendanceSettings } from './attendance-settings-repo';
 import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
@@ -107,6 +114,7 @@ export async function generateReplyDelivery(
   hooks?: {
     checkCurrent: () => Promise<{ conversation: ChannelConversation } | null>;
     resolveRegistered?: ResolveRegisteredAttendance;
+    resolveOnlinePayment?: ResolveOnlinePayment;
     contactId?: string | null;
   },
 ): Promise<Delivery | null> {
@@ -171,6 +179,7 @@ export async function generateReplyDelivery(
     const progress =
       qualify && rule ? await readQualification(env.DB, tenant.id, job.conversationId, rule) : null;
     const professionals = canBookAny ? await listProfessionals(env.DB, tenant.id, true) : [];
+    const onlinePayment = await hooks?.resolveOnlinePayment?.(env, tenant);
     const runtime = createProductionRuntime({
       env,
       job,
@@ -183,6 +192,8 @@ export async function generateReplyDelivery(
       answeredQuestionIds:
         qualify && progress ? progress.results.map((evidence) => evidence.question_id) : null,
       checkCurrent: hooks?.checkCurrent ?? (async () => null),
+      onlinePayment,
+      contactId: hooks?.contactId ?? null,
     });
 
     try {
@@ -202,6 +213,7 @@ export async function generateReplyDelivery(
         canBookCatalog,
         scheduleMode: tenant.schedule_mode,
         registered: hooks?.resolveRegistered?.(tenant, rule, config, allowCatalogActions),
+        onlinePayment,
         returningCustomer,
         customerProfile: returningCustomer
           ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)

@@ -1,8 +1,13 @@
 import type { RequestPortalContext } from '../account';
-import { syncOrderPaymentFromCharge } from '../app/orders';
-import { syncQuotePaymentFromCharge } from '../app/quotes';
+import { sendPaymentLink } from '../app/online-payments';
+import { settleChargeSubject } from '../app/payments-settlement';
 import { requireSession } from '../app/workspace-session';
-import { chargeResolutionBody, listPendingCharges, submitChargeResolution } from '../payments';
+import {
+  chargeResolutionBody,
+  listPendingCharges,
+  paymentLinkBody,
+  submitChargeResolution,
+} from '../payments';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
 
@@ -15,6 +20,12 @@ export async function handlePaymentsRoutes(
   portal: RequestPortalContext,
   ctx?: ExecutionContext,
 ) {
+  if (url.pathname === '/api/payments/link') {
+    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+    const { tenant } = await requireSession(request, env, portal);
+    const body = await readJsonBody(request, paymentLinkBody, chargeBodyLimit);
+    return jsonResponse(await sendPaymentLink(env, tenant.id, body));
+  }
   if (url.pathname !== '/api/payments/charges') return null;
   const auth = await requireSession(request, env, portal);
   const { tenant, user } = auth;
@@ -25,10 +36,12 @@ export async function handlePaymentsRoutes(
   const body = await readJsonBody(request, chargeResolutionBody, chargeBodyLimit);
   const actor = { id: user.id, name: user.name || user.email };
   const result = await submitChargeResolution(env, tenant.id, actor, body, ctx);
-  if (result.subject_type === 'order') {
-    await syncOrderPaymentFromCharge(env.DB, tenant.id, result.subject_id, result.confirmed);
-  } else if (result.subject_type === 'quote') {
-    await syncQuotePaymentFromCharge(env.DB, tenant.id, result.subject_id, result.confirmed);
-  }
+  await settleChargeSubject(
+    env.DB,
+    tenant.id,
+    result.subject_type,
+    result.subject_id,
+    result.confirmed ? 'paid' : 'pending',
+  );
   return jsonResponse(result);
 }

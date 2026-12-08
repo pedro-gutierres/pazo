@@ -5,7 +5,7 @@ import { tenantAccessFixture } from '../helpers/tenant-access';
 
 test('Integrações (rotas): serviço sem adaptador configurado não aparece nem começa login', async (t) => {
   const { db, env, owner } = await tenantAccessFixture(t);
-  for (const provider of ['mercadopago', 'google_calendar', 'shopify', 'ifood']) {
+  for (const provider of ['mercadopago', 'google_calendar', 'shopify']) {
     const response = await owner.call('POST', `/api/integrations/${provider}/connect`, {});
     assert.equal(response.status, 404, provider);
     assert.equal((await response.json<{ code: string }>()).code, 'INTEGRATION_UNAVAILABLE');

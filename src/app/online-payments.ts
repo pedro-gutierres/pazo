@@ -1,0 +1,358 @@
+// Pagamento online pelo Mercado Pago: a porta que as ferramentas da IA usam para mandar um link,
+// o tratamento do aviso de pagamento (relido no serviço e conferido) e o vencimento dos links.
+// O adaptador só fala com o serviço; quem grava é `payments` e o dono do assunto.
+import { resolveBaseDomain } from '../account';
+import { sendBusinessNotice } from '../channels';
+import {
+  configuredOAuthAdapter,
+  createMercadoPagoLink,
+  findIntegrationConnection,
+  getIntegrationConnection,
+  getMercadoPagoPayment,
+  integrationAccessToken,
+  integrationErrorCode,
+  type IntegrationConnectionRow,
+  type IntegrationEventHandler,
+  type IntegrationRuntime,
+  integrationRuntime,
+  type MercadoPagoSettingsInput,
+  MP_ORDER_MINUTES,
+  mercadoPagoOAuthAdapter,
+  touchIntegrationConnection,
+} from '../integrations';
+import {
+  attachProviderLink,
+  createPendingCharge,
+  expireDueProviderCharges,
+  openSubjectCharge,
+  type PaymentLinkInput,
+  type ProviderChargeRow,
+  providerChargeById,
+  settleProviderCharge,
+} from '../payments';
+import { AppError } from '../shared/errors';
+import { logError, logWarn } from '../shared/log';
+import {
+  type OnlinePaymentLink,
+  type OnlinePaymentPort,
+  type OnlinePaymentRequest,
+  type OnlinePaymentSubject,
+  paymentValidityLabel,
+} from '../shared/online-payment-contract';
+import { formatBrlCents } from '../shared/orders-contract';
+import type { Env, Tenant } from '../shared/types';
+import { settleChargeSubject } from './payments-settlement';
+import { ordersOperations, quotesOperations } from './verticals-registry';
+
+/** Ajustes do cartão do Mercado Pago em Conexões: parcelas e validade do link do pedido. */
+export type MercadoPagoSettings = MercadoPagoSettingsInput;
+
+export const MP_DEFAULT_SETTINGS: MercadoPagoSettings = {
+  max_installments: 1,
+  order_minutes: 30,
+};
+const DEPOSIT_MINUTES = 24 * 60;
+/** Um link reaproveitado precisa valer pelo menos isso para o cliente ainda conseguir pagar. */
+const REUSE_MARGIN_MS = 5 * 60_000;
+
+export function readMercadoPagoSettings(json: string | null | undefined): MercadoPagoSettings {
+  let raw: Partial<MercadoPagoSettings> = {};
+  try {
+    raw = JSON.parse(json || '{}') as Partial<MercadoPagoSettings>;
+  } catch {
+    raw = {};
+  }
+  const installments = Number(raw.max_installments);
+  const minutes = Number(raw.order_minutes);
+  return {
+    max_installments:
+      Number.isInteger(installments) && installments >= 1 && installments <= 12
+        ? installments
+        : MP_DEFAULT_SETTINGS.max_installments,
+    order_minutes:
+      MP_ORDER_MINUTES.find((option) => option === minutes) ?? MP_DEFAULT_SETTINGS.order_minutes,
+  };
+}
+
+function validityMinutes(settings: MercadoPagoSettings, subject: OnlinePaymentSubject) {
+  return subject === 'order' ? settings.order_minutes : DEPOSIT_MINUTES;
+}
+
+export function mercadoPagoNotificationUrl(env: Pick<Env, 'APP_BASE_DOMAIN'>) {
+  return `https://${resolveBaseDomain(env)}/integrations/mercadopago/webhook?source_news=webhooks`;
+}
+
+async function connectedMercadoPago(env: Env, tenantId: string) {
+  if (!configuredOAuthAdapter(env, 'mercadopago')) return null;
+  const connection = await findIntegrationConnection(env.DB, tenantId, 'mercadopago', null);
+  return connection?.status === 'connected' ? connection : null;
+}
+
+function reusableLink(
+  charge: ProviderChargeRow,
+  input: OnlinePaymentRequest,
+  now: number,
+  minutes: number,
+): OnlinePaymentLink | null {
+  if (!charge.provider_url || !charge.expires_at || charge.amount_cents !== input.amountCents)
+    return null;
+  const expiresAt = Date.parse(charge.expires_at);
+  if (!Number.isFinite(expiresAt) || expiresAt - now < REUSE_MARGIN_MS) return null;
+  return {
+    url: charge.provider_url,
+    amountCents: input.amountCents,
+    expiresAt: charge.expires_at,
+    validFor: paymentValidityLabel(minutes),
+  };
+}
+
+/** Cria (ou reaproveita) a cobrança do assunto e o link no Mercado Pago. */
+export async function requestMercadoPagoLink(
+  runtime: IntegrationRuntime,
+  env: Env,
+  connection: IntegrationConnectionRow,
+  input: OnlinePaymentRequest,
+): Promise<OnlinePaymentLink | null> {
+  const tenantId = connection.tenant_id;
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) return null;
+  const settings = readMercadoPagoSettings(connection.settings_json);
+  const minutes = validityMinutes(settings, input.subjectType);
+  const now = runtime.now();
+  try {
+    const open = await openSubjectCharge(runtime.db, tenantId, input.subjectType, input.subjectId);
+    // Comprovante mandado e esperando conferência: não abre outro pagamento por cima.
+    if (open?.status === 'informed') return null;
+    if (open) {
+      const reuse = reusableLink(open, input, now, minutes);
+      if (reuse) return reuse;
+    }
+    const chargeId =
+      open?.id ??
+      (await createPendingCharge(runtime.db, {
+        tenantId,
+        contactId: input.contactId,
+        conversationId: input.conversationId,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+        subjectName: input.subjectName,
+        amountCents: input.amountCents,
+      }));
+    const token = await integrationAccessToken(runtime, mercadoPagoOAuthAdapter, connection);
+    const expiresAt = now + minutes * 60_000;
+    const link = await createMercadoPagoLink(runtime, token, {
+      chargeId,
+      title: input.subjectName,
+      amountCents: input.amountCents,
+      expiresAt,
+      maxInstallments: settings.max_installments,
+      notificationUrl: mercadoPagoNotificationUrl(env),
+    });
+    const expiresIso = new Date(expiresAt).toISOString();
+    const attached = await attachProviderLink(runtime.db, {
+      tenantId,
+      chargeId,
+      provider: 'mercadopago',
+      providerRef: link.preferenceId,
+      url: link.url,
+      amountCents: input.amountCents,
+      expiresAt: expiresIso,
+    });
+    if (!attached) return null;
+    await touchIntegrationConnection(runtime.db, tenantId, connection.id, now);
+    return {
+      url: link.url,
+      amountCents: input.amountCents,
+      expiresAt: expiresIso,
+      validFor: paymentValidityLabel(minutes),
+    };
+  } catch (error) {
+    logWarn('ONLINE_PAYMENT_LINK_FAILED', {
+      tenant_id: tenantId,
+      details: {
+        provider: 'mercadopago',
+        subject_type: input.subjectType,
+        code: integrationErrorCode(error),
+      },
+    });
+    return null;
+  }
+}
+
+/** A porta da produção: só existe com o Mercado Pago configurado e ligado ao negócio. */
+export async function resolveOnlinePayment(
+  env: Env,
+  tenant: Pick<Tenant, 'id'>,
+): Promise<OnlinePaymentPort | undefined> {
+  const connection = await connectedMercadoPago(env, tenant.id);
+  if (!connection) return undefined;
+  const runtime = integrationRuntime(env);
+  const settings = readMercadoPagoSettings(connection.settings_json);
+  return {
+    validityMinutes: (subject) => validityMinutes(settings, subject),
+    requestLink: (input) => requestMercadoPagoLink(runtime, env, connection, input),
+  };
+}
+
+export const SIMULATED_PAYMENT_URL = 'https://www.mercadopago.com.br/exemplo-de-link-de-pagamento';
+
+/** No simulador o link é de mentira: nada é criado no Mercado Pago nem gravado. */
+export async function simulatedOnlinePayment(
+  env: Env,
+  tenant: Pick<Tenant, 'id'>,
+): Promise<OnlinePaymentPort | undefined> {
+  const connection = await connectedMercadoPago(env, tenant.id);
+  if (!connection) return undefined;
+  const settings = readMercadoPagoSettings(connection.settings_json);
+  return {
+    validityMinutes: (subject) => validityMinutes(settings, subject),
+    requestLink: async (input) => {
+      const minutes = validityMinutes(settings, input.subjectType);
+      return {
+        url: SIMULATED_PAYMENT_URL,
+        amountCents: input.amountCents,
+        expiresAt: new Date(Date.now() + minutes * 60_000).toISOString(),
+        validFor: paymentValidityLabel(minutes),
+      };
+    },
+  };
+}
+
+function paidNotice(charge: ProviderChargeRow, cents: number) {
+  const value = formatBrlCents(cents);
+  if (charge.subject_type === 'order')
+    return `Pagamento de ${value} recebido ✅ ${charge.subject_name} confirmado e já foi para o preparo.`;
+  if (charge.subject_type === 'appointment')
+    return `Pagamento de ${value} recebido ✅ Seu horário está garantido.`;
+  return `Pagamento de ${value} recebido ✅ Obrigado!`;
+}
+
+function expiredNotice(charge: ProviderChargeRow) {
+  if (charge.subject_type === 'order')
+    return `O link de pagamento venceu e o ${charge.subject_name.toLowerCase()} foi cancelado. Se ainda quiser, é só me chamar que eu monto de novo.`;
+  if (charge.subject_type === 'appointment')
+    return 'O link de pagamento venceu e o horário foi liberado. Se ainda quiser, é só me chamar que eu vejo outro horário.';
+  return 'O link do sinal venceu. Quando quiser fechar, é só me chamar que eu mando outro.';
+}
+
+/** Avisa o cliente na conversa; fora da janela de 24 h o aviso não sai (e tudo bem). */
+async function noticeCustomer(env: Env, charge: ProviderChargeRow, text: string) {
+  if (!charge.conversation_id) return;
+  try {
+    await sendBusinessNotice(env, charge.tenant_id, charge.conversation_id, text);
+  } catch (error) {
+    logError('ONLINE_PAYMENT_NOTICE_FAILED', {
+      tenant_id: charge.tenant_id,
+      error,
+    });
+  }
+}
+
+/**
+ * Aviso de pagamento do Mercado Pago. O aviso nunca é tomado como verdade: o pagamento é relido
+ * com o token do vendedor e só confirma quando a cobrança é deste vendedor, o valor bate, a moeda
+ * é real e o pagamento está aprovado. Qualquer divergência encerra sem confirmar nada.
+ */
+export function mercadoPagoPaymentHandler(env: Env): IntegrationEventHandler {
+  return async (event) => {
+    if (!event.tenant_id || !event.connection_id || !event.resource_id)
+      return { status: 'ignored', code: 'NO_CONNECTION' };
+    const connection = await getIntegrationConnection(env.DB, event.tenant_id, event.connection_id);
+    if (connection?.status !== 'connected') return { status: 'ignored', code: 'NO_CONNECTION' };
+    const runtime = integrationRuntime(env);
+    const token = await integrationAccessToken(runtime, mercadoPagoOAuthAdapter, connection);
+    const payment = await getMercadoPagoPayment(runtime, token, event.resource_id);
+    if (payment.state === 'pending' || payment.state === 'refused') return { status: 'done' };
+    const charge = payment.chargeRef ? await providerChargeById(env.DB, payment.chargeRef) : null;
+    if (!charge) return { status: 'ignored', code: 'CHARGE_NOT_FOUND' };
+    const owner = await findIntegrationConnection(env.DB, charge.tenant_id, 'mercadopago', null);
+    const log = {
+      tenant_id: charge.tenant_id,
+      details: { charge_id: charge.id },
+    };
+    if (
+      owner?.external_account_id !== connection.external_account_id ||
+      (payment.collectorId !== null && payment.collectorId !== connection.external_account_id)
+    ) {
+      logWarn('ONLINE_PAYMENT_OTHER_ACCOUNT', log);
+      return { status: 'ignored', code: 'CHARGE_OTHER_ACCOUNT' };
+    }
+    if (payment.state === 'reversed') {
+      logWarn('ONLINE_PAYMENT_REVERSED', log);
+      return { status: 'ignored', code: 'PAYMENT_REVERSED' };
+    }
+    if (
+      payment.currency !== 'BRL' ||
+      payment.amountCents === null ||
+      payment.amountCents !== charge.amount_cents
+    ) {
+      logWarn('ONLINE_PAYMENT_AMOUNT_MISMATCH', log);
+      return { status: 'ignored', code: 'AMOUNT_MISMATCH' };
+    }
+    if (charge.status === 'confirmed') return { status: 'done' };
+    if (charge.status === 'expired' || charge.status === 'discarded') {
+      logError('ONLINE_PAYMENT_AFTER_CLOSE', log);
+      return { status: 'ignored', code: 'CHARGE_CLOSED' };
+    }
+    const settled = await settleProviderCharge(env.DB, charge, {
+      paymentRef: `mp:${payment.paymentId}`,
+      amountCents: payment.amountCents,
+    });
+    if (!settled) return { status: 'done' };
+    await settleChargeSubject(
+      env.DB,
+      charge.tenant_id,
+      charge.subject_type,
+      charge.subject_id,
+      'paid',
+    );
+    await touchIntegrationConnection(env.DB, charge.tenant_id, connection.id, runtime.now());
+    await noticeCustomer(env, charge, paidNotice(charge, payment.amountCents));
+    return { status: 'done' };
+  };
+}
+
+/** Cron de minuto: links vencidos (com folga de 2 minutos) cancelam o que esperava pagamento. */
+export async function expireOnlinePayments(env: Env, now = Date.now()) {
+  const expired = await expireDueProviderCharges(env.DB, new Date(now - 2 * 60_000).toISOString());
+  for (const charge of expired) {
+    const changed = await settleChargeSubject(
+      env.DB,
+      charge.tenant_id,
+      charge.subject_type,
+      charge.subject_id,
+      'expired',
+    );
+    if (changed || charge.subject_type === 'quote')
+      await noticeCustomer(env, charge, expiredNotice(charge));
+  }
+  return { expired: expired.length };
+}
+
+/**
+ * Botão "Mandar link" do painel: cria (ou reaproveita) o link do pedido ou do sinal e manda na
+ * conversa. Fora da janela de 24 h a mensagem não sai; o link volta para o dono mandar.
+ */
+export async function sendPaymentLink(
+  env: Env,
+  tenantId: string,
+  input: PaymentLinkInput,
+): Promise<{ url: string; sent: boolean }> {
+  const connection = await connectedMercadoPago(env, tenantId);
+  if (!connection)
+    throw new AppError(409, 'INTEGRATION_NOT_CONNECTED', 'Conecte o Mercado Pago em Conexões.');
+  const operations = input.subject_type === 'order' ? ordersOperations : quotesOperations;
+  const subject = await operations.paymentSubject(env.DB, tenantId, input.subject_id);
+  if (!subject)
+    throw new AppError(409, 'NOTHING_TO_CHARGE', 'Esse já está pago ou não tem valor para cobrar.');
+  const link = await requestMercadoPagoLink(integrationRuntime(env), env, connection, {
+    subjectType: input.subject_type,
+    subjectId: input.subject_id,
+    ...subject,
+  });
+  if (!link)
+    throw new AppError(502, 'PAYMENT_LINK_FAILED', 'O Mercado Pago não respondeu. Tente de novo.');
+  if (!subject.conversationId) return { url: link.url, sent: false };
+  const text = `Para pagar ${subject.subjectName.toLowerCase()} (${formatBrlCents(link.amountCents)}), use este link. Vale ${link.validFor} e aceita Pix e cartão: ${link.url}`;
+  const result = await sendBusinessNotice(env, tenantId, subject.conversationId, text);
+  return { url: link.url, sent: result.sent };
+}

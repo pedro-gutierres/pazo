@@ -1,4 +1,8 @@
-import { loadChannelAttendance, type ResolveRegisteredAttendance } from '../../attendance';
+import {
+  loadChannelAttendance,
+  type ResolveOnlinePayment,
+  type ResolveRegisteredAttendance,
+} from '../../attendance';
 import { cleanAssistantHistory } from '../../shared/text-sanitize';
 import { tenantConfig } from '../../account';
 import { effectivePlan, graceUntil } from '../../billing';
@@ -23,6 +27,7 @@ export interface ChannelPipelineRuntime {
     rule: ResolvedRule | null,
   ) => boolean;
   resolveRegistered: ResolveRegisteredAttendance;
+  resolveOnlinePayment?: ResolveOnlinePayment;
 }
 import {
   channelAccountExternalId,

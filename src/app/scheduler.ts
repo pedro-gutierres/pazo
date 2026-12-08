@@ -24,6 +24,7 @@ import { logError, logInfo, logWarn } from '../shared/log';
 import type { Env } from '../shared/types';
 import { getMaintenanceCheckpoint, upsertMaintenanceCheckpoint } from './checkpoints-repo';
 import { purgeIntegrationWork, runIntegrationWork } from './integrations-processing';
+import { expireOnlinePayments } from './online-payments';
 import { runQuoteFollowUps } from './quotes';
 import { getTenantById } from './tenant-repo';
 import { canStillOperate, loadCommercialAccess } from './workspace-readiness';
@@ -156,8 +157,12 @@ export async function runMinuteTasks(env: Env, scheduledTime: number): Promise<v
       name: 'resume_unanswered_handoffs',
       run: () => resumeUnansweredHandoffs(env.DB, scheduledTime),
     },
-    { name: 'quote_follow_ups', run: () => runQuoteFollowUps(env, scheduledTime) },
-    { name: 'process_integration_work', run: () => runIntegrationWork(env.DB) },
+    {
+      name: 'quote_follow_ups',
+      run: () => runQuoteFollowUps(env, scheduledTime),
+    },
+    { name: 'process_integration_work', run: () => runIntegrationWork(env) },
+    { name: 'expire_online_payments', run: () => expireOnlinePayments(env) },
   ];
 
   // Auto-recuperação: se o cron horário (0 * * * *) atrasou ou falhou, compensa aqui.

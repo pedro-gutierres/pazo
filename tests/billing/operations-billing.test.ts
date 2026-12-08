@@ -982,7 +982,9 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
       testWorkspaceBodyFor('test-auth-secret', 'Primeiro negócio', 'agenda'),
     );
     assert.equal(created.status, 201);
-    const { workspace } = (await created.json()) as { workspace: { slug: string } };
+    const { workspace } = (await created.json()) as {
+      workspace: { slug: string };
+    };
     const teamId = 'team-another-' + another.userId;
     await db
       .prepare('INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES(?1,?2,?3,?4)')
@@ -1253,7 +1255,10 @@ test('Simulador usa o canal salvo, lê anexos e reaproveita o resultado em reten
     const requestId = crypto.randomUUID();
     const audio = await send('instagram', wav, requestId, 'Olá');
     assert.equal(audio.status, 200);
-    const result = (await audio.json()) as { transcript: string; userContext: string };
+    const result = (await audio.json()) as {
+      transcript: string;
+      userContext: string;
+    };
     assert.equal(result.transcript, 'Transcrição exclusiva');
     assert.match(result.userContext, /Olá.*Transcrição exclusiva/s);
     assert.deepEqual(await (await send('instagram', wav, requestId, 'Olá')).json(), result);
@@ -1756,9 +1761,9 @@ test('Fila e cron não chamam IA nem enviam mensagens enquanto pausados', async 
   const user = await account(env);
   await ready(db, user.id);
   setWhatsAppAiFixture(db.sqlite, user.id, false);
-  const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
-    new Date(Date.now() + 86400000),
-  );
+  const tomorrow = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(Date.now() + 86400000));
   await db
     .prepare(
       "INSERT INTO appointments(tenant_id,contact_phone,contact_name,scheduled_at,status,professional_id,ends_at) SELECT ?1,'5511999999999','Pessoa',?2,'scheduled',id,substr(?2,1,11)||'10:30' FROM business_people WHERE tenant_id=?1",
@@ -2783,7 +2788,11 @@ test('Outro ciclo expira o checkout anterior e cria uma nova sessão Stripe', as
       .prepare(
         "SELECT billing_cycle,auto_renew,transaction_id FROM checkout_intents WHERE status='pending'",
       )
-      .first<{ billing_cycle: string; auto_renew: number; transaction_id: string }>();
+      .first<{
+        billing_cycle: string;
+        auto_renew: number;
+        transaction_id: string;
+      }>();
     assert.equal(pending?.billing_cycle, 'yearly');
     assert.equal(pending?.auto_renew, 1);
     assert.equal(pending?.transaction_id, 'cs_yearly');
@@ -3747,7 +3756,11 @@ async function paidBillingFixture(
     },
     failSchedule: false,
     failCancel: false,
-    calls: [] as { url: string; body: URLSearchParams | null; method: string }[],
+    calls: [] as {
+      url: string;
+      body: URLSearchParams | null;
+      method: string;
+    }[],
   };
   const original = fetch;
   globalThis.fetch = async (input, init) => {
@@ -4694,7 +4707,10 @@ async function setChannelConfig(env: Env, cookie: string, channel: string, patch
   const path = '/api/channels/' + channel + '/config';
   const initial = await api(env, path, cookie, patch, 'PATCH');
   if (initial.status !== 409) return initial;
-  const result = (await initial.clone().json()) as { code?: string; confirmation?: string };
+  const result = (await initial.clone().json()) as {
+    code?: string;
+    confirmation?: string;
+  };
   return result.code === 'RULE_CONFIRMATION'
     ? api(env, path, cookie, { ...patch, confirmation: result.confirmation }, 'PATCH')
     : initial;
@@ -5041,9 +5057,17 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
       steps: { attendance_mode: 'local_agenda', qualification_questions: ['Pergunta'] },
     },
     {
-      steps: { attendance_mode: 'chat', qualification_questions: Array(11).fill('Pergunta') },
+      steps: {
+        attendance_mode: 'chat',
+        qualification_questions: Array(11).fill('Pergunta'),
+      },
     },
-    { steps: { ...handoffRule.steps, faq_items: [{ question: 'Prazo', answer: '' }] } },
+    {
+      steps: {
+        ...handoffRule.steps,
+        faq_items: [{ question: 'Prazo', answer: '' }],
+      },
+    },
   ])
     assert.equal((await create(definition)).status, 400);
   const channelConfigs = () =>
@@ -6147,7 +6171,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     professional_ids: [first],
   };
   const advance = {
-    advance_payment: true,
+    deposit_percent: 30,
     payment_methods: ['Pix', 'Boleto'],
     payment_instructions: 'Sinal de 30% antes do atendimento.',
   };
@@ -6172,7 +6196,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   ).item;
   const firstFree = (await write({ ...service, ...advance, name: 'Retorno', pricing: 'free' }))
     .item;
-  assert.equal(firstFree.advance_payment, undefined);
+  assert.equal(firstFree.deposit_percent, undefined);
   assert.equal(firstFree.payment_methods, undefined);
   assert.equal(firstFree.payment_instructions, undefined);
   const secondFree = (await write({ ...service, name: 'Consulta de cortesia', pricing: 'free' }))
@@ -6388,7 +6412,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   const edited = await write({ ...service, name: 'Limpeza completa', price: '130' }, item.id);
   assert.deepEqual(edited.item.professional_ids, [first]);
   assert.equal(edited.item.category, 'Categoria legada');
-  assert.equal(edited.item.advance_payment, true);
+  assert.equal(edited.item.deposit_percent, 30);
   assert.equal(
     (
       await api(

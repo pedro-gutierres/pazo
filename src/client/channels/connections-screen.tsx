@@ -1,15 +1,13 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trackingWebhookEvents } from '../../crm/tracking-contract';
 import { pz } from '../../shared/pz-classes';
-import {
-  getClientVertical,
-  type VerticalId,
-  type VerticalIntegrationSuggestion,
-} from '../../shared/vertical-contract';
+import { getClientVertical, type VerticalId } from '../../shared/vertical-contract';
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import { type HookAction, TrackingHooks } from '../tracking/tracking-lists';
 import type { ConnectionsWebhooksState, WebhookEditorState } from './connections-webhooks';
+import { IntegrationsCards } from './integrations-cards';
+import type { IntegrationsActions, IntegrationsState } from './integrations-panel';
 import {
   InstagramSettings,
   type InstagramLogin,
@@ -25,6 +23,8 @@ export type ConnectionsScreenProps = {
   whatsapp: WhatsAppSettingsState;
   instagram: InstagramSettingsState;
   webhooks: ConnectionsWebhooksState;
+  integrations: IntegrationsState;
+  integrationActions: IntegrationsActions;
   onSelectChannel: (channel: ConnectionDetailChannel) => void;
   whatsappActions: {
     onConnect: () => void;
@@ -75,9 +75,7 @@ function instagramBadge(state: InstagramSettingsState) {
 
 export function ConnectionsScreen(props: ConnectionsScreenProps) {
   const { vertical, activeChannel, whatsapp, instagram, webhooks } = props;
-  const availableIntegrations: readonly VerticalIntegrationSuggestion[] = getClientVertical(
-    vertical,
-  ).suggestedIntegrations.filter((item) => item.available);
+  const suggestedIntegrations = getClientVertical(vertical).suggestedIntegrations;
   const waStatus = whatsappBadge(whatsapp);
   const igStatus = instagramBadge(instagram);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -194,23 +192,11 @@ export function ConnectionsScreen(props: ConnectionsScreenProps) {
         )}
       </section>
 
-      {availableIntegrations.length > 0 && (
-        <section class="flex flex-col gap-3" aria-labelledby="connectionsIntegrationsHeading">
-          <h2 id="connectionsIntegrationsHeading" class="m-0 text-base font-semibold text-pz-ink">
-            Integrações
-          </h2>
-          <div class="grid gap-3 sm:grid-cols-2">
-            {availableIntegrations.map((integration) => (
-              <article
-                key={integration.id}
-                class={`${pz.panel} flex items-center justify-between p-5`}
-              >
-                <span class="text-sm font-semibold text-pz-ink">{integration.label}</span>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
+      <IntegrationsCards
+        state={props.integrations}
+        suggested={suggestedIntegrations}
+        actions={props.integrationActions}
+      />
 
       <details
         id="connectionsAdvancedWebhooks"

@@ -6,7 +6,7 @@ import { splitTotal, totalColumn } from '../shared/list-total';
 
 export type ChargeSubjectType = 'order' | 'appointment' | 'quote' | 'reservation' | 'product';
 export type ChargeMethod = 'pix' | 'card_on_delivery' | 'cash' | 'link' | 'provider';
-export type ChargeStatus = 'pending' | 'informed' | 'confirmed' | 'discarded';
+export type ChargeStatus = 'pending' | 'informed' | 'confirmed' | 'discarded' | 'expired';
 
 export type InformedCharge = {
   id: string;
@@ -73,7 +73,11 @@ export async function findChargeByProofReference(
   tenantId: string,
   proofReference: string,
   excludeSubjectId?: string,
-): Promise<{ id: string; subject_type: ChargeSubjectType; subject_id: string } | null> {
+): Promise<{
+  id: string;
+  subject_type: ChargeSubjectType;
+  subject_id: string;
+} | null> {
   return db
     .prepare(
       `SELECT id, subject_type, subject_id
@@ -85,7 +89,11 @@ export async function findChargeByProofReference(
        LIMIT 1`,
     )
     .bind(tenantId, proofReference, excludeSubjectId ?? null)
-    .first<{ id: string; subject_type: ChargeSubjectType; subject_id: string }>();
+    .first<{
+      id: string;
+      subject_type: ChargeSubjectType;
+      subject_id: string;
+    }>();
 }
 
 /** Peça de gravação do dono (`payments`): cria cobrança inicial vinculada a um pedido no mesmo batch. */

@@ -6,7 +6,13 @@ import { businessAttendanceId } from '../shared/vertical-contract';
 import { checkAppointmentConflict } from './availability';
 import { appointmentEnd } from '../shared/dates';
 
-export type AppointmentStatus = 'scheduled' | 'confirmed' | 'completed' | 'no_show' | 'canceled';
+export type AppointmentStatus =
+  | 'awaiting_payment'
+  | 'scheduled'
+  | 'confirmed'
+  | 'completed'
+  | 'no_show'
+  | 'canceled';
 
 export interface AppointmentRecord {
   service_id: string | null;

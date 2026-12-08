@@ -383,7 +383,7 @@ export function executeCatalogLookup(
         duration: isService ? cleanText(item.duration, 50) || undefined : undefined,
         modality: item.modality,
         fulfillment: !isService ? cleanText(item.fulfillment) || undefined : undefined,
-        advance_payment: isService ? serviceAdvancePayment(item) : undefined,
+        deposit: isService ? serviceAdvancePayment(item) : undefined,
       };
     }),
   };

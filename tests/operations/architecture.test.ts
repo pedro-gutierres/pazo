@@ -112,6 +112,18 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
   reason: string;
 }> = [
   {
+    file: 'src/integrations/integration-connections-repo.ts',
+    limit: 20,
+    occurrences: 1,
+    reason: 'Uma conta do Mercado Pago liga poucos negócios; o aviso de pagamento confere cada um.',
+  },
+  {
+    file: 'src/payments/provider-charges-repo.ts',
+    limit: 50,
+    occurrences: 1,
+    reason: 'Lote por minuto dos links vencidos; o resto vence no minuto seguinte.',
+  },
+  {
     file: 'src/integrations/integration-events-repo.ts',
     limit: 20,
     occurrences: 1,

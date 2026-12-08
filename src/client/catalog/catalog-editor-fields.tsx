@@ -62,6 +62,22 @@ function FilteredInput({ chars, format, class: className, ...rest }: FilteredInp
   return <input ref={input} type="text" class={cx(controlClass, 'h-11', className)} {...rest} />;
 }
 
+const DEPOSIT_PERCENTS = [20, 30, 50, 100] as const;
+
+/** Opções de sinal: nada antes, uma parte ou tudo antes (mantém um valor salvo fora da lista). */
+function depositOptions(current: number) {
+  const percents = [...new Set([...DEPOSIT_PERCENTS, ...(current > 0 ? [current] : [])])].sort(
+    (a, b) => a - b,
+  );
+  return [
+    { value: '0', label: 'Não, paga no dia' },
+    ...percents.map((percent) => ({
+      value: String(percent),
+      label: percent >= 100 ? 'Sim, o valor todo' : `Sim, ${percent}% de sinal`,
+    })),
+  ];
+}
+
 export function PriceFields({
   kind,
   values,
@@ -275,7 +291,7 @@ export function ServiceFields({
 }) {
   const paid = editor.pricing === 'paid';
   const free = editor.pricing === 'free';
-  const details = paid && editor.advance;
+  const details = paid && editor.deposit > 0;
   return (
     <>
       <PanelSection title="Atendimento">
@@ -328,21 +344,18 @@ export function ServiceFields({
           hidden={!paid}
         >
           <FieldShell
-            id="catalog-service-advance"
-            label="O pagamento deste serviço é feito de forma antecipada?"
+            id="catalog-service-deposit"
+            label="Cobra antes para reservar o horário?"
             class="sm:max-w-md"
           >
             <SelectControl
-              id="catalog-service-advance"
-              name="advance_payment"
-              labelledBy="catalog-service-advance-label"
-              defaultValue={editor.advance ? 'yes' : 'no'}
+              id="catalog-service-deposit"
+              name="deposit_percent"
+              labelledBy="catalog-service-deposit-label"
+              defaultValue={String(editor.deposit)}
               disabled={!paid}
-              onChange={(event) => actions.onAdvance(event.currentTarget.value === 'yes')}
-              options={[
-                { value: 'no', label: 'Não' },
-                { value: 'yes', label: 'Sim' },
-              ]}
+              onChange={(event) => actions.onDeposit(Number(event.currentTarget.value) || 0)}
+              options={depositOptions(editor.deposit)}
             />
           </FieldShell>
           <div class="flex flex-col gap-4" data-service-payment-details hidden={!details}>

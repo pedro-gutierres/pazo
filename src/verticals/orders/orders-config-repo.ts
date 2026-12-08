@@ -37,7 +37,7 @@ export const ordersConfiguredSql = (tenantExpr: string) =>
 
 export const ordersCatalogReferenceSql = `SELECT 'Pedido #' || o.order_number AS name FROM order_items oi
   JOIN orders o ON o.id=oi.order_id AND o.tenant_id=oi.tenant_id
-  WHERE oi.tenant_id=?1 AND oi.catalog_item_id=?2 AND o.status IN ('new','preparing')`;
+  WHERE oi.tenant_id=?1 AND oi.catalog_item_id=?2 AND o.status IN ('awaiting_payment','new','preparing')`;
 
 interface OrdersAttendanceRow {
   tenant_id: string;

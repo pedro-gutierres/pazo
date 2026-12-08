@@ -35,6 +35,7 @@ export type CalendarDay = {
 };
 
 const statuses: Record<string, { label: string; tone: BadgeTone }> = {
+  awaiting_payment: { label: 'Esperando pagamento', tone: 'neutral' },
   confirmed: { label: 'Confirmado', tone: 'success' },
   completed: { label: 'Concluído', tone: 'neutral' },
   no_show: { label: 'Não compareceu', tone: 'danger' },

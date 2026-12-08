@@ -1,8 +1,8 @@
 import {
   readSimulationInput,
   runAttendanceSimulation,
-  type ResolveRegisteredAttendance,
   type SimulationBusiness,
+  type SimulationHooks,
 } from '../attendance';
 import { assistantResponse } from '../shared/assistant-http';
 import { AppError } from '../shared/errors';
@@ -13,7 +13,7 @@ export async function handleAttendanceSimulationRoute(
   request: Request,
   env: Env,
   business: SimulationBusiness,
-  resolveRegistered?: ResolveRegisteredAttendance,
+  hooks: SimulationHooks = {},
 ): Promise<Response> {
   if (!business.canManageWorkspace) {
     return assistantResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
@@ -23,7 +23,7 @@ export async function handleAttendanceSimulationRoute(
   }
   try {
     const input = await readSimulationInput(request);
-    const result = await runAttendanceSimulation(env, business, input, resolveRegistered);
+    const result = await runAttendanceSimulation(env, business, input, hooks);
     return assistantResponse(result);
   } catch (error) {
     if (error instanceof AppError) throw error;

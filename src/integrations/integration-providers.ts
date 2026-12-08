@@ -2,8 +2,11 @@
 // Agenda) e só aparece quando as variáveis dele existem.
 import type { IntegrationEnv, OAuthProviderAdapter } from './integration-provider';
 import type { OAuthIntegrationProvider } from './integrations-contract';
+import { mercadoPagoOAuthAdapter } from './mercadopago-oauth';
 
-const OAUTH_ADAPTERS: Partial<Record<OAuthIntegrationProvider, OAuthProviderAdapter>> = {};
+const OAUTH_ADAPTERS: Partial<Record<OAuthIntegrationProvider, OAuthProviderAdapter>> = {
+  mercadopago: mercadoPagoOAuthAdapter,
+};
 
 /** Adaptador do serviço, só quando ele está configurado neste ambiente. */
 export function configuredOAuthAdapter(

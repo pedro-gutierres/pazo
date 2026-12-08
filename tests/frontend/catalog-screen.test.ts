@@ -20,7 +20,7 @@ const editor = (patch: Partial<CatalogEditorState> = {}): CatalogEditorState => 
   customDelivery: false,
   noCheckout: false,
   pricing: 'paid',
-  advance: false,
+  deposit: 0,
   professionals: [{ id: 1, name: 'Ana', checked: true }],
   agenda: true,
   pricingHelp: 'Ajuda',
@@ -103,20 +103,24 @@ test('Serviço pago mostra o preço obrigatório e o pagamento antecipado só qu
   try {
     assert.equal(dom.byId('catalogDirectory').hidden, true);
     assert.equal(dom.named<HTMLInputElement>('price').required, true);
-    assert.equal(dom.named<HTMLSelectElement>('advance_payment').disabled, false);
+    assert.equal(dom.named<HTMLSelectElement>('deposit_percent').disabled, false);
     assert.equal(dom.named<HTMLTextAreaElement>('payment_instructions').disabled, true);
     const price = dom.named<HTMLInputElement>('price');
     price.value = '99';
-    dom.draw({ form: 'service', vocabulary: services, editor: editor({ advance: true }) });
+    dom.draw({
+      form: 'service',
+      vocabulary: services,
+      editor: editor({ deposit: 30 }),
+    });
     assert.equal(dom.named<HTMLTextAreaElement>('payment_instructions').disabled, false);
     assert.equal(dom.named<HTMLInputElement>('price').value, '99');
     dom.draw({
       form: 'service',
       vocabulary: services,
-      editor: editor({ pricing: 'free', advance: true }),
+      editor: editor({ pricing: 'free', deposit: 30 }),
     });
     assert.equal(dom.named<HTMLInputElement>('price').disabled, true);
-    assert.equal(dom.named<HTMLSelectElement>('advance_payment').disabled, true);
+    assert.equal(dom.named<HTMLSelectElement>('deposit_percent').disabled, true);
     assert.equal(dom.named<HTMLTextAreaElement>('payment_instructions').disabled, true);
     assert.match(dom.byId('catalogEditor').textContent!, /Profissionais que atendem.*Ana/s);
   } finally {
@@ -180,7 +184,7 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
     onCustomDelivery: () => calls.push('customDelivery'),
     onNoCheckout: () => calls.push('noCheckout'),
     onPricing: () => calls.push('pricing'),
-    onAdvance: () => calls.push('advance'),
+    onDeposit: () => calls.push('deposit'),
     onPriceType: () => calls.push('priceType'),
     onCreateProfessional: () => calls.push('createProfessional'),
   };

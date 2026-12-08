@@ -10,29 +10,36 @@ import {
   purgeFinishedIntegrationEvents,
   purgeFinishedIntegrationJobs,
 } from '../integrations';
+import type { Env } from '../shared/types';
+import { mercadoPagoPaymentHandler } from './online-payments';
 
 const EVENT_RETENTION_MS = 30 * 24 * 60 * 60_000;
 const JOB_RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 /** Avisos por `<serviço>:<tipo>` (ex.: `mercadopago:payment`). */
-const EVENT_HANDLERS: Record<string, IntegrationEventHandler> = {};
+const EVENT_HANDLERS: Record<string, (env: Env) => IntegrationEventHandler> = {
+  'mercadopago:payment': mercadoPagoPaymentHandler,
+};
 /** Chamadas de saída pelo tipo, já com o serviço no nome (ex.: `google_calendar.upsert_event`). */
-const JOB_HANDLERS: Record<string, IntegrationJobHandler> = {};
+const JOB_HANDLERS: Record<string, (env: Env) => IntegrationJobHandler> = {};
 
 const unknownKind = (): Promise<IntegrationWorkOutcome> =>
   Promise.resolve({ status: 'ignored', code: 'UNKNOWN_KIND' });
 
 /** Quem trata o aviso; tipo desconhecido encerra como `ignored`, sem nova tentativa. */
-export const handleIntegrationEvent: IntegrationEventHandler = (event) =>
-  (EVENT_HANDLERS[`${event.provider}:${event.kind}`] ?? unknownKind)(event);
+export function integrationEventHandler(env: Env): IntegrationEventHandler {
+  return (event) =>
+    (EVENT_HANDLERS[`${event.provider}:${event.kind}`]?.(env) ?? unknownKind)(event);
+}
 
-export const handleIntegrationJob: IntegrationJobHandler = (job) =>
-  (JOB_HANDLERS[job.kind] ?? unknownKind)(job);
+export function integrationJobHandler(env: Env): IntegrationJobHandler {
+  return (job) => (JOB_HANDLERS[job.kind]?.(env) ?? unknownKind)(job);
+}
 
 /** Cron de minuto: retoma avisos e chamadas vencidos. */
-export async function runIntegrationWork(db: D1Database, clock: () => number = Date.now) {
-  const events = await processDueIntegrationEvents(db, handleIntegrationEvent, clock);
-  const jobs = await processDueIntegrationJobs(db, handleIntegrationJob, clock);
+export async function runIntegrationWork(env: Env, clock: () => number = Date.now) {
+  const events = await processDueIntegrationEvents(env.DB, integrationEventHandler(env), clock);
+  const jobs = await processDueIntegrationJobs(env.DB, integrationJobHandler(env), clock);
   return { events: events.length, jobs: jobs.length };
 }
 

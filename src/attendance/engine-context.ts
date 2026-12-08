@@ -1,3 +1,4 @@
+import type { OnlinePaymentLink, OnlinePaymentPort } from '../shared/online-payment-contract';
 import type { WorkspaceModules } from '../account';
 import { agendaLocalMinute } from '../agenda';
 import {
@@ -78,6 +79,9 @@ export interface BookAppointmentOutcome {
   outsideHours?: boolean;
   outsideHoursInstruction?: string;
   nextOffer?: MeetingProposalOutcome;
+  /** Link do sinal: o horário fica guardado até o pagamento. */
+  payment?: OnlinePaymentLink;
+  depositCents?: number;
 }
 
 export interface AttendanceRuntime {
@@ -120,6 +124,8 @@ export interface AttendanceEngineInput {
   promptCatalog?: readonly CatalogItem[];
   rule: AttendanceDefinition | null;
   registered?: RegisteredAttendance;
+  /** Cobrança online (link com Pix e cartão); só com o serviço de pagamento ligado. */
+  onlinePayment?: OnlinePaymentPort;
   settings?: AttendanceSettings;
   promptSettings?: AttendanceSettings;
   promptRule?: AttendanceDefinition | null;
@@ -128,7 +134,11 @@ export interface AttendanceEngineInput {
   canBookCatalog: boolean;
   scheduleMode?: string | null;
   returningCustomer?: boolean;
-  customerProfile?: { name: string | null; tags: unknown; lastBooking: unknown };
+  customerProfile?: {
+    name: string | null;
+    tags: unknown;
+    lastBooking: unknown;
+  };
   professionals?: ProfessionalRecord[];
   history: ChatTurn[];
   contactMessage?: string;

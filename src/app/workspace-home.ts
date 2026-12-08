@@ -9,7 +9,10 @@ import {
   type PresetId,
 } from '../shared/business-presets';
 import { AppError } from '../shared/errors';
-import type { Tenant } from '../shared/types';
+import type { Env, Tenant } from '../shared/types';
+import { getClientVertical } from '../shared/vertical-contract';
+import { configuredOAuthAdapter, findIntegrationConnection } from '../integrations';
+import { countManuallyConfirmedCharges } from '../payments';
 import { loadWorkspaceAccess } from './onboarding';
 import { periodRange } from './overview';
 import { workspaceMetrics } from './overview-repo';
@@ -93,21 +96,39 @@ function pendingTab(presetId: PresetId): string {
   return vertical === 'orders' ? 'pedidos' : vertical === 'quotes' ? 'orcamentos' : 'conversas';
 }
 
+/**
+ * Depois do 3º Pix conferido à mão, o Início sugere o Mercado Pago (só se o serviço está
+ * disponível e o negócio ainda não ligou). `count` leva quantos o dono já conferiu.
+ */
+async function onlinePaymentsSuggestion(env: Env, tenantId: string, presetId: PresetId) {
+  const vertical = BUSINESS_PRESETS[presetId].vertical;
+  if (!getClientVertical(vertical).suggestedIntegrations.includes('mercadopago')) return 0;
+  if (!configuredOAuthAdapter(env, 'mercadopago')) return 0;
+  const [manual, connection] = await Promise.all([
+    countManuallyConfirmedCharges(env.DB, tenantId),
+    findIntegrationConnection(env.DB, tenantId, 'mercadopago', null),
+  ]);
+  if (connection?.status === 'connected') return 0;
+  return manual >= 3 ? manual : 0;
+}
+
 export async function loadWorkspaceHome(
-  db: D1Database,
+  env: Env,
   tenant: Tenant,
   userId: number,
   now = Date.now(),
 ): Promise<WorkspaceHome> {
   const presetId = tenant.preset_id;
   if (!presetId) throw new AppError(404, undefined, 'Negócio não encontrado.');
+  const db = env.DB;
   const recipe = BUSINESS_PRESETS[presetId];
   const usesQuotes = recipe.vertical === 'quotes';
-  const [access, facts, metrics, quotes] = await Promise.all([
+  const [access, facts, metrics, quotes, manualPix] = await Promise.all([
     loadWorkspaceAccess(db, tenant),
     workspaceHomeFacts(db, tenant.id),
     workspaceMetrics(db, tenant.id, periodRange('today', now)!),
     usesQuotes ? quotesOperations.summary(db, tenant.id) : null,
+    onlinePaymentsSuggestion(env, tenant.id, presetId),
   ]);
   const journey = await Promise.all(
     recipe.homeJourney.map((id) =>
@@ -124,6 +145,7 @@ export async function loadWorkspaceHome(
   add('channel_down', facts.whatsapp_down, 'conexoes/whatsapp');
   add('channel_down', facts.instagram_down, 'conexoes/instagram');
   add('stalled_quotes', quotes?.stalled, 'orcamentos');
+  add('online_payments', manualPix, 'conexoes');
 
   const values: Record<HomeNumberId, number> = {
     appointments_today: metrics.appointments,

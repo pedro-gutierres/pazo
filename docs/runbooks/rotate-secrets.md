@@ -75,7 +75,9 @@ npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
 npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
 ```
 
-Os endereços de retorno cadastrados nos serviços ficam no domínio principal: `https://pazo.dev/integrations/mercadopago/callback` e `https://pazo.dev/integrations/google_calendar/callback`.
+Os endereços de retorno cadastrados nos serviços ficam no domínio principal: `https://pazo.dev/integrations/mercadopago/callback` e `https://pazo.dev/integrations/google_calendar/callback`. Na aplicação do Mercado Pago, deixe o PKCE ligado. Os avisos de pagamento chegam em `https://pazo.dev/integrations/mercadopago/webhook` (o link manda o endereço em cada cobrança).
+
+Para testar com as contas de teste do Mercado Pago, use `MP_TEST_MODE=1` (variável comum, não segredo) no ambiente de teste. Em produção, deixe vazia.
 
 ---
 
