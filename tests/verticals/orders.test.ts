@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { classifyBusinessDescription, tenantConfig } from '../../src/account';
+import { tenantConfig } from '../../src/account';
 import { registeredAttendance } from '../../src/app/attendance-registration';
 import {
   advanceOrderStatus,
@@ -396,16 +396,7 @@ test('Pedidos no simulador valida e calcula sem gravar pedido real no banco', as
   assert.equal(persisted.total, 0);
 });
 
-test('Classificação por frase, padrões de encomenda e leitura de foto com grupos de opções', async () => {
-  const pizza = classifyBusinessDescription('Tenho uma pizzaria artesanal com delivery');
-  assert.equal(pizza.vertical, 'orders');
-  assert.equal(pizza.niche_template, 'pizzeria');
-  assert.equal(pizza.asks_solo_or_team, false);
-
-  const cake = classifyBusinessDescription('Faço bolos e doces sob encomenda para festas');
-  assert.equal(cake.vertical, 'orders');
-  assert.equal(cake.niche_template, 'bakery_confections');
-
+test('Padrões de encomenda e leitura de foto com grupos de opções', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   const d1 = db as unknown as D1Database;

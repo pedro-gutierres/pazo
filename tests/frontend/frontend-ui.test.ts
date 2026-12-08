@@ -2763,9 +2763,12 @@ test('Visão geral oferece o modal de primeiro workspace após confirmar a lista
     const create = empty.querySelector('button')!;
     assert.equal(create.textContent, 'Criar primeiro negócio');
     create.click();
-    const dialog = doc.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!;
+    const dialog = doc.querySelector<HTMLDialogElement>('#businessCreation')!;
     assert.equal(dialog.open, true);
-    assert.ok(dialog.querySelector('#newWorkspaceName[autofocus]'));
+    assert.equal(
+      doc.getElementById('businessCreationTitle')!.textContent,
+      'Com o que você trabalha?',
+    );
     dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
     assert.equal(dialog.open, false);
   } finally {
@@ -3722,21 +3725,35 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
   }
 });
 
-test('Limite no modal preserva a criação e oferece Plano apenas em negócio próprio', async () => {
+test('Perguntas de criação: passo a passo, decisão assinada e aviso de limite com o Plano', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
   try {
     const own = { id: 'one', slug: 'ws_own', is_owner: true };
-    const other = { id: 'two', slug: 'ws_other', is_owner: true };
     const invited = { id: 'member', slug: 'ws_member', is_owner: false };
-    let workspaces = [other, own, invited];
-    const sent: any[] = [];
+    const sent: { url: string; body: any }[] = [];
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
       userSlug: 'u_test',
       workspaceSlug: own.slug,
     });
-    window.fetch = (async (_input: unknown, init?: RequestInit) => {
-      if (init?.method === 'POST') {
-        sent.push(JSON.parse(String(init.body)));
+    window.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') sent.push({ url, body: JSON.parse(String(init.body)) });
+      if (url === '/api/business-creation/step') {
+        return sent.filter((entry) => entry.url === url).length === 1
+          ? window.Response.json({
+              kind: 'ask',
+              question: { text: 'Qual é o nome do seu negócio?', options: [], field: 'name' },
+              asked: 1,
+              max: 6,
+            })
+          : window.Response.json({
+              kind: 'ready',
+              decision: 'decisao.assinada',
+              name: 'Barbearia Navalha',
+              label: 'Barbearia',
+            });
+      }
+      if (url === '/api/workspaces' && init?.method === 'POST') {
         return new window.Response(
           JSON.stringify({
             code: 'WORKSPACE_LIMIT_REACHED',
@@ -3745,42 +3762,41 @@ test('Limite no modal preserva a criação e oferece Plano apenas em negócio pr
           { status: 403 },
         );
       }
-      return new window.Response(JSON.stringify({ workspaces, userSlug: 'u_test' }));
+      return window.Response.json({ workspaces: [invited, own], userSlug: 'u_test' });
     }) as any;
-    panelModule(window, 'core/workspaces').openCreateWorkspaceModal();
-    const name = window.document.getElementById('newWorkspaceName') as any;
-    const link = window.document.getElementById('createWsPlanLink') as any;
+    const flow = panelModule(window, 'creation/creation-flow');
+    flow.openBusinessCreation();
+    await flow.answerBusinessCreation('Barbearia, eu e mais 2');
     assert.equal(
-      window.document.getElementById('newWorkspaceHealth'),
-      null,
-      'Checkbox de saúde removido do modal de workspace',
+      window.document.getElementById('businessCreationTitle')!.textContent,
+      'Qual é o nome do seu negócio?',
     );
-    name.value = 'Segundo negócio';
-    name.dispatchEvent(new window.Event('input', { bubbles: true }));
-    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit();
-    assert.equal(name.value, 'Segundo negócio');
-    assert.deepEqual(sent[0], {
-      name: 'Segundo negócio',
-      preset_id: 'agenda_services',
-      niche_template: null,
+    await flow.answerBusinessCreation('Barbearia Navalha');
+    // O painel reenvia a conversa inteira; o modelo nunca sai do painel, só a decisão assinada.
+    assert.deepEqual(sent[1], {
+      url: '/api/business-creation/step',
+      body: {
+        turns: [
+          { question: 'Com o que você trabalha?', answer: 'Barbearia, eu e mais 2' },
+          { question: 'Qual é o nome do seu negócio?', answer: 'Barbearia Navalha' },
+        ],
+      },
     });
+    assert.deepEqual(sent[2], { url: '/api/workspaces', body: { decision: 'decisao.assinada' } });
     assert.match(
-      window.document.getElementById('createWsErrorText')!.textContent,
+      window.document.getElementById('businessCreationError')!.textContent!,
       /Free.*1 negócio ativo/,
     );
-    assert.equal(link.getAttribute('href'), '/u_test/ws_own#plan');
-    assert.equal(link.classList.contains('hidden'), false);
+    const plan = window.document.querySelector('#businessCreationError a')!;
+    assert.equal(plan.getAttribute('href'), '/u_test/ws_own#plan');
+    assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
 
-    panelModule(window, 'core/context').dashboardContext.workspaceSlug = invited.slug;
-    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit();
-    assert.equal(link.getAttribute('href'), '/u_test/ws_other#plan');
-    workspaces = [invited];
-    await panelModule(window, 'core/workspaces').handleCreateWorkspaceSubmit();
-    assert.equal(link.classList.contains('hidden'), true);
-    assert.equal(
-      !window.document.querySelector<HTMLDialogElement>('#modalCreateWorkspace')!.open,
-      false,
-    );
+    // A resposta fica no campo para tentar de novo; Voltar devolve a anterior para corrigir.
+    const answer = () =>
+      (window.document.getElementById('businessCreationAnswer') as HTMLTextAreaElement).value;
+    assert.equal(answer(), 'Barbearia Navalha');
+    flow.backBusinessCreation();
+    assert.equal(answer(), 'Barbearia, eu e mais 2');
   } finally {
     await window.happyDOM.close();
   }

@@ -149,12 +149,26 @@ export async function upsertOrdersAttendance(
   return config;
 }
 
+/** Opções que o dono já contou nas perguntas de criação; o resto vem do vocabulário. */
+export interface OrdersAttendanceSeedOverrides {
+  accepts_delivery?: boolean;
+  accepts_pickup?: boolean;
+  pre_order_enabled?: boolean;
+}
+
 export function seedOrdersAttendanceStatement(
   db: D1Database,
   tenantId: string,
   nicheTemplate?: string | null,
+  overrides: OrdersAttendanceSeedOverrides = {},
 ): D1PreparedStatement {
-  const defaults = defaultOrdersAttendance(nicheTemplate);
+  const base = defaultOrdersAttendance(nicheTemplate);
+  const defaults = {
+    ...base,
+    accepts_delivery: overrides.accepts_delivery ?? base.accepts_delivery,
+    accepts_pickup: overrides.accepts_pickup ?? base.accepts_pickup,
+    pre_order_enabled: overrides.pre_order_enabled ?? base.pre_order_enabled,
+  };
   return db
     .prepare(
       `INSERT OR IGNORE INTO orders_attendance (

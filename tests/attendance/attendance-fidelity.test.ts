@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { testWorkspaceBodyFor } from '../helpers/workspace-create';
+import { testDefaultPreset, testWorkspaceBodyFor } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
-import { presetForNiche } from '../../src/shared/business-presets';
 import path from 'node:path';
 import test from 'node:test';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
@@ -97,6 +96,7 @@ async function createWorkspace(
     '/api/workspaces',
     accountCookie,
     testWorkspaceBodyFor(
+      'test-auth-secret-fidelity',
       options.botConfig.business_name || 'Negócio Fidelidade',
       options.vertical,
       options.modules ?? { agenda: true, crm: true, tracking: true },
@@ -215,7 +215,7 @@ async function createRule(env: Env, cookie: string, name: string, definition: Ru
 function switchAttendanceType(db: MockD1Database, tenantId: string, vertical: string) {
   db.sqlite
     .prepare('UPDATE tenants SET preset_id=? WHERE id=?')
-    .run(presetForNiche(vertical as VerticalId, null), tenantId);
+    .run(testDefaultPreset(vertical as VerticalId), tenantId);
 }
 
 async function setChannelFunnel(

@@ -2,6 +2,7 @@ import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import {
+  emptyWorkspaceSql,
   activePeopleCountSql,
   businessAddonsJsonSql,
   parseBusinessAddons,
@@ -156,6 +157,7 @@ type OverviewTenant = TenantRow & {
   instagram_updated_at: string | null;
   instagram_ai_enabled: number | null;
   has_catalog: number;
+  still_empty: number;
   has_attendance: number;
   pending_attendance: number;
   pending_claims: number;
@@ -194,6 +196,7 @@ export async function accountOverview(
       wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
       wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
       EXISTS (SELECT 1 FROM catalog_items c WHERE c.tenant_id=tenants.id AND c.available=1 AND trim(c.name)<>'') AS has_catalog,
+      (${emptyWorkspaceSql('tenants.id')}) AS still_empty,
       CASE tenants.vertical
         ${listVerticals()
           .map(
@@ -283,6 +286,7 @@ export async function accountOverview(
       instagram: tenant.instagram_status ?? ('unconfigured' as const),
       instagram_updated_at: tenant.instagram_updated_at,
       ai_paused: tenant.whatsapp_ai_enabled !== 1 && tenant.instagram_ai_enabled !== 1,
+      can_rebuild: owns && Number(tenant.still_empty) === 1,
       setup: firstSteps(tenant, health),
       quota: {
         limit,

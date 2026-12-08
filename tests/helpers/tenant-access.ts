@@ -3,7 +3,7 @@ import type { TestContext } from 'node:test';
 import path from 'node:path';
 import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
-import { presetForNiche } from '../../src/shared/business-presets';
+import { testDefaultPreset } from './workspace-create';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from './catalog-fixtures';
 import { seedPersonWithSchedule } from './people-fixtures';
@@ -27,8 +27,7 @@ export async function tenantAccessFixture(
   vertical: 'agenda' | 'consultive' | 'store' = 'agenda',
 ) {
   // A Agenda dos testes vende serviço e produto: usa o modelo com as duas páginas de oferta.
-  const presetId =
-    vertical === 'agenda' ? 'agenda_services_products' : presetForNiche(vertical, null);
+  const presetId = vertical === 'agenda' ? 'agenda_services_products' : testDefaultPreset(vertical);
   const db = new MockD1Database();
   t.after(() => db.sqlite.close());
   db.applyMigrations(path.resolve('migrations'));

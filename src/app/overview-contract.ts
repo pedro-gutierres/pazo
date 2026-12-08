@@ -52,6 +52,8 @@ export type OverviewWorkspace = {
   instagram: 'connected' | 'disconnected' | 'error' | 'unconfigured';
   instagram_updated_at: string | null;
   ai_paused: boolean;
+  /** Titular de um negócio ainda vazio: pode contar de novo e remontar o negócio. */
+  can_rebuild: boolean;
   setup: OverviewSetupSteps;
   quota: OverviewWorkspaceQuota;
 };
@@ -65,7 +67,11 @@ export type OverviewPool = {
 };
 
 export type OverviewAlert =
-  | { slug: string; kind: 'disconnected' | 'error'; channel: 'whatsapp' | 'instagram' }
+  | {
+      slug: string;
+      kind: 'disconnected' | 'error';
+      channel: 'whatsapp' | 'instagram';
+    }
   | { slug: string; kind: 'exhausted' | 'warning' };
 
 export type Overview = {

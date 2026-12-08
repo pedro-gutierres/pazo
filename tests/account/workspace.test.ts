@@ -250,11 +250,16 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         cookie: ownerCookie,
       },
       body: JSON.stringify(
-        testWorkspaceBodyFor('Odonto Matriz', undefined, {
-          agenda: true,
-          tracking: false,
-          health: true,
-        }),
+        testWorkspaceBodyFor(
+          'test_auth_secret_for_unit_tests_32chars',
+          'Odonto Matriz',
+          undefined,
+          {
+            agenda: true,
+            tracking: false,
+            health: true,
+          },
+        ),
       ),
     }),
     env,
@@ -302,7 +307,12 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         cookie: ownerCookie,
       },
       body: JSON.stringify(
-        testWorkspaceBodyFor('Estética Harmonização', undefined, { followup: true }),
+        testWorkspaceBodyFor(
+          'test_auth_secret_for_unit_tests_32chars',
+          'Estética Harmonização',
+          undefined,
+          { followup: true },
+        ),
       ),
     }),
     env,
@@ -613,7 +623,13 @@ test('Gestor accepted via team portal manages granted workspaces without billing
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(testWorkspaceBodyFor('Clínica Convites', undefined)),
+      body: JSON.stringify(
+        testWorkspaceBodyFor(
+          'test_auth_secret_for_unit_tests_32chars',
+          'Clínica Convites',
+          undefined,
+        ),
+      ),
     }),
     env,
   );
@@ -753,7 +769,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
     '/api/workspaces',
     '',
     'POST',
-    testWorkspaceBodyFor('Negócio próprio', undefined),
+    testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', 'Negócio próprio', undefined),
     'https://pazo.test',
     adminMainCookie,
   );
@@ -809,7 +825,9 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(testWorkspaceBodyFor('Unidade A', undefined)),
+      body: JSON.stringify(
+        testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', 'Unidade A', undefined),
+      ),
     }),
     env,
   );
@@ -836,7 +854,9 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(testWorkspaceBodyFor('Unidade B', undefined)),
+      body: JSON.stringify(
+        testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', 'Unidade B', undefined),
+      ),
     }),
     env,
   );
@@ -987,7 +1007,13 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
-      body: JSON.stringify(testWorkspaceBodyFor('Consultório Júlia', undefined)),
+      body: JSON.stringify(
+        testWorkspaceBodyFor(
+          'test_auth_secret_for_unit_tests_32chars',
+          'Consultório Júlia',
+          undefined,
+        ),
+      ),
     }),
     env,
   );
@@ -1054,7 +1080,9 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
       new Request('https://pazo.test/api/workspaces', {
         method: 'POST',
         headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
-        body: JSON.stringify(testWorkspaceBodyFor(name, undefined)),
+        body: JSON.stringify(
+          testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', name, undefined),
+        ),
       }),
       env,
     );

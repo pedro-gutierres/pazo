@@ -23,6 +23,7 @@
     "GRAPH_VERSION": "v26.0",
     "CLAUDE_MODEL": "claude-haiku-5-5",
     "CLAUDE_EFFORT": "low",
+    "CLAUDE_ONBOARDING_MODEL": "claude-sonnet-5-5",
     // WhatsApp que o assistente de suporte indica quando o usuário precisa de uma pessoa
     "SUPPORT_WHATSAPP": "+5521973401655",
     "SUPERADMIN_EMAILS": "pedrogutierres@protonmail.com",

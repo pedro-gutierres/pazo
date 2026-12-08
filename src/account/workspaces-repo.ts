@@ -220,3 +220,75 @@ export async function setMonthlyResponsesLimit(
     .run();
   return write.meta.changes > 0;
 }
+
+/**
+ * Condição SQL de negócio vazio: sem item na oferta, sem canal conectado e sem conversa. Só um
+ * negócio vazio pode ser montado de novo pelas perguntas de criação.
+ */
+export function emptyWorkspaceSql(tenantColumn: string): string {
+  return `NOT EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM channel_accounts WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM conversations WHERE tenant_id=${tenantColumn})`;
+}
+
+const EMPTY_WORKSPACE_SQL = emptyWorkspaceSql('tenants.id');
+
+export async function workspaceIsEmpty(db: D1Database, tenantId: string): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT 1 AS empty FROM tenants WHERE id=?1 AND active=1 AND ${EMPTY_WORKSPACE_SQL}`)
+    .bind(tenantId)
+    .first<{ empty: number }>();
+  return row?.empty === 1;
+}
+
+/**
+ * Troca modelo, vocabulário, perfil e ferramentas de crescimento de um negócio ainda vazio, num
+ * lote só. A troca do modelo é conferida pela própria gravação: se o negócio deixou de estar
+ * vazio, nada muda e o lote para no primeiro passo.
+ */
+export async function rebuildWorkspaceRow(
+  db: D1Database,
+  params: {
+    tenantId: string;
+    ownerUserId: number;
+    name: string;
+    botConfigJson: string;
+    presetId: CreatablePresetId;
+    nicheTemplate: string | null;
+    addons: readonly GrowthAddonId[];
+    extraStatements?: readonly D1PreparedStatement[];
+  },
+): Promise<boolean> {
+  const updateTenant = db
+    .prepare(
+      `UPDATE tenants SET name=?3, business_profile=?4, preset_id=?5, niche_template=?6
+       WHERE id=?1 AND owner_user_id=?2 AND active=1 AND ${EMPTY_WORKSPACE_SQL}`,
+    )
+    .bind(
+      params.tenantId,
+      params.ownerUserId,
+      params.name,
+      params.botConfigJson,
+      params.presetId,
+      params.nicheTemplate,
+    );
+  // Os passos seguintes só valem se o negócio já está no modelo novo.
+  const rebuilt = `EXISTS (SELECT 1 FROM tenants WHERE id=?1 AND preset_id=?2 AND business_profile=?3)`;
+  const clearAddons = db
+    .prepare(`DELETE FROM business_addons WHERE tenant_id=?1 AND ${rebuilt}`)
+    .bind(params.tenantId, params.presetId, params.botConfigJson);
+  const addonStatements = params.addons.map((addon) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO business_addons(tenant_id,addon) SELECT ?1,?4 WHERE ${rebuilt}`,
+      )
+      .bind(params.tenantId, params.presetId, params.botConfigJson, addon),
+  );
+  const [updated] = await db.batch([
+    updateTenant,
+    clearAddons,
+    ...addonStatements,
+    ...(params.extraStatements ?? []),
+  ]);
+  return Boolean(updated?.meta.changes);
+}

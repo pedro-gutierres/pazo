@@ -82,9 +82,20 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   ferramentas de crescimento (`crm`, `followup`, `tracking`), ligadas em Configurações → Mais
   ferramentas. `src/shared/business-sheet.ts` define a ficha que descreve o negócio e
   `choosePreset`, o código puro que escolhe o modelo a partir dela.
-- `POST /api/workspaces/suggest` recebe uma frase curta descrevendo o negócio (`workspaceSuggestionBody`),
-  sugere modelo (`preset_id`), tipo principal (`vertical`) e nicho (`niche_template`) via `src/account/workspace-suggestion.ts`
-  e alimenta o cadastro guiado de novo negócio.
+- Negócio novo nasce das perguntas de criação (`src/app/business-creation.ts`, contratos em
+  `src/app/business-creation-contract.ts`). `POST /api/business-creation/step` recebe a conversa
+  inteira (`turns`), sem estado no servidor: o Sonnet (`CLAUDE_ONBOARDING_MODEL`, padrão
+  `claude-sonnet-5-5`) lê a conversa e devolve a ficha em JSON com esquema fixo (structured
+  outputs), com certeza por campo e uma pergunta pronta para cada campo decisivo em aberto;
+  `choosePreset` decide sem IA o modelo, a próxima pergunta ou que o negócio está fora do alvo.
+  O teto é de 6 perguntas além da primeira (o nome ainda pode ser pedido depois). Quando o
+  modelo sai, a resposta traz uma decisão assinada (HMAC com `AUTH_SECRET`, válida por 2 horas),
+  e só ela cria: `POST /api/workspaces` recebe `{ decision }` e grava negócio, perfil, opções de
+  Pedidos (entrega, retirada, encomenda) e ferramentas de crescimento num lote só. Enquanto o
+  negócio está vazio (sem item na oferta, canal conectado ou conversa), o titular pode contar de
+  novo pela Visão geral: `POST /api/workspace/rebuild` remonta o negócio no mesmo endereço com
+  uma nova decisão. Orçamentos (`quotes_services`) ainda não é criado: as perguntas avisam que
+  chega em breve.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio
   (tela Conexões → Avançado), sem exigir o complemento de Tráfego (`tracking`) ligado.
 - O motor combina `attendance_settings` (dono: `attendance`) com a vertical principal e os

@@ -25,7 +25,9 @@ import {
   insertWorkspaceWithinPlanLimit,
   listOwnedWorkspaceRows,
   listTeamMemberWorkspaceRows,
+  rebuildWorkspaceRow,
   updateWorkspaceMetadataAndAddons,
+  workspaceIsEmpty,
   type WorkspaceRow,
 } from './workspaces-repo';
 
@@ -114,6 +116,32 @@ export async function listUserWorkspaces(
   return results.map((r) => mapWorkspaceRow(r, userId));
 }
 
+function workspaceGrowthAddons(
+  presetId: CreatablePresetId,
+  nicheTemplate: string | null,
+  addons: readonly GrowthAddonId[] | undefined,
+): GrowthAddonId[] {
+  const recipe = getBusinessPreset(presetId);
+  const niche = resolveNicheTemplate(recipe.vertical, nicheTemplate);
+  return [
+    ...new Set(
+      addons ?? [
+        ...getClientVertical(recipe.vertical).defaultAddons,
+        ...(niche?.defaultAddons ?? []),
+      ],
+    ),
+  ];
+}
+
+function initialBusinessProfile(name: string, body: WorkspaceCreateInput): string {
+  const profile = Object.fromEntries(
+    Object.entries(body.profile ?? {}).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '',
+    ),
+  );
+  return JSON.stringify({ ...profile, business_name: name });
+}
+
 export async function createWorkspace(
   db: D1Database,
   userId: number,
@@ -131,16 +159,7 @@ export async function createWorkspace(
   if (user?.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
   const recipe = getBusinessPreset(presetId);
-  const niche = resolveNicheTemplate(recipe.vertical, nicheTemplate);
-  const addons: GrowthAddonId[] = [
-    ...new Set(
-      body.addons ?? [
-        ...getClientVertical(recipe.vertical).defaultAddons,
-        ...(niche?.defaultAddons ?? []),
-      ],
-    ),
-  ];
-  const config = { business_name: name };
+  const addons = workspaceGrowthAddons(presetId, nicheTemplate, body.addons);
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
@@ -148,7 +167,7 @@ export async function createWorkspace(
     id,
     slug,
     name,
-    botConfigJson: JSON.stringify(config),
+    botConfigJson: initialBusinessProfile(name, body),
     presetId,
     nicheTemplate,
     addons,
@@ -187,6 +206,60 @@ export async function createWorkspace(
       created_at: now,
     },
   };
+}
+
+/**
+ * Remonta no lugar um negócio que ainda está vazio, a partir de novas respostas às perguntas de
+ * criação. É a única troca de modelo que existe: com oferta, canal ou conversa, o modelo fica.
+ */
+export async function rebuildEmptyWorkspace(
+  db: D1Database,
+  tenant: Pick<Tenant, 'id' | 'slug' | 'owner_user_id'>,
+  userId: number,
+  body: WorkspaceCreateInput,
+  buildExtraStatements?: (params: {
+    tenantId: string;
+    verticals: readonly VerticalId[];
+  }) => readonly D1PreparedStatement[],
+) {
+  if (tenant.owner_user_id !== userId) {
+    throw new AppError(
+      403,
+      'WORKSPACE_OWNER_ONLY',
+      'Só quem criou o negócio pode montá-lo de novo.',
+    );
+  }
+  const name = workspaceName(body.name);
+  if (!name) throw new Error('Informe o nome do negócio.');
+  const presetId = body.preset_id;
+  const nicheTemplate = nicheForPreset(presetId, body.niche_template);
+  if (!(await workspaceIsEmpty(db, tenant.id))) throw workspaceNotEmptyError();
+  const rebuilt = await rebuildWorkspaceRow(db, {
+    tenantId: tenant.id,
+    ownerUserId: userId,
+    name,
+    botConfigJson: initialBusinessProfile(name, body),
+    presetId,
+    nicheTemplate,
+    addons: workspaceGrowthAddons(presetId, nicheTemplate, body.addons),
+    extraStatements: buildExtraStatements?.({
+      tenantId: tenant.id,
+      verticals: presetVerticals(presetId),
+    }),
+  });
+  if (!rebuilt) throw workspaceNotEmptyError();
+  return {
+    success: true,
+    workspace: { id: tenant.id, slug: tenant.slug, name },
+  };
+}
+
+function workspaceNotEmptyError() {
+  return new AppError(
+    409,
+    'WORKSPACE_NOT_EMPTY',
+    'Esse negócio já começou a funcionar. Para outro jeito de vender, crie um negócio novo.',
+  );
 }
 
 export async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {

@@ -73,7 +73,7 @@ export {
 } from './business-repo';
 export { registerAccount } from './registration';
 export {
-  workspaceCreateBody,
+  type WorkspaceCreateInput,
   workspaceSettingsBody,
   workspaceQuotaBody,
   type AttendanceBlocker,
@@ -81,7 +81,11 @@ export {
   type WorkspaceAccess,
   type WorkspaceQuotaResponse,
 } from './workspace-contract';
-export { findWorkspaceStatusByIdentifier, setMonthlyResponsesLimit } from './workspaces-repo';
+export {
+  emptyWorkspaceSql,
+  findWorkspaceStatusByIdentifier,
+  setMonthlyResponsesLimit,
+} from './workspaces-repo';
 export {
   loadPublishedPageOffers,
   resolveCheckoutRedirect,
@@ -173,14 +177,9 @@ export {
   getWorkspaceDetails,
   hasActiveTeamDirectory,
   listUserWorkspaces,
+  rebuildEmptyWorkspace,
   updateWorkspace,
 } from './workspace';
-export {
-  classifyBusinessDescription,
-  workspaceSuggestionBody,
-  type WorkspaceSuggestion,
-} from './workspace-contract';
-export { suggestBusinessVertical } from './workspace-suggestion';
 export {
   activePeopleCountSql,
   countActiveBusinessPeople,

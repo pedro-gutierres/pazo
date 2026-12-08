@@ -164,26 +164,6 @@ export function presetVerticalSql(column: string): string {
   return `CASE ${column} ${branches} END`;
 }
 
-const DEFAULT_PRESET_BY_VERTICAL: Record<VerticalId, CreatablePresetId> = {
-  agenda: 'agenda_services',
-  orders: 'orders_menu',
-  store: 'link_sales',
-  consultive: 'consultive_leads',
-};
-
-/** Modelo de um vocabulário: o que o permite, ou o modelo padrão da vertical. */
-export function presetForNiche(vertical: VerticalId, niche: string | null): CreatablePresetId {
-  if (niche) {
-    const match = CREATABLE_PRESET_IDS.find(
-      (id) =>
-        BUSINESS_PRESETS[id].vertical === vertical &&
-        BUSINESS_PRESETS[id].nicheTemplates.includes(niche),
-    );
-    if (match) return match;
-  }
-  return DEFAULT_PRESET_BY_VERTICAL[vertical];
-}
-
 /** Modelos que somam esta vertical como motor secundário. */
 export function presetsWithSecondary(vertical: VerticalId): readonly CreatablePresetId[] {
   return CREATABLE_PRESET_IDS.filter((id) =>

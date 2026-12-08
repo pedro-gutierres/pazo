@@ -34,8 +34,8 @@ import {
   currentSidebarWorkspace,
   isWorkspaceSelected,
   navigateToWorkspace,
-  openCreateWorkspaceModal,
 } from './workspaces';
+import { openBusinessCreation } from '../creation/creation-flow';
 import { WorkspaceSelector, type WorkspaceSelectorProps } from './workspace-selector';
 import { buildWorkspaceSidebarZones, type SidebarItem, type SidebarZone } from './sidebar-items';
 
@@ -297,7 +297,7 @@ export function mountSidebar() {
           },
           create: () => {
             closeWorkspaceDropdown();
-            openCreateWorkspaceModal();
+            openBusinessCreation();
           },
         }}
         zones={zones}

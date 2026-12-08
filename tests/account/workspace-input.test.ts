@@ -4,6 +4,7 @@ import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { signTestDecision } from '../helpers/workspace-create';
 
 const workspaces = '/api/workspaces';
 const settings = '/api/workspace/settings';
@@ -48,7 +49,29 @@ async function workspaceFixture(t: TestContext) {
     ).map((r) => r.addon);
     return { ...row, addons };
   };
-  return { db, owner, call, raw, tenant, totalChanges: () => changes.get()?.total };
+  const decision = (
+    overrides: Partial<Parameters<typeof signTestDecision>[1]> = {},
+    secret = env.AUTH_SECRET!,
+  ) => ({
+    decision: signTestDecision(secret, {
+      preset_id: 'agenda_services',
+      niche_template: null,
+      name: 'Clínica',
+      team_structure: null,
+      profile: {},
+      options: { delivery: null, pickup: null, preorder: null },
+      ...overrides,
+    }),
+  });
+  return {
+    db,
+    owner,
+    call,
+    raw,
+    tenant,
+    decision,
+    totalChanges: () => changes.get()?.total,
+  };
 }
 
 test('Negócios indicam o campo com tipo inválido sem alterar o banco', async (t) => {
@@ -56,15 +79,9 @@ test('Negócios indicam o campo com tipo inválido sem alterar o banco', async (
   const before = totalChanges();
 
   for (const [method, route, body, field] of [
-    ['POST', workspaces, { name: 123 }, 'name'],
-    ['POST', workspaces, { name: 'Clínica' }, 'preset_id'],
-    ['POST', workspaces, { name: 'Pousada', preset_id: 'reservations_units' }, 'preset_id'],
-    [
-      'POST',
-      workspaces,
-      { name: 'Clínica', preset_id: 'agenda_services', niche_template: 5 },
-      'niche_template',
-    ],
+    ['POST', workspaces, { decision: 123 }, 'decision'],
+    // O modelo nunca vem escolhido pelo painel: só a decisão assinada das perguntas cria.
+    ['POST', workspaces, { name: 'Clínica', preset_id: 'agenda_services' }, 'decision'],
     ['PATCH', settings, { name: null }, 'name'],
     ['PATCH', settings, { addons: 'crm' }, 'addons'],
     ['POST', operational, { channel: 'whatsapp', enabled: 'false' }, 'enabled'],
@@ -114,22 +131,49 @@ test('Negócios recusam JSON malformado, lista no lugar de objeto e corpo acima 
   }
 });
 
+test('Criação só aceita a decisão assinada, inteira e dentro do prazo', async (t) => {
+  const { call, decision, totalChanges } = await workspaceFixture(t);
+  const before = totalChanges();
+  const valid = decision().decision;
+  const [payload] = valid.split('.');
+  const forgedPayload = Buffer.from(
+    JSON.stringify({
+      ...JSON.parse(Buffer.from(payload!, 'base64url').toString()),
+      name: 'Outro',
+    }),
+  ).toString('base64url');
+  for (const [label, body] of [
+    ['assinada com outro segredo', decision({}, 'outro-segredo-qualquer-com-32-chars')],
+    ['conteúdo trocado', { decision: `${forgedPayload}.${valid.split('.')[1]}` }],
+    ['expirada', decision({ exp: Date.now() - 1000 })],
+    ['sem assinatura', { decision: payload + 'xxxxxxxxxx' }],
+  ] as const) {
+    const response = await call('POST', workspaces, body);
+    assert.equal(response.status, 400, label);
+    assert.equal(
+      ((await response.json()) as { code: string }).code,
+      'CREATION_DECISION_INVALID',
+      label,
+    );
+  }
+  assert.equal(totalChanges(), before);
+});
+
 test('Negócios mantêm as regras de nome, módulos e ativação de canal', async (t) => {
-  const { db, owner, call, tenant, totalChanges } = await workspaceFixture(t);
+  const { db, owner, call, tenant, decision, totalChanges } = await workspaceFixture(t);
 
   const before = totalChanges();
   for (const [method, route, body, error] of [
-    ['POST', workspaces, { preset_id: 'agenda_services' }, 'Informe o nome do negócio.'],
     [
       'POST',
       workspaces,
-      { name: ' X ', preset_id: 'agenda_services' },
+      decision({ name: ' X ' }),
       'O nome do negócio deve ter entre 2 e 120 caracteres.',
     ],
     [
       'POST',
       workspaces,
-      { name: 'Pizzaria', preset_id: 'agenda_services', niche_template: 'pizzeria' },
+      decision({ name: 'Pizzaria', niche_template: 'pizzeria' }),
       'Esse tipo de negócio não combina com o que foi montado.',
     ],
     [

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as v from 'valibot';
-import { classifyBusinessDescription } from '../../src/account/workspace-contract';
 import { registeredAttendance } from '../../src/app/attendance-registration';
 import {
   getGrowthAddon,
@@ -20,7 +19,6 @@ import {
   isVerticalId,
   listClientVerticals,
   listGrowthAddons,
-  resolveNicheTemplate,
   VERTICAL_IDS,
   verticalCatalogSections,
   verticalUsesChannelRules,
@@ -244,29 +242,4 @@ test('Registro de verticais: modelos de nicho, regras por canal e seções de ca
   assert.deepEqual(verticalCatalogSections('agenda'), ['service']);
   assert.deepEqual(verticalCatalogSections('store'), ['product']);
   assert.deepEqual(verticalCatalogSections('consultive'), ['product', 'service']);
-
-  const samples = [
-    'Barbearia tradicional',
-    'Salão de beleza e manicure',
-    'Clínica odontológica',
-    'Estética e limpeza de pele',
-    'Personal trainer',
-    'Imobiliária de alto padrão',
-    'Escritório de advocacia trabalhista',
-    'Contabilidade para empresas',
-    'Agência de marketing e consultoria',
-    'Curso online de inglês',
-    'Loja de roupas femininas',
-    'Loja de cosméticos naturais',
-    'Loja de eletrônicos e celular',
-    'Loja online no e-commerce',
-  ];
-  for (const sample of samples) {
-    const suggestion = classifyBusinessDescription(sample);
-    assert.ok(suggestion.niche_template, `Esperado niche_template para "${sample}"`);
-    assert.ok(
-      resolveNicheTemplate(suggestion.vertical, suggestion.niche_template),
-      `Template "${suggestion.niche_template}" de "${sample}" deve existir em VERTICAL_CLIENT_REGISTRY`,
-    );
-  }
 });

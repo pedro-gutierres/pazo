@@ -1,115 +1,114 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
-import { classifyBusinessDescription } from '../../src/account/workspace-contract';
-import { WorkspaceDialog } from '../../src/client/core/workspace-dialog-view';
+import { CreationScreen } from '../../src/client/creation/creation-screen';
+import type { CreationState } from '../../src/client/creation/creation-flow';
 import { BusinessToolsSection } from '../../src/client/business/business-tools-section';
 import { preactDom } from '../helpers/preact-dom';
 
-test('Classificador de descrição sugere tipo e nicho corretos para cada segmento', () => {
-  assert.deepEqual(
-    [
-      classifyBusinessDescription('Tenho uma barbearia no centro').vertical,
-      classifyBusinessDescription('Tenho uma barbearia no centro').niche_template,
-    ],
-    ['agenda', 'barbershop'],
-  );
-  assert.deepEqual(
-    [
-      classifyBusinessDescription('Sou corretor de imóveis de alto padrão').vertical,
-      classifyBusinessDescription('Sou corretor de imóveis de alto padrão').niche_template,
-    ],
-    ['consultive', 'real_estate'],
-  );
-  assert.deepEqual(
-    [
-      classifyBusinessDescription('Vendo roupas femininas no Instagram').vertical,
-      classifyBusinessDescription('Vendo roupas femininas no Instagram').niche_template,
-    ],
-    ['store', 'clothing_store'],
-  );
-  assert.deepEqual(
-    [
-      classifyBusinessDescription('Clínica odontológica e implantes').vertical,
-      classifyBusinessDescription('Clínica odontológica e implantes').niche_template,
-    ],
-    ['agenda', 'health_clinic'],
-  );
-});
+const baseState: CreationState = {
+  open: true,
+  mode: 'create',
+  slug: '',
+  turns: [],
+  question: { text: 'Com o que você trabalha?', options: [] },
+  draft: '',
+  asked: 0,
+  max: 0,
+  pending: false,
+  error: '',
+  planUrl: '',
+  out: null,
+  done: null,
+};
 
-test('Janela de novo negócio sugere nicho pela frase, permite trocar com Não é isso e pergunta sozinho/equipe', () => {
+function drawCreation(
+  dom: ReturnType<typeof preactDom>,
+  state: CreationState,
+  events: unknown[][],
+) {
+  render(
+    h(CreationScreen, {
+      state,
+      close: () => events.push(['close']),
+      back: () => events.push(['back']),
+      restart: () => events.push(['restart']),
+      changeDraft: (draft) => events.push(['draft', draft]),
+      answer: (text) => events.push(['answer', text]),
+      enter: () => events.push(['enter']),
+    }),
+    dom.container,
+  );
+}
+
+test('Criação: uma pergunta por tela, com opções rápidas, resposta livre e Voltar', () => {
   const dom = preactDom();
   try {
-    let state = {
-      open: true,
-      name: '',
-      description: '',
-      vertical: 'agenda' as const,
-      nicheTemplate: null as string | null,
-      suggestionLabel: 'Agenda',
-      pickingManual: false,
-      teamChoice: 'solo' as const,
-      suggesting: false,
-      error: '',
-      planUrl: '',
-      pending: false,
-    };
     const events: unknown[][] = [];
-    const draw = () =>
-      render(
-        h(WorkspaceDialog, {
-          state,
-          close: () => events.push(['close']),
-          changeName: (name) => {
-            state = { ...state, name };
-            draw();
-          },
-          changeDescription: (description) => {
-            const guess = classifyBusinessDescription(description);
-            state = {
-              ...state,
-              description,
-              vertical: guess.vertical as 'agenda',
-              nicheTemplate: guess.niche_template,
-              suggestionLabel: guess.label,
-            };
-            draw();
-          },
-          suggest: () => events.push(['suggest']),
-          toggleManualPicker: () => {
-            state = { ...state, pickingManual: !state.pickingManual };
-            draw();
-          },
-          selectVertical: (vertical, nicheTemplate) => {
-            events.push(['selectVertical', vertical, nicheTemplate]);
-            state = { ...state, vertical: vertical as 'agenda', nicheTemplate };
-            draw();
-          },
-          changeTeamChoice: (teamChoice) => {
-            state = { ...state, teamChoice: teamChoice as 'solo' };
-            draw();
-          },
-          submit: () => events.push(['submit']),
-        }),
-        dom.container,
-      );
-    draw();
-
-    const desc = dom.document.getElementById('newWorkspaceDescription') as HTMLInputElement;
-    desc.value = 'Barbearia tradicional';
-    desc.dispatchEvent(new dom.window.Event('input'));
-    assert.match(
-      dom.document.getElementById('workspaceVerticalSuggestion')!.textContent!,
-      /Montamos o Pazo para Barbearia/,
+    drawCreation(dom, baseState, events);
+    const doc = dom.document;
+    assert.equal(
+      doc.getElementById('businessCreationTitle')!.textContent,
+      'Com o que você trabalha?',
     );
-    assert.ok(dom.document.getElementById('workspaceSoloOrTeam'));
+    // A primeira pergunta não tem Voltar nem opções, e não fala de modelo ou tipo.
+    assert.equal(doc.querySelector('[data-creation-back]'), null);
+    assert.equal(doc.querySelector('[data-creation-options]'), null);
+    assert.doesNotMatch(doc.body.textContent!, /modelo|vertical|preset|módulo/i);
+    assert.equal((doc.getElementById('businessCreationNext') as HTMLButtonElement).disabled, true);
 
-    dom.document.getElementById('btnChangeWorkspaceVertical')!.click();
-    assert.ok(dom.document.getElementById('workspaceManualVerticalPicker'));
-    const select = dom.document.querySelector<HTMLSelectElement>('select[name="vertical"]')!;
-    select.value = 'store';
-    select.dispatchEvent(new dom.window.Event('change'));
-    assert.deepEqual(events[0], ['selectVertical', 'store', null]);
+    drawCreation(
+      dom,
+      {
+        ...baseState,
+        turns: [{ question: 'Com o que você trabalha?', answer: 'Barbearia' }],
+        question: {
+          text: 'Você vende pomada ou outro produto?',
+          options: ['Sim', 'Não'],
+        },
+        draft: 'só serviço',
+        asked: 1,
+        max: 6,
+      },
+      events,
+    );
+    assert.match(doc.body.textContent!, /1 de até 6/);
+    const option = [...doc.querySelectorAll<HTMLButtonElement>('[data-creation-options] button')];
+    assert.deepEqual(
+      option.map((button) => button.textContent),
+      ['Sim', 'Não'],
+    );
+    option[1]!.click();
+    doc.querySelector<HTMLButtonElement>('[data-creation-back]')!.click();
+    doc
+      .getElementById('businessCreationForm')!
+      .dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    assert.deepEqual(events, [['answer', 'Não'], ['back'], ['answer', 'só serviço']]);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Criação: fora do alvo explica com respeito e o fim leva para o negócio', () => {
+  const dom = preactDom();
+  try {
+    const events: unknown[][] = [];
+    drawCreation(dom, { ...baseState, out: 'closes_elsewhere' }, events);
+    const out = dom.document.querySelector('[data-creation-out="closes_elsewhere"]')!;
+    assert.match(out.textContent!, /fecham em outro lugar/);
+    dom.document.querySelector<HTMLButtonElement>('[data-creation-restart]')!.click();
+
+    drawCreation(
+      dom,
+      { ...baseState, done: { name: 'Barbearia Navalha', slug: 'ws_abc', team: false } },
+      events,
+    );
+    assert.equal(
+      dom.document.getElementById('businessCreationTitle')!.textContent,
+      'Pronto. Agora é deixar Barbearia Navalha no ponto.',
+    );
+    dom.document.getElementById('businessCreationEnter')!.click();
+    assert.deepEqual(events, [['restart'], ['enter']]);
   } finally {
     dom.cleanup();
   }

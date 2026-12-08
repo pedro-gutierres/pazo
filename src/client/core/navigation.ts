@@ -1,5 +1,5 @@
 import { sidebarCollapsed, sidebarMobileOpen } from './state';
-import { closeWorkspaceDropdown, closeCreateWorkspaceModal } from './workspaces';
+import { closeWorkspaceDropdown } from './workspaces';
 import { closeAccountMenu } from './header-state';
 
 let sidebar: HTMLElement | undefined;
@@ -173,7 +173,6 @@ document.addEventListener('keydown', (event) => {
       mobileTrigger?.focus();
     }
     closeWorkspaceDropdown();
-    closeCreateWorkspaceModal();
   }
 });
 

@@ -1,16 +1,16 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { openCreateWorkspaceModal } from './workspaces';
+import { mountBusinessCreation } from '../creation/creation-mount';
+import { openBusinessCreation } from '../creation/creation-flow';
 import { init } from './session';
 import { mountDashboardHeader } from './dashboard-header';
 import { mountSidebar } from './sidebar';
-import { mountWorkspaceDialog } from './workspace-dialog';
 
 mountSidebar();
 mountDashboardHeader();
-mountWorkspaceDialog();
+mountBusinessCreation();
 
 dashboardMounts.btnCreateFirstWorkspace?.addEventListener('click', () => {
-  openCreateWorkspaceModal();
+  openBusinessCreation();
 });
 if (typeof window !== 'undefined') {
   if (document.readyState === 'loading') {

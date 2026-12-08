@@ -1,21 +1,17 @@
 import {
   authenticateAccount,
-  createWorkspace,
   getWorkspaceDetails,
   hasActiveTeamDirectory,
   isSuperAdminAuthorized,
   listUserWorkspaces,
-  suggestBusinessVertical,
   updateWorkspace,
-  workspaceCreateBody,
   workspaceSettingsBody,
-  workspaceSuggestionBody,
   type RequestPortalContext,
 } from '../account';
-import { initAgendaConfigStatement } from '../agenda';
 import { attendanceActivationBody } from '../attendance';
 import { reviewChannelActivation, toggleChannelActivation } from '../app/attendance-activation';
-import { seedOrdersAttendanceStatement } from '../app/orders';
+import { createBusinessFromDecision, rebuildBusinessFromDecision } from '../app/business-creation';
+import { creationDecisionBody } from '../app/business-creation-contract';
 import { requireSession } from '../app/workspace-session';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
@@ -34,20 +30,9 @@ export async function handleWorkspaceRoutes(
   ctx?: ExecutionContext,
 ): Promise<Response | null> {
   const path = url.pathname;
-  if (
-    path !== '/api/workspaces' &&
-    path !== '/api/workspaces/suggest' &&
-    !path.startsWith('/api/workspace/')
-  )
-    return null;
+  if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
   const method = request.method;
   try {
-    if (path === '/api/workspaces/suggest') {
-      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      await authenticateAccount(request, env, portal);
-      const body = await readJsonBody(request, workspaceSuggestionBody, WORKSPACE_BODY_LIMIT);
-      return jsonResponse(await suggestBusinessVertical(env, body.description));
-    }
     if (path === '/api/workspaces') {
       const account = await authenticateAccount(request, env, portal);
       const { user } = account;
@@ -70,18 +55,8 @@ export async function handleWorkspaceRoutes(
             403,
           );
         }
-        const body = await readJsonBody(request, workspaceCreateBody, WORKSPACE_BODY_LIMIT);
-        return jsonResponse(
-          await createWorkspace(env.DB, user.id, body, ({ tenantId, verticals }) => [
-            ...(verticals.includes('agenda')
-              ? [initAgendaConfigStatement(env.DB, tenantId, 'pazo')]
-              : []),
-            ...(verticals.includes('orders')
-              ? [seedOrdersAttendanceStatement(env.DB, tenantId, body.niche_template ?? null)]
-              : []),
-          ]),
-          201,
-        );
+        const body = await readJsonBody(request, creationDecisionBody, WORKSPACE_BODY_LIMIT);
+        return jsonResponse(await createBusinessFromDecision(env, user.id, body.decision), 201);
       }
       return jsonResponse({ error: 'Método não permitido.' }, 405);
     }
@@ -101,6 +76,15 @@ export async function handleWorkspaceRoutes(
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     }
     const { tenant, user } = context;
+    if (path === '/api/workspace/rebuild') {
+      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+      const body = await readJsonBody(request, creationDecisionBody, WORKSPACE_BODY_LIMIT);
+      return jsonResponse(
+        await rebuildBusinessFromDecision(env, tenant, user.id, body.decision),
+        200,
+        noStore,
+      );
+    }
     const tracking = await handleTrackingRoutes(request, env, path, tenant);
     if (tracking) return tracking;
     if (path === '/api/workspace/settings') {

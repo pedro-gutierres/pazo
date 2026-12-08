@@ -28,6 +28,8 @@ export interface SheetField<T> {
 
 export interface BusinessSheet {
   segment: SheetField<string>;
+  /** Vocabulário do negócio (`niche_template`); o código descarta o que o modelo não permite. */
+  niche: SheetField<string>;
   closes_by: SheetField<ClosesBy>;
   offer: SheetField<SheetOffer>;
   /** Só importa quando fecha por horário: sem preço fixo, o serviço é orçado antes. */
@@ -61,6 +63,11 @@ export type DecisiveField = (typeof DECISIVE_FIELDS)[number];
 
 export type OutReason = 'closes_elsewhere' | 'unsupported';
 
+/** Perguntas além de "Com o que você trabalha?". No teto, o código decide com o que tem. */
+export const CREATION_MAX_FOLLOWUPS = 6;
+/** O nome ainda pode ser pedido depois do teto: sem nome não existe negócio. */
+export const CREATION_MAX_TURNS = CREATION_MAX_FOLLOWUPS + 2;
+
 export type PresetChoice =
   | { kind: 'preset'; preset: PresetId }
   | { kind: 'ask'; field: DecisiveField }
@@ -76,6 +83,7 @@ const UNKNOWN: SheetField<never> = { value: null, certainty: 'unknown' };
 export function emptyBusinessSheet(): BusinessSheet {
   return {
     segment: UNKNOWN,
+    niche: UNKNOWN,
     closes_by: UNKNOWN,
     offer: UNKNOWN,
     fixed_price: UNKNOWN,

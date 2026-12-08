@@ -54,7 +54,10 @@ export interface ToolResultBlock {
   is_error?: boolean;
 }
 export type ClaudeContentBlock = TextBlock | ImageBlock | PdfBlock | ToolUseBlock | ToolResultBlock;
-export type ClaudeMessage = { role: ChatTurn['role']; content: string | ClaudeContentBlock[] };
+export type ClaudeMessage = {
+  role: ChatTurn['role'];
+  content: string | ClaudeContentBlock[];
+};
 
 interface TokenUsage {
   input_tokens?: number;
@@ -73,8 +76,13 @@ interface ClaudeOptions {
   effort: string;
   tenantId?: string;
   apiVersion: string;
-  channel: SupportedChannel | 'support' | 'simulation';
+  channel: SupportedChannel | 'support' | 'simulation' | 'onboarding';
   signal: AbortSignal;
+  /** Resposta em JSON com esquema fixo (structured outputs). */
+  jsonSchema?: Record<string, unknown>;
+  maxTokens?: number;
+  /** Troca de modelo pelo servidor quando o modelo recusa (`fallbacks: "default"`). */
+  serverFallback?: boolean;
   request?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -157,6 +165,17 @@ async function createMessage(
   const dynamic = typeof system === 'string' ? '' : system.dynamicContext;
   const cachedTools = withCachedTools(tools);
   const startedAt = Date.now();
+  const effort =
+    options.effort &&
+    /^claude-(?:opus-4-[5-9]|sonnet-4-6|(?:opus|sonnet|haiku|fable|mythos)-[5-9])(?:-|$)/.test(
+      options.model,
+    )
+      ? options.effort
+      : '';
+  const outputConfig = {
+    ...(effort ? { effort } : {}),
+    ...(options.jsonSchema ? { format: { type: 'json_schema', schema: options.jsonSchema } } : {}),
+  };
   let response: Response;
   try {
     response = await (options.request ?? fetch)('https://api.anthropic.com/v1/messages', {
@@ -166,22 +185,19 @@ async function createMessage(
         'content-type': 'application/json',
         'x-api-key': options.apiKey,
         'anthropic-version': options.apiVersion,
+        ...(options.serverFallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}),
       },
       body: JSON.stringify({
         model: options.model,
-        max_tokens: 2000,
+        max_tokens: options.maxTokens ?? 2000,
+        ...(options.serverFallback ? { fallbacks: 'default' } : {}),
         system: [
           { type: 'text', text: stable, cache_control: { type: 'ephemeral' } },
           ...(dynamic.trim() ? [{ type: 'text', text: dynamic }] : []),
         ],
         ...(cachedTools ? { tools: cachedTools } : {}),
         messages,
-        ...(options.effort &&
-        /^claude-(?:opus-4-[5-9]|sonnet-4-6|(?:opus|sonnet|haiku|fable|mythos)-[5-9])(?:-|$)/.test(
-          options.model,
-        )
-          ? { output_config: { effort: options.effort } }
-          : {}),
+        ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
       }),
     });
   } catch {
@@ -377,4 +393,54 @@ export async function askAssistantClaude(
     .trim();
   if (!text) throw new ClaudeRequestError('CLAUDE_EMPTY_RESPONSE');
   return text;
+}
+
+/**
+ * Pergunta com resposta em JSON que segue `schema` (structured outputs). Devolve o objeto já
+ * convertido; quem chama valida o formato com o esquema Valibot do próprio domínio.
+ */
+export async function askClaudeJson(
+  env: Env,
+  options: {
+    model: string;
+    effort: string;
+    schema: Record<string, unknown>;
+    channel: 'onboarding';
+    maxTokens?: number;
+    request?: ClaudeOptions['request'];
+  },
+  system: string,
+  messages: ClaudeMessage[],
+): Promise<unknown> {
+  const apiKey = (env.ANTHROPIC_API_KEY || env.ANTHROPIC_SUPPORT_API_KEY)?.trim();
+  if (!apiKey) throw new ClaudeRequestError('CLAUDE_SUPPORT_NOT_CONFIGURED');
+  const result = await createMessage(
+    {
+      apiKey,
+      model: options.model,
+      effort: options.effort,
+      apiVersion: SUPPORT_API_VERSION,
+      channel: options.channel,
+      signal: AbortSignal.timeout(options.request ? 15_000 : 40_000),
+      request: options.request,
+      jsonSchema: options.schema,
+      maxTokens: options.maxTokens ?? 4000,
+      serverFallback: options.model.startsWith('claude-sonnet-5-5'),
+    },
+    system,
+    messages,
+  );
+  if (result.stop_reason && result.stop_reason !== 'end_turn') {
+    throw new ClaudeRequestError('CLAUDE_UNFINISHED_RESPONSE');
+  }
+  const text = getTextBlocks(result.content ?? [])
+    .map((block) => block.text)
+    .join('')
+    .trim();
+  if (!text) throw new ClaudeRequestError('CLAUDE_EMPTY_RESPONSE');
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new ClaudeRequestError('CLAUDE_INVALID_RESPONSE');
+  }
 }

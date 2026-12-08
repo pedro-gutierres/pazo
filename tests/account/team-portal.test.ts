@@ -63,7 +63,7 @@ async function createWorkspace(env: Env, cookie: string, name: string) {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
       body: JSON.stringify(
-        testWorkspaceBodyFor(name, undefined, {
+        testWorkspaceBodyFor('test_auth_secret_for_team_portal_tests_32', name, undefined, {
           agenda: true,
           crm: true,
           followup: true,

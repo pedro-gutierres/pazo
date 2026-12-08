@@ -25,6 +25,7 @@ import { handleStripeWebhookRoute } from './stripe-webhook-routes';
 import { handleTeamRoutes } from './team-routes';
 import { handleWhatsAppConnectRoutes, isWhatsAppConnectPath } from './whatsapp-connect-routes';
 import { handleWhatsAppWebhook } from './whatsapp-webhook-routes';
+import { handleBusinessCreationRoutes } from './business-creation-routes';
 import { handleWorkspaceRoutes } from './workspace-routes';
 
 export type PortalPolicy = 'main' | 'main_and_team';
@@ -80,6 +81,9 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   ),
   route('overview', 'main_and_team', prefix('/api/overview'), (c) =>
     handleOverviewRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('business_creation', 'main', prefix('/api/business-creation'), (c) =>
+    handleBusinessCreationRoutes(c.request, c.env, c.url, c.portal),
   ),
   route(
     'workspaces',

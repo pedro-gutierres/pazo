@@ -75,7 +75,15 @@ export const firstStepList = [
 ] as const;
 
 /** Guia de primeiros passos de um negócio que ainda não está com a IA ligada. */
-function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: string }) {
+function FirstSteps({
+  row,
+  userSlug,
+  onRebuild,
+}: {
+  row: OverviewWorkspace;
+  userSlug: string;
+  onRebuild: (slug: string) => void;
+}) {
   const verticalId = isVerticalId(row.vertical) ? row.vertical : undefined;
   const verticalDef = verticalId ? getClientVertical(verticalId) : undefined;
   const shared = verticalId ? !verticalUsesChannelRules(verticalId) : false;
@@ -161,6 +169,16 @@ function FirstSteps({ row, userSlug }: { row: OverviewWorkspace; userSlug: strin
           );
         })}
       </ol>
+      {row.can_rebuild && (
+        <button
+          type="button"
+          data-rebuild-business={row.slug}
+          class="self-start text-[13px] text-pz-muted underline underline-offset-2 hover:text-pz-ink"
+          onClick={() => onRebuild(row.slug)}
+        >
+          Não era bem isso? Conte de novo
+        </button>
+      )}
     </section>
   );
 }
@@ -260,7 +278,12 @@ export function OverviewScreen({
       </section>
 
       {settingUp.map((row) => (
-        <FirstSteps key={row.slug} row={row} userSlug={state.userSlug} />
+        <FirstSteps
+          key={row.slug}
+          row={row}
+          userSlug={state.userSlug}
+          onRebuild={actions.onRebuild}
+        />
       ))}
 
       {followupCandidates.length > 0 && (

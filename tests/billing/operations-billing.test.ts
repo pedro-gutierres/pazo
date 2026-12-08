@@ -1,7 +1,6 @@
 import { purgeExpiredSupportData } from '../../src/support/store';
-import { testWorkspaceBodyFor } from '../helpers/workspace-create';
+import { testDefaultPreset, testWorkspaceBodyFor } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
-import { presetForNiche } from '../../src/shared/business-presets';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -169,6 +168,7 @@ async function account(env: Env, overrides: Record<string, unknown> = {}) {
     '/api/workspaces',
     accountCookie,
     testWorkspaceBodyFor(
+      'test-auth-secret',
       String(overrides.businessName || 'Negócio real'),
       overrides.vertical as VerticalId | undefined,
       (overrides.modules ?? {}) as Record<string, boolean>,
@@ -974,7 +974,7 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
       env,
       '/api/workspaces',
       user.cookie,
-      testWorkspaceBodyFor('Primeiro negócio', 'agenda'),
+      testWorkspaceBodyFor('test-auth-secret', 'Primeiro negócio', 'agenda'),
     );
     assert.equal(created.status, 201);
     const { workspace } = (await created.json()) as { workspace: { slug: string } };
@@ -6255,7 +6255,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
       .run(
         vertical === 'agenda'
           ? 'agenda_services_products'
-          : presetForNiche(vertical as VerticalId, null),
+          : testDefaultPreset(vertical as VerticalId),
         owner.id,
       );
   setVertical('store');

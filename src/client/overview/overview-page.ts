@@ -12,6 +12,7 @@ import {
   type OverviewState,
 } from './overview-screen';
 import { dashboardContext } from '../core/context';
+import { openBusinessRebuild } from '../creation/creation-flow';
 
 // Molde das telas do painel: o estado mora aqui, a tela é desenhada só a partir dele, e o
 // núcleo chama o carregamento pela aba registrada.
@@ -45,6 +46,7 @@ const actions: OverviewActions = {
   },
   onQuotaClose: () => update({ quota: null }),
   onQuotaSave: () => void saveQuota(),
+  onRebuild: (slug) => openBusinessRebuild(slug),
 };
 
 function draw() {

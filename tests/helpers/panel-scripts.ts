@@ -31,6 +31,7 @@ const readableModules = [
   'core/navigation',
   'core/session',
   'core/workspaces',
+  'creation/creation-flow',
   'core/workspace-permissions',
   'core/router',
   'core/fetch',

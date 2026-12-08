@@ -35,6 +35,7 @@ export type OverviewActions = {
   onQuotaInput: (limit: string) => void;
   onQuotaSave: () => void;
   onQuotaClose: () => void;
+  onRebuild: (slug: string) => void;
 };
 
 export const initialOverviewState: OverviewState = {
