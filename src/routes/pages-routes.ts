@@ -173,7 +173,8 @@ export async function handlePageRoutes(
     );
   }
 
-  const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/dashboard\/?$/);
+  // A Conta e as perguntas de criação abrem a mesma página; o painel abre as perguntas pelo endereço.
+  const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/(?:dashboard|novo-negocio)\/?$/);
   if (overviewMatch?.[1]) {
     const result = await resolveOverviewPage(request, env, url, isSecure, portal, overviewMatch[1]);
     return result.kind === 'render'

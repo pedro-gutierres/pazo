@@ -1,10 +1,10 @@
-import type { StripeJsInstance, StripeElementsInstance, StripeElementHandle } from '../globals';
-import { billingPost } from './billing-api';
-import { loadStripeJs, stripeAppearance } from './stripe-elements';
-import { errorMessage } from '../ui/dom';
-import { loadBilling } from './billing-overview';
 import { showToast } from '../core/feedback';
-import { paymentMethodDialog, emptyPaymentMethod } from './dialog-state';
+import type { StripeElementHandle, StripeElementsInstance, StripeJsInstance } from '../globals';
+import { errorMessage } from '../ui/dom';
+import { billingPost } from './billing-api';
+import { loadBilling } from './billing-overview';
+import { emptyPaymentMethod, paymentMethodDialog } from './dialog-state';
+import { loadStripeJs, stripeAppearance } from './stripe-elements';
 
 let revision = 0;
 let paymentMethodBusy = false;

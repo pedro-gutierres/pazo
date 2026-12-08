@@ -18,7 +18,7 @@ export function inboxHtml(
       ? 'Conversas'
       : workspaceSlug
         ? 'Atendimento'
-        : 'Visão geral';
+        : 'Meus negócios';
   const billingOffers = Object.entries(offers ?? PLANS).map(([tier, plan]) => ({
     tier,
     name: plan.name,
@@ -44,7 +44,7 @@ export function inboxHtml(
   <link rel="icon" type="image/svg+xml" href="/brand/pazo-icon-logo.svg">
   <link rel="stylesheet" href="${assetPath('css/tailwind.css')}">
 </head>
-<body class="pz-dashboard h-dvh flex flex-col overflow-hidden">
+<body class="pz-dashboard${workspaceSlug ? '' : ' pz-account-level'} h-dvh flex flex-col overflow-hidden">
   <div id="dashboardRoot" class="contents"></div>
   <script type="module" src="${assetPath('js/inbox/dashboard.js')}"></script>
 </body>

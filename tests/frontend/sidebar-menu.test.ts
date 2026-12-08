@@ -3,164 +3,123 @@ import assert from 'node:assert/strict';
 import {
   buildWorkspaceSidebarZones,
   allRegisteredSidebarTabs,
+  type WorkspaceMenuInput,
 } from '../../src/client/core/sidebar-items';
-import {
-  MAX_WORKSPACE_MENU_ITEMS,
-  VERTICAL_CLIENT_REGISTRY,
-  VERTICAL_IDS,
-} from '../../src/shared/vertical-contract';
+import { CREATABLE_PRESET_IDS } from '../../src/shared/business-presets';
+import { MAX_WORKSPACE_MENU_ITEMS } from '../../src/shared/vertical-contract';
 
-function flatItems(zones: ReturnType<typeof buildWorkspaceSidebarZones>) {
-  return zones.flatMap((zone) => zone.items);
+function menu(input: Partial<WorkspaceMenuInput> & Pick<WorkspaceMenuInput, 'presetId'>) {
+  return buildWorkspaceSidebarZones({ isTeam: false, canManage: true, ...input }).map((zone) => [
+    zone.id,
+    zone.items.map((item) => item.label),
+  ]);
 }
 
-test('Menu lateral de Agenda sozinho e com equipe segue exatamente as 4 zonas do contrato', () => {
-  const soloZones = buildWorkspaceSidebarZones({
-    vertical: 'agenda',
-    nicheTemplate: 'barbershop',
-    addons: [...VERTICAL_CLIENT_REGISTRY.agenda.defaultAddons],
-    isTeam: false,
-    canManage: true,
-  });
+test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nicho', () => {
   assert.deepEqual(
-    soloZones.map((zone) => [zone.id, zone.items.map((item) => item.label)]),
+    menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop', isTeam: true }),
     [
       ['operation', ['Agenda', 'Conversas']],
-      ['business', ['Serviços', 'Atendimento']],
+      ['business', ['Serviços', 'Equipe', 'Atendimento']],
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
-  assert.equal(flatItems(soloZones).length, 6);
-
-  const teamZones = buildWorkspaceSidebarZones({
-    vertical: 'agenda',
-    nicheTemplate: 'health_clinic',
-    addons: [...VERTICAL_CLIENT_REGISTRY.agenda.defaultAddons],
-    isTeam: true,
-    canManage: true,
-  });
+  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'health_clinic' })[1], [
+    'business',
+    ['Consultas e procedimentos', 'Equipe', 'Atendimento'],
+  ]);
+  // Com serviços e produtos, cada página tem o próprio nome.
   assert.deepEqual(
-    teamZones.map((zone) => [zone.id, zone.items.map((item) => item.label)]),
+    menu({
+      presetId: 'agenda_services_products',
+      nicheTemplate: 'barbershop',
+      addons: ['followup', 'crm', 'tracking'],
+    }),
     [
       ['operation', ['Agenda', 'Conversas']],
-      ['business', ['Consultas e procedimentos', 'Equipe', 'Atendimento']],
+      ['business', ['Serviços', 'Produtos', 'Equipe', 'Atendimento']],
+      ['tools', ['Follow-up', 'Funil', 'Tráfego']],
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
-  assert.equal(flatItems(teamZones).length, 7);
-});
-
-test('Menu lateral de Consultivo e Loja inclui ferramentas padrão e nunca passa de 8 itens', () => {
-  const consultiveSolo = buildWorkspaceSidebarZones({
-    vertical: 'consultive',
-    nicheTemplate: 'real_estate',
-    addons: [...VERTICAL_CLIENT_REGISTRY.consultive.defaultAddons],
-    isTeam: false,
-    canManage: true,
-  });
   assert.deepEqual(
-    consultiveSolo.map((zone) => [zone.id, zone.items.map((item) => item.label)]),
+    menu({ presetId: 'orders_menu', nicheTemplate: 'pizzeria', addons: ['crm', 'followup'] }),
     [
-      ['operation', ['Funil', 'Conversas']],
-      ['business', ['Imóveis', 'Atendimento']],
+      ['operation', ['Pedidos', 'Conversas']],
+      ['business', ['Cardápio', 'Equipe', 'Atendimento']],
       ['tools', ['Follow-up']],
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
-  assert.equal(flatItems(consultiveSolo).length, 7);
-
-  const storeTeam = buildWorkspaceSidebarZones({
-    vertical: 'store',
-    nicheTemplate: 'clothing_store',
-    addons: [...VERTICAL_CLIENT_REGISTRY.store.defaultAddons],
-    isTeam: true,
-    canManage: true,
-  });
+  assert.deepEqual(menu({ presetId: 'orders_retail', nicheTemplate: 'neighborhood_store' })[1], [
+    'business',
+    ['Produtos', 'Equipe', 'Atendimento'],
+  ]);
+  // O Consultivo começa pelo Funil e soma a Agenda para visitas e reuniões.
   assert.deepEqual(
-    storeTeam.map((zone) => [zone.id, zone.items.map((item) => item.label)]),
+    menu({ presetId: 'consultive_leads', nicheTemplate: 'real_estate', addons: ['followup'] }),
     [
-      ['operation', ['Conversas']],
-      ['business', ['Produtos', 'Equipe', 'Atendimento']],
-      ['tools', ['Funil', 'Follow-up']],
+      ['operation', ['Funil', 'Agenda', 'Conversas']],
+      ['business', ['Imóveis', 'Equipe', 'Atendimento']],
+      ['tools', ['Follow-up']],
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
-  assert.equal(flatItems(storeTeam).length, 8);
 });
 
-test('Menu lateral de Pedidos (pizzaria, confeitaria, loja de bairro) e modelos que somam a Agenda', () => {
-  const pizzaZones = buildWorkspaceSidebarZones({
-    vertical: 'orders',
-    nicheTemplate: 'pizzeria',
-    addons: [...VERTICAL_CLIENT_REGISTRY.orders.defaultAddons],
-    isTeam: false,
-    canManage: true,
-  });
+test('Venda por link: Equipe só aparece quando o dono já trabalha com alguém', () => {
+  const solo = menu({ presetId: 'link_sales', nicheTemplate: 'infoproduct', addons: ['crm'] });
+  assert.deepEqual(solo, [
+    ['operation', ['Conversas']],
+    ['business', ['Produtos', 'Atendimento']],
+    ['tools', ['Funil']],
+    ['footer', ['Conexões', 'Configurações']],
+  ]);
+  assert.deepEqual(menu({ presetId: 'link_sales', isTeam: true })[1], [
+    'business',
+    ['Produtos', 'Equipe', 'Atendimento'],
+  ]);
+});
+
+test('Sem o modelo do negócio o menu fica vazio, e quem não gerencia vê só o dia a dia', () => {
   assert.deepEqual(
-    pizzaZones.map((zone) => [zone.id, zone.items.map((item) => item.label)]),
+    buildWorkspaceSidebarZones({ presetId: null, isTeam: true, canManage: true }),
+    [],
+  );
+  assert.deepEqual(
+    menu({
+      presetId: 'agenda_services',
+      canManage: false,
+      addons: ['crm', 'followup', 'tracking'],
+    }),
     [
-      ['operation', ['Pedidos', 'Conversas']],
-      ['business', ['Cardápio', 'Atendimento']],
-      ['footer', ['Conexões', 'Configurações']],
+      ['operation', ['Agenda', 'Conversas']],
+      ['tools', ['Funil']],
     ],
   );
-  assert.equal(flatItems(pizzaZones).length, 6);
-
-  const neighborhoodStore = buildWorkspaceSidebarZones({
-    vertical: 'orders',
-    nicheTemplate: 'neighborhood_store',
-    addons: [],
-    isTeam: false,
-    canManage: true,
-  });
-  assert.equal(
-    flatItems(neighborhoodStore).find((i) => i.tab === 'catalogo/produtos')?.label,
-    'Produtos',
-  );
-
-  // O Consultivo já vem com a Agenda para marcar visitas e reuniões.
-  const consultive = buildWorkspaceSidebarZones({
-    presetId: 'consultive_leads',
-    vertical: 'consultive',
-    nicheTemplate: 'real_estate',
-    addons: ['crm'],
-    isTeam: false,
-    canManage: true,
-  });
-  assert.deepEqual(
-    consultive.find((z) => z.id === 'operation')?.items.map((item) => item.label),
-    ['Funil', 'Conversas', 'Agenda'],
-  );
-  assert.ok(allRegisteredSidebarTabs.includes('pedidos'));
 });
 
-test('Nenhum tipo de negócio ultrapassa o teto de 8 itens mesmo com todas as ferramentas ligadas', () => {
-  for (const vertical of VERTICAL_IDS) {
+test('Nenhum modelo passa de 8 itens em Dia a dia e Do negócio, e o rodapé é sempre o mesmo', () => {
+  for (const presetId of CREATABLE_PRESET_IDS) {
     for (const isTeam of [false, true]) {
       const zones = buildWorkspaceSidebarZones({
-        vertical,
+        presetId,
         addons: ['crm', 'followup', 'tracking'],
         isTeam,
         canManage: true,
       });
-      const items = flatItems(zones);
-      assert.ok(
-        items.length <= MAX_WORKSPACE_MENU_ITEMS,
-        `${vertical} (team=${isTeam}) passou de ${MAX_WORKSPACE_MENU_ITEMS}: ${items.length}`,
-      );
-      if (!isTeam) {
-        assert.equal(
-          items.some((item) => item.tab === 'pessoas'),
-          false,
-          `Solo não deve mostrar Equipe (${vertical})`,
-        );
-      }
+      const core = zones
+        .filter((zone) => zone.id === 'operation' || zone.id === 'business')
+        .flatMap((zone) => zone.items);
+      assert.ok(core.length <= MAX_WORKSPACE_MENU_ITEMS, `${presetId} passou do teto`);
+      const tabs = zones.flatMap((zone) => zone.items.map((item) => item.tab));
+      assert.equal(new Set(tabs).size, tabs.length, `${presetId} repetiu uma tela`);
       assert.deepEqual(
-        zones[zones.length - 1].items.map((item) => item.tab),
+        zones.at(-1)?.items.map((item) => item.tab),
         ['conexoes', 'workspace-settings'],
       );
     }
   }
-  assert.ok(allRegisteredSidebarTabs.includes('conexoes'));
-  assert.ok(allRegisteredSidebarTabs.includes('workspace-settings'));
+  for (const tab of ['pedidos', 'agenda', 'crm', 'pessoas', 'conexoes', 'workspace-settings'])
+    assert.ok(allRegisteredSidebarTabs.includes(tab), tab);
 });

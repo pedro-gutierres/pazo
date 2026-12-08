@@ -13,20 +13,20 @@ export interface PlatformScreen {
 export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['overview'],
-    name: 'Visão geral',
-    where: 'primeiro item do menu lateral (ou clicando na logo)',
+    name: 'Meus negócios',
+    where:
+      'barra superior da conta > Meus negócios (ou, dentro de um negócio, "← Meus negócios" no topo do menu lateral)',
     purpose:
-      'resumo da conta: os negócios da conta, os resultados de cada um, sugestões do próximo passo e o uso de respostas da IA no mês. Enquanto um negócio não está com a IA ligada, aparece no topo o guia "Primeiros passos" com a ordem: Configurações, Catálogo, Conexões (WhatsApp ou Instagram) e Atendimento (com o teste como cliente); ele some quando a IA é ligada.',
+      'os negócios da conta em cartões: se a IA está atendendo ou pausada, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos ou contatos novos). Negócio que ainda não está atendendo mostra "Continuar de onde parei". Quem tem um negócio só entra direto nele ao fazer login.',
     tasks:
-      'criar um novo negócio, ver quantas respostas da IA já foram usadas e limitar o uso por negócio.',
+      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas e limitar o uso por negócio. Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas.',
   },
   {
-    tabs: ['equipe'],
-    name: 'Equipe da conta',
-    where:
-      'ícone de pessoa no canto superior direito > Conta > Equipe da conta (só para o titular)',
+    tabs: ['acessos'],
+    name: 'Acessos',
+    where: 'barra superior da conta > Acessos (só para o titular)',
     purpose:
-      'convidar atendentes e gestores, escolher o papel de cada um e quais negócios cada pessoa pode acessar. Também define o portal da equipe, o endereço próprio onde a equipe faz login.',
+      'convidar atendentes e gestores, escolher o papel de cada um e quais negócios cada pessoa pode acessar. Também define o portal da equipe, o endereço próprio onde a equipe faz login. Quem atende dentro de um negócio fica em Equipe, no menu do negócio.',
   },
   {
     tabs: ['conversas', 'conversas/instagram', 'chat', 'whatsapp-conversas', 'instagram-conversas'],
@@ -124,13 +124,13 @@ export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['account'],
     name: 'Conta',
-    where: 'ícone de pessoa no canto superior direito > Conta',
+    where: 'barra superior da conta > Conta',
     purpose: 'dados pessoais, e-mail e senha de acesso.',
   },
   {
     tabs: ['plan'],
     name: 'Plano',
-    where: 'ícone de pessoa no canto superior direito > Plano (só para o titular)',
+    where: 'barra superior da conta > Plano (só para o titular)',
     purpose: 'assinatura, forma de pagamento, faturas e cotas de uso do plano.',
   },
 ];

@@ -2,6 +2,7 @@
 import type { AccountTeamRecord, Tenant, WorkspaceRole } from '../shared/types';
 import type { RequestPortalContext } from './portal-host';
 import { accountOverviewPath } from '../shared/dashboard-navigation';
+import { findSoleOwnedWorkspaceSlug } from './workspaces-repo';
 import {
   findFirstOwnedWorkspaceIdentifier,
   findFirstTeamAccessibleWorkspaceIdentifier,
@@ -60,7 +61,11 @@ export async function resolvePortalLandingPath(
   portal: RequestPortalContext,
 ): Promise<string> {
   if (portal.kind !== 'team') {
-    return accountOverviewPath(user.slug);
+    // Com um negócio só, o titular entra direto nele; a Conta fica a um clique.
+    const sole = user.slug ? await findSoleOwnedWorkspaceSlug(db, user.id) : null;
+    return sole && user.slug
+      ? `/${encodeURIComponent(user.slug)}/${encodeURIComponent(sole)}`
+      : accountOverviewPath(user.slug);
   }
   const teamRole = await resolveUserTeamRole(db, portal.team, user.id);
   if (teamRole === 'member') {

@@ -97,11 +97,20 @@ function workspaceAccess(overrides: Record<string, unknown> = {}) {
     account_label: '',
     blockers: [],
   };
+  // O servidor sempre manda o modelo; nos testes ele vem da vertical pedida.
+  const presets: Record<string, string> = {
+    agenda: 'agenda_services',
+    consultive: 'consultive_leads',
+    store: 'link_sales',
+    orders: 'orders_menu',
+  };
+  const vertical = typeof overrides.vertical === 'string' ? overrides.vertical : undefined;
   return {
     can_prepare: true,
     can_read_history: false,
     channels: { whatsapp: { ...channel }, instagram: { ...channel } },
     modules: {},
+    ...(vertical && presets[vertical] ? { preset_id: presets[vertical] } : {}),
     ...overrides,
   };
 }
@@ -1561,7 +1570,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     draft.value = 'Rascunho';
     assert.equal(doc.activeElement?.id, 'supportPanelTitle');
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'), '1');
-    window.document.querySelector<HTMLButtonElement>('[data-nav-tab="overview"]')!.click();
+    assert.equal(
+      window.document.getElementById('sidebarBackToBusinesses')!.getAttribute('href'),
+      '/u_test/dashboard',
+    );
+    panelModule(window, 'core/router').selectNavigationTab('overview');
     assert.deepEqual(destinations, ['/u_test/dashboard']);
     const expectedTab = (page: string) =>
       ({
@@ -1571,16 +1584,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         ativacao: 'atendimento',
         settings: 'conexoes',
       })[page] || page;
-    for (const page of [
-      'painel',
-      'plan',
-      'regras',
-      'ativacao',
-      'settings',
-      'agenda',
-      'account',
-      'chat',
-    ]) {
+    // Plano e Conta moram na Conta: dentro do negócio, levam para lá.
+    for (const page of ['plan', 'account'])
+      panelModule(window, 'core/router').selectNavigationTab(page);
+    assert.deepEqual(destinations.slice(-2), [
+      '/u_test/dashboard#plan',
+      '/u_test/dashboard#account',
+    ]);
+    for (const page of ['painel', 'regras', 'ativacao', 'settings', 'agenda', 'chat']) {
       panelModule(window, 'core/router').selectNavigationTab(page);
       await window.happyDOM.whenAsyncComplete();
       assert.equal(
@@ -1616,16 +1627,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       true,
       'Missing Meta configuration must keep guided connection disabled',
     );
-    for (const tab of [
-      'painel',
-      'plan',
-      'regras',
-      'ativacao',
-      'settings',
-      'agenda',
-      'account',
-      'chat',
-    ]) {
+    for (const tab of ['painel', 'regras', 'ativacao', 'settings', 'agenda', 'chat']) {
       window.history.replaceState(null, '', '#' + tab);
       await panelModule(window, 'core/session').init();
       await window.happyDOM.whenAsyncComplete();
@@ -1828,8 +1830,6 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal(window.document.querySelector('[data-nav-tab="agenda"]'), null);
     assert.equal((window.document.querySelector('[data-nav-tab="plan"]') as any).hidden, true);
-    panelModule(window, 'core/router').selectNavigationTab('plan');
-    assert.equal(window.document.body.dataset.view, 'chat');
     panelModule(window, 'core/state').currentUser.value = {
       ...panelModule(window, 'core/state').currentUser.value,
       workspaceRole: 'member',
@@ -2275,6 +2275,7 @@ test('Client sidebar separates operation and account controls without an adminis
       tenantId: 'test',
       canManageWorkspace: true,
     };
+    panelModule(window, 'core/state').currentAccess.value = workspaceAccess({ vertical: 'agenda' });
     assert.equal(window.document.getElementById('superAdminNavBtn'), null);
     assert.equal(window.document.querySelector('.pz-topbar'), null);
     const footer = window.document.querySelector('.pz-sidebar-footer')!;
@@ -2319,8 +2320,13 @@ test('Client sidebar separates operation and account controls without an adminis
 });
 
 test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async () => {
-  const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
+  const window = await dom(inboxHtml(undefined, 'u_test', 'ws_a'), ['public/js/inbox/core.js']);
   try {
+    // A troca rápida só existe dentro de um negócio, com 2 ou mais negócios na conta.
+    panelModule(window, 'core/workspaces').availableWorkspaces.value = [
+      { id: 'a', slug: 'ws_a', name: 'Barbearia' },
+      { id: 'b', slug: 'ws_b', name: 'Pizzaria' },
+    ];
     const doc = window.document;
     const sidebar = doc.getElementById('verticalMenuContainer')!;
     const selector = doc.getElementById('sidebarWorkspaceBtn')!;
@@ -2372,10 +2378,12 @@ test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async 
   }
 });
 
-test('Modo do painel lateral é restaurado ao trocar de negócio e voltar à Visão geral', async () => {
+test('Modo do painel lateral é restaurado ao trocar de negócio e voltar ao anterior', async () => {
   const sidebarModeStorageKey = 'pazo_sidebar_mode';
   const modeButton = (window: Window) => window.document.getElementById('sidebarCollapseTrigger')!;
-  const overview = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
+  const overview = await dom(inboxHtml(undefined, 'u_test', 'barbearia'), [
+    'public/js/inbox/core.js',
+  ]);
   try {
     assert.equal(modeButton(overview).getAttribute('aria-expanded'), 'true');
     modeButton(overview).click();
@@ -2460,7 +2468,7 @@ test('Suporte restaura a abertura em outra página e respeita o estado atualizad
   }
 });
 
-test('Menu lateral segue as 4 zonas a partir do registro da vertical até o botão de recolher', async () => {
+test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão de recolher', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core']);
   try {
     panelModule(window, 'core/state').currentUser.value = {
@@ -2480,7 +2488,7 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [
       ...sidebar.querySelectorAll(
-        '.pz-brand, .pz-nav-divider, .pz-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pz-nav-subitem)',
+        '.pz-brand, #sidebarBackToBusinesses, .pz-nav-divider, .pz-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pz-nav-subitem)',
       ),
     ];
     assert.deepEqual(
@@ -2494,9 +2502,7 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
       ),
       [
         'pz-brand',
-        'overview',
-        'equipe',
-        'separator',
+        'sidebarBackToBusinesses',
         'sidebarWorkspaceBtn',
         'agenda',
         'conversas',
@@ -2505,6 +2511,7 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
         'pessoas',
         'atendimento',
         'separator',
+        'followup',
         'crm',
         'separator',
         'conexoes',
@@ -2513,24 +2520,21 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
       ],
     );
     assert.equal(entries[0].getAttribute('href'), '/u_test/dashboard');
-    assert.ok(entries[1].querySelector('svg[data-icon="overview"]'));
-    assert.ok(entries[2].querySelector('svg[data-icon="team"]'));
+    assert.equal(entries[1].getAttribute('href'), '/u_test/dashboard');
+    assert.equal(entries[1].textContent, 'Meus negócios');
+    // Com um negócio só, o nome dele não abre troca rápida.
+    assert.equal(entries[2].tagName, 'DIV');
+    assert.equal(window.document.getElementById('sidebarWorkspaceDropdown'), null);
     assert.ok(sidebar.querySelector('[data-nav-tab="atendimento"] svg[data-icon="power"]'));
     assert.ok(sidebar.querySelector('[data-nav-tab="conexoes"] svg[data-icon="link"]'));
-    assert.equal(
-      window.document
-        .getElementById('sidebarWorkspaceDropdown')!
-        .textContent!.includes('Workspaces'),
-      false,
-    );
-    assert.equal(
-      window.document.getElementById('sidebarBtnCreateWorkspace')!.textContent.trim(),
-      'Criar novo negócio',
-    );
     const settings = sidebar.querySelector('[data-nav-tab="workspace-settings"]')!;
     const menuItems = [...window.document.querySelectorAll('#verticalMenuDropdown [data-nav-tab]')];
     assert.equal(menuItems[menuItems.length - 1], settings);
-    assert.ok(menuItems.length <= 8);
+    assert.ok(
+      sidebar.querySelectorAll(
+        ':is([data-nav-zone="operation"],[data-nav-zone="business"]) [data-nav-tab]',
+      ).length <= 8,
+    );
     assert.equal(settings.textContent, 'Configurações');
     assert.ok(settings.querySelector('svg[data-icon="settings"]'));
   } finally {
@@ -2538,23 +2542,19 @@ test('Menu lateral segue as 4 zonas a partir do registro da vertical até o bot�
   }
 });
 
-test('Dashboard esconde as seções de negócio e mantém o seletor e a página Conta', async () => {
+test('A Conta não tem menu lateral: barra superior com Meus negócios, Acessos, Plano e Conta', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     const doc = window.document;
-    const menu = doc.getElementById('verticalMenuDropdown')!;
-    const destinations: string[] = [];
     const requests: string[] = [];
-    assert.equal(menu.hidden, true);
+    assert.equal(doc.getElementById('verticalMenuContainer'), null);
+    assert.ok(doc.body.classList.contains('pz-account-level'));
     assert.equal(doc.getElementById('viewWorkspaceRequired'), null);
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
       userSlug: 'u_test',
       workspaceSlug: '',
     });
     window.setInterval = (() => 1) as typeof window.setInterval;
-    window.location.assign = (url: string) => {
-      destinations.push(url);
-    };
     window.fetch = (async (url: string) => {
       requests.push(url);
       if (url === '/api/auth/me') {
@@ -2564,19 +2564,13 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
         });
       }
       if (url === '/api/time') return window.Response.json({});
-      // A Visão geral é baixada ao abrir a aba e busca os próprios números.
+      // Meus negócios é baixada ao abrir a aba e busca os próprios números.
       if (url.startsWith('/api/overview')) return new window.Response('{}', { status: 503 });
       assert.equal(url, '/api/workspaces');
       return window.Response.json({
         workspaces: [
-          {
-            id: 'a',
-            slug: 'consultorio',
-            name: 'Consultório <b>Centro</b>',
-            role: 'owner',
-            modules: { followup: true },
-          },
-          { id: 'b', slug: 'estudio', name: 'Estúdio Sul', role: 'member' },
+          { id: 'a', slug: 'consultorio', name: 'Consultório', role: 'owner', is_owner: true },
+          { id: 'b', slug: 'estudio', name: 'Estúdio Sul', role: 'member', is_owner: false },
         ],
       });
     }) as any;
@@ -2588,21 +2582,22 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
       '/u_test/dashboard?origem=atalho',
     );
     assert.equal(doc.body.dataset.view, 'overview');
-    assert.equal(menu.hidden, true);
+    assert.equal(doc.getElementById('verticalMenuContainer'), null);
+    const bar = doc.getElementById('accountBarNav')!;
     assert.deepEqual(
-      [...doc.querySelectorAll('#verticalMenuContainer [data-nav-tab]:not([hidden])')]
-        .filter((item) => !item.closest('[hidden]'))
-        .map((item) => item.getAttribute('data-nav-tab')),
-      ['overview'],
+      [...bar.querySelectorAll('[data-nav-tab]')].map((item) => item.textContent),
+      ['Meus negócios', 'Acessos', 'Plano', 'Conta'],
     );
     assert.equal(
-      doc.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),
+      bar.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),
       'overview',
     );
+    // Conta e Plano já estão na barra; o menu do perfil fica com tema e Sair.
     assert.equal(
       doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.hasAttribute('hidden'),
       true,
     );
+    assert.equal(doc.getElementById('connectionStatusTrigger')!.hidden, true);
 
     for (const tab of [
       'agenda',
@@ -2625,30 +2620,51 @@ test('Dashboard esconde as seções de negócio e mantém o seletor e a página 
       requests.filter((url) => !url.startsWith('/api/overview')),
       ['/api/auth/me', '/api/time', '/api/workspaces'],
     );
-    // A Visão geral não tinha <script> neste teste: foi baixada ao abrir a aba.
-    assert.ok(requests.includes('/api/overview?period=30d'));
+    assert.ok(requests.includes('/api/overview?period=today'));
 
+    bar.querySelector<HTMLButtonElement>('[data-nav-tab="account"]')!.click();
+    assert.equal(doc.body.dataset.view, 'account');
+    assert.equal(window.location.hash, '#account');
     window.history.replaceState(null, '', '#account');
     await panelModule(window, 'core/session').init();
     assert.equal(doc.body.dataset.view, 'account');
-    assert.equal(window.location.hash, '#account');
-    assert.equal(menu.hidden, true);
+    assert.equal(doc.getElementById('verticalMenuContainer'), null);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
 
-    const selector = doc.getElementById('sidebarWorkspaceBtn')!;
-    const list = doc.getElementById('sidebarWorkspacesList')!;
-    assert.equal(doc.getElementById('sidebarWsLabel')!.textContent, 'Selecione um negócio');
-    selector.click();
-    assert.deepEqual(
-      [...list.querySelectorAll('button')].map((button) => button.dataset.workspaceSlug),
-      ['consultorio', 'estudio'],
+test('Dentro de um negócio, as telas da Conta abrem na própria Conta', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', 'consultorio'), [
+    'public/js/inbox/core.js',
+  ]);
+  try {
+    const destinations: string[] = [];
+    window.location.assign = (url: string) => {
+      destinations.push(url);
+    };
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: 'consultorio',
+    });
+    panelModule(window, 'core/state').currentUser.value = {
+      slug: 'u_test',
+      tenantId: 'a',
+      canManageWorkspace: true,
+    };
+    window.history.replaceState(
+      null,
+      '',
+      '/u_test/consultorio?checkout_session_id=cs_1#atendimento',
     );
-    assert.equal(list.querySelector('b'), null);
-    list.querySelector('button')!.click();
-    selector.click();
-    list.querySelector<HTMLButtonElement>('[data-workspace-slug="estudio"]')!.click();
+    const router = panelModule(window, 'core/router');
+    for (const tab of ['overview', 'acessos', 'plan', 'account', 'equipe'])
+      router.selectNavigationTab(tab);
     assert.deepEqual(destinations, [
-      '/u_test/consultorio#atendimento',
-      '/u_test/estudio#conversas',
+      '/u_test/dashboard',
+      '/u_test/dashboard#acessos',
+      '/u_test/dashboard?checkout_session_id=cs_1#plan',
+      '/u_test/dashboard#account',
     ]);
   } finally {
     await window.happyDOM.close();
@@ -2744,7 +2760,7 @@ test('O cliente da API mantém método, corpo e cabeçalhos de Request no mesmo 
   }
 });
 
-test('Visão geral oferece o modal de primeiro workspace após confirmar a lista vazia', async () => {
+test('Sem negócios, Meus negócios abre as perguntas de criação no endereço próprio', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
@@ -2752,19 +2768,21 @@ test('Visão geral oferece o modal de primeiro workspace após confirmar a lista
       workspaceSlug: '',
     });
     const doc = window.document;
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    window.fetch = (async (url: string) =>
+      url.startsWith('/api/overview')
+        ? window.Response.json({ pool: null, workspaces: [] })
+        : window.Response.json({ workspaces: [] })) as any;
+    window.history.replaceState(null, '', '/u_test/dashboard');
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
+    await panelModule(window, 'core/router').selectNavigationTab('overview');
+    await window.happyDOM.whenAsyncComplete();
     const empty = doc.getElementById('overviewEmptyState')!;
-    window.fetch = (async () => new window.Response(null, { status: 503 })) as any;
-    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
-    assert.equal(empty.hidden, true);
-    window.fetch = (async () => window.Response.json({ workspaces: [] })) as any;
-    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
-    assert.equal(empty.hidden, false);
-    assert.equal(doc.getElementById('overviewContent')!.hidden, true);
-    const create = empty.querySelector('button')!;
-    assert.equal(create.textContent, 'Criar primeiro negócio');
-    create.click();
+    assert.equal(empty.querySelector('h3')!.textContent, 'Com o que você trabalha?');
+    empty.querySelector('button')!.click();
     const dialog = doc.querySelector<HTMLDialogElement>('#businessCreation')!;
     assert.equal(dialog.open, true);
+    assert.equal(window.location.pathname, '/u_test/novo-negocio');
     assert.equal(
       doc.getElementById('businessCreationTitle')!.textContent,
       'Com o que você trabalha?',
@@ -3250,6 +3268,8 @@ test('Automatic status refresh handles transport failures without false save err
     watchToasts(window, (message) => toasts.push(message));
     window.console.warn = () => {};
     loadScripts(window, ['inbox/core', 'inbox/onboarding', 'inbox/settings']);
+    // O aviso de atualização mora no menu lateral, que só existe dentro de um negócio.
+    panelModule(window, 'core/state').currentUser.value = { tenantId: 'test' };
     const access = workspaceAccess();
     window.fetch = (async () => new window.Response('{}', { status: 500 })) as any;
     assert.equal(
@@ -3455,6 +3475,10 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
       canManageWorkspace: true,
       canManageBilling: true,
     };
+    // O Plano é do titular: basta ele ter um negócio próprio na conta.
+    panelModule(window, 'core/workspaces').availableWorkspaces.value = [
+      { id: 'a', slug: 'ws_own', name: 'Negócio', is_owner: true },
+    ];
     window.fetch = (async () => new Response(JSON.stringify(data))) as any;
     await panelModule(window, 'billing/billing-overview').loadBilling();
     const node = (id: string) => window.document.getElementById(id)!;
@@ -3788,7 +3812,7 @@ test('Perguntas de criação: passo a passo, decisão assinada e aviso de limite
       /Free.*1 negócio ativo/,
     );
     const plan = window.document.querySelector('#businessCreationError a')!;
-    assert.equal(plan.getAttribute('href'), '/u_test/ws_own#plan');
+    assert.equal(plan.getAttribute('href'), '/u_test/dashboard#plan');
     assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
 
     // A resposta fica no campo para tentar de novo; Voltar devolve a anterior para corrigir.
@@ -4882,7 +4906,10 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
       workspaceSlug: 'ws_test',
     });
     const nav = () => window.document.querySelector('[data-nav-tab="tracking"]') as any;
-    panelModule(window, 'core/state').currentAccess.value = { modules: { tracking: true } };
+    panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services',
+      modules: { tracking: true },
+    };
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
     panelModule(window, 'core/router').selectNavigationTab('tracking');
     assert.equal(window.document.body.dataset.view, 'chat');
@@ -5016,6 +5043,7 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
       workspaceSlug: 'ws_test',
     });
     panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services',
       modules: { crm: true, followup: true },
     };
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
@@ -5132,7 +5160,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
   }
 });
 
-test('Visão geral abre na conta e preserva permissões de teto', async () => {
+test('Meus negócios abre na conta e preserva permissões de teto', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
@@ -5157,17 +5185,8 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
         return window.Response.json({
           workspaces: [{ slug: 'ws_client', name: 'Cliente A', role: 'admin' }],
         });
-      assert.equal(url, '/api/overview?period=30d');
+      assert.equal(url, '/api/overview?period=today');
       return window.Response.json({
-        totals: {
-          leads: 4,
-          paid: 2,
-          organic: 1,
-          appointments: 3,
-          confirmed: 2,
-          sales: 1,
-          revenue_cents: 24000,
-        },
         pool: null,
         workspaces: [
           {
@@ -5188,37 +5207,30 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
             setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
         ],
-        alerts: [{ slug: 'ws_client', kind: 'disconnected' }],
       });
     }) as any;
     await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     assert.equal(doc.body.dataset.view, 'overview');
-    doc.getElementById('connectionStatusTrigger')!.click();
-    assert.equal(doc.getElementById('connectionStatusNeutral')!.hidden, false);
-    assert.equal(doc.getElementById('connectionStatusChannels')!.hidden, true);
-    assert.match(
-      doc.getElementById('connectionStatusMessage')!.textContent,
-      /Selecione um negócio/,
-    );
-    doc.body.click();
-    assert.equal(doc.getElementById('connectionStatusPopover')!.hidden, true);
-    assert.equal(doc.title, 'Visão geral | Pazo');
-    assert.equal(doc.querySelector('h1')?.textContent, 'Visão geral');
+    // Sem negócio aberto não há canal para mostrar no cabeçalho.
+    assert.equal(doc.getElementById('connectionStatusTrigger')!.hidden, true);
+    assert.equal(doc.title, 'Meus negócios | Pazo');
+    assert.equal(doc.querySelector('h1')?.textContent, 'Meus negócios');
     assert.equal(
-      doc.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),
+      doc.querySelector('#accountBarNav [aria-current=page]')?.getAttribute('data-nav-tab'),
       'overview',
     );
     assert.equal(window.location.hash, '');
-    assert.match(doc.getElementById('overviewAlerts')!.textContent, /Cliente A.*Desconectado/s);
-    assert.equal(doc.querySelector('[data-overview-quota]'), null);
-    assert.equal(
-      doc.querySelector('#overviewRows th a')?.getAttribute('href'),
-      '/u_test/ws_client#atendimento',
+    const card = doc.querySelector('[data-business-card="ws_client"]')!;
+    assert.match(
+      card.querySelector('[data-business-channel="whatsapp"]')!.textContent!,
+      /Desconectado/,
     );
-    assert.equal(doc.querySelector('#overviewRows a[href$="#reports"]'), null);
-    assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!, /Verificar WhatsApp/);
+    // Teto de respostas só para o titular do negócio.
+    assert.equal(doc.querySelector('[data-overview-quota]'), null);
+    assert.equal(card.querySelector('h3 a')?.getAttribute('href'), '/u_test/ws_client');
+    assert.equal(doc.querySelector('#businessCards a[href$="#reports"]'), null);
     assert.equal(doc.getElementById('viewReports'), null);
     assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 1);
   } finally {
@@ -5226,7 +5238,7 @@ test('Visão geral abre na conta e preserva permissões de teto', async () => {
   }
 });
 
-test('Visão geral edita o teto de um negócio pela janela e recarrega a lista', async () => {
+test('Meus negócios edita o teto de um negócio pela janela e recarrega a lista', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
@@ -5257,7 +5269,7 @@ test('Visão geral edita o teto de um negócio pela janela e recarrega a lista',
         limit = JSON.parse(String(options?.body)).monthly_responses_limit;
         return window.Response.json({ ok: true });
       }
-      assert.equal(url, '/api/overview?period=30d');
+      assert.equal(url, '/api/overview?period=today');
       const metrics = {
         leads: 0,
         paid: 0,
@@ -5267,9 +5279,7 @@ test('Visão geral edita o teto de um negócio pela janela e recarrega a lista',
         revenue_cents: 0,
       };
       return window.Response.json({
-        totals: { ...metrics, organic: 0 },
         pool: { used: 1, limit: 100, allocated: limit ?? 0, available: 90, reset_at: null },
-        alerts: [],
         workspaces: [
           {
             slug: 'ws_own',
@@ -5295,7 +5305,7 @@ test('Visão geral edita o teto de um negócio pela janela e recarrega a lista',
         .dispatchEvent(new window.Event('submit', { cancelable: true }));
     assert.equal(dialog().open, false);
 
-    doc.querySelector<HTMLButtonElement>('#overviewRows [data-overview-quota="ws_own"]')!.click();
+    doc.querySelector<HTMLButtonElement>('#businessCards [data-overview-quota="ws_own"]')!.click();
     assert.equal(dialog().open, true);
     assert.equal(doc.getElementById('overviewQuotaWorkspace')!.textContent, 'Meu negócio');
     assert.equal(input().value, '10');
@@ -5306,10 +5316,10 @@ test('Visão geral edita o teto de um negócio pela janela e recarrega a lista',
     assert.equal(dialog().open, false);
     assert.deepEqual(requests.filter((url) => url.includes('overview')).slice(-2), [
       'PATCH /api/overview/workspaces/ws_own/quota {"monthly_responses_limit":25}',
-      '/api/overview?period=30d',
+      '/api/overview?period=today',
     ]);
 
-    doc.querySelector<HTMLButtonElement>('#overviewRows [data-overview-quota="ws_own"]')!.click();
+    doc.querySelector<HTMLButtonElement>('#businessCards [data-overview-quota="ws_own"]')!.click();
     assert.equal(input().value, '25');
     input().value = '';
     input().dispatchEvent(new window.Event('input'));
@@ -5338,6 +5348,7 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
   ]);
   try {
     panelModule(window, 'core/state').currentAccess.value = {
+      preset_id: 'agenda_services',
       can_read_history: true,
       can_operate: true,
       modules: { agenda: true },
@@ -5612,7 +5623,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
   }
 });
 
-test('Visão geral agrega negócios e mantém filtros, alertas e teto', async () => {
+test('Meus negócios mostra um cartão por negócio, com canais e teto só do titular', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
@@ -5623,62 +5634,43 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     window.history.replaceState(null, '', '/u_test/dashboard');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
-    const totals = {
-      leads: 5,
-      paid: 1,
-      organic: 0,
-      appointments: 0,
-      confirmed: 0,
-      sales: 0,
-      revenue_cents: 0,
-    };
+    const metrics = { leads: 5, paid: 1, appointments: 2, orders: 0, confirmed: 0, sales: 0 };
     let onlyMember = false;
     window.fetch = (async (url: string) => {
       requests.push(url);
-      if (onlyMember) {
-        if (url === '/api/workspaces')
-          return window.Response.json({
-            workspaces: [{ slug: 'ws_c', name: 'Negócio C', role: 'member' }],
-          });
-        assert.equal(url, '/api/overview?period=7d');
-        return window.Response.json({
-          totals: { ...totals, leads: 0, paid: 0 },
-          pool: null,
-          alerts: [],
-          workspaces: [],
-        });
-      }
       if (url === '/api/workspaces')
         return window.Response.json({
-          workspaces: [
-            { slug: 'ws_a', name: 'Negócio A', role: 'admin' },
-            { slug: 'ws_b', name: 'Negócio B', role: 'owner' },
-            { slug: 'ws_c', name: 'Negócio C', role: 'member' },
-          ],
+          workspaces: onlyMember
+            ? [{ slug: 'ws_c', name: 'Negócio C', role: 'member' }]
+            : [
+                { slug: 'ws_a', name: 'Negócio A', role: 'admin' },
+                { slug: 'ws_b', name: 'Negócio B', role: 'owner', is_owner: true },
+              ],
         });
-      assert.match(url, /^\/api\/overview\?period=(30d|7d)$/);
+      assert.equal(url, '/api/overview?period=today');
+      if (onlyMember) return window.Response.json({ pool: null, workspaces: [] });
       return window.Response.json({
-        totals,
         pool: { used: 2, limit: 10, allocated: 10 },
-        alerts: [{ slug: 'ws_a', kind: 'error', channel: 'instagram' }],
         workspaces: [
           {
             slug: 'ws_a',
             name: 'Negócio A',
+            preset_id: 'agenda_services',
             owns: false,
             whatsapp: 'connected',
             instagram: 'error',
-            metrics: totals,
+            metrics,
             quota: { limit: null, used: 2, state: 'ok' },
             setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
           {
             slug: 'ws_b',
             name: 'Negócio B',
+            preset_id: 'consultive_leads',
             owns: true,
             whatsapp: 'disconnected',
             instagram: 'unconfigured',
-            metrics: totals,
+            metrics,
             quota: { limit: 10, used: 0, state: 'ok' },
             setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
           },
@@ -5689,54 +5681,44 @@ test('Visão geral agrega negócios e mantém filtros, alertas e teto', async ()
     panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
-    const rowLinks = () =>
-      [...doc.querySelectorAll('#overviewRows th a')].map((link) => link.getAttribute('href'));
-    assert.deepEqual(rowLinks(), ['/u_test/ws_a#atendimento', '/u_test/ws_b#atendimento']);
-    assert.match(doc.getElementById('overviewRows')!.textContent, /Instagram · Falha na conexão/);
-    assert.doesNotMatch(doc.getElementById('overviewRows')!.textContent!, /Verificar WhatsApp/);
+    const cardLinks = () =>
+      [...doc.querySelectorAll('#businessCards h3 a')].map((link) => link.getAttribute('href'));
+    assert.deepEqual(cardLinks(), ['/u_test/ws_a', '/u_test/ws_b']);
+    const first = doc.querySelector('[data-business-card="ws_a"]')!;
+    assert.match(first.textContent!, /Instagram · Falha na conexão/);
     assert.equal(
-      doc.querySelector('#overviewAlerts a')?.getAttribute('href'),
+      first.querySelector('[data-business-channel="instagram"] a')?.getAttribute('href'),
       '/u_test/ws_a#conexoes/instagram',
     );
+    assert.match(
+      first.querySelector('[data-business-day]')!.textContent!,
+      /2\s*horários marcados hoje/,
+    );
+    assert.match(
+      doc.querySelector('[data-business-card="ws_b"] [data-business-day]')!.textContent!,
+      /5\s*contatos novos hoje/,
+    );
     assert.equal(
-      doc.querySelector('#overviewRows [data-overview-quota]')?.getAttribute('data-overview-quota'),
+      doc
+        .querySelector('#businessCards [data-overview-quota]')
+        ?.getAttribute('data-overview-quota'),
       'ws_b',
     );
-    assert.equal(doc.getElementById('overviewPoolPanel')!.hidden, false);
-    assert.equal(doc.getElementById('agencyBrandPanel'), null);
-    assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent, /Negócio C/);
-
-    const search = doc.getElementById('overviewSearch') as any;
-    search.value = 'negócio b';
-    search.dispatchEvent(new window.Event('input'));
-    assert.deepEqual(rowLinks(), ['/u_test/ws_b#atendimento']);
-    search.value = '';
-    search.dispatchEvent(new window.Event('input'));
-    const status = doc.getElementById('overviewFilter') as any;
-    status.value = 'alerts';
-    status.dispatchEvent(new window.Event('change'));
-    assert.deepEqual(rowLinks(), ['/u_test/ws_a#atendimento']);
-    const period = doc.getElementById('overviewPeriod') as any;
-    period.value = '7d';
-    period.dispatchEvent(new window.Event('change'));
-    await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(
-      requests.filter((url) => url.startsWith('/api/overview')),
-      ['/api/overview?period=30d', '/api/overview?period=7d'],
-    );
+    assert.ok(doc.getElementById('overviewPoolPanel'));
+    assert.ok(doc.getElementById('btnNewBusiness'));
     assert.equal(window.location.href, 'https://unit.invalid/u_test/dashboard');
 
+    // Quem só atende num negócio de outra pessoa ainda pode montar o próprio.
     onlyMember = true;
     await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
     panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(doc.getElementById('overviewEmptyState')!.hidden, true);
-    assert.match(
-      doc.getElementById('overviewStatus')!.textContent,
-      /Você ainda não gerencia nenhum negócio/,
+    assert.deepEqual(cardLinks(), []);
+    assert.equal(
+      doc.querySelector('#overviewEmptyState h3')!.textContent,
+      'Com o que você trabalha?',
     );
-    assert.deepEqual(rowLinks(), []);
-    assert.match(doc.getElementById('sidebarWorkspacesList')!.textContent, /Negócio C/);
+    assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 2);
   } finally {
     await window.happyDOM.close();
   }
@@ -6887,6 +6869,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     canManageBilling: true,
   };
   panelModule(window, 'core/state').currentAccess.value = {
+    preset_id: 'agenda_services',
     can_prepare: true,
     can_read_history: true,
     can_operate: false,

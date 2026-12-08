@@ -94,21 +94,3 @@ export async function findFirstTeamAccessibleWorkspaceIdentifier(
     .bind(ownerUserId, userId, teamId)
     .first<{ id: string; slug: string | null }>();
 }
-
-export async function hasAccountTeamMembersOrInvites(
-  db: D1Database,
-  ownerUserId: number,
-): Promise<boolean> {
-  const row = await db
-    .prepare(`
-    SELECT 1 AS found FROM account_teams at
-    WHERE at.owner_user_id = ?1 AND (
-      EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = at.id)
-      OR EXISTS (SELECT 1 FROM team_invites ti WHERE ti.team_id = at.id)
-    )
-    LIMIT 1
-  `)
-    .bind(ownerUserId)
-    .first<{ found: number }>();
-  return Boolean(row?.found);
-}

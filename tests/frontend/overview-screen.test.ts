@@ -10,273 +10,173 @@ import {
 } from '../../src/client/overview/overview-screen';
 import { preactDom } from '../helpers/preact-dom';
 
-const metrics = {
-  leads: 4,
-  paid: 2,
-  organic: 1,
-  appointments: 3,
-  confirmed: 2,
-  sales: 1,
-  revenue_cents: 24000,
-};
+const metrics = { leads: 4, appointments: 3, orders: 1, sales: 1 };
+const ready = { settings: true, catalog: true, rule: true, channel: true, active: true };
 const overview = {
-  totals: metrics,
   pool: { used: 9, limit: 10, allocated: 10, available: 1, reset_at: null },
-  alerts: [{ slug: 'b', kind: 'warning' }],
   workspaces: [
     {
       slug: 'a',
-      name: 'Estúdio A',
+      name: 'Barbearia Navalha',
+      preset_id: 'agenda_services',
       owns: false,
       whatsapp: 'connected',
       instagram: 'error',
-      ai_paused: true,
+      ai_paused: false,
+      can_rebuild: false,
       metrics,
       quota: { used: 1, limit: null, state: 'ok' },
-      setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
+      setup: ready,
     },
     {
       slug: 'b',
-      name: 'Estúdio B',
+      name: 'Pizzaria Bella',
+      preset_id: 'orders_menu',
       owns: true,
       whatsapp: 'unconfigured',
-      metrics,
+      instagram: 'unconfigured',
+      ai_paused: true,
+      can_rebuild: false,
+      metrics: { ...metrics, orders: 1 },
       quota: { used: 9, limit: 10, state: 'warning' },
-      setup: { settings: true, catalog: true, rule: true, channel: true, active: true },
+      setup: ready,
+    },
+    {
+      slug: 'c',
+      name: 'Doces da Ana',
+      preset_id: 'orders_menu',
+      owns: true,
+      whatsapp: 'unconfigured',
+      instagram: 'unconfigured',
+      ai_paused: true,
+      can_rebuild: true,
+      metrics,
+      quota: { used: 0, limit: null, state: 'ok' },
+      setup: { settings: true, catalog: false, rule: false, channel: false, active: false },
     },
   ],
 } as unknown as Overview;
 
 const noop: OverviewActions = {
-  onPeriod: () => {},
-  onSearch: () => {},
-  onFilter: () => {},
+  onCreate: () => {},
   onQuota: () => {},
   onQuotaInput: () => {},
   onQuotaSave: () => {},
   onQuotaClose: () => {},
+  onRebuild: () => {},
 };
 const screen = (state: Partial<OverviewState>, actions: Partial<OverviewActions> = {}) =>
   h(OverviewScreen, {
-    state: { ...initialOverviewState, userSlug: 'u', ...state },
+    state: { ...initialOverviewState, userSlug: 'u', canCreate: true, ...state },
     actions: { ...noop, ...actions },
   });
 
-test('Visão geral mostra métricas, cota, alertas e as ações de cada workspace', () => {
+const card = (root: Element, slug: string) =>
+  root.querySelector<HTMLElement>(`[data-business-card="${slug}"]`)!;
+
+test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia e cota', () => {
   const dom = preactDom();
-  const quotas: string[] = [];
+  const events: string[][] = [];
   try {
-    render(screen({ overview }, { onQuota: (slug) => quotas.push(slug) }), dom.container);
-    const doc = dom.container;
-    assert.match(
-      doc.querySelector('#overviewMetrics')!.textContent!,
-      /Leads recebidos4.*Receita registradaR\$\s240,00/,
-    );
-    assert.equal(doc.querySelector<HTMLElement>('#overviewPoolPanel')!.hidden, false);
-    assert.equal(
-      doc.querySelector('#overviewPool [role="progressbar"]')!.getAttribute('aria-valuenow'),
-      '9',
-    );
-    assert.match(
-      doc.querySelector('#overviewAlerts')!.textContent!,
-      /Estúdio BMais de 80% do limite usadoEditar limite/,
-    );
-    const rows = doc.querySelectorAll('#overviewRows tr');
-    assert.match(rows[0].textContent!, /Estúdio AIA pausada.*Instagram · Falha na conexão/);
-    assert.match(rows[0].textContent!, /Ver conexão WhatsApp.*Reconectar Instagram/);
-    assert.equal(rows[0].querySelector('[data-overview-quota]'), null);
-    assert.match(rows[1].textContent!, /Conectar WhatsApp.*Conectar Instagram/);
-    assert.equal(rows[1].querySelector('th a')!.getAttribute('href'), '/u/b#atendimento');
-    rows[1].querySelector<HTMLButtonElement>('[data-overview-quota]')!.click();
-    assert.deepEqual(quotas, ['b']);
-    assert.equal(doc.querySelector<HTMLElement>('#overviewStatus')!.hidden, true);
-  } finally {
-    dom.cleanup();
-  }
-});
-
-test('Visão geral sem dados mostra o carregamento e esconde a cota e os alertas', () => {
-  const dom = preactDom();
-  try {
-    render(screen({ overview: null, status: 'Carregando negócios…' }), dom.container);
-    assert.equal(
-      dom.container.querySelector('#overviewStatus')!.textContent,
-      'Carregando negócios…',
-    );
-    assert.equal(dom.container.querySelector<HTMLElement>('#overviewPoolPanel')!.hidden, true);
-    assert.equal(dom.container.querySelector<HTMLElement>('#overviewAlertPanel')!.hidden, true);
-    assert.equal(dom.container.querySelector<HTMLSelectElement>('#overviewPeriod')!.value, '30d');
-  } finally {
-    dom.cleanup();
-  }
-});
-
-test('Primeiros passos guia o negócio sem IA ligada e esconde os números zerados', () => {
-  const dom = preactDom();
-  const zero = Object.fromEntries(Object.keys(metrics).map((key) => [key, 0]));
-  const starting = {
-    totals: zero,
-    pool: null,
-    alerts: [],
-    workspaces: [
-      {
-        slug: 'lumi',
-        name: 'Studio Lumi',
-        owns: true,
-        whatsapp: 'unconfigured',
-        metrics: zero,
-        quota: { used: 0, limit: null, state: 'ok' },
-        setup: { settings: true, catalog: false, rule: false, channel: false, active: false },
-      },
-    ],
-  } as unknown as Overview;
-  try {
-    render(screen({ overview: starting }), dom.container);
-    const guide = dom.container.querySelector('[data-first-steps="lumi"]')!;
-    assert.match(guide.textContent!, /Primeiros passos · Studio Lumi2 de 6/);
-    const steps = [...guide.querySelectorAll('[data-step]')];
-    assert.deepEqual(
-      steps.map((step) => step.getAttribute('data-done')),
-      ['true', 'true', 'false', 'false', 'false', 'false'],
-    );
-    const next = guide.querySelector('[data-step="catalog"] a')!;
-    assert.equal(next.textContent, 'Começar');
-    assert.equal(next.getAttribute('href'), '/u/lumi#catalogo/servicos');
-    assert.equal(guide.querySelector('[data-step="settings"] a'), null);
-    assert.equal(dom.container.querySelector<HTMLElement>('#overviewResults')!.hidden, true);
-    starting.workspaces[0].vertical = 'store';
-    render(screen({ overview: starting }), dom.container);
-    const storeGuide = dom.container.querySelector('[data-first-steps="lumi"]')!;
-    assert.equal(
-      storeGuide.querySelector('[data-step="catalog"] a')?.getAttribute('href'),
-      '/u/lumi#catalogo/produtos',
-    );
-    assert.equal(
-      storeGuide.querySelector('[data-step="rule"] a')?.getAttribute('href'),
-      '/u/lumi#atendimento',
-    );
-    assert.match(
-      storeGuide.querySelector('[data-step="rule"]')!.textContent!,
-      /Escolher o que a IA oferece/,
-    );
-  } finally {
-    dom.cleanup();
-  }
-});
-
-test('Visão geral filtra os negócios pelo estado e avisa cada troca de filtro', () => {
-  const dom = preactDom();
-  const calls: string[] = [];
-  const actions = {
-    onSearch: (value: string) => calls.push('search:' + value),
-    onFilter: (value: string) => calls.push('filter:' + value),
-    onPeriod: (value: string) => calls.push('period:' + value),
-  };
-  const names = () =>
-    [...dom.container.querySelectorAll('#overviewRows th a')].map((link) => link.textContent);
-  try {
-    render(screen({ overview, search: ' estúdio b ' }, actions), dom.container);
-    assert.deepEqual(names(), ['Estúdio B']);
-    render(screen({ overview, filter: 'paused' }, actions), dom.container);
-    assert.deepEqual(names(), ['Estúdio A']);
-    render(screen({ overview, filter: 'alerts', period: '7d' }, actions), dom.container);
-    assert.deepEqual(names(), ['Estúdio B']);
-    assert.equal(dom.container.querySelector<HTMLSelectElement>('#overviewPeriod')!.value, '7d');
-
-    const search = dom.container.querySelector<HTMLInputElement>('#overviewSearch')!;
-    search.value = 'A';
-    search.dispatchEvent(new dom.window.Event('input') as unknown as Event);
-    for (const [id, value] of [
-      ['overviewFilter', 'connected'],
-      ['overviewPeriod', 'today'],
-    ]) {
-      const select = dom.container.querySelector<HTMLSelectElement>('#' + id)!;
-      select.value = value;
-      select.dispatchEvent(new dom.window.Event('change') as unknown as Event);
-    }
-    assert.deepEqual(calls, ['search:A', 'filter:connected', 'period:today']);
-  } finally {
-    dom.cleanup();
-  }
-});
-
-test('Janela de limite abre com o negócio, salva, mostra o erro e fecha pelo estado', () => {
-  const dom = preactDom();
-  const calls: string[] = [];
-  const actions = {
-    onQuotaInput: (value: string) => calls.push('input:' + value),
-    onQuotaSave: () => calls.push('save'),
-    onQuotaClose: () => calls.push('close'),
-  };
-  const quota = { slug: 'b', name: 'Estúdio B', limit: '10', saving: false, error: '' };
-  const dialog = () => dom.container.querySelector<HTMLDialogElement>('#overviewQuotaDialog')!;
-  try {
-    render(screen({ overview }, actions), dom.container);
-    assert.equal(dialog().open, false);
-
-    render(screen({ overview, quota }, actions), dom.container);
-    assert.equal(dialog().open, true);
-    assert.equal(dialog().getAttribute('aria-labelledby'), 'overviewQuotaTitle');
-    assert.equal(dom.container.querySelector('#overviewQuotaWorkspace')!.textContent, 'Estúdio B');
-    const input = dom.container.querySelector<HTMLInputElement>(
-      '#overviewQuotaForm [name="limit"]',
-    )!;
-    assert.equal(input.value, '10');
-    input.value = '25';
-    input.dispatchEvent(new dom.window.Event('input') as unknown as Event);
-    dom.container
-      .querySelector('#overviewQuotaForm')!
-      .dispatchEvent(new dom.window.Event('submit', { cancelable: true }) as unknown as Event);
-    dom.container.querySelector<HTMLButtonElement>('#overviewQuotaCancel')!.click();
-    assert.deepEqual(calls, ['input:25', 'save', 'close']);
-
     render(
-      screen({ overview, quota: { ...quota, saving: true, error: 'Limite inválido.' } }, actions),
+      screen(
+        { overview },
+        {
+          onCreate: () => events.push(['create']),
+          onQuota: (slug) => events.push(['quota', slug]),
+          onRebuild: (slug) => events.push(['rebuild', slug]),
+        },
+      ),
       dom.container,
     );
-    const submit = dom.container.querySelector<HTMLButtonElement>(
-      '#overviewQuotaForm [type="submit"]',
-    )!;
-    assert.equal(submit.disabled, true);
-    assert.equal(
-      dom.container.querySelector('#overviewQuotaStatus')!.textContent,
-      'Limite inválido.',
-    );
-    dom.container
-      .querySelector('#overviewQuotaForm')!
-      .dispatchEvent(new dom.window.Event('submit', { cancelable: true }) as unknown as Event);
-    assert.deepEqual(calls, ['input:25', 'save', 'close']);
+    const root = dom.container;
+    assert.equal(root.querySelector('#businessesHeading')!.textContent, 'Meus negócios');
 
-    render(screen({ overview, quota: null }, actions), dom.container);
-    assert.equal(dialog().open, false);
-    assert.deepEqual(calls, ['input:25', 'save', 'close']);
+    const barber = card(root, 'a');
+    assert.equal(barber.querySelector('a')!.getAttribute('href'), '/u/a');
+    assert.equal(
+      barber.querySelector('[data-business-status]')!.getAttribute('data-business-status'),
+      'live',
+    );
+    assert.match(
+      barber.querySelector('[data-business-day]')!.textContent!,
+      /3\s*horários marcados hoje/,
+    );
+    // Canal com falha pede reconexão; canal nunca conectado não aparece.
+    const instagram = barber.querySelector('[data-business-channel="instagram"]')!;
+    assert.equal(instagram.querySelector('a')!.getAttribute('href'), '/u/a#conexoes/instagram');
+    assert.equal(barber.querySelector('[data-overview-quota]'), null, 'sem cota para convidado');
+
+    const pizza = card(root, 'b');
+    assert.match(pizza.textContent!, /IA pausada/);
+    assert.match(pizza.querySelector('[data-business-day]')!.textContent!, /1\s*pedido hoje/);
+    assert.equal(pizza.querySelector('[data-business-channel]'), null);
+    assert.match(pizza.textContent!, /Mais de 80% do limite usado/);
+    pizza.querySelector<HTMLButtonElement>('[data-overview-quota]')!.click();
+
+    // Negócio ainda montando: leva ao próximo passo e pode ser contado de novo.
+    const sweets = card(root, 'c');
+    assert.match(sweets.textContent!, /Falta pouco para a IA atender/);
+    assert.equal(sweets.querySelector('[data-business-day]'), null);
+    assert.equal(
+      sweets.querySelector('[data-business-next]')!.getAttribute('href'),
+      '/u/c#catalogo/produtos',
+    );
+    sweets.querySelector<HTMLButtonElement>('[data-rebuild-business]')!.click();
+
+    assert.equal(
+      root.querySelector('#overviewPool [role="progressbar"]')!.getAttribute('aria-valuenow'),
+      '9',
+    );
+    root.querySelector<HTMLButtonElement>('#btnNewBusiness')!.click();
+    assert.deepEqual(events, [['quota', 'b'], ['rebuild', 'c'], ['create']]);
+    assert.doesNotMatch(root.textContent!, /Visão geral|workspace|vertical|módulo/i);
   } finally {
     dom.cleanup();
   }
 });
 
-test('Visão geral oculta sugestão de Follow-up quando a ferramenta já está ligada', () => {
+test('Sem negócios, um cartão só pergunta com o que o dono trabalha', () => {
+  const dom = preactDom();
+  const events: string[] = [];
+  try {
+    render(
+      screen(
+        { overview: { pool: null, workspaces: [] } },
+        { onCreate: () => events.push('create') },
+      ),
+      dom.container,
+    );
+    const root = dom.container;
+    assert.equal(
+      root.querySelector('#overviewEmptyTitle')!.textContent,
+      'Com o que você trabalha?',
+    );
+    assert.equal(root.querySelector('#btnNewBusiness'), null);
+    assert.equal(root.querySelector('#overviewPoolPanel'), null);
+    root.querySelector<HTMLButtonElement>('#btnCreateFirstWorkspace')!.click();
+    assert.deepEqual(events, ['create']);
+
+    // No portal de uma equipe, quem gerencia não cria negócios.
+    render(screen({ overview: { pool: null, workspaces: [] }, canCreate: false }), dom.container);
+    assert.equal(root.querySelector('#btnCreateFirstWorkspace'), null);
+    assert.match(root.querySelector('#overviewEmptyState')!.textContent!, /liberar um negócio/);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Meus negócios mostra o carregamento antes dos dados e o erro sem os cartões', () => {
   const dom = preactDom();
   try {
-    const withFollowup: Overview = {
-      ...overview,
-      workspaces: overview.workspaces.map((ws) => ({
-        ...ws,
-        addons: ['followup'],
-      })),
-    };
-    render(screen({ overview: withFollowup }), dom.container);
-    assert.equal(dom.container.querySelector('#overviewSuggestions'), null);
+    render(screen({ status: 'Carregando negócios…' }), dom.container);
+    const status = dom.container.querySelector<HTMLElement>('#overviewStatus')!;
+    assert.equal(status.textContent, 'Carregando negócios…');
+    assert.equal(dom.container.querySelector('#overviewEmptyState'), null);
+    assert.equal(dom.container.querySelector('#businessCards'), null);
 
-    const withoutFollowup: Overview = {
-      ...overview,
-      workspaces: overview.workspaces.map((ws) => ({
-        ...ws,
-        addons: [],
-      })),
-    };
-    render(screen({ overview: withoutFollowup }), dom.container);
-    assert.ok(dom.container.querySelector('#overviewSuggestions'));
+    render(screen({ status: 'Falha na solicitação.', error: true }), dom.container);
+    assert.match(status.className, /text-pz-danger/);
   } finally {
     dom.cleanup();
   }

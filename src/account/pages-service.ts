@@ -1,5 +1,10 @@
 import { publishedOffers } from '../billing';
-import { accountOverviewPath, connectionTab } from '../shared/dashboard-navigation';
+import {
+  accountOverviewPath,
+  businessCreationPath,
+  connectionTab,
+  isBusinessCreationPath,
+} from '../shared/dashboard-navigation';
 import { AppError } from '../shared/errors';
 import type {
   AccountTeamRecord,
@@ -332,6 +337,8 @@ export async function resolveLegacyInboxRedirect(
     } else if (portal.kind === 'main' && url.searchParams.get('tab') === 'plan') {
       target.hash = 'plan';
     }
+    // O Plano mora na Conta: a volta da Stripe e os links de plano abrem lá.
+    if (target.hash === '#plan') target.pathname = accountOverviewPath(userSlug);
     return { kind: 'redirect', location: target.toString() };
   }
   const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
@@ -374,7 +381,10 @@ export async function resolveOverviewPage(
   }
 
   if (routeUserSlug !== userSlug) {
-    return { kind: 'redirect', location: url.origin + accountOverviewPath(userSlug) };
+    const path = isBusinessCreationPath(url.pathname)
+      ? businessCreationPath(userSlug)
+      : accountOverviewPath(userSlug);
+    return { kind: 'redirect', location: url.origin + path };
   }
 
   return {
@@ -395,7 +405,7 @@ export async function resolveWorkspacePage(
 ): Promise<InboxPageResolution | null> {
   if (
     RESERVED_PAGE_PREFIXES.has(routeUserSlug.toLowerCase()) ||
-    ['home', 'dashboard'].includes(routeWsSlug.toLowerCase())
+    ['home', 'dashboard', 'novo-negocio'].includes(routeWsSlug.toLowerCase())
   ) {
     return null;
   }

@@ -1,14 +1,33 @@
 import { batch, effect, type ReadonlySignal, signal } from '@preact/signals';
-
+import type { ProfessionalRecord, StoredCatalogItem } from '../../shared/types';
+import { isVerticalId, verticalUsesChannelRules } from '../../shared/vertical-contract';
 import type {
   ClientAppointment,
   ClientBusinessConfig,
   ClientConversationSummary,
 } from './client-types';
-import type { ProfessionalRecord, StoredCatalogItem } from '../../shared/types';
-import { isVerticalId, verticalUsesChannelRules } from '../../shared/vertical-contract';
+import { dashboardContext } from './context';
 
 export type ChatChannel = import('../../shared/types').SupportedChannel;
+
+export type SidebarWorkspace = Pick<
+  import('../../shared/types').WorkspaceSummary,
+  'id' | 'slug' | 'name' | 'is_owner' | 'role' | 'team_structure'
+>;
+
+/** Negócios da conta, como `GET /api/workspaces` devolve. */
+export const availableWorkspaces = signal<SidebarWorkspace[] | null>(null);
+
+/**
+ * Negócio que responde pelo Plano: o aberto, quando é do titular, ou o primeiro dele na Conta.
+ * O plano é do titular; qualquer negócio dele serve de endereço para a cobrança.
+ */
+export function billingWorkspaceSlug(): string | null {
+  const selected = dashboardContext?.workspaceSlug;
+  const owned = availableWorkspaces.value?.filter((workspace) => workspace.is_owner) ?? [];
+  if (selected) return owned.some((ws) => ws.slug === selected) ? selected : null;
+  return owned[0]?.slug ?? null;
+}
 
 /** Canal aberto em Conversas. Troque só por `setActiveChannel`, que avança `channelRevision`. */
 const channel = signal<ChatChannel>('whatsapp');

@@ -25,15 +25,6 @@ export interface VerticalVocabulary {
   customerPlural: string;
 }
 
-export interface VerticalMenuEntry {
-  id: string;
-  tab: string;
-  label: string;
-  zone: 'operation' | 'business';
-  icon: string;
-  requiresTeam?: boolean;
-}
-
 export interface VerticalOverviewCard {
   id: string;
   label: string;
@@ -69,7 +60,6 @@ export interface VerticalClientDefinition {
   catalogItemTypes: readonly string[];
   /** true apenas para verticais que mantêm regras de qualificação por canal (ex.: Consultivo). */
   usesChannelRules?: boolean;
-  menu: readonly VerticalMenuEntry[];
   overviewCards: readonly VerticalOverviewCard[];
   suggestedIntegrations: readonly VerticalIntegrationSuggestion[];
   asksSoloOrTeam: boolean;

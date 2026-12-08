@@ -34,6 +34,21 @@ export async function findWorkspaceStatusByIdentifier(
     .first<{ id: string; active: number }>();
 }
 
+/** Endereço do único negócio ativo do titular; `null` quando ele tem nenhum ou mais de um. */
+export async function findSoleOwnedWorkspaceSlug(
+  db: D1Database,
+  ownerUserId: number,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT count(*) AS total, min(coalesce(slug, id)) AS slug
+       FROM tenants WHERE owner_user_id = ?1 AND active = 1`,
+    )
+    .bind(ownerUserId)
+    .first<{ total: number; slug: string | null }>();
+  return row?.total === 1 ? row.slug : null;
+}
+
 export async function listOwnedWorkspaceRows(
   db: D1Database,
   ownerUserId: number,

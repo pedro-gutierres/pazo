@@ -16,6 +16,15 @@ export function accountOverviewPath(userSlug: string | undefined) {
   return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : '/home';
 }
 
+/** Endereço das perguntas de criação de um negócio novo. */
+export function businessCreationPath(userSlug: string | undefined) {
+  return userSlug ? `/${encodeURIComponent(userSlug)}/novo-negocio` : '/home';
+}
+
+export function isBusinessCreationPath(pathname: string) {
+  return /^\/[^/]+\/novo-negocio\/?$/.test(pathname);
+}
+
 const retiredParameterTabs = new Set([
   'config',
   'whatsapp-parametros',

@@ -28,7 +28,7 @@ export async function handleOverviewRoutes(
     const { user } = auth;
     if (isSuperAdminAuthorized(user.email, user.role, env)) return denied();
     if (auth.portal.kind === 'team' && auth.teamRole === 'member') {
-      return jsonResponse({ error: 'A Visão geral está disponível apenas para gestores.' }, 403);
+      return jsonResponse({ error: 'Meus negócios está disponível apenas para gestores.' }, 403);
     }
     if (path === '/api/overview') {
       if (request.method !== 'GET') return wrongMethod();

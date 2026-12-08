@@ -15,7 +15,7 @@ import { BusinessToolsSection } from './business-tools-section';
 export type { BusinessScreenActions, BusinessScreenState };
 
 const PANEL_NAME_HELP =
-  'Como este negócio aparece no seletor de negócios e na Visão geral. Só você e sua equipe veem esse nome.';
+  'Como este negócio aparece em Meus negócios. Só você e sua equipe veem esse nome.';
 
 function saveStatus({ draft, dirty, error }: BusinessScreenState) {
   if (error) return error;

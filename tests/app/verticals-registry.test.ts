@@ -41,7 +41,6 @@ test('Registro de verticais: todo tipo declarado em VERTICAL_IDS cumpre o contra
     assert.ok(def.vocabulary.catalogLabel.trim().length > 0);
     assert.ok(def.vocabulary.operationLabel.trim().length > 0);
     assert.ok(def.catalogItemTypes.length > 0);
-    assert.ok(def.menu.length > 0);
     assert.ok(def.overviewCards.length > 0);
     assert.ok(def.nicheTemplates.length > 0);
     assert.ok(def.aiTools.length > 0);

@@ -1,9 +1,9 @@
-import { apiFetch } from '../core/fetch';
-import { confirmAction } from '../ui/confirmation-ui';
 import { showToast } from '../core/feedback';
+import { confirmAction } from '../ui/confirmation-ui';
 import { errorMessage } from '../ui/dom';
-import { planDate, planMoney } from './format';
+import { billingFetch } from './billing-api';
 import { latestBillingData, loadBilling, portal, renderBilling } from './billing-overview';
+import { planDate, planMoney } from './format';
 
 async function changeBilling(
   button: HTMLButtonElement | null,
@@ -13,7 +13,7 @@ async function changeBilling(
 ) {
   if (button) button.disabled = true;
   try {
-    const response = await apiFetch('/api/billing/' + path, {
+    const response = await billingFetch('/api/billing/' + path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -38,7 +38,7 @@ export async function acceptPlanOffer(button: HTMLButtonElement) {
   if (!migration?.target) return;
   button.disabled = true;
   try {
-    const response = await apiFetch('/api/billing/preview-offer', {
+    const response = await billingFetch('/api/billing/preview-offer', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: migration.id }),
@@ -96,7 +96,7 @@ export async function openBillingPortal() {
   portal.opening = true;
   renderBilling();
   try {
-    const response = await apiFetch('/api/billing/portal', {
+    const response = await billingFetch('/api/billing/portal', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',

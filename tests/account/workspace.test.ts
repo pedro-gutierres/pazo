@@ -203,7 +203,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   );
   assert.equal(homeRes.status, 200);
   const homeHtml = await homeRes.text();
-  assert.match(homeHtml, /<title>Visão geral \| Pazo<\/title>/);
+  assert.match(homeHtml, /<title>Meus negócios \| Pazo<\/title>/);
   assert.ok(!homeHtml.includes('Dona Alpha'));
   assert.equal(
     (
@@ -973,7 +973,7 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
   assert.equal(billingData.usage.used.responses, 3000);
 });
 
-test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio', async () => {
+test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono de um negócio só entra nele', async () => {
   const db = new MockD1Database();
   db.applyMigrations(path.join(process.cwd(), 'migrations'));
   const env = createTestEnv(db);
@@ -997,10 +997,30 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   const dashboardRoot = /<div id="dashboardRoot"[^>]*><\/div>/;
   assert.match(homeHtml, dashboardRoot);
 
-  assert.match(homeHtml, /<title>Visão geral \| Pazo<\/title>/);
+  assert.match(homeHtml, /<title>Meus negócios \| Pazo<\/title>/);
   assert.match(homeHtml, /"workspaceSlug":""/);
+  assert.match(homeHtml, /<body class="pz-dashboard pz-account-level /);
   assert.doesNotMatch(homeHtml, /<main(?:\s|>)/);
   assert.doesNotMatch(homeHtml, /id="viewWorkspaceRequired"/);
+
+  // As perguntas de criação têm endereço próprio, servido pela mesma página da Conta.
+  const creationPage = await worker.fetch(
+    new Request(`https://pazo.test/${userSlug}/novo-negocio`, { headers: { cookie } }),
+    env,
+  );
+  assert.equal(creationPage.status, 200);
+  assert.match(await creationPage.text(), /"workspaceSlug":""/);
+  const otherAccount = await worker.fetch(
+    new Request('https://pazo.test/outra-conta/novo-negocio', { headers: { cookie } }),
+    env,
+  );
+  assert.equal(otherAccount.headers.get('location'), `https://pazo.test/${userSlug}/novo-negocio`);
+  // Sem negócio, /home leva à Conta.
+  const emptyHome = await worker.fetch(
+    new Request('https://pazo.test/home', { headers: { cookie } }),
+    env,
+  );
+  assert.equal(emptyHome.headers.get('location'), `https://pazo.test/${userSlug}/dashboard`);
 
   // 2. Create a workspace
   const createWs = await worker.fetch(
@@ -1031,7 +1051,24 @@ test('Visão geral mantém o seletor e só mostra o menu dentro de um negócio',
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
   assert.match(wsHtml, /<title>Atendimento \| Pazo<\/title>/);
+  assert.match(wsHtml, /<body class="pz-dashboard h-dvh/);
   assert.match(wsHtml, dashboardRoot);
+
+  // Com um negócio só, entrar no Pazo leva direto a ele; a Conta continua no próprio endereço.
+  const soleHome = await worker.fetch(
+    new Request('https://pazo.test/home', { headers: { cookie } }),
+    env,
+  );
+  assert.equal(soleHome.headers.get('location'), `https://pazo.test/${userSlug}/${wsSlug}`);
+  const login = await worker.fetch(
+    new Request('https://pazo.test/api/auth/login', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'dra.julia@odonto.com', password: 'password123' }),
+    }),
+    env,
+  );
+  assert.equal(((await login.json()) as any).redirect, `/${userSlug}/${wsSlug}`);
   assert.ok(wsHtml.includes(`"workspaceSlug":"${wsSlug}"`));
   assert.doesNotMatch(wsHtml, /<main(?:\s|>)/);
 

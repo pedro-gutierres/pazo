@@ -251,7 +251,6 @@ export async function accountOverview(
     accountWindow ? accountUsage.first<number>('used') : null,
   ]);
   const usage = new Map(perWorkspaceUsage.results.map((row) => [row.id, row.used]));
-  const totals = emptyMetrics();
   const rows = workspaces.results.map((tenant, index) => {
     const owns = tenant.owner_user_id === userId;
     const used = usage.get(tenant.id) ?? 0;
@@ -259,10 +258,6 @@ export async function accountOverview(
     // Sem conta do WhatsApp, o número nunca foi conectado; uma conta antiga mostra a última saúde.
     const health = tenant.whatsapp_health ?? ('unconfigured' as const);
     const rowMetrics = metrics.get(tenant.id) ?? emptyMetrics();
-    for (const key of Object.keys(totals) as (keyof Metrics)[]) {
-      if (key === 'orders_avg_prep_minutes') continue;
-      totals[key] += rowMetrics[key];
-    }
     return {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
@@ -313,21 +308,5 @@ export async function accountOverview(
         allocated: rows.reduce((sum, row) => sum + (row.owns ? (row.quota.limit ?? 0) : 0), 0),
       }
     : null;
-  const alerts = [
-    ...rows.flatMap((row) =>
-      (['whatsapp', 'instagram'] as const).flatMap((channel) => {
-        const kind = row[channel];
-        return kind === 'disconnected' || kind === 'error'
-          ? [{ slug: row.slug, kind, channel }]
-          : [];
-      }),
-    ),
-    ...rows
-      .filter((row) => row.quota.state === 'exhausted')
-      .map((row) => ({ slug: row.slug, kind: 'exhausted' as const })),
-    ...rows
-      .filter((row) => row.quota.state === 'warning')
-      .map((row) => ({ slug: row.slug, kind: 'warning' as const })),
-  ];
-  return { period, totals, pool, workspaces: rows, alerts };
+  return { pool, workspaces: rows };
 }

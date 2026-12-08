@@ -12,7 +12,7 @@ import {
   toggleSidebarCollapse,
   toggleVerticalMenu,
 } from './navigation';
-import { isTeamPortal, isTeamMember, lastNavHash, selectNavigationTab } from './router';
+import { isTeamMember, lastNavHash, selectNavigationTab } from './router';
 import { dashboardContext } from './context';
 import {
   currentAccess,
@@ -35,7 +35,6 @@ import {
   isWorkspaceSelected,
   navigateToWorkspace,
 } from './workspaces';
-import { openBusinessCreation } from '../creation/creation-flow';
 import { WorkspaceSelector, type WorkspaceSelectorProps } from './workspace-selector';
 import { buildWorkspaceSidebarZones, type SidebarItem, type SidebarZone } from './sidebar-items';
 
@@ -46,10 +45,7 @@ type SidebarProps = {
   businessSubtitle: string;
   currentTab: string;
   hiddenTabs: ReadonlySet<string>;
-  hasWorkspace: boolean;
-  teamPortal: boolean;
   teamMember: boolean;
-  canManage: boolean;
   userSlug: string | undefined;
   collapsed: boolean;
   mobileOpen: boolean;
@@ -166,7 +162,7 @@ function Sidebar(props: SidebarProps) {
           class="pz-brand"
           href={props.teamMember ? '#conversas' : accountOverviewPath(props.userSlug)}
           data-nav-brand-tab={props.teamMember ? 'conversas' : undefined}
-          aria-label={props.teamMember ? 'Pazo, Conversas' : 'Pazo, Visão geral'}
+          aria-label={props.teamMember ? 'Pazo, Conversas' : 'Pazo, Meus negócios'}
           onClick={(event) => {
             if (props.teamMember) {
               event.preventDefault();
@@ -177,18 +173,21 @@ function Sidebar(props: SidebarProps) {
           <span class="pz-brand-mark" aria-hidden="true" />
           <span class="pz-brand-name">pazo</span>
         </a>
-        {navItem({ tab: 'overview', label: 'Visão geral', icon: 'overview' })}
-        {!props.teamPortal && navItem({ tab: 'equipe', label: 'Equipe', icon: 'team' })}
-        <hr class="pz-nav-divider border-0" />
+        {!props.teamMember && (
+          <a
+            id="sidebarBackToBusinesses"
+            class="pz-nav-item"
+            href={accountOverviewPath(props.userSlug)}
+            title="Meus negócios"
+          >
+            <PazoIcon name="arrow-left" class="pz-nav-icon" />
+            <span>Meus negócios</span>
+          </a>
+        )}
         <div id="sidebarWorkspaceWrapper" class="pz-sidebar-ws-wrapper" ref={workspaceRoot}>
           <WorkspaceSelector {...props.workspace} />
         </div>
-        <nav
-          id="verticalMenuDropdown"
-          aria-label="Menu principal"
-          hidden={!props.hasWorkspace}
-          ref={menu}
-        >
+        <nav id="verticalMenuDropdown" aria-label="Menu principal" ref={menu}>
           {props.zones.map((zone, index) => (
             <Fragment key={zone.id}>
               {index > 0 && (
@@ -252,30 +251,31 @@ export function mountSidebar() {
   const root = dashboardMounts.sidebarRoot;
   if (!root) return;
   effect(() => {
-    const teamPortal = isTeamPortal();
-    const teamMember = isTeamMember();
     const hasWorkspace = isWorkspaceSelected();
+    // A Conta não tem menu lateral: a barra superior dela leva aos negócios.
+    document.body.classList.toggle('pz-account-level', !hasWorkspace);
+    if (!hasWorkspace) {
+      mountScreen(root, null);
+      return;
+    }
+    const teamMember = isTeamMember();
     const visibility = sidebarVisibility.value;
     const page = sidebarPage.value;
     const access = currentAccess.value;
-    const canManage =
-      visibility?.canManage ??
-      (hasWorkspace ? currentUser.value?.canManageWorkspace === true : true);
-    const vertical =
-      access?.vertical && isVerticalId(access.vertical) ? access.vertical : 'consultive';
+    const canManage = visibility?.canManage ?? currentUser.value?.canManageWorkspace === true;
     const isTeam = teamStructure.value === 'team';
-    const zones = hasWorkspace
-      ? buildWorkspaceSidebarZones({
-          vertical,
-          presetId: access?.preset_id,
-          nicheTemplate: access?.niche_template ?? null,
-          addons: access?.addons,
-          modules: access?.modules,
-          isTeam,
-          canManage,
-        })
-      : [];
-    const template = resolveNicheTemplate(vertical, access?.niche_template ?? null);
+    const zones = buildWorkspaceSidebarZones({
+      presetId: access?.preset_id,
+      nicheTemplate: access?.niche_template ?? null,
+      addons: access?.addons,
+      modules: access?.modules,
+      isTeam,
+      canManage,
+    });
+    const vertical = access?.vertical && isVerticalId(access.vertical) ? access.vertical : null;
+    const template = vertical
+      ? resolveNicheTemplate(vertical, access?.niche_template ?? null)
+      : undefined;
     mountScreen(
       root,
       <Sidebar
@@ -283,40 +283,23 @@ export function mountSidebar() {
           workspaces: availableWorkspaces.value,
           selected: currentSidebarWorkspace(),
           open: sidebarWorkspaceOpen.value,
-          canCreate: !teamPortal,
           toggle: () => {
             sidebarWorkspaceOpen.value = !sidebarWorkspaceOpen.value;
           },
           select: (slug) => {
             const view = document.body.dataset.view;
-            const sectionHash =
-              isWorkspaceSelected() && view && !['unavailable', 'equipe', 'account'].includes(view)
-                ? lastNavHash
-                : '';
+            const sectionHash = view && view !== 'unavailable' ? lastNavHash : '';
             navigateToWorkspace(slug, sectionHash);
-          },
-          create: () => {
-            closeWorkspaceDropdown();
-            openBusinessCreation();
           },
         }}
         zones={zones}
-        title={
-          page?.title || (teamMember ? 'Conversas' : hasWorkspace ? 'Atendimento' : 'Visão geral')
-        }
+        title={page?.title || (teamMember ? 'Conversas' : 'Atendimento')}
         businessSubtitle={
-          access
-            ? template?.label || (access.modules?.health ? 'Saúde' : 'Negócio')
-            : 'Seu espaço no Pazo'
+          access ? template?.label || (access.modules?.health ? 'Saúde' : 'Negócio') : ''
         }
-        currentTab={page?.tab || (!hasWorkspace ? 'overview' : '')}
-        hasWorkspace={hasWorkspace}
-        hiddenTabs={
-          visibility?.hiddenTabs || new Set(['equipe', ...(teamMember ? ['overview'] : [])])
-        }
-        teamPortal={teamPortal}
+        currentTab={page?.tab || ''}
+        hiddenTabs={visibility?.hiddenTabs || new Set()}
         teamMember={teamMember}
-        canManage={canManage}
         userSlug={dashboardContext?.userSlug || currentUser.value?.slug}
         collapsed={sidebarCollapsed.value}
         mobileOpen={sidebarMobileOpen.value}

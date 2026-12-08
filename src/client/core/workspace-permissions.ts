@@ -10,7 +10,7 @@ import {
   sidebarSettingsWarning,
   sidebarVisibility,
 } from './state';
-import { isTeamMember, teamNavAvailable, selectNavigationTab } from './router';
+import { selectNavigationTab } from './router';
 import { connectionCheckFailed } from './header-state';
 import { refreshAttendance } from '../agenda/attendance-panel';
 import { refreshPaymentClaims } from '../crm/payment-claims-panel';
@@ -39,7 +39,6 @@ export function syncSettingsWarningBadge() {
 export function syncWorkspaceGatingUI() {
   syncTeamStructure();
   const hasWs = isWorkspaceSelected();
-  const teamMember = isTeamMember();
   const canManage = hasWs && currentUser.value?.canManageWorkspace === true;
   const modules = currentAccess.value?.modules;
   const trackingEnabled = canManage && modules?.tracking === true;
@@ -50,8 +49,6 @@ export function syncWorkspaceGatingUI() {
   void refreshPaymentClaims();
 
   const hiddenTabs = new Set<string>();
-  if (teamMember) hiddenTabs.add('overview');
-  if (!teamNavAvailable()) hiddenTabs.add('equipe');
   if (hasWs && modules?.agenda !== true) hiddenTabs.add('agenda');
   if (hasWs && !trackingEnabled) hiddenTabs.add('tracking');
   if (hasWs && !crmEnabled) hiddenTabs.add('crm');

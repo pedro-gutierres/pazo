@@ -28,15 +28,13 @@ import {
   currentUser,
   currentAccess,
   sidebarPage,
-  workspaceTeamStructure,
   usesBusinessAttendance,
 } from './state';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
 import {
-  availableWorkspaces,
-  hasTeamDirectory,
+  billingWorkspaceSlug,
   isWorkspaceSelected,
   followupAvailable,
   closeWorkspaceDropdown,
@@ -101,18 +99,17 @@ const dashboardScreens: Record<string, DashboardScreen> = {
   plan: {
     title: 'Plano',
     view: 'viewPlan',
-    managerOnly: true,
-    permitted: () => !isTeamPortal() && currentUser.value?.canManageBilling === true,
+    permitted: () => !isTeamPortal() && billingWorkspaceSlug() !== null,
   },
   overview: {
-    title: 'Visão geral',
+    title: 'Meus negócios',
     view: 'viewOverview',
     loadModule: () => import('../overview/overview-page'),
   },
-  equipe: {
-    title: 'Equipe',
+  acessos: {
+    title: 'Acessos',
     view: 'viewTeam',
-    managerOnly: true,
+    permitted: () => !isTeamPortal(),
     loadModule: () => import('../team/team-page'),
   },
   chat: {
@@ -276,12 +273,17 @@ export function isTeamPortal() {
 export function isTeamMember() {
   return isTeamPortal() && dashboardContext?.portal?.teamRole === 'member';
 }
-export function teamNavAvailable() {
-  if (isTeamPortal()) return false;
-  const hasTeamWorkspace =
-    availableWorkspaces.value?.some((ws) => ws.team_structure === 'team') === true ||
-    workspaceTeamStructure() === 'team';
-  return hasTeamWorkspace || hasTeamDirectory;
+/** Telas da Conta: existem só fora de um negócio, com a barra superior da Conta. */
+export const ACCOUNT_TABS: ReadonlySet<string> = new Set([
+  'overview',
+  'acessos',
+  'plan',
+  'account',
+]);
+
+function accountTabAllowed(tab: string) {
+  const screen = dashboardScreens[tab];
+  return ACCOUNT_TABS.has(tab) && (screen?.permitted?.() ?? true);
 }
 
 conversationChannel?.addEventListener('change', () => {
@@ -296,12 +298,8 @@ conversationChannel?.addEventListener('change', () => {
 
 export function navigationTabFromHash() {
   const tab = canonicalDashboardTab(location.hash.slice(1));
-  if (!isWorkspaceSelected()) {
-    if (tab === 'account') return 'account';
-    if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
-    return 'overview';
-  }
-  if (tab === 'equipe' && teamNavAvailable()) return 'equipe';
+  if (!isWorkspaceSelected()) return accountTabAllowed(tab) ? tab : 'overview';
+  if (ACCOUNT_TABS.has(tab)) return tab;
   if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
     return tab;
   return currentUser.value?.canManageWorkspace ? 'atendimento' : 'conversas';
@@ -320,25 +318,23 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
   try {
     const hasWorkspace = isWorkspaceSelected();
     tabId = canonicalDashboardTab(tabId, currentAccess.value);
-    if (!hasWorkspace && tabId !== 'account' && (tabId !== 'equipe' || !teamNavAvailable()))
-      tabId = 'overview';
-    if (tabId === 'equipe' && !teamNavAvailable() && hasWorkspace) {
-      // Gestores da conta ainda podem abrir Equipe da conta a partir de Conta ou Equipe do negócio.
-      if (isTeamPortal()) tabId = 'chat';
-    } else if (tabId === 'equipe' && !teamNavAvailable() && !hasWorkspace && isTeamPortal()) {
-      tabId = 'overview';
+    if (ACCOUNT_TABS.has(tabId) && isTeamMember()) tabId = 'chat';
+    if (!hasWorkspace && !accountTabAllowed(tabId)) tabId = 'overview';
+    if (hasWorkspace && ACCOUNT_TABS.has(tabId)) {
+      // Dentro de um negócio, as telas da Conta abrem na própria Conta.
+      const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
+      location.assign(
+        accountOverviewPath(userSlug) +
+          (tabId === 'plan' ? location.search : '') +
+          (tabId === 'overview' ? '' : '#' + tabId),
+      );
+      return;
     }
-    if (tabId === 'overview' && isTeamMember()) tabId = 'chat';
     const retiredTab = isRetiredParameterTab(tabId) ? tabId : null;
     if (retiredTab) tabId = 'unavailable';
     const options = params[0] as NavigationOptions | undefined;
     const previousView = document.body.dataset.view;
     let route = channelRoute(tabId);
-    if (tabId === 'overview' && hasWorkspace) {
-      const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
-      location.assign(accountOverviewPath(userSlug));
-      return;
-    }
 
     if (route) tabId = route.view;
     if (!Object.hasOwn(dashboardScreens, tabId)) return;
@@ -445,8 +441,6 @@ export function openConversation(id: string, channel: ChatChannel = 'whatsapp') 
 
 export function normalizeDashboardHash() {
   const isAccountOverview = dashboardContext?.userSlug && dashboardContext.workspaceSlug === '';
-  const allowedOverviewHashes = isTeamPortal() ? ['#account'] : ['#account', '#equipe'];
-  replaceNavigationHash(
-    isAccountOverview && !allowedOverviewHashes.includes(location.hash) ? '' : location.hash,
-  );
+  const accountHash = ACCOUNT_TABS.has(location.hash.slice(1)) && location.hash !== '#overview';
+  replaceNavigationHash(isAccountOverview && !accountHash ? '' : location.hash);
 }

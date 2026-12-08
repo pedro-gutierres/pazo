@@ -1,6 +1,5 @@
-import { cx } from '../components';
 import { pz } from '../../shared/pz-classes';
-import { planDate, planMoney, quotaAmount, quotaLabels } from './format';
+import { cx } from '../components';
 import type {
   BillingMetricKey,
   BillingMigrationData,
@@ -10,6 +9,7 @@ import type {
   PlanCard,
 } from './billing-types';
 import { BillingDialogs } from './dialogs';
+import { planDate, planMoney, quotaAmount, quotaLabels } from './format';
 
 export interface BillingScreenState {
   cards: PlanCard[];

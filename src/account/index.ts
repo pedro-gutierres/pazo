@@ -175,7 +175,6 @@ export {
   createWorkspace,
   firstOwnedWorkspace,
   getWorkspaceDetails,
-  hasActiveTeamDirectory,
   listUserWorkspaces,
   rebuildEmptyWorkspace,
   updateWorkspace,

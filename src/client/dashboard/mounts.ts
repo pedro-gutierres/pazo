@@ -37,9 +37,6 @@ export const dashboardMounts = {
   agendaModalsRoot: null as HTMLDivElement | null,
   professionalsModalRoot: null as HTMLDivElement | null,
   overviewRoot: null as HTMLDivElement | null,
-  overviewEmptyState: null as HTMLElement | null,
-  overviewContent: null as HTMLDivElement | null,
-  btnCreateFirstWorkspace: null as HTMLButtonElement | null,
   connectionsRoot: null as HTMLDivElement | null,
 };
 
@@ -89,8 +86,5 @@ export const dashboardRefs = {
   agendaModalsRoot: capture('agendaModalsRoot'),
   professionalsModalRoot: capture('professionalsModalRoot'),
   overviewRoot: capture('overviewRoot'),
-  overviewEmptyState: capture('overviewEmptyState'),
-  overviewContent: capture('overviewContent'),
-  btnCreateFirstWorkspace: capture('btnCreateFirstWorkspace'),
   connectionsRoot: capture('connectionsRoot'),
 };

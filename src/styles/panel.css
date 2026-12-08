@@ -2151,3 +2151,65 @@ html.pz-entry-revealing body.pz-dashboard {
 .pz-popover.pz-help-content {
   @apply text-[13px] text-pz-muted;
 }
+/* Conta (fora de um negócio): sem menu lateral, com a barra superior da Conta. */
+.pz-dashboard.pz-account-level,
+.pz-dashboard.pz-account-level.pz-sidebar-collapsed {
+  padding-left: 0;
+}
+.pz-account-bar {
+  grid-template-columns: max-content minmax(0,1fr) max-content;
+  gap: 16px;
+  padding-left: 20px;
+}
+.pz-account-bar .pz-brand {
+  padding: 0;
+}
+.pz-account-bar .pz-brand-mark {
+  position: relative;
+  width: 26px;
+  height: 26px;
+}
+.pz-account-nav {
+  display: flex;
+  justify-self: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pz-account-nav button {
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--pz-muted);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background .15s,color .15s;
+}
+.pz-account-nav button:hover {
+  color: var(--pz-ink);
+  background: var(--pz-soft);
+}
+.pz-account-nav button[aria-current=page] {
+  color: var(--pz-primary);
+  background: var(--pz-soft);
+  font-weight: 650;
+}
+@media(max-width:860px) {
+  .pz-account-level .pz-dashboard-page-header {
+    margin-top: 0;
+  }
+  .pz-account-level .pz-header-account {
+    position: static;
+    padding-right: 12px;
+  }
+  .pz-account-bar {
+    gap: 8px;
+    padding-left: 12px;
+  }
+  .pz-account-bar .pz-brand-name {
+    display: none;
+  }
+}

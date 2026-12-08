@@ -78,9 +78,6 @@ const accountActions: AccountActions = {
       throw new Error(data.error || 'Não foi possível alterar a senha.');
     showToast('Senha atualizada.', 'emerald');
   },
-  openAccountTeam() {
-    selectNavigationTab('equipe');
-  },
 };
 
 const account = dashboardMounts.accountSettingsRoot;

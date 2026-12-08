@@ -1,4 +1,4 @@
-// Visão geral da conta: junta negócios, métricas, cota e alertas de todos os domínios, por isso
+// Meus negócios (a Conta): junta negócios, métricas do dia e cota de todos os domínios, por isso
 // mora na camada de composição. As rotas importam daqui; a consulta fica em overview-repo.ts.
 import type { OverviewPeriod } from './overview-contract';
 

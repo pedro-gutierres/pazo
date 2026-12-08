@@ -395,4 +395,4 @@ async function handleRevokeTeamMember(memberId: string) {
   );
 }
 
-registerScreen('equipe', loadTeamView);
+registerScreen('acessos', loadTeamView);

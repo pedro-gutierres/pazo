@@ -537,7 +537,7 @@ async function handleDeleteProfessional(id: number) {
 const actions: ProfessionalsScreenActions = {
   onCreate: (opener) => openProfessionalsModal({ opener }),
   onRetry: () => void loadProfessionals(),
-  onOpenAccountTeam: () => selectNavigationTab('equipe'),
+  onOpenAccountTeam: () => selectNavigationTab('acessos'),
   onEdit: (id, opener) => openProfessionalsModal({ opener, professionalId: id }),
   onToggle: (id, nextActive) => void toggleProfessionalActive(id, nextActive),
   onDelete: (id) => void handleDeleteProfessional(id),

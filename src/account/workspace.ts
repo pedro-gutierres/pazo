@@ -19,7 +19,6 @@ import { parseBusinessAddons, parseWorkspaceModules } from './workspace-modules'
 import { teamStructureForPeople } from './business-profile-contract';
 import type { WorkspaceCreateInput, WorkspaceSettingsInput } from './workspace-contract';
 import type { RequestPortalContext } from './portal-host';
-import { hasAccountTeamMembersOrInvites } from './team-access-repo';
 import {
   findFirstOwnedWorkspace,
   insertWorkspaceWithinPlanLimit,
@@ -81,13 +80,6 @@ function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
     display_phone: r.display_phone || null,
     created_at: r.created_at,
   };
-}
-
-export async function hasActiveTeamDirectory(
-  db: D1Database,
-  ownerUserId: number,
-): Promise<boolean> {
-  return hasAccountTeamMembersOrInvites(db, ownerUserId);
 }
 
 export async function listUserWorkspaces(

@@ -1,7 +1,6 @@
 import {
   authenticateAccount,
   getWorkspaceDetails,
-  hasActiveTeamDirectory,
   isSuperAdminAuthorized,
   listUserWorkspaces,
   updateWorkspace,
@@ -40,13 +39,8 @@ export async function handleWorkspaceRoutes(
         return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
       }
       if (method === 'GET') {
-        const [workspaces, hasTeamDirectory] = await Promise.all([
-          listUserWorkspaces(env.DB, user.id, account.portal),
-          account.portal.kind === 'main'
-            ? hasActiveTeamDirectory(env.DB, user.id)
-            : Promise.resolve(false),
-        ]);
-        return jsonResponse({ workspaces, userSlug: user.slug, hasTeamDirectory });
+        const workspaces = await listUserWorkspaces(env.DB, user.id, account.portal);
+        return jsonResponse({ workspaces, userSlug: user.slug });
       }
       if (method === 'POST') {
         if (account.portal.kind === 'team') {

@@ -12,7 +12,8 @@ import {
   type OverviewState,
 } from './overview-screen';
 import { dashboardContext } from '../core/context';
-import { openBusinessRebuild } from '../creation/creation-flow';
+import { openBusinessCreation, openBusinessRebuild } from '../creation/creation-flow';
+import { isTeamPortal } from '../core/router';
 
 // Molde das telas do painel: o estado mora aqui, a tela é desenhada só a partir dele, e o
 // núcleo chama o carregamento pela aba registrada.
@@ -29,12 +30,7 @@ function update(changes: Partial<OverviewState>) {
 }
 
 const actions: OverviewActions = {
-  onPeriod: (period) => {
-    state.period = period;
-    void loadOverviewView();
-  },
-  onSearch: (search) => update({ search }),
-  onFilter: (filter) => update({ filter }),
+  onCreate: () => openBusinessCreation(),
   onQuota: (slug) => {
     const row = state.overview?.workspaces.find((item) => item.slug === slug);
     if (!row?.owns) return;
@@ -53,7 +49,9 @@ function draw() {
   const root = dashboardMounts.overviewRoot;
   // O slug da conta é lido a cada desenho: ele pode chegar depois, pela lista de negócios.
   const userSlug = dashboardContext.userSlug ?? '';
-  if (root) mountScreen(root, h(OverviewScreen, { state: { ...state, userSlug }, actions }));
+  const canCreate = !isTeamPortal();
+  if (root)
+    mountScreen(root, h(OverviewScreen, { state: { ...state, userSlug, canCreate }, actions }));
 }
 
 export async function loadOverviewView(background = false) {
@@ -64,10 +62,10 @@ export async function loadOverviewView(background = false) {
   overviewRequest = controller;
   if (!state.overview) update({ status: 'Carregando negócios…' });
   try {
-    const result = await apiJson<Overview>(
-      '/api/overview?period=' + encodeURIComponent(state.period),
-      { signal: controller.signal },
-    );
+    // Os cartões mostram o número do dia de cada negócio.
+    const result = await apiJson<Overview>('/api/overview?period=today', {
+      signal: controller.signal,
+    });
     if (controller.signal.aborted) return;
     if (JSON.stringify(state.overview) !== JSON.stringify(result) || state.error)
       update({ overview: result, status: '', error: false });

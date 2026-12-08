@@ -142,7 +142,7 @@ test('overview is account-scoped, uses a constant number of queries, and separat
     ['clienta'],
   );
   assert.equal(guest.pool, null);
-  assert.deepEqual(guest.alerts, [{ slug: 'clienta', kind: 'exhausted' }]);
+  assert.equal(guest.workspaces[0].quota.state, 'exhausted');
   const original = db.prepare.bind(db);
   let queries = 0;
   db.prepare = (sql: string) => {
@@ -299,17 +299,23 @@ test('overview aggregates workspace metrics and channel health independently of 
   const teamOrigin = 'https://equipe-1.pazo.dev';
   const overviewPath = '/api/overview';
   const global = (await (await api(env, overviewPath + '?period=30d', owner)).json()) as any;
-  assert.equal(global.totals.leads, 2);
+  assert.equal(
+    global.workspaces.reduce((sum: number, row: any) => sum + row.metrics.leads, 0),
+    2,
+  );
   assert.deepEqual(
     global.workspaces.map((row: any) => row.slug),
     ['clienta', 'clientb'],
   );
-  assert.deepEqual(global.alerts, [{ slug: 'clienta', channel: 'instagram', kind: 'error' }]);
+  assert.deepEqual(
+    global.workspaces.map((row: any) => row.instagram),
+    ['error', 'connected'],
+  );
 
   const guest = await api(env, overviewPath + '?period=30d', admin, 'GET', undefined, teamOrigin);
   assert.equal(guest.status, 200);
   const overview = (await guest.json()) as any;
-  assert.equal(overview.totals.leads, 1);
+  assert.equal(overview.workspaces[0].metrics.leads, 1);
   assert.equal(overview.pool, null);
   assert.deepEqual(
     overview.workspaces.map((row: any) => row.slug),
@@ -363,7 +369,7 @@ test('overview is served at the account home and clears the session workspace', 
   assert.ok(accountCookie);
   const html = await page.text();
   assert.match(html, /"workspaceSlug":""/);
-  assert.match(html, /<title>Visão geral \| Pazo<\/title>/);
+  assert.match(html, /<title>Meus negócios \| Pazo<\/title>/);
   assert.match(html, /<div id="dashboardRoot"[^>]*><\/div>/);
   const account = (await (await api(env, '/api/auth/me', { cookie: accountCookie })).json()) as any;
   assert.equal(account.user.tenantId, '');

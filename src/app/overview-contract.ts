@@ -66,18 +66,8 @@ export type OverviewPool = {
   allocated: number;
 };
 
-export type OverviewAlert =
-  | {
-      slug: string;
-      kind: 'disconnected' | 'error';
-      channel: 'whatsapp' | 'instagram';
-    }
-  | { slug: string; kind: 'exhausted' | 'warning' };
-
+/** Meus negócios: os negócios da conta com as métricas do período pedido e a cota. */
 export type Overview = {
-  period: OverviewPeriod;
-  totals: OverviewMetrics;
   pool: OverviewPool | null;
   workspaces: OverviewWorkspace[];
-  alerts: OverviewAlert[];
 };

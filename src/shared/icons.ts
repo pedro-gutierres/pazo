@@ -44,6 +44,8 @@ export const lineIcons = {
   spinner: [{ tag: 'path', attrs: { d: 'M12 3a9 9 0 1 1-9 9' } }],
   close: [{ tag: 'path', attrs: { d: 'M6.5 6.5l11 11M17.5 6.5l-11 11' } }],
   minus: [{ tag: 'path', attrs: { d: 'M6.5 12h11' } }],
+  'arrow-left': [{ tag: 'path', attrs: { d: 'M19 12H5.5M11 6l-6 6 6 6' } }],
+  plus: [{ tag: 'path', attrs: { d: 'M12 5.5v13M5.5 12h13' } }],
   chat: [
     {
       tag: 'path',

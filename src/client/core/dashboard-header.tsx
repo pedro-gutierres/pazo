@@ -1,7 +1,11 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { connectionTab, channelNames } from '../../shared/dashboard-navigation';
+import {
+  accountOverviewPath,
+  connectionTab,
+  channelNames,
+} from '../../shared/dashboard-navigation';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
 import { dashboardContext } from './context';
@@ -11,12 +15,17 @@ import { closeVerticalMenu } from './navigation';
 import { headerOverlay, connectionCheckFailed, closeHeaderMenus } from './header-state';
 import { themeDark, toggleTheme } from './theme';
 import { handleLogout } from './session';
-import { isWorkspaceSelected } from './workspaces';
+import { billingWorkspaceSlug, isWorkspaceSelected } from './workspaces';
 
 const channels = ['whatsapp', 'instagram'] as const;
 
+type AccountTab = { tab: string; label: string };
+
 type HeaderProps = {
   title: string;
+  /** Fora de um negócio: a barra superior da Conta, com as telas dela. */
+  accountTabs: readonly AccountTab[] | null;
+  userSlug: string | undefined;
   name: string;
   email: string;
   hasWorkspace: boolean;
@@ -121,8 +130,33 @@ function DashboardHeader(props: HeaderProps) {
     .toLocaleUpperCase('pt-BR');
   return (
     <>
-      <header class="pz-dashboard-page-header">
-        <h1 id="dashboardPageHeader">{props.title}</h1>
+      <header class={`pz-dashboard-page-header${props.accountTabs ? ' pz-account-bar' : ''}`}>
+        {props.accountTabs ? (
+          <>
+            <a class="pz-brand" href={accountOverviewPath(props.userSlug)} aria-label="Pazo">
+              <span class="pz-brand-mark" aria-hidden="true" />
+              <span class="pz-brand-name">pazo</span>
+            </a>
+            <h1 id="dashboardPageHeader" class="sr-only">
+              {props.title}
+            </h1>
+            <nav id="accountBarNav" class="pz-account-nav" aria-label="Sua conta">
+              {props.accountTabs.map(({ tab, label }) => (
+                <button
+                  key={tab}
+                  type="button"
+                  data-nav-tab={tab}
+                  aria-current={props.activeTab === tab ? 'page' : undefined}
+                  onClick={() => props.select(tab)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </>
+        ) : (
+          <h1 id="dashboardPageHeader">{props.title}</h1>
+        )}
         <div class="pz-header-account">
           <button
             id="notificationsTrigger"
@@ -151,6 +185,7 @@ function DashboardHeader(props: HeaderProps) {
           <button
             id="connectionStatusTrigger"
             type="button"
+            hidden={!props.hasWorkspace}
             class="pz-icon-button pz-header-popover-trigger"
             data-header-popover
             aria-label="Status das conexões"
@@ -276,6 +311,7 @@ function DashboardHeader(props: HeaderProps) {
         <button
           type="button"
           data-nav-tab="account"
+          hidden={Boolean(props.accountTabs)}
           aria-current={props.activeTab === 'account' ? 'page' : undefined}
           ref={(el) => {
             menuItems.current[0] = el;
@@ -289,7 +325,7 @@ function DashboardHeader(props: HeaderProps) {
           type="button"
           data-nav-tab="plan"
           aria-current={props.activeTab === 'plan' ? 'page' : undefined}
-          hidden={!props.canManageBilling}
+          hidden={Boolean(props.accountTabs) || !props.canManageBilling}
           ref={(el) => {
             menuItems.current[1] = el;
           }}
@@ -334,18 +370,31 @@ export function mountDashboardHeader() {
     const hasWorkspace = isWorkspaceSelected();
     const page = sidebarPage.value;
     const user = currentUser.value;
+    const teamPortal = isTeamPortal();
+    // Lê a lista de negócios: o efeito redesenha quando ela chega.
+    const planSlug = billingWorkspaceSlug();
+    const accountTabs = hasWorkspace
+      ? null
+      : [
+          { tab: 'overview', label: 'Meus negócios' },
+          ...(teamPortal ? [] : [{ tab: 'acessos', label: 'Acessos' }]),
+          ...(!teamPortal && planSlug ? [{ tab: 'plan', label: 'Plano' }] : []),
+          { tab: 'account', label: 'Conta' },
+        ];
     mountScreen(
       root,
       <DashboardHeader
         title={
           page?.title ||
-          (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Atendimento' : 'Visão geral')
+          (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Atendimento' : 'Meus negócios')
         }
+        accountTabs={accountTabs}
+        userSlug={dashboardContext.userSlug || user?.slug}
         name={user ? user.name || 'Sua conta' : dashboardContext.userName || ''}
         email={user?.email || ''}
         hasWorkspace={hasWorkspace}
         canOpenConnections={hasWorkspace && user?.canManageWorkspace === true}
-        canManageBilling={hasWorkspace && !isTeamPortal() && user?.canManageBilling === true}
+        canManageBilling={!teamPortal && planSlug !== null}
         status={hasWorkspace ? currentAccess.value?.channels || null : null}
         statusError={connectionCheckFailed.value}
         dark={themeDark.value}

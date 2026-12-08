@@ -1,20 +1,13 @@
-import { dashboardMounts } from '../dashboard/mounts';
-import { signal } from '@preact/signals';
-import { apiFetch } from './fetch';
 import { dashboardContext } from './context';
-import { currentUser, sidebarWorkspaceOpen } from './state';
-import { syncWorkspaceGatingUI } from './workspace-permissions';
+import { apiFetch } from './fetch';
 import { reportError } from './report';
+import { availableWorkspaces, currentUser, sidebarWorkspaceOpen } from './state';
+import { syncWorkspaceGatingUI } from './workspace-permissions';
 
 // =========================================================================
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
 // =========================================================================
-export type SidebarWorkspace = Pick<
-  import('../../shared/types').WorkspaceSummary,
-  'id' | 'slug' | 'name' | 'is_owner' | 'role' | 'team_structure'
->;
-export const availableWorkspaces = signal<SidebarWorkspace[] | null>(null);
-export let hasTeamDirectory = false;
+export { availableWorkspaces, billingWorkspaceSlug, type SidebarWorkspace } from './state';
 
 export function followupAvailable() {
   return currentUser.value?.canManageWorkspace === true;
@@ -38,16 +31,10 @@ export async function loadSidebarWorkspaces() {
     if (!Array.isArray(data.workspaces))
       throw new Error('Resposta inválida ao consultar os negócios.');
     availableWorkspaces.value = data.workspaces;
-    hasTeamDirectory = data.hasTeamDirectory === true;
     if (data.userSlug && dashboardContext) {
       dashboardContext.userSlug = data.userSlug;
     }
     syncWorkspaceGatingUI();
-    const empty = (availableWorkspaces.value?.length ?? 0) === 0;
-    const emptyEl = dashboardMounts.overviewEmptyState;
-    const contentEl = dashboardMounts.overviewContent;
-    if (emptyEl) emptyEl.hidden = !empty;
-    if (contentEl) contentEl.hidden = empty;
   } catch (err) {
     reportError('Falha ao carregar negócios:', err, 'debug');
   }

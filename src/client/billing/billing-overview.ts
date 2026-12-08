@@ -1,19 +1,19 @@
-import { dashboardMounts } from '../dashboard/mounts';
-import { apiFetch } from '../core/fetch';
 import { h } from 'preact';
 import { mountScreen } from '../components';
-import { currentUser } from '../core/state';
 import { showToast } from '../core/feedback';
-import type { BillingErrorLike, BillingPayload, Cycle, PlanCard } from './billing-types';
-import { BillingScreen, type BillingScreenActions } from './billing-screen';
-import { confirmStripeSessionOnServer, openPazoCheckout } from './checkout';
-import { openPaymentMethodModal } from './payment-method';
+import { billingWorkspaceSlug } from '../core/state';
+import { dashboardMounts } from '../dashboard/mounts';
 import {
   acceptPlanOffer,
   openBillingPortal,
   toggleBillingRenewal,
   undoPlanChange,
 } from './billing-actions';
+import { billingFetch } from './billing-api';
+import { BillingScreen, type BillingScreenActions } from './billing-screen';
+import type { BillingErrorLike, BillingPayload, Cycle, PlanCard } from './billing-types';
+import { confirmStripeSessionOnServer, openPazoCheckout } from './checkout';
+import { openPaymentMethodModal } from './payment-method';
 
 let cards: PlanCard[] | undefined;
 let loadFailed = false;
@@ -47,7 +47,7 @@ export function renderBilling() {
         prices,
         cycle: planCycle,
         data: latestBillingData,
-        canManage: currentUser.value?.canManageBilling === true,
+        canManage: billingWorkspaceSlug() !== null,
         failed: loadFailed,
         openingPortal: portal.opening,
       },
@@ -80,7 +80,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       }
     }
 
-    const response = await apiFetch('/api/billing', { signal });
+    const response = await billingFetch('/api/billing', { signal });
     const data = (await response.json()) as BillingPayload;
     if (!response.ok) throw new Error();
     if (signal?.aborted) return;

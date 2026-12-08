@@ -1,4 +1,3 @@
-import { accountOverviewPath } from '../shared/dashboard-navigation';
 import { sendPasswordResetEmail } from '../shared/email';
 import { AppError } from '../shared/errors';
 import { timingSafeEqual } from '../shared/http';
@@ -159,7 +158,9 @@ export async function loginAccount(
           'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
         );
       }
-      const redirect = isSuperAdmin ? '/admin' : accountOverviewPath(user.slug);
+      const redirect = isSuperAdmin
+        ? '/admin'
+        : await resolvePortalLandingPath(env.DB, user, portal);
       return issueLoginResult(user, redirect, env);
     }
 

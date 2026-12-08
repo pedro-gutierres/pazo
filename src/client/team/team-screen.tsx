@@ -69,8 +69,8 @@ function AccessFields({
                       ? 'Conversas, Funil e Agenda'
                       : 'Acessa apenas Conversas, Funil e Agenda dos negócios liberados.'
                     : edit
-                      ? 'Gestão + Visão geral filtrada'
-                      : 'Configura e opera os negócios liberados + Visão geral filtrada. Sem Equipe ou Plano.'}
+                      ? 'Gestão dos negócios liberados'
+                      : 'Configura e opera os negócios liberados. Sem Acessos nem Plano.'}
                 </span>
               </span>
             </label>

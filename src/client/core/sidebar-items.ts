@@ -1,14 +1,16 @@
-import { businessVerticals, type CreatablePresetId } from '../../shared/business-presets';
+import {
+  BUSINESS_PRESETS,
+  CREATABLE_PRESET_IDS,
+  type CreatablePresetId,
+  type OfferPage,
+} from '../../shared/business-presets';
 import type { IconName } from '../../shared/icons';
 import {
   GROWTH_ADDONS,
   GROWTH_ADDON_IDS,
   MAX_WORKSPACE_MENU_ITEMS,
-  VERTICAL_IDS,
-  getClientVertical,
   resolveVerticalVocabulary,
   type GrowthAddonId,
-  type VerticalId,
 } from '../../shared/vertical-contract';
 
 export type SidebarZoneId = 'operation' | 'business' | 'tools' | 'footer';
@@ -26,14 +28,12 @@ export type SidebarZone = {
 };
 
 export type WorkspaceMenuInput = {
-  vertical: VerticalId;
-  /** Modelo do negócio: soma as telas de operação dos motores secundários. */
-  presetId?: CreatablePresetId;
+  /** Modelo do negócio: a única fonte do menu. Sem ele, o menu fica vazio até o acesso chegar. */
+  presetId: CreatablePresetId | null | undefined;
   nicheTemplate?: string | null;
   addons?: readonly GrowthAddonId[];
-  /** Fallback quando o payload ainda carrega flags booleanas derivadas no servidor. */
+  /** Ferramentas de crescimento como o servidor as resolve para o acesso atual. */
   modules?: {
-    agenda?: boolean;
     crm?: boolean;
     followup?: boolean;
     tracking?: boolean;
@@ -42,192 +42,136 @@ export type WorkspaceMenuInput = {
   canManage: boolean;
 };
 
-const CONTRACT_ICON_MAP: Record<string, IconName> = {
-  calendar: 'calendar',
-  bag: 'bag',
-  message: 'chat',
-  kanban: 'funnel',
-  briefcase: 'tag',
-  package: 'tag',
-  users: 'team',
-  sparkles: 'power',
-  repeat: 'followup',
-  radar: 'chart',
-};
+type DailyTab = 'agenda' | 'pedidos' | 'crm' | 'conversas';
 
-function iconFor(contractIcon: string): IconName {
-  return CONTRACT_ICON_MAP[contractIcon] ?? 'tag';
+interface PresetMenu {
+  /** Dia a dia: o que o dono abre toda hora, na ordem do modelo. */
+  daily: readonly DailyTab[];
+  /** Crescimento: ferramentas na ordem do modelo (só aparecem se ligadas). */
+  growth: readonly GrowthAddonId[];
+  /** `Equipe` só aparece quando o dono já trabalha com alguém. */
+  teamOnly?: boolean;
 }
 
-function activeAddonSet(input: WorkspaceMenuInput): Set<GrowthAddonId> {
+// Menu de cada modelo (contrato em ~/Documents/pazo-nichos/marco-3-5-presets-e-ux.md, seção 5.2).
+// O Consultivo soma a Agenda para marcar visitas e reuniões (decisão do titular em 07/12/2026).
+const PRESET_MENUS: Record<CreatablePresetId, PresetMenu> = {
+  agenda_services: {
+    daily: ['agenda', 'conversas'],
+    growth: ['followup', 'crm', 'tracking'],
+  },
+  agenda_services_products: {
+    daily: ['agenda', 'conversas'],
+    growth: ['followup', 'crm', 'tracking'],
+  },
+  orders_menu: { daily: ['pedidos', 'conversas'], growth: ['followup', 'tracking'] },
+  orders_retail: { daily: ['pedidos', 'conversas'], growth: ['followup', 'tracking'] },
+  link_sales: { daily: ['conversas'], growth: ['crm', 'followup', 'tracking'], teamOnly: true },
+  consultive_leads: { daily: ['crm', 'agenda', 'conversas'], growth: ['followup', 'tracking'] },
+};
+
+const DAILY_ITEMS: Record<DailyTab, Omit<SidebarItem, 'zone'>> = {
+  agenda: { tab: 'agenda', label: 'Agenda', icon: 'calendar' },
+  pedidos: { tab: 'pedidos', label: 'Pedidos', icon: 'bag' },
+  crm: { tab: 'crm', label: 'Funil', icon: 'funnel' },
+  conversas: { tab: 'conversas', label: 'Conversas', icon: 'chat' },
+};
+
+const OFFER_ITEMS: Record<OfferPage, Omit<SidebarItem, 'zone'>> = {
+  services: { tab: 'catalogo/servicos', label: 'Serviços', icon: 'tag' },
+  products: { tab: 'catalogo/produtos', label: 'Produtos', icon: 'tag' },
+  menu: { tab: 'catalogo/produtos', label: 'Cardápio', icon: 'tag' },
+};
+
+const GROWTH_ICONS: Record<GrowthAddonId, IconName> = {
+  crm: 'funnel',
+  followup: 'followup',
+  tracking: 'chart',
+};
+
+function activeAddons(input: WorkspaceMenuInput): Set<GrowthAddonId> {
   const set = new Set<GrowthAddonId>(input.addons ?? []);
-  if (input.modules) {
-    if (input.modules.crm) set.add('crm');
-    if (input.modules.followup) set.add('followup');
-    if (input.modules.tracking) set.add('tracking');
-  }
+  for (const id of GROWTH_ADDON_IDS) if (input.modules?.[id]) set.add(id);
   return set;
 }
 
 /**
- * Monta o menu do negócio em 4 zonas a partir do registro de verticais (contrato 4.2):
- * 1. Operação · 2. Seu negócio · 3. Ferramentas (só ligadas) · 4. Rodapé fixo.
+ * Monta o menu do negócio a partir do modelo, em 4 zonas: Dia a dia, Do negócio, Crescimento
+ * (só ferramentas ligadas) e Rodapé. Dia a dia e Do negócio somam no máximo 8 itens.
  */
 export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly SidebarZone[] {
-  const definition = getClientVertical(input.vertical);
-  const vocabulary = resolveVerticalVocabulary(input.vertical, input.nicheTemplate);
-  const addons = activeAddonSet(input);
-  const seenTabs = new Set<string>();
+  if (!input.presetId) return [];
+  const recipe = BUSINESS_PRESETS[input.presetId];
+  const menu = PRESET_MENUS[input.presetId];
+  const addons = activeAddons(input);
+  const seen = new Set<string>();
+  const zone = (id: SidebarZoneId, items: Omit<SidebarItem, 'zone'>[]): SidebarZone => ({
+    id,
+    items: items
+      .filter((item) => !seen.has(item.tab) && seen.add(item.tab))
+      .map((item) => ({ ...item, zone: id })),
+  });
 
-  const pushUnique = (list: SidebarItem[], item: SidebarItem) => {
-    if (seenTabs.has(item.tab)) return;
-    seenTabs.add(item.tab);
-    list.push(item);
-  };
+  const operation = zone(
+    'operation',
+    menu.daily.map((tab) => DAILY_ITEMS[tab]),
+  );
 
-  // Zona 1: Operação (tela principal da vertical + conversas + operação de complementos verticais)
-  const operation: SidebarItem[] = [];
-  for (const entry of definition.menu) {
-    if (entry.zone !== 'operation') continue;
-    // Para Consultivo, Funil é a tela principal; se CRM foi explicitamente desligado, não exibe.
-    if (entry.tab === 'crm' && input.modules && input.modules.crm === false && !addons.has('crm')) {
-      continue;
-    }
-    pushUnique(operation, {
-      tab: entry.tab,
-      label: entry.label,
-      icon: iconFor(entry.icon),
-      zone: 'operation',
-    });
-  }
-  const secondary = businessVerticals({ preset_id: input.presetId, vertical: input.vertical });
-  for (const addon of secondary) {
-    if (addon === input.vertical) continue;
-    const addonDef = getClientVertical(addon);
-    const primaryOp = addonDef.menu.find(
-      (entry) => entry.zone === 'operation' && entry.tab !== 'conversas',
-    );
-    if (primaryOp) {
-      pushUnique(operation, {
-        tab: primaryOp.tab,
-        label: primaryOp.label,
-        icon: iconFor(primaryOp.icon),
-        zone: 'operation',
-      });
-    }
-  }
-
-  // Zona 2: Seu negócio (catálogo com vocabulário do nicho, equipe se houver, atendimento da IA)
-  const business: SidebarItem[] = [];
+  const business: Omit<SidebarItem, 'zone'>[] = [];
   if (input.canManage) {
-    for (const entry of definition.menu) {
-      if (entry.zone !== 'business') continue;
-      if (entry.requiresTeam && !input.isTeam) continue;
-      if (entry.id === 'catalogo') {
-        pushUnique(business, {
-          tab: entry.tab,
-          label: vocabulary.catalogLabel,
-          icon: iconFor(entry.icon),
-          zone: 'business',
-        });
-      } else if (entry.id === 'equipe') {
-        pushUnique(business, {
-          tab: 'pessoas',
-          label: 'Equipe',
-          icon: 'team',
-          zone: 'business',
-        });
-      } else if (entry.id === 'atendimento') {
-        pushUnique(business, {
-          tab: 'atendimento',
-          label: 'Atendimento',
-          icon: 'power',
-          zone: 'business',
-        });
-      } else {
-        pushUnique(business, {
-          tab: entry.tab,
-          label: entry.label,
-          icon: iconFor(entry.icon),
-          zone: 'business',
-        });
-      }
+    // Com uma página de oferta só, ela usa a palavra do nicho (Cardápio, Imóveis, Consultas…).
+    const single = recipe.offerPages.length === 1;
+    const vocabulary = resolveVerticalVocabulary(recipe.vertical, input.nicheTemplate ?? null);
+    for (const { page } of recipe.offerPages) {
+      const item = OFFER_ITEMS[page];
+      business.push(single ? { ...item, label: vocabulary.catalogLabel } : item);
     }
-  }
-
-  // Zona 3: Ferramentas ligadas (exceto o que já apareceu em Operação)
-  const tools: SidebarItem[] = [];
-  for (const addonId of GROWTH_ADDON_IDS) {
-    if (!addons.has(addonId)) continue;
-    if ((addonId === 'followup' || addonId === 'tracking') && !input.canManage) continue;
-    const addon = GROWTH_ADDONS[addonId];
-    pushUnique(tools, {
-      tab: addon.tab,
-      label: addon.name,
-      icon: iconFor(addon.icon),
-      zone: 'tools',
-    });
-  }
-
-  // Zona 4: Rodapé fixo (Conexões e Configurações)
-  const footer: SidebarItem[] = [];
-  if (input.canManage) {
-    pushUnique(footer, {
-      tab: 'conexoes',
-      label: 'Conexões',
-      icon: 'link',
-      zone: 'footer',
-    });
-    pushUnique(footer, {
-      tab: 'workspace-settings',
-      label: 'Configurações',
-      icon: 'settings',
-      zone: 'footer',
-    });
-  }
-
-  const zones: SidebarZone[] = [
-    { id: 'operation', items: operation },
-    { id: 'business', items: business },
-    { id: 'tools', items: tools },
-    { id: 'footer', items: footer },
-  ];
-
-  // Garante o teto do contrato (máximo de 8 itens no menu de um negócio).
-  let total = zones.reduce((sum, zone) => sum + zone.items.length, 0);
-  if (total > MAX_WORKSPACE_MENU_ITEMS) {
-    const trimmedTools = [...tools];
-    while (total > MAX_WORKSPACE_MENU_ITEMS && trimmedTools.length > 0) {
-      trimmedTools.pop();
-      total--;
+    if (!menu.teamOnly || input.isTeam) {
+      business.push({ tab: 'pessoas', label: 'Equipe', icon: 'team' });
     }
-    zones[2] = { id: 'tools', items: trimmedTools };
+    business.push({ tab: 'atendimento', label: 'Atendimento', icon: 'power' });
+  }
+  const core = [operation, zone('business', business)];
+  const coreSize = core.reduce((sum, entry) => sum + entry.items.length, 0);
+  if (coreSize > MAX_WORKSPACE_MENU_ITEMS) {
+    throw new Error(`Menu de ${input.presetId} passou de ${MAX_WORKSPACE_MENU_ITEMS} itens.`);
   }
 
-  return zones.filter((zone) => zone.items.length > 0);
+  const tools = zone(
+    'tools',
+    menu.growth
+      .filter((id) => addons.has(id))
+      .filter((id) => id === 'crm' || input.canManage)
+      .map((id) => ({
+        tab: GROWTH_ADDONS[id].tab,
+        label: GROWTH_ADDONS[id].name,
+        icon: GROWTH_ICONS[id],
+      })),
+  );
+
+  const footer = zone(
+    'footer',
+    input.canManage
+      ? [
+          { tab: 'conexoes', label: 'Conexões', icon: 'link' },
+          { tab: 'workspace-settings', label: 'Configurações', icon: 'settings' },
+        ]
+      : [],
+  );
+
+  return [...core, tools, footer].filter((entry) => entry.items.length > 0);
 }
 
-/** Lista completa de rotas que podem aparecer no menu lateral (usada na conferência do suporte). */
+/** Todas as rotas que podem aparecer no menu de algum negócio (usada na conferência do suporte). */
 export const allRegisteredSidebarTabs: readonly string[] = Array.from(
-  new Set([
-    ...VERTICAL_IDS.flatMap((vertical) =>
+  new Set(
+    CREATABLE_PRESET_IDS.flatMap((presetId) =>
       buildWorkspaceSidebarZones({
-        vertical,
+        presetId,
         addons: [...GROWTH_ADDON_IDS],
         isTeam: true,
         canManage: true,
-      }).flatMap((zone) => zone.items.map((item) => item.tab)),
+      }).flatMap((entry) => entry.items.map((item) => item.tab)),
     ),
-    ...GROWTH_ADDON_IDS.map((id) => GROWTH_ADDONS[id].tab),
-    'conexoes',
-    'workspace-settings',
-  ]),
+  ),
 );
-
-/** Seções padrão (usadas apenas como fallback visual antes da carga da sessão). */
-export const sidebarSections: readonly (readonly SidebarItem[])[] = buildWorkspaceSidebarZones({
-  vertical: 'agenda',
-  addons: [],
-  isTeam: false,
-  canManage: false,
-}).map((zone) => zone.items);

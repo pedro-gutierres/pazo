@@ -1,25 +1,41 @@
-import { CheckIcon, ChevronIcon, PlusIcon, WorkspaceIcon } from '../components/icons';
+import { CheckIcon, ChevronIcon, WorkspaceIcon } from '../components/icons';
 import type { SidebarWorkspace } from './workspaces';
 
 export type WorkspaceSelectorProps = {
   workspaces: SidebarWorkspace[] | null;
   selected: SidebarWorkspace | undefined;
   open: boolean;
-  canCreate: boolean;
   toggle: () => void;
   select: (slug: string) => void;
-  create: () => void;
 };
 
+/** Nome do negócio aberto; com 2 ou mais negócios, vira a troca rápida entre eles. */
 export function WorkspaceSelector({
   workspaces,
   selected,
   open,
-  canCreate,
   toggle,
   select,
-  create,
 }: WorkspaceSelectorProps) {
+  const name = selected ? selected.name || 'Meu negócio' : '';
+  const canSwitch = (workspaces?.length ?? 0) > 1;
+  const label = (
+    <>
+      <span id="sidebarWsIcon" class="pz-ws-icon" aria-hidden="true">
+        <WorkspaceIcon active={Boolean(selected)} class="pz-nav-icon" />
+      </span>
+      <span id="sidebarWsLabel" class="pz-ws-label">
+        {name}
+      </span>
+    </>
+  );
+  if (!canSwitch) {
+    return (
+      <div id="sidebarWorkspaceBtn" class="pz-ws-button" title={name}>
+        {label}
+      </div>
+    );
+  }
   return (
     <>
       <button
@@ -32,12 +48,7 @@ export function WorkspaceSelector({
         title="Trocar de negócio"
         onClick={toggle}
       >
-        <span id="sidebarWsIcon" class="pz-ws-icon" aria-hidden="true">
-          <WorkspaceIcon active={Boolean(selected)} class="pz-nav-icon" />
-        </span>
-        <span id="sidebarWsLabel" class="pz-ws-label">
-          {selected ? selected.name || 'Meu negócio' : 'Selecione um negócio'}
-        </span>
+        {label}
         <span
           id="sidebarWsChevron"
           class="pz-ws-chevron"
@@ -64,18 +75,6 @@ export function WorkspaceSelector({
               </button>
             );
           })}
-          {workspaces?.length === 0 && <p class="pz-ws-empty">Nenhum negócio encontrado.</p>}
-        </div>
-        <div id="sidebarCreateWorkspaceWrap" class="pz-ws-create" hidden={!canCreate}>
-          <button
-            id="sidebarBtnCreateWorkspace"
-            type="button"
-            class="pz-ws-option"
-            onClick={create}
-          >
-            <PlusIcon />
-            <span>Criar novo negócio</span>
-          </button>
         </div>
       </div>
     </>

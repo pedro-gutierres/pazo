@@ -6,14 +6,16 @@ import {
   type CreationStepResult,
   type CreationTurn,
 } from '../../app/business-creation-contract';
-import { ApiError, apiJson } from '../core/fetch';
-import { reportError } from '../core/report';
 import {
-  availableWorkspaces,
-  loadSidebarWorkspaces,
-  navigateToWorkspace,
-  workspaceHomeUrl,
-} from '../core/workspaces';
+  accountOverviewPath,
+  businessCreationPath,
+  isBusinessCreationPath,
+} from '../../shared/dashboard-navigation';
+import { dashboardContext } from '../core/context';
+import { ApiError, apiJson } from '../core/fetch';
+import { currentUser } from '../core/state';
+import { reportError } from '../core/report';
+import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHomeUrl } from '../core/workspaces';
 
 // Perguntas de criação do negócio: uma por tela, conduzidas pelo servidor. O painel guarda a
 // conversa e a reenvia inteira a cada passo; quem decide o que perguntar e o que montar é o
@@ -66,9 +68,42 @@ function patch(next: Partial<CreationState>) {
   creationState.value = { ...creationState.value, ...next };
 }
 
+/** Quem abriu as perguntas a partir de outra tela: fechar volta para ela pelo histórico. */
+let pushedCreationUrl = false;
+
+function creationUserSlug() {
+  return dashboardContext?.userSlug || currentUser.value?.slug;
+}
+
+/** As perguntas têm endereço próprio (`/<conta>/novo-negocio`), que pode ser aberto direto. */
 export function openBusinessCreation() {
   if (creationState.value.pending) return;
   creationState.value = { ...closed, open: true };
+  if (typeof location === 'undefined' || isBusinessCreationPath(location.pathname)) return;
+  const path = businessCreationPath(creationUserSlug());
+  if (path === '/home') return;
+  history.pushState(null, '', path);
+  pushedCreationUrl = true;
+}
+
+function leaveCreationUrl() {
+  if (typeof location === 'undefined' || !isBusinessCreationPath(location.pathname)) return;
+  if (pushedCreationUrl) {
+    pushedCreationUrl = false;
+    history.back();
+    return;
+  }
+  history.replaceState(null, '', accountOverviewPath(creationUserSlug()));
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    if (!isBusinessCreationPath(location.pathname)) pushedCreationUrl = false;
+    const state = creationState.value;
+    if (state.open && state.mode === 'create' && !isBusinessCreationPath(location.pathname)) {
+      creationState.value = closed;
+    }
+  });
 }
 
 /** "Não era bem isso? Conte de novo": só para negócio ainda vazio, do próprio titular. */
@@ -79,7 +114,9 @@ export function openBusinessRebuild(slug: string) {
 
 export function closeBusinessCreation() {
   if (creationState.value.pending) return;
+  const { mode } = creationState.value;
   creationState.value = closed;
+  if (mode === 'create') leaveCreationUrl();
 }
 
 export function restartBusinessCreation() {
@@ -191,8 +228,7 @@ async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
     let planUrl = '';
     if (error instanceof ApiError && error.code === 'WORKSPACE_LIMIT_REACHED') {
       await loadSidebarWorkspaces();
-      const own = availableWorkspaces.value?.find((workspace) => workspace.is_owner);
-      planUrl = workspaceHomeUrl(own?.slug, '#plan');
+      planUrl = accountOverviewPath(creationUserSlug()) + '#plan';
     }
     reportError('[BUSINESS_CREATION_FINISH]', error, 'warn');
     // A última resposta volta ao campo para tentar de novo.

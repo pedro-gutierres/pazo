@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import type { Overview, OverviewWorkspace } from '../../app/overview-contract';
 import { connectionTab } from '../../shared/dashboard-navigation';
 import type { SupportedChannel } from '../../shared/types';
@@ -21,16 +20,13 @@ export type OverviewState = {
   overview: Overview | null;
   status: string;
   error: boolean;
-  period: string;
-  search: string;
-  filter: string;
+  /** O titular pode criar negócios (fora do portal de uma equipe). */
+  canCreate: boolean;
   quota: OverviewQuota | null;
 };
 
 export type OverviewActions = {
-  onPeriod: (period: string) => void;
-  onSearch: (search: string) => void;
-  onFilter: (filter: string) => void;
+  onCreate: () => void;
   onQuota: (slug: string) => void;
   onQuotaInput: (limit: string) => void;
   onQuotaSave: () => void;
@@ -43,9 +39,7 @@ export const initialOverviewState: OverviewState = {
   overview: null,
   status: '',
   error: false,
-  period: '30d',
-  search: '',
-  filter: '',
+  canCreate: false,
   quota: null,
 };
 
@@ -87,51 +81,6 @@ export function workspacePath(userSlug: string, slug: string, tab?: string) {
 
 export const connectionPath = (userSlug: string, slug: string, channel: SupportedChannel) =>
   workspacePath(userSlug, slug, connectionTab(channel));
-
-export function visibleOverviewRows(overview: Overview, query: string, filter: string) {
-  const search = query.toLocaleLowerCase('pt-BR').trim();
-  const alerts = new Set(overview.alerts.map((alert) => alert.slug));
-  return overview.workspaces.filter(
-    (row) =>
-      row.name.toLocaleLowerCase('pt-BR').includes(search) &&
-      (filter !== 'alerts' || alerts.has(row.slug)) &&
-      (filter !== 'connected' ||
-        overviewChannels.some((channel) => row[channel] === 'connected')) &&
-      (filter !== 'paused' || row.ai_paused),
-  );
-}
-
-export function OverviewPanel({
-  id,
-  title,
-  hidden,
-  tools,
-  children,
-}: {
-  id?: string;
-  title: string;
-  hidden?: boolean;
-  tools?: ComponentChildren;
-  children: ComponentChildren;
-}) {
-  const heading = (id ?? title.replace(/\W+/g, '')) + 'Heading';
-  return (
-    <section
-      id={id}
-      hidden={hidden}
-      aria-labelledby={heading}
-      class="flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5"
-    >
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <h2 id={heading} class="m-0 mr-auto text-base font-semibold text-pz-ink">
-          {title}
-        </h2>
-        {tools}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 export function UsageMeter({
   used,

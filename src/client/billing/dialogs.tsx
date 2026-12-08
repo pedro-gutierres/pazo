@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { cx } from '../components';
 import { pz } from '../../shared/pz-classes';
-import { checkoutDialog, paymentMethodDialog } from './dialog-state';
+import { cx } from '../components';
 import { closeBillingCheckoutModal, submitBillingCheckout } from './checkout';
+import { checkoutDialog, paymentMethodDialog } from './dialog-state';
 import { closePaymentMethodModal, submitPaymentMethodModal } from './payment-method';
 
 interface PaymentDialogProps {

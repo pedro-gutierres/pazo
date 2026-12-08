@@ -976,7 +976,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     200,
   );
 
-  // 5. Verify legacy tables were dropped by migration 0005 and /api/workspaces exposes team_structure + hasTeamDirectory
+  // 5. Verify legacy tables were dropped by migration 0005 and /api/workspaces exposes team_structure
   const legacyTables = await db
     .prepare(
       "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('workspace_members','workspace_invites')",
@@ -984,7 +984,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     .all();
   assert.equal(legacyTables.results.length, 0);
 
-  // Owner A revoked their only member and has no invites/team_structure='team' -> hasTeamDirectory=false
+  // Owner A revoked their only member: o negócio dele volta a ser de uma pessoa só.
   const ownerAWsBefore = (await (
     await worker.fetch(
       new Request('https://pazo.dev/api/workspaces', {
@@ -993,7 +993,6 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
       env,
     )
   ).json()) as any;
-  assert.equal(ownerAWsBefore.hasTeamDirectory, false);
   assert.equal(ownerAWsBefore.workspaces[0].team_structure, 'solo');
 
   // Duas pessoas ativas aparecem como equipe em /api/workspaces.
@@ -1013,15 +1012,4 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     ownerAWsAfter.workspaces.some((w: any) => w.id === wsA1.id && w.team_structure === 'team'),
     true,
   );
-
-  // Owner B still has Marina as active member -> hasTeamDirectory=true
-  const ownerBWs = (await (
-    await worker.fetch(
-      new Request('https://pazo.dev/api/workspaces', {
-        headers: { 'X-Requested-With': 'Pazo', cookie: ownerB.cookie },
-      }),
-      env,
-    )
-  ).json()) as any;
-  assert.equal(ownerBWs.hasTeamDirectory, true);
 });
