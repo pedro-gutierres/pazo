@@ -28,12 +28,15 @@ function badge(status: WorkspaceIntegration['status']) {
 }
 
 /**
- * De quem é a ligação que o cartão mostra. Google com uma pessoa só: a agenda dela. Com duas
- * ou mais, cada pessoa conecta em Equipe e o cartão cuida da agenda geral do negócio.
+ * De quem é a ligação que o cartão mostra. Google com uma pessoa só: a agenda dela, a não ser
+ * que a agenda geral do negócio já esteja ligada (ela segue à vista para poder desconectar).
+ * Com duas ou mais, cada pessoa conecta em Equipe e o cartão cuida da agenda geral.
  */
 function cardTarget(item: WorkspaceIntegration) {
   const people = item.provider === 'google_calendar' ? (item.people ?? []) : [];
   if (people.length >= 2) return { view: item, personId: null, general: true };
+  if (people.length && item.status !== 'disconnected')
+    return { view: item, personId: null, general: false };
   const person = people[0];
   if (!person) return { view: item, personId: undefined, general: false };
   return {

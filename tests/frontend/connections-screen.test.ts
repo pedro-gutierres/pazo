@@ -331,3 +331,29 @@ test('Google Agenda com duas pessoas: cada uma em Equipe e a agenda geral no car
     dom.cleanup();
   }
 });
+
+test('Google Agenda com uma pessoa e a agenda geral ligada: o cartão mostra a agenda geral', () => {
+  const dom = preactDom();
+  try {
+    const calls: string[] = [];
+    const item: WorkspaceIntegration = {
+      provider: 'google_calendar',
+      status: 'connected',
+      account: 'barbearia@gmail.com',
+      settings: null,
+      people: [{ person_id: 7, name: 'Bia', status: 'disconnected', account: null }],
+    };
+    render(
+      h(ConnectionsScreen, { ...baseProps({ calls, integrations: { integrations: [item] } }) }),
+      dom.container,
+    );
+    const card = dom.document.getElementById('integrationCard-google_calendar')!;
+    assert.match(card.textContent!, /Conta barbearia@gmail\.com/);
+    Array.from(card.querySelectorAll('button'))
+      .find((b) => /Desconectar/.test(b.textContent!))!
+      .click();
+    assert.deepEqual(calls, ['disconnect:google_calendar:null']);
+  } finally {
+    dom.cleanup();
+  }
+});
