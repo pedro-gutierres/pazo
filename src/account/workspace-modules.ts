@@ -1,5 +1,5 @@
 import { businessVerticals, type PresetId } from '../shared/business-presets';
-import { isGrowthAddonId, type GrowthAddonId } from '../shared/vertical-contract';
+import { type GrowthAddonId, isGrowthAddonId } from '../shared/vertical-contract';
 
 export const defaultWorkspaceModules = {
   agenda: true,
@@ -30,6 +30,31 @@ export function validModulePatch(value: unknown): value is Partial<WorkspaceModu
 /** Subconsulta JSON ordenada das ferramentas ligadas em `business_addons`. */
 export function businessAddonsJsonSql(tenantExpr: string) {
   return `(SELECT coalesce(json_group_array(a.addon ORDER BY a.addon),'[]') FROM business_addons a WHERE a.tenant_id=${tenantExpr})`;
+}
+
+/**
+ * Tipo do negócio (modelo, nicho e ferramentas) como JSON, para as gravações que conferem se
+ * nada mudou. O `json()` em volta da lista é obrigatório: sem ele, o resultado de uma
+ * subconsulta vira lista aninhada numa versão do SQLite (a do D1) e texto em outra, e a
+ * comparação com `businessKindSnapshot` falha sempre na produção.
+ */
+export function businessKindJsonSql(alias: string) {
+  return `json_array(${alias}.vertical,${alias}.niche_template,json(${businessAddonsJsonSql(`${alias}.id`)}))`;
+}
+
+/** O mesmo valor de `businessKindJsonSql`, montado a partir do negócio já carregado. */
+export function businessKindSnapshot(tenant: {
+  vertical: string;
+  niche_template?: string | null;
+  addons_snapshot?: string;
+}): string {
+  let addons: unknown = [];
+  try {
+    addons = JSON.parse(tenant.addons_snapshot || '[]');
+  } catch {
+    addons = [];
+  }
+  return JSON.stringify([tenant.vertical, tenant.niche_template ?? null, addons]);
 }
 
 export function parseBusinessAddons(raw: unknown): GrowthAddonId[] {

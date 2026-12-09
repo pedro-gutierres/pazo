@@ -1,13 +1,14 @@
+import { businessKindSnapshot } from '../account';
 import {
+  type AttendanceActivationInput,
   activationConnectionFields,
   enableChannelAttendance,
   loadWorkspaceAttendance,
   pauseChannelAttendance,
-  type AttendanceActivationInput,
 } from '../attendance';
 import {
-  instagramAccountForWorkspace,
   type InstagramAccount,
+  instagramAccountForWorkspace,
   type SupportedChannel,
 } from '../channels';
 import { ruleReference } from '../rules';
@@ -82,11 +83,7 @@ function buildConfigurationSnapshot(tenant: Tenant, userId: number) {
     tenant.business_profile,
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
-    JSON.stringify([
-      tenant.vertical,
-      tenant.niche_template ?? null,
-      tenant.addons_snapshot ?? '[]',
-    ]),
+    businessKindSnapshot(tenant),
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
     tenant.attendance_settings_snapshot ?? null,

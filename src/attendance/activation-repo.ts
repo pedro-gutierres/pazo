@@ -1,4 +1,4 @@
-import { activePeopleCountSql, businessAddonsJsonSql, teamMemberHasWorkspaceSql } from '../account';
+import { activePeopleCountSql, businessKindJsonSql, teamMemberHasWorkspaceSql } from '../account';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type SupportedChannel } from '../channels';
 import { allRuleClosersActiveSql, channelRuleIdSql } from '../rules';
@@ -8,7 +8,7 @@ import { attendanceSettingsJsonSql } from './attendance-settings-repo';
 const canManage = `(t.owner_user_id=?2 OR ${teamMemberHasWorkspaceSql('t', '?2', "'admin'")})`;
 const sameConfig = (attendanceSelectionSql: string) =>
   `t.business_profile IS ?3 AND ${catalogItemsJsonSql('t.id')} IS ?4 AND ${channelSettingsJsonSql('t.id')} IS ?5
-    AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ?6
+    AND ${businessKindJsonSql('t')} IS ?6
     AND (SELECT ac.agenda_ready_at FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ?7
     AND (SELECT ac.schedule_mode FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ?8
     AND ${attendanceSettingsJsonSql('t.id')} IS ?9

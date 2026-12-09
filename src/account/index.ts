@@ -197,6 +197,8 @@ export {
 } from './people-repo';
 export {
   businessAddonsJsonSql,
+  businessKindJsonSql,
+  businessKindSnapshot,
   parseBusinessAddons,
   parseWorkspaceModules,
   type WorkspaceModules,

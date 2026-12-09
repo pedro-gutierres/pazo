@@ -1,4 +1,4 @@
-import { activePeopleCountSql, businessAddonsJsonSql } from '../account';
+import { activePeopleCountSql, businessKindJsonSql, businessKindSnapshot } from '../account';
 import { attendanceSettingsJsonSql } from '../attendance';
 import { catalogItemsJsonSql } from '../catalog';
 import { channelSettingsJsonSql, type InstagramAccount, type SupportedChannel } from '../channels';
@@ -31,11 +31,7 @@ export function attendanceSnapshot(tenant: Tenant, instagram: InstagramAccount |
     tenant.business_profile,
     tenant.catalog_snapshot,
     tenant.channels_snapshot,
-    JSON.stringify([
-      tenant.vertical,
-      tenant.niche_template ?? null,
-      tenant.addons_snapshot ?? '[]',
-    ]),
+    businessKindSnapshot(tenant),
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
     whatsapp
@@ -71,7 +67,7 @@ export function sameAttendanceSnapshot(start: number) {
   return `t.business_profile IS ${parameter(0)}
     AND ${catalogItemsJsonSql('t.id')} IS ${parameter(1)}
     AND ${channelSettingsJsonSql('t.id')} IS ${parameter(2)}
-    AND json_array(t.vertical,t.niche_template,${businessAddonsJsonSql('t.id')}) IS ${parameter(3)}
+    AND ${businessKindJsonSql('t')} IS ${parameter(3)}
     AND (SELECT ac.agenda_ready_at FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ${parameter(4)}
     AND (SELECT ac.schedule_mode FROM agenda_config ac WHERE ac.tenant_id=t.id) IS ${parameter(5)}
     AND (SELECT json_array(w.account_id,w.ai_version,w.ai_enabled,w.generation,w.access_token_enc,
