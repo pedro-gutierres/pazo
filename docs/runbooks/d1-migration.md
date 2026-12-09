@@ -62,7 +62,7 @@ O workflow de publicação por tag não aplica migrações por padrão. Na execu
 ### Confirmação de atendimento, etapa de qualificação e pagamentos informados
 
 Os scripts abaixo descrevem versões anteriores à adoção de `charges`. Use-os apenas na cópia
-de um D1 que ainda precise passar por essas versões no roteiro de conversão. Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez e nesta ordem, antes do deploy, [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) [o ajuste da etapa de qualificação](d1-updates/crm-01-qualifying-stage.sql), que também marca a etapa "Qualificando" já existente, [o ajuste dos pagamentos informados](d1-updates/crm-02-payment-claims.sql), [o ajuste do ciclo do lead](d1-updates/crm-03-lead-cycle.sql) e [o ajuste da volta automática da IA](d1-updates/channels-01-ai-auto-resume.sql). Depois rode `npm run db:check:remote`.
+de um D1 que ainda precise passar por essas versões no roteiro de conversão. Para um D1 de pré-lançamento com o schema anterior, aplique uma única vez e nesta ordem, antes do deploy, [o ajuste de confirmação de atendimento](d1-updates/agenda-01-attendance-outcome.sql) [o ajuste da etapa de qualificação](d1-updates/crm-01-qualifying-stage.sql), que também marca a etapa "Qualificando" já existente, [o ajuste dos pagamentos informados](d1-updates/crm-02-payment-claims.sql), [o ajuste do ciclo do lead](d1-updates/crm-03-lead-cycle.sql) [o ajuste da volta automática da IA](d1-updates/channels-01-ai-auto-resume.sql) e [o ajuste do Google Agenda](d1-updates/agenda-02-google-calendar.sql). Depois rode `npm run db:check:remote`.
 
 ### Atendimento com Claude
 
