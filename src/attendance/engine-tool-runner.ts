@@ -1,4 +1,4 @@
-import { freeServiceSlots } from '../agenda';
+import { agendaLocalMinute, freeServiceSlots } from '../agenda';
 import { formatBookingTime } from '../catalog';
 import { qualificationSteps, ruleWhatsAppLink, supportSteps } from '../rules';
 import { validLocalDate } from '../shared/dates';
@@ -175,6 +175,14 @@ export async function executeEngineTool(
         state.lastToolFallback = 'Qual dia e horário você prefere para a reunião?';
         break;
       }
+      const meetingFrom = validLocalDate(preferredAt)
+        ? preferredAt.slice(0, 10)
+        : agendaLocalMinute(Date.now()).slice(0, 10);
+      await input.calendarBusy?.refresh({
+        from: meetingFrom,
+        to: addLocalDays(meetingFrom, 14),
+        live: false,
+      });
       const proposal = await runtime.proposeMeeting({
         preferredAt: validLocalDate(preferredAt) ? preferredAt : undefined,
         agreed,
@@ -222,6 +230,7 @@ export async function executeEngineTool(
         typeof args.professional_id === 'number' && Number.isInteger(args.professional_id)
           ? args.professional_id
           : undefined;
+      await input.calendarBusy?.refresh({ from: date, to: date, live: false });
       const free = await freeServiceSlots(
         env.DB,
         input.tenantId,
@@ -283,6 +292,9 @@ export async function executeEngineTool(
         typeof args.professional_id === 'number' && Number.isInteger(args.professional_id)
           ? args.professional_id
           : undefined;
+      // Antes de gravar, o Google é lido de novo: um compromisso marcado agora lá vale.
+      const day = scheduledAt.slice(0, 10);
+      await input.calendarBusy?.refresh({ from: day, to: day, live: true });
       const booking = await runtime.bookAppointment({
         offer: validService,
         inRule,
@@ -491,4 +503,9 @@ export async function executeEngineTool(
   }
 
   return { payload, isError, aborted };
+}
+
+function addLocalDays(day: string, days: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, date! + days)).toISOString().slice(0, 10);
 }

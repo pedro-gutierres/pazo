@@ -1,4 +1,5 @@
 import type { RequestPortalContext } from '../account';
+import { refreshCalendarBusyForDay } from '../app/integrations-calendar';
 import { requireSession } from '../app/workspace-session';
 import { canStillOperate } from '../app/workspace-readiness';
 import {
@@ -124,6 +125,7 @@ export async function handleAgendaRoutes(
     if (request.method === 'POST') {
       const body = await readJsonBody(request, createAppointmentBody, agendaBodyLimit);
       return guardRoute(tenantId, request, url, 'Erro ao criar agendamento.', async () => {
+        await refreshCalendarBusyForDay(env, tenantId, body.scheduledAt, true);
         const result = await createAgendaAppointment({
           db: env.DB,
           tenant: auth.tenant,
@@ -138,6 +140,7 @@ export async function handleAgendaRoutes(
     if (request.method === 'PATCH') {
       const body = await readJsonBody(request, updateAppointmentBody, agendaBodyLimit);
       return guardRoute(tenantId, request, url, 'Erro ao atualizar agendamento.', async () => {
+        await refreshCalendarBusyForDay(env, tenantId, body.scheduledAt, true);
         const result = await updateAgendaAppointment({
           db: env.DB,
           tenant: auth.tenant,
@@ -161,6 +164,7 @@ export async function handleAgendaRoutes(
     const auth = await requireSession(request, env, portal);
     if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido' }, 405);
     const query = parseAppointmentConflictQuery(url.searchParams);
+    await refreshCalendarBusyForDay(env, auth.session.tenantId, query.date, false);
     return jsonResponse(
       (await checkAgendaConflict(env.DB, auth.tenant, query)) satisfies AppointmentConflictResponse,
     );

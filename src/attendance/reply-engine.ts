@@ -18,6 +18,7 @@ import { qualificationSteps, resolveAttendance, type ResolvedRule } from '../rul
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { logInfo, logWarn } from '../shared/log';
 import type { BotConfig, ChannelReplyJob, Env, Tenant } from '../shared/types';
+import type { CalendarBusyPort } from '../shared/calendar-busy-contract';
 import type { OnlinePaymentPort } from '../shared/online-payment-contract';
 import type { RegisteredAttendance } from '../shared/vertical-contract';
 
@@ -33,6 +34,12 @@ export type ResolveOnlinePayment = (
   env: Env,
   tenant: Tenant,
 ) => Promise<OnlinePaymentPort | undefined>;
+
+/** Ocupado das agendas de fora do negócio (só com agenda ligada); vem de `src/app/`. */
+export type ResolveCalendarBusy = (
+  env: Env,
+  tenant: Tenant,
+) => Promise<CalendarBusyPort | undefined>;
 import { attendanceBehavior, readAttendanceSettings } from './attendance-settings-repo';
 import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
@@ -115,6 +122,7 @@ export async function generateReplyDelivery(
     checkCurrent: () => Promise<{ conversation: ChannelConversation } | null>;
     resolveRegistered?: ResolveRegisteredAttendance;
     resolveOnlinePayment?: ResolveOnlinePayment;
+    resolveCalendarBusy?: ResolveCalendarBusy;
     contactId?: string | null;
   },
 ): Promise<Delivery | null> {
@@ -180,6 +188,7 @@ export async function generateReplyDelivery(
       qualify && rule ? await readQualification(env.DB, tenant.id, job.conversationId, rule) : null;
     const professionals = canBookAny ? await listProfessionals(env.DB, tenant.id, true) : [];
     const onlinePayment = await hooks?.resolveOnlinePayment?.(env, tenant);
+    const calendarBusy = canBookAny ? await hooks?.resolveCalendarBusy?.(env, tenant) : undefined;
     const runtime = createProductionRuntime({
       env,
       job,
@@ -214,6 +223,7 @@ export async function generateReplyDelivery(
         scheduleMode: tenant.schedule_mode,
         registered: hooks?.resolveRegistered?.(tenant, rule, config, allowCatalogActions),
         onlinePayment,
+        calendarBusy,
         returningCustomer,
         customerProfile: returningCustomer
           ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)

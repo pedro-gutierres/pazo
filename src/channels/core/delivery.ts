@@ -281,6 +281,7 @@ export async function processReply(
           checkCurrent: () => currentReply(env, job, run, expected, runtime),
           resolveRegistered: runtime.resolveRegistered,
           resolveOnlinePayment: runtime.resolveOnlinePayment,
+          resolveCalendarBusy: runtime.resolveCalendarBusy,
           contactId: context.conversation.contact_id ?? null,
         },
       );

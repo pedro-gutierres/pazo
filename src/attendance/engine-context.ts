@@ -1,3 +1,4 @@
+import type { CalendarBusyPort } from '../shared/calendar-busy-contract';
 import type { OnlinePaymentLink, OnlinePaymentPort } from '../shared/online-payment-contract';
 import type { WorkspaceModules } from '../account';
 import { agendaLocalMinute } from '../agenda';
@@ -126,6 +127,8 @@ export interface AttendanceEngineInput {
   registered?: RegisteredAttendance;
   /** Cobrança online (link com Pix e cartão); só com o serviço de pagamento ligado. */
   onlinePayment?: OnlinePaymentPort;
+  /** Ocupado de agendas de fora (Google); só com agenda ligada. O simulador não recebe. */
+  calendarBusy?: CalendarBusyPort;
   settings?: AttendanceSettings;
   promptSettings?: AttendanceSettings;
   promptRule?: AttendanceDefinition | null;

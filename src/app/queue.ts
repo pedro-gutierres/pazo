@@ -12,6 +12,7 @@ import { logError } from '../shared/log';
 import type { Env, QueueJob } from '../shared/types';
 import { registeredAttendance } from './attendance-registration';
 import { getTenantById } from './tenant-repo';
+import { resolveCalendarBusy } from './integrations-calendar';
 import { resolveOnlinePayment } from './online-payments';
 import { commercialAccess } from './workspace-readiness';
 
@@ -26,6 +27,7 @@ const pipelineRuntime = {
   ) => commercialAccess(tenant, now, channel, instagram, rule).can_operate,
   resolveRegistered: registeredAttendance,
   resolveOnlinePayment: resolveOnlinePayment,
+  resolveCalendarBusy: resolveCalendarBusy,
 };
 
 export async function handleQueue(

@@ -1,5 +1,6 @@
 import {
   loadChannelAttendance,
+  type ResolveCalendarBusy,
   type ResolveOnlinePayment,
   type ResolveRegisteredAttendance,
 } from '../../attendance';
@@ -28,6 +29,7 @@ export interface ChannelPipelineRuntime {
   ) => boolean;
   resolveRegistered: ResolveRegisteredAttendance;
   resolveOnlinePayment?: ResolveOnlinePayment;
+  resolveCalendarBusy?: ResolveCalendarBusy;
 }
 import {
   channelAccountExternalId,

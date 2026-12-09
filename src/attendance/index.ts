@@ -38,6 +38,7 @@ export {
 export { conversationQualification } from './qualification-repo';
 export {
   generateReplyDelivery,
+  type ResolveCalendarBusy,
   type ResolveOnlinePayment,
   type ResolveRegisteredAttendance,
 } from './reply-engine';
