@@ -45,7 +45,10 @@ export async function externalBusyFreshness(
   return row && row.n === new Set(days).size ? row.oldest : null;
 }
 
-/** Ocupado das pessoas pedidas e da agenda geral entre dois dias (inclusive). */
+/**
+ * Ocupado das pessoas pedidas e da agenda geral entre dois dias (inclusive). Só vale o de
+ * agendas ligadas agora: desconectada ou sem acesso, o guardado deixa de fechar horários.
+ */
 export async function listExternalBusy(
   db: D1Database,
   tenantId: string,
@@ -54,9 +57,12 @@ export async function listExternalBusy(
   toDay: string,
 ): Promise<ExternalBusyRow[]> {
   const { results } = await db
-    .prepare(`SELECT person_id,day,intervals_json FROM agenda_external_busy
-      WHERE tenant_id=?1 AND day>=?2 AND day<=?3
-        AND (person_id IS NULL OR person_id IN (SELECT value FROM json_each(?4)))`)
+    .prepare(`SELECT b.person_id,b.day,b.intervals_json FROM agenda_external_busy b
+      WHERE b.tenant_id=?1 AND b.day>=?2 AND b.day<=?3
+        AND (b.person_id IS NULL OR b.person_id IN (SELECT value FROM json_each(?4)))
+        AND EXISTS (SELECT 1 FROM integration_connections c WHERE c.tenant_id=b.tenant_id
+          AND c.provider='google_calendar' AND c.person_id IS b.person_id
+          AND c.status='connected')`)
     .bind(tenantId, fromDay, toDay, JSON.stringify(personIds))
     .all<ExternalBusyRow>();
   return results;

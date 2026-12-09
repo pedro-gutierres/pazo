@@ -154,7 +154,7 @@ test('desconectar revoga no Google', async (t) => {
   assert.equal(new URLSearchParams(fake.calls[0]!.body ?? '').get('token'), '1//renovacao-falsa');
 });
 
-test('o ocupado vem só com horários: nada de título, e sem os eventos do Pazo', async (t) => {
+test('o ocupado vem só com horários: nada de título, e sem os eventos do Pazo deste negócio', async (t) => {
   const { rt, fake } = runtime(t, [
     {
       method: 'GET',
@@ -170,9 +170,12 @@ test('o ocupado vem só com horários: nada de título, e sem os eventos do Pazo
   const busy = await listGoogleBusy(rt, 'ya29.acesso', {
     timeMin: '2030-01-07T00:00:00-03:00',
     timeMax: '2030-01-10T00:00:00-03:00',
+    tenantId: 't1',
   });
   assert.deepEqual(busy, [
     { kind: 'time', start: '2030-01-07T10:00:00-03:00', end: '2030-01-07T11:00:00-03:00' },
+    // Horário marcado pelo Pazo de outro negócio na mesma conta ocupa como qualquer outro.
+    { kind: 'time', start: '2030-01-09T15:00:00-03:00', end: '2030-01-09T16:00:00-03:00' },
     { kind: 'day', start: '2030-01-08', end: '2030-01-09' },
     { kind: 'time', start: '2030-01-07T20:00:00Z', end: '2030-01-07T21:00:00Z' },
   ]);
@@ -191,6 +194,7 @@ test('o ocupado vem só com horários: nada de título, e sem os eventos do Pazo
 const EVENT = {
   appointmentId: 41,
   connectionId: 3,
+  tenantId: 't1',
   summary: 'Corte — Ana',
   startLocal: '2030-01-07 09:00',
   endLocal: '2030-01-07 09:30',
@@ -210,7 +214,7 @@ test('evento novo nasce com id fixo, horário local e a etiqueta do Pazo', async
     description: 'Marcado pelo Pazo.',
     start: { dateTime: '2030-01-07T09:00:00', timeZone: 'America/Sao_Paulo' },
     end: { dateTime: '2030-01-07T09:30:00', timeZone: 'America/Sao_Paulo' },
-    extendedProperties: { private: { pazo_appointment: '41' } },
+    extendedProperties: { private: { pazo_appointment: '41', pazo_tenant: 't1' } },
   });
 });
 

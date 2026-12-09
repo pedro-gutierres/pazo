@@ -80,8 +80,15 @@ function setup(t: TestContext) {
         .get(id),
     } as ProfessionalRecord;
   };
-  const busy = (personId: number | null, day: string, intervals: Array<[string, string]>) =>
-    saveExternalBusyDays(d1, 't', personId, new Map([[day, intervals]]), 1_000);
+  // O ocupado guardado só vale enquanto a agenda está ligada.
+  const busy = (personId: number | null, day: string, intervals: Array<[string, string]>) => {
+    db.sqlite
+      .prepare(`INSERT INTO integration_connections(tenant_id,provider,person_id,external_account_id,status,created_at,
+        updated_at) SELECT 't','google_calendar',?1,'conta','connected',1,1 WHERE NOT EXISTS (SELECT 1
+        FROM integration_connections WHERE person_id IS ?1)`)
+      .run(personId);
+    return saveExternalBusyDays(d1, 't', personId, new Map([[day, intervals]]), 1_000);
+  };
   return { db, d1, professional, busy };
 }
 

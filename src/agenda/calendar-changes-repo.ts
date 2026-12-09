@@ -26,7 +26,8 @@ export async function deleteCalendarChanges(db: D1Database, ids: number[]) {
 
 /**
  * Anota os agendamentos não cancelados entre `fromLocal` e `toLocal` (de uma pessoa, ou de
- * todas com `personId` nulo), para irem ao Google de quem acabou de conectar.
+ * todas com `personId` nulo), para irem ao Google de quem acabou de conectar. Anota também os
+ * que já estão no Google dessa ligação: o que mudou enquanto ela estava sem acesso é acertado.
  */
 export async function queueUpcomingCalendarChanges(
   db: D1Database,
@@ -35,10 +36,17 @@ export async function queueUpcomingCalendarChanges(
   fromLocal: string,
   toLocal: string,
 ) {
-  await db
-    .prepare(`INSERT INTO agenda_calendar_changes(tenant_id,appointment_id)
-      SELECT tenant_id,id FROM appointments WHERE tenant_id=?1 AND status!='canceled'
-        AND scheduled_at>=?2 AND scheduled_at<?3 AND (?4 IS NULL OR professional_id=?4)`)
-    .bind(tenantId, fromLocal, toLocal, personId)
-    .run();
+  await db.batch([
+    db
+      .prepare(`INSERT INTO agenda_calendar_changes(tenant_id,appointment_id)
+        SELECT tenant_id,id FROM appointments WHERE tenant_id=?1 AND status!='canceled'
+          AND scheduled_at>=?2 AND scheduled_at<?3 AND (?4 IS NULL OR professional_id=?4)`)
+      .bind(tenantId, fromLocal, toLocal, personId),
+    db
+      .prepare(`INSERT INTO agenda_calendar_changes(tenant_id,appointment_id)
+        SELECT c.tenant_id,e.appointment_id FROM integration_calendar_events e
+          JOIN integration_connections c ON c.id=e.connection_id
+        WHERE c.tenant_id=?1 AND c.provider='google_calendar' AND c.person_id IS ?2`)
+      .bind(tenantId, personId),
+  ]);
 }

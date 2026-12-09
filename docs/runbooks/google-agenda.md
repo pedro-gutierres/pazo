@@ -14,8 +14,8 @@ com uma conta de teste.
   painel mostra "Deixe marcada a opção da agenda para conectar."
 - **Ocupado do Google fecha horários no Pazo.** Antes de oferecer ou marcar um horário, o Pazo
   lê os eventos da agenda principal só com início, fim, `status` e `transparency` (máscara de
-  campos; título e detalhes nunca são pedidos). Eventos livres, cancelados e os que o próprio Pazo
-  criou ficam de fora. O resultado fica em `agenda_external_busy` por até 5 minutos (ao marcar, o
+  campos; título e detalhes nunca são pedidos). Eventos livres, cancelados e os que o Pazo criou para
+  este mesmo negócio ficam de fora. O resultado fica em `agenda_external_busy` por até 5 minutos (ao marcar, o
   Pazo sempre lê de novo). Se o Google falhar, a agenda segue só com os horários do Pazo.
 - **Horário marcado no Pazo vai para o Google.** Gatilhos em `appointments` anotam cada mudança
   em `agenda_calendar_changes`; o cron de minuto leva cada uma ao Google como chamada com nova

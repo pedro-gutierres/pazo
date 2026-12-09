@@ -9,6 +9,10 @@ export const GOOGLE_BUSY_FIELDS =
   'items(id,status,transparency,start,end,extendedProperties/private),nextPageToken';
 /** Etiqueta privada que marca os eventos criados pelo Pazo. */
 export const PAZO_APPOINTMENT_PROPERTY = 'pazo_appointment';
+/** Etiqueta privada com o negócio: na mesma conta, o horário de outro negócio ocupa. */
+export const PAZO_TENANT_PROPERTY = 'pazo_tenant';
+/** Quem espera o ocupado é o cliente na conversa: sem novas tentativas e com pouco tempo. */
+const BUSY_TIMEOUT_MS = 3_000;
 const MAX_PAGES = 10;
 
 /** Um período ocupado: com hora (RFC3339, como o Google mandou) ou dias inteiros (fim exclusivo). */
@@ -34,9 +38,10 @@ interface GoogleEventsPage {
   nextPageToken?: string;
 }
 
-function busyItem(item: GoogleEventItem): GoogleBusyItem | null {
+function busyItem(item: GoogleEventItem, tenantId: string): GoogleBusyItem | null {
   if (item.status === 'cancelled' || item.transparency === 'transparent') return null;
-  if (item.extendedProperties?.private?.[PAZO_APPOINTMENT_PROPERTY]) return null;
+  const own = item.extendedProperties?.private;
+  if (own?.[PAZO_APPOINTMENT_PROPERTY] && own[PAZO_TENANT_PROPERTY] === tenantId) return null;
   if (item.start?.dateTime && item.end?.dateTime)
     return { kind: 'time', start: item.start.dateTime, end: item.end.dateTime };
   if (item.start?.date && item.end?.date)
@@ -48,7 +53,7 @@ function busyItem(item: GoogleEventItem): GoogleBusyItem | null {
 export async function listGoogleBusy(
   runtime: IntegrationRuntime,
   accessToken: string,
-  range: { timeMin: string; timeMax: string },
+  range: { timeMin: string; timeMax: string; tenantId: string },
 ): Promise<GoogleBusyItem[]> {
   const busy: GoogleBusyItem[] = [];
   let pageToken: string | undefined;
@@ -67,9 +72,11 @@ export async function listGoogleBusy(
       operation: 'list_busy',
       url: url.toString(),
       bearer: accessToken,
+      timeoutMs: BUSY_TIMEOUT_MS,
+      retries: 0,
     });
     for (const item of data?.items ?? []) {
-      const entry = busyItem(item);
+      const entry = busyItem(item, range.tenantId);
       if (entry) busy.push(entry);
     }
     pageToken = data?.nextPageToken;
@@ -81,6 +88,7 @@ export async function listGoogleBusy(
 export interface GoogleEventInput {
   appointmentId: number;
   connectionId: number;
+  tenantId: string;
   summary: string;
   /** `AAAA-MM-DD HH:MM` no relógio do negócio. */
   startLocal: string;
@@ -105,7 +113,12 @@ function eventBody(input: GoogleEventInput) {
     description: 'Marcado pelo Pazo.',
     start: { dateTime: localDateTime(input.startLocal), timeZone: input.timeZone },
     end: { dateTime: localDateTime(input.endLocal), timeZone: input.timeZone },
-    extendedProperties: { private: { [PAZO_APPOINTMENT_PROPERTY]: String(input.appointmentId) } },
+    extendedProperties: {
+      private: {
+        [PAZO_APPOINTMENT_PROPERTY]: String(input.appointmentId),
+        [PAZO_TENANT_PROPERTY]: input.tenantId,
+      },
+    },
   };
 }
 

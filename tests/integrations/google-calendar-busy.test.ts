@@ -121,11 +121,24 @@ test('janela maior que 15 dias é cortada', async (t) => {
 });
 
 test('Google fora do ar: os horários saem só com o que o Pazo sabe', async (t) => {
-  const s = await setup(t, [
-    { method: 'GET', url: EVENTS, respond: { status: 503, body: {} }, times: 3 },
-  ]);
+  const s = await setup(t, [{ method: 'GET', url: EVENTS, respond: { status: 503, body: {} } }]);
   await refreshCalendarBusy(s.runtime, 't', { from: '2030-01-07', to: '2030-01-07', live: true });
   assert.equal((await s.times())?.length, 8);
+  assert.equal(s.fake.calls.length, 1, 'sem novas tentativas: quem espera é o cliente');
+  s.advance(60_000);
+  await refreshCalendarBusy(s.runtime, 't', { from: '2030-01-07', to: '2030-01-07', live: false });
+  assert.equal(s.fake.calls.length, 1, 'logo depois de falhar, não pergunta de novo');
+  s.fake.assertDone();
+});
+
+test('ligação sem acesso ou desconectada deixa de fechar horários com o que estava guardado', async (t) => {
+  const s = await setup(t, [{ method: 'GET', url: EVENTS, respond: busyAtTen }]);
+  await refreshCalendarBusy(s.runtime, 't', { from: '2030-01-07', to: '2030-01-07', live: false });
+  assert.equal((await s.times())?.length, 6);
+  for (const status of ['needs_reconnect', 'disconnected']) {
+    s.db.sqlite.prepare('UPDATE integration_connections SET status=?').run(status);
+    assert.equal((await s.times())?.length, 8, status);
+  }
 });
 
 test('acesso recusado pelo Google: a ligação pede novo login e a agenda segue', async (t) => {

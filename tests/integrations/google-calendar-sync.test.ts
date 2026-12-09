@@ -127,7 +127,7 @@ test('agendamento novo vai para o Google da pessoa, com título, horário local 
     description: 'Marcado pelo Pazo.',
     start: { dateTime: '2030-01-07T09:00:00', timeZone: 'America/Sao_Paulo' },
     end: { dateTime: '2030-01-07T09:30:00', timeZone: 'America/Sao_Paulo' },
-    extendedProperties: { private: { pazo_appointment: String(id) } },
+    extendedProperties: { private: { pazo_appointment: String(id), pazo_tenant: 't' } },
   });
   assert.deepEqual(s.mapped(), [{ connection_id: s.biaConnection, appointment_id: id }]);
   assert.deepEqual(await s.run(), [], 'nada pendente depois');
@@ -221,6 +221,29 @@ test('ligação desligada não recebe nada; ao conectar, os próximos horários 
     calls.map((call) => (call.body!.start as { dateTime: string }).dateTime),
     ['2030-01-07T09:00:00'],
   );
+});
+
+test('o que mudou enquanto a ligação pedia novo login é acertado ao conectar de novo', async (t) => {
+  const s = await setup(t);
+  const id = s.book(s.bia, 'Bia');
+  await s.run();
+  assert.equal(s.mapped().length, 1);
+  s.db.sqlite
+    .prepare(`UPDATE integration_connections SET status='needs_reconnect' WHERE id=?`)
+    .run(s.biaConnection);
+  s.db.sqlite.prepare(`UPDATE appointments SET status='canceled' WHERE id=?`).run(id);
+  await s.run();
+  assert.equal(s.mapped().length, 1, 'sem acesso, o evento fica lá');
+  s.db.sqlite
+    .prepare(`UPDATE integration_connections SET status='connected' WHERE id=?`)
+    .run(s.biaConnection);
+  await queueUpcomingForCalendar(s.env.DB, 't', s.bia, NOW);
+  const calls = await s.run();
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ['DELETE'],
+  );
+  assert.deepEqual(s.mapped(), []);
 });
 
 test('o painel recebe, no Google, cada pessoa com agenda e a ligação dela', async (t) => {

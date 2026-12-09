@@ -66,6 +66,19 @@ async function googleConnections(db: D1Database, tenantId: string) {
   );
 }
 
+/** Depois de uma falha, as leituras que não são para marcar esperam este tanto. */
+const CALENDAR_BUSY_FAILURE_PAUSE_MS = 2 * 60_000;
+/** Última falha de leitura por ligação, por banco (cada isolado do Worker tem a sua). */
+const busyFailures = new WeakMap<D1Database, Map<number, number>>();
+
+function failuresOf(db: D1Database) {
+  const known = busyFailures.get(db);
+  if (known) return known;
+  const failures = new Map<number, number>();
+  busyFailures.set(db, failures);
+  return failures;
+}
+
 async function refreshConnection(
   runtime: IntegrationRuntime,
   connection: IntegrationConnectionRow,
@@ -73,7 +86,10 @@ async function refreshConnection(
   live: boolean,
 ) {
   const tenantId = connection.tenant_id;
+  const failures = failuresOf(runtime.db);
   if (!live) {
+    const failedAt = failures.get(connection.id);
+    if (failedAt !== undefined && runtime.now() - failedAt < CALENDAR_BUSY_FAILURE_PAUSE_MS) return;
     const fetchedAt = await externalBusyFreshness(runtime.db, tenantId, connection.person_id, days);
     if (fetchedAt !== null && runtime.now() - fetchedAt < CALENDAR_BUSY_MAX_AGE_MS) return;
   }
@@ -84,6 +100,7 @@ async function refreshConnection(
     const items = await listGoogleBusy(runtime, token, {
       timeMin: `${days[0]}T00:00:00${AGENDA_OFFSET}`,
       timeMax: `${addDays(days[days.length - 1]!, 1)}T00:00:00${AGENDA_OFFSET}`,
+      tenantId,
     });
     await saveExternalBusyDays(
       runtime.db,
@@ -92,7 +109,9 @@ async function refreshConnection(
       externalBusyToLocalDays(items, days),
       runtime.now(),
     );
+    failures.delete(connection.id);
   } catch (error) {
+    failures.set(connection.id, runtime.now());
     // Google fora do ar ou ligação recusada: a agenda segue com o que o Pazo já sabe.
     logWarn('GOOGLE_BUSY_FAILED', {
       tenant_id: tenantId,
@@ -238,6 +257,7 @@ async function syncAppointment(
       {
         appointmentId,
         connectionId: connection.id,
+        tenantId: connection.tenant_id,
         summary: eventSummary(connection, appointment),
         startLocal: times.start,
         endLocal: times.end,
