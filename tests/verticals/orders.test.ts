@@ -517,7 +517,14 @@ async function pixOrderContext(fail = false) {
         email: string | null;
       }
     ).email;
-  return { close, count, email, pix, db: fixture.db };
+  const replied = (body: string) =>
+    fixture.db.sqlite
+      .prepare(
+        `INSERT INTO messages(tenant_id,channel,conversation_id,external_contact_id,direction,body)
+         VALUES ('pizza-1','whatsapp',?,'5511955554444','out',?)`,
+      )
+      .run(conv.id, body);
+  return { close, count, email, pix, replied, db: fixture.db };
 }
 
 test('Pedidos com Mercado Pago: sem e-mail a IA pede antes de registrar', async () => {
@@ -571,7 +578,16 @@ test('Pedidos com Mercado Pago: Pix que não sai cai para a chave do negócio', 
 
   // Cliente que não quer passar e-mail também vai para a chave, sem chamar o Mercado Pago.
   const declined = await pixOrderContext();
+  declined.replied('Pra gerar o Pix, me passa seu e-mail?');
   const other = await declined.close({ email_declined: true });
   assert.equal(other?.payload.pix_key, 'pix@pizzariabella.com.br');
   assert.equal(declined.pix.asked.length, 0);
+});
+
+test('Pedidos com Mercado Pago: recusa do e-mail sem a IA ter pedido não pula o Pix', async () => {
+  const { close, replied, pix } = await pixOrderContext();
+  replied('Pedido montado. Confere o resumo?');
+  const result = await close({ email_declined: true });
+  assert.equal(result?.payload.error, 'email_required');
+  assert.equal(pix.asked.length, 0);
 });

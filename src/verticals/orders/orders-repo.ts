@@ -566,3 +566,19 @@ export async function updateOrderPaymentStatus(
     .run();
   return Boolean(result.meta.changes);
 }
+
+/** A última resposta da IA nesta conversa pediu o e-mail do cliente? */
+export async function lastReplyAskedEmail(
+  db: D1Database,
+  tenantId: string,
+  conversationId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT body FROM messages WHERE tenant_id=?1 AND conversation_id=?2 AND direction='out'
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .bind(tenantId, conversationId)
+    .first<{ body: string | null }>();
+  return /e-?mail/i.test(row?.body ?? '');
+}

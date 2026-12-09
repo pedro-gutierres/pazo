@@ -391,7 +391,8 @@ export const ORDERS_AI_TOOLS: readonly VerticalAiToolSpec[] = [
         },
         email_declined: {
           type: 'boolean',
-          description: 'true quando o cliente não quis passar o e-mail para o Pix.',
+          description:
+            'true só quando você pediu o e-mail e o cliente respondeu que não quer passar.',
         },
         items: { type: 'array', items: { type: 'object' } },
       },

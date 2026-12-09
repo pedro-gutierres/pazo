@@ -5,7 +5,6 @@ import {
   type OrderPaymentMethod,
   type OrderPaymentStatus,
 } from '../../shared/orders-contract';
-import { getContactById, normalizeContactEmail, updateContactEmailStatement } from '../../contacts';
 import { onlinePaymentPayload, onlinePixPayload } from '../../shared/online-payment-contract';
 import type { VerticalToolContext, VerticalToolOutcome } from '../../shared/vertical-contract';
 import { getOrdersAttendance, listDeliveryZones, listOptionGroups } from './orders-config-repo';
@@ -17,6 +16,7 @@ import {
   type OrderDraftRecord,
 } from './orders-repo';
 import { releaseAwaitingOrder } from './orders-payments-repo';
+import { resolvePixPayer } from './orders-pix-payer';
 import { handleOrderAddressTool, handleOrderReceiptTool } from './orders-tool-handlers';
 import {
   buildValidatedOrderItems,
@@ -372,43 +372,9 @@ export async function executeOrdersTool(
       }
     }
 
-    // Pix com o Mercado Pago ligado: o Pix direto exige o e-mail que o próprio cliente passou.
-    // Sem ele a IA pede antes de registrar; quem não quer passar fica com a chave do negócio.
-    let payerEmail: string | null = null;
-    let payerName: string | null = cleanOrderStr(args.customer_name, 120) || null;
-    if (paymentMethod === 'pix' && ctx.onlinePayment && args.email_declined !== true) {
-      const typed = normalizeContactEmail(args.customer_email);
-      if (cleanOrderStr(args.customer_email, 300) && !typed) {
-        return {
-          isError: true,
-          payload: {
-            ok: false,
-            error: 'email_invalid',
-            message:
-              'Esse e-mail não parece certo. Peça para o cliente conferir e mandar de novo, depois chame fechar_pedido com customer_email.',
-          },
-        };
-      }
-      const contact =
-        ctx.mode === 'production' && ctx.contactId
-          ? await getContactById(ctx.db, ctx.tenantId, ctx.contactId)
-          : null;
-      payerEmail = typed ?? contact?.email ?? null;
-      payerName ??= contact?.name?.trim() || null;
-      if (!payerEmail) {
-        return {
-          isError: true,
-          payload: {
-            ok: false,
-            error: 'email_required',
-            message:
-              'Peça o e-mail do cliente para gerar o Pix, numa frase curta e sem explicar o motivo técnico. Quando ele mandar, chame fechar_pedido de novo com customer_email. Se ele não quiser passar, chame com email_declined: true.',
-          },
-        };
-      }
-      if (typed && ctx.mode === 'production' && ctx.contactId)
-        await updateContactEmailStatement(ctx.db, ctx.tenantId, ctx.contactId, typed).run();
-    }
+    const payer = await resolvePixPayer(args, ctx, paymentMethod);
+    if ('outcome' in payer) return payer.outcome;
+    const { payerEmail, payerName } = payer;
 
     const paymentStatus: OrderPaymentStatus =
       paymentMethod === 'cash' || paymentMethod === 'card_on_delivery' ? 'on_delivery' : 'pending';
