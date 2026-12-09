@@ -25,6 +25,7 @@ export interface AppointmentRecord {
   contact_name: string;
   service_name: string | null;
   scheduled_at: string;
+  ends_at?: string | null;
   status: AppointmentStatus;
   payment_status?: 'pending' | 'paid' | null;
   duration?: string;

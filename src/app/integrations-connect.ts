@@ -20,6 +20,7 @@ import {
   type WorkspaceIntegration,
 } from '../integrations';
 import { AppError } from '../shared/errors';
+import { queueUpcomingForCalendar } from './integrations-calendar';
 import { readMercadoPagoSettings } from './online-payments';
 import { authorizeWorkspace } from './workspace-session';
 
@@ -102,7 +103,14 @@ export async function finishIntegrationConnect(
     params.portal,
   );
   await assertCanManageConnection(runtime.db, provider, workspace, params.userId, pending.personId);
-  return (await finishIntegrationOAuth(runtime, provider, params))?.url ?? null;
+  const finished = await finishIntegrationOAuth(runtime, provider, params);
+  if (
+    finished &&
+    provider === 'google_calendar' &&
+    new URL(finished.url).searchParams.get('integration_result') === 'connected'
+  )
+    await queueUpcomingForCalendar(runtime.db, finished.tenantId, finished.personId, runtime.now());
+  return finished?.url ?? null;
 }
 
 export async function disconnectIntegration(

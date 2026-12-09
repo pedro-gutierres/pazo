@@ -124,6 +124,13 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Lote por minuto dos links vencidos; o resto vence no minuto seguinte.',
   },
   {
+    file: 'src/agenda/calendar-changes-repo.ts',
+    limit: 50,
+    occurrences: 1,
+    reason:
+      'Lote por minuto das mudanças da agenda para o Google; o resto fica para o minuto seguinte.',
+  },
+  {
     file: 'src/integrations/integration-events-repo.ts',
     limit: 20,
     occurrences: 1,

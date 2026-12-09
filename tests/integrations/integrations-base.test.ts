@@ -164,12 +164,27 @@ test('Integrações: login em duas pernas grava a ligação só com a mesma pess
     null,
   );
 
+  // Um horário já marcado com a Ana antes de ela conectar.
+  const upcoming = Number(
+    ctx.db.sqlite
+      .prepare(`INSERT INTO appointments(tenant_id,contact_name,scheduled_at,ends_at,professional_id)
+        VALUES('t1','Bea','2026-12-10 09:00','2026-12-10 09:30',?)`)
+      .run(ctx.personId).lastInsertRowid,
+  );
   const done = await finishIntegrationConnect(ctx.runtime, 'google_calendar', {
     state,
     userId: ctx.memberId,
     portal: TEAM_PORTAL,
   });
   const doneUrl = new URL(done!);
+  assert.deepEqual(
+    ctx.db.sqlite
+      .prepare('SELECT appointment_id FROM agenda_calendar_changes')
+      .all()
+      .map((row) => row.appointment_id),
+    [upcoming],
+    'ao conectar o Google, os próximos horários da pessoa vão para lá',
+  );
   assert.equal(doneUrl.origin + doneUrl.pathname + doneUrl.hash, `${TEAM}/ana/salao#conexoes`);
   assert.equal(doneUrl.searchParams.get('integration_result'), 'connected');
 

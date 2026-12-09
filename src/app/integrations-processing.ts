@@ -11,6 +11,12 @@ import {
   purgeFinishedIntegrationJobs,
 } from '../integrations';
 import type { Env } from '../shared/types';
+import {
+  drainCalendarChanges,
+  GOOGLE_SYNC_JOB,
+  googleCalendarSyncHandler,
+  purgeCalendarBusy,
+} from './integrations-calendar';
 import { mercadoPagoOrderHandler } from './online-payments';
 
 const EVENT_RETENTION_MS = 30 * 24 * 60 * 60_000;
@@ -21,7 +27,9 @@ const EVENT_HANDLERS: Record<string, (env: Env) => IntegrationEventHandler> = {
   'mercadopago:order': mercadoPagoOrderHandler,
 };
 /** Chamadas de saída pelo tipo, já com o serviço no nome (ex.: `google_calendar.upsert_event`). */
-const JOB_HANDLERS: Record<string, (env: Env) => IntegrationJobHandler> = {};
+const JOB_HANDLERS: Record<string, (env: Env) => IntegrationJobHandler> = {
+  [GOOGLE_SYNC_JOB]: googleCalendarSyncHandler,
+};
 
 const unknownKind = (): Promise<IntegrationWorkOutcome> =>
   Promise.resolve({ status: 'ignored', code: 'UNKNOWN_KIND' });
@@ -36,8 +44,9 @@ export function integrationJobHandler(env: Env): IntegrationJobHandler {
   return (job) => (JOB_HANDLERS[job.kind]?.(env) ?? unknownKind)(job);
 }
 
-/** Cron de minuto: retoma avisos e chamadas vencidos. */
+/** Cron de minuto: anota as mudanças da agenda para o Google e retoma avisos e chamadas. */
 export async function runIntegrationWork(env: Env, clock: () => number = Date.now) {
+  await drainCalendarChanges(env.DB, clock());
   const events = await processDueIntegrationEvents(env.DB, integrationEventHandler(env), clock);
   const jobs = await processDueIntegrationJobs(env.DB, integrationJobHandler(env), clock);
   return { events: events.length, jobs: jobs.length };
@@ -48,4 +57,5 @@ export async function purgeIntegrationWork(db: D1Database, now: number) {
   await purgeExpiredOAuthStates(db, now);
   await purgeFinishedIntegrationEvents(db, now - EVENT_RETENTION_MS);
   await purgeFinishedIntegrationJobs(db, now - JOB_RETENTION_MS);
+  await purgeCalendarBusy(db, now);
 }

@@ -118,3 +118,9 @@ export {
   type LocalInterval,
 } from './external-busy-repo';
 export { externalBusyToLocalDays, type ExternalBusyItem } from './external-busy';
+export {
+  deleteCalendarChanges,
+  queueUpcomingCalendarChanges,
+  takeCalendarChanges,
+  type CalendarChangeRow,
+} from './calendar-changes-repo';
