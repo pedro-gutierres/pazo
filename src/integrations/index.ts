@@ -9,7 +9,6 @@ export {
   integrationDisconnectBody,
   isIntegrationProvider,
   isOAuthIntegrationProvider,
-  MP_ORDER_MINUTES,
   mercadoPagoNoticeBody,
   mercadoPagoSettingsBody,
   providerAllowsPerson,

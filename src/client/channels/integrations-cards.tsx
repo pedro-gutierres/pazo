@@ -2,7 +2,6 @@ import type {
   OAuthIntegrationProvider,
   WorkspaceIntegration,
 } from '../../integrations/integrations-contract';
-import { MP_ORDER_MINUTES } from '../../integrations/integrations-contract';
 import { pz } from '../../shared/pz-classes';
 import type { SuggestedIntegration } from '../../shared/vertical-contract';
 import { cx } from '../components/cx';
@@ -39,11 +38,6 @@ const installmentOptions = Array.from({ length: 12 }, (_, index) => ({
   label: index === 0 ? 'Só à vista' : `Até ${index + 1}x`,
 }));
 
-const orderMinuteOptions = MP_ORDER_MINUTES.map((minutes) => ({
-  value: String(minutes),
-  label: minutes === 60 ? '1 hora' : `${minutes} minutos`,
-}));
-
 function MercadoPagoSettings({
   item,
   disabled,
@@ -71,22 +65,6 @@ function MercadoPagoSettings({
               max_installments: Number(event.currentTarget.value) || 1,
             })
           }
-        />
-      </div>
-      <div class={pz.field}>
-        <span id="mpOrderMinutesLabel">Link do pedido vale por</span>
-        <SelectControl
-          name="order_minutes"
-          labelledBy="mpOrderMinutesLabel"
-          value={String(settings.order_minutes)}
-          disabled={disabled}
-          options={orderMinuteOptions}
-          onChange={(event) => {
-            const minutes = MP_ORDER_MINUTES.find(
-              (option) => option === Number(event.currentTarget.value),
-            );
-            if (minutes) actions.onSettings({ ...settings, order_minutes: minutes });
-          }}
         />
       </div>
     </div>

@@ -31,11 +31,26 @@ export interface OnlinePaymentLink {
   validFor: string;
 }
 
+/** Pix direto: o Mercado Pago exige o e-mail que o próprio cliente passou. */
+export interface OnlinePaymentPixRequest extends OnlinePaymentRequest {
+  payerEmail: string;
+}
+
+export interface OnlinePaymentPix {
+  /** Código copia e cola: vai sozinho numa mensagem, nunca pela IA. */
+  code: string;
+  amountCents: number;
+  expiresAt: string;
+  validFor: string;
+}
+
 export interface OnlinePaymentPort {
   /** Validade do link deste assunto, em minutos (o pedido vale menos que sinal e orçamento). */
   validityMinutes(subjectType: OnlinePaymentSubject): number;
   /** Cria (ou reaproveita) a cobrança do assunto e devolve o link. `null` quando não deu. */
   requestLink(input: OnlinePaymentRequest): Promise<OnlinePaymentLink | null>;
+  /** Cria (ou reaproveita) a cobrança do assunto e o Pix direto. `null` quando não deu. */
+  requestPix(input: OnlinePaymentPixRequest): Promise<OnlinePaymentPix | null>;
 }
 
 /** O que a IA recebe junto do resultado da ferramenta para mandar ao cliente. */
@@ -45,6 +60,14 @@ export function onlinePaymentPayload(link: OnlinePaymentLink) {
     payment_valid_for: link.validFor,
     payment_instruction:
       'Mande o link de pagamento exatamente como veio. Diga que aceita Pix e cartão e que a confirmação chega sozinha aqui na conversa. Não peça comprovante.',
+  };
+}
+
+/** O que a IA recebe com o Pix: o código não vai junto (sai sozinho, logo depois da resposta). */
+export function onlinePixPayload(pix: OnlinePaymentPix) {
+  return {
+    payment_valid_for: pix.validFor,
+    payment_instruction: `O código Pix copia e cola vai sozinho numa mensagem logo depois da sua. Não escreva o código. Diga que vale ${pix.validFor}, que é só copiar e pagar no app do banco e que a confirmação chega sozinha aqui. Não peça comprovante.`,
   };
 }
 

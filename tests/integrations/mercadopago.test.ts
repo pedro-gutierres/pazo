@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
+  expiredNotice,
   expireOnlinePayments,
   requestMercadoPagoLink,
+  requestMercadoPagoPix,
   SIMULATED_PAYMENT_URL,
+  SIMULATED_PIX_CODE,
   simulatedOnlinePayment,
 } from '../../src/app/online-payments';
 import {
@@ -334,6 +337,52 @@ test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia
   );
 });
 
+test('Mercado Pago: Pix do pedido cria a cobrança, guarda o código e é reaproveitado', async (t) => {
+  const ctx = await setup(t);
+  const orderId = ctx.addOrder(4590);
+  const first = ctx.runtime([createPixCall]);
+  const pix = await requestMercadoPagoPix(first.runtime, ctx.connection, {
+    ...orderRequest(orderId, 4590),
+    payerEmail: 'ana@gmail.com',
+  });
+  first.fake.assertDone();
+  assert.ok(pix);
+  assert.match(pix.code, /^000201/);
+  assert.equal(pix.validFor, '30 minutos');
+  const charge = ctx.row('SELECT * FROM charges WHERE subject_id=?', orderId);
+  assert.equal(charge.provider_kind, 'pix');
+  assert.equal(charge.provider_code, pix.code);
+  assert.equal(charge.provider_ref, PIX_ORDER);
+  assert.equal(charge.provider_url, null);
+  assert.equal(Date.parse(String(charge.expires_at)), ctx.now + 30 * 60_000);
+
+  const again = ctx.runtime([], ctx.now + 60_000);
+  const reused = await requestMercadoPagoPix(again.runtime, ctx.connection, {
+    ...orderRequest(orderId, 4590),
+    payerEmail: 'ana@gmail.com',
+  });
+  again.fake.assertDone();
+  assert.equal(reused?.code, pix.code);
+  assert.equal(ctx.row('SELECT count(*) AS n FROM charges').n, 1);
+});
+
+test('Mercado Pago: Pix vencido cancela o pedido e avisa que o Pix venceu', async (t) => {
+  const ctx = await setup(t);
+  const orderId = ctx.addOrder(4590);
+  const { runtime } = ctx.runtime([createPixCall]);
+  await requestMercadoPagoPix(runtime, ctx.connection, {
+    ...orderRequest(orderId, 4590),
+    payerEmail: 'ana@gmail.com',
+  });
+  assert.deepEqual(await expireOnlinePayments(ctx.env, ctx.now + 33 * 60_000), { expired: 1 });
+  assert.equal(ctx.row('SELECT status FROM orders WHERE id=?', orderId).status, 'canceled');
+  const charge = ctx.row('SELECT * FROM charges WHERE subject_id=?', orderId);
+  assert.equal(
+    expiredNotice({ ...charge, subject_name: 'Pedido #1' } as never),
+    'O Pix venceu e o pedido #1 foi cancelado. Se ainda quiser, é só me chamar que eu monto de novo.',
+  );
+});
+
 test('Mercado Pago: aviso assinado relê a order, confirma a cobrança e manda o pedido para Novos', async (t) => {
   const ctx = await setup(t);
   const { orderId, chargeId } = await orderWithLink(ctx);
@@ -450,6 +499,9 @@ test('Mercado Pago: simulador recebe link de mentira e nada é gravado', async (
   assert.ok(port);
   const link = await port.requestLink(orderRequest('order-x', 1000));
   assert.equal(link?.url, SIMULATED_PAYMENT_URL);
+  const pix = await port.requestPix({ ...orderRequest('order-x', 1000), payerEmail: 'a@b.com' });
+  assert.equal(pix?.code, SIMULATED_PIX_CODE);
+  assert.equal(pix?.validFor, '30 minutos');
   assert.equal(port.validityMinutes('appointment'), 24 * 60);
   assert.equal(ctx.row('SELECT count(*) AS n FROM charges').n, 0);
   // Sem o Mercado Pago ligado, nem o simulador oferece link.

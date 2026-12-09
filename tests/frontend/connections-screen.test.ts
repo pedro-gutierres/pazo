@@ -62,8 +62,8 @@ function baseProps(overrides?: {
     integrationActions: {
       onConnect: (provider: string) => calls.push(`connect:${provider}`),
       onDisconnect: (provider: string) => calls.push(`disconnect:${provider}`),
-      onSettings: (settings: { max_installments: number; order_minutes: number }) =>
-        calls.push(`settings:${settings.max_installments}:${settings.order_minutes}`),
+      onSettings: (settings: { max_installments: number }) =>
+        calls.push(`settings:${settings.max_installments}`),
     },
     onSelectChannel: () => {},
     whatsappActions: {
@@ -203,7 +203,7 @@ test('Conexões abre e cancela o editor de webhook dentro de Avançado sem quebr
   }
 });
 
-test('Conexões mostra o Mercado Pago em destaque, com parcelas e validade quando conectado', () => {
+test('Conexões mostra o Mercado Pago em destaque, com as parcelas quando conectado', () => {
   const dom = preactDom();
   try {
     const calls: string[] = [];
@@ -211,7 +211,7 @@ test('Conexões mostra o Mercado Pago em destaque, com parcelas e validade quand
       provider: 'mercadopago',
       status,
       account: status === 'disconnected' ? null : 'PIZZARIA',
-      settings: status === 'connected' ? { max_installments: 3, order_minutes: 30 } : null,
+      settings: status === 'connected' ? { max_installments: 3 } : null,
     });
     const draw = (item: WorkspaceIntegration) =>
       render(
@@ -243,11 +243,8 @@ test('Conexões mostra o Mercado Pago em destaque, com parcelas e validade quand
     assert.equal(installments.value, '3');
     installments.value = '6';
     installments.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    assert.equal(calls.at(-1), 'settings:6:30');
-    const minutes = dom.container.querySelector<HTMLSelectElement>('[name="order_minutes"]')!;
-    minutes.value = '60';
-    minutes.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    assert.equal(calls.at(-1), 'settings:3:60');
+    assert.equal(calls.at(-1), 'settings:6');
+    assert.equal(dom.container.querySelector('[name="order_minutes"]'), null);
   } finally {
     dom.cleanup();
   }

@@ -60,13 +60,9 @@ export const mercadoPagoNoticeBody = v.looseObject({
   data: v.optional(v.looseObject({ id: noticeId })),
 });
 
-/** Validades do link de pagamento do pedido, em minutos (sinal e orçamento valem 24 horas). */
-export const MP_ORDER_MINUTES = [15, 30, 60] as const;
-
 /** Ajustes do Mercado Pago no cartão de Conexões. */
 export const mercadoPagoSettingsBody = v.object({
   max_installments: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(12)),
-  order_minutes: v.picklist(MP_ORDER_MINUTES),
 });
 export type MercadoPagoSettingsInput = v.InferOutput<typeof mercadoPagoSettingsBody>;
 

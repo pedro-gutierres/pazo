@@ -6,6 +6,7 @@ import {
   configuredOAuthAdapter,
   connectionsForExternalAccount,
   createMercadoPagoLink,
+  createMercadoPagoPix,
   findIntegrationConnection,
   getIntegrationConnection,
   getMercadoPagoPayment,
@@ -16,12 +17,13 @@ import {
   type IntegrationRuntime,
   integrationRuntime,
   type MercadoPagoSettingsInput,
-  MP_ORDER_MINUTES,
+  MP_PIX_MINUTES,
   mercadoPagoOAuthAdapter,
   touchIntegrationConnection,
 } from '../integrations';
 import {
   attachProviderLink,
+  attachProviderPix,
   createPendingCharge,
   expireDueProviderCharges,
   openSubjectCharge,
@@ -34,6 +36,8 @@ import { AppError } from '../shared/errors';
 import { logError, logWarn } from '../shared/log';
 import {
   type OnlinePaymentLink,
+  type OnlinePaymentPix,
+  type OnlinePaymentPixRequest,
   type OnlinePaymentPort,
   type OnlinePaymentRequest,
   type OnlinePaymentSubject,
@@ -44,15 +48,12 @@ import type { Env, Tenant } from '../shared/types';
 import { settleChargeSubject } from './payments-settlement';
 import { ordersOperations, quotesOperations } from './verticals-registry';
 
-/** Ajustes do cartão do Mercado Pago em Conexões: parcelas e validade do link do pedido. */
+/** Ajustes do cartão do Mercado Pago em Conexões: parcelas do checkout (Orçamentos e Agenda). */
 export type MercadoPagoSettings = MercadoPagoSettingsInput;
 
-export const MP_DEFAULT_SETTINGS: MercadoPagoSettings = {
-  max_installments: 1,
-  order_minutes: 30,
-};
+export const MP_DEFAULT_SETTINGS: MercadoPagoSettings = { max_installments: 1 };
 const DEPOSIT_MINUTES = 24 * 60;
-/** Um link reaproveitado precisa valer pelo menos isso para o cliente ainda conseguir pagar. */
+/** Um link ou Pix reaproveitado precisa valer pelo menos isso para o cliente ainda conseguir pagar. */
 const REUSE_MARGIN_MS = 5 * 60_000;
 
 export function readMercadoPagoSettings(json: string | null | undefined): MercadoPagoSettings {
@@ -63,19 +64,17 @@ export function readMercadoPagoSettings(json: string | null | undefined): Mercad
     raw = {};
   }
   const installments = Number(raw.max_installments);
-  const minutes = Number(raw.order_minutes);
   return {
     max_installments:
       Number.isInteger(installments) && installments >= 1 && installments <= 12
         ? installments
         : MP_DEFAULT_SETTINGS.max_installments,
-    order_minutes:
-      MP_ORDER_MINUTES.find((option) => option === minutes) ?? MP_DEFAULT_SETTINGS.order_minutes,
   };
 }
 
-function validityMinutes(settings: MercadoPagoSettings, subject: OnlinePaymentSubject) {
-  return subject === 'order' ? settings.order_minutes : DEPOSIT_MINUTES;
+/** O pedido vale o tempo do Pix (30 min); sinal e orçamento valem 24 h. */
+function validityMinutes(subject: OnlinePaymentSubject) {
+  return subject === 'order' ? MP_PIX_MINUTES : DEPOSIT_MINUTES;
 }
 
 async function connectedMercadoPago(env: Env, tenantId: string) {
@@ -84,13 +83,35 @@ async function connectedMercadoPago(env: Env, tenantId: string) {
   return connection?.status === 'connected' ? connection : null;
 }
 
+function reusablePix(
+  charge: ProviderChargeRow,
+  input: OnlinePaymentRequest,
+  now: number,
+): OnlinePaymentPix | null {
+  if (charge.provider_kind !== 'pix' || !charge.provider_code || !charge.expires_at) return null;
+  if (charge.amount_cents !== input.amountCents) return null;
+  const expiresAt = Date.parse(charge.expires_at);
+  if (!Number.isFinite(expiresAt) || expiresAt - now < REUSE_MARGIN_MS) return null;
+  return {
+    code: charge.provider_code,
+    amountCents: input.amountCents,
+    expiresAt: charge.expires_at,
+    validFor: paymentValidityLabel(MP_PIX_MINUTES),
+  };
+}
+
 function reusableLink(
   charge: ProviderChargeRow,
   input: OnlinePaymentRequest,
   now: number,
   minutes: number,
 ): OnlinePaymentLink | null {
-  if (!charge.provider_url || !charge.expires_at || charge.amount_cents !== input.amountCents)
+  if (
+    charge.provider_kind !== 'link' ||
+    !charge.provider_url ||
+    !charge.expires_at ||
+    charge.amount_cents !== input.amountCents
+  )
     return null;
   const expiresAt = Date.parse(charge.expires_at);
   if (!Number.isFinite(expiresAt) || expiresAt - now < REUSE_MARGIN_MS) return null;
@@ -111,7 +132,7 @@ export async function requestMercadoPagoLink(
   const tenantId = connection.tenant_id;
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) return null;
   const settings = readMercadoPagoSettings(connection.settings_json);
-  const minutes = validityMinutes(settings, input.subjectType);
+  const minutes = validityMinutes(input.subjectType);
   const now = runtime.now();
   try {
     const open = await openSubjectCharge(runtime.db, tenantId, input.subjectType, input.subjectId);
@@ -172,6 +193,73 @@ export async function requestMercadoPagoLink(
   }
 }
 
+/** Cria (ou reaproveita) a cobrança do pedido e o Pix direto no Mercado Pago. */
+export async function requestMercadoPagoPix(
+  runtime: IntegrationRuntime,
+  connection: IntegrationConnectionRow,
+  input: OnlinePaymentPixRequest,
+): Promise<OnlinePaymentPix | null> {
+  const tenantId = connection.tenant_id;
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) return null;
+  const now = runtime.now();
+  try {
+    const open = await openSubjectCharge(runtime.db, tenantId, input.subjectType, input.subjectId);
+    if (open?.status === 'informed') return null;
+    if (open) {
+      const reuse = reusablePix(open, input, now);
+      if (reuse) return reuse;
+    }
+    const chargeId =
+      open?.id ??
+      (await createPendingCharge(runtime.db, {
+        tenantId,
+        contactId: input.contactId,
+        conversationId: input.conversationId,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+        subjectName: input.subjectName,
+        amountCents: input.amountCents,
+      }));
+    const token = await integrationAccessToken(runtime, mercadoPagoOAuthAdapter, connection);
+    const expiresAt = now + MP_PIX_MINUTES * 60_000;
+    const pix = await createMercadoPagoPix(runtime, token, {
+      chargeId,
+      title: input.subjectName,
+      amountCents: input.amountCents,
+      payerEmail: input.payerEmail,
+      expiresAt,
+    });
+    const expiresIso = new Date(expiresAt).toISOString();
+    const attached = await attachProviderPix(runtime.db, {
+      tenantId,
+      chargeId,
+      provider: 'mercadopago',
+      providerRef: pix.orderId,
+      code: pix.code,
+      amountCents: input.amountCents,
+      expiresAt: expiresIso,
+    });
+    if (!attached) return null;
+    await touchIntegrationConnection(runtime.db, tenantId, connection.id, now);
+    return {
+      code: pix.code,
+      amountCents: input.amountCents,
+      expiresAt: expiresIso,
+      validFor: paymentValidityLabel(MP_PIX_MINUTES),
+    };
+  } catch (error) {
+    logWarn('ONLINE_PAYMENT_PIX_FAILED', {
+      tenant_id: tenantId,
+      details: {
+        provider: 'mercadopago',
+        subject_type: input.subjectType,
+        code: integrationErrorCode(error),
+      },
+    });
+    return null;
+  }
+}
+
 /** A porta da produção: só existe com o Mercado Pago configurado e ligado ao negócio. */
 export async function resolveOnlinePayment(
   env: Env,
@@ -182,12 +270,16 @@ export async function resolveOnlinePayment(
   const runtime = integrationRuntime(env);
   const settings = readMercadoPagoSettings(connection.settings_json);
   return {
-    validityMinutes: (subject) => validityMinutes(settings, subject),
+    validityMinutes,
     requestLink: (input) => requestMercadoPagoLink(runtime, connection, input),
+    requestPix: (input) => requestMercadoPagoPix(runtime, connection, input),
   };
 }
 
 export const SIMULATED_PAYMENT_URL = 'https://www.mercadopago.com.br/exemplo-de-link-de-pagamento';
+/** Copia e cola de exemplo do simulador (não paga nada). */
+export const SIMULATED_PIX_CODE =
+  '00020126360014br.gov.bcb.pix0114exemplo-do-pazo5204000053039865802BR5913PAZO SIMULADO6009SAO PAULO62070503***6304ABCD';
 
 /** No simulador o link é de mentira: nada é criado no Mercado Pago nem gravado. */
 export async function simulatedOnlinePayment(
@@ -196,11 +288,10 @@ export async function simulatedOnlinePayment(
 ): Promise<OnlinePaymentPort | undefined> {
   const connection = await connectedMercadoPago(env, tenant.id);
   if (!connection) return undefined;
-  const settings = readMercadoPagoSettings(connection.settings_json);
   return {
-    validityMinutes: (subject) => validityMinutes(settings, subject),
+    validityMinutes,
     requestLink: async (input) => {
-      const minutes = validityMinutes(settings, input.subjectType);
+      const minutes = validityMinutes(input.subjectType);
       return {
         url: SIMULATED_PAYMENT_URL,
         amountCents: input.amountCents,
@@ -208,6 +299,12 @@ export async function simulatedOnlinePayment(
         validFor: paymentValidityLabel(minutes),
       };
     },
+    requestPix: async (input) => ({
+      code: SIMULATED_PIX_CODE,
+      amountCents: input.amountCents,
+      expiresAt: new Date(Date.now() + MP_PIX_MINUTES * 60_000).toISOString(),
+      validFor: paymentValidityLabel(MP_PIX_MINUTES),
+    }),
   };
 }
 
@@ -220,7 +317,9 @@ function paidNotice(charge: ProviderChargeRow, cents: number) {
   return `Pagamento de ${value} recebido ✅ Obrigado!`;
 }
 
-function expiredNotice(charge: ProviderChargeRow) {
+export function expiredNotice(charge: ProviderChargeRow) {
+  if (charge.subject_type === 'order' && charge.provider_kind === 'pix')
+    return `O Pix venceu e o ${charge.subject_name.toLowerCase()} foi cancelado. Se ainda quiser, é só me chamar que eu monto de novo.`;
   if (charge.subject_type === 'order')
     return `O link de pagamento venceu e o ${charge.subject_name.toLowerCase()} foi cancelado. Se ainda quiser, é só me chamar que eu monto de novo.`;
   if (charge.subject_type === 'appointment')

@@ -17,12 +17,15 @@ export interface ProviderChargeRow {
   amount_cents: number | null;
   status: 'pending' | 'informed' | 'confirmed' | 'discarded' | 'expired';
   provider: ProviderName | null;
+  provider_kind: 'pix' | 'link' | null;
   provider_url: string | null;
+  provider_code: string | null;
   expires_at: string | null;
 }
 
 const providerChargeColumns = `ch.id,ch.tenant_id,ch.conversation_id,c.channel,ch.subject_type,
-  ch.subject_id,ch.subject_name,ch.amount_cents,ch.status,ch.provider,ch.provider_url,ch.expires_at`;
+  ch.subject_id,ch.subject_name,ch.amount_cents,ch.status,ch.provider,ch.provider_kind,ch.provider_url,
+  ch.provider_code,ch.expires_at`;
 
 /** Cobrança aberta do assunto (pendente ou com comprovante esperando conferência). */
 export function openSubjectCharge(
@@ -93,7 +96,7 @@ export async function attachProviderLink(
   const result = await db
     .prepare(
       `UPDATE charges SET method='provider', provider=?3, provider_kind='link',
-        provider_ref=?4, provider_url=?5, amount_cents=?6, expires_at=?7
+        provider_ref=?4, provider_url=?5, provider_code=NULL, amount_cents=?6, expires_at=?7
       WHERE tenant_id=?1 AND id=?2 AND status='pending'`,
     )
     .bind(
@@ -102,6 +105,38 @@ export async function attachProviderLink(
       input.provider,
       input.providerRef,
       input.url,
+      input.amountCents,
+      input.expiresAt,
+    )
+    .run();
+  return result.meta.changes === 1;
+}
+
+/** Prende o Pix direto do serviço à cobrança ainda pendente (o código fica para reaproveitar). */
+export async function attachProviderPix(
+  db: D1Database,
+  input: {
+    tenantId: string;
+    chargeId: string;
+    provider: ProviderName;
+    providerRef: string;
+    code: string;
+    amountCents: number;
+    expiresAt: string;
+  },
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE charges SET method='provider', provider=?3, provider_kind='pix',
+        provider_ref=?4, provider_url=NULL, provider_code=?5, amount_cents=?6, expires_at=?7
+      WHERE tenant_id=?1 AND id=?2 AND status='pending'`,
+    )
+    .bind(
+      input.tenantId,
+      input.chargeId,
+      input.provider,
+      input.providerRef,
+      input.code,
       input.amountCents,
       input.expiresAt,
     )

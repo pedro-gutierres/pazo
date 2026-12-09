@@ -30,6 +30,7 @@ export {
 } from './receipt-reader';
 export {
   attachProviderLink,
+  attachProviderPix,
   countManuallyConfirmedCharges,
   createPendingCharge,
   discardSubjectChargesStatement,
