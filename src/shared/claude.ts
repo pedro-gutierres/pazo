@@ -83,6 +83,8 @@ interface ClaudeOptions {
   maxTokens?: number;
   /** Troca de modelo pelo servidor quando o modelo recusa (`fallbacks: "default"`). */
   serverFallback?: boolean;
+  /** Proíbe ferramentas nesta chamada (`tool_choice: none`): o modelo só escreve. */
+  textOnly?: boolean;
   request?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -196,6 +198,7 @@ async function createMessage(
           ...(dynamic.trim() ? [{ type: 'text', text: dynamic }] : []),
         ],
         ...(cachedTools ? { tools: cachedTools } : {}),
+        ...(cachedTools && options.textOnly ? { tool_choice: { type: 'none' } } : {}),
         messages,
         ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
       }),
@@ -279,6 +282,7 @@ export async function askClaudeTurn(
     channel: SupportedChannel;
     effort?: string;
     tenantId?: string;
+    textOnly?: boolean;
     request?: ClaudeOptions['request'];
   },
   system: string | SystemPromptParts,
@@ -304,6 +308,7 @@ export async function askClaudeTurn(
       apiVersion: simulation ? SUPPORT_API_VERSION : '2023-06-01',
       channel: simulation ? 'simulation' : options.channel,
       signal: AbortSignal.timeout(options.request ? 15_000 : 25_000),
+      textOnly: options.textOnly,
       request: options.request,
     },
     system,

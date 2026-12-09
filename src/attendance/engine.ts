@@ -38,7 +38,10 @@ export async function runAttendanceEngine(
   const ctx = prepareEngineContext(input);
   const state = createEngineState();
 
+  // Fica verdadeiro quando a última rodada usou ferramentas e ninguém escreveu depois.
+  let toolsPending = false;
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    toolsPending = false;
     if (runtime.beforeModel && !(await runtime.beforeModel())) return null;
 
     const turn = await askClaudeTurn(
@@ -86,6 +89,22 @@ export async function runAttendanceEngine(
         (tool) => toolResults.find((result) => result.tool_use_id === tool.id)!,
       ),
     });
+    toolsPending = true;
+  }
+
+  // As rodadas acabaram com ferramentas já feitas (um pedido registrado, um link criado) e sem
+  // texto depois delas: uma última chamada, sem ferramentas, escreve a resposta. Sem ela, o
+  // cliente recebia a mensagem genérica e repetia o pedido.
+  if (toolsPending && !state.canonicalReply) {
+    if (runtime.beforeModel && !(await runtime.beforeModel())) return null;
+    const closing = await askClaudeTurn(
+      env,
+      { mode, channel, effort: ctx.effort, tenantId: input.tenantId, textOnly: true },
+      ctx.system,
+      ctx.messages,
+      ctx.tools,
+    );
+    if (closing.text) state.finalText = closing.text;
   }
 
   return finalizeEngineReply(input, ctx, state);
