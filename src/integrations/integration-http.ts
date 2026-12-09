@@ -116,8 +116,8 @@ export function providerErrorCode(body: unknown): string | null {
 }
 
 /**
- * A mensagem curta do erro (ex.: "Invalid users involved"), só quando não traz e-mail nem
- * números longos que possam identificar alguém.
+ * A mensagem curta do erro em forma de código (ex.: `Invalid_users_involved`), que o registro
+ * aceita, só quando não traz e-mail nem números longos que possam identificar alguém.
  */
 export function providerErrorMessage(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
@@ -130,7 +130,12 @@ export function providerErrorMessage(body: unknown): string | null {
   for (const candidate of [first?.message, ...details, value.message]) {
     if (typeof candidate !== 'string') continue;
     const text = candidate.trim().slice(0, 160);
-    if (text && !text.includes('@') && !/\d{6,}/.test(text)) return text;
+    if (!text || text.includes('@') || /\d{6,}/.test(text)) continue;
+    const slug = text
+      .replace(/\s+/g, '_')
+      .replace(/[^A-Za-z0-9_.:/-]/g, '')
+      .slice(0, 120);
+    if (slug) return slug;
   }
   return null;
 }

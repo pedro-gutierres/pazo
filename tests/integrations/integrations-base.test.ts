@@ -477,11 +477,11 @@ test('Integrações: falha guarda a mensagem curta sem e-mail nem números longo
   const { providerErrorMessage } = await import('../../src/integrations/integration-http');
   assert.equal(
     providerErrorMessage({ errors: [{ code: 'failed', message: 'Invalid users involved' }] }),
-    'Invalid users involved',
+    'Invalid_users_involved',
   );
   assert.equal(
     providerErrorMessage({ errors: [{ message: 'payer ana@b.com', details: ['payer rejected'] }] }),
-    'payer rejected',
+    'payer_rejected',
   );
   assert.equal(providerErrorMessage({ message: 'conta 123456789 recusada' }), null);
   assert.equal(providerErrorMessage(null), null);
