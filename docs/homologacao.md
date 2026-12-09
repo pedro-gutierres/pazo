@@ -38,7 +38,7 @@ Se houver uma conversa de teste sem clique ou com clique vencido, verificar tamb
 ### Pagamento pelo Mercado Pago
 
 - [ ] **Conectar.** Com as contas de teste (vendedor e comprador, do mesmo país), conectar o vendedor de teste em Conexões numa janela anônima e conferir "Conectado" com o apelido da conta. Mudar parcelas e validade do link do pedido e recarregar a tela.
-- [ ] **Pedido.** No WhatsApp de teste, fechar um pedido com pagamento online e conferir o link na conversa e o pedido em "Esperando pagamento". Pagar com o comprador de teste (Pix e cartão de teste) e conferir o pedido em Novos, "Pago pelo Mercado Pago" e o aviso ao cliente.
+- [ ] **Pedido.** No WhatsApp de teste, fechar um pedido com pagamento online e conferir o link na conversa e o pedido em "Esperando pagamento". Pagar com o comprador de teste (saldo da conta ou cartão de teste com o titular `APRO`) e conferir o pedido em Novos, "Pago pelo Mercado Pago" e o aviso ao cliente.
 - [ ] **Vencimento.** Deixar outro link vencer e conferir o pedido cancelado com "O link de pagamento venceu" e o aviso ao cliente. No Agenda, fazer o mesmo com um serviço com sinal e conferir que o horário volta a ficar livre.
 - [ ] **Mandar link.** Em Pedidos e em Orçamentos aprovados com sinal, usar "Mandar link" e conferir a mensagem na conversa.
 - [ ] **Aviso falso.** Enviar ao webhook um aviso sem assinatura válida e conferir `401` sem nada gravado.

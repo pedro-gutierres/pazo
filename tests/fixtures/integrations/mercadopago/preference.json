@@ -1,8 +1,0 @@
-{
-  "status": 201,
-  "body": {
-    "id": "3916312280-pref-0001",
-    "init_point": "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=3916312280-pref-0001",
-    "sandbox_init_point": "https://sandbox.mercadopago.com.br/checkout/v1/redirect?pref_id=3916312280-pref-0001"
-  }
-}

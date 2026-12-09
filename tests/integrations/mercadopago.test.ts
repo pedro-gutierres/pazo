@@ -92,10 +92,12 @@ async function setup(t: TestContext) {
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
 
-const preferenceCall: ExpectedCall = {
+const ORDER = 'ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
+
+const createOrderCall: ExpectedCall = {
   method: 'POST',
-  url: `${MP}/checkout/preferences`,
-  respond: integrationFixture('mercadopago', 'preference'),
+  url: `${MP}/v1/orders`,
+  respond: integrationFixture('mercadopago', 'order-created'),
 };
 
 function orderRequest(orderId: string, amountCents: number) {
@@ -112,26 +114,21 @@ function orderRequest(orderId: string, amountCents: number) {
 /** Pedido esperando pagamento com o link já criado; devolve o id da cobrança. */
 async function orderWithLink(ctx: Ctx, amountCents = 4590) {
   const orderId = ctx.addOrder(amountCents);
-  const { runtime } = ctx.runtime([preferenceCall]);
-  await requestMercadoPagoLink(
-    runtime,
-    ctx.env,
-    ctx.connection,
-    orderRequest(orderId, amountCents),
-  );
+  const { runtime } = ctx.runtime([createOrderCall]);
+  await requestMercadoPagoLink(runtime, ctx.connection, orderRequest(orderId, amountCents));
   const chargeId = String(ctx.row('SELECT id FROM charges WHERE subject_id=?', orderId).id);
   return { orderId, chargeId };
 }
 
-async function signedNotice(paymentId: string, options: { key?: string; ts?: number } = {}) {
+async function signedNotice(orderId: string, options: { key?: string; ts?: number } = {}) {
   const ts = String(Math.floor((options.ts ?? Date.now()) / 1000));
-  const requestId = `req-${paymentId}`;
+  const requestId = `req-${orderId}`;
   const v1 = await hmacSha256Hex(
     options.key ?? NOTICE_KEY,
-    `id:${paymentId};request-id:${requestId};ts:${ts};`,
+    `id:${orderId.toLowerCase()};request-id:${requestId};ts:${ts};`,
   );
   return new Request(
-    `https://pazo.test/integrations/mercadopago/webhook?source_news=webhooks&data.id=${paymentId}&type=payment`,
+    `https://pazo.test/integrations/mercadopago/webhook?data.id=${orderId}&type=order`,
     {
       method: 'POST',
       headers: {
@@ -140,11 +137,11 @@ async function signedNotice(paymentId: string, options: { key?: string; ts?: num
         'x-request-id': requestId,
       },
       body: JSON.stringify({
-        id: 9_000_000 + Number(paymentId.slice(-3)),
-        type: 'payment',
-        action: 'payment.updated',
+        id: `${orderId}-aviso`,
+        type: 'order',
+        action: 'order.processed',
         user_id: Number(SELLER),
-        data: { id: paymentId },
+        data: { id: orderId },
       }),
     },
   );
@@ -165,18 +162,13 @@ function stubGlobalFetch(t: TestContext, calls: ExpectedCall[]) {
   return fake;
 }
 
-function paymentCall(paymentId: string, chargeId: string, amount = 45.9): ExpectedCall {
-  const body = integrationFixture('mercadopago', 'payment-approved').body as Row;
+function orderCall(orderId: string, chargeId: string, paid = '45.90'): ExpectedCall {
+  const body = integrationFixture('mercadopago', 'order-processed').body as Row;
   return {
     method: 'GET',
-    url: `${MP}/v1/payments/${paymentId}`,
+    url: `${MP}/v1/orders/${orderId}`,
     respond: {
-      body: {
-        ...body,
-        id: Number(paymentId),
-        external_reference: chargeId,
-        transaction_amount: amount,
-      },
+      body: { ...body, id: orderId, external_reference: chargeId, total_paid_amount: paid },
     },
   };
 }
@@ -198,19 +190,19 @@ test('Mercado Pago: assinatura do aviso confere manifesto, chave e idade', async
   assert.equal(await verifyMercadoPagoSignature({ ...base, secret: undefined }), false);
 });
 
-test('Mercado Pago: só avisos de pagamento com conta e id numéricos interessam', () => {
+test('Mercado Pago: só avisos de order com conta numérica e id de order interessam', () => {
   const query = new URLSearchParams();
   assert.deepEqual(
     parseMercadoPagoNotice(
-      { id: 7, type: 'payment', action: 'payment.created', user_id: 12, data: { id: '99' } },
+      { id: 7, type: 'order', action: 'order.processed', user_id: 12, data: { id: ORDER } },
       query,
     ),
-    { eventId: 'notice:7', kind: 'payment', resourceId: '99', sellerId: '12' },
+    { eventId: 'notice:7:order.processed', kind: 'order', resourceId: ORDER, sellerId: '12' },
   );
   for (const body of [
-    { type: 'merchant_order', user_id: 12, data: { id: '99' } },
-    { type: 'payment', user_id: 'x', data: { id: '99' } },
-    { type: 'payment', user_id: 12, data: { id: '../1' } },
+    { type: 'payment', user_id: 12, data: { id: '99' } },
+    { type: 'order', user_id: 'x', data: { id: ORDER } },
+    { type: 'order', user_id: 12, data: { id: '../ORD1' } },
   ])
     assert.equal(parseMercadoPagoNotice(body, query), null);
 });
@@ -218,10 +210,9 @@ test('Mercado Pago: só avisos de pagamento com conta e id numéricos interessam
 test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é reaproveitado', async (t) => {
   const ctx = await setup(t);
   const orderId = ctx.addOrder(4590);
-  const first = ctx.runtime([preferenceCall]);
+  const first = ctx.runtime([createOrderCall]);
   const link = await requestMercadoPagoLink(
     first.runtime,
-    ctx.env,
     ctx.connection,
     orderRequest(orderId, 4590),
   );
@@ -234,12 +225,17 @@ test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é
   const sent = JSON.parse(first.fake.calls[0]!.body!);
   const charge = ctx.row('SELECT * FROM charges WHERE subject_id=?', orderId);
   assert.equal(sent.external_reference, charge.id);
-  assert.equal(sent.items[0].unit_price, 45.9);
-  assert.equal(
-    sent.notification_url,
-    'https://pazo.test/integrations/mercadopago/webhook?source_news=webhooks',
-  );
-  assert.deepEqual(sent.payment_methods.excluded_payment_types, [{ id: 'ticket' }]);
+  assert.equal(sent.type, 'online');
+  assert.equal(sent.processing_mode, 'manual');
+  assert.equal(sent.total_amount, '45.90');
+  assert.equal(sent.items[0].unit_price, '45.90');
+  assert.equal(sent.expiration_time, 'PT30M');
+  assert.deepEqual(sent.config.payment_method, {
+    not_allowed_types: ['ticket'],
+    max_installments: 1,
+  });
+  assert.ok(first.fake.calls[0]!.headers['x-idempotency-key']?.startsWith(`order-${charge.id}-`));
+  assert.equal(charge.provider_ref, ORDER);
   assert.equal(first.fake.calls[0]!.headers.authorization?.endsWith(SELLER_ACCESS), true);
   assert.equal(charge.status, 'pending');
   assert.equal(charge.provider, 'mercadopago');
@@ -250,7 +246,6 @@ test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é
   const again = ctx.runtime([], ctx.now + 60_000);
   const reused = await requestMercadoPagoLink(
     again.runtime,
-    ctx.env,
     ctx.connection,
     orderRequest(orderId, 4590),
   );
@@ -259,12 +254,12 @@ test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é
   assert.equal(ctx.row('SELECT count(*) AS n FROM charges').n, 1);
 });
 
-test('Mercado Pago: aviso assinado relê o pagamento, confirma a cobrança e manda o pedido para Novos', async (t) => {
+test('Mercado Pago: aviso assinado relê a order, confirma a cobrança e manda o pedido para Novos', async (t) => {
   const ctx = await setup(t);
   const { orderId, chargeId } = await orderWithLink(ctx);
-  const fake = stubGlobalFetch(t, [paymentCall('1320000001', chargeId)]);
+  const fake = stubGlobalFetch(t, [orderCall(ORDER, chargeId)]);
 
-  const response = await deliver(ctx, await signedNotice('1320000001'));
+  const response = await deliver(ctx, await signedNotice(ORDER));
   assert.equal(response?.status, 200);
   assert.deepEqual(await response!.json(), { ok: true, result: 'recorded' });
   fake.assertDone();
@@ -274,11 +269,11 @@ test('Mercado Pago: aviso assinado relê o pagamento, confirma a cobrança e man
   assert.equal(order.payment_status, 'paid');
   const charge = ctx.row('SELECT * FROM charges WHERE id=?', chargeId);
   assert.equal(charge.status, 'confirmed');
-  assert.equal(charge.proof_reference, 'mp:1320000001');
+  assert.equal(charge.proof_reference, 'mp:PAY01KS5AJX5CXZ6KF1P3DEMX83VY');
   assert.equal(ctx.row('SELECT status FROM integration_events').status, 'done');
 
   // O mesmo aviso de novo não grava nem trata outra vez.
-  const repeated = await deliver(ctx, await signedNotice('1320000001'));
+  const repeated = await deliver(ctx, await signedNotice(ORDER));
   assert.deepEqual(await repeated!.json(), { ok: true, result: 'duplicate' });
   assert.equal(ctx.row('SELECT count(*) AS n FROM integration_events').n, 1);
 });
@@ -286,19 +281,24 @@ test('Mercado Pago: aviso assinado relê o pagamento, confirma a cobrança e man
 test('Mercado Pago: valor diferente não confirma nada e assinatura errada nem grava', async (t) => {
   const ctx = await setup(t);
   const { orderId, chargeId } = await orderWithLink(ctx);
-  stubGlobalFetch(t, [paymentCall('1320000002', chargeId, 1)]);
-  await deliver(ctx, await signedNotice('1320000002'));
+  stubGlobalFetch(t, [orderCall(ORDER, chargeId, '1.00')]);
+  await deliver(ctx, await signedNotice(ORDER));
   const event = ctx.row('SELECT * FROM integration_events');
   assert.equal(event.status, 'ignored');
   assert.equal(event.last_error_code, 'AMOUNT_MISMATCH');
   assert.equal(ctx.row('SELECT status FROM charges').status, 'pending');
   assert.equal(ctx.row('SELECT status FROM orders WHERE id=?', orderId).status, 'awaiting_payment');
 
-  const forged = await deliver(ctx, await signedNotice('1320000003', { key: 'chave-errada' }));
+  const forged = await deliver(
+    ctx,
+    await signedNotice('ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP3', { key: 'chave-errada' }),
+  );
   assert.equal(forged?.status, 401);
   const old = await deliver(
     ctx,
-    await signedNotice('1320000004', { ts: Date.now() - MP_SIGNATURE_MAX_AGE_MS - 60_000 }),
+    await signedNotice('ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP4', {
+      ts: Date.now() - MP_SIGNATURE_MAX_AGE_MS - 60_000,
+    }),
   );
   assert.equal(old?.status, 401);
   assert.equal(ctx.row('SELECT count(*) AS n FROM integration_events').n, 1);

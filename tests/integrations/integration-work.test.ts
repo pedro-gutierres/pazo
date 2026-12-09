@@ -51,17 +51,17 @@ function setup(t: TestContext) {
   };
 }
 
-const paymentEvent = {
+const orderEvent = {
   provider: 'mercadopago' as const,
   externalEventId: 'aviso-1',
-  kind: 'payment',
-  resourceId: 'pagamento-1',
+  kind: 'order',
+  resourceId: 'order-1',
 };
 
 test('Integrações: aviso repetido é gravado uma vez só e tratado uma vez só', async (t) => {
   const ctx = setup(t);
-  const first = await recordIntegrationEvent(ctx.d1, paymentEvent, ctx.clock());
-  const again = await recordIntegrationEvent(ctx.d1, paymentEvent, ctx.clock());
+  const first = await recordIntegrationEvent(ctx.d1, orderEvent, ctx.clock());
+  const again = await recordIntegrationEvent(ctx.d1, orderEvent, ctx.clock());
   assert.equal(first.duplicate, false);
   assert.deepEqual(again, { id: null, duplicate: true });
   assert.equal(ctx.db.sqlite.prepare('SELECT count(*) AS n FROM integration_events').get()?.n, 1);
@@ -85,7 +85,7 @@ test('Integrações: aviso repetido é gravado uma vez só e tratado uma vez só
 
 test('Integrações: aviso reservado por um executor não roda em outro ao mesmo tempo', async (t) => {
   const ctx = setup(t);
-  const { id } = await recordIntegrationEvent(ctx.d1, paymentEvent, ctx.clock());
+  const { id } = await recordIntegrationEvent(ctx.d1, orderEvent, ctx.clock());
   let release!: () => void;
   const slow = processIntegrationEvent(
     ctx.d1,
@@ -105,7 +105,7 @@ test('Integrações: aviso reservado por um executor não roda em outro ao mesmo
 
 test('Integrações: falha tenta de novo com espera crescente e desiste no máximo', async (t) => {
   const ctx = setup(t);
-  const { id } = await recordIntegrationEvent(ctx.d1, paymentEvent, ctx.clock());
+  const { id } = await recordIntegrationEvent(ctx.d1, orderEvent, ctx.clock());
   const failing = async () => {
     throw new IntegrationHttpError('SERVER_ERROR', 503);
   };
@@ -130,7 +130,7 @@ test('Integrações: aviso de tipo desconhecido encerra como ignorado sem nova t
   const ctx = setup(t);
   const { id } = await recordIntegrationEvent(
     ctx.d1,
-    { ...paymentEvent, kind: 'merchant_order' },
+    { ...orderEvent, kind: 'merchant_order' },
     ctx.clock(),
   );
   assert.equal(
@@ -148,7 +148,7 @@ test('Integrações: aviso de tipo desconhecido encerra como ignorado sem nova t
 
 test('Integrações: cron retoma os avisos vencidos', async (t) => {
   const ctx = setup(t);
-  const { id } = await recordIntegrationEvent(ctx.d1, paymentEvent, ctx.clock());
+  const { id } = await recordIntegrationEvent(ctx.d1, orderEvent, ctx.clock());
   assert.equal(
     await processIntegrationEvent(
       ctx.d1,

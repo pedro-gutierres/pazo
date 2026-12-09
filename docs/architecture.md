@@ -325,20 +325,24 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
 - **Porta da IA:** `OnlinePaymentPort` (`src/shared/online-payment-contract.ts`) chega às
   ferramentas pelo motor. Com o Mercado Pago ligado, `fechar_pedido`, o sinal do orçamento e o
   agendamento com sinal (`deposit_percent` do serviço) deixam o assunto em `awaiting_payment` e
-  mandam um link do Checkout Pro (Pix e cartão, sem boleto). Sem link (serviço fora), o assunto
+  mandam um link do Checkout Pro pela API de Orders (Pix e cartão, sem boleto). Sem link (serviço fora), o assunto
   volta ao Pix conferido à mão. No simulador o link é de mentira e nada é gravado.
 - **Validade:** pedido 15, 30 ou 60 minutos (ajuste do cartão em Conexões, padrão 30); sinal de
   orçamento e de horário, 24 horas. O cron de minuto (`expire_online_payments`) vence a cobrança
   com 2 minutos de folga, cancela o pedido (`cancel_reason = payment_expired`), libera o horário
   e avisa o cliente na conversa.
 - **Cobrança:** `src/app/online-payments.ts` cria ou reaproveita a cobrança pendente
-  (`charges.provider = 'mercadopago'`, `provider_url`, `expires_at`) e cria a preferência com
-  `external_reference` = id da cobrança e `notification_url` =
-  `https://<domínio>/integrations/mercadopago/webhook?source_news=webhooks`.
+  (`charges.provider = 'mercadopago'`, `provider_url`, `provider_ref` = id da order, `expires_at`)
+  e cria a order (`POST /v1/orders`, `type: online`, `processing_mode: manual`) com
+  `external_reference` = id da cobrança, `expiration_time` igual à validade e `X-Idempotency-Key`
+  por cobrança e validade. O link é o `checkout_url` da order. O endereço dos avisos não vai na
+  order: fica cadastrado na aplicação do Mercado Pago (evento "Order (Mercado Pago)").
 - **Aviso:** `POST /integrations/mercadopago/webhook` confere `x-signature` (HMAC-SHA256 de
   `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` com `MP_WEBHOOK_SECRET`, até 30 minutos)
-  antes de gravar; aviso repetido é descartado por `integration_events`. O tratamento relê o
-  pagamento com o token do vendedor e só confirma com conta, valor e moeda (`BRL`) iguais.
+  antes de gravar (o `data.id` da order entra em minúsculas no manifesto); só avisos `type = order`
+  interessam, e o repetido é descartado por `integration_events`. O tratamento relê a order
+  (`GET /v1/orders/<id>`) com o token do vendedor e só confirma com a order `processed`
+  (`accredited`) e conta, valor pago (`total_paid_amount`) e moeda (`BRL`) iguais.
   Confirmado, `settleChargeSubject` (`src/app/payments-settlement.ts`) passa o assunto adiante e
   o cliente recebe o aviso na conversa.
 - **Painel:** cartão em Conexões (`GET /api/integrations`, `POST /api/integrations/mercadopago/settings`

@@ -1,7 +1,6 @@
 // Pagamento online pelo Mercado Pago: a porta que as ferramentas da IA usam para mandar um link,
 // o tratamento do aviso de pagamento (relido no serviço e conferido) e o vencimento dos links.
 // O adaptador só fala com o serviço; quem grava é `payments` e o dono do assunto.
-import { resolveBaseDomain } from '../account';
 import { sendBusinessNotice } from '../channels';
 import {
   configuredOAuthAdapter,
@@ -78,10 +77,6 @@ function validityMinutes(settings: MercadoPagoSettings, subject: OnlinePaymentSu
   return subject === 'order' ? settings.order_minutes : DEPOSIT_MINUTES;
 }
 
-export function mercadoPagoNotificationUrl(env: Pick<Env, 'APP_BASE_DOMAIN'>) {
-  return `https://${resolveBaseDomain(env)}/integrations/mercadopago/webhook?source_news=webhooks`;
-}
-
 async function connectedMercadoPago(env: Env, tenantId: string) {
   if (!configuredOAuthAdapter(env, 'mercadopago')) return null;
   const connection = await findIntegrationConnection(env.DB, tenantId, 'mercadopago', null);
@@ -109,7 +104,6 @@ function reusableLink(
 /** Cria (ou reaproveita) a cobrança do assunto e o link no Mercado Pago. */
 export async function requestMercadoPagoLink(
   runtime: IntegrationRuntime,
-  env: Env,
   connection: IntegrationConnectionRow,
   input: OnlinePaymentRequest,
 ): Promise<OnlinePaymentLink | null> {
@@ -145,14 +139,13 @@ export async function requestMercadoPagoLink(
       amountCents: input.amountCents,
       expiresAt,
       maxInstallments: settings.max_installments,
-      notificationUrl: mercadoPagoNotificationUrl(env),
     });
     const expiresIso = new Date(expiresAt).toISOString();
     const attached = await attachProviderLink(runtime.db, {
       tenantId,
       chargeId,
       provider: 'mercadopago',
-      providerRef: link.preferenceId,
+      providerRef: link.orderId,
       url: link.url,
       amountCents: input.amountCents,
       expiresAt: expiresIso,
@@ -189,7 +182,7 @@ export async function resolveOnlinePayment(
   const settings = readMercadoPagoSettings(connection.settings_json);
   return {
     validityMinutes: (subject) => validityMinutes(settings, subject),
-    requestLink: (input) => requestMercadoPagoLink(runtime, env, connection, input),
+    requestLink: (input) => requestMercadoPagoLink(runtime, connection, input),
   };
 }
 
@@ -248,11 +241,11 @@ async function noticeCustomer(env: Env, charge: ProviderChargeRow, text: string)
 }
 
 /**
- * Aviso de pagamento do Mercado Pago. O aviso nunca é tomado como verdade: o pagamento é relido
- * com o token do vendedor e só confirma quando a cobrança é deste vendedor, o valor bate, a moeda
- * é real e o pagamento está aprovado. Qualquer divergência encerra sem confirmar nada.
+ * Aviso de order do Mercado Pago. O aviso nunca é tomado como verdade: a order é relida com o
+ * token do vendedor e só confirma quando a cobrança é deste vendedor, o valor pago bate, a moeda
+ * é real e a order está paga. Qualquer divergência encerra sem confirmar nada.
  */
-export function mercadoPagoPaymentHandler(env: Env): IntegrationEventHandler {
+export function mercadoPagoOrderHandler(env: Env): IntegrationEventHandler {
   return async (event) => {
     if (!event.tenant_id || !event.connection_id || !event.resource_id)
       return { status: 'ignored', code: 'NO_CONNECTION' };
@@ -294,7 +287,7 @@ export function mercadoPagoPaymentHandler(env: Env): IntegrationEventHandler {
       return { status: 'ignored', code: 'CHARGE_CLOSED' };
     }
     const settled = await settleProviderCharge(env.DB, charge, {
-      paymentRef: `mp:${payment.paymentId}`,
+      paymentRef: `mp:${payment.paymentRef}`,
       amountCents: payment.amountCents,
     });
     if (!settled) return { status: 'done' };
@@ -344,7 +337,7 @@ export async function sendPaymentLink(
   const subject = await operations.paymentSubject(env.DB, tenantId, input.subject_id);
   if (!subject)
     throw new AppError(409, 'NOTHING_TO_CHARGE', 'Esse já está pago ou não tem valor para cobrar.');
-  const link = await requestMercadoPagoLink(integrationRuntime(env), env, connection, {
+  const link = await requestMercadoPagoLink(integrationRuntime(env), connection, {
     subjectType: input.subject_type,
     subjectId: input.subject_id,
     ...subject,

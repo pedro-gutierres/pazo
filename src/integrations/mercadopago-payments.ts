@@ -1,6 +1,6 @@
-// Mercado Pago: link de pagamento (Checkout Pro, aceita Pix e cartão) e leitura de um pagamento.
-// O adaptador só fala com o serviço: valores entram e saem em centavos e o resto do Pazo nunca
-// vê o formato do Mercado Pago.
+// Mercado Pago: link de pagamento (Checkout Pro pela API de Orders, aceita Pix e cartão) e
+// leitura de uma order. O adaptador só fala com o serviço: valores entram e saem em centavos e o
+// resto do Pazo nunca vê o formato do Mercado Pago.
 import { integrationFetch, IntegrationHttpError } from './integration-http';
 import type { IntegrationRuntime } from './integration-provider';
 import { MP_API } from './mercadopago-oauth';
@@ -12,120 +12,131 @@ export interface MercadoPagoLinkInput {
   amountCents: number;
   expiresAt: number;
   maxInstallments: number;
-  notificationUrl: string;
 }
 
 export interface MercadoPagoLink {
-  preferenceId: string;
+  /** Id da order no Mercado Pago (`ORD…`). */
+  orderId: string;
   url: string;
 }
 
 export type MercadoPagoPaymentState = 'approved' | 'pending' | 'refused' | 'reversed';
 
 export interface MercadoPagoPayment {
-  paymentId: string;
+  orderId: string;
+  /** Pagamento aprovado dentro da order (ou a própria order, sem ele). */
+  paymentRef: string;
   chargeRef: string | null;
   state: MercadoPagoPaymentState;
+  /** Quanto foi pago de fato. */
   amountCents: number | null;
   currency: string | null;
   /** Conta que recebeu (o vendedor ligado). */
   collectorId: string | null;
 }
 
-interface PreferenceBody {
+interface OrderPaymentBody {
   id?: string;
-  init_point?: string;
-}
-
-interface PaymentBody {
-  id?: number | string;
   status?: string;
+}
+
+interface OrderBody {
+  id?: string;
+  status?: string;
+  status_detail?: string;
   external_reference?: string | null;
-  transaction_amount?: number;
-  currency_id?: string;
-  collector_id?: number | string;
+  total_paid_amount?: string | number;
+  currency?: string;
+  user_id?: string | number;
+  checkout_url?: string;
+  transactions?: { payments?: OrderPaymentBody[] };
 }
 
-/** Data no formato que o Mercado Pago aceita (ISO-8601 com fuso). */
-function mpDate(ms: number): string {
-  return new Date(ms).toISOString().replace('Z', '+00:00');
-}
-
-function reais(cents: number): number {
-  return Math.round(cents) / 100;
+/** Valor em reais no formato da API de Orders (texto com duas casas). */
+function reais(cents: number): string {
+  return (Math.round(cents) / 100).toFixed(2);
 }
 
 function cents(amount: unknown): number | null {
-  return typeof amount === 'number' && Number.isFinite(amount) ? Math.round(amount * 100) : null;
+  const value = typeof amount === 'string' ? Number(amount) : amount;
+  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 100) : null;
 }
 
-/** Cria o link do Checkout Pro. A mesma cobrança repetida devolve o mesmo link. */
+/** Validade da order como duração ISO-8601 (ex.: `PT30M`), arredondada para cima. */
+function duration(ms: number): string {
+  return `PT${Math.max(1, Math.ceil(ms / 60_000))}M`;
+}
+
+/** Cria a order do Checkout Pro e devolve o link. A mesma cobrança repetida devolve a mesma order. */
 export async function createMercadoPagoLink(
   runtime: IntegrationRuntime,
   token: string,
   input: MercadoPagoLinkInput,
 ): Promise<MercadoPagoLink> {
-  const now = runtime.now();
-  const { data } = await integrationFetch<PreferenceBody>(runtime, {
+  const amount = reais(input.amountCents);
+  const title = input.title.slice(0, 150);
+  const { data } = await integrationFetch<OrderBody>(runtime, {
     provider: 'mercadopago',
-    operation: 'create_preference',
+    operation: 'create_order',
     method: 'POST',
-    url: `${MP_API}/checkout/preferences`,
+    url: `${MP_API}/v1/orders`,
     bearer: token,
-    idempotencyKey: `pref-${input.chargeId}-${input.expiresAt}`,
+    idempotencyKey: `order-${input.chargeId}-${input.expiresAt}`,
     json: {
-      items: [
-        {
-          id: input.chargeId,
-          title: input.title.slice(0, 250),
-          quantity: 1,
-          currency_id: 'BRL',
-          unit_price: reais(input.amountCents),
-        },
-      ],
+      type: 'online',
+      processing_mode: 'manual',
+      total_amount: amount,
       external_reference: input.chargeId,
-      notification_url: input.notificationUrl,
-      expires: true,
-      expiration_date_from: mpDate(now - 60_000),
-      expiration_date_to: mpDate(input.expiresAt),
-      date_of_expiration: mpDate(input.expiresAt),
-      payment_methods: {
-        installments: Math.max(1, Math.min(12, Math.round(input.maxInstallments))),
-        excluded_payment_types: [{ id: 'ticket' }],
+      description: title,
+      expiration_time: duration(input.expiresAt - runtime.now()),
+      items: [{ title, unit_price: amount, quantity: 1 }],
+      config: {
+        payment_method: {
+          not_allowed_types: ['ticket'],
+          max_installments: Math.max(1, Math.min(12, Math.round(input.maxInstallments))),
+        },
       },
     },
   });
-  if (!data?.id || typeof data.init_point !== 'string' || !data.init_point.startsWith('https://'))
+  if (
+    typeof data?.id !== 'string' ||
+    typeof data.checkout_url !== 'string' ||
+    !data.checkout_url.startsWith('https://')
+  )
     throw new IntegrationHttpError('INVALID_RESPONSE', 200);
-  return { preferenceId: data.id, url: data.init_point };
+  return { orderId: data.id, url: data.checkout_url };
 }
 
-function paymentState(status: string | undefined): MercadoPagoPaymentState {
-  if (status === 'approved') return 'approved';
-  if (status === 'refunded' || status === 'charged_back') return 'reversed';
-  if (status === 'rejected' || status === 'cancelled') return 'refused';
+function orderState(order: OrderBody): MercadoPagoPaymentState {
+  if (order.status === 'processed')
+    return order.status_detail === 'partially_refunded' ? 'reversed' : 'approved';
+  if (order.status === 'refunded') return 'reversed';
+  if (order.status === 'failed' || order.status === 'canceled' || order.status === 'expired')
+    return 'refused';
   return 'pending';
 }
 
-/** Lê o pagamento direto no Mercado Pago (o aviso recebido nunca é tomado como verdade). */
+/** Lê a order direto no Mercado Pago (o aviso recebido nunca é tomado como verdade). */
 export async function getMercadoPagoPayment(
   runtime: IntegrationRuntime,
   token: string,
-  paymentId: string,
+  orderId: string,
 ): Promise<MercadoPagoPayment> {
-  const { data } = await integrationFetch<PaymentBody>(runtime, {
+  const { data } = await integrationFetch<OrderBody>(runtime, {
     provider: 'mercadopago',
-    operation: 'get_payment',
-    url: `${MP_API}/v1/payments/${encodeURIComponent(paymentId)}`,
+    operation: 'get_order',
+    url: `${MP_API}/v1/orders/${encodeURIComponent(orderId)}`,
     bearer: token,
   });
-  if (!data || data.id == null) throw new IntegrationHttpError('INVALID_RESPONSE', 200);
+  if (typeof data?.id !== 'string') throw new IntegrationHttpError('INVALID_RESPONSE', 200);
+  const paid = data.transactions?.payments?.find((payment) => payment.status === 'processed');
   return {
-    paymentId: String(data.id),
+    orderId: data.id,
+    paymentRef: typeof paid?.id === 'string' && paid.id ? paid.id : data.id,
     chargeRef: typeof data.external_reference === 'string' ? data.external_reference : null,
-    state: paymentState(data.status),
-    amountCents: cents(data.transaction_amount),
-    currency: data.currency_id ?? null,
-    collectorId: data.collector_id == null ? null : String(data.collector_id),
+    state: orderState(data),
+    amountCents: cents(data.total_paid_amount),
+    currency: data.currency ?? null,
+    collectorId: data.user_id == null ? null : String(data.user_id),
   };
 }

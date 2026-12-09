@@ -11,14 +11,14 @@ import {
   purgeFinishedIntegrationJobs,
 } from '../integrations';
 import type { Env } from '../shared/types';
-import { mercadoPagoPaymentHandler } from './online-payments';
+import { mercadoPagoOrderHandler } from './online-payments';
 
 const EVENT_RETENTION_MS = 30 * 24 * 60 * 60_000;
 const JOB_RETENTION_MS = 7 * 24 * 60 * 60_000;
 
-/** Avisos por `<serviço>:<tipo>` (ex.: `mercadopago:payment`). */
+/** Avisos por `<serviço>:<tipo>` (ex.: `mercadopago:order`). */
 const EVENT_HANDLERS: Record<string, (env: Env) => IntegrationEventHandler> = {
-  'mercadopago:payment': mercadoPagoPaymentHandler,
+  'mercadopago:order': mercadoPagoOrderHandler,
 };
 /** Chamadas de saída pelo tipo, já com o serviço no nome (ex.: `google_calendar.upsert_event`). */
 const JOB_HANDLERS: Record<string, (env: Env) => IntegrationJobHandler> = {};

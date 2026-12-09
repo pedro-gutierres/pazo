@@ -1,0 +1,17 @@
+{
+  "status": 201,
+  "body": {
+    "id": "ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9",
+    "type": "online",
+    "processing_mode": "manual",
+    "status": "created",
+    "status_detail": "created",
+    "total_amount": "45.90",
+    "total_paid_amount": "0.00",
+    "checkout_url": "https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9",
+    "expiration_time": "PT30M",
+    "country_code": "BRA",
+    "user_id": "3916312280",
+    "currency": "BRL"
+  }
+}

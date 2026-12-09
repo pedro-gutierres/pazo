@@ -1,6 +1,6 @@
 // Mercado Pago: aviso recebido. Confere a assinatura (`x-signature`) antes de qualquer gravação
-// e tira do aviso só o que serve para achar o pagamento; o pagamento em si é sempre relido no
-// Mercado Pago com o token do vendedor.
+// e tira do aviso só o que serve para achar a order; a order em si é sempre relida no Mercado
+// Pago com o token do vendedor.
 import { verifyHmacSha256Hex } from './integration-crypto';
 
 /** Avisos com `ts` mais distante que isso do relógio são recusados (repetição antiga). */
@@ -9,7 +9,7 @@ export const MP_SIGNATURE_MAX_AGE_MS = 30 * 60_000;
 export interface MercadoPagoNotice {
   /** Chave do aviso para descartar repetições. */
   eventId: string;
-  kind: 'payment';
+  kind: 'order';
   resourceId: string;
   /** Conta do vendedor que recebeu o pagamento. */
   sellerId: string;
@@ -55,8 +55,8 @@ function text(value: unknown): string {
 }
 
 /**
- * Lê o aviso já assinado. Só pagamentos interessam (o link do Checkout Pro gera pagamentos);
- * outros tipos voltam `null` e são respondidos com 200 sem gravar nada.
+ * Lê o aviso já assinado. Só orders interessam (o link do Checkout Pro é uma order); outros
+ * tipos voltam `null` e são respondidos com 200 sem gravar nada.
  */
 export function parseMercadoPagoNotice(
   body: unknown,
@@ -68,15 +68,15 @@ export function parseMercadoPagoNotice(
     unknown
   >;
   const type = text(payload.type) || text(query.get('type'));
-  if (type !== 'payment') return null;
+  if (type !== 'order') return null;
   const resourceId = text(data.id) || text(query.get('data.id'));
   const sellerId = text(payload.user_id);
-  if (!/^\d{1,24}$/.test(resourceId) || !/^\d{1,20}$/.test(sellerId)) return null;
+  if (!/^ORD[0-9A-Z]{8,40}$/.test(resourceId) || !/^\d{1,20}$/.test(sellerId)) return null;
   const noticeId = text(payload.id);
-  const action = text(payload.action).slice(0, 40) || 'payment';
+  const action = text(payload.action).slice(0, 40) || 'order';
   return {
-    eventId: noticeId ? `notice:${noticeId}` : `payment:${resourceId}:${action}`,
-    kind: 'payment',
+    eventId: noticeId ? `notice:${noticeId}:${action}` : `order:${resourceId}:${action}`,
+    kind: 'order',
     resourceId,
     sellerId,
   };
