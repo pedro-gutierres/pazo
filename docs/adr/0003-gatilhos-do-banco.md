@@ -5,7 +5,7 @@
 
 ## Contexto
 
-O schema consolidado em `migrations/0001_schema.sql` concentra **53 gatilhos** (`CREATE TRIGGER`). Parte deles atua como trava de integridade ou concorrência (abortando gravações inválidas em ambiente distribuído), enquanto outra parte executa efeitos colaterais de domínio (mudança de etapa no Funil, geração de eventos de rastreamento, cancelamento de filas, alertas operacionais).
+O schema consolidado em `migrations/0001_schema.sql` concentra **56 gatilhos** (`CREATE TRIGGER`). Parte deles atua como trava de integridade ou concorrência (abortando gravações inválidas em ambiente distribuído), enquanto outra parte executa efeitos colaterais de domínio (mudança de etapa no Funil, geração de eventos de rastreamento, cancelamento de filas, alertas operacionais).
 
 No Cloudflare D1 não existem transações interativas multi-viagem (`BEGIN` … chamadas JS … `COMMIT`): a unidade atômica é uma única instrução SQL ou um único `db.batch([...])`. Por isso, efeitos que precisam acontecer na mesma gravação que a tabela de origem — ou que dependem de valores `OLD` vs `NEW` em atualizações condicionais — historicamente foram colocados em gatilhos.
 
@@ -21,7 +21,7 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 2. **Comportamento que precisa da mesma gravação (`atomic_behavior` — fica no banco com registro, comentário no TypeScript e teste):** efeito colateral que precisa ser atômico com a escrita de origem porque (a) a tabela de origem é escrita por múltiplos fluxos/domínios, (b) depende de transição `OLD -> NEW` sem corrida de leitura-gravação, ou (c) é acionado dentro de outro gatilho / `INSERT OR IGNORE` / `db.batch` idempotente. Cada ponto relevante no TypeScript do domínio dono carrega um comentário curto citando o gatilho.
 3. **Comportamento que pode ir para o código (`move_to_code` — migrar para o repositório TypeScript):** efeito sem condição `OLD -> NEW` e com um único ponto de escrita no código, onde um `db.batch` no repositório oferece a mesma atomicidade com leitura explícita.
 
-### Inventário e classificação dos 53 gatilhos
+### Inventário e classificação dos 56 gatilhos
 
 | # | Gatilho | Tabela / Vista | Momento | Domínio dono | Categoria | Motivo / Decisão |
 |---|---|---|---|---|---|---|
@@ -79,11 +79,14 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 | 48 | `support_chat_reserve` | `support_chat_requests` | `BEFORE INSERT` | `support` | `atomic_behavior` | Valida thread/usuário ativo e registra tentativa em `support_chat_attempts` na reserva idempotente. |
 | 49 | `support_chat_retry` | `support_chat_requests` | `BEFORE UPDATE` | `support` | `atomic_behavior` | Registra tentativa ao renovar lease de requisição pendente do suporte. |
 | 50 | `support_message_activity` | `support_messages` | `AFTER INSERT` | `support` | `atomic_behavior` | Atualiza `support_threads.updated_at` para toda mensagem inserida pelos gatilhos do suporte. |
+| 51 | `appointment_calendar_change_on_insert` | `appointments` | `AFTER INSERT` | `agenda` | `atomic_behavior` | Anota em `agenda_calendar_changes` o agendamento criado em negócio ligado ao Google; pega todos os caminhos de escrita (painel, IA, sinal, cron). |
+| 52 | `appointment_calendar_change_on_update` | `appointments` | `AFTER UPDATE` | `agenda` | `atomic_behavior` | Anota o agendamento remarcado, cancelado, trocado de pessoa ou renomeado em negócio ligado ao Google. |
+| 53 | `appointment_calendar_change_on_delete` | `appointments` | `AFTER DELETE` | `agenda` | `atomic_behavior` | Anota o agendamento apagado, para o evento do Google sair também. |
 
 ### Resumo numérico
 
 - **13 travas (`guard`)** — permanecem no banco.
-- **40 comportamentos atômicos (`atomic_behavior`)** — permanecem no banco com registro, teste e comentários no TypeScript do domínio dono.
+- **43 comportamentos atômicos (`atomic_behavior`)** — permanecem no banco com registro, teste e comentários no TypeScript do domínio dono.
 - **1 comportamento para o código (`move_to_code`)** — `tracking_webhook_removed`, migrado para `deleteWorkspaceWebhook` na tarefa 2.6b.
 
 ## Consequências
@@ -94,7 +97,7 @@ Estabelecemos três categorias explícitas para cada gatilho do schema e um **re
 - A atomicidade contra corridas no Cloudflare D1 é preservada onde o código sozinho exigiria múltiplas idas ao banco.
 
 ### Negativas / Trade-offs
-- Mantém 53 gatilhos no SQLite, exigindo disciplina ao evoluir tabelas referenciadas (sempre revisar gatilhos associados e atualizar testes e o roteiro de ajuste D1).
+- Mantém 56 gatilhos no SQLite, exigindo disciplina ao evoluir tabelas referenciadas (sempre revisar gatilhos associados e atualizar testes e o roteiro de ajuste D1).
 
 ## Alternativas Consideradas
 

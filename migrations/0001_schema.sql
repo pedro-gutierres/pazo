@@ -644,6 +644,26 @@ CREATE TABLE whatsapp_history_media (
   PRIMARY KEY (tenant_id,generation,message_id)
 );
 -- [5. Agenda & Professionals]
+-- Horários ocupados no Google de uma pessoa (person_id) ou da agenda geral do negócio (nulo),
+-- por dia local. Só intervalos ["HH:MM","HH:MM"]: nunca título nem detalhes.
+CREATE TABLE agenda_external_busy (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  person_id INTEGER REFERENCES business_people(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  intervals_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(intervals_json) AND json_type(intervals_json)='array'),
+  fetched_at INTEGER NOT NULL
+);
+-- [5. Agenda & Professionals]
+-- Agendamentos que mudaram num negócio ligado ao Google, anotados pelos gatilhos. Sem FK no
+-- agendamento: a anotação precisa sobreviver a ele ser apagado.
+CREATE TABLE agenda_calendar_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  appointment_id INTEGER NOT NULL,
+  changed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- [5. Agenda & Professionals]
 CREATE TABLE appointments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
@@ -998,6 +1018,17 @@ CREATE TABLE integration_jobs (
   created_at INTEGER NOT NULL,
   finished_at INTEGER
 );
+-- [10. Integrations]
+-- Evento do Google de cada agendamento, por ligação. Sem FK no agendamento: apagar o
+-- agendamento ainda precisa apagar o evento.
+CREATE TABLE integration_calendar_events (
+  connection_id INTEGER NOT NULL REFERENCES integration_connections(id) ON DELETE CASCADE,
+  appointment_id INTEGER NOT NULL,
+  external_event_id TEXT NOT NULL,
+  etag TEXT,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(connection_id, appointment_id)
+);
 
 -- ============================================================================
 -- INDEXES
@@ -1087,6 +1118,8 @@ WHERE ai_reply_key IS NOT NULL;
 CREATE INDEX idx_appointments_origin ON appointments(tenant_id,origin_conversation_id);
 CREATE INDEX idx_appointments_tenant ON appointments(tenant_id,scheduled_at);
 CREATE INDEX idx_blocks_tenant ON appointment_blocks(tenant_id,professional_id,starts_at);
+CREATE UNIQUE INDEX idx_agenda_external_busy_day ON agenda_external_busy(tenant_id, ifnull(person_id, 0), day);
+CREATE INDEX idx_integration_calendar_events_appointment ON integration_calendar_events(appointment_id);
 
 -- --- 6. CRM & Follow-up ---
 CREATE INDEX overview_conversions_created ON conversation_conversions(tenant_id,created_at);
@@ -1444,6 +1477,19 @@ WHEN NEW.status!='canceled' AND (NEW.scheduled_at IS NOT OLD.scheduled_at OR NEW
     THEN RAISE(ABORT,'APPOINTMENT_CONFLICT') END;
   SELECT CASE WHEN EXISTS(SELECT 1 FROM appointment_blocks WHERE tenant_id=NEW.tenant_id AND professional_id=NEW.professional_id
     AND starts_at<NEW.ends_at AND ends_at>NEW.scheduled_at) THEN RAISE(ABORT,'APPOINTMENT_CONFLICT') END;
+END;
+-- Anota o agendamento que mudou para o Google, só em negócio ligado a ele.
+CREATE TRIGGER appointment_calendar_change_on_insert AFTER INSERT ON appointments
+WHEN EXISTS (SELECT 1 FROM integration_connections WHERE tenant_id=NEW.tenant_id AND provider='google_calendar' AND status!='disconnected') BEGIN
+  INSERT INTO agenda_calendar_changes(tenant_id,appointment_id) VALUES(NEW.tenant_id,NEW.id);
+END;
+CREATE TRIGGER appointment_calendar_change_on_update AFTER UPDATE OF scheduled_at,ends_at,duration,status,professional_id,professional_name,service_name,contact_name ON appointments
+WHEN EXISTS (SELECT 1 FROM integration_connections WHERE tenant_id=NEW.tenant_id AND provider='google_calendar' AND status!='disconnected') BEGIN
+  INSERT INTO agenda_calendar_changes(tenant_id,appointment_id) VALUES(NEW.tenant_id,NEW.id);
+END;
+CREATE TRIGGER appointment_calendar_change_on_delete AFTER DELETE ON appointments
+WHEN EXISTS (SELECT 1 FROM integration_connections WHERE tenant_id=OLD.tenant_id AND provider='google_calendar' AND status!='disconnected') BEGIN
+  INSERT INTO agenda_calendar_changes(tenant_id,appointment_id) VALUES(OLD.tenant_id,OLD.id);
 END;
 CREATE TRIGGER block_professional_guard BEFORE INSERT ON appointment_blocks BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM business_people WHERE id=NEW.professional_id AND tenant_id=NEW.tenant_id AND active=1)

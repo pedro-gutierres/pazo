@@ -517,6 +517,24 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Invalida agenda_config.agenda_ready_at como rede de segurança ao remover expediente.',
   },
+  appointment_calendar_change_on_insert: {
+    domain: 'agenda',
+    category: 'atomic_behavior',
+    reason:
+      'Anota em agenda_calendar_changes o agendamento criado em negócio ligado ao Google (todos os caminhos de escrita).',
+  },
+  appointment_calendar_change_on_update: {
+    domain: 'agenda',
+    category: 'atomic_behavior',
+    reason:
+      'Anota em agenda_calendar_changes o agendamento remarcado, cancelado ou trocado de pessoa em negócio ligado ao Google.',
+  },
+  appointment_calendar_change_on_delete: {
+    domain: 'agenda',
+    category: 'atomic_behavior',
+    reason:
+      'Anota em agenda_calendar_changes o agendamento apagado, para o evento do Google sair também.',
+  },
   agenda_schedule_changed: {
     domain: 'agenda',
     category: 'atomic_behavior',
