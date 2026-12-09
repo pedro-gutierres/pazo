@@ -8,6 +8,8 @@ import {
   getContactById,
   listContactAddresses,
   listContacts,
+  normalizeContactEmail,
+  updateContactEmailStatement,
   updateContactNotes,
 } from '../../src/contacts';
 import { MockD1Database } from '../helpers/d1-mock';
@@ -79,4 +81,22 @@ test('Contatos: deduplica por telefone/BSUID/Instagram e gerencia endereços sal
   ]);
   assert.equal(c1.id, c2.id);
   assert.equal((await listContacts(d1, 't1')).length, 2);
+});
+
+test('Contatos: e-mail é normalizado e lixo é recusado', () => {
+  assert.equal(normalizeContactEmail(' Ana@Gmail.com '), 'ana@gmail.com');
+  assert.equal(normalizeContactEmail('mailto:ana@gmail.com'), 'ana@gmail.com');
+  for (const bad of ['ana arroba gmail', 'ana@gmail', 'a b@c.com', 'a@@b.com', '', 42, null]) {
+    assert.equal(normalizeContactEmail(bad), null, String(bad));
+  }
+  assert.equal(normalizeContactEmail(`${'a'.repeat(250)}@b.com`), null);
+});
+
+test('Contatos: e-mail gravado aparece no contato', async () => {
+  const db = createDb();
+  const d1 = db as unknown as D1Database;
+  const contact = await ensureContact(d1, 't1', { phone: '5511988887777' });
+  assert.equal(contact.email, null);
+  await updateContactEmailStatement(d1, 't1', contact.id, 'ana@gmail.com').run();
+  assert.equal((await getContactById(d1, 't1', contact.id))?.email, 'ana@gmail.com');
 });

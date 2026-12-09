@@ -478,6 +478,7 @@ CREATE TABLE contacts (
   phone TEXT,
   whatsapp_bsuid TEXT,
   instagram_id TEXT,
+  email TEXT,
   notes TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -718,6 +719,7 @@ CREATE TABLE charges (
   provider_kind TEXT CHECK(provider_kind IS NULL OR provider_kind IN ('pix','link')),
   provider_ref TEXT,
   provider_url TEXT,
+  provider_code TEXT,
   expires_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,

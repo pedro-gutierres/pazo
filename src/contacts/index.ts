@@ -5,9 +5,11 @@ export {
   getContactById,
   listContactAddresses,
   listContacts,
+  updateContactEmailStatement,
   updateContactNameStatement,
   updateContactNotes,
   type ContactAddressRecord,
   type ContactRecord,
   type EnsureContactInput,
-} from './contacts-repo';
+} from "./contacts-repo";
+export { normalizeContactEmail } from "./contact-email";
