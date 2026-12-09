@@ -35,7 +35,6 @@ export interface MercadoPagoPayment {
 interface PreferenceBody {
   id?: string;
   init_point?: string;
-  sandbox_init_point?: string;
 }
 
 interface PaymentBody {
@@ -96,11 +95,9 @@ export async function createMercadoPagoLink(
       },
     },
   });
-  // Token de teste (login com `test_token`) só paga no checkout de testes; o normal recusa.
-  const url = token.startsWith('TEST-') ? data?.sandbox_init_point : data?.init_point;
-  if (!data?.id || typeof url !== 'string' || !url.startsWith('https://'))
+  if (!data?.id || typeof data.init_point !== 'string' || !data.init_point.startsWith('https://'))
     throw new IntegrationHttpError('INVALID_RESPONSE', 200);
-  return { preferenceId: data.id, url };
+  return { preferenceId: data.id, url: data.init_point };
 }
 
 function paymentState(status: string | undefined): MercadoPagoPaymentState {

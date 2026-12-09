@@ -8,7 +8,6 @@ import {
   simulatedOnlinePayment,
 } from '../../src/app/online-payments';
 import {
-  createMercadoPagoLink,
   findIntegrationConnection,
   hmacSha256Hex,
   type IntegrationRuntime,
@@ -258,24 +257,6 @@ test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é
   again.fake.assertDone();
   assert.equal(reused?.url, link.url);
   assert.equal(ctx.row('SELECT count(*) AS n FROM charges').n, 1);
-});
-
-test('Mercado Pago: token de teste recebe o link do checkout de testes', async (t) => {
-  const ctx = await setup(t);
-  const input = {
-    chargeId: 'cobranca-1',
-    title: 'Pedido #1',
-    amountCents: 4590,
-    expiresAt: ctx.now + 30 * 60_000,
-    maxInstallments: 1,
-    notificationUrl: 'https://pazo.test/integrations/mercadopago/webhook',
-  };
-  const test = ctx.runtime([preferenceCall]);
-  const sandbox = await createMercadoPagoLink(test.runtime, ['TEST', 'falso'].join('-'), input);
-  assert.match(sandbox.url, /^https:\/\/sandbox\.mercadopago\.com\.br\//);
-  const real = ctx.runtime([preferenceCall]);
-  const live = await createMercadoPagoLink(real.runtime, SELLER_ACCESS, input);
-  assert.match(live.url, /^https:\/\/www\.mercadopago\.com\.br\//);
 });
 
 test('Mercado Pago: aviso assinado relê o pagamento, confirma a cobrança e manda o pedido para Novos', async (t) => {

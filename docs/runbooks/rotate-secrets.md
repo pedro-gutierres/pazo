@@ -77,7 +77,7 @@ npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
 
 Os endereços de retorno cadastrados nos serviços ficam no domínio principal: `https://pazo.dev/integrations/mercadopago/callback` e `https://pazo.dev/integrations/google_calendar/callback`. Na aplicação do Mercado Pago, deixe o PKCE ligado. Os avisos de pagamento chegam em `https://pazo.dev/integrations/mercadopago/webhook` (o link manda o endereço em cada cobrança).
 
-Para testar com as contas de teste do Mercado Pago, use `MP_TEST_MODE=1` (variável comum, não segredo) no ambiente de teste. Em produção, deixe vazia.
+Para testar, crie um vendedor e um comprador de teste na aplicação do Mercado Pago (mesmo país). Conecte o vendedor de teste em Conexões (o login é o normal: as credenciais de uma conta de teste já movimentam dinheiro de mentira) e pague o link logado com o comprador de teste. Não use token de teste (`test_token`): com contas de teste, o checkout recusa o pagamento.
 
 ---
 

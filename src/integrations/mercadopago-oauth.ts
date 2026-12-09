@@ -1,12 +1,7 @@
 // Mercado Pago: login do vendedor (código de autorização + PKCE) e renovação do token.
 // O refresh token troca a cada renovação; o access token vale cerca de 180 dias.
 import { integrationFetch, IntegrationHttpError } from './integration-http';
-import type {
-  IntegrationEnv,
-  IntegrationRuntime,
-  OAuthProviderAdapter,
-  OAuthTokens,
-} from './integration-provider';
+import type { IntegrationRuntime, OAuthProviderAdapter, OAuthTokens } from './integration-provider';
 
 export const MP_AUTH_URL = 'https://auth.mercadopago.com/authorization';
 export const MP_API = 'https://api.mercadopago.com';
@@ -35,10 +30,6 @@ function tokensFrom(runtime: IntegrationRuntime, body: MercadoPagoTokenBody): OA
         : null,
     scopes: body.scope ?? null,
   };
-}
-
-function testMode(env: IntegrationEnv): boolean {
-  return env.MP_TEST_MODE === '1';
 }
 
 /** Recusa definitiva do refresh token: o vendedor precisa entrar de novo. */
@@ -94,7 +85,6 @@ export const mercadoPagoOAuthAdapter: OAuthProviderAdapter = {
         code: params.code,
         redirect_uri: params.redirectUri,
         code_verifier: params.codeVerifier,
-        ...(testMode(runtime.env) ? { test_token: true } : {}),
       },
     });
     const tokens = tokensFrom(runtime, data);

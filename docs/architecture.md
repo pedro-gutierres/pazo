@@ -344,7 +344,7 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
 - **Painel:** cartão em Conexões (`GET /api/integrations`, `POST /api/integrations/mercadopago/settings`
   com `{ max_installments, order_minutes }`), botão "Mandar link" em Pedidos e Orçamentos
   (`POST /api/payments/link` com `{ subject_type, subject_id }`) e sugestão no Início depois do
-  3º Pix conferido à mão. `MP_TEST_MODE=1` pede tokens de teste (contas de teste do Mercado Pago).
+  3º Pix conferido à mão. Para testar, conecte um vendedor de teste do Mercado Pago (o login é o normal, sem token de teste) e pague logado com um comprador de teste.
 
 ## Ajuda de preenchimento
 
