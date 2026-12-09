@@ -1,0 +1,38 @@
+{
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "id": "a4",
+        "status": "confirmed",
+        "start": {
+          "date": "2030-01-08"
+        },
+        "end": {
+          "date": "2030-01-09"
+        }
+      },
+      {
+        "id": "a5",
+        "status": "confirmed",
+        "transparency": "transparent",
+        "start": {
+          "date": "2030-01-09"
+        },
+        "end": {
+          "date": "2030-01-10"
+        }
+      },
+      {
+        "id": "a6",
+        "status": "tentative",
+        "start": {
+          "dateTime": "2030-01-07T20:00:00Z"
+        },
+        "end": {
+          "dateTime": "2030-01-07T21:00:00Z"
+        }
+      }
+    ]
+  }
+}

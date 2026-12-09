@@ -2,7 +2,7 @@
 // tipados; quem decide e grava é o domínio dono do dado, ligado por `src/app/`.
 import type { Env } from '../shared/types';
 import type { FetchLike } from './integration-http';
-import type { OAuthIntegrationProvider } from './integrations-contract';
+import type { IntegrationConnectResult, OAuthIntegrationProvider } from './integrations-contract';
 
 export type IntegrationEnv = Pick<
   Env,
@@ -61,4 +61,12 @@ export interface OAuthProviderAdapter {
   refreshTokens(runtime: IntegrationRuntime, refreshToken: string): Promise<OAuthRefreshResult>;
   /** Revoga no serviço ao desconectar, quando o serviço oferece. Melhor esforço. */
   revokeToken?(runtime: IntegrationRuntime, token: string): Promise<void>;
+}
+
+/** O serviço conectou, mas sem o que o Pazo precisa: volta ao painel com este resultado. */
+export class OAuthConnectRefused extends Error {
+  constructor(readonly result: Exclude<IntegrationConnectResult, 'connected'>) {
+    super(`OAUTH_CONNECT_${result.toUpperCase()}`);
+    this.name = 'OAuthConnectRefused';
+  }
 }

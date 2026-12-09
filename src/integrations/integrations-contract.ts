@@ -46,7 +46,12 @@ export const integrationDisconnectBody = v.object({ person_id: personId });
 export type IntegrationDisconnectInput = v.InferOutput<typeof integrationDisconnectBody>;
 
 /** Resultado do login que volta para o painel em `?integration_result=`. */
-export const INTEGRATION_CONNECT_RESULTS = ['connected', 'canceled', 'failed'] as const;
+export const INTEGRATION_CONNECT_RESULTS = [
+  'connected',
+  'canceled',
+  'failed',
+  'missing_permission',
+] as const;
 export type IntegrationConnectResult = (typeof INTEGRATION_CONNECT_RESULTS)[number];
 
 const noticeId = v.optional(v.union([v.string(), v.number()]));

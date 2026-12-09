@@ -1,0 +1,54 @@
+{
+  "status": 200,
+  "body": {
+    "nextPageToken": "pagina-2",
+    "items": [
+      {
+        "id": "a1",
+        "status": "confirmed",
+        "start": {
+          "dateTime": "2030-01-07T10:00:00-03:00"
+        },
+        "end": {
+          "dateTime": "2030-01-07T11:00:00-03:00"
+        }
+      },
+      {
+        "id": "a2",
+        "status": "cancelled",
+        "start": {
+          "dateTime": "2030-01-07T12:00:00-03:00"
+        },
+        "end": {
+          "dateTime": "2030-01-07T13:00:00-03:00"
+        }
+      },
+      {
+        "id": "a3",
+        "status": "confirmed",
+        "transparency": "transparent",
+        "start": {
+          "dateTime": "2030-01-07T14:00:00-03:00"
+        },
+        "end": {
+          "dateTime": "2030-01-07T15:00:00-03:00"
+        }
+      },
+      {
+        "id": "pa3a41",
+        "status": "confirmed",
+        "start": {
+          "dateTime": "2030-01-07T09:00:00-03:00"
+        },
+        "end": {
+          "dateTime": "2030-01-07T09:30:00-03:00"
+        },
+        "extendedProperties": {
+          "private": {
+            "pazo_appointment": "41"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -22,11 +22,12 @@ import {
   type OAuthStateRow,
   storeOAuthPendingTokens,
 } from './integration-oauth-states-repo';
-import type {
-  IntegrationRuntime,
-  OAuthAccount,
-  OAuthProviderAdapter,
-  OAuthTokens,
+import {
+  type IntegrationRuntime,
+  type OAuthAccount,
+  OAuthConnectRefused,
+  type OAuthProviderAdapter,
+  type OAuthTokens,
 } from './integration-provider';
 import type {
   IntegrationConnectResult,
@@ -190,6 +191,7 @@ export async function receiveIntegrationOAuthCallback(
       redirectUri: integrationCallbackUrl(params.mainOrigin, adapter.provider),
     });
   } catch (error) {
+    if (error instanceof OAuthConnectRefused) return giveUp(error.result);
     logWarn('INTEGRATION_OAUTH_EXCHANGE_FAILED', {
       tenant_id: stored.tenant_id,
       details: { provider: adapter.provider, code: integrationErrorCode(error) },

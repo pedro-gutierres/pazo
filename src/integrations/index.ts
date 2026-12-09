@@ -64,7 +64,7 @@ export {
   deleteTenantOAuthStatesStatement,
   purgeExpiredOAuthStates,
 } from './integration-oauth-states-repo';
-export { integrationRuntime } from './integration-provider';
+export { integrationRuntime, OAuthConnectRefused } from './integration-provider';
 export type {
   IntegrationEnv,
   IntegrationRuntime,
@@ -113,3 +113,23 @@ export {
   verifyMercadoPagoSignature,
   type MercadoPagoNotice,
 } from './mercadopago-webhook';
+export {
+  GOOGLE_CALENDAR_SCOPE,
+  GOOGLE_CALENDAR_SCOPES,
+  googleCalendarOAuthAdapter,
+} from './google-calendar-oauth';
+export {
+  deleteGoogleEvent,
+  googleEventId,
+  listGoogleBusy,
+  upsertGoogleEvent,
+  type GoogleBusyItem,
+  type GoogleEventInput,
+} from './google-calendar-api';
+export {
+  calendarEventConnections,
+  deleteCalendarEvent,
+  findCalendarEvent,
+  saveCalendarEvent,
+  type CalendarEventRow,
+} from './integration-calendar-events-repo';
