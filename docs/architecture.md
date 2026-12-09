@@ -323,20 +323,29 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
 ### Pagamento online (Mercado Pago)
 
 - **Porta da IA:** `OnlinePaymentPort` (`src/shared/online-payment-contract.ts`) chega às
-  ferramentas pelo motor. Com o Mercado Pago ligado, `fechar_pedido`, o sinal do orçamento e o
-  agendamento com sinal (`deposit_percent` do serviço) deixam o assunto em `awaiting_payment` e
-  mandam um link do Checkout Pro pela API de Orders (Pix e cartão, sem boleto). Sem link (serviço fora), o assunto
-  volta ao Pix conferido à mão. No simulador o link é de mentira e nada é gravado.
-- **Validade:** pedido 15, 30 ou 60 minutos (ajuste do cartão em Conexões, padrão 30); sinal de
-  orçamento e de horário, 24 horas. O cron de minuto (`expire_online_payments`) vence a cobrança
+  ferramentas pelo motor. Com o Mercado Pago ligado, o sinal do orçamento e o agendamento com
+  sinal (`deposit_percent` do serviço) deixam o assunto em `awaiting_payment` e mandam um link do
+  Checkout Pro pela API de Orders (Pix e cartão, sem boleto). Em Pedidos, o Pix vira **Pix
+  direto** (`requestPix`): o Mercado Pago exige o e-mail do cliente, então `fechar_pedido` pede o
+  e-mail (`customer_email`, conferido por `normalizeContactEmail` e guardado em
+  `contacts.email`) antes de registrar, e o copia e cola sai sozinho numa mensagem depois da
+  resposta (`VerticalToolOutcome.separateMessage` → `replyGroups` em
+  `src/attendance/reply-parts.ts`), sem passar pela IA. Sem Pix (falha ou `email_declined`) ou
+  sem serviço, o pedido volta à chave Pix conferida à mão. No simulador o link e o Pix são de
+  mentira e nada é gravado.
+- **Validade:** Pix do pedido 30 minutos fixos (o mínimo do Mercado Pago); sinal de orçamento e de
+  horário, 24 horas. O cron de minuto (`expire_online_payments`) vence a cobrança
   com 2 minutos de folga, cancela o pedido (`cancel_reason = payment_expired`), libera o horário
   e avisa o cliente na conversa.
 - **Cobrança:** `src/app/online-payments.ts` cria ou reaproveita a cobrança pendente
   (`charges.provider = 'mercadopago'`, `provider_url`, `provider_ref` = id da order, `expires_at`)
-  e cria a order (`POST /v1/orders`, `type: online`, `processing_mode: manual`) com
+  e cria a order. Link: `POST /v1/orders`, `type: online`, `processing_mode: manual`, com
   `external_reference` = id da cobrança, `expiration_time` igual à validade e `X-Idempotency-Key`
   por cobrança e validade. O link é o `checkout_url` da order. O endereço dos avisos não vai na
-  order: fica cadastrado na aplicação do Mercado Pago (evento "Order (Mercado Pago)").
+  order: fica cadastrado na aplicação do Mercado Pago (evento "Order (Mercado Pago)"). Pix:
+  `processing_mode: automatic`, `payer.email` e um pagamento `pix`/`bank_transfer` com
+  `expiration_time: PT30M`; a cobrança guarda `provider_kind = 'pix'` e o copia e cola em
+  `provider_code` para reaproveitar enquanto vale.
 - **Aviso:** `POST /integrations/mercadopago/webhook` confere `x-signature` (HMAC-SHA256 de
   `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` com `MP_WEBHOOK_SECRET`, até 30 minutos)
   antes de gravar (o `data.id` da order entra em minúsculas no manifesto); só avisos `type = order`
@@ -346,7 +355,7 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   Confirmado, `settleChargeSubject` (`src/app/payments-settlement.ts`) passa o assunto adiante e
   o cliente recebe o aviso na conversa.
 - **Painel:** cartão em Conexões (`GET /api/integrations`, `POST /api/integrations/mercadopago/settings`
-  com `{ max_installments, order_minutes }`), botão "Mandar link" em Pedidos e Orçamentos
+  com `{ max_installments }`), botão "Mandar link" em Pedidos e Orçamentos
   (`POST /api/payments/link` com `{ subject_type, subject_id }`) e sugestão no Início depois do
   3º Pix conferido à mão. Para testar, conecte um vendedor de teste do Mercado Pago (o login é o normal, sem token de teste) e pague logado com um comprador de teste.
 

@@ -268,7 +268,6 @@ export async function resolveOnlinePayment(
   const connection = await connectedMercadoPago(env, tenant.id);
   if (!connection) return undefined;
   const runtime = integrationRuntime(env);
-  const settings = readMercadoPagoSettings(connection.settings_json);
   return {
     validityMinutes,
     requestLink: (input) => requestMercadoPagoLink(runtime, connection, input),
