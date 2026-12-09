@@ -454,3 +454,21 @@ test('Integrações: assinatura HMAC confere em tempo constante e recusa formato
   assert.equal(await verifyHmacSha256Hex('segredo', 'x', 'nao-hex'), false);
   assert.equal(await verifyHmacSha256Hex('', 'x', signature), false);
 });
+
+test('Integrações: falha guarda só o código curto que o serviço devolve', async () => {
+  const { providerErrorCode } = await import('../../src/integrations/integration-http');
+  assert.equal(
+    providerErrorCode({ errors: [{ code: 'invalid_payer', message: 'x@y.com' }] }),
+    'invalid_payer',
+  );
+  assert.equal(providerErrorCode({ error: 'bad_request', message: 'oi' }), 'bad_request');
+  assert.equal(
+    providerErrorCode({
+      status: 'failed',
+      transactions: { payments: [{ status_detail: 'rejected_by_collector' }] },
+    }),
+    'rejected_by_collector',
+  );
+  assert.equal(providerErrorCode({ errors: [{ code: 'tem espaço e @' }] }), null);
+  assert.equal(providerErrorCode('texto'), null);
+});

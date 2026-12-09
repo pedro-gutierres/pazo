@@ -92,6 +92,29 @@ function parseBody(text: string): unknown {
   }
 }
 
+const SAFE_CODE = /^[A-Za-z0-9_.-]{1,60}$/;
+
+/**
+ * O código curto que o serviço devolve no erro (ex.: `invalid_payer`), para o registro dizer o
+ * motivo sem guardar mensagens nem dados do cliente. `null` quando não há um código seguro.
+ */
+export function providerErrorCode(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const value = body as {
+    errors?: Array<{ code?: unknown }>;
+    error?: unknown;
+    transactions?: { payments?: Array<{ status_detail?: unknown }> };
+  };
+  const candidates = [
+    value.errors?.[0]?.code,
+    value.error,
+    value.transactions?.payments?.[0]?.status_detail,
+  ];
+  for (const candidate of candidates)
+    if (typeof candidate === 'string' && SAFE_CODE.test(candidate)) return candidate;
+  return null;
+}
+
 function errorFor(status: number, body: unknown): IntegrationHttpError {
   if (status === 401) return new IntegrationHttpError('UNAUTHORIZED', status, body);
   if (status === 429) return new IntegrationHttpError('RATE_LIMITED', status, body);
@@ -158,6 +181,7 @@ export async function integrationFetch<T = unknown>(
           host: hostOf(request.url),
           status: failure.status,
           code: failure.code,
+          provider_code: providerErrorCode(failure.body),
           will_retry: again,
         },
       });
