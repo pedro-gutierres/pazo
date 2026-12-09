@@ -472,3 +472,17 @@ test('Integrações: falha guarda só o código curto que o serviço devolve', a
   assert.equal(providerErrorCode({ errors: [{ code: 'tem espaço e @' }] }), null);
   assert.equal(providerErrorCode('texto'), null);
 });
+
+test('Integrações: falha guarda a mensagem curta sem e-mail nem números longos', async () => {
+  const { providerErrorMessage } = await import('../../src/integrations/integration-http');
+  assert.equal(
+    providerErrorMessage({ errors: [{ code: 'failed', message: 'Invalid users involved' }] }),
+    'Invalid users involved',
+  );
+  assert.equal(
+    providerErrorMessage({ errors: [{ message: 'payer ana@b.com', details: ['payer rejected'] }] }),
+    'payer rejected',
+  );
+  assert.equal(providerErrorMessage({ message: 'conta 123456789 recusada' }), null);
+  assert.equal(providerErrorMessage(null), null);
+});

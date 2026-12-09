@@ -115,6 +115,26 @@ export function providerErrorCode(body: unknown): string | null {
   return null;
 }
 
+/**
+ * A mensagem curta do erro (ex.: "Invalid users involved"), só quando não traz e-mail nem
+ * números longos que possam identificar alguém.
+ */
+export function providerErrorMessage(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const value = body as {
+    errors?: Array<{ message?: unknown; details?: unknown }>;
+    message?: unknown;
+  };
+  const first = value.errors?.[0];
+  const details = Array.isArray(first?.details) ? first.details : [];
+  for (const candidate of [first?.message, ...details, value.message]) {
+    if (typeof candidate !== 'string') continue;
+    const text = candidate.trim().slice(0, 160);
+    if (text && !text.includes('@') && !/\d{6,}/.test(text)) return text;
+  }
+  return null;
+}
+
 function errorFor(status: number, body: unknown): IntegrationHttpError {
   if (status === 401) return new IntegrationHttpError('UNAUTHORIZED', status, body);
   if (status === 429) return new IntegrationHttpError('RATE_LIMITED', status, body);
@@ -182,6 +202,7 @@ export async function integrationFetch<T = unknown>(
           status: failure.status,
           code: failure.code,
           provider_code: providerErrorCode(failure.body),
+          provider_message: providerErrorMessage(failure.body),
           will_retry: again,
         },
       });
