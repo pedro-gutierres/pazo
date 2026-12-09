@@ -64,8 +64,9 @@ ligações; detalhes em [rotação de segredos](rotate-secrets.md).
 
 ## Testes pendentes
 
-- [ ] Pix direto **confirmado** de ponta a ponta (passo 4 acima). Em 09/12/2026 não foi
-      possível: a aplicação em uso estava numa conta de teste, sem vendedor de teste próprio.
 - [ ] Pix **vencido**: pedido cancelado e "O Pix venceu" na conversa (Pedido #9, Forneria).
-- [ ] Antes do lançamento: um Pix **real** de valor baixo (ex.: R$ 1,00) com uma conta real
-      conectada, pago do próprio banco.
+- [x] Pix **real** de R$ 1,00 confirmado de ponta a ponta em 09/12/2026 (Pedido #17, Forneria,
+      conta real conectada): Pix gerado, pago pelo banco, aviso recebido, pedido em "Novos" e
+      confirmação ao cliente em menos de 1 minuto.
+- Com vendedor de teste, o Pix direto volta 402 `failed` ("The following transactions failed"),
+  mesmo com `first_name` APRO e e-mail de comprador de teste. Teste com conta real e valor baixo.
