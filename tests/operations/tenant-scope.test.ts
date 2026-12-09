@@ -98,6 +98,12 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'Limpeza do histórico antigo de avisos de todos os negócios.',
   },
   {
+    file: 'src/agenda/external-busy-repo.ts',
+    snippet: 'DELETE FROM agenda_external_busy WHERE day<?1',
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason: 'Cron de hora apaga o ocupado do Google de dias que já passaram, de todos os negócios.',
+  },
+  {
     file: 'src/integrations/integration-jobs-repo.ts',
     snippet: "SELECT id FROM integration_jobs WHERE status='pending' AND next_attempt_at<=?1",
     category: 'rotina de manutenção ou fila sobre todos os negócios',

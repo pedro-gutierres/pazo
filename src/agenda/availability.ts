@@ -9,7 +9,11 @@ import {
   listProfessionalsBusySlots,
 } from './availability-repo';
 import { getProfessionalById, listProfessionals } from './professionals-repo';
+import { agendaLocalMinute } from './agenda-clock';
+import { externalBusyByPerson } from './external-busy';
 import { dayShiftForProfessional } from './solo';
+
+export { agendaLocalMinute };
 
 export function parseDurationMinutes(durationStr?: string | null): number {
   if (!durationStr) return 30;
@@ -97,6 +101,21 @@ export async function checkAppointmentConflict(
   const targetEnd = `${targetInterval.date} ${String(Math.floor(targetInterval.endMin / 60)).padStart(2, '0')}:${String(targetInterval.endMin % 60).padStart(2, '0')}`;
   if (blocks.some((b) => targetStart < b.ends_at && targetEnd > b.starts_at))
     return { conflict: true, reason: 'Horário ocupado por um bloqueio da agenda.' };
+  const external = (
+    await externalBusyByPerson(
+      db,
+      tenantId,
+      [professionalId],
+      targetInterval.date,
+      targetInterval.date,
+    )
+  ).get(professionalId);
+  if (
+    external?.some(
+      (item) => targetInterval.startMin < item.end && targetInterval.endMin > item.start,
+    )
+  )
+    return { conflict: true, reason: 'Horário ocupado na agenda do Google.' };
 
   // 1. Se um profissional foi informado, valida dia da semana, expediente e intervalo dele
   if (professionalId) {
@@ -188,20 +207,6 @@ export async function checkAppointmentConflict(
   return { conflict: false };
 }
 
-export function agendaLocalMinute(timestamp: number) {
-  const fields = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(timestamp));
-  const local = Object.fromEntries(fields.map(({ type, value }) => [type, value]));
-  return `${local.year}-${local.month}-${local.day} ${local.hour}:${local.minute}`;
-}
-
 const agendaMinute = (date: number) => new Date(date).toISOString().slice(0, 16).replace('T', ' ');
 const agendaTime = (date: string) => Date.parse(date.replace(' ', 'T').slice(0, 16) + ':00Z');
 const minuteMs = 60_000;
@@ -229,6 +234,22 @@ async function busyIntervals(
     const intervals = busy.get(item.professional_id) ?? [];
     intervals.push({ start: agendaTime(item.starts_at), end: agendaTime(item.ends_at) });
     busy.set(item.professional_id, intervals);
+  }
+  // Ocupado no Google da pessoa e da agenda geral do negócio (já sem os eventos do Pazo).
+  const external = await externalBusyByPerson(
+    db,
+    tenantId,
+    professionals.map((pro) => pro.id),
+    from.slice(0, 10),
+    to.slice(0, 10),
+  );
+  for (const [professionalId, items] of external) {
+    const intervals = busy.get(professionalId) ?? [];
+    for (const item of items) {
+      const day = agendaTime(`${item.day} 00:00`);
+      intervals.push({ start: day + item.start * minuteMs, end: day + item.end * minuteMs });
+    }
+    busy.set(professionalId, intervals);
   }
   return busy;
 }

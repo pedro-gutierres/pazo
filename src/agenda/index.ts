@@ -111,3 +111,10 @@ export {
   releaseAwaitingAppointment,
   settleAppointmentDeposit,
 } from './appointment-payments-repo';
+export {
+  externalBusyFreshness,
+  purgeExternalBusy,
+  saveExternalBusyDays,
+  type LocalInterval,
+} from './external-busy-repo';
+export { externalBusyToLocalDays, type ExternalBusyItem } from './external-busy';
