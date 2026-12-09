@@ -122,6 +122,7 @@ interface OrderRow {
   channel: 'whatsapp' | 'instagram' | 'manual' | null;
   customer_name: string | null;
   customer_phone: string | null;
+  customer_email: string | null;
   status: OrderStatus;
   fulfillment_type: OrderFulfillmentType;
   delivery_zone_id: string | null;
@@ -224,6 +225,7 @@ function hydrateOrders(orderRows: OrderRow[], itemRows: OrderItemRow[]): OrderRe
     channel: row.channel,
     customer_name: row.customer_name,
     customer_phone: row.customer_phone,
+    customer_email: row.customer_email ?? null,
     status: row.status,
     fulfillment_type: row.fulfillment_type,
     delivery_zone_id: row.delivery_zone_id,
@@ -254,7 +256,9 @@ function hydrateOrders(orderRows: OrderRow[], itemRows: OrderItemRow[]): OrderRe
 const orderSelectColumns = `o.*,
   ch.id AS charge_id, ch.status AS charge_status, ch.amount_cents AS charge_amount_cents,
   ch.proof_reference AS charge_proof_reference, ch.proof_data_json AS charge_proof_data_json,
-  ch.provider AS charge_provider, ch.provider_url AS charge_url`;
+  ch.provider AS charge_provider, ch.provider_url AS charge_url,
+  (SELECT ct.email FROM contacts ct WHERE ct.id=o.contact_id AND ct.tenant_id=o.tenant_id)
+    AS customer_email`;
 
 const orderJoinCharge = `LEFT JOIN charges ch ON ch.id=(
   SELECT c2.id FROM charges c2

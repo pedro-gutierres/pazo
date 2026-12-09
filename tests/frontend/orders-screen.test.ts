@@ -19,6 +19,7 @@ function sampleOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
     channel: 'whatsapp',
     customer_name: 'Ana Souza',
     customer_phone: '11999998888',
+    customer_email: 'ana@gmail.com',
     status: 'new',
     fulfillment_type: 'delivery',
     delivery_zone_id: 'z-1',
@@ -138,6 +139,28 @@ test('Tela de Pedidos exibe colunas, meio a meio, conferência de comprovante e 
     assert.ok(confirmBtn);
     confirmBtn.click();
     assert.deepEqual(confirmed, ['ch-1', true]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('Cartão do pedido mostra o e-mail do cliente quando ele passou', () => {
+  const { document, cleanup } = preactDom();
+  try {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const state: OrdersScreenState = {
+      loading: false,
+      error: '',
+      orders: [sampleOrder(), sampleOrder({ id: 'ord-2', order_number: 13, customer_email: null })],
+      zones: [],
+      filter: 'active',
+      soundEnabled: true,
+      busyOrderId: null,
+      creating: false,
+    };
+    render(h(OrdersScreen, { state, actions: noopActions() }), root);
+    assert.equal(root.textContent?.split('ana@gmail.com').length, 2);
   } finally {
     cleanup();
   }

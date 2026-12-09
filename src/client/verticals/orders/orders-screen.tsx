@@ -90,6 +90,7 @@ function OrderCard({
           <p class="m-0 mt-0.5 text-xs text-pz-muted">
             {order.created_at.replace('T', ' ').slice(11, 16)}
             {order.customer_phone ? ` · ${order.customer_phone}` : ''}
+            {order.customer_email ? ` · ${order.customer_email}` : ''}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">

@@ -125,6 +125,8 @@ export interface OrderRecord {
   channel: 'whatsapp' | 'instagram' | 'manual' | null;
   customer_name: string | null;
   customer_phone: string | null;
+  /** E-mail do contato (o cliente passou para o Pix). */
+  customer_email: string | null;
   status: OrderStatus;
   fulfillment_type: OrderFulfillmentType;
   delivery_zone_id: string | null;
