@@ -74,7 +74,7 @@ Os limites de autenticação são armazenados no D1.
 
 ## Filas e Monitoramento
 
-O Worker usa `INBOX` para atendimento e `WA_IMPORT` para importação do WhatsApp. Quando um job esgota as tentativas, sua fila de falhas (DLQ) registra somente metadados operacionais no D1, por 30 dias. O painel `/admin`, exclusivo para superadmins, mostra totais de 24 horas e 7 dias e até 10 ocorrências recentes. Consulte o [runbook de filas](docs/runbooks/queue-dead-letters.md) antes de configurar o ambiente ou investigar falhas. Avisos e chamadas das integrações (Mercado Pago, Google Agenda, Shopify) seguem o [runbook de integrações](docs/runbooks/integrations.md); a aplicação, os segredos e os testes do Mercado Pago estão no [runbook do Mercado Pago](docs/runbooks/mercado-pago.md).
+O Worker usa `INBOX` para atendimento e `WA_IMPORT` para importação do WhatsApp. Quando um job esgota as tentativas, sua fila de falhas (DLQ) registra somente metadados operacionais no D1, por 30 dias. O painel `/admin`, exclusivo para superadmins, mostra totais de 24 horas e 7 dias e até 10 ocorrências recentes. Consulte o [runbook de filas](docs/runbooks/queue-dead-letters.md) antes de configurar o ambiente ou investigar falhas. Avisos e chamadas das integrações (Mercado Pago, Google Agenda, Shopify) seguem o [runbook de integrações](docs/runbooks/integrations.md); a aplicação, os segredos e os testes do Mercado Pago estão no [runbook do Mercado Pago](docs/runbooks/mercado-pago.md), e os do Google Agenda no [runbook do Google Agenda](docs/runbooks/google-agenda.md).
 
 ## Banco de Dados e Migrações (D1)
 

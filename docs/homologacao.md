@@ -43,6 +43,13 @@ Se houver uma conversa de teste sem clique ou com clique vencido, verificar tamb
 - [ ] **Mandar link.** Em Pedidos e em Orçamentos aprovados com sinal, usar "Mandar link" e conferir a mensagem na conversa.
 - [ ] **Aviso falso.** Enviar ao webhook um aviso sem assinatura válida e conferir `401` sem nada gravado.
 
+### Google Agenda
+
+- [ ] **Conectar.** Com uma conta Google de teste, conectar em Conexões (negócio com uma pessoa) ou em Equipe (duas ou mais) e conferir "Google: <e-mail>". Desmarcar a opção da agenda na tela do Google e conferir o aviso para deixá-la marcada.
+- [ ] **Ocupado.** Criar um compromisso ocupado no Google e conferir que o horário some no Testar como cliente e que a Agenda recusa marcar por cima. Um compromisso marcado como livre não fecha nada.
+- [ ] **Levar ao Google.** Marcar, remarcar e cancelar um horário no Pazo e conferir, em até 2 minutos, o evento criado, movido e removido no Google. Trocar a pessoa do horário e conferir que ele muda de agenda.
+- [ ] **Desconectar.** Desconectar e conferir que os eventos continuam no Google e que os horários deixam de fechar.
+
 ## Etapa 4 · Mini-CRM e Follow-up
 
 - [ ] **Funil e venda.** Conferir no navegador a progressão de um lead da entrada à resposta confirmada da IA e ao agendamento. Registrar uma venda no chat e conferir no Kanban e na lista o estágio ganho, a contagem e a soma das vendas. Fechar um card que já tenha venda e verificar que o total não duplica. Marcar outra conversa como perdida com motivo e verificar o cancelamento da cadência pendente.

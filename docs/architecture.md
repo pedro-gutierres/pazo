@@ -311,7 +311,7 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
 - **Login:** `POST /api/integrations/<serviço>/connect` (corpo `{ person_id?, return_to? }`)
   devolve o endereço de login; o serviço volta em `GET /integrations/<serviço>/callback` no
   domínio principal, que segue para `GET /integrations/<serviço>/finish` no portal de quem começou;
-  o painel recebe `?integration=<serviço>&integration_result=connected|canceled|failed`.
+  o painel recebe `?integration=<serviço>&integration_result=connected|canceled|failed|missing_permission`.
   `POST /api/integrations/<serviço>/disconnect` revoga quando o serviço oferece e apaga os tokens.
   A ligação do negócio exige quem cuida dele; a de uma pessoa aceita também a própria pessoa.
 - **Orquestração:** `src/app/integrations-connect.ts` (quem pode ligar) e
@@ -319,6 +319,27 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   desconhecido encerra como `ignored`). O cron de minuto roda `process_integration_work` e o de
   hora, `purge_integration_work`. Avisos e chamadas que esgotam as tentativas aparecem no
   [runbook de integrações](runbooks/integrations.md).
+
+### Google Agenda
+
+- **Ligação por pessoa** (`person_id` da pessoa da equipe) ou do negócio (agenda geral, vale para
+  todos). Escopo único `calendar.events.owned` + `openid email`; sem ele, o login volta com
+  `missing_permission`. Adaptador em `src/integrations/google-calendar-oauth.ts` e
+  `google-calendar-api.ts`.
+- **Ocupado do Google:** `CalendarBusyPort` (`src/shared/calendar-busy-contract.ts`) chega ao
+  motor pelo `resolveCalendarBusy` do `reply-engine`; `consultar_horarios` e
+  `oferecer_horario_reuniao` releem quando o guardado passa de 5 minutos e `agendar_horario`
+  relê sempre. As rotas de horário do painel fazem o mesmo. O Pazo lê `events.list` com máscara
+  de campos (início, fim, `status`, `transparency` e a marca `pazo_appointment`), nunca título
+  ou detalhes, e guarda os intervalos por dia em `agenda_external_busy` (dono `agenda`), que
+  `busyIntervals` e `checkAppointmentConflict` somam aos horários do Pazo.
+- **Horários para o Google:** três gatilhos em `appointments` anotam a mudança em
+  `agenda_calendar_changes` (dono `agenda`) quando o negócio tem Google ligado. O cron de minuto
+  (`drainCalendarChanges`, em `src/app/integrations-calendar.ts`) vira cada anotação em chamada
+  `google_calendar.sync_appointment` por ligação; o evento tem id fixo
+  `pa<ligação>a<horário>` e o par fica em `integration_calendar_events` (dono `integrations`).
+  Ao conectar, os próximos 60 dias entram na fila. Detalhes no
+  [runbook do Google Agenda](runbooks/google-agenda.md).
 
 ### Pagamento online (Mercado Pago)
 
