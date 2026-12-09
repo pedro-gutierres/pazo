@@ -98,9 +98,13 @@ export { purgeFinishedIntegrationJobs } from './integration-jobs-repo';
 export { mercadoPagoOAuthAdapter } from './mercadopago-oauth';
 export {
   createMercadoPagoLink,
+  createMercadoPagoPix,
   getMercadoPagoPayment,
+  MP_PIX_MINUTES,
   type MercadoPagoLink,
   type MercadoPagoLinkInput,
+  type MercadoPagoPix,
+  type MercadoPagoPixInput,
   type MercadoPagoPayment,
   type MercadoPagoPaymentState,
 } from './mercadopago-payments';

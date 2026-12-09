@@ -4,12 +4,11 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX = 254;
 
 export function normalizeContactEmail(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== 'string') return null;
   const email = raw
     .trim()
-    .replace(/^mailto:/i, "")
+    .replace(/^mailto:/i, '')
     .toLowerCase();
-  if (!email || email.length > EMAIL_MAX || !EMAIL_SHAPE.test(email))
-    return null;
+  if (!email || email.length > EMAIL_MAX || !EMAIL_SHAPE.test(email)) return null;
   return email;
 }

@@ -52,11 +52,11 @@ export async function ensureContact(
   if (!phone && !bsuid && !igId) {
     const id = crypto.randomUUID();
     await db
-      .prepare("INSERT INTO contacts(id,tenant_id,name) VALUES(?1,?2,?3)")
+      .prepare('INSERT INTO contacts(id,tenant_id,name) VALUES(?1,?2,?3)')
       .bind(id, tenantId, name)
       .run();
     const created = await getContactById(db, tenantId, id);
-    if (!created) throw new Error("Contato indisponível.");
+    if (!created) throw new Error('Contato indisponível.');
     return created;
   }
 
@@ -94,7 +94,7 @@ export async function ensureContact(
   ]);
 
   const row = selected?.results[0];
-  if (!row) throw new Error("Contato indisponível.");
+  if (!row) throw new Error('Contato indisponível.');
   return row;
 }
 
@@ -104,19 +104,14 @@ export async function getContactById(
   id: string,
 ): Promise<ContactRecord | null> {
   return db
-    .prepare("SELECT * FROM contacts WHERE id=?1 AND tenant_id=?2")
+    .prepare('SELECT * FROM contacts WHERE id=?1 AND tenant_id=?2')
     .bind(id, tenantId)
     .first<ContactRecord>();
 }
 
-export async function listContacts(
-  db: D1Database,
-  tenantId: string,
-): Promise<ContactRecord[]> {
+export async function listContacts(db: D1Database, tenantId: string): Promise<ContactRecord[]> {
   const { results } = await db
-    .prepare(
-      "SELECT * FROM contacts WHERE tenant_id=?1 ORDER BY updated_at DESC, id DESC",
-    )
+    .prepare('SELECT * FROM contacts WHERE tenant_id=?1 ORDER BY updated_at DESC, id DESC')
     .bind(tenantId)
     .all<ContactRecord>();
   return results || [];
@@ -189,9 +184,7 @@ export async function createContactAddress(
   if (input.isDefault) {
     statements.push(
       db
-        .prepare(
-          "UPDATE contact_addresses SET is_default=0 WHERE tenant_id=?1 AND contact_id=?2",
-        )
+        .prepare('UPDATE contact_addresses SET is_default=0 WHERE tenant_id=?1 AND contact_id=?2')
         .bind(tenantId, contactId),
     );
   }
@@ -228,7 +221,7 @@ export async function listContactAddresses(
 ): Promise<ContactAddressRecord[]> {
   const { results } = await db
     .prepare(
-      "SELECT * FROM contact_addresses WHERE tenant_id=?1 AND contact_id=?2 ORDER BY is_default DESC, created_at DESC, id DESC",
+      'SELECT * FROM contact_addresses WHERE tenant_id=?1 AND contact_id=?2 ORDER BY is_default DESC, created_at DESC, id DESC',
     )
     .bind(tenantId, contactId)
     .all<ContactAddressRecord>();
@@ -241,7 +234,7 @@ export async function deleteContactAddress(
   addressId: string,
 ): Promise<boolean> {
   const result = await db
-    .prepare("DELETE FROM contact_addresses WHERE id=?1 AND tenant_id=?2")
+    .prepare('DELETE FROM contact_addresses WHERE id=?1 AND tenant_id=?2')
     .bind(addressId, tenantId)
     .run();
   return Boolean(result.meta.changes);

@@ -20,6 +20,26 @@ export interface MercadoPagoLink {
   url: string;
 }
 
+export interface MercadoPagoPixInput {
+  /** Cobrança do Pazo: volta em `external_reference` e serve de chave de idempotência. */
+  chargeId: string;
+  title: string;
+  amountCents: number;
+  /** E-mail que o próprio cliente passou (o Mercado Pago exige no Pix direto). */
+  payerEmail: string;
+  expiresAt: number;
+}
+
+export interface MercadoPagoPix {
+  /** Id da order no Mercado Pago (`ORD…`). */
+  orderId: string;
+  /** Código Pix copia e cola. */
+  code: string;
+}
+
+/** Validade do Pix direto: o Mercado Pago não aceita menos de 30 minutos. */
+export const MP_PIX_MINUTES = 30;
+
 export type MercadoPagoPaymentState = 'approved' | 'pending' | 'refused' | 'reversed';
 
 export interface MercadoPagoPayment {
@@ -38,6 +58,7 @@ export interface MercadoPagoPayment {
 interface OrderPaymentBody {
   id?: string;
   status?: string;
+  payment_method?: { qr_code?: string };
 }
 
 interface OrderBody {
@@ -105,6 +126,44 @@ export async function createMercadoPagoLink(
   )
     throw new IntegrationHttpError('INVALID_RESPONSE', 200);
   return { orderId: data.id, url: data.checkout_url };
+}
+
+/** Cria a order com Pix direto e devolve o copia e cola. A mesma cobrança repetida devolve a mesma order. */
+export async function createMercadoPagoPix(
+  runtime: IntegrationRuntime,
+  token: string,
+  input: MercadoPagoPixInput,
+): Promise<MercadoPagoPix> {
+  const amount = reais(input.amountCents);
+  const { data } = await integrationFetch<OrderBody>(runtime, {
+    provider: 'mercadopago',
+    operation: 'create_pix',
+    method: 'POST',
+    url: `${MP_API}/v1/orders`,
+    bearer: token,
+    idempotencyKey: `pix-${input.chargeId}-${input.expiresAt}`,
+    json: {
+      type: 'online',
+      processing_mode: 'automatic',
+      total_amount: amount,
+      external_reference: input.chargeId,
+      description: input.title.slice(0, 150),
+      payer: { email: input.payerEmail },
+      transactions: {
+        payments: [
+          {
+            amount,
+            payment_method: { id: 'pix', type: 'bank_transfer' },
+            expiration_time: `PT${MP_PIX_MINUTES}M`,
+          },
+        ],
+      },
+    },
+  });
+  const code = data?.transactions?.payments?.[0]?.payment_method?.qr_code;
+  if (typeof data?.id !== 'string' || typeof code !== 'string' || !code.startsWith('000201'))
+    throw new IntegrationHttpError('INVALID_RESPONSE', 200);
+  return { orderId: data.id, code };
 }
 
 function orderState(order: OrderBody): MercadoPagoPaymentState {

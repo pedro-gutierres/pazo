@@ -11,5 +11,5 @@ export {
   type ContactAddressRecord,
   type ContactRecord,
   type EnsureContactInput,
-} from "./contacts-repo";
-export { normalizeContactEmail } from "./contact-email";
+} from './contacts-repo';
+export { normalizeContactEmail } from './contact-email';

@@ -1,0 +1,31 @@
+{
+  "status": 201,
+  "body": {
+    "id": "ORDTST01KS5PIX0000000000000000001",
+    "type": "online",
+    "processing_mode": "automatic",
+    "external_reference": "charge-pix",
+    "total_amount": "45.90",
+    "status": "action_required",
+    "status_detail": "waiting_transfer",
+    "user_id": "3916312280",
+    "currency": "BRL",
+    "transactions": {
+      "payments": [
+        {
+          "id": "PAY01KS5PIX000000000000000001",
+          "amount": "45.90",
+          "status": "action_required",
+          "status_detail": "waiting_transfer",
+          "payment_method": {
+            "id": "pix",
+            "type": "bank_transfer",
+            "ticket_url": "https://www.mercadopago.com.br/sandbox/payments/104669748043/ticket",
+            "qr_code": "00020126580014br.gov.bcb.pix0136b76aa9c2-2ec4-4110-954e-ebfe34f05b615204000053039865405045.905802BR5918TESTUSER20543760926009Sao Paulo62250521mpqrinter1046697480436304B70B",
+            "qr_code_base64": "iVBORw0KGgo"
+          }
+        }
+      ]
+    }
+  }
+}

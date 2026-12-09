@@ -8,6 +8,7 @@ import {
   simulatedOnlinePayment,
 } from '../../src/app/online-payments';
 import {
+  createMercadoPagoPix,
   findIntegrationConnection,
   hmacSha256Hex,
   type IntegrationRuntime,
@@ -168,7 +169,12 @@ function orderCall(orderId: string, chargeId: string, paid = '45.90'): ExpectedC
     method: 'GET',
     url: `${MP}/v1/orders/${orderId}`,
     respond: {
-      body: { ...body, id: orderId, external_reference: chargeId, total_paid_amount: paid },
+      body: {
+        ...body,
+        id: orderId,
+        external_reference: chargeId,
+        total_paid_amount: paid,
+      },
     },
   };
 }
@@ -178,12 +184,21 @@ test('Mercado Pago: assinatura do aviso confere manifesto, chave e idade', async
   const ts = String(Math.floor(now / 1000));
   const v1 = await hmacSha256Hex(NOTICE_KEY, `id:abc123;request-id:r-1;ts:${ts};`);
   const signature = `ts=${ts},v1=${v1}`;
-  const base = { secret: NOTICE_KEY, requestId: 'r-1', dataId: 'ABC123', now, signature };
+  const base = {
+    secret: NOTICE_KEY,
+    requestId: 'r-1',
+    dataId: 'ABC123',
+    now,
+    signature,
+  };
   assert.equal(await verifyMercadoPagoSignature(base), true);
   assert.equal(await verifyMercadoPagoSignature({ ...base, secret: 'outra' }), false);
   assert.equal(await verifyMercadoPagoSignature({ ...base, dataId: 'xyz' }), false);
   assert.equal(
-    await verifyMercadoPagoSignature({ ...base, now: now + MP_SIGNATURE_MAX_AGE_MS + 60_000 }),
+    await verifyMercadoPagoSignature({
+      ...base,
+      now: now + MP_SIGNATURE_MAX_AGE_MS + 60_000,
+    }),
     false,
   );
   assert.equal(await verifyMercadoPagoSignature({ ...base, signature: null }), false);
@@ -194,10 +209,21 @@ test('Mercado Pago: só avisos de order com conta numérica e id de order intere
   const query = new URLSearchParams();
   assert.deepEqual(
     parseMercadoPagoNotice(
-      { id: 7, type: 'order', action: 'order.processed', user_id: 12, data: { id: ORDER } },
+      {
+        id: 7,
+        type: 'order',
+        action: 'order.processed',
+        user_id: 12,
+        data: { id: ORDER },
+      },
       query,
     ),
-    { eventId: 'notice:7:order.processed', kind: 'order', resourceId: ORDER, sellerId: '12' },
+    {
+      eventId: 'notice:7:order.processed',
+      kind: 'order',
+      resourceId: ORDER,
+      sellerId: '12',
+    },
   );
   for (const body of [
     { type: 'payment', user_id: 12, data: { id: '99' } },
@@ -254,6 +280,60 @@ test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é
   assert.equal(ctx.row('SELECT count(*) AS n FROM charges').n, 1);
 });
 
+const PIX_ORDER = 'ORDTST01KS5PIX0000000000000000001';
+const createPixCall: ExpectedCall = {
+  method: 'POST',
+  url: `${MP}/v1/orders`,
+  respond: integrationFixture('mercadopago', 'pix-created'),
+};
+
+test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia e cola', async (t) => {
+  const ctx = await setup(t);
+  const { runtime, fake } = ctx.runtime([createPixCall]);
+  const pix = await createMercadoPagoPix(runtime, SELLER_ACCESS, {
+    chargeId: 'charge-pix',
+    title: 'Pedido #1',
+    amountCents: 4590,
+    payerEmail: 'ana@gmail.com',
+    expiresAt: ctx.now + 30 * 60_000,
+  });
+  fake.assertDone();
+  assert.equal(pix.orderId, PIX_ORDER);
+  assert.match(pix.code, /^000201.*6304B70B$/);
+  const sent = JSON.parse(fake.calls[0]!.body!);
+  assert.equal(sent.type, 'online');
+  assert.equal(sent.processing_mode, 'automatic');
+  assert.equal(sent.external_reference, 'charge-pix');
+  assert.equal(sent.total_amount, '45.90');
+  assert.deepEqual(sent.payer, { email: 'ana@gmail.com' });
+  assert.deepEqual(sent.transactions.payments, [
+    {
+      amount: '45.90',
+      payment_method: { id: 'pix', type: 'bank_transfer' },
+      expiration_time: 'PT30M',
+    },
+  ]);
+  assert.ok(fake.calls[0]!.headers['x-idempotency-key']?.startsWith('pix-charge-pix-'));
+
+  const broken = ctx.runtime([
+    {
+      method: 'POST',
+      url: `${MP}/v1/orders`,
+      respond: { status: 201, body: { id: PIX_ORDER } },
+    },
+  ]);
+  await assert.rejects(
+    createMercadoPagoPix(broken.runtime, SELLER_ACCESS, {
+      chargeId: 'charge-pix',
+      title: 'Pedido #1',
+      amountCents: 4590,
+      payerEmail: 'ana@gmail.com',
+      expiresAt: ctx.now + 30 * 60_000,
+    }),
+    /INVALID_RESPONSE/,
+  );
+});
+
 test('Mercado Pago: aviso assinado relê a order, confirma a cobrança e manda o pedido para Novos', async (t) => {
   const ctx = await setup(t);
   const { orderId, chargeId } = await orderWithLink(ctx);
@@ -301,7 +381,11 @@ test('Mercado Pago: conta ligada a dois negócios confirma pela ligação que co
       ctx.now,
     );
   const fake = stubGlobalFetch(t, [
-    { method: 'GET', url: `${MP}/v1/orders/${ORDER}`, respond: { status: 401, body: {} } },
+    {
+      method: 'GET',
+      url: `${MP}/v1/orders/${ORDER}`,
+      respond: { status: 401, body: {} },
+    },
     orderCall(ORDER, chargeId),
   ]);
 
@@ -329,7 +413,9 @@ test('Mercado Pago: valor diferente não confirma nada e assinatura errada nem g
 
   const forged = await deliver(
     ctx,
-    await signedNotice('ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP3', { key: 'chave-errada' }),
+    await signedNotice('ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP3', {
+      key: 'chave-errada',
+    }),
   );
   assert.equal(forged?.status, 401);
   const old = await deliver(
@@ -346,8 +432,12 @@ test('Mercado Pago: link vencido cancela o pedido que esperava pagamento', async
   const ctx = await setup(t);
   const { orderId } = await orderWithLink(ctx);
   // Dentro da folga de 2 minutos ainda não vence.
-  assert.deepEqual(await expireOnlinePayments(ctx.env, ctx.now + 31 * 60_000), { expired: 0 });
-  assert.deepEqual(await expireOnlinePayments(ctx.env, ctx.now + 33 * 60_000), { expired: 1 });
+  assert.deepEqual(await expireOnlinePayments(ctx.env, ctx.now + 31 * 60_000), {
+    expired: 0,
+  });
+  assert.deepEqual(await expireOnlinePayments(ctx.env, ctx.now + 33 * 60_000), {
+    expired: 1,
+  });
   const order = ctx.row('SELECT * FROM orders WHERE id=?', orderId);
   assert.equal(order.status, 'canceled');
   assert.equal(order.cancel_reason, 'payment_expired');
