@@ -19,6 +19,7 @@ import { parsePhotoImportDrafts } from '../../src/catalog/catalog-photo-import';
 import { ensureConversation } from '../../src/channels';
 import { listContactAddresses } from '../../src/contacts';
 import { resolveInformedCharge } from '../../src/payments';
+import type { OnlinePaymentPort } from '../../src/shared/online-payment-contract';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
 import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -438,4 +439,131 @@ test('Padrões de encomenda e leitura de foto com grupos de opções', async () 
   assert.equal(drafts[0]?.option_groups?.length, 1);
   assert.equal(drafts[0]?.option_groups?.[0]?.allow_half_and_half, true);
   assert.equal(drafts[0]?.option_groups?.[0]?.options.length, 2);
+});
+
+function fakePixPort(fail = false) {
+  const asked: Array<{ payerEmail: string; amountCents: number }> = [];
+  const port: OnlinePaymentPort = {
+    validityMinutes: () => 30,
+    requestLink: async () => null,
+    requestPix: async (input) => {
+      asked.push({ payerEmail: input.payerEmail, amountCents: input.amountCents });
+      if (fail) return null;
+      return {
+        code: '00020126580014br.gov.bcb.pix-teste6304B70B',
+        amountCents: input.amountCents,
+        expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        validFor: '30 minutos',
+      };
+    },
+  };
+  return { port, asked };
+}
+
+async function pixOrderContext(fail = false) {
+  const fixture = await createPizzeriaFixture();
+  const tenant = (await getTenantById(fixture.d1, 'pizza-1'))!;
+  const rule = await loadBusinessAttendance(fixture.d1, tenant);
+  const reg = registeredAttendance(tenant, rule, tenantConfig(tenant), true)!;
+  const conv = await ensureConversation(
+    fixture.d1,
+    'pizza-1',
+    'whatsapp',
+    '551199001122',
+    '5511955554444',
+    'Ana',
+  );
+  const pix = fakePixPort(fail);
+  const ctx = {
+    db: fixture.d1,
+    tenantId: 'pizza-1',
+    channel: 'whatsapp',
+    mode: 'production' as const,
+    conversationId: conv.id,
+    contactId: conv.contact_id,
+    catalog: tenant.catalog,
+    allowCatalogActions: true,
+    onlinePayment: pix.port,
+  };
+  const close = (extra: Record<string, unknown> = {}) =>
+    reg.executeTool!(
+      'fechar_pedido',
+      {
+        customer_name: 'Ana',
+        fulfillment_type: 'pickup',
+        payment_method: 'pix',
+        items: [
+          {
+            item_name: 'Pizza Grande',
+            quantity: 1,
+            selected_options: [{ group_name: 'Sabores', option_name: 'Calabresa' }],
+          },
+        ],
+        ...extra,
+      },
+      ctx,
+    );
+  const count = () =>
+    Number(
+      (fixture.db.sqlite.prepare('SELECT count(*) AS n FROM orders').get() as { n: number }).n,
+    );
+  const email = () =>
+    (
+      fixture.db.sqlite.prepare('SELECT email FROM contacts WHERE id=?').get(conv.contact_id) as {
+        email: string | null;
+      }
+    ).email;
+  return { close, count, email, pix, db: fixture.db };
+}
+
+test('Pedidos com Mercado Pago: sem e-mail a IA pede antes de registrar', async () => {
+  const { close, count, pix } = await pixOrderContext();
+  const result = await close();
+  assert.equal(result?.payload.error, 'email_required');
+  assert.equal(count(), 0);
+  assert.equal(pix.asked.length, 0);
+});
+
+test('Pedidos com Mercado Pago: e-mail inválido é pedido de novo', async () => {
+  const { close, count } = await pixOrderContext();
+  const result = await close({ customer_email: 'ana arroba gmail' });
+  assert.equal(result?.payload.error, 'email_invalid');
+  assert.equal(count(), 0);
+});
+
+test('Pedidos com Mercado Pago: e-mail novo vai para o contato e o Pix sai em mensagem separada', async () => {
+  const { close, email, pix, db } = await pixOrderContext();
+  const result = await close({ customer_email: ' Ana@Gmail.com ' });
+  assert.equal(result?.isError, undefined);
+  assert.equal(email(), 'ana@gmail.com');
+  assert.deepEqual(pix.asked, [{ payerEmail: 'ana@gmail.com', amountCents: 5500 }]);
+  assert.equal(result?.separateMessage, '00020126580014br.gov.bcb.pix-teste6304B70B');
+  assert.equal(JSON.stringify(result?.payload).includes('000201'), false);
+  assert.equal(result?.payload.payment_valid_for, '30 minutos');
+  const order = db.sqlite.prepare('SELECT status FROM orders').get() as { status: string };
+  assert.equal(order.status, 'awaiting_payment');
+});
+
+test('Pedidos com Mercado Pago: segundo pedido usa o e-mail salvo sem perguntar', async () => {
+  const { close, pix } = await pixOrderContext();
+  await close({ customer_email: 'ana@gmail.com' });
+  const second = await close();
+  assert.equal(second?.payload.error, undefined);
+  assert.equal(pix.asked.at(-1)?.payerEmail, 'ana@gmail.com');
+  assert.ok(second?.separateMessage);
+});
+
+test('Pedidos com Mercado Pago: Pix que não sai cai para a chave do negócio', async () => {
+  const failing = await pixOrderContext(true);
+  const result = await failing.close({ customer_email: 'ana@gmail.com' });
+  assert.equal(result?.separateMessage, undefined);
+  assert.equal(result?.payload.pix_key, 'pix@pizzariabella.com.br');
+  const order = failing.db.sqlite.prepare('SELECT status FROM orders').get() as { status: string };
+  assert.equal(order.status, 'new');
+
+  // Cliente que não quer passar e-mail também vai para a chave, sem chamar o Mercado Pago.
+  const declined = await pixOrderContext();
+  const other = await declined.close({ email_declined: true });
+  assert.equal(other?.payload.pix_key, 'pix@pizzariabella.com.br');
+  assert.equal(declined.pix.asked.length, 0);
 });

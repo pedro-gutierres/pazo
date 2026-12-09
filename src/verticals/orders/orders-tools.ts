@@ -5,7 +5,8 @@ import {
   type OrderPaymentMethod,
   type OrderPaymentStatus,
 } from '../../shared/orders-contract';
-import { onlinePaymentPayload } from '../../shared/online-payment-contract';
+import { getContactById, normalizeContactEmail, updateContactEmailStatement } from '../../contacts';
+import { onlinePaymentPayload, onlinePixPayload } from '../../shared/online-payment-contract';
 import type { VerticalToolContext, VerticalToolOutcome } from '../../shared/vertical-contract';
 import { getOrdersAttendance, listDeliveryZones, listOptionGroups } from './orders-config-repo';
 import {
@@ -371,10 +372,50 @@ export async function executeOrdersTool(
       }
     }
 
+    // Pix com o Mercado Pago ligado: o Pix direto exige o e-mail que o próprio cliente passou.
+    // Sem ele a IA pede antes de registrar; quem não quer passar fica com a chave do negócio.
+    let payerEmail: string | null = null;
+    if (paymentMethod === 'pix' && ctx.onlinePayment && args.email_declined !== true) {
+      const typed = normalizeContactEmail(args.customer_email);
+      if (cleanOrderStr(args.customer_email, 300) && !typed) {
+        return {
+          isError: true,
+          payload: {
+            ok: false,
+            error: 'email_invalid',
+            message:
+              'Esse e-mail não parece certo. Peça para o cliente conferir e mandar de novo, depois chame fechar_pedido com customer_email.',
+          },
+        };
+      }
+      const saved =
+        !typed && ctx.mode === 'production' && ctx.contactId
+          ? ((await getContactById(ctx.db, ctx.tenantId, ctx.contactId))?.email ?? null)
+          : null;
+      payerEmail = typed ?? saved;
+      if (!payerEmail) {
+        return {
+          isError: true,
+          payload: {
+            ok: false,
+            error: 'email_required',
+            message:
+              'Peça o e-mail do cliente para gerar o Pix, numa frase curta e sem explicar o motivo técnico. Quando ele mandar, chame fechar_pedido de novo com customer_email. Se ele não quiser passar, chame com email_declined: true.',
+          },
+        };
+      }
+      if (typed && ctx.mode === 'production' && ctx.contactId)
+        await updateContactEmailStatement(ctx.db, ctx.tenantId, ctx.contactId, typed).run();
+    }
+
     const paymentStatus: OrderPaymentStatus =
       paymentMethod === 'cash' || paymentMethod === 'card_on_delivery' ? 'on_delivery' : 'pending';
-    // Com pagamento online, Pix e link viram um link do serviço; o pedido espera o pagamento.
-    const online = paymentStatus === 'pending' ? ctx.onlinePayment : undefined;
+    // Com pagamento online, o Pix vira Pix direto e o link vira link do serviço; o pedido espera
+    // o pagamento. Pix sem e-mail (cliente não quis passar) segue com a chave do negócio.
+    const online =
+      paymentStatus === 'pending' && (paymentMethod === 'link' || payerEmail)
+        ? ctx.onlinePayment
+        : undefined;
     const chargeCents = depositCents && depositCents > 0 ? depositCents : totalCents;
     const summary = formatOrderCartSummary(
       items,
@@ -387,8 +428,37 @@ export async function executeOrdersTool(
     const estimatedMinutes = zone?.estimated_minutes ?? attendance.prep_time_minutes;
 
     if (ctx.mode === 'simulation') {
+      const simPix =
+        online && payerEmail && chargeCents > 0
+          ? await online.requestPix({
+              subjectType: 'order',
+              subjectId: 'sim-order-1',
+              subjectName: 'Pedido #101',
+              amountCents: chargeCents,
+              contactId: null,
+              conversationId: null,
+              payerEmail,
+            })
+          : null;
+      if (simPix) {
+        return {
+          separateMessage: simPix.code,
+          payload: {
+            ok: true,
+            simulated: true,
+            order_id: 'sim-order-1',
+            order_number: 101,
+            ...summary,
+            deposit_cents: depositCents,
+            estimated_minutes: estimatedMinutes,
+            ...onlinePixPayload(simPix),
+            message:
+              'Pedido #101 simulado. O pedido vai para a cozinha assim que o Pix entrar; se vencer, o pedido é cancelado.',
+          },
+        };
+      }
       const link =
-        online && chargeCents > 0
+        online && !payerEmail && chargeCents > 0
           ? await online.requestLink({
               subjectType: 'order',
               subjectId: 'sim-order-1',
@@ -452,7 +522,33 @@ export async function executeOrdersTool(
       })),
     });
 
-    if (created.status === 'awaiting_payment' && online) {
+    if (created.status === 'awaiting_payment' && online && payerEmail) {
+      const pix = await online.requestPix({
+        subjectType: 'order',
+        subjectId: created.id,
+        subjectName: `Pedido #${created.order_number}`,
+        amountCents: chargeCents,
+        contactId: ctx.contactId ?? null,
+        conversationId: ctx.conversationId ?? null,
+        payerEmail,
+      });
+      if (pix) {
+        return {
+          separateMessage: pix.code,
+          payload: {
+            ok: true,
+            order_id: created.id,
+            order_number: created.order_number,
+            ...summary,
+            deposit_cents: depositCents,
+            estimated_minutes: estimatedMinutes,
+            ...onlinePixPayload(pix),
+            message: `Pedido #${created.order_number} registrado. O pedido vai para a cozinha assim que o Pix entrar; se vencer, o pedido é cancelado.`,
+          },
+        };
+      }
+      await releaseAwaitingOrder(ctx.db, ctx.tenantId, created.id);
+    } else if (created.status === 'awaiting_payment' && online) {
       const link = await online.requestLink({
         subjectType: 'order',
         subjectId: created.id,
@@ -489,9 +585,11 @@ export async function executeOrdersTool(
         pix_key: paymentMethod === 'pix' ? attendance.pix_key || null : null,
         pix_recipient_name: paymentMethod === 'pix' ? attendance.pix_recipient_name || null : null,
         message:
-          paymentMethod === 'pix'
-            ? `Pedido #${created.order_number} registrado! Envie a chave Pix${attendance.pix_key ? ` (${attendance.pix_key})` : ''} e peça o comprovante. Nunca diga que o pagamento está confirmado antes do responsável conferir.`
-            : `Pedido #${created.order_number} registrado! Tempo estimado: ${estimatedMinutes} min.`,
+          paymentMethod === 'pix' && !attendance.pix_key
+            ? `Pedido #${created.order_number} registrado, mas não consegui gerar o Pix agora. Ofereça pagar em dinheiro ou cartão na entrega.`
+            : paymentMethod === 'pix'
+              ? `Pedido #${created.order_number} registrado! Envie a chave Pix (${attendance.pix_key}) e peça o comprovante. Nunca diga que o pagamento está confirmado antes do responsável conferir.`
+              : `Pedido #${created.order_number} registrado! Tempo estimado: ${estimatedMinutes} min.`,
       },
     };
   }

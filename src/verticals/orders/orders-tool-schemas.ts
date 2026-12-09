@@ -385,6 +385,14 @@ export const ORDERS_AI_TOOLS: readonly VerticalAiToolSpec[] = [
         change_for_cents: { type: 'number' },
         scheduled_for: { type: 'string' },
         notes: { type: 'string' },
+        customer_email: {
+          type: 'string',
+          description: 'E-mail que o cliente escreveu, só quando fechar_pedido pedir.',
+        },
+        email_declined: {
+          type: 'boolean',
+          description: 'true quando o cliente não quis passar o e-mail para o Pix.',
+        },
         items: { type: 'array', items: { type: 'object' } },
       },
     },

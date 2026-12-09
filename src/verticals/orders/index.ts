@@ -85,6 +85,9 @@ function buildOrdersPromptInstructions(ctx: VerticalPromptContext): string {
   } else {
     lines.push(`- Pagamento antecipado via Pix${cfg.pix_key ? ` (chave: ${cfg.pix_key})` : ''}.`);
   }
+  lines.push(
+    '- No Pix, só mande chave ou código depois de fechar_pedido: ele diz como cobrar este pedido.',
+  );
   if (cfg.pre_order_enabled) {
     const deposit =
       typeof cfg.pre_order_deposit_percent === 'number' && cfg.pre_order_deposit_percent > 0
