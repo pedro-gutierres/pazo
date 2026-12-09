@@ -478,10 +478,10 @@ CREATE TABLE contacts (
   phone TEXT,
   whatsapp_bsuid TEXT,
   instagram_id TEXT,
-  email TEXT,
   notes TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  email TEXT
 );
 CREATE UNIQUE INDEX idx_contacts_tenant_phone ON contacts(tenant_id, phone) WHERE phone IS NOT NULL;
 CREATE UNIQUE INDEX idx_contacts_tenant_bsuid ON contacts(tenant_id, whatsapp_bsuid) WHERE whatsapp_bsuid IS NOT NULL;
@@ -719,11 +719,11 @@ CREATE TABLE charges (
   provider_kind TEXT CHECK(provider_kind IS NULL OR provider_kind IN ('pix','link')),
   provider_ref TEXT,
   provider_url TEXT,
-  provider_code TEXT,
   expires_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  resolved_at TEXT
+  resolved_at TEXT,
+  provider_code TEXT
 );
 CREATE UNIQUE INDEX charges_informed_subject
   ON charges(tenant_id, conversation_id, subject_type, subject_id)
