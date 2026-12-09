@@ -298,6 +298,7 @@ test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia
     title: 'Pedido #1',
     amountCents: 4590,
     payerEmail: 'ana@gmail.com',
+    payerName: ' Ana  Souza ',
     expiresAt: ctx.now + 30 * 60_000,
   });
   fake.assertDone();
@@ -308,7 +309,7 @@ test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia
   assert.equal(sent.processing_mode, 'automatic');
   assert.equal(sent.external_reference, 'charge-pix');
   assert.equal(sent.total_amount, '45.90');
-  assert.deepEqual(sent.payer, { email: 'ana@gmail.com' });
+  assert.deepEqual(sent.payer, { email: 'ana@gmail.com', first_name: 'Ana' });
   assert.deepEqual(sent.transactions.payments, [
     {
       amount: '45.90',

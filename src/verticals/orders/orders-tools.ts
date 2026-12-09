@@ -438,6 +438,7 @@ export async function executeOrdersTool(
               contactId: null,
               conversationId: null,
               payerEmail,
+              payerName: cleanOrderStr(args.customer_name, 120) || null,
             })
           : null;
       if (simPix) {
@@ -531,6 +532,7 @@ export async function executeOrdersTool(
         contactId: ctx.contactId ?? null,
         conversationId: ctx.conversationId ?? null,
         payerEmail,
+        payerName: cleanOrderStr(args.customer_name, 120) || null,
       });
       if (pix) {
         return {

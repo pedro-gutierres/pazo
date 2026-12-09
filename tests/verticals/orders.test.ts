@@ -442,12 +442,16 @@ test('Padrões de encomenda e leitura de foto com grupos de opções', async () 
 });
 
 function fakePixPort(fail = false) {
-  const asked: Array<{ payerEmail: string; amountCents: number }> = [];
+  const asked: Array<{ payerEmail: string; amountCents: number; payerName?: string | null }> = [];
   const port: OnlinePaymentPort = {
     validityMinutes: () => 30,
     requestLink: async () => null,
     requestPix: async (input) => {
-      asked.push({ payerEmail: input.payerEmail, amountCents: input.amountCents });
+      asked.push({
+        payerEmail: input.payerEmail,
+        amountCents: input.amountCents,
+        payerName: input.payerName,
+      });
       if (fail) return null;
       return {
         code: '00020126580014br.gov.bcb.pix-teste6304B70B',
@@ -536,7 +540,9 @@ test('Pedidos com Mercado Pago: e-mail novo vai para o contato e o Pix sai em me
   const result = await close({ customer_email: ' Ana@Gmail.com ' });
   assert.equal(result?.isError, undefined);
   assert.equal(email(), 'ana@gmail.com');
-  assert.deepEqual(pix.asked, [{ payerEmail: 'ana@gmail.com', amountCents: 5500 }]);
+  assert.deepEqual(pix.asked, [
+    { payerEmail: 'ana@gmail.com', amountCents: 5500, payerName: 'Ana' },
+  ]);
   assert.equal(result?.separateMessage, '00020126580014br.gov.bcb.pix-teste6304B70B');
   assert.equal(JSON.stringify(result?.payload).includes('000201'), false);
   assert.equal(result?.payload.payment_valid_for, '30 minutos');

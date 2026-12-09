@@ -27,6 +27,8 @@ export interface MercadoPagoPixInput {
   amountCents: number;
   /** E-mail que o próprio cliente passou (o Mercado Pago exige no Pix direto). */
   payerEmail: string;
+  /** Nome que o cliente deu no pedido; vai como primeiro nome do pagador (ajuda a análise). */
+  payerName?: string | null;
   expiresAt: number;
 }
 
@@ -128,6 +130,13 @@ export async function createMercadoPagoLink(
   return { orderId: data.id, url: data.checkout_url };
 }
 
+function payerOf(input: MercadoPagoPixInput) {
+  const firstName = input.payerName?.trim().split(/\s+/)[0]?.slice(0, 60);
+  return firstName
+    ? { email: input.payerEmail, first_name: firstName }
+    : { email: input.payerEmail };
+}
+
 /** Cria a order com Pix direto e devolve o copia e cola. A mesma cobrança repetida devolve a mesma order. */
 export async function createMercadoPagoPix(
   runtime: IntegrationRuntime,
@@ -148,7 +157,7 @@ export async function createMercadoPagoPix(
       total_amount: amount,
       external_reference: input.chargeId,
       description: input.title.slice(0, 150),
-      payer: { email: input.payerEmail },
+      payer: payerOf(input),
       transactions: {
         payments: [
           {

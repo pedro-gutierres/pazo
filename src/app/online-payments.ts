@@ -227,6 +227,7 @@ export async function requestMercadoPagoPix(
       title: input.subjectName,
       amountCents: input.amountCents,
       payerEmail: input.payerEmail,
+      payerName: input.payerName ?? null,
       expiresAt,
     });
     const expiresIso = new Date(expiresAt).toISOString();

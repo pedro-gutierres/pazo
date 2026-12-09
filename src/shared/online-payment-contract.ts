@@ -34,6 +34,8 @@ export interface OnlinePaymentLink {
 /** Pix direto: o Mercado Pago exige o e-mail que o próprio cliente passou. */
 export interface OnlinePaymentPixRequest extends OnlinePaymentRequest {
   payerEmail: string;
+  /** Nome que o cliente deu no pedido (vai como primeiro nome do pagador). */
+  payerName?: string | null;
 }
 
 export interface OnlinePaymentPix {
