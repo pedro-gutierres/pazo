@@ -4,6 +4,7 @@
 import { sendBusinessNotice } from '../channels';
 import {
   configuredOAuthAdapter,
+  connectionsForExternalAccount,
   createMercadoPagoLink,
   findIntegrationConnection,
   getIntegrationConnection,
@@ -241,6 +242,34 @@ async function noticeCustomer(env: Env, charge: ProviderChargeRow, text: string)
 }
 
 /**
+ * A mesma conta de vendedor pode estar ligada a mais de um negócio, e o aviso chega pela conta,
+ * não pelo negócio. Lê a order com a ligação do aviso e, se ela for recusada (acesso vencido ou
+ * de outra aplicação), tenta as outras ligações ativas da mesma conta.
+ */
+async function readOrderFromAnyLink(
+  env: Env,
+  runtime: IntegrationRuntime,
+  first: IntegrationConnectionRow,
+  orderId: string,
+) {
+  const others = await connectionsForExternalAccount(
+    env.DB,
+    'mercadopago',
+    first.external_account_id ?? '',
+  );
+  let failure: unknown = null;
+  for (const link of [first, ...others.filter((other) => other.id !== first.id)]) {
+    try {
+      const token = await integrationAccessToken(runtime, mercadoPagoOAuthAdapter, link);
+      return await getMercadoPagoPayment(runtime, token, orderId);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
+/**
  * Aviso de order do Mercado Pago. O aviso nunca é tomado como verdade: a order é relida com o
  * token do vendedor e só confirma quando a cobrança é deste vendedor, o valor pago bate, a moeda
  * é real e a order está paga. Qualquer divergência encerra sem confirmar nada.
@@ -252,8 +281,7 @@ export function mercadoPagoOrderHandler(env: Env): IntegrationEventHandler {
     const connection = await getIntegrationConnection(env.DB, event.tenant_id, event.connection_id);
     if (connection?.status !== 'connected') return { status: 'ignored', code: 'NO_CONNECTION' };
     const runtime = integrationRuntime(env);
-    const token = await integrationAccessToken(runtime, mercadoPagoOAuthAdapter, connection);
-    const payment = await getMercadoPagoPayment(runtime, token, event.resource_id);
+    const payment = await readOrderFromAnyLink(env, runtime, connection, event.resource_id);
     if (payment.state === 'pending' || payment.state === 'refused') return { status: 'done' };
     const charge = payment.chargeRef ? await providerChargeById(env.DB, payment.chargeRef) : null;
     if (!charge) return { status: 'ignored', code: 'CHARGE_NOT_FOUND' };
@@ -263,7 +291,8 @@ export function mercadoPagoOrderHandler(env: Env): IntegrationEventHandler {
       details: { charge_id: charge.id },
     };
     if (
-      owner?.external_account_id !== connection.external_account_id ||
+      owner?.status !== 'connected' ||
+      owner.external_account_id !== connection.external_account_id ||
       (payment.collectorId !== null && payment.collectorId !== connection.external_account_id)
     ) {
       logWarn('ONLINE_PAYMENT_OTHER_ACCOUNT', log);
@@ -298,7 +327,7 @@ export function mercadoPagoOrderHandler(env: Env): IntegrationEventHandler {
       charge.subject_id,
       'paid',
     );
-    await touchIntegrationConnection(env.DB, charge.tenant_id, connection.id, runtime.now());
+    await touchIntegrationConnection(env.DB, charge.tenant_id, owner.id, runtime.now());
     await noticeCustomer(env, charge, paidNotice(charge, payment.amountCents));
     return { status: 'done' };
   };

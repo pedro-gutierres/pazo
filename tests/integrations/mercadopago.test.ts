@@ -278,6 +278,44 @@ test('Mercado Pago: aviso assinado relê a order, confirma a cobrança e manda o
   assert.equal(ctx.row('SELECT count(*) AS n FROM integration_events').n, 1);
 });
 
+test('Mercado Pago: conta ligada a dois negócios confirma pela ligação que consegue ler a order', async (t) => {
+  const ctx = await setup(t);
+  const { orderId, chargeId } = await orderWithLink(ctx);
+  // Outro negócio com a mesma conta de vendedor, ligado antes e com acesso recusado.
+  ctx.db.sqlite
+    .prepare(`INSERT INTO tenants(id,name,preset_id) VALUES('t0','Loja','orders_menu')`)
+    .run();
+  ctx.db.sqlite.prepare(`UPDATE integration_connections SET id=id+10 WHERE tenant_id='t1'`).run();
+  ctx.db.sqlite
+    .prepare(
+      `INSERT INTO integration_connections(id,tenant_id,provider,external_account_id,display_label,status,
+        access_token_enc,refresh_token_enc,token_expires_at,created_at,updated_at)
+       VALUES(1,'t0','mercadopago',?,'loja','connected',?,?,?,?,?)`,
+    )
+    .run(
+      SELLER,
+      await encryptSecret('acesso-de-outra-aplicacao', ctx.env),
+      await encryptSecret('renovacao-falsa', ctx.env),
+      ctx.now + 6 * 3600_000,
+      ctx.now,
+      ctx.now,
+    );
+  const fake = stubGlobalFetch(t, [
+    { method: 'GET', url: `${MP}/v1/orders/${ORDER}`, respond: { status: 401, body: {} } },
+    orderCall(ORDER, chargeId),
+  ]);
+
+  await deliver(ctx, await signedNotice(ORDER));
+  fake.assertDone();
+  assert.equal(fake.calls[1]!.headers.authorization?.endsWith(SELLER_ACCESS), true);
+  assert.equal(ctx.row('SELECT status FROM integration_events').status, 'done');
+  assert.equal(ctx.row('SELECT status FROM charges WHERE id=?', chargeId).status, 'confirmed');
+  assert.equal(
+    ctx.row('SELECT payment_status FROM orders WHERE id=?', orderId).payment_status,
+    'paid',
+  );
+});
+
 test('Mercado Pago: valor diferente não confirma nada e assinatura errada nem grava', async (t) => {
   const ctx = await setup(t);
   const { orderId, chargeId } = await orderWithLink(ctx);
