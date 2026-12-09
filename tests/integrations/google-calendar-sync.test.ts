@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { queueUpcomingForCalendar } from '../../src/app/integrations-calendar';
+import { listWorkspaceIntegrations } from '../../src/app/integrations-connect';
 import { runIntegrationWork } from '../../src/app/integrations-processing';
 import { encryptSecret } from '../../src/integrations/integration-crypto';
 import type { Env } from '../../src/shared/types';
@@ -33,10 +34,16 @@ async function setup(t: TestContext, options: { business?: boolean } = {}) {
     Number(
       db.sqlite
         .prepare(`INSERT INTO integration_connections(tenant_id,provider,person_id,
-          external_account_id,status,access_token_enc,token_expires_at,created_at,updated_at)
-          VALUES('t','google_calendar',?,?,?,?,?,1,1)`)
-        .run(personId, `conta-${personId ?? 'geral'}`, status, token, NOW + 3_600_000)
-        .lastInsertRowid,
+          external_account_id,display_label,status,access_token_enc,token_expires_at,created_at,
+          updated_at) VALUES('t','google_calendar',?,?,?,?,?,?,1,1)`)
+        .run(
+          personId,
+          `conta-${personId ?? 'geral'}`,
+          `conta-${personId ?? 'geral'}`,
+          status,
+          token,
+          NOW + 3_600_000,
+        ).lastInsertRowid,
     );
   const biaConnection = connect(bia);
   const brunoConnection = connect(bruno);
@@ -213,5 +220,24 @@ test('ligação desligada não recebe nada; ao conectar, os próximos horários 
   assert.deepEqual(
     calls.map((call) => (call.body!.start as { dateTime: string }).dateTime),
     ['2030-01-07T09:00:00'],
+  );
+});
+
+test('o painel recebe, no Google, cada pessoa com agenda e a ligação dela', async (t) => {
+  const s = await setup(t, { business: true });
+  s.db.sqlite
+    .prepare(`UPDATE integration_connections SET status='needs_reconnect' WHERE id=?`)
+    .run(s.brunoConnection);
+  const list = await listWorkspaceIntegrations(s.env.DB, s.env, 't');
+  const google = list.find((item) => item.provider === 'google_calendar');
+  assert.equal(google?.status, 'connected');
+  assert.equal(google?.account, 'conta-geral');
+  assert.deepEqual(google?.people, [
+    { person_id: s.bia, name: 'Bia', status: 'connected', account: 'conta-' + s.bia },
+    { person_id: s.bruno, name: 'Bruno', status: 'needs_reconnect', account: 'conta-' + s.bruno },
+  ]);
+  assert.equal(
+    list.find((item) => item.provider === 'mercadopago'),
+    undefined,
   );
 });

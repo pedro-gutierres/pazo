@@ -11,6 +11,8 @@ export type ProfessionalCard = {
   services: string;
   roles?: string[];
   showSchedule?: boolean;
+  /** Ligação da agenda do Google da pessoa; ausente quando o Google não está disponível. */
+  google?: { status: 'connected' | 'needs_reconnect' | 'disconnected'; account: string | null };
 };
 
 const action =
@@ -20,7 +22,54 @@ export type ProfessionalCardsActions = {
   onEdit?: (id: number, opener: HTMLButtonElement) => void;
   onToggle?: (id: number, nextActive: boolean) => void;
   onDelete?: (id: number) => void;
+  onGoogleConnect?: (id: number) => void;
+  onGoogleDisconnect?: (id: number, opener: HTMLButtonElement) => void;
 };
+
+function GoogleRow({
+  item,
+  actions,
+}: {
+  item: ProfessionalCard;
+  actions?: ProfessionalCardsActions;
+}) {
+  const google = item.google;
+  if (!google) return null;
+  const connected = google.status === 'connected';
+  return (
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 text-[13px]"
+      data-prof-google={item.id}
+    >
+      <span class={connected ? 'text-pz-ink' : 'text-pz-muted'}>
+        {connected
+          ? `Google: ${google.account ?? 'conta ligada'}`
+          : google.status === 'needs_reconnect'
+            ? 'O Google pediu para entrar de novo.'
+            : 'Agenda do Google não conectada.'}
+      </span>
+      {connected ? (
+        <button
+          type="button"
+          onClick={(event) => actions?.onGoogleDisconnect?.(item.id, event.currentTarget)}
+          class={cx(action, 'text-pz-muted hover:bg-pz-soft hover:text-pz-ink')}
+        >
+          Desconectar Google
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => actions?.onGoogleConnect?.(item.id)}
+          class={cx(action, 'border border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
+        >
+          {google.status === 'needs_reconnect'
+            ? 'Entrar de novo no Google'
+            : 'Conectar Google Agenda'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Cartões da tela Profissionais. */
 export function ProfessionalCards({
@@ -72,6 +121,7 @@ export function ProfessionalCards({
               <dd class="m-0 text-pz-ink">{item.services}</dd>
             </dl>
           )}
+          {item.showSchedule !== false && <GoogleRow item={item} actions={actions} />}
           <div class="flex flex-wrap items-center gap-1.5 border-t border-pz-line pt-3">
             <button
               type="button"

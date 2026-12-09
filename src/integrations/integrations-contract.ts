@@ -77,4 +77,14 @@ export interface WorkspaceIntegration {
   status: ConnectionStatus;
   account: string | null;
   settings: MercadoPagoSettingsInput | null;
+  /** Só no Google Agenda: cada pessoa com agenda e a ligação dela. */
+  people?: IntegrationPerson[];
+}
+
+/** Ligação de uma pessoa do negócio com um serviço (ex.: a agenda do Google dela). */
+export interface IntegrationPerson {
+  person_id: number;
+  name: string;
+  status: ConnectionStatus;
+  account: string | null;
 }

@@ -15,7 +15,7 @@ const providerText: Record<OAuthIntegrationProvider, { name: string; pitch: stri
   },
   google_calendar: {
     name: 'Google Agenda',
-    pitch: 'Veja seus compromissos do Google aqui.',
+    pitch: 'Seus compromissos do Google fecham horários aqui, e cada horário marcado vai para lá.',
   },
 };
 
@@ -25,6 +25,22 @@ function badge(status: WorkspaceIntegration['status']) {
   if (status === 'needs_reconnect')
     return { label: 'Atenção', tone: 'bg-pz-attention-soft text-pz-attention' };
   return { label: 'Não conectado', tone: 'bg-pz-soft text-pz-muted' };
+}
+
+/**
+ * De quem é a ligação que o cartão mostra. Google com uma pessoa só: a agenda dela. Com duas
+ * ou mais, cada pessoa conecta em Equipe e o cartão cuida da agenda geral do negócio.
+ */
+function cardTarget(item: WorkspaceIntegration) {
+  const people = item.provider === 'google_calendar' ? (item.people ?? []) : [];
+  if (people.length >= 2) return { view: item, personId: null, general: true };
+  const person = people[0];
+  if (!person) return { view: item, personId: undefined, general: false };
+  return {
+    view: { ...item, status: person.status, account: person.account },
+    personId: person.person_id,
+    general: false,
+  };
 }
 
 function subtitle(item: WorkspaceIntegration) {
@@ -85,7 +101,15 @@ function IntegrationCard({
   const provider = item.provider as OAuthIntegrationProvider;
   const text = providerText[provider];
   if (!text) return null;
-  const state = badge(item.status);
+  const target = cardTarget(item);
+  const view = target.view;
+  const state = badge(view.status);
+  const connectLabel =
+    view.status === 'needs_reconnect'
+      ? 'Entrar de novo'
+      : target.general
+        ? 'Ligar a agenda geral do negócio'
+        : `Conectar ${text.name}`;
   return (
     <article
       id={`integrationCard-${provider}`}
@@ -95,7 +119,12 @@ function IntegrationCard({
       <div class="flex items-start justify-between gap-3">
         <div>
           <h3 class="m-0 text-sm font-semibold text-pz-ink">{text.name}</h3>
-          <p class="m-0 mt-0.5 text-[13px] text-pz-muted">{subtitle(item)}</p>
+          <p class="m-0 mt-0.5 text-[13px] text-pz-muted">{subtitle(view)}</p>
+          {target.general && (
+            <p class="m-0 mt-1 text-[13px] text-pz-muted">
+              Cada pessoa conecta a própria agenda em Equipe.
+            </p>
+          )}
         </div>
         <span
           class={cx(
@@ -110,12 +139,14 @@ function IntegrationCard({
         <MercadoPagoSettings item={item} disabled={busy} actions={actions} />
       )}
       <div class="flex justify-end gap-2">
-        {item.status === 'connected' ? (
+        {view.status === 'connected' ? (
           <button
             type="button"
             class={pz.secondary}
             disabled={busy}
-            onClick={(event) => actions.onDisconnect(provider, event.currentTarget)}
+            onClick={(event) =>
+              actions.onDisconnect(provider, event.currentTarget, target.personId)
+            }
           >
             Desconectar
           </button>
@@ -124,9 +155,9 @@ function IntegrationCard({
             type="button"
             class={highlighted ? pz.primary : pz.secondary}
             disabled={busy}
-            onClick={() => actions.onConnect(provider)}
+            onClick={() => actions.onConnect(provider, target.personId)}
           >
-            {item.status === 'needs_reconnect' ? 'Entrar de novo' : `Conectar ${text.name}`}
+            {connectLabel}
           </button>
         )}
       </div>

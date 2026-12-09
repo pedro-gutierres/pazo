@@ -51,6 +51,13 @@ import {
   currentAccess,
 } from '../core/state';
 import { reportError } from '../core/report';
+import {
+  connectIntegration,
+  disconnectIntegration,
+  integrationsState,
+  loadIntegrations,
+  takeLoginResult,
+} from '../channels/integrations-panel';
 
 const professionalsView = 'pessoas';
 let professionalLoad = 0;
@@ -94,9 +101,23 @@ function hasAgendaSchedule(): boolean {
   return !access || access.vertical === 'agenda' || access.modules?.agenda === true;
 }
 
+/** Ligação do Google de cada pessoa com agenda (só quando o Google está disponível). */
+function googleByPerson() {
+  const google = integrationsState.value.integrations.find(
+    (item) => item.provider === 'google_calendar',
+  );
+  return new Map(
+    (google?.people ?? []).map((person) => [
+      person.person_id,
+      { status: person.status, account: person.account },
+    ]),
+  );
+}
+
 function buildCards(): ProfessionalCard[] {
   const services = catalogServices(currentCatalog.value);
   const showSchedule = hasAgendaSchedule();
+  const google = googleByPerson();
   return professionals.value.map((p) => {
     const days = parseProfWorkingDays(p.working_days)
       .map((d) => PROF_WEEKDAY_SHORT[d] || '')
@@ -134,6 +155,7 @@ function buildCards(): ProfessionalCard[] {
               : 'Nenhum serviço',
       roles: roles.length ? roles : [ROLE_LABELS.handoff],
       showSchedule,
+      google: google.get(Number(p.id)),
     };
   });
 }
@@ -189,7 +211,10 @@ export async function loadProfessionals() {
 
   try {
     if (management) {
+      const loginNotice = takeLoginResult();
+      if (loginNotice) showToast(loginNotice);
       await Promise.all([
+        loadIntegrations(),
         loadBusinessConfig(),
         catalogApi
           .list(scope || '')
@@ -541,6 +566,12 @@ const actions: ProfessionalsScreenActions = {
   onEdit: (id, opener) => openProfessionalsModal({ opener, professionalId: id }),
   onToggle: (id, nextActive) => void toggleProfessionalActive(id, nextActive),
   onDelete: (id) => void handleDeleteProfessional(id),
+  onGoogleConnect: (id) => void connectIntegration('google_calendar', id, '#pessoas'),
+  onGoogleDisconnect: (id, opener) =>
+    void disconnectIntegration('google_calendar', opener, id, () => {
+      screen.items = buildCards();
+      drawScreen();
+    }),
 };
 
 registerScreen(professionalsView, loadProfessionals);

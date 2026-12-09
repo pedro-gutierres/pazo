@@ -1,6 +1,7 @@
 // Ligar e desligar integrações: confere quem pode (dono/gestor do negócio, ou a própria pessoa
 // na ligação por pessoa) e delega o login OAuth à base de integrações.
 import { getBusinessPersonById, type RequestPortalContext } from '../account';
+import { listProfessionals } from '../agenda';
 import {
   configuredOAuthAdapter,
   disconnectIntegrationConnection,
@@ -140,25 +141,46 @@ export async function disconnectIntegration(
   await disconnectIntegrationConnection(runtime, adapter, connection);
 }
 
-/** Serviços configurados neste ambiente, com a ligação do negócio (sem pessoa). */
+type ConnectionRow = Awaited<ReturnType<typeof listIntegrationConnections>>[number];
+
+const connectionView = (connection: ConnectionRow | undefined) => ({
+  status: connection?.status ?? ('disconnected' as const),
+  account: connection?.status === 'disconnected' ? null : (connection?.display_label ?? null),
+});
+
+/**
+ * Serviços configurados neste ambiente, com a ligação do negócio (sem pessoa). No Google
+ * Agenda, também cada pessoa ativa com agenda e a ligação dela.
+ */
 export async function listWorkspaceIntegrations(
   db: D1Database,
   env: IntegrationEnv,
   tenantId: string,
 ): Promise<WorkspaceIntegration[]> {
   const connections = await listIntegrationConnections(db, tenantId);
-  return OAUTH_INTEGRATION_PROVIDERS.filter((provider) =>
+  const configured = OAUTH_INTEGRATION_PROVIDERS.filter((provider) =>
     configuredOAuthAdapter(env, provider),
-  ).map((provider) => {
-    const connection = connections.find(
-      (row) => row.provider === provider && row.person_id === null,
-    );
+  );
+  const people = configured.includes('google_calendar')
+    ? await listProfessionals(db, tenantId, true)
+    : [];
+  return configured.map((provider) => {
+    const own = (personId: number | null) =>
+      connections.find((row) => row.provider === provider && row.person_id === personId);
     return {
       provider,
-      status: connection?.status ?? 'disconnected',
-      account: connection?.status === 'disconnected' ? null : (connection?.display_label ?? null),
+      ...connectionView(own(null)),
       settings:
-        provider === 'mercadopago' ? readMercadoPagoSettings(connection?.settings_json) : null,
+        provider === 'mercadopago' ? readMercadoPagoSettings(own(null)?.settings_json) : null,
+      ...(provider === 'google_calendar'
+        ? {
+            people: people.map((person) => ({
+              person_id: Number(person.id),
+              name: person.name,
+              ...connectionView(own(Number(person.id))),
+            })),
+          }
+        : {}),
     };
   });
 }

@@ -18,6 +18,7 @@ export type {
   IntegrationConnectInput,
   IntegrationConnectResult,
   IntegrationDisconnectInput,
+  IntegrationPerson,
   IntegrationProvider,
   MercadoPagoSettingsInput,
   OAuthIntegrationProvider,

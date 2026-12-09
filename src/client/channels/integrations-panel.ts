@@ -16,10 +16,33 @@ export interface IntegrationsState {
   busy: OAuthIntegrationProvider | null;
 }
 
+const connectedNotices: Record<OAuthIntegrationProvider, string> = {
+  mercadopago: 'Mercado Pago conectado. A partir de agora a IA manda o link de pagamento sozinha.',
+  google_calendar: 'Google Agenda conectado. Os horários marcados aqui vão para lá.',
+};
+
 const resultNotices: Record<string, string> = {
-  connected: 'Mercado Pago conectado. A partir de agora a IA manda o link de pagamento sozinha.',
   canceled: 'Você cancelou a conexão. Pode tentar de novo quando quiser.',
   failed: 'Não deu para conectar. Tente de novo em alguns minutos.',
+  missing_permission: 'Deixe marcada a opção da agenda para conectar.',
+};
+
+const providerTexts: Record<
+  OAuthIntegrationProvider,
+  { open: string; disconnectTitle: string; disconnectMessage: string; disconnected: string }
+> = {
+  mercadopago: {
+    open: 'Não deu para abrir o Mercado Pago agora. Tente de novo.',
+    disconnectTitle: 'Desconectar o Mercado Pago?',
+    disconnectMessage: 'A IA volta a mandar a chave Pix e o dono confere o comprovante.',
+    disconnected: 'Mercado Pago desconectado.',
+  },
+  google_calendar: {
+    open: 'Não deu para abrir o Google agora. Tente de novo.',
+    disconnectTitle: 'Desconectar o Google Agenda?',
+    disconnectMessage: 'Os horários já marcados continuam no seu Google.',
+    disconnected: 'Google Agenda desconectado.',
+  },
 };
 
 export const integrationsState = signal<IntegrationsState>({
@@ -34,13 +57,15 @@ function patch(next: Partial<IntegrationsState>) {
 }
 
 /** Lê o resultado do login que volta na URL e limpa a URL. */
-function takeLoginResult(): string {
+export function takeLoginResult(): string {
   const url = new URL(window.location.href);
   const result = url.searchParams.get('integration_result');
-  if (!result || url.searchParams.get('integration') !== 'mercadopago') return '';
+  const provider = url.searchParams.get('integration');
+  if (!result || (provider !== 'mercadopago' && provider !== 'google_calendar')) return '';
   url.searchParams.delete('integration');
   url.searchParams.delete('integration_result');
   window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  if (result === 'connected') return connectedNotices[provider];
   return resultNotices[result] ?? resultNotices.failed!;
 }
 
@@ -58,19 +83,30 @@ export async function loadIntegrations() {
   }
 }
 
-async function connect(provider: OAuthIntegrationProvider) {
+/**
+ * Abre o login do serviço. `personId` liga a agenda de uma pessoa (nulo: a do negócio);
+ * `returnHash` é a tela para onde o login volta.
+ */
+export async function connectIntegration(
+  provider: OAuthIntegrationProvider,
+  personId?: number | null,
+  returnHash = '#conexoes',
+) {
   if (integrationsState.value.busy) return;
   patch({ busy: provider, notice: '' });
   try {
-    const returnTo = window.location.pathname + window.location.search + '#conexoes';
+    const returnTo = window.location.pathname + window.location.search + returnHash;
     const data = await apiJson<{ url: string }>(
       `/api/integrations/${provider}/connect`,
       {
         method: 'POST',
         headers: jsonHeaders,
-        body: JSON.stringify({ return_to: returnTo }),
+        body: JSON.stringify({
+          return_to: returnTo,
+          ...(personId === undefined ? {} : { person_id: personId }),
+        }),
       },
-      'Não deu para abrir o Mercado Pago agora. Tente de novo.',
+      providerTexts[provider].open,
     );
     window.location.assign(data.url);
   } catch (error) {
@@ -78,11 +114,17 @@ async function connect(provider: OAuthIntegrationProvider) {
   }
 }
 
-async function disconnect(provider: OAuthIntegrationProvider, opener: HTMLButtonElement) {
+export async function disconnectIntegration(
+  provider: OAuthIntegrationProvider,
+  opener: HTMLButtonElement,
+  personId?: number | null,
+  after?: () => Promise<void> | void,
+) {
+  const texts = providerTexts[provider];
   await runConfirmedAction(
     {
-      title: 'Desconectar o Mercado Pago?',
-      message: 'A IA volta a mandar a chave Pix e o dono confere o comprovante.',
+      title: texts.disconnectTitle,
+      message: texts.disconnectMessage,
       action: 'Desconectar',
       danger: true,
       opener,
@@ -92,11 +134,16 @@ async function disconnect(provider: OAuthIntegrationProvider, opener: HTMLButton
       try {
         await apiJson(
           `/api/integrations/${provider}/disconnect`,
-          { method: 'POST', headers: jsonHeaders, body: '{}' },
+          {
+            method: 'POST',
+            headers: jsonHeaders,
+            body: JSON.stringify(personId === undefined ? {} : { person_id: personId }),
+          },
           'Não deu para desconectar agora. Tente de novo.',
         );
-        patch({ notice: 'Mercado Pago desconectado.' });
+        patch({ notice: texts.disconnected });
         await loadIntegrations();
+        await after?.();
       } catch (error) {
         patch({ notice: error instanceof Error ? error.message : '' });
       } finally {
@@ -128,9 +175,13 @@ async function saveSettings(settings: MercadoPagoSettingsInput) {
 }
 
 export const integrationsActions = {
-  onConnect: (provider: OAuthIntegrationProvider) => void connect(provider),
-  onDisconnect: (provider: OAuthIntegrationProvider, opener: HTMLButtonElement) =>
-    void disconnect(provider, opener),
+  onConnect: (provider: OAuthIntegrationProvider, personId?: number | null) =>
+    void connectIntegration(provider, personId),
+  onDisconnect: (
+    provider: OAuthIntegrationProvider,
+    opener: HTMLButtonElement,
+    personId?: number | null,
+  ) => void disconnectIntegration(provider, opener, personId),
   onSettings: (settings: MercadoPagoSettingsInput) => void saveSettings(settings),
 };
 export type IntegrationsActions = typeof integrationsActions;

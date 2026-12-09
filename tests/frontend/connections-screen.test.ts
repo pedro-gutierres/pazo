@@ -60,8 +60,14 @@ function baseProps(overrides?: {
       ...overrides?.integrations,
     },
     integrationActions: {
-      onConnect: (provider: string) => calls.push(`connect:${provider}`),
-      onDisconnect: (provider: string) => calls.push(`disconnect:${provider}`),
+      onConnect: (provider: string, personId?: number | null) =>
+        calls.push(
+          personId === undefined ? `connect:${provider}` : `connect:${provider}:${personId}`,
+        ),
+      onDisconnect: (provider: string, _opener: unknown, personId?: number | null) =>
+        calls.push(
+          personId === undefined ? `disconnect:${provider}` : `disconnect:${provider}:${personId}`,
+        ),
       onSettings: (settings: { max_installments: number }) =>
         calls.push(`settings:${settings.max_installments}`),
     },
@@ -245,6 +251,82 @@ test('Conexões mostra o Mercado Pago em destaque, com as parcelas quando conect
     installments.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     assert.equal(calls.at(-1), 'settings:6');
     assert.equal(dom.container.querySelector('[name="order_minutes"]'), null);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Google Agenda com uma pessoa: o cartão liga a agenda dela', () => {
+  const dom = preactDom();
+  try {
+    const calls: string[] = [];
+    const google = (status: WorkspaceIntegration['status']): WorkspaceIntegration => ({
+      provider: 'google_calendar',
+      status: 'disconnected',
+      account: null,
+      settings: null,
+      people: [
+        {
+          person_id: 7,
+          name: 'Bia',
+          status,
+          account: status === 'connected' ? 'bia@gmail.com' : null,
+        },
+      ],
+    });
+    const draw = (item: WorkspaceIntegration) =>
+      render(
+        h(ConnectionsScreen, {
+          ...baseProps({ calls, integrations: { integrations: [item] } }),
+        }),
+        dom.container,
+      );
+    draw(google('disconnected'));
+    const card = dom.document.getElementById('integrationCard-google_calendar')!;
+    assert.match(
+      card.textContent!,
+      /Seus compromissos do Google fecham horários aqui, e cada horário marcado vai para lá\./,
+    );
+    const button = (label: RegExp) =>
+      Array.from(dom.container.querySelectorAll('button')).find((b) => label.test(b.textContent!))!;
+    button(/Conectar Google Agenda/).click();
+    assert.deepEqual(calls, ['connect:google_calendar:7']);
+    assert.doesNotMatch(card.textContent!, /agenda geral/);
+
+    draw(google('connected'));
+    assert.match(dom.container.textContent!, /Conta bia@gmail\.com/);
+    button(/Desconectar/).click();
+    assert.equal(calls.at(-1), 'disconnect:google_calendar:7');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Google Agenda com duas pessoas: cada uma em Equipe e a agenda geral no cartão', () => {
+  const dom = preactDom();
+  try {
+    const calls: string[] = [];
+    const item: WorkspaceIntegration = {
+      provider: 'google_calendar',
+      status: 'disconnected',
+      account: null,
+      settings: null,
+      people: [
+        { person_id: 7, name: 'Bia', status: 'connected', account: 'bia@gmail.com' },
+        { person_id: 8, name: 'Caio', status: 'disconnected', account: null },
+      ],
+    };
+    render(
+      h(ConnectionsScreen, { ...baseProps({ calls, integrations: { integrations: [item] } }) }),
+      dom.container,
+    );
+    const card = dom.document.getElementById('integrationCard-google_calendar')!;
+    assert.match(card.textContent!, /Cada pessoa conecta a própria agenda em Equipe\./);
+    const general = Array.from(card.querySelectorAll('button')).find((b) =>
+      /Ligar a agenda geral do negócio/.test(b.textContent!),
+    )!;
+    general.click();
+    assert.deepEqual(calls, ['connect:google_calendar:null']);
   } finally {
     dom.cleanup();
   }
