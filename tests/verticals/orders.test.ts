@@ -553,8 +553,10 @@ test('Pedidos com Mercado Pago: e-mail novo vai para o contato e o Pix sai em me
 test('Pedidos com Mercado Pago: segundo pedido usa o e-mail salvo sem perguntar', async () => {
   const { close, pix } = await pixOrderContext();
   await close({ customer_email: 'ana@gmail.com' });
-  const second = await close();
+  const second = await close({ customer_name: '' });
   assert.equal(second?.payload.error, undefined);
+  // Sem nome na fala, vai o nome do contato.
+  assert.equal(pix.asked.at(-1)?.payerName, 'Ana');
   assert.equal(pix.asked.at(-1)?.payerEmail, 'ana@gmail.com');
   assert.ok(second?.separateMessage);
 });

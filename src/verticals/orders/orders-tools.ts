@@ -375,6 +375,7 @@ export async function executeOrdersTool(
     // Pix com o Mercado Pago ligado: o Pix direto exige o e-mail que o próprio cliente passou.
     // Sem ele a IA pede antes de registrar; quem não quer passar fica com a chave do negócio.
     let payerEmail: string | null = null;
+    let payerName: string | null = cleanOrderStr(args.customer_name, 120) || null;
     if (paymentMethod === 'pix' && ctx.onlinePayment && args.email_declined !== true) {
       const typed = normalizeContactEmail(args.customer_email);
       if (cleanOrderStr(args.customer_email, 300) && !typed) {
@@ -388,11 +389,12 @@ export async function executeOrdersTool(
           },
         };
       }
-      const saved =
-        !typed && ctx.mode === 'production' && ctx.contactId
-          ? ((await getContactById(ctx.db, ctx.tenantId, ctx.contactId))?.email ?? null)
+      const contact =
+        ctx.mode === 'production' && ctx.contactId
+          ? await getContactById(ctx.db, ctx.tenantId, ctx.contactId)
           : null;
-      payerEmail = typed ?? saved;
+      payerEmail = typed ?? contact?.email ?? null;
+      payerName ??= contact?.name?.trim() || null;
       if (!payerEmail) {
         return {
           isError: true,
@@ -438,7 +440,7 @@ export async function executeOrdersTool(
               contactId: null,
               conversationId: null,
               payerEmail,
-              payerName: cleanOrderStr(args.customer_name, 120) || null,
+              payerName,
             })
           : null;
       if (simPix) {
@@ -532,7 +534,7 @@ export async function executeOrdersTool(
         contactId: ctx.contactId ?? null,
         conversationId: ctx.conversationId ?? null,
         payerEmail,
-        payerName: cleanOrderStr(args.customer_name, 120) || null,
+        payerName,
       });
       if (pix) {
         return {
