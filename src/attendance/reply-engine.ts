@@ -38,7 +38,7 @@ import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
 import { runAttendanceEngine } from './engine';
 import { readQualification } from './qualification-repo';
-import { hasReplyUrl, splitReplyText, whatsappReplyLimit } from './reply-parts';
+import { hasReplyUrl, replyGroups, splitReplyText, whatsappReplyLimit } from './reply-parts';
 import { createProductionRuntime } from './reply-tools';
 import { EMPTY_REPLY_MESSAGE, WAIT_FOR_TEAM } from './text';
 import { prepareVoice } from './reply-voice';
@@ -272,6 +272,7 @@ async function formatDelivery(
     reply: string;
     forceText?: boolean;
     followUpLink?: string;
+    separateMessages?: string[];
     handoff?: string;
     supportHandoff?: true;
     catalogAction?: true;
@@ -307,6 +308,7 @@ async function formatDelivery(
     !instagram &&
     !result.forceText &&
     !followUpLink &&
+    !result.separateMessages?.length &&
     !hasReplyUrl(text) &&
     text.length <= whatsappReplyLimit &&
     format.voice_replies &&
@@ -322,22 +324,12 @@ async function formatDelivery(
     voiceFallbackLog(tenant.id, job, 'rule_disabled');
   }
 
-  const paragraphs =
-    format.split_messages && !voiceKey
-      ? text
-          .split(/\r?\n(?:[ \t]*\r?\n)+/)
-          .map((part) => part.trim())
-          .filter(Boolean)
-      : [text];
-  const groups =
-    paragraphs.length <= 3
-      ? paragraphs
-      : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
-
-  if (followUpLink) {
-    if (instagram) groups.push(followUpLink);
-    else groups[groups.length - 1] += '\n\n' + followUpLink;
-  }
+  const groups = replyGroups(text, {
+    split: Boolean(format.split_messages) && !voiceKey,
+    instagram,
+    followUpLink,
+    separateMessages: result.separateMessages,
+  });
   const parts = groups.flatMap((part) => splitReplyText(part, instagram));
 
   logInfo('ATTENDANCE_REPLY_GENERATED', {

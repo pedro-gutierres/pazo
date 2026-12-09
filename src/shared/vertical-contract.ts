@@ -105,6 +105,8 @@ export interface VerticalToolContext {
 
 export interface VerticalToolOutcome {
   payload: Record<string, unknown>;
+  /** Texto exato que sai sozinho depois da resposta, sem passar pela IA (ex.: código Pix). */
+  separateMessage?: string;
   isError?: boolean;
   aborted?: boolean;
 }

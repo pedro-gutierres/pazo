@@ -58,6 +58,9 @@ export async function executeEngineTool(
       onlinePayment: input.onlinePayment,
     });
     if (verticalOutcome) {
+      const separate = verticalOutcome.separateMessage;
+      if (separate && !state.separateMessages.includes(separate))
+        state.separateMessages.push(separate);
       return {
         payload: verticalOutcome.payload,
         isError: Boolean(verticalOutcome.isError),

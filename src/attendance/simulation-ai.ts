@@ -257,7 +257,9 @@ export async function askContactSimulation(
 
   if (!result) throw new Error('SIMULATION_ABORTED');
 
-  const reply = result.followUpLink ? `${result.reply}\n\n${result.followUpLink}` : result.reply;
+  const reply = [result.reply, result.followUpLink, ...(result.separateMessages ?? [])]
+    .filter(Boolean)
+    .join('\n\n');
 
   return {
     reply,

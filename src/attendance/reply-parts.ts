@@ -67,3 +67,35 @@ export function splitReplyText(text: string, instagram: boolean): string[] {
   if (remaining) parts.push(remaining);
   return parts;
 }
+
+/**
+ * Agrupa a resposta em mensagens: com `split`, até 3 parágrafos; o link vai colado no último
+ * grupo (no Instagram, sozinho); cada mensagem separada (ex.: código Pix) sai sozinha no fim,
+ * sempre, para o cliente copiar sem texto junto.
+ */
+export function replyGroups(
+  text: string,
+  options: {
+    split: boolean;
+    instagram: boolean;
+    followUpLink?: string;
+    separateMessages?: readonly string[];
+  },
+): string[] {
+  const paragraphs = options.split
+    ? text
+        .split(/\r?\n(?:[ \t]*\r?\n)+/)
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [text];
+  const groups =
+    paragraphs.length <= 3
+      ? paragraphs
+      : [...paragraphs.slice(0, 2), paragraphs.slice(2).join('\n\n')];
+  if (options.followUpLink) {
+    if (options.instagram) groups.push(options.followUpLink);
+    else groups[groups.length - 1] += `\n\n${options.followUpLink}`;
+  }
+  for (const message of options.separateMessages ?? []) groups.push(message);
+  return groups;
+}

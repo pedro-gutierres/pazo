@@ -80,6 +80,7 @@ export function finalizeEngineReply(
     reply: state.canonicalReply ?? reply,
     forceText: Boolean(state.canonicalReply),
     followUpLink: [canonicalLink, followUpLink].filter(Boolean).join('\n\n') || undefined,
+    ...(state.separateMessages.length ? { separateMessages: [...state.separateMessages] } : {}),
     handoff,
     supportHandoff,
     catalogAction: state.catalogAction,

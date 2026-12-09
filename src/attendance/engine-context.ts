@@ -149,6 +149,8 @@ export interface AttendanceEngineInput {
 export interface AttendanceEngineResult {
   reply: string;
   followUpLink?: string;
+  /** Mensagens que saem sozinhas, exatas, depois da resposta (ex.: código Pix). */
+  separateMessages?: string[];
   handoff?: string;
   supportHandoff?: true;
   catalogAction?: true;
@@ -173,6 +175,7 @@ export interface EngineState {
   tags?: string[];
   simulationAction?: SimulationAction;
   extraAllowedUrls: Set<string>;
+  separateMessages: string[];
 }
 
 export function createEngineState(): EngineState {
@@ -181,6 +184,7 @@ export function createEngineState(): EngineState {
     lastToolFallback: '',
     offerBlocked: false,
     extraAllowedUrls: new Set<string>(),
+    separateMessages: [],
   };
 }
 
