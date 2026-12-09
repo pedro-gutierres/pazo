@@ -64,7 +64,7 @@ ligações; detalhes em [rotação de segredos](rotate-secrets.md).
 
 ## Testes pendentes
 
-- [ ] Pix **vencido**: pedido cancelado e "O Pix venceu" na conversa (Pedido #9, Forneria).
+- [x] Pix **vencido**: pedido cancelado e "O Pix venceu" na conversa (Pedido #9, Forneria, 09/12/2026).
 - [x] Pix **real** de R$ 1,00 confirmado de ponta a ponta em 09/12/2026 (Pedido #17, Forneria,
       conta real conectada): Pix gerado, pago pelo banco, aviso recebido, pedido em "Novos" e
       confirmação ao cliente em menos de 1 minuto.
