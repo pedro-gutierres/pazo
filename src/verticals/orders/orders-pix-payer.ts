@@ -4,6 +4,22 @@ import type { VerticalToolContext, VerticalToolOutcome } from '../../shared/vert
 import { lastReplyAskedEmail } from './orders-repo';
 import { cleanOrderStr } from './orders-tool-schemas';
 
+const ASK_EMAIL =
+  'Peça o e-mail do cliente para gerar o Pix, numa frase curta, sem explicar o motivo técnico e sem oferecer a opção de não passar.';
+
+/** No resumo, o Pix direto sem e-mail conhecido já pede o e-mail junto da confirmação. */
+export async function pixEmailRequest(
+  ctx: VerticalToolContext,
+  paymentMethod: OrderPaymentMethod | null,
+): Promise<string | null> {
+  if (paymentMethod !== 'pix' || !ctx.onlinePayment) return null;
+  const contact =
+    ctx.mode === 'production' && ctx.contactId
+      ? await getContactById(ctx.db, ctx.tenantId, ctx.contactId)
+      : null;
+  return contact?.email ? null : `${ASK_EMAIL} Peça junto do resumo, na mesma mensagem.`;
+}
+
 export type PixPayer =
   | { payerEmail: string | null; payerName: string | null }
   | { outcome: VerticalToolOutcome };
@@ -55,8 +71,7 @@ export async function resolvePixPayer(
           payload: {
             ok: false,
             error: 'email_required',
-            message:
-              'Peça o e-mail do cliente para gerar o Pix, numa frase curta e sem explicar o motivo técnico. Quando ele mandar, chame fechar_pedido de novo com customer_email. Se ele não quiser passar, chame com email_declined: true.',
+            message: `${ASK_EMAIL} Quando ele mandar, chame fechar_pedido de novo com customer_email. Se ele recusar por conta própria, chame com email_declined: true.`,
           },
         },
       };

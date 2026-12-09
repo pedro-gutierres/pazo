@@ -524,7 +524,23 @@ async function pixOrderContext(fail = false) {
          VALUES ('pizza-1','whatsapp',?,'5511955554444','out',?)`,
       )
       .run(conv.id, body);
-  return { close, count, email, pix, replied, db: fixture.db };
+  const summarize = () =>
+    reg.executeTool!(
+      'calcular_total_pedido',
+      {
+        fulfillment_type: 'pickup',
+        payment_method: 'pix',
+        items: [
+          {
+            item_name: 'Pizza Grande',
+            quantity: 1,
+            selected_options: [{ group_name: 'Sabores', option_name: 'Calabresa' }],
+          },
+        ],
+      },
+      ctx,
+    );
+  return { close, count, email, pix, replied, summarize, db: fixture.db };
 }
 
 test('Pedidos com Mercado Pago: sem e-mail a IA pede antes de registrar', async () => {
@@ -590,4 +606,15 @@ test('Pedidos com Mercado Pago: recusa do e-mail sem a IA ter pedido não pula o
   const result = await close({ email_declined: true });
   assert.equal(result?.payload.error, 'email_required');
   assert.equal(pix.asked.length, 0);
+});
+
+test('Pedidos com Mercado Pago: o resumo do Pix já pede o e-mail, sem oferecer recusa', async () => {
+  const { summarize, close } = await pixOrderContext();
+  const first = await summarize();
+  assert.match(String(first?.payload.message), /e-mail/);
+  assert.match(String(first?.payload.message), /sem oferecer a opção de não passar/);
+
+  await close({ customer_email: 'ana@gmail.com' });
+  const next = await summarize();
+  assert.doesNotMatch(String(next?.payload.message), /e-mail/);
 });

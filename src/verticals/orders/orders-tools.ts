@@ -16,7 +16,7 @@ import {
   type OrderDraftRecord,
 } from './orders-repo';
 import { releaseAwaitingOrder } from './orders-payments-repo';
-import { resolvePixPayer } from './orders-pix-payer';
+import { pixEmailRequest, resolvePixPayer } from './orders-pix-payer';
 import { handleOrderAddressTool, handleOrderReceiptTool } from './orders-tool-handlers';
 import {
   buildValidatedOrderItems,
@@ -269,6 +269,7 @@ export async function executeOrdersTool(
         changeForCents,
         depositCents,
       );
+      const askEmail = belowMinimum ? null : await pixEmailRequest(ctx, paymentMethod);
       return {
         payload: {
           ok: true,
@@ -279,7 +280,12 @@ export async function executeOrdersTool(
           estimated_minutes: zone?.estimated_minutes ?? attendance.prep_time_minutes,
           message: belowMinimum
             ? `O pedido mínimo é ${formatBrlCents(attendance.min_order_cents)}. Falta ${formatBrlCents(attendance.min_order_cents - subtotalCents)}.`
-            : 'Mostre este resumo ao cliente e peça confirmação antes de chamar fechar_pedido.',
+            : [
+                'Mostre este resumo ao cliente e peça confirmação antes de chamar fechar_pedido.',
+                askEmail,
+              ]
+                .filter(Boolean)
+                .join(' '),
         },
       };
     }
