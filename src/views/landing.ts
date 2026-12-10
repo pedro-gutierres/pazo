@@ -124,7 +124,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       </article>
       <article class="${capability}">
         <h3>Agenda multi-profissional sem conflito</h3>
-        <p>Respeita expedientes individuais, intervalos de almoço, bloqueios de horário e a duração de cada serviço antes de sugerir qualquer vaga disponível.</p>
+        <p>Respeita expedientes individuais, intervalos de almoço, bloqueios de horário e a duração de cada serviço antes de sugerir qualquer vaga disponível. Se a equipe usa o Google Agenda, os compromissos de lá também fecham os horários.</p>
       </article>
       <article class="${capability}">
         <h3>Sua equipe assume quando quiser</h3>
@@ -187,7 +187,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
         </details>
         <details class="${faq}">
           <summary class="${faqSummary}">E se o negócio já usar outro sistema de agenda?</summary>
-          <p>Você escolhe entre usar a agenda completa do Pazo, reservar faixas de horários dedicadas para a IA ou manter sua agenda externa e marcar manualmente os horários ocupados como bloqueios no Pazo.</p>
+          <p>Se a agenda for o Google Agenda, cada pessoa da equipe conecta a própria conta: os compromissos de lá fecham os horários no Pazo, e o que a IA marca aparece no Google. Com outro sistema, você pode reservar faixas de horários para a IA ou marcar os horários ocupados como bloqueios no Pazo.</p>
         </details>
         <details class="${faq}">
           <summary class="${faqSummary}">A IA pode informar valores de serviços e ofertas?</summary>

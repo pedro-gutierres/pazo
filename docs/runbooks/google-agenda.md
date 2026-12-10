@@ -40,6 +40,20 @@ Em modo **Teste**, o Google derruba o acesso a cada 7 dias: a ligação passa a 
 e a pessoa precisa conectar outra vez. Para usuários reais, publicar o app e passar pela
 verificação do Google (o escopo `calendar.events.owned` é sensível).
 
+### Publicar o app (sair do modo Teste)
+
+1. **Branding:** nome `Pazo`, logo quadrado de 120 px, página inicial `https://pazo.dev`,
+   política `https://pazo.dev/privacidade`, termos `https://pazo.dev/termos`, domínio autorizado
+   `pazo.dev`.
+2. **Search Console:** verificar a propriedade de domínio `pazo.dev` (registro TXT no DNS da
+   Cloudflare) com a mesma conta Google dona do projeto.
+3. **Política de privacidade:** a seção "Google Agenda" e o parágrafo de Uso Limitado em
+   `src/views/legal.ts` são o que o Google confere; mudou o uso dos dados, mude o texto.
+4. **Público → Publicar app** e enviar para verificação com a justificativa do escopo e um vídeo
+   não listado no YouTube (em inglês) mostrando o login com o ID do cliente na barra de
+   endereço, um compromisso do Google fechando o horário e um horário marcado no Pazo chegando
+   ao Google.
+
 ## Segredos do Worker
 
 | Segredo | De onde vem |
