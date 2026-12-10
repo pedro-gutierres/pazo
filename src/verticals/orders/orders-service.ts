@@ -1,5 +1,6 @@
 import { AppError } from '../../shared/errors';
 import type { PaymentSubjectInfo } from '../../shared/online-payment-contract';
+import { orderPaymentItems } from './orders-payment-items';
 import {
   computeOptionGroupCents,
   type DeliveryZoneInput,
@@ -243,10 +244,12 @@ export async function orderPaymentSubject(
   const amountCents =
     order.deposit_cents && order.deposit_cents > 0 ? order.deposit_cents : order.total_cents;
   if (amountCents <= 0) return null;
+  const subjectName = `Pedido #${order.order_number}`;
   return {
-    subjectName: `Pedido #${order.order_number}`,
+    subjectName,
     amountCents,
     contactId: order.contact_id,
     conversationId: order.conversation_id,
+    items: orderPaymentItems(order.items, order.delivery_fee_cents, subjectName),
   };
 }

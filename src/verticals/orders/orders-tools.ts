@@ -15,6 +15,7 @@ import {
   saveOrderDraft,
   type OrderDraftRecord,
 } from './orders-repo';
+import { orderPaymentItems } from './orders-payment-items';
 import { releaseAwaitingOrder } from './orders-payments-repo';
 import { pixEmailRequest, resolvePixPayer } from './orders-pix-payer';
 import { handleOrderAddressTool, handleOrderReceiptTool } from './orders-tool-handlers';
@@ -505,6 +506,7 @@ export async function executeOrdersTool(
         amountCents: chargeCents,
         contactId: ctx.contactId ?? null,
         conversationId: ctx.conversationId ?? null,
+        items: orderPaymentItems(items, deliveryFeeCents, `Pedido #${created.order_number}`),
         payerEmail,
         payerName,
       });
@@ -532,6 +534,7 @@ export async function executeOrdersTool(
         amountCents: chargeCents,
         contactId: ctx.contactId ?? null,
         conversationId: ctx.conversationId ?? null,
+        items: orderPaymentItems(items, deliveryFeeCents, `Pedido #${created.order_number}`),
       });
       if (link) {
         return {

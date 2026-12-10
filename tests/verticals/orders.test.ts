@@ -442,7 +442,12 @@ test('Padrões de encomenda e leitura de foto com grupos de opções', async () 
 });
 
 function fakePixPort(fail = false) {
-  const asked: Array<{ payerEmail: string; amountCents: number; payerName?: string | null }> = [];
+  const asked: Array<{
+    payerEmail: string;
+    amountCents: number;
+    payerName?: string | null;
+    items?: unknown;
+  }> = [];
   const port: OnlinePaymentPort = {
     validityMinutes: () => 30,
     requestLink: async () => null,
@@ -451,6 +456,7 @@ function fakePixPort(fail = false) {
         payerEmail: input.payerEmail,
         amountCents: input.amountCents,
         payerName: input.payerName,
+        items: input.items,
       });
       if (fail) return null;
       return {
@@ -564,7 +570,13 @@ test('Pedidos com Mercado Pago: e-mail novo vai para o contato e o Pix sai em me
   assert.equal(result?.isError, undefined);
   assert.equal(email(), 'ana@gmail.com');
   assert.deepEqual(pix.asked, [
-    { payerEmail: 'ana@gmail.com', amountCents: 5500, payerName: 'Ana' },
+    {
+      payerEmail: 'ana@gmail.com',
+      amountCents: 5500,
+      payerName: 'Ana',
+      // O Mercado Pago recebe cada item do pedido, com quantidade e preço unitário.
+      items: [{ title: 'Pizza Grande', description: 'Calabresa', quantity: 1, unitCents: 5500 }],
+    },
   ]);
   assert.equal(result?.separateMessage, '00020126580014br.gov.bcb.pix-teste6304B70B');
   assert.equal(JSON.stringify(result?.payload).includes('000201'), false);

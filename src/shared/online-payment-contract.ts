@@ -4,6 +4,14 @@
 
 export type OnlinePaymentSubject = 'order' | 'quote' | 'appointment';
 
+/** Um item do que se cobra (ex.: cada produto do pedido e a entrega), em centavos. */
+export interface PaymentItem {
+  title: string;
+  description?: string | null;
+  quantity: number;
+  unitCents: number;
+}
+
 export interface OnlinePaymentRequest {
   subjectType: OnlinePaymentSubject;
   subjectId: string;
@@ -12,6 +20,8 @@ export interface OnlinePaymentRequest {
   amountCents: number;
   contactId: string | null;
   conversationId: string | null;
+  /** Itens que somam `amountCents`; se não somarem, o serviço recebe um item só com o nome. */
+  items?: PaymentItem[];
 }
 
 /** O que o dono do assunto diz para cobrar de novo (botão "Mandar link" do painel). */
@@ -20,6 +30,7 @@ export interface PaymentSubjectInfo {
   amountCents: number;
   contactId: string | null;
   conversationId: string | null;
+  items?: PaymentItem[];
 }
 
 export interface OnlinePaymentLink {

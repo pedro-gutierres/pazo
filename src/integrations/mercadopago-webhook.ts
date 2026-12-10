@@ -9,7 +9,8 @@ export const MP_SIGNATURE_MAX_AGE_MS = 30 * 60_000;
 export interface MercadoPagoNotice {
   /** Chave do aviso para descartar repetições. */
   eventId: string;
-  kind: 'order';
+  /** `deauthorized`: o vendedor desvinculou o Pazo da conta dele (tópico `mp-connect`). */
+  kind: 'order' | 'deauthorized';
   resourceId: string;
   /** Conta do vendedor que recebeu o pagamento. */
   sellerId: string;
@@ -55,8 +56,9 @@ function text(value: unknown): string {
 }
 
 /**
- * Lê o aviso já assinado. Só orders interessam (o link do Checkout Pro é uma order); outros
- * tipos voltam `null` e são respondidos com 200 sem gravar nada.
+ * Lê o aviso já assinado. Interessam as orders (o link do Checkout Pro é uma order) e a
+ * desvinculação da conta (`mp-connect`); outros tipos voltam `null` e são respondidos com 200
+ * sem gravar nada.
  */
 export function parseMercadoPagoNotice(
   body: unknown,
@@ -67,7 +69,8 @@ export function parseMercadoPagoNotice(
     string,
     unknown
   >;
-  const type = text(payload.type) || text(query.get('type'));
+  const type = text(payload.type) || text(query.get('type')) || text(query.get('topic'));
+  if (type === 'mp-connect') return connectNotice(payload);
   if (type !== 'order') return null;
   const resourceId = text(data.id) || text(query.get('data.id'));
   const sellerId = text(payload.user_id);
@@ -78,6 +81,19 @@ export function parseMercadoPagoNotice(
     eventId: noticeId ? `notice:${noticeId}:${action}` : `order:${resourceId}:${action}`,
     kind: 'order',
     resourceId,
+    sellerId,
+  };
+}
+
+/** Desvinculação da aplicação pelo vendedor; a autorização já chega pelo retorno do login. */
+function connectNotice(payload: Record<string, unknown>): MercadoPagoNotice | null {
+  const action = text(payload.action).slice(0, 40);
+  const sellerId = text(payload.user_id);
+  if (!/deauthoriz/i.test(action) || !/^\d{1,20}$/.test(sellerId)) return null;
+  return {
+    eventId: `mp-connect:${sellerId}:${action}`,
+    kind: 'deauthorized',
+    resourceId: sellerId,
     sellerId,
   };
 }

@@ -1,7 +1,9 @@
 // Pagamento online pelo Mercado Pago: a porta que as ferramentas da IA usam para mandar um link,
 // o tratamento do aviso de pagamento (relido no serviço e conferido) e o vencimento dos links.
 // O adaptador só fala com o serviço; quem grava é `payments` e o dono do assunto.
+import { resolveBaseDomain } from '../account';
 import { sendBusinessNotice } from '../channels';
+import { getContactById } from '../contacts';
 import {
   configuredOAuthAdapter,
   connectionsForExternalAccount,
@@ -10,15 +12,18 @@ import {
   findIntegrationConnection,
   getIntegrationConnection,
   getMercadoPagoPayment,
-  integrationAccessToken,
-  integrationErrorCode,
   type IntegrationConnectionRow,
   type IntegrationEventHandler,
   type IntegrationRuntime,
+  integrationAccessToken,
+  integrationErrorCode,
   integrationRuntime,
+  type MercadoPagoCategory,
+  type MercadoPagoOrderDetails,
   type MercadoPagoSettingsInput,
   MP_PIX_MINUTES,
   mercadoPagoOAuthAdapter,
+  mercadoPagoStatementDescriptor,
   touchIntegrationConnection,
 } from '../integrations';
 import {
@@ -46,6 +51,7 @@ import {
 import { formatBrlCents } from '../shared/orders-contract';
 import type { Env, Tenant } from '../shared/types';
 import { settleChargeSubject } from './payments-settlement';
+import { getTenantById } from './tenant-repo';
 import { ordersOperations, quotesOperations } from './verticals-registry';
 
 /** Ajustes do cartão do Mercado Pago em Conexões: parcelas do checkout (Orçamentos e Agenda). */
@@ -123,6 +129,45 @@ function reusableLink(
   };
 }
 
+/** Categoria do item no Mercado Pago: pedido é mercadoria; orçamento e horário, serviço. */
+export function mercadoPagoCategory(subjectType: OnlinePaymentSubject): MercadoPagoCategory {
+  return subjectType === 'order' ? 'others' : 'services';
+}
+
+/** `AAAA-MM-DD HH:MM:SS` do D1 (UTC) em ISO-8601; `null` se não der para ler. */
+function isoFromDb(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const time = Date.parse(`${value.trim().replace(' ', 'T')}Z`);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+/** Itens, categoria, cadastro do comprador e plataforma: o que ajuda o Mercado Pago a aprovar. */
+async function orderDetails(
+  runtime: IntegrationRuntime,
+  tenantId: string,
+  input: OnlinePaymentRequest,
+): Promise<MercadoPagoOrderDetails> {
+  const contact = input.contactId
+    ? await getContactById(runtime.db, tenantId, input.contactId)
+    : null;
+  return {
+    items: input.items ?? [],
+    categoryId: mercadoPagoCategory(input.subjectType),
+    registeredAt: isoFromDb(contact?.created_at),
+    platformId: runtime.env.MP_PLATFORM_ID?.trim() || null,
+  };
+}
+
+/** Páginas do Pazo para onde o comprador volta depois de pagar pelo link. */
+function paymentReturnUrls(runtime: IntegrationRuntime) {
+  const base = `https://${resolveBaseDomain(runtime.env)}/pagamento`;
+  return {
+    success: `${base}/concluido`,
+    failure: `${base}/nao-concluido`,
+    pending: `${base}/pendente`,
+  };
+}
+
 /** Cria (ou reaproveita) a cobrança do assunto e o link no Mercado Pago. */
 export async function requestMercadoPagoLink(
   runtime: IntegrationRuntime,
@@ -155,12 +200,16 @@ export async function requestMercadoPagoLink(
       }));
     const token = await integrationAccessToken(runtime, mercadoPagoOAuthAdapter, connection);
     const expiresAt = now + minutes * 60_000;
+    const tenant = await getTenantById(runtime.db, tenantId);
     const link = await createMercadoPagoLink(runtime, token, {
       chargeId,
       title: input.subjectName,
       amountCents: input.amountCents,
       expiresAt,
       maxInstallments: settings.max_installments,
+      details: await orderDetails(runtime, tenantId, input),
+      statementDescriptor: tenant ? mercadoPagoStatementDescriptor(tenant.name) : null,
+      returnUrls: paymentReturnUrls(runtime),
     });
     const expiresIso = new Date(expiresAt).toISOString();
     const attached = await attachProviderLink(runtime.db, {
@@ -229,6 +278,7 @@ export async function requestMercadoPagoPix(
       payerEmail: input.payerEmail,
       payerName: input.payerName ?? null,
       expiresAt,
+      details: await orderDetails(runtime, tenantId, input),
     });
     const expiresIso = new Date(expiresAt).toISOString();
     const attached = await attachProviderPix(runtime.db, {

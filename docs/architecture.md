@@ -366,11 +366,16 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   order: fica cadastrado na aplicação do Mercado Pago (evento "Order (Mercado Pago)"). Pix:
   `processing_mode: automatic`, `payer.email` e um pagamento `pix`/`bank_transfer` com
   `expiration_time: PT30M`; a cobrança guarda `provider_kind = 'pix'` e o copia e cola em
-  `provider_code` para reaproveitar enquanto vale.
+  `provider_code` para reaproveitar enquanto vale. As duas levam os itens (`orderPaymentItems`
+  da vertical de pedidos; um item só quando não somam o valor), `category_id`, sobrenome do
+  comprador, `additional_info["payer.registration_date"]` e `X-Platform-Id` (`MP_PLATFORM_ID`);
+  o link leva ainda `statement_descriptor` e as páginas de volta `/pagamento/<resultado>`
+  ([runbook](runbooks/mercado-pago.md#qualidade-da-integração-o-que-vai-em-cada-order)).
 - **Aviso:** `POST /integrations/mercadopago/webhook` confere `x-signature` (HMAC-SHA256 de
   `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` com `MP_WEBHOOK_SECRET`, até 30 minutos)
-  antes de gravar (o `data.id` da order entra em minúsculas no manifesto); só avisos `type = order`
-  interessam, e o repetido é descartado por `integration_events`. O tratamento relê a order
+  antes de gravar (o `data.id` da order entra em minúsculas no manifesto); interessam avisos
+  `type = order` e a desvinculação `mp-connect` (ligações da conta vão para `needs_reconnect`,
+  sem passar por `integration_events`), e o repetido é descartado por `integration_events`. O tratamento relê a order
   (`GET /v1/orders/<id>`) com o token do vendedor e só confirma com a order `processed`
   (`accredited`) e conta, valor pago (`total_paid_amount`) e moeda (`BRL`) iguais.
   Confirmado, `settleChargeSubject` (`src/app/payments-settlement.ts`) passa o assunto adiante e

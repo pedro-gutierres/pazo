@@ -29,7 +29,7 @@ como testar sem dinheiro de verdade.
 | Produto | Checkout Pro com API de Orders (a mesma aplicação faz o Pix direto). |
 | URL de redirecionamento (OAuth) | `https://pazo.dev/integrations/mercadopago/callback` |
 | Webhooks → URL (modo produtivo e de teste) | `https://pazo.dev/integrations/mercadopago/webhook` |
-| Webhooks → eventos | **Order (Mercado Pago)** |
+| Webhooks → eventos | **Order (Mercado Pago)** e **Vinculação de aplicações** (`mp-connect`) |
 | Webhooks → assinatura secreta | vira o segredo `MP_WEBHOOK_SECRET` |
 | Credenciais de produção | Ativadas (o painel pede os dados do negócio e do site). |
 
@@ -40,16 +40,42 @@ como testar sem dinheiro de verdade.
 | `MP_CLIENT_ID` | Número da aplicação (App ID) |
 | `MP_CLIENT_SECRET` | Credenciais de produção → Client Secret |
 | `MP_WEBHOOK_SECRET` | Webhooks → assinatura secreta |
+| `MP_PLATFORM_ID` (opcional) | Programa de Parcerias para plataformas (`mercadopago.com.br/partners/platforms`); vai no cabeçalho `X-Platform-Id` de cada order |
 
 ```bash
 npx wrangler secret put MP_CLIENT_ID
 npx wrangler secret put MP_CLIENT_SECRET
 npx wrangler secret put MP_WEBHOOK_SECRET
+npx wrangler secret put MP_PLATFORM_ID
 ```
 
 Trocar de **aplicação** exige que todo negócio conecte o Mercado Pago de novo (os acessos
 guardados pertencem à aplicação antiga). Trocar só o secret ou a assinatura não derruba as
 ligações; detalhes em [rotação de segredos](rotate-secrets.md).
+
+## Qualidade da integração (o que vai em cada order)
+
+O Mercado Pago dá nota à integração pela order criada. O Pazo manda:
+
+- **Itens:** cada produto do pedido com `title`, `description` (sabores, adicionais ou
+  observação), `category_id` (`others` para pedido, `services` para orçamento e horário),
+  `quantity` e `unit_price`, mais a linha "Entrega" quando há taxa. Quando os itens não somam o
+  valor cobrado (sinal, encomenda com entrada) vai um item só com o nome da cobrança.
+- **Comprador:** e-mail, nome e sobrenome (do nome dado na conversa) e
+  `additional_info["payer.registration_date"]` (quando o contato apareceu no negócio). O CPF não
+  é pedido ao cliente.
+- **Link (Checkout Pro):** `config.statement_descriptor` com o nome do negócio (sem acento, em
+  maiúsculas, até 13 letras) e `config.online` com as páginas de volta
+  `https://pazo.dev/pagamento/concluido`, `/nao-concluido` e `/pendente` (`auto_return:
+  approved`). As páginas só mandam o cliente voltar para a conversa; a confirmação vem sempre do
+  aviso.
+- **Plataforma:** `X-Platform-Id` quando `MP_PLATFORM_ID` existe.
+- **Desvinculação:** com o tópico `mp-connect` assinado, quando o vendedor tira o acesso do Pazo
+  na conta dele, os negócios ligados a essa conta passam a pedir reconexão em Conexões.
+
+O Pix direto não tem fatura de cartão nem página de volta: para medir esses dois itens, avalie
+uma order de link (Orçamentos ou sinal da Agenda). O SDK oficial não é usado: o Worker chama a
+API de Orders direto, com nova tentativa e chave de idempotência.
 
 ## Testar sem dinheiro de verdade
 

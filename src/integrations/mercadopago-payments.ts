@@ -5,6 +5,34 @@ import { integrationFetch, IntegrationHttpError } from './integration-http';
 import type { IntegrationRuntime } from './integration-provider';
 import { MP_API } from './mercadopago-oauth';
 
+/** Categoria do item na lista do Mercado Pago (`/item_categories`). */
+export type MercadoPagoCategory = 'services' | 'others';
+
+export interface MercadoPagoItem {
+  title: string;
+  description?: string | null;
+  quantity: number;
+  unitCents: number;
+}
+
+/** O que ajuda o Mercado Pago a aprovar: itens, categoria, cadastro do comprador e plataforma. */
+export interface MercadoPagoOrderDetails {
+  /** Itens que somam o valor cobrado; se não somarem, vai um item só com o nome da cobrança. */
+  items: MercadoPagoItem[];
+  categoryId: MercadoPagoCategory;
+  /** Quando o comprador apareceu no negócio (ISO-8601). */
+  registeredAt?: string | null;
+  /** Identificação do Pazo no Programa de Parcerias do Mercado Pago. */
+  platformId?: string | null;
+}
+
+/** Para onde o comprador volta depois de pagar pelo link. */
+export interface MercadoPagoReturnUrls {
+  success: string;
+  failure: string;
+  pending: string;
+}
+
 export interface MercadoPagoLinkInput {
   /** Cobrança do Pazo: volta em `external_reference` e serve de chave de idempotência. */
   chargeId: string;
@@ -12,6 +40,10 @@ export interface MercadoPagoLinkInput {
   amountCents: number;
   expiresAt: number;
   maxInstallments: number;
+  details: MercadoPagoOrderDetails;
+  /** Nome que aparece na fatura do cartão (já no formato de `mercadoPagoStatementDescriptor`). */
+  statementDescriptor: string | null;
+  returnUrls: MercadoPagoReturnUrls;
 }
 
 export interface MercadoPagoLink {
@@ -27,9 +59,10 @@ export interface MercadoPagoPixInput {
   amountCents: number;
   /** E-mail que o próprio cliente passou (o Mercado Pago exige no Pix direto). */
   payerEmail: string;
-  /** Nome que o cliente deu no pedido; vai como primeiro nome do pagador (ajuda a análise). */
+  /** Nome que o cliente deu no pedido; vira nome e sobrenome do pagador (ajuda a análise). */
   payerName?: string | null;
   expiresAt: number;
+  details: MercadoPagoOrderDetails;
 }
 
 export interface MercadoPagoPix {
@@ -85,6 +118,64 @@ function cents(amount: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 100) : null;
 }
 
+/** Tamanho que cabe na fatura do cartão em todas as bandeiras. */
+const STATEMENT_DESCRIPTOR_MAX = 13;
+
+/** Nome do negócio para a fatura do cartão: sem acento, em maiúsculas e curto. */
+export function mercadoPagoStatementDescriptor(name: string): string | null {
+  const clean = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, STATEMENT_DESCRIPTOR_MAX)
+    .trim();
+  return clean || null;
+}
+
+function validItem(item: MercadoPagoItem) {
+  return (
+    item.title.trim() !== '' &&
+    Number.isSafeInteger(item.quantity) &&
+    item.quantity > 0 &&
+    Number.isSafeInteger(item.unitCents) &&
+    item.unitCents > 0
+  );
+}
+
+/**
+ * Itens da order. O Mercado Pago exige que somem o valor total: se os itens recebidos não
+ * somam (sinal, desconto) vai um item só com o nome da cobrança.
+ */
+function orderItems(title: string, amountCents: number, details: MercadoPagoOrderDetails) {
+  const given = details.items.filter(validItem);
+  const sum = given.reduce((total, item) => total + item.quantity * item.unitCents, 0);
+  const items: MercadoPagoItem[] =
+    given.length && sum === amountCents
+      ? given
+      : [{ title, description: title, quantity: 1, unitCents: amountCents }];
+  return items.map((item) => ({
+    title: item.title.trim().slice(0, 150),
+    description: (item.description?.trim() || title).slice(0, 250),
+    category_id: details.categoryId,
+    quantity: item.quantity,
+    unit_price: reais(item.unitCents),
+  }));
+}
+
+function additionalInfo(details: MercadoPagoOrderDetails) {
+  return details.registeredAt
+    ? { additional_info: { 'payer.registration_date': details.registeredAt } }
+    : {};
+}
+
+function platformHeaders(details: MercadoPagoOrderDetails) {
+  const platformId = details.platformId?.trim();
+  return platformId ? { headers: { 'X-Platform-Id': platformId } } : {};
+}
+
 /** Validade da order como duração ISO-8601 (ex.: `PT30M`), arredondada para cima. */
 function duration(ms: number): string {
   return `PT${Math.max(1, Math.ceil(ms / 60_000))}M`;
@@ -105,6 +196,7 @@ export async function createMercadoPagoLink(
     url: `${MP_API}/v1/orders`,
     bearer: token,
     idempotencyKey: `order-${input.chargeId}-${input.expiresAt}`,
+    ...platformHeaders(input.details),
     json: {
       type: 'online',
       processing_mode: 'manual',
@@ -112,13 +204,21 @@ export async function createMercadoPagoLink(
       external_reference: input.chargeId,
       description: title,
       expiration_time: duration(input.expiresAt - runtime.now()),
-      items: [{ title, unit_price: amount, quantity: 1 }],
+      items: orderItems(title, input.amountCents, input.details),
       config: {
         payment_method: {
           not_allowed_types: ['ticket'],
           max_installments: Math.max(1, Math.min(12, Math.round(input.maxInstallments))),
         },
+        ...(input.statementDescriptor ? { statement_descriptor: input.statementDescriptor } : {}),
+        online: {
+          success_url: input.returnUrls.success,
+          failure_url: input.returnUrls.failure,
+          pending_url: input.returnUrls.pending,
+          auto_return: 'approved',
+        },
       },
+      ...additionalInfo(input.details),
     },
   });
   if (
@@ -131,10 +231,13 @@ export async function createMercadoPagoLink(
 }
 
 function payerOf(input: MercadoPagoPixInput) {
-  const firstName = input.payerName?.trim().split(/\s+/)[0]?.slice(0, 60);
-  return firstName
-    ? { email: input.payerEmail, first_name: firstName }
-    : { email: input.payerEmail };
+  const [first, ...rest] = (input.payerName ?? '').trim().split(/\s+/).filter(Boolean);
+  const lastName = rest.join(' ').slice(0, 60);
+  return {
+    email: input.payerEmail,
+    ...(first ? { first_name: first.slice(0, 60) } : {}),
+    ...(lastName ? { last_name: lastName } : {}),
+  };
 }
 
 /** Cria a order com Pix direto e devolve o copia e cola. A mesma cobrança repetida devolve a mesma order. */
@@ -151,6 +254,7 @@ export async function createMercadoPagoPix(
     url: `${MP_API}/v1/orders`,
     bearer: token,
     idempotencyKey: `pix-${input.chargeId}-${input.expiresAt}`,
+    ...platformHeaders(input.details),
     json: {
       type: 'online',
       processing_mode: 'automatic',
@@ -158,6 +262,8 @@ export async function createMercadoPagoPix(
       external_reference: input.chargeId,
       description: input.title.slice(0, 150),
       payer: payerOf(input),
+      items: orderItems(input.title.slice(0, 150), input.amountCents, input.details),
+      ...additionalInfo(input.details),
       transactions: {
         payments: [
           {

@@ -80,6 +80,7 @@ export interface Env {
   MP_CLIENT_ID?: string; // app do Pazo no Mercado Pago (OAuth)
   MP_CLIENT_SECRET?: string;
   MP_WEBHOOK_SECRET?: string; // assinatura dos avisos do Mercado Pago
+  MP_PLATFORM_ID?: string; // identificação do Pazo no Programa de Parcerias do Mercado Pago
   GOOGLE_OAUTH_CLIENT_ID?: string; // app do Pazo no Google Cloud (Google Agenda)
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
 }

@@ -23,6 +23,7 @@ import { inboxHtml } from '../views/inbox';
 import { landingHtml } from '../views/landing';
 import { legalPageHtml } from '../views/legal';
 import { LOGIN_HTML } from '../views/login';
+import { PAYMENT_RETURN_PATHS, paymentReturnHtml } from '../views/payment-return';
 import { REGISTER_HTML } from '../views/register';
 import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
 
@@ -117,6 +118,12 @@ export async function handlePageRoutes(
     const legalHtml = legalPageHtml(url.pathname);
     if (legalHtml !== null) {
       const response = htmlResponse(legalHtml);
+      return request.method === 'HEAD' ? new Response(null, response) : response;
+    }
+    // Volta do cliente depois de pagar pelo link; nada do que vem na URL é lido nem mostrado.
+    const paymentResult = PAYMENT_RETURN_PATHS[url.pathname];
+    if (paymentResult) {
+      const response = htmlResponse(paymentReturnHtml(paymentResult));
       return request.method === 'HEAD' ? new Response(null, response) : response;
     }
   }

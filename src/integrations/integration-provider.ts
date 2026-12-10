@@ -11,6 +11,7 @@ export type IntegrationEnv = Pick<
   | 'MP_CLIENT_ID'
   | 'MP_CLIENT_SECRET'
   | 'MP_WEBHOOK_SECRET'
+  | 'MP_PLATFORM_ID'
   | 'GOOGLE_OAUTH_CLIENT_ID'
   | 'GOOGLE_OAUTH_CLIENT_SECRET'
 >;

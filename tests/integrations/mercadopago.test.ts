@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test';
 import {
   expiredNotice,
   expireOnlinePayments,
+  mercadoPagoCategory,
   requestMercadoPagoLink,
   requestMercadoPagoPix,
   SIMULATED_PAYMENT_URL,
@@ -13,6 +14,7 @@ import {
 import {
   createMercadoPagoPix,
   findIntegrationConnection,
+  mercadoPagoStatementDescriptor,
   hmacSha256Hex,
   type IntegrationRuntime,
   MP_SIGNATURE_MAX_AGE_MS,
@@ -49,6 +51,7 @@ async function setup(t: TestContext) {
     MP_CLIENT_ID: 'app',
     MP_CLIENT_SECRET: 'app-de-teste',
     MP_WEBHOOK_SECRET: NOTICE_KEY,
+    MP_PLATFORM_ID: 'plataforma-pazo',
     APP_BASE_DOMAIN: 'pazo.test',
   } as unknown as Env;
   const now = Date.now();
@@ -236,15 +239,25 @@ test('Mercado Pago: só avisos de order com conta numérica e id de order intere
     assert.equal(parseMercadoPagoNotice(body, query), null);
 });
 
+const ORDER_ITEMS = [
+  { title: 'Pizza Calabresa', description: 'Borda recheada', quantity: 2, unitCents: 2000 },
+  { title: 'Entrega', description: 'Pedido #1', quantity: 1, unitCents: 590 },
+];
+
 test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é reaproveitado', async (t) => {
   const ctx = await setup(t);
   const orderId = ctx.addOrder(4590);
+  ctx.db.sqlite
+    .prepare(
+      `INSERT INTO contacts(id,tenant_id,name,created_at) VALUES('c1','t1','Ana','2026-11-01 12:00:00')`,
+    )
+    .run();
   const first = ctx.runtime([createOrderCall]);
-  const link = await requestMercadoPagoLink(
-    first.runtime,
-    ctx.connection,
-    orderRequest(orderId, 4590),
-  );
+  const link = await requestMercadoPagoLink(first.runtime, ctx.connection, {
+    ...orderRequest(orderId, 4590),
+    contactId: 'c1',
+    items: ORDER_ITEMS,
+  });
   first.fake.assertDone();
   assert.ok(link);
   assert.match(link.url, /^https:\/\/www\.mercadopago\.com\.br\//);
@@ -257,12 +270,36 @@ test('Mercado Pago: link do pedido cria a cobrança, vale o tempo escolhido e é
   assert.equal(sent.type, 'online');
   assert.equal(sent.processing_mode, 'manual');
   assert.equal(sent.total_amount, '45.90');
-  assert.equal(sent.items[0].unit_price, '45.90');
   assert.equal(sent.expiration_time, 'PT30M');
-  assert.deepEqual(sent.config.payment_method, {
-    not_allowed_types: ['ticket'],
-    max_installments: 1,
+  assert.deepEqual(sent.config, {
+    payment_method: { not_allowed_types: ['ticket'], max_installments: 1 },
+    // Nome do negócio na fatura do cartão e volta para uma página do Pazo depois de pagar.
+    statement_descriptor: 'PIZZARIA',
+    online: {
+      success_url: 'https://pazo.test/pagamento/concluido',
+      failure_url: 'https://pazo.test/pagamento/nao-concluido',
+      pending_url: 'https://pazo.test/pagamento/pendente',
+      auto_return: 'approved',
+    },
   });
+  assert.deepEqual(sent.items, [
+    {
+      title: 'Pizza Calabresa',
+      description: 'Borda recheada',
+      category_id: 'others',
+      quantity: 2,
+      unit_price: '20.00',
+    },
+    {
+      title: 'Entrega',
+      description: 'Pedido #1',
+      category_id: 'others',
+      quantity: 1,
+      unit_price: '5.90',
+    },
+  ]);
+  assert.deepEqual(sent.additional_info, { 'payer.registration_date': '2026-11-01T12:00:00.000Z' });
+  assert.equal(first.fake.calls[0]!.headers['x-platform-id'], 'plataforma-pazo');
   assert.ok(first.fake.calls[0]!.headers['x-idempotency-key']?.startsWith(`order-${charge.id}-`));
   assert.equal(charge.provider_ref, ORDER);
   assert.equal(first.fake.calls[0]!.headers.authorization?.endsWith(SELLER_ACCESS), true);
@@ -298,8 +335,14 @@ test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia
     title: 'Pedido #1',
     amountCents: 4590,
     payerEmail: 'ana@gmail.com',
-    payerName: ' Ana  Souza ',
+    payerName: ' Ana  Maria  Souza ',
     expiresAt: ctx.now + 30 * 60_000,
+    details: {
+      items: ORDER_ITEMS,
+      categoryId: 'others',
+      registeredAt: '2026-11-01T12:00:00.000Z',
+      platformId: 'plataforma-pazo',
+    },
   });
   fake.assertDone();
   assert.equal(pix.orderId, PIX_ORDER);
@@ -309,7 +352,16 @@ test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia
   assert.equal(sent.processing_mode, 'automatic');
   assert.equal(sent.external_reference, 'charge-pix');
   assert.equal(sent.total_amount, '45.90');
-  assert.deepEqual(sent.payer, { email: 'ana@gmail.com', first_name: 'Ana' });
+  assert.deepEqual(sent.payer, {
+    email: 'ana@gmail.com',
+    first_name: 'Ana',
+    last_name: 'Maria Souza',
+  });
+  assert.equal(sent.items.length, 2);
+  assert.equal(sent.items[0].quantity, 2);
+  assert.deepEqual(sent.additional_info, { 'payer.registration_date': '2026-11-01T12:00:00.000Z' });
+  assert.equal(sent.config, undefined, 'Pix não tem fatura de cartão nem volta de página');
+  assert.equal(fake.calls[0]!.headers['x-platform-id'], 'plataforma-pazo');
   assert.deepEqual(sent.transactions.payments, [
     {
       amount: '45.90',
@@ -333,6 +385,7 @@ test('Mercado Pago: Pix direto manda o e-mail, vale 30 minutos e devolve o copia
       amountCents: 4590,
       payerEmail: 'ana@gmail.com',
       expiresAt: ctx.now + 30 * 60_000,
+      details: { items: [], categoryId: 'others' },
     }),
     /INVALID_RESPONSE/,
   );
@@ -508,4 +561,96 @@ test('Mercado Pago: simulador recebe link de mentira e nada é gravado', async (
   // Sem o Mercado Pago ligado, nem o simulador oferece link.
   ctx.db.sqlite.prepare(`UPDATE integration_connections SET status='disconnected'`).run();
   assert.equal(await simulatedOnlinePayment(ctx.env, { id: 't1' }), undefined);
+});
+
+test('Mercado Pago: itens que não somam o valor cobrado viram um item só com o nome do assunto', async (t) => {
+  const ctx = await setup(t);
+  const { runtime, fake } = ctx.runtime([createPixCall]);
+  await createMercadoPagoPix(runtime, SELLER_ACCESS, {
+    chargeId: 'charge-sinal',
+    title: 'Sinal · Pedido #1',
+    amountCents: 1000,
+    payerEmail: 'ana@gmail.com',
+    payerName: 'Ana',
+    expiresAt: ctx.now + 30 * 60_000,
+    details: { items: ORDER_ITEMS, categoryId: 'services' },
+  });
+  const sent = JSON.parse(fake.calls[0]!.body!);
+  assert.deepEqual(sent.items, [
+    {
+      title: 'Sinal · Pedido #1',
+      description: 'Sinal · Pedido #1',
+      category_id: 'services',
+      quantity: 1,
+      unit_price: '10.00',
+    },
+  ]);
+  assert.deepEqual(sent.payer, { email: 'ana@gmail.com', first_name: 'Ana' });
+  assert.equal(sent.additional_info, undefined);
+  assert.equal(fake.calls[0]!.headers['x-platform-id'], undefined);
+});
+
+test('Mercado Pago: nome na fatura sem acento, em maiúsculas e no tamanho aceito', () => {
+  assert.equal(mercadoPagoStatementDescriptor('Barbearia São João & Filhos'), 'BARBEARIA SAO');
+  assert.equal(mercadoPagoStatementDescriptor('  Pizzaria  '), 'PIZZARIA');
+  assert.equal(mercadoPagoStatementDescriptor('***'), null);
+  assert.equal(mercadoPagoCategory('order'), 'others');
+  assert.equal(mercadoPagoCategory('appointment'), 'services');
+  assert.equal(mercadoPagoCategory('quote'), 'services');
+});
+
+test('Mercado Pago: aviso de desvinculação vale para a conta, sem order', () => {
+  assert.deepEqual(
+    parseMercadoPagoNotice(
+      { type: 'mp-connect', action: 'application.deauthorized', user_id: 12 },
+      new URLSearchParams(),
+    ),
+    {
+      eventId: 'mp-connect:12:application.deauthorized',
+      kind: 'deauthorized',
+      resourceId: '12',
+      sellerId: '12',
+    },
+  );
+  assert.equal(
+    parseMercadoPagoNotice(
+      { type: 'mp-connect', action: 'application.authorized', user_id: 12 },
+      new URLSearchParams(),
+    ),
+    null,
+    'autorização já é tratada no retorno do login',
+  );
+});
+
+async function signedConnectNotice(action: string) {
+  const ts = String(Math.floor(Date.now() / 1000));
+  const requestId = `req-connect-${action}`;
+  const v1 = await hmacSha256Hex(NOTICE_KEY, `request-id:${requestId};ts:${ts};`);
+  return new Request('https://pazo.test/integrations/mercadopago/webhook', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-signature': `ts=${ts},v1=${v1}`,
+      'x-request-id': requestId,
+    },
+    body: JSON.stringify({ type: 'mp-connect', action, user_id: Number(SELLER) }),
+  });
+}
+
+test('Mercado Pago: vendedor que desvincula o Pazo vê o pedido de reconectar em Conexões', async (t) => {
+  const ctx = await setup(t);
+  const response = await deliver(ctx, await signedConnectNotice('application.deauthorized'));
+  assert.equal(response?.status, 200);
+  const connection = ctx.row(
+    `SELECT status, access_token_enc, last_error_code FROM integration_connections WHERE id=?`,
+    String(ctx.connection.id),
+  );
+  assert.equal(connection.status, 'needs_reconnect');
+  assert.equal(connection.access_token_enc, null);
+  assert.equal(connection.last_error_code, 'MP_DEAUTHORIZED');
+  assert.equal(
+    ctx.row(`SELECT count(*) AS n FROM integration_events`).n,
+    0,
+    'nada fica na fila de avisos',
+  );
 });

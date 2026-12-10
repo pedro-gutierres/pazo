@@ -67,6 +67,8 @@ STRIPE_TEST_ENTITLEMENTS=
 MP_CLIENT_ID=
 MP_CLIENT_SECRET=
 MP_WEBHOOK_SECRET=
+# Identificação do Pazo no Programa de Parcerias do Mercado Pago (opcional, vai em X-Platform-Id).
+MP_PLATFORM_ID=
 GOOGLE_OAUTH_CLIENT_ID=
 GOOGLE_OAUTH_CLIENT_SECRET=
 

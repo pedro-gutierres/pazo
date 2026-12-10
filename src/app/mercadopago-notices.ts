@@ -2,6 +2,7 @@
 // descartada pelo índice único e tratamento logo em seguida (o cron retoma o que falhar).
 import {
   connectionsForExternalAccount,
+  markIntegrationNeedsReconnect,
   parseMercadoPagoNotice,
   processIntegrationEvent,
   recordIntegrationEvent,
@@ -40,6 +41,14 @@ export async function receiveMercadoPagoNotice(
 ): Promise<'recorded' | 'duplicate' | 'ignored'> {
   const notice = parseMercadoPagoNotice(body, query);
   if (!notice) return 'ignored';
+  if (notice.kind === 'deauthorized') {
+    // Os tokens já não valem: cada negócio ligado a essa conta vê o pedido de reconectar.
+    const connections = await connectionsForExternalAccount(env.DB, 'mercadopago', notice.sellerId);
+    for (const connection of connections)
+      await markIntegrationNeedsReconnect(env.DB, connection, 'MP_DEAUTHORIZED', now);
+    logInfo('MP_DEAUTHORIZED', { details: { connections: connections.length } });
+    return connections.length ? 'recorded' : 'ignored';
+  }
   const [connection] = await connectionsForExternalAccount(env.DB, 'mercadopago', notice.sellerId);
   if (!connection) {
     logInfo('MP_NOTICE_WITHOUT_CONNECTION', { details: { kind: notice.kind } });

@@ -65,6 +65,7 @@ Cada serviço só aparece no painel quando as variáveis dele existem. Copie os 
 |---|---|---|
 | `MP_CLIENT_ID`, `MP_CLIENT_SECRET` | Aplicação do Pazo no Mercado Pago (Credenciais) | Trocar o secret não derruba as ligações; as renovações seguintes usam o novo. Trocar de aplicação exige reconectar todos os negócios. |
 | `MP_WEBHOOK_SECRET` | Aplicação do Pazo no Mercado Pago (Webhooks → assinatura secreta) | Avisos assinados com a chave antiga passam a ser recusados (`401`) e o Mercado Pago tenta de novo; troque nos dois lados juntos. |
+| `MP_PLATFORM_ID` | Programa de Parcerias do Mercado Pago para plataformas (opcional) | Só identifica o Pazo nas orders novas; trocar não afeta cobranças abertas. |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Projeto do Pazo no Google Cloud (Credenciais → cliente OAuth Web) | Trocar o secret do mesmo cliente não derruba as ligações. Trocar de cliente invalida os refresh tokens: todas as pessoas precisam conectar de novo. |
 
 ```sh
@@ -75,7 +76,7 @@ npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
 npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
 ```
 
-Os endereços de retorno cadastrados nos serviços ficam no domínio principal: `https://pazo.dev/integrations/mercadopago/callback` e `https://pazo.dev/integrations/google_calendar/callback`. Na aplicação do Mercado Pago, deixe o PKCE ligado. A aplicação é de Checkout Pro com a API de Orders (não Preferences). Cadastre `https://pazo.dev/integrations/mercadopago/webhook` em Webhooks, nos modos Teste e Produção, com o evento "Order (Mercado Pago)": o endereço dos avisos não vai em cada cobrança.
+Os endereços de retorno cadastrados nos serviços ficam no domínio principal: `https://pazo.dev/integrations/mercadopago/callback` e `https://pazo.dev/integrations/google_calendar/callback`. Na aplicação do Mercado Pago, deixe o PKCE ligado. A aplicação é de Checkout Pro com a API de Orders (não Preferences). Cadastre `https://pazo.dev/integrations/mercadopago/webhook` em Webhooks, nos modos Teste e Produção, com os eventos "Order (Mercado Pago)" e "Vinculação de aplicações": o endereço dos avisos não vai em cada cobrança.
 
 Para testar, crie um vendedor e um comprador de teste na aplicação do Mercado Pago (mesmo país). Conecte o vendedor de teste em Conexões (o login é o normal: as credenciais de uma conta de teste já movimentam dinheiro de mentira) e pague o link logado com o comprador de teste. Não use token de teste (`test_token`): com contas de teste, o checkout recusa o pagamento.
 
