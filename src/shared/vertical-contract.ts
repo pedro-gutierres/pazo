@@ -46,12 +46,6 @@ export interface VerticalNicheTemplate {
   vertical: VerticalId;
   vocabularyOverride?: Partial<VerticalVocabulary>;
   defaultAddons?: readonly GrowthAddonId[];
-  professionalRegistryLabel?: string;
-  sampleCatalog?: ReadonlyArray<{
-    name: string;
-    category?: string;
-    price_cents?: number;
-  }>;
   simulationExample?: VerticalSimulationExample;
 }
 

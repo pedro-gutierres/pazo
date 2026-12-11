@@ -107,6 +107,7 @@ export interface BusinessPresetRecipe {
 }
 
 const AGENDA_NICHES = [
+  'dentist',
   'salon',
   'barbershop',
   'health_clinic',

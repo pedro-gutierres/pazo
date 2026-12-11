@@ -7,7 +7,12 @@ import type {
 
 export const GROWTH_ADDONS: Record<GrowthAddonId, GrowthAddonDefinition> = {
   crm: { id: 'crm', name: 'Funil', tab: 'crm', icon: 'kanban' },
-  followup: { id: 'followup', name: 'Follow-up', tab: 'followup', icon: 'repeat' },
+  followup: {
+    id: 'followup',
+    name: 'Follow-up',
+    tab: 'followup',
+    icon: 'repeat',
+  },
   tracking: { id: 'tracking', name: 'Tráfego', tab: 'tracking', icon: 'radar' },
 };
 
@@ -25,8 +30,16 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     },
     catalogItemTypes: ['service'],
     overviewCards: [
-      { id: 'today_appointments', label: 'Horários de hoje', metric: 'appointments_today' },
-      { id: 'pending_confirmations', label: 'Confirmações pendentes', metric: 'confirmations_due' },
+      {
+        id: 'today_appointments',
+        label: 'Horários de hoje',
+        metric: 'appointments_today',
+      },
+      {
+        id: 'pending_confirmations',
+        label: 'Confirmações pendentes',
+        metric: 'confirmations_due',
+      },
       { id: 'no_shows', label: 'Faltas', metric: 'appointments_no_show' },
     ],
     suggestedIntegrations: ['google_calendar', 'mercadopago'],
@@ -41,10 +54,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'salon',
         label: 'Salão de beleza',
         vertical: 'agenda',
-        sampleCatalog: [
-          { name: 'Corte feminino', category: 'Cabelo', price_cents: 8000 },
-          { name: 'Escova', category: 'Cabelo', price_cents: 6000 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente do salão',
           message: 'Oi, queria marcar escova e manicure pra sexta de manhã, quanto fica?',
@@ -54,13 +63,25 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'barbershop',
         label: 'Barbearia',
         vertical: 'agenda',
-        sampleCatalog: [
-          { name: 'Corte masculino', category: 'Cabelo', price_cents: 4500 },
-          { name: 'Barba', category: 'Barba', price_cents: 3500 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente da barbearia',
           message: 'Oi! Tem horário pra cortar cabelo e fazer a barba amanhã à tarde?',
+        },
+      },
+      {
+        id: 'dentist',
+        label: 'Dentista',
+        vertical: 'agenda',
+        vocabularyOverride: {
+          catalogLabel: 'Tratamentos',
+          catalogItemSingular: 'tratamento',
+          catalogItemPlural: 'tratamentos',
+          customerSingular: 'paciente',
+          customerPlural: 'pacientes',
+        },
+        simulationExample: {
+          personaLabel: 'Paciente com dúvida',
+          message: 'Oi, vocês aceitam convênio? Queria marcar uma limpeza.',
         },
       },
       {
@@ -74,8 +95,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
           customerSingular: 'paciente',
           customerPlural: 'pacientes',
         },
-        professionalRegistryLabel: 'Registro profissional (CRM, CRO, CRP, CREFITO)',
-        sampleCatalog: [{ name: 'Consulta inicial', category: 'Consultas', price_cents: 20000 }],
         simulationExample: {
           personaLabel: 'Agendamento de consulta',
           message: 'Olá, gostaria de agendar uma consulta. Quais horários vocês têm essa semana?',
@@ -85,7 +104,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'aesthetics',
         label: 'Estética',
         vertical: 'agenda',
-        sampleCatalog: [{ name: 'Limpeza de pele', category: 'Facial', price_cents: 15000 }],
         simulationExample: {
           personaLabel: 'Cliente de estética',
           message: 'Oi! Quero saber os horários e valores de limpeza de pele.',
@@ -95,8 +113,10 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'personal_trainer',
         label: 'Personal trainer',
         vertical: 'agenda',
-        vocabularyOverride: { customerSingular: 'aluno', customerPlural: 'alunos' },
-        sampleCatalog: [{ name: 'Avaliação física', category: 'Treinos', price_cents: 12000 }],
+        vocabularyOverride: {
+          customerSingular: 'aluno',
+          customerPlural: 'alunos',
+        },
         simulationExample: {
           personaLabel: 'Aluno interessado',
           message: 'Oi, quero começar a treinar essa semana. Quais horários você tem disponíveis?',
@@ -222,7 +242,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'infoproduct',
         label: 'Curso ou infoproduto',
         vertical: 'store',
-        sampleCatalog: [{ name: 'Curso completo', category: 'Cursos', price_cents: 29700 }],
         simulationExample: {
           personaLabel: 'Aluno interessado',
           message:
@@ -233,13 +252,11 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'online_store',
         label: 'Loja online',
         vertical: 'store',
-        sampleCatalog: [{ name: 'Produto destaque', category: 'Destaques', price_cents: 9900 }],
       },
       {
         id: 'clothing_store',
         label: 'Loja de roupas',
         vertical: 'store',
-        sampleCatalog: [{ name: 'Camiseta básica', category: 'Roupas', price_cents: 7900 }],
         simulationExample: {
           personaLabel: 'Cliente da loja',
           message: 'Oi! Vocês têm camiseta básica tamanho M disponível? Fazem entrega?',
@@ -249,7 +266,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'cosmetics_store',
         label: 'Loja de cosméticos',
         vertical: 'store',
-        sampleCatalog: [{ name: 'Hidratante facial', category: 'Skincare', price_cents: 8900 }],
         simulationExample: {
           personaLabel: 'Cliente de cosméticos',
           message: 'Oi, procuro um hidratante facial para pele oleosa. Qual vocês indicam?',
@@ -259,7 +275,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'electronics_store',
         label: 'Loja de eletrônicos',
         vertical: 'store',
-        sampleCatalog: [{ name: 'Fone Bluetooth', category: 'Áudio', price_cents: 14900 }],
         simulationExample: {
           personaLabel: 'Cliente de eletrônicos',
           message: 'Olá, vocês têm fone Bluetooth à pronta entrega? Qual o valor no Pix?',
@@ -309,10 +324,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'pizzeria',
         label: 'Pizzaria',
         vertical: 'orders',
-        sampleCatalog: [
-          { name: 'Pizza Grande', category: 'Pizzas', price_cents: 5990 },
-          { name: 'Refrigerante 2L', category: 'Bebidas', price_cents: 1400 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente da pizzaria',
           message:
@@ -323,10 +334,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'burger_shop',
         label: 'Hamburgueria',
         vertical: 'orders',
-        sampleCatalog: [
-          { name: 'X-Bacon Artesanal', category: 'Hambúrgueres', price_cents: 3490 },
-          { name: 'Batata Frita Grande', category: 'Acompanhamentos', price_cents: 1800 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente da hamburgueria',
           message:
@@ -337,10 +344,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'lunchbox',
         label: 'Marmitaria',
         vertical: 'orders',
-        sampleCatalog: [
-          { name: 'Marmita M', category: 'Marmitas', price_cents: 2200 },
-          { name: 'Marmita G', category: 'Marmitas', price_cents: 2600 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente de marmita',
           message:
@@ -351,10 +354,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'acai_shop',
         label: 'Açaiteria',
         vertical: 'orders',
-        sampleCatalog: [
-          { name: 'Açaí 500ml', category: 'Açaí', price_cents: 2200 },
-          { name: 'Açaí 700ml', category: 'Açaí', price_cents: 2800 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente da açaiteria',
           message: 'Oi! Quero um açaí de 500ml com leite em pó, morango e leite condensado.',
@@ -364,10 +363,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         id: 'japanese_food',
         label: 'Comida japonesa',
         vertical: 'orders',
-        sampleCatalog: [
-          { name: 'Combo 24 peças', category: 'Combos', price_cents: 6990 },
-          { name: 'Temaki Salmão', category: 'Temakis', price_cents: 3200 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente de japonês',
           message: 'Olá! Quero um combo de 24 peças e um temaki de salmão completo pra retirada.',
@@ -381,10 +376,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
           operationLabel: 'Encomendas',
           catalogLabel: 'Cardápio',
         },
-        sampleCatalog: [
-          { name: 'Bolo confeitado 2kg', category: 'Bolos', price_cents: 16000 },
-          { name: 'Cento de salgados', category: 'Salgados', price_cents: 8500 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente de encomenda',
           message:
@@ -400,10 +391,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
           catalogItemSingular: 'produto',
           catalogItemPlural: 'produtos',
         },
-        sampleCatalog: [
-          { name: 'Kit churrasco', category: 'Destaques', price_cents: 12000 },
-          { name: 'Produto da casa', category: 'Produtos', price_cents: 4500 },
-        ],
         simulationExample: {
           personaLabel: 'Cliente do bairro',
           message: 'Oi! Vocês entregam no meu bairro? Quero fazer um pedido pra pagar na entrega.',
@@ -424,9 +411,21 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     },
     catalogItemTypes: ['service'],
     overviewCards: [
-      { id: 'quotes_waiting', label: 'Esperando preço', metric: 'quotes_waiting' },
-      { id: 'quotes_sent', label: 'Enviados sem resposta', metric: 'quotes_sent' },
-      { id: 'quotes_approved', label: 'Aprovados no mês', metric: 'quotes_approved_month' },
+      {
+        id: 'quotes_waiting',
+        label: 'Esperando preço',
+        metric: 'quotes_waiting',
+      },
+      {
+        id: 'quotes_sent',
+        label: 'Enviados sem resposta',
+        metric: 'quotes_sent',
+      },
+      {
+        id: 'quotes_approved',
+        label: 'Aprovados no mês',
+        metric: 'quotes_approved_month',
+      },
     ],
     suggestedIntegrations: ['mercadopago'],
     asksSoloOrTeam: true,
@@ -445,7 +444,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
           catalogItemSingular: 'tatuagem',
           catalogItemPlural: 'tatuagens',
         },
-        sampleCatalog: [{ name: 'Tatuagem fina', category: 'Tatuagem' }],
         simulationExample: {
           personaLabel: 'Cliente querendo tatuar',
           message: 'Oi! Quanto fica uma rosa fineline no antebraço, uns 10cm?',
