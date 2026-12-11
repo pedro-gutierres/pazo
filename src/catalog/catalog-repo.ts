@@ -300,3 +300,45 @@ export async function writeCatalog(
   const [saved] = await db.batch(statements);
   return (saved?.meta.changes ?? 0) > 0;
 }
+
+export interface SeedCatalogItem {
+  id: string;
+  vertical: VerticalId;
+  name: string;
+  category: string;
+  priceType: CatalogPriceType;
+  position: number;
+}
+
+/**
+ * Peça de gravação do dono (`catalog`): cria uma oferta sugerida num negócio que acaba de nascer.
+ * Sem preço, só "sob avaliação" já entra no atendimento; as outras esperam o dono pôr o preço.
+ * Só grava se o negócio chegou a nascer (o limite do plano pode ter barrado a criação).
+ */
+export function seedCatalogItemStatement(
+  db: D1Database,
+  tenantId: string,
+  item: SeedCatalogItem,
+  revision: string,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO catalog_items(
+         id,tenant_id,vertical,kind,name,category,available,price_cents,currency,price_type,
+         position,revision,updated_at
+       )
+       SELECT ?2,?1,?3,'service',?4,?5,?6,NULL,'BRL',?7,?8,?9,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)`,
+    )
+    .bind(
+      tenantId,
+      item.id,
+      item.vertical,
+      item.name,
+      item.category,
+      item.priceType === 'quote' ? 1 : 0,
+      item.priceType,
+      item.position,
+      revision,
+    );
+}

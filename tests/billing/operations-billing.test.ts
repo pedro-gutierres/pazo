@@ -1,5 +1,5 @@
 import { purgeExpiredSupportData } from '../../src/support/store';
-import { testDefaultPreset, testWorkspaceBodyFor } from '../helpers/workspace-create';
+import { createTestBusinessFor, testDefaultPreset } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -164,19 +164,13 @@ async function registerAccount(env: Env, email = crypto.randomUUID() + '@test.co
 async function account(env: Env, overrides: Record<string, unknown> = {}) {
   const email = String(overrides.email || crypto.randomUUID() + '@test.com').toLowerCase();
   const { cookie: accountCookie, userId, userSlug } = await registerAccount(env, email);
-  const create = await api(
+  const workspace = await createTestBusinessFor(
     env,
-    '/api/workspaces',
     accountCookie,
-    testWorkspaceBodyFor(
-      'test-auth-secret',
-      String(overrides.businessName || 'Negócio real'),
-      overrides.vertical as VerticalId | undefined,
-      (overrides.modules ?? {}) as Record<string, boolean>,
-    ),
+    String(overrides.businessName || 'Negócio real'),
+    overrides.vertical as VerticalId | undefined,
+    (overrides.modules ?? {}) as Record<string, boolean>,
   );
-  assert.equal(create.status, 201);
-  const workspace = ((await create.json()) as any).workspace;
   const enter = await api(env, `/${userSlug}/${workspace.slug}`, accountCookie);
   assert.equal(enter.status, 200);
   const cookie = enter.headers.get('set-cookie')!.split(';')[0];
@@ -975,16 +969,7 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
     });
     assert.equal(sent.status, 200);
     const state = (await sent.json()) as { threadId: string };
-    const created = await api(
-      env,
-      '/api/workspaces',
-      user.cookie,
-      testWorkspaceBodyFor('test-auth-secret', 'Primeiro negócio', 'agenda'),
-    );
-    assert.equal(created.status, 201);
-    const { workspace } = (await created.json()) as {
-      workspace: { slug: string };
-    };
+    const workspace = await createTestBusinessFor(env, user.cookie, 'Primeiro negócio', 'agenda');
     const teamId = 'team-another-' + another.userId;
     await db
       .prepare('INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES(?1,?2,?3,?4)')

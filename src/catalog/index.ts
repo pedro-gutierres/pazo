@@ -47,6 +47,8 @@ export {
   listCatalogItems,
   parseCatalogItems,
   rulesUsingCatalogItem,
+  seedCatalogItemStatement,
+  type SeedCatalogItem,
   writeCatalog,
   type CatalogWriteAction,
 } from './catalog-repo';

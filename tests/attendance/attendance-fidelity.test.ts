@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { testDefaultPreset, testWorkspaceBodyFor } from '../helpers/workspace-create';
+import { createTestBusinessFor, testDefaultPreset } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
 import path from 'node:path';
 import test from 'node:test';
@@ -93,21 +93,13 @@ async function createWorkspace(
   const accountCookie = register.headers.get('set-cookie')!.split(';')[0];
   const { userSlug } = (await register.json()) as { userSlug: string };
 
-  const created = await api(
+  const workspace = await createTestBusinessFor(
     env,
-    '/api/workspaces',
     accountCookie,
-    testWorkspaceBodyFor(
-      'test-auth-secret-fidelity',
-      options.botConfig.business_name || 'Negócio Fidelidade',
-      options.vertical,
-      options.modules ?? { agenda: true, crm: true, tracking: true },
-    ),
+    options.botConfig.business_name || 'Negócio Fidelidade',
+    options.vertical,
+    options.modules ?? { agenda: true, crm: true, tracking: true },
   );
-  assert.equal(created.status, 201);
-  const { workspace } = (await created.json()) as {
-    workspace: { id: string; slug: string };
-  };
 
   const entered = await api(env, `/${userSlug}/${workspace.slug}`, accountCookie);
   assert.equal(entered.status, 200);

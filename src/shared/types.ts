@@ -49,7 +49,6 @@ export interface Env {
   CLAUDE_MODEL: string;
   CLAUDE_EFFORT: string;
   /** Modelo das perguntas de criação do negócio (padrão: claude-sonnet-5-5). */
-  CLAUDE_ONBOARDING_MODEL?: string;
   ELEVENLABS_VOICE_ID?: string;
   ELEVENLABS_MODEL_ID?: string;
   SUPERADMIN_EMAILS?: string; // lista separada por vírgula de e-mails autorizados no /admin

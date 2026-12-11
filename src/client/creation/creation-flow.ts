@@ -1,66 +1,37 @@
 import { signal } from '@preact/signals';
-import {
-  CREATION_FIRST_QUESTION,
-  type CreationOutReason,
-  type CreationQuestion,
-  type CreationStepResult,
-  type CreationTurn,
-} from '../../app/business-creation-contract';
+import type { ScheduleDay } from '../../account/business-profile-contract';
 import {
   accountOverviewPath,
   businessCreationPath,
   isBusinessCreationPath,
 } from '../../shared/dashboard-navigation';
+import type { NicheAnswerValue, ReadyNicheId } from '../../shared/niche-packs';
 import { dashboardContext } from '../core/context';
 import { ApiError, apiJson } from '../core/fetch';
 import { currentUser } from '../core/state';
 import { reportError } from '../core/report';
 import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHomeUrl } from '../core/workspaces';
+import {
+  canContinue,
+  closedCreation,
+  creationPayload,
+  currentStep,
+  isLastStep,
+  nextStep,
+  previousStep,
+  stepQuestion,
+  withAnswer,
+  withNiche,
+  type CreationState,
+} from './creation-steps';
 
-// Perguntas de criação do negócio: uma por tela, conduzidas pelo servidor. O painel guarda a
-// conversa e a reenvia inteira a cada passo; quem decide o que perguntar e o que montar é o
-// servidor. "Montar de novo" usa a mesma conversa num negócio que ainda está vazio.
+// Criação do negócio pelo ramo: uma pergunta por tela, montadas pelo pacote do ramo. O painel
+// guarda as respostas e só fala com o servidor no fim, para criar (ou montar de novo um negócio
+// que ainda está vazio).
 
-export type CreationMode = 'create' | 'rebuild';
+export type { CreationState };
 
-export interface CreationState {
-  open: boolean;
-  mode: CreationMode;
-  /** Negócio que será montado de novo (só no modo `rebuild`). */
-  slug: string;
-  /** Perguntas já respondidas, na ordem. */
-  turns: CreationTurn[];
-  question: Pick<CreationQuestion, 'text' | 'options'>;
-  draft: string;
-  asked: number;
-  max: number;
-  pending: boolean;
-  error: string;
-  planUrl: string;
-  out: CreationOutReason | null;
-  done: { name: string; slug: string } | null;
-}
-
-const FIRST: CreationState['question'] = {
-  text: CREATION_FIRST_QUESTION,
-  options: [],
-};
-
-const closed: CreationState = {
-  open: false,
-  mode: 'create',
-  slug: '',
-  turns: [],
-  question: FIRST,
-  draft: '',
-  asked: 0,
-  max: 0,
-  pending: false,
-  error: '',
-  planUrl: '',
-  out: null,
-  done: null,
-};
+const closed = closedCreation();
 
 export const creationState = signal<CreationState>(closed);
 
@@ -68,17 +39,17 @@ function patch(next: Partial<CreationState>) {
   creationState.value = { ...creationState.value, ...next };
 }
 
-/** Quem abriu as perguntas a partir de outra tela: fechar volta para ela pelo histórico. */
-let pushedCreationUrl = false;
-
 function creationUserSlug() {
   return dashboardContext?.userSlug || currentUser.value?.slug;
 }
 
+/** Quem abriu as perguntas a partir de outra tela: fechar volta para ela pelo histórico. */
+let pushedCreationUrl = false;
+
 /** As perguntas têm endereço próprio (`/<conta>/novo-negocio`), que pode ser aberto direto. */
 export function openBusinessCreation() {
   if (creationState.value.pending) return;
-  creationState.value = { ...closed, open: true };
+  creationState.value = { ...closedCreation(), open: true };
   if (typeof location === 'undefined' || isBusinessCreationPath(location.pathname)) return;
   const path = businessCreationPath(creationUserSlug());
   if (path === '/home') return;
@@ -101,7 +72,7 @@ if (typeof window !== 'undefined') {
     if (!isBusinessCreationPath(location.pathname)) pushedCreationUrl = false;
     const state = creationState.value;
     if (state.open && state.mode === 'create' && !isBusinessCreationPath(location.pathname)) {
-      creationState.value = closed;
+      creationState.value = closedCreation();
     }
   });
 }
@@ -109,39 +80,62 @@ if (typeof window !== 'undefined') {
 /** "Não era bem isso? Conte de novo": só para negócio ainda vazio, do próprio titular. */
 export function openBusinessRebuild(slug: string) {
   if (creationState.value.pending || !slug) return;
-  creationState.value = { ...closed, open: true, mode: 'rebuild', slug };
+  creationState.value = { ...closedCreation(), open: true, mode: 'rebuild', slug };
 }
 
 export function closeBusinessCreation() {
   if (creationState.value.pending) return;
   const { mode } = creationState.value;
-  creationState.value = closed;
+  creationState.value = closedCreation();
   if (mode === 'create') leaveCreationUrl();
 }
 
-export function restartBusinessCreation() {
-  const { mode, slug } = creationState.value;
-  creationState.value = { ...closed, open: true, mode, slug };
-}
-
-export function changeCreationDraft(draft: string) {
-  patch({ draft, error: '' });
-}
-
-/** Volta uma pergunta, com a resposta anterior no campo para corrigir. */
 export function backBusinessCreation() {
+  if (creationState.value.pending) return;
+  creationState.value = previousStep(creationState.value);
+}
+
+export function chooseCreationNiche(niche: ReadyNicheId) {
+  if (creationState.value.pending) return;
+  creationState.value = withNiche(creationState.value, niche);
+}
+
+/** Resposta de um toque: sim/não, opção do ramo ou sozinho/equipe. */
+export function answerCreationStep(value: NicheAnswerValue) {
   const state = creationState.value;
-  const last = state.turns.at(-1);
-  if (state.pending || !last) return;
-  const turns = state.turns.slice(0, -1);
-  patch({
-    turns,
-    question: turns.length ? { text: last.question, options: [] } : FIRST,
-    draft: last.answer,
-    asked: Math.max(0, state.asked - 1),
-    error: '',
-    out: null,
-  });
+  if (state.pending) return;
+  if (currentStep(state) === 'team') {
+    if (value === 'solo' || value === 'team')
+      creationState.value = nextStep({ ...state, team: value });
+    return;
+  }
+  const question = stepQuestion(state);
+  if (question) creationState.value = withAnswer(state, question.id, value);
+}
+
+export function changeCreationText(field: 'name' | 'address' | 'answer', value: string) {
+  const state = creationState.value;
+  if (field !== 'answer') {
+    patch({ [field]: value, error: '' });
+    return;
+  }
+  const question = stepQuestion(state);
+  if (question) patch({ answers: { ...state.answers, [question.id]: value }, error: '' });
+}
+
+export function changeCreationSchedule(schedule: ScheduleDay[]) {
+  patch({ schedule, error: '' });
+}
+
+/** Segue para o próximo passo; no último, cria o negócio. */
+export async function continueBusinessCreation() {
+  const state = creationState.value;
+  if (state.pending || !state.open || !canContinue(state)) return;
+  if (!isLastStep(state)) {
+    creationState.value = nextStep(state);
+    return;
+  }
+  await finishBusinessCreation();
 }
 
 function stepError(error: unknown): string {
@@ -149,56 +143,14 @@ function stepError(error: unknown): string {
   return 'Não consegui continuar agora. Tente de novo em instantes.';
 }
 
-export async function answerBusinessCreation(answer: string) {
-  const state = creationState.value;
-  const text = answer.trim();
-  if (state.pending || !state.open) return;
-  if (!text) {
-    patch({ error: 'Escreva uma resposta para continuar.' });
-    return;
-  }
-  const turns = [...state.turns, { question: state.question.text, answer: text.slice(0, 600) }];
-  patch({ pending: true, error: '', planUrl: '' });
-  let result: CreationStepResult;
-  try {
-    result = await apiJson<CreationStepResult>('/api/business-creation/step', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ turns }),
-    });
-  } catch (error) {
-    reportError('[BUSINESS_CREATION_STEP]', error, 'warn');
-    patch({ pending: false, error: stepError(error), draft: text });
-    return;
-  }
-  if (result.kind === 'ask') {
-    patch({
-      pending: false,
-      turns,
-      question: {
-        text: result.question.text,
-        options: result.question.options,
-      },
-      draft: '',
-      asked: result.asked,
-      max: result.max,
-    });
-    return;
-  }
-  if (result.kind === 'out') {
-    patch({ pending: false, turns, out: result.reason, draft: '' });
-    return;
-  }
-  await finishBusinessCreation(turns, result.decision);
-}
-
 interface CreatedBusiness {
   workspace?: { slug?: string; name?: string };
 }
 
-async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
-  const { mode, slug: rebuildSlug } = creationState.value;
-  const rebuild = mode === 'rebuild';
+async function finishBusinessCreation() {
+  const state = creationState.value;
+  const rebuild = state.mode === 'rebuild';
+  patch({ pending: true, error: '', planUrl: '' });
   try {
     const created = await apiJson<CreatedBusiness>(
       rebuild ? '/api/workspace/rebuild' : '/api/workspaces',
@@ -206,20 +158,14 @@ async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          ...(rebuild ? { 'X-Workspace-Slug': rebuildSlug } : {}),
+          ...(rebuild ? { 'X-Workspace-Slug': state.slug } : {}),
         },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(creationPayload(state)),
       },
     );
-    const slug = created.workspace?.slug ?? '';
     patch({
       pending: false,
-      turns,
-      draft: '',
-      done: {
-        name: created.workspace?.name ?? '',
-        slug,
-      },
+      done: { name: created.workspace?.name ?? '', slug: created.workspace?.slug ?? '' },
     });
     if (!rebuild) await loadSidebarWorkspaces();
   } catch (error) {
@@ -229,13 +175,7 @@ async function finishBusinessCreation(turns: CreationTurn[], decision: string) {
       planUrl = accountOverviewPath(creationUserSlug()) + '#plan';
     }
     reportError('[BUSINESS_CREATION_FINISH]', error, 'warn');
-    // A última resposta volta ao campo para tentar de novo.
-    patch({
-      pending: false,
-      error: stepError(error),
-      planUrl,
-      draft: turns.at(-1)?.answer ?? '',
-    });
+    patch({ pending: false, error: stepError(error), planUrl });
   }
 }
 
@@ -245,7 +185,7 @@ export function enterCreatedBusiness() {
   if (!done?.slug) return;
   const hash = '#inicio';
   const rebuilt = creationState.value.mode === 'rebuild';
-  creationState.value = closed;
+  creationState.value = closedCreation();
   if (!rebuilt) {
     navigateToWorkspace(done.slug, hash);
     return;

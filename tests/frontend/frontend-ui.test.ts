@@ -3768,11 +3768,10 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
   }
 });
 
-test('Perguntas de criação: passo a passo, decisão assinada e aviso de limite com o Plano', async () => {
+test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o Plano', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
   try {
     const own = { id: 'one', slug: 'ws_own', is_owner: true };
-    const invited = { id: 'member', slug: 'ws_member', is_owner: false };
     const sent: { url: string; body: any }[] = [];
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
       userSlug: 'u_test',
@@ -3781,21 +3780,6 @@ test('Perguntas de criação: passo a passo, decisão assinada e aviso de limite
     window.fetch = (async (input: unknown, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === 'POST') sent.push({ url, body: JSON.parse(String(init.body)) });
-      if (url === '/api/business-creation/step') {
-        return sent.filter((entry) => entry.url === url).length === 1
-          ? window.Response.json({
-              kind: 'ask',
-              question: { text: 'Qual é o nome do seu negócio?', options: [], field: 'name' },
-              asked: 1,
-              max: 6,
-            })
-          : window.Response.json({
-              kind: 'ready',
-              decision: 'decisao.assinada',
-              name: 'Barbearia Navalha',
-              label: 'Barbearia',
-            });
-      }
       if (url === '/api/workspaces' && init?.method === 'POST') {
         return new window.Response(
           JSON.stringify({
@@ -3805,27 +3789,36 @@ test('Perguntas de criação: passo a passo, decisão assinada e aviso de limite
           { status: 403 },
         );
       }
-      return window.Response.json({ workspaces: [invited, own], userSlug: 'u_test' });
+      return window.Response.json({ workspaces: [own], userSlug: 'u_test' });
     }) as any;
     const flow = panelModule(window, 'creation/creation-flow');
+    const title = () => window.document.getElementById('businessCreationTitle')!.textContent;
     flow.openBusinessCreation();
-    await flow.answerBusinessCreation('Barbearia, eu e mais 2');
-    assert.equal(
-      window.document.getElementById('businessCreationTitle')!.textContent,
-      'Qual é o nome do seu negócio?',
-    );
-    await flow.answerBusinessCreation('Barbearia Navalha');
-    // O painel reenvia a conversa inteira; o modelo nunca sai do painel, só a decisão assinada.
-    assert.deepEqual(sent[1], {
-      url: '/api/business-creation/step',
-      body: {
-        turns: [
-          { question: 'Com o que você trabalha?', answer: 'Barbearia, eu e mais 2' },
-          { question: 'Qual é o nome do seu negócio?', answer: 'Barbearia Navalha' },
-        ],
-      },
+    assert.equal(title(), 'Com o que você trabalha?');
+    flow.chooseCreationNiche('salon');
+    assert.equal(title(), 'Você vende produtos no salão também?');
+    flow.answerCreationStep(true);
+    flow.answerCreationStep(false);
+    flow.answerCreationStep(false);
+    assert.equal(title(), 'Como se chama o seu negócio?');
+    flow.changeCreationText('name', 'Studio Bela');
+    await flow.continueBusinessCreation();
+    flow.answerCreationStep('solo');
+    await flow.continueBusinessCreation();
+    assert.equal(title(), 'Quais são os seus horários?');
+    // Nada vai ao servidor antes do último passo: as respostas saem juntas, uma vez só.
+    assert.equal(sent.length, 0);
+    await flow.continueBusinessCreation();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.url, '/api/workspaces');
+    assert.equal(sent[0]!.body.niche, 'salon');
+    assert.equal(sent[0]!.body.name, 'Studio Bela');
+    assert.equal(sent[0]!.body.team_structure, 'solo');
+    assert.deepEqual(sent[0]!.body.answers, {
+      sells_products: true,
+      deposit: false,
+      walk_in: false,
     });
-    assert.deepEqual(sent[2], { url: '/api/workspaces', body: { decision: 'decisao.assinada' } });
     assert.match(
       window.document.getElementById('businessCreationError')!.textContent!,
       /Free.*1 negócio ativo/,
@@ -3834,12 +3827,14 @@ test('Perguntas de criação: passo a passo, decisão assinada e aviso de limite
     assert.equal(plan.getAttribute('href'), '/u_test/dashboard#plan');
     assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
 
-    // A resposta fica no campo para tentar de novo; Voltar devolve a anterior para corrigir.
-    const answer = () =>
-      (window.document.getElementById('businessCreationAnswer') as HTMLTextAreaElement).value;
-    assert.equal(answer(), 'Barbearia Navalha');
+    // Voltar devolve o passo anterior com o que já foi respondido.
     flow.backBusinessCreation();
-    assert.equal(answer(), 'Barbearia, eu e mais 2');
+    flow.backBusinessCreation();
+    flow.backBusinessCreation();
+    assert.equal(
+      (window.document.getElementById('businessCreationName') as HTMLInputElement).value,
+      'Studio Bela',
+    );
   } finally {
     await window.happyDOM.close();
   }

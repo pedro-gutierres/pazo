@@ -80,7 +80,7 @@ export const delayOptions = [
 /** Segunda a domingo, na ordem em que a grade aparece. */
 export const scheduleOrder = [1, 2, 3, 4, 5, 6, 0];
 
-function defaultSchedule(): ScheduleDay[] {
+export function defaultSchedule(): ScheduleDay[] {
   return [0, 1, 2, 3, 4, 5, 6].map((day) => ({
     day,
     enabled: day > 0 && day < 6,

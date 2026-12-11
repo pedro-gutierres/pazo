@@ -1,5 +1,5 @@
 import test, { type TestContext } from 'node:test';
-import { testWorkspaceBodyFor } from '../helpers/workspace-create';
+import { createTestBusinessFor } from '../helpers/workspace-create';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker from '../../src/index';
@@ -58,23 +58,12 @@ async function registerOwner(env: Env, email: string, password = 'password123') 
 }
 
 async function createWorkspace(env: Env, cookie: string, name: string) {
-  const res = await worker.fetch(
-    new Request('https://pazo.dev/api/workspaces', {
-      method: 'POST',
-      headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
-      body: JSON.stringify(
-        testWorkspaceBodyFor('test_auth_secret_for_team_portal_tests_32', name, undefined, {
-          agenda: true,
-          crm: true,
-          followup: true,
-          tracking: true,
-        }),
-      ),
-    }),
-    env,
-  );
-  assert.equal(res.status, 201);
-  return ((await res.json()) as any).workspace as { id: string; slug: string; name: string };
+  return createTestBusinessFor(env, cookie, name, undefined, {
+    agenda: true,
+    crm: true,
+    followup: true,
+    tracking: true,
+  });
 }
 
 test('Team slug derivation, RFC 1123 validation, reserved blocklist, and host resolution', async () => {

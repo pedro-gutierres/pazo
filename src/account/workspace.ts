@@ -127,12 +127,18 @@ function workspaceGrowthAddons(
 }
 
 function initialBusinessProfile(name: string, body: WorkspaceCreateInput): string {
+  const { schedule_days, niche_answers, ...texts } = body.profile ?? {};
   const profile = Object.fromEntries(
-    Object.entries(body.profile ?? {}).filter(
+    Object.entries(texts).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '',
     ),
   );
-  return JSON.stringify({ ...profile, business_name: name });
+  return JSON.stringify({
+    ...profile,
+    ...(schedule_days?.length ? { schedule_days, hours_mode: 'scheduled' } : {}),
+    ...(niche_answers && Object.keys(niche_answers).length ? { niche_answers } : {}),
+    business_name: name,
+  });
 }
 
 export async function createWorkspace(

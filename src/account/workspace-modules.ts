@@ -1,5 +1,6 @@
 import { businessVerticals, type PresetId } from '../shared/business-presets';
 import { type GrowthAddonId, isGrowthAddonId } from '../shared/vertical-contract';
+import { resolveNichePack } from '../shared/niche-packs';
 
 export const defaultWorkspaceModules = {
   agenda: true,
@@ -82,6 +83,10 @@ export function parseWorkspaceModules(tenant: {
     crm: vertical === 'consultive' || addons.includes('crm'),
     followup: addons.includes('followup'),
     tracking: addons.includes('tracking'),
-    health: tenant.niche_template === 'health_clinic',
+    health:
+      tenant.niche_template === 'health_clinic' ||
+      // Negócio antigo pode chegar sem modelo: sem modelo, não há ramo.
+      (Boolean(tenant.preset_id) &&
+        resolveNichePack(tenant.preset_id, tenant.niche_template ?? null).health),
   };
 }

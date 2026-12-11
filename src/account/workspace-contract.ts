@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import type { RuleSummary } from '../rules/contract';
 import { PRESET_IDS, type PresetId } from '../shared/business-presets';
+import type { NicheAnswers } from '../shared/niche-pack-contract';
 import { GROWTH_ADDON_IDS, type GrowthAddonId, type VerticalId } from '../shared/vertical-contract';
 import type {
   BusinessOffering,
@@ -14,7 +15,7 @@ import type {
 
 /**
  * Negócio a criar (ou a remontar enquanto vazio). Só a camada de composição monta isto, a partir
- * da decisão assinada das perguntas de criação: o dono nunca escolhe o modelo.
+ * do ramo escolhido e das respostas às perguntas dele: o dono nunca escolhe o modelo.
  */
 export interface WorkspaceCreateInput {
   name: string;
@@ -28,7 +29,19 @@ export interface WorkspaceCreateInput {
     address?: string;
     hours?: string;
     service_location_details?: string;
+    schedule_days?: ScheduleDayInput[];
+    /** Respostas às perguntas do ramo, já limpas pelo pacote. */
+    niche_answers?: NicheAnswers;
   };
+}
+
+export interface ScheduleDayInput {
+  day: number;
+  enabled: boolean;
+  startHour: string;
+  startMinute: string;
+  endHour: string;
+  endMinute: string;
 }
 
 /** Corpo de PATCH /api/workspace/settings: nome, vocabulário e ferramentas de crescimento. */

@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { testWorkspaceBodyFor } from '../helpers/workspace-create';
+import { testCreationBody } from '../helpers/workspace-create';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import worker from '../../src/index';
@@ -249,18 +249,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(
-        testWorkspaceBodyFor(
-          'test_auth_secret_for_unit_tests_32chars',
-          'Odonto Matriz',
-          undefined,
-          {
-            agenda: true,
-            tracking: false,
-            health: true,
-          },
-        ),
-      ),
+      body: JSON.stringify(testCreationBody('Odonto Matriz', 'dentist')),
     }),
     env,
   );
@@ -306,14 +295,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(
-        testWorkspaceBodyFor(
-          'test_auth_secret_for_unit_tests_32chars',
-          'Estética Harmonização',
-          undefined,
-          { followup: true },
-        ),
-      ),
+      body: JSON.stringify(testCreationBody('Estética Harmonização')),
     }),
     env,
   );
@@ -321,6 +303,10 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const ws2Data = (await createWs2.json()) as any;
   assert.ok(ws2Data.workspace.slug.startsWith('ws_'));
   const ws2Slug = ws2Data.workspace.slug;
+  // A criação pelo ramo usa as ferramentas padrão; o Follow-up é ligado depois, só neste negócio.
+  await env.DB.prepare("INSERT INTO business_addons(tenant_id,addon) VALUES(?1,'followup')")
+    .bind(ws2Data.workspace.id)
+    .run();
 
   // 4. List workspaces for Owner
   const listWs = await worker.fetch(
@@ -398,10 +384,11 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(getSettings.status, 200);
   const editedWorkspace = ((await getSettings.clone().json()) as any).workspace;
   // O modelo fica travado: a edição renomeia, mas não desliga a Agenda nem troca o tipo.
-  assert.equal(editedWorkspace.preset_id, 'agenda_services_products');
+  // O dentista nasce com as ferramentas padrão do ramo (sem Funil nem Tráfego).
+  assert.equal(editedWorkspace.preset_id, 'agenda_services');
   assert.deepEqual(editedWorkspace.modules, {
     agenda: true,
-    crm: true,
+    crm: false,
     followup: false,
     tracking: false,
     health: true,
@@ -623,13 +610,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(
-        testWorkspaceBodyFor(
-          'test_auth_secret_for_unit_tests_32chars',
-          'Clínica Convites',
-          undefined,
-        ),
-      ),
+      body: JSON.stringify(testCreationBody('Clínica Convites')),
     }),
     env,
   );
@@ -769,7 +750,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
     '/api/workspaces',
     '',
     'POST',
-    testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', 'Negócio próprio', undefined),
+    testCreationBody('Negócio próprio'),
     'https://pazo.test',
     adminMainCookie,
   );
@@ -825,9 +806,7 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(
-        testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', 'Unidade A', undefined),
-      ),
+      body: JSON.stringify(testCreationBody('Unidade A')),
     }),
     env,
   );
@@ -854,9 +833,7 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         'content-type': 'application/json',
         cookie: ownerCookie,
       },
-      body: JSON.stringify(
-        testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', 'Unidade B', undefined),
-      ),
+      body: JSON.stringify(testCreationBody('Unidade B')),
     }),
     env,
   );
@@ -1027,13 +1004,7 @@ test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono d
     new Request('https://pazo.test/api/workspaces', {
       method: 'POST',
       headers: { 'X-Requested-With': 'Pazo', 'content-type': 'application/json', cookie },
-      body: JSON.stringify(
-        testWorkspaceBodyFor(
-          'test_auth_secret_for_unit_tests_32chars',
-          'Consultório Júlia',
-          undefined,
-        ),
-      ),
+      body: JSON.stringify(testCreationBody('Consultório Júlia')),
     }),
     env,
   );
@@ -1117,9 +1088,7 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
       new Request('https://pazo.test/api/workspaces', {
         method: 'POST',
         headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
-        body: JSON.stringify(
-          testWorkspaceBodyFor('test_auth_secret_for_unit_tests_32chars', name, undefined),
-        ),
+        body: JSON.stringify(testCreationBody(name)),
       }),
       env,
     );

@@ -109,21 +109,25 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   motor (`src/app/attendance-registration.ts`), e a prontidão deles aparece em
   `WorkspaceAccess.secondary_readiness` sem bloquear o principal. `business_addons` guarda só as
   ferramentas de crescimento (`crm`, `followup`, `tracking`), ligadas em Configurações → Mais
-  ferramentas. `src/shared/business-sheet.ts` define a ficha que descreve o negócio e
-  `choosePreset`, o código puro que escolhe o modelo a partir dela.
-- Negócio novo nasce das perguntas de criação (`src/app/business-creation.ts`, contratos em
-  `src/app/business-creation-contract.ts`). `POST /api/business-creation/step` recebe a conversa
-  inteira (`turns`), sem estado no servidor: o Sonnet (`CLAUDE_ONBOARDING_MODEL`, padrão
-  `claude-sonnet-5-5`) lê a conversa e devolve a ficha em JSON com esquema fixo (structured
-  outputs), com certeza por campo e uma pergunta pronta para cada campo decisivo em aberto;
-  `choosePreset` decide sem IA o modelo, a próxima pergunta ou que o negócio está fora do alvo.
-  O teto é de 6 perguntas além da primeira (o nome ainda pode ser pedido depois). Quando o
-  modelo sai, a resposta traz uma decisão assinada (HMAC com `AUTH_SECRET`, válida por 2 horas),
-  e só ela cria: `POST /api/workspaces` recebe `{ decision }` e grava negócio, perfil, opções de
-  Pedidos (entrega, retirada, encomenda) e ferramentas de crescimento num lote só. Enquanto o
-  negócio está vazio (sem item na oferta, canal conectado ou conversa), o titular pode contar de
-  novo pelo Início do negócio: `POST /api/workspace/rebuild` remonta o negócio no mesmo endereço com
-  uma nova decisão. Quem fecha por orçamento aprovado nasce em Orçamentos (`quotes_services`).
+  ferramentas.
+- Ramo pronto: `src/shared/niche-packs.ts` (tipos e ajudantes em `niche-pack-contract.ts`) guarda
+  como dado tudo o que é próprio de um ramo (dentista, salão de beleza, estética): perguntas da
+  criação e das Configurações (com `showIf`), frases que a IA lê (`nicheFacts`), ofertas
+  sugeridas com duração e prazo de retorno, instruções da IA, casos graves, números do Início e
+  conversas de teste. O ramo fica acima do modelo: `resolveNichePack(preset_id, niche_template)`
+  devolve o ramo pronto quando ele combina com o modelo e, senão, o pacote básico do modelo
+  (sem perguntas). As respostas ficam em `business_profile.niche_answers`.
+- Negócio novo nasce da criação pelo ramo (`src/app/business-creation.ts`, contrato em
+  `src/app/business-creation-contract.ts`). O painel mostra só os ramos prontos; o dono escolhe um
+  e responde as perguntas dele, o nome, se trabalha sozinho ou com equipe, o endereço e os
+  horários. Tudo vai de uma vez: `POST /api/workspaces` recebe
+  `{ niche, name, answers, address?, schedule_days?, team_structure }`. Sem IA: o pacote decide o
+  modelo (`presetFor`), as respostas são limpas pelo pacote (`cleanNicheAnswers`) e as ofertas
+  sugeridas nascem no mesmo lote, sem preço (só "sob avaliação" já entra no atendimento). Enquanto
+  o negócio está vazio (sem item na oferta, canal conectado ou conversa), o titular pode contar de
+  novo pelo Início do negócio: `POST /api/workspace/rebuild` recebe o mesmo corpo e remonta no
+  mesmo endereço. `createBusinessForPreset` cria negócios dos modelos sem ramo pronto (usado pelos
+  testes e, depois, pelos próximos ramos).
   Depois de criado, o dono cai no Início (`#inicio`).
 - O Início (`GET /api/workspace/home`, `src/app/workspace-home.ts`, contrato em
   `src/app/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada

@@ -11,8 +11,8 @@ import {
 } from '../account';
 import { attendanceActivationBody } from '../attendance';
 import { reviewChannelActivation, toggleChannelActivation } from '../app/attendance-activation';
-import { createBusinessFromDecision, rebuildBusinessFromDecision } from '../app/business-creation';
-import { creationDecisionBody } from '../app/business-creation-contract';
+import { createBusinessFromNiche, rebuildBusinessFromNiche } from '../app/business-creation';
+import { creationBody } from '../app/business-creation-contract';
 import { loadWorkspaceHome } from '../app/workspace-home';
 import { requireSession } from '../app/workspace-session';
 import { AppError } from '../shared/errors';
@@ -52,8 +52,8 @@ export async function handleWorkspaceRoutes(
             403,
           );
         }
-        const body = await readJsonBody(request, creationDecisionBody, WORKSPACE_BODY_LIMIT);
-        return jsonResponse(await createBusinessFromDecision(env, user.id, body.decision), 201);
+        const body = await readJsonBody(request, creationBody, WORKSPACE_BODY_LIMIT);
+        return jsonResponse(await createBusinessFromNiche(env, user.id, body), 201);
       }
       return jsonResponse({ error: 'Método não permitido.' }, 405);
     }
@@ -75,12 +75,8 @@ export async function handleWorkspaceRoutes(
     const { tenant, user } = context;
     if (path === '/api/workspace/rebuild') {
       if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      const body = await readJsonBody(request, creationDecisionBody, WORKSPACE_BODY_LIMIT);
-      return jsonResponse(
-        await rebuildBusinessFromDecision(env, tenant, user.id, body.decision),
-        200,
-        noStore,
-      );
+      const body = await readJsonBody(request, creationBody, WORKSPACE_BODY_LIMIT);
+      return jsonResponse(await rebuildBusinessFromNiche(env, tenant, user.id, body), 200, noStore);
     }
     if (path === '/api/workspace/home') {
       if (method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
