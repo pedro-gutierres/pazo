@@ -5,7 +5,8 @@ import {
   allRegisteredSidebarTabs,
   type WorkspaceMenuInput,
 } from '../../src/client/core/sidebar-items';
-import { PRESET_IDS } from '../../src/shared/business-presets';
+import { offerPageVocabulary, PRESET_IDS } from '../../src/shared/business-presets';
+import { simulationClientExample } from '../../src/client/simulation/simulation-personas';
 import { MAX_WORKSPACE_MENU_ITEMS } from '../../src/shared/vertical-contract';
 
 function menu(input: Partial<WorkspaceMenuInput> & Pick<WorkspaceMenuInput, 'presetId'>) {
@@ -122,4 +123,25 @@ test('Nenhum modelo passa de 8 itens em Dia a dia e Do negócio, e o rodapé é 
   }
   for (const tab of ['pedidos', 'agenda', 'crm', 'pessoas', 'conexoes', 'workspace-settings'])
     assert.ok(allRegisteredSidebarTabs.includes(tab), tab);
+});
+
+test('menu do dentista diz Tratamentos, e o teste como cliente fala como paciente', () => {
+  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'dentist' })[1], [
+    'business',
+    ['Tratamentos', 'Equipe', 'Atendimento'],
+  ]);
+  assert.equal(
+    offerPageVocabulary('agenda_services', 'services', 'dentist').singular,
+    'tratamento',
+  );
+  assert.match(simulationClientExample('agenda', 'dentist').message, /convênio/);
+  assert.match(simulationClientExample('agenda', 'salon').message, /escova/);
+});
+
+test('barbearia antiga continua com o vocabulário de barbearia', () => {
+  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop' })[1], [
+    'business',
+    ['Serviços', 'Equipe', 'Atendimento'],
+  ]);
+  assert.match(simulationClientExample('agenda', 'barbershop').message, /barba/);
 });
