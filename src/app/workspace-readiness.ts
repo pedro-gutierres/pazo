@@ -74,7 +74,7 @@ export function commercialAccess(
   const requiresAgenda = attendance.requiresAgenda;
   const requiresCatalog = isServiceBooking(rule);
   const setup = businessSetup(config, tenant.catalog);
-  const settings_missing = workspaceSettingsMissing(config, modules);
+  const settings_missing = workspaceSettingsMissing(config);
   // Pedidos e Orçamentos só atendem com algo cadastrado na própria página de ofertas.
   const needsOwnOffers = tenant.vertical === 'orders' || tenant.vertical === 'quotes';
   const hasBookableOffer = !requiresCatalog || bookableCatalogServices(tenant.catalog).length > 0;

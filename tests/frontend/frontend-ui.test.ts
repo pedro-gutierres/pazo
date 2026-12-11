@@ -650,11 +650,9 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     assert.ok(byId('cfgOnlineServiceDetails'));
     assert.equal(byId('cfgAddress').value, 'Rua guardada, 10');
 
-    // Saúde sim abre o cartão clínico; no solo o nome do responsável é o da própria pessoa.
-    choose('wsHealthMode', 'yes');
-    assert.ok(root.querySelector('[data-business-card="health"]'));
-    assert.equal(byId('cfgDoctorName'), null);
-    assert.ok(byId('councilFieldWrap'));
+    // Saúde vem do ramo: a tela não pergunta mais, e negócio sem ramo não tem seções do ramo.
+    assert.equal(byId('wsStepHealth'), null);
+    assert.equal(root.querySelector('[data-niche-section]'), null);
 
     // Horários definidos mostram a grade e o almoço só aparece quando marcado.
     choose('wsHoursMode', 'scheduled');
@@ -678,8 +676,7 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     type('cfgBusinessName', 'Estúdio Clara');
     type('cfgBusinessDescription', 'Psicoterapia online para adultos.');
     type('cfgOnlineServiceDetails', 'Atendimento para todo o Brasil via Google Meet.');
-    // Nada mais impede salvar; o registro profissional fica como recomendação para a IA.
-    assert.match(status(), /Para a IA responder melhor, complete também: registro profissional/);
+    assert.match(status(), /Há alterações ainda não salvas/);
     root
       .querySelector('form')!
       .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
@@ -689,13 +686,12 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     assert.equal(saved.length, 1);
     const payload = saved[0];
     assert.equal(payload.workspace_name, 'Workspace Principal');
-    assert.equal(payload.health, true);
+    assert.equal(Object.hasOwn(payload, 'health'), false);
     assert.equal(payload.business_name, 'Estúdio Clara');
     assert.equal(payload.business_description, 'Psicoterapia online para adultos.');
     assert.equal(payload.solo_identity_mode, 'brand');
     assert.equal(payload.hours_mode, 'always');
     assert.equal(payload.solo_profile_name, 'Dra. Clara');
-    assert.equal(payload.doctor_name, 'Dra. Clara');
     assert.equal(payload.online_service_details, 'Atendimento para todo o Brasil via Google Meet.');
     assert.equal(payload.address, 'Rua guardada, 10');
     for (const hidden of [
@@ -707,7 +703,7 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     ])
       assert.equal(Object.hasOwn(payload, hidden), false, `não sobrescreve ${hidden} escondido`);
     assert.deepEqual(toasts, ['Tudo pronto por aqui.']);
-    assert.match(status(), /complete também: registro profissional \(CRO\/CRM\)/);
+    assert.match(status(), /Tudo certo por aqui/);
   } finally {
     await window.happyDOM.close();
   }
@@ -6803,7 +6799,7 @@ test('Telas sob demanda não têm <script> no painel e são baixadas pelo import
 });
 
 test('workspaceSettingsMissing pede dados do perfil sem repetir perguntas do Catálogo e de Pessoas', () => {
-  assert.deepEqual(workspaceSettingsMissing({ business_name: '' }, { health: false }), [
+  assert.deepEqual(workspaceSettingsMissing({ business_name: '' }), [
     'O que o negócio faz',
     'Nome do negócio',
   ]);
@@ -6817,40 +6813,36 @@ test('workspaceSettingsMissing pede dados do perfil sem repetir perguntas do Cat
     offerings: ['online_services' as const],
     hours_mode: 'always' as const,
   };
-  assert.deepEqual(workspaceSettingsMissing(onlineSolo, { health: false }), []);
-  assert.deepEqual(workspaceSettingsMissing(onlineSolo, { health: true }), [
-    'Registro profissional (CRO/CRM)',
-  ]);
+  assert.deepEqual(workspaceSettingsMissing(onlineSolo), []);
   assert.deepEqual(
-    workspaceSettingsMissing(
-      { ...onlineSolo, offerings: ['in_person_services', 'physical_products'] },
-      { health: false },
-    ),
+    workspaceSettingsMissing({
+      ...onlineSolo,
+      offerings: ['in_person_services', 'physical_products'],
+    }),
     [],
   );
 
   // Solo com marca e horários definidos pede a marca e a grade.
   assert.deepEqual(
-    workspaceSettingsMissing(
-      { ...onlineSolo, business_name: '', solo_identity_mode: 'brand', hours_mode: 'scheduled' },
-      { health: false },
-    ),
+    workspaceSettingsMissing({
+      ...onlineSolo,
+      business_name: '',
+      solo_identity_mode: 'brand',
+      hours_mode: 'scheduled',
+    }),
     ['Nome do negócio / marca', 'Seus horários de atendimento'],
   );
 
-  // Equipe com saúde: nome do negócio, responsável técnico e registro.
+  // Equipe: o nome do negócio. Responsável e registro agora são perguntas do ramo.
   assert.deepEqual(
-    workspaceSettingsMissing(
-      {
-        business_name: '',
-        business_description: 'Clínica odontológica.',
-        team_structure: 'team',
-        offerings: ['in_person_services'],
-        address: 'Av. Brasil, 200',
-      },
-      { health: true },
-    ),
-    ['Nome do negócio', 'Responsável técnico', 'Registro profissional (CRO/CRM)'],
+    workspaceSettingsMissing({
+      business_name: '',
+      business_description: 'Clínica odontológica.',
+      team_structure: 'team',
+      offerings: ['in_person_services'],
+      address: 'Av. Brasil, 200',
+    }),
+    ['Nome do negócio'],
   );
 });
 

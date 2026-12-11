@@ -23,14 +23,16 @@ export const businessTextLimits = {
   delivery_details: 800,
   service_location_details: 600,
   delay_tolerance: 200,
-  doctor_name: 120,
-  doctor_cro: 60,
-  insurance: 600,
-  clinical_rules: 1000,
   hours: 600,
 } as const;
 
 const clearableText = v.nullish(v.string());
+
+/** Respostas às perguntas do ramo: texto ou sim/não, no máximo 40 e cada texto com até 600. */
+const nicheAnswersSchema = v.pipe(
+  v.record(v.string(), v.union([v.pipe(v.string(), v.maxLength(600)), v.boolean()])),
+  v.check((answers) => Object.keys(answers).length <= 40),
+);
 
 /**
  * Campos que a página Configurações pode gravar no `business_profile` e o formato de cada um;
@@ -49,8 +51,6 @@ const businessConfigFieldSchemas = {
   solo_break_enabled: v.nullish(v.boolean()),
   solo_break_start: clearableText,
   solo_break_end: clearableText,
-  doctor_name: clearableText,
-  doctor_cro: clearableText,
   schedule_days: v.nullish(
     v.array(
       v.object({
@@ -67,21 +67,19 @@ const businessConfigFieldSchemas = {
   holiday_service: v.nullish(v.boolean()),
   address: clearableText,
   parking: clearableText,
-  insurance: clearableText,
   delay_tolerance: clearableText,
-  clinical_rules: clearableText,
   allow_professional_choice: v.nullish(v.boolean()),
+  niche_answers: v.nullish(nicheAnswersSchema),
 };
 
 /** Campos do `business_profile` que a página Configurações grava, já com o formato conferido. */
 const businessConfigFieldsBody = v.strictObject(businessConfigFieldSchemas);
 export type BusinessConfigPatch = v.InferOutput<typeof businessConfigFieldsBody>;
 
-/** Corpo do PATCH de /api/business/config: campos do `business_profile`, nome no painel e saúde. */
+/** Corpo do PATCH de /api/business/config: campos do `business_profile` e nome no painel. */
 export const businessConfigPatchBody = v.strictObject({
   ...businessConfigFieldSchemas,
   workspace_name: v.optional(v.string()),
-  health: v.optional(v.boolean()),
 });
 
 type Profile = Pick<BotConfig, 'offerings'> | null;
@@ -200,29 +198,18 @@ const fieldNames: Record<string, string> = {
   delivery_details: 'Entrega',
   service_location_details: 'Atendimento presencial',
   delay_tolerance: 'Tolerância para atrasos',
-  doctor_name: 'Responsável técnico',
-  doctor_cro: 'Registro profissional',
-  insurance: 'Planos e convênios',
-  clinical_rules: 'Regras clínicas',
   hours: 'Horários',
 };
 
 /**
- * Separa do PATCH da página os campos que não vão para o `business_profile`: o nome no painel
- * (`workspace_name`) e a resposta sobre saúde (`health`).
+ * Separa do PATCH da página o que não vai para o `business_profile`: o nome no painel
+ * (`workspace_name`).
  */
 export function splitWorkspaceFields({
   workspace_name: name,
-  health,
   ...config
 }: v.InferOutput<typeof businessConfigPatchBody>) {
-  return {
-    config,
-    workspace: {
-      ...(name !== undefined ? { name } : {}),
-      ...(health !== undefined ? { health } : {}),
-    },
-  };
+  return { config, workspace: name !== undefined ? { name } : {} };
 }
 
 export type ScheduleDay = NonNullable<BotConfig['schedule_days']>[number];
@@ -296,17 +283,14 @@ export const storedBotConfigSchema = v.object({
   solo_break_enabled: v.optional(v.boolean()),
   solo_break_start: v.optional(v.string()),
   solo_break_end: v.optional(v.string()),
-  doctor_name: v.optional(v.string()),
-  doctor_cro: v.optional(v.string()),
   schedule_days: v.optional(v.array(storedScheduleDaySchema)),
-  insurance: v.optional(v.string()),
   address: v.optional(v.string()),
   parking: v.optional(v.string()),
   hours: v.optional(v.string()),
   holiday_service: v.optional(v.boolean()),
   delay_tolerance: v.optional(v.string()),
-  clinical_rules: v.optional(v.string()),
   allow_professional_choice: v.optional(v.boolean()),
+  niche_answers: v.optional(nicheAnswersSchema),
 });
 
 export type BotConfigReadResult =

@@ -79,16 +79,12 @@ function simulationConfig(config: BotConfig): BotConfig {
       typeof config.solo_break_enabled === 'boolean' ? config.solo_break_enabled : undefined,
     solo_break_start: shorten(config.solo_break_start, 10),
     solo_break_end: shorten(config.solo_break_end, 10),
-    doctor_name: shorten(config.doctor_name),
-    doctor_cro: shorten(config.doctor_cro),
-    insurance: shorten(config.insurance),
     address: shorten(config.address),
     parking: shorten(config.parking),
     hours: shorten(config.hours),
     holiday_service:
       typeof config.holiday_service === 'boolean' ? config.holiday_service : undefined,
     delay_tolerance: shorten(config.delay_tolerance),
-    clinical_rules: shorten(config.clinical_rules, 700),
   };
 }
 

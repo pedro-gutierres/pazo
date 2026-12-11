@@ -78,6 +78,9 @@ export function formatProfessionalDailySchedule(
   return `${daysLabel} das ${professional.start_hour} às ${professional.end_hour}`;
 }
 
+/** Resposta de texto do ramo (nome do responsável, registro no conselho). */
+const answerText = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
 export async function syncSoloProfessional(
   db: D1Database,
   tenantId: string,
@@ -90,11 +93,11 @@ export async function syncSoloProfessional(
 
   const name = (
     config.solo_profile_name ||
-    (isHealth ? config.doctor_name : '') ||
+    (isHealth ? answerText(config.niche_answers?.doctor_name) : '') ||
     config.business_name ||
     'Responsável'
   ).trim();
-  const croCrm = isHealth ? config.doctor_cro?.trim() || null : null;
+  const croCrm = isHealth ? answerText(config.niche_answers?.council_number) || null : null;
 
   let workingDays: number[];
   let startHour: string;

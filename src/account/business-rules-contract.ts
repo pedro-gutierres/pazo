@@ -69,10 +69,7 @@ export function isCrucialConfigComplete(
 }
 
 /** O que falta na página Configurações; alimenta o aviso amarelo do menu. */
-export function workspaceSettingsMissing(
-  cfg: BotConfig | null | undefined,
-  modules: Pick<WorkspaceModules, 'health'> = DEFAULT_MODULES,
-): string[] {
+export function workspaceSettingsMissing(cfg: BotConfig | null | undefined): string[] {
   const missing: string[] = [];
   const teamStructure = cfg?.team_structure;
   const hoursMode = cfg?.hours_mode;
@@ -95,15 +92,6 @@ export function workspaceSettingsMissing(
     }
   } else {
     if (!hasText(cfg?.business_name)) missing.push('Nome do negócio');
-  }
-
-  if (modules.health === true) {
-    if (teamStructure !== 'solo' && !hasText(cfg?.doctor_name)) {
-      missing.push('Responsável técnico');
-    }
-    if (!hasText(cfg?.doctor_cro)) {
-      missing.push('Registro profissional (CRO/CRM)');
-    }
   }
 
   return missing;

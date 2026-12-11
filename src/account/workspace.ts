@@ -1,6 +1,7 @@
 import { AppError } from '../shared/errors';
 import type { Tenant, WorkspaceSummary } from '../shared/types';
 import { generateWorkspaceSlug } from '../shared/slug';
+import { cleanNicheAnswers, resolveNichePack, type NicheAnswers } from '../shared/niche-packs';
 import { getUserById } from './users-repo';
 import { accountOffer } from '../billing';
 import {
@@ -289,6 +290,28 @@ export async function growWorkspace(
     );
   }
   return { success: true, preset_id: to };
+}
+
+/**
+ * Respostas do ramo salvas em Configurações: o pacote limpa o que não é dele ou está escondido.
+ * Se a resposta pede um modelo que é crescimento previsto (salão passa a vender produtos), o
+ * negócio cresce; qualquer outra troca de modelo é ignorada (voltar atrás seria outro negócio).
+ * Devolve as respostas limpas, ou `null` quando o ramo não tem perguntas.
+ */
+export async function settleNicheAnswers(
+  db: D1Database,
+  tenant: Pick<Tenant, 'id' | 'owner_user_id' | 'preset_id' | 'niche_template'>,
+  userId: number,
+  answers: NicheAnswers,
+): Promise<NicheAnswers | null> {
+  if (!tenant.preset_id) return null;
+  const pack = resolveNichePack(tenant.preset_id, tenant.niche_template ?? null);
+  const cleaned = cleanNicheAnswers(pack, answers);
+  if (!Object.keys(cleaned).length) return null;
+  const target = pack.presetFor(cleaned);
+  if (target !== tenant.preset_id && canGrowPreset(tenant.preset_id, target))
+    await growWorkspace(db, tenant, userId, target);
+  return cleaned;
 }
 
 function workspaceNotEmptyError() {

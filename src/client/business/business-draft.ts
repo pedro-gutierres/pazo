@@ -4,20 +4,19 @@ import {
   businessTextLimits,
 } from '../../account/business-profile-contract';
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
+import type { PresetId } from '../../shared/business-presets';
+import type { NicheAnswers } from '../../shared/niche-pack-contract';
 import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 import type { BotConfig } from '../../shared/types';
 
 // Estado da página Configurações enquanto a pessoa edita, e a conversão de/para o `business_profile`.
 // Não toca no DOM: a tela (business-screen.tsx) desenha e o controlador (business-page.ts) salva.
 
-export type CouncilType = '' | (typeof councilTypes)[number];
-
 export type BusinessDraft = {
   panelName: string;
   team: '' | 'solo' | 'team';
   offerings: BusinessOffering[];
   services: boolean;
-  health: '' | 'yes' | 'no';
   identity: 'personal' | 'brand';
   soloName: string;
   businessName: string;
@@ -34,28 +33,20 @@ export type BusinessDraft = {
   breakEnd: string;
   holiday: boolean;
   delayTolerance: string;
-  doctorName: string;
-  councilType: CouncilType;
-  councilState: string;
-  councilNumber: string;
-  insuranceMode: string;
-  insuranceNames: string;
-  clinicalRules: string;
+  /** Respostas às perguntas do ramo (seções do pacote em Configurações). */
+  nicheAnswers: NicheAnswers;
 };
 
-/** O que vem de fora do `business_profile`: nome no painel, módulo de saúde e profissionais ativos. */
+/** O que vem de fora do `business_profile`: nome no painel, modelo e ramo do negócio. */
 export type BusinessMeta = {
   panelName: string;
-  health: boolean;
+  presetId?: PresetId | null;
   services?: boolean;
   vertical?: VerticalId;
   nicheTemplate?: string | null;
   addons?: GrowthAddonId[];
 };
 
-export const councilTypes = ['CRO', 'CRM', 'CRBM', 'COREN', 'COFFITO'] as const;
-export const brazilStates =
-  'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 export const parkingOptions = [
   'Estacionamento próprio gratuito',
   'Estacionamento conveniado',
@@ -64,11 +55,6 @@ export const parkingOptions = [
   'Próximo a metrô / transporte público',
   'Acessibilidade para mobilidade reduzida',
 ];
-export const insuranceOptions = [
-  'Atendimento exclusivamente particular',
-  'Particular com emissão de recibo/nota para reembolso',
-  'Atendemos planos e convênios',
-] as const;
 export const delayOptions = [
   'Tolerância de 10 minutos',
   'Tolerância de 15 minutos',
@@ -92,7 +78,6 @@ export function defaultSchedule(): ScheduleDay[] {
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
-const COUNCIL = /^(CRO|CRM|CRBM|COREN|COFFITO)-([A-Z]{2})\s+(.+)$/;
 
 export function draftFromConfig(
   cfg: BotConfig | null | undefined,
@@ -100,9 +85,6 @@ export function draftFromConfig(
 ): BusinessDraft {
   const config = cfg ?? { business_name: '' };
   const stored = Array.isArray(config.schedule_days) && config.schedule_days.length === 7;
-  const council = text(config.doctor_cro).match(COUNCIL);
-  const insurance = text(config.insurance);
-  const insuranceMode = insuranceOptions.find((option) => insurance.startsWith(option)) ?? '';
   const solo = config.team_structure === 'solo';
   const services = meta.services !== false;
   return {
@@ -110,7 +92,6 @@ export function draftFromConfig(
     team: config.team_structure ?? '',
     offerings: [...(config.offerings ?? [])],
     services,
-    health: services ? (meta.health ? 'yes' : 'no') : '',
     identity: config.solo_identity_mode === 'brand' ? 'brand' : 'personal',
     soloName: text(config.solo_profile_name),
     businessName: solo && config.solo_identity_mode !== 'brand' ? '' : text(config.business_name),
@@ -129,20 +110,9 @@ export function draftFromConfig(
     breakEnd: text(config.solo_break_end) || '13:00',
     holiday: config.holiday_service === true,
     delayTolerance: text(config.delay_tolerance),
-    doctorName: text(config.doctor_name),
-    councilType: (council?.[1] as CouncilType | undefined) ?? '',
-    councilState: council?.[2] ?? 'SP',
-    councilNumber: council?.[3] ?? '',
-    insuranceMode,
-    insuranceNames:
-      insuranceMode === insuranceOptions[2] && insurance.startsWith(insuranceOptions[2] + ': ')
-        ? insurance.slice(insuranceOptions[2].length + 2)
-        : '',
-    clinicalRules: text(config.clinical_rules),
+    nicheAnswers: { ...(config.niche_answers ?? {}) },
   };
 }
-
-export const draftIsHealth = (draft: BusinessDraft) => draft.services && draft.health === 'yes';
 
 export type DraftProblem = { field: string; label: string };
 
@@ -151,8 +121,6 @@ export function draftMissing(draft: BusinessDraft): DraftProblem[] {
   const missing: DraftProblem[] = [];
   const solo = draft.team === 'solo';
   const name = (value: string) => value.trim().length >= 2;
-  if (draft.services && !draft.health)
-    missing.push({ field: 'wsStepHealth', label: 'se é da área da saúde' });
   if (solo) {
     if (!name(draft.soloName)) missing.push({ field: 'cfgSoloName', label: 'seu nome' });
     if (draft.identity === 'brand' && !name(draft.businessName))
@@ -190,7 +158,7 @@ export function draftRecommended(draft: BusinessDraft): string[] {
     ...(businessPayload(draft) as unknown as BotConfig),
     team_structure: draft.team || undefined,
   };
-  return workspaceSettingsMissing(config, { health: draftIsHealth(draft) }).map(
+  return workspaceSettingsMissing(config).map(
     (label) => label.charAt(0).toLocaleLowerCase('pt-BR') + label.slice(1),
   );
 }
@@ -209,11 +177,9 @@ const trimmed = (value: string, limit: number) => value.trim().slice(0, limit) |
 export function businessPayload(draft: BusinessDraft): Record<string, unknown> {
   const solo = draft.team === 'solo';
   const services = draft.services;
-  const health = draftIsHealth(draft);
   const scheduled = solo && draft.hoursMode === 'scheduled';
   const limits = businessTextLimits;
   const payload: Record<string, unknown> = {
-    health,
     business_name: (solo && draft.identity === 'personal'
       ? draft.soloName
       : draft.businessName
@@ -243,24 +209,6 @@ export function businessPayload(draft: BusinessDraft): Record<string, unknown> {
     payload.delivery_details = trimmed(draft.deliveryDetails, limits.delivery_details);
   payload.address = trimmed(draft.address, limits.address);
   payload.parking = draft.parking.length ? draft.parking.join(' | ') : null;
-  if (health) {
-    payload.doctor_name = solo
-      ? draft.soloName.trim()
-      : trimmed(draft.doctorName, limits.doctor_name);
-    payload.doctor_cro =
-      draft.councilType && draft.councilNumber.trim()
-        ? `${draft.councilType}-${draft.councilState} ${draft.councilNumber.trim()}`.slice(
-            0,
-            limits.doctor_cro,
-          )
-        : null;
-    payload.insurance = draft.insuranceMode
-      ? draft.insuranceMode +
-        (draft.insuranceMode === insuranceOptions[2] && draft.insuranceNames.trim()
-          ? ': ' + draft.insuranceNames.trim()
-          : '')
-      : null;
-    payload.clinical_rules = trimmed(draft.clinicalRules, limits.clinical_rules);
-  }
+  if (Object.keys(draft.nicheAnswers).length) payload.niche_answers = draft.nicheAnswers;
   return payload;
 }

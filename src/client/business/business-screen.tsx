@@ -1,13 +1,8 @@
 import { Button, controlClass, cx, PanelSection } from '../components';
-import {
-  draftIsHealth,
-  draftMissing,
-  draftRecommended,
-  joinPt,
-  scheduleOrder,
-} from './business-draft';
+import { resolveNichePack } from '../../shared/niche-packs';
+import { draftMissing, draftRecommended, joinPt, scheduleOrder } from './business-draft';
 import type { BusinessScreenActions, BusinessScreenState } from './business-form-controls';
-import { BusinessHealthSection } from './business-health-section';
+import { BusinessNicheSections } from './business-niche-section';
 import { BusinessOperationSection } from './business-operation-section';
 import { BusinessProfileSection } from './business-profile-section';
 import { BusinessToolsSection } from './business-tools-section';
@@ -53,7 +48,6 @@ function SaveBar({ state }: { state: BusinessScreenState }) {
 /** No envio inválido, focamos o primeiro controle da pergunta correspondente. */
 function focusMissingField(form: HTMLFormElement, field: string) {
   const firstControl: Record<string, string> = {
-    wsStepHealth: 'wsHealthMode',
     wsStepHours: 'wsHoursMode',
     trainingSchedule: `trainingDay-${scheduleOrder[0]}`,
     cfgSoloBreakStart: 'cfgSoloBreakStart-hour',
@@ -75,7 +69,8 @@ export function BusinessSettingsScreen({
   state: BusinessScreenState;
   actions: BusinessScreenActions;
 }) {
-  const { draft } = state;
+  const { draft, meta } = state;
+  const pack = meta.presetId ? resolveNichePack(meta.presetId, meta.nicheTemplate ?? null) : null;
   return (
     <form
       id="businessConfigForm"
@@ -99,8 +94,14 @@ export function BusinessSettingsScreen({
         />
       </PanelSection>
       <BusinessProfileSection state={state} actions={actions} />
+      {pack && (
+        <BusinessNicheSections
+          pack={pack}
+          answers={draft.nicheAnswers}
+          onChange={(nicheAnswers) => actions.onChange({ nicheAnswers })}
+        />
+      )}
       <BusinessOperationSection state={state} actions={actions} />
-      {draftIsHealth(draft) && <BusinessHealthSection state={state} actions={actions} />}
       {actions.onToggleAddon && (
         <BusinessToolsSection
           addons={state.meta.addons ?? []}

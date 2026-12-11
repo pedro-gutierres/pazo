@@ -9,8 +9,6 @@ import {
   TextInput,
 } from './business-form-controls';
 
-const HEALTH_HELP =
-  'Consultórios, clínicas, psicologia, odontologia, estética clínica e afins. Com a saúde marcada, a IA evita diagnósticos e prescrições e você informa o registro profissional e os convênios.';
 const IDENTITY_HELP =
   'Define como a IA se refere a você nas conversas: por exemplo, "Dra. Ana" (marca pessoal) ou "Estúdio Bela Forma" (marca comercial).';
 
@@ -36,24 +34,6 @@ export function BusinessProfileSection({
   const example = descriptionExamples[draft.offerings[0] ?? 'in_person_services'];
   return (
     <PanelSection title="Seu negócio" data-business-card="profile">
-      {draft.services && (
-        <Question
-          id="wsStepHealth"
-          title={solo ? 'Você atua na área da saúde?' : 'O negócio é da área da saúde?'}
-          help={HEALTH_HELP}
-        >
-          <Choices
-            name="wsHealthMode"
-            value={draft.health}
-            options={[
-              { value: 'yes', label: 'Sim, é da área da saúde' },
-              { value: 'no', label: 'Não' },
-            ]}
-            onChange={(health) => set({ health })}
-          />
-        </Question>
-      )}
-
       {solo && (
         <Question
           id="soloIdentityModeGroup"

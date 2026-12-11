@@ -1,6 +1,7 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
 import type { PresetId } from './business-presets';
 import type { CatalogPriceType, GrowthAddonId, VerticalId } from './vertical-contract';
+import type { NicheAnswers } from './niche-pack-contract';
 
 export type SupportedChannel = 'whatsapp' | 'instagram';
 
@@ -424,16 +425,14 @@ export interface BotConfig {
   solo_break_enabled?: boolean;
   solo_break_start?: string;
   solo_break_end?: string;
-  doctor_name?: string;
-  doctor_cro?: string;
-  insurance?: string;
   address?: string;
   parking?: string;
   hours?: string;
   holiday_service?: boolean;
   delay_tolerance?: string;
-  clinical_rules?: string;
   allow_professional_choice?: boolean;
+  /** Respostas às perguntas do ramo (`src/shared/niche-packs.ts`), limpas pelo pacote. */
+  niche_answers?: NicheAnswers;
 }
 
 export interface ProfessionalRecord {

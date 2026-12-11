@@ -116,7 +116,12 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   sugeridas com duração e prazo de retorno, instruções da IA, casos graves, números do Início e
   conversas de teste. O ramo fica acima do modelo: `resolveNichePack(preset_id, niche_template)`
   devolve o ramo pronto quando ele combina com o modelo e, senão, o pacote básico do modelo
-  (sem perguntas). As respostas ficam em `business_profile.niche_answers`.
+  (sem perguntas). As respostas ficam em `business_profile.niche_answers`. Em Configurações, as
+  seções do pacote (`settingsSections`) aparecem entre o perfil e "Onde e quando"; o PATCH de
+  `/api/business/config` aceita `niche_answers`, limpo pelo pacote em `settleNicheAnswers`
+  (`src/account/workspace.ts`). Uma resposta que pede um modelo de `growsTo` (salão que passa a
+  vender produtos) faz o negócio crescer; outra troca de modelo é ignorada. A saúde vem do ramo
+  (`NichePack.health`), sem pergunta na tela.
 - Negócio novo nasce da criação pelo ramo (`src/app/business-creation.ts`, contrato em
   `src/app/business-creation-contract.ts`). O painel mostra só os ramos prontos; o dono escolhe um
   e responde as perguntas dele, o nome, se trabalha sozinho ou com equipe, o endereço e os
@@ -281,7 +286,7 @@ Todo identificador de código, coluna do schema, rota e campo de contrato segue 
 | Última mensagem da conversa | `last_body` (e `last_created_at`) | última mensagem | `last_message`, `last_message_at` |
 | Índice de mensagens | nomes em inglês (`idx_messages_*`) | — | `idx_messages_conversa` |
 
-Exceção documentada: termos do módulo opcional de saúde (`health: true`, `clinical_rules`, "Regras clínicas", "fotos clínicas") e menções a "clínica" como um exemplo entre vários segmentos ("salão, clínica, estúdio, aulas") são legítimos do produto; o proibido é tratar todo negócio como clínica (ex.: `clinica-sorriso`, "dados da clínica", "Paciente sem nome").
+Exceção documentada: termos do módulo opcional de saúde (`health: true`, "fotos clínicas") e menções a "clínica" como um exemplo entre vários segmentos ("salão, clínica, estúdio, aulas") são legítimos do produto; o proibido é tratar todo negócio como clínica (ex.: `clinica-sorriso`, "dados da clínica", "Paciente sem nome").
 
 ## Organização do código
 

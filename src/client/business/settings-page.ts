@@ -33,7 +33,7 @@ export async function loadWorkspaceSettingsView() {
     const ws = data.workspace;
     setBusinessWorkspaceMeta({
       name: ws.name || '',
-      health: ws.modules?.health === true,
+      presetId: ws.preset_id ?? null,
       services: ws.vertical !== 'store',
       vertical: ws.vertical,
       nicheTemplate: ws.niche_template ?? null,

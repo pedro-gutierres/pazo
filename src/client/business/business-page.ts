@@ -7,6 +7,7 @@ import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { loadSidebarWorkspaces } from '../core/workspaces';
 import { h } from 'preact';
+import type { PresetId } from '../../shared/business-presets';
 import type { BotConfig } from '../../shared/types';
 import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 import { configApi } from './config-api';
@@ -16,7 +17,6 @@ import {
   type BusinessMeta,
   businessPayload,
   draftFromConfig,
-  draftIsHealth,
   draftMissing,
   joinPt,
 } from './business-draft';
@@ -26,7 +26,7 @@ import { reportError } from '../core/report';
 
 // Página Configurações: o rascunho vive aqui, a tela (business-screen.tsx) só desenha.
 const root = dashboardMounts.businessSettingsRoot;
-let meta: BusinessMeta = { panelName: '', health: false };
+let meta: BusinessMeta = { panelName: '' };
 let config: BotConfig | null = null;
 let draft: BusinessDraft | null = null;
 /** A pessoa mexeu no formulário: dados que chegam depois não sobrescrevem o que ela digitou. */
@@ -41,6 +41,7 @@ function draw() {
   const effectiveMeta: BusinessMeta = {
     ...meta,
     vertical: meta.vertical ?? access?.vertical,
+    presetId: meta.presetId ?? access?.preset_id ?? null,
     nicheTemplate:
       meta.nicheTemplate !== undefined ? meta.nicheTemplate : (access?.niche_template ?? null),
     addons: meta.addons ?? access?.addons ?? [],
@@ -122,7 +123,7 @@ export async function loadBusinessConfig() {
 /** Chamado por `business/settings-page.ts` com os dados do negócio que não estão no `business_profile`. */
 export function setBusinessWorkspaceMeta(next: {
   name?: string;
-  health?: boolean;
+  presetId?: PresetId | null;
   services?: boolean;
   vertical?: VerticalId;
   nicheTemplate?: string | null;
@@ -130,7 +131,7 @@ export function setBusinessWorkspaceMeta(next: {
 }) {
   meta = {
     panelName: next.name ?? meta.panelName,
-    health: next.health ?? meta.health,
+    presetId: next.presetId !== undefined ? next.presetId : meta.presetId,
     services: next.services ?? meta.services,
     vertical: next.vertical ?? meta.vertical,
     nicheTemplate: next.nicheTemplate !== undefined ? next.nicheTemplate : meta.nicheTemplate,
@@ -160,10 +161,8 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
       throw new Error(data.error || 'Não foi possível salvar as configurações.');
     config = data.config;
     currentConfig.value = data.config;
-    meta = {
-      panelName: sent.panelName.trim() || meta.panelName,
-      health: draftIsHealth(sent),
-    };
+    // A resposta do ramo pode ter feito o negócio crescer (salão que passa a vender produtos).
+    meta = { ...meta, panelName: sent.panelName.trim() || meta.panelName, presetId: undefined };
     // Volta a ler o salvo, a não ser que a pessoa tenha mexido enquanto salvava.
     if (draft === sent) {
       dirty = false;

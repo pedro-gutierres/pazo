@@ -1,6 +1,4 @@
-import type { BotConfig } from '../../shared/types';
-
-export function buildSecuritySection(cfg: BotConfig, health: boolean): string[] {
+export function buildSecuritySection(health: boolean): string[] {
   const lines = [
     'SEGURANÇA E LIMITES',
     '- Não solicite CPF ou dados bancários pelo chat. Restrinja o atendimento aos assuntos do negócio.',
@@ -12,7 +10,6 @@ export function buildSecuritySection(cfg: BotConfig, health: boolean): string[] 
       '- Nunca dê diagnósticos, prescreva medicamentos ou prometa resultados clínicos.',
       '- Em casos de dor aguda, sangramento contínuo ou outros sinais de urgência, oriente atendimento urgente.',
     );
-    if (cfg.clinical_rules) lines.push(`- Regras clínicas: ${cfg.clinical_rules}`);
   }
   return lines;
 }

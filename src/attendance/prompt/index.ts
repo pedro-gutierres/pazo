@@ -84,15 +84,11 @@ export function buildSystemPromptParts(
   const channelLabel =
     channel === 'whatsapp' ? 'WhatsApp' : channel === 'instagram' ? 'Instagram Direct' : channel;
   const businessName = cfg.business_name || 'nosso negócio';
-  const doctorInfo =
-    health && cfg.doctor_name
-      ? ` sob responsabilidade de ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`
-      : '';
 
   const staticPrompt = [
-    ...buildVoiceSection(businessName, channelLabel, cfg.team_structure === 'solo', doctorInfo),
+    ...buildVoiceSection(businessName, channelLabel, cfg.team_structure === 'solo'),
     '',
-    ...buildSecuritySection(cfg, health),
+    ...buildSecuritySection(health),
     '',
     ...buildBusinessSection(cfg, context, canBookAny),
     ...buildCatalogSection(catalog, context, canBookAny, allFree),

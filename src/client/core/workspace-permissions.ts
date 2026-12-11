@@ -27,7 +27,7 @@ export function syncSettingsWarningBadge() {
     if (Array.isArray(currentAccess.value?.settings_missing)) {
       missing = currentAccess.value.settings_missing;
     } else if (currentConfig.value) {
-      missing = workspaceSettingsMissing(currentConfig.value, currentAccess.value?.modules);
+      missing = workspaceSettingsMissing(currentConfig.value);
     }
   }
   sidebarSettingsWarning.value =

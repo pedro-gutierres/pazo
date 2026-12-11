@@ -18,13 +18,17 @@ import {
 import type { BotConfig } from '../../src/shared/types';
 import { preactDom } from '../helpers/preact-dom';
 
-const meta: BusinessMeta = { panelName: 'Painel', health: false };
+const meta: BusinessMeta = {
+  panelName: 'Painel',
+  presetId: 'agenda_services',
+  nicheTemplate: null,
+};
 const draft = (patch: Partial<BusinessDraft> = {}, cfg: BotConfig | null = null) => ({
   ...draftFromConfig(cfg, meta),
   ...patch,
 });
 
-test('O rascunho lê o business_profile e volta para ele sem perder registro, convênio e grade', () => {
+test('O rascunho lê o business_profile e volta para ele sem perder as respostas do ramo e a grade', () => {
   const cfg: BotConfig = {
     business_name: 'Dra. Ana',
     business_description: 'Odontologia estética.',
@@ -44,36 +48,26 @@ test('O rascunho lê o business_profile e volta para ele sem perder registro, co
       endHour: '17',
       endMinute: '00',
     })),
-    doctor_cro: 'CRO-RJ 12345',
-    insurance: 'Atendemos planos e convênios: Amil, SulAmérica',
+    niche_answers: { insurance: true, insurance_names: 'Amil', council_number: 'CRO-RJ 12345' },
   };
-  const read = draftFromConfig(cfg, { ...meta, health: true });
-  assert.equal(read.health, 'yes');
+  const read = draftFromConfig(cfg, { ...meta, nicheTemplate: 'dentist' });
   assert.equal(read.businessName, '', 'marca pessoal usa o nome da pessoa');
   assert.deepEqual(read.parking, ['Estacionamento conveniado', 'Vaga própria']);
-  assert.equal(read.councilType, 'CRO');
-  assert.equal(read.councilState, 'RJ');
-  assert.equal(read.councilNumber, '12345');
-  assert.equal(read.insuranceMode, 'Atendemos planos e convênios');
-  assert.equal(read.insuranceNames, 'Amil, SulAmérica');
+  assert.deepEqual(read.nicheAnswers, cfg.niche_answers);
   assert.deepEqual(draftMissing(read), []);
 
   const payload = businessPayload(read);
   assert.equal(payload.business_name, 'Dra. Ana');
   assert.equal(payload.workspace_name, 'Painel');
-  assert.equal(payload.health, true);
-  assert.equal(payload.doctor_name, 'Dra. Ana');
-  assert.equal(payload.doctor_cro, 'CRO-RJ 12345');
-  assert.equal(payload.insurance, 'Atendemos planos e convênios: Amil, SulAmérica');
+  assert.deepEqual(payload.niche_answers, cfg.niche_answers);
   assert.equal(payload.parking, 'Estacionamento conveniado | Vaga própria');
   assert.equal(payload.service_location_details, 'No endereço do negócio.');
   assert.deepEqual(payload.schedule_days, cfg.schedule_days);
+  for (const key of ['health', 'doctor_name', 'doctor_cro', 'insurance', 'clinical_rules'])
+    assert.equal(Object.hasOwn(payload, key), false, key);
 
-  // Sem um tipo de serviço, a saúde some do envio, mesmo marcada antes.
-  const products = businessPayload({ ...read, services: false, offerings: ['digital_products'] });
-  assert.equal(products.health, false);
-  for (const key of ['doctor_name', 'doctor_cro', 'insurance', 'team_structure', 'offerings'])
-    assert.equal(Object.hasOwn(products, key), false, key);
+  // Sem respostas do ramo, nada de niche_answers no envio.
+  assert.equal(Object.hasOwn(businessPayload(draft()), 'niche_answers'), false);
 });
 
 test('Loja salva endereço e entrega sem pedir classificação das ofertas', () => {
@@ -163,8 +157,7 @@ test('A tela adapta os campos à pessoa da Agenda e aos itens do Catálogo', () 
   try {
     for (const id of ['wsStepTeam', 'wsStepOfferings', 'wsStepInPerson', 'wsStepDelivery'])
       assert.equal(dom.byId(id), null);
-    assert.match(dom.byId('wsStepHealth').textContent, /Você atua na área da saúde\?/);
-    assert.ok(dom.byId('wsStepHealth').querySelector('[data-pazo-help]'));
+    assert.equal(dom.byId('wsStepHealth'), null, 'saúde vem do ramo, não de pergunta');
     assert.match(dom.byId('cfgBusinessDescription').placeholder, /Estúdio de pilates/);
     assert.equal(dom.byId('cfgBusinessName'), null, 'marca pessoal não pede nome de marca');
     dom.pick('wsSoloIdentityMode', 'brand');
@@ -201,35 +194,66 @@ test('A tela adapta os campos à pessoa da Agenda e aos itens do Catálogo', () 
   }
 });
 
-test('Saúde da equipe pede responsável e registro; convênios só pedem nomes quando atende planos', () => {
-  const dom = screen(
-    draft({
-      team: 'team',
-      offerings: ['online_services'],
-      health: 'yes',
-      businessName: 'Clínica Vida',
-      description: 'Psicologia.',
-    }),
+test('dentista vê convênio e CRO, salão não vê', () => {
+  const base = draft({ team: 'team', businessName: 'Sorriso', description: 'Odontologia.' });
+  const dentist = screen(
+    { ...base, nicheAnswers: { insurance: false } },
+    { nicheTemplate: 'dentist' },
   );
   try {
-    const health = dom.container.querySelector('[data-business-card="health"]')!;
-    assert.match(health.textContent!, /Responsável técnico/);
-    assert.equal(dom.byId('trainingCouncilState'), null);
-    assert.equal(dom.byId('trainingInsuranceNames'), null);
-    dom.byId('trainingCouncilType').value = 'CRM';
-    dom
-      .byId('trainingCouncilType')
-      .dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    assert.equal(dom.value().councilType, 'CRM');
-    assert.ok(dom.byId('trainingCouncilState'));
-    assert.ok(dom.byId('trainingCouncilNumber'));
-    dom.byId('trainingInsuranceMode').value = 'Atendemos planos e convênios';
-    dom
-      .byId('trainingInsuranceMode')
-      .dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    assert.ok(dom.byId('trainingInsuranceNames'));
-    dom.pick('wsHealthMode', 'no');
-    assert.equal(dom.container.querySelector('[data-business-card="health"]'), null);
+    const sections = () =>
+      Array.from(dentist.container.querySelectorAll('[data-niche-section]'), (el) =>
+        el.getAttribute('data-niche-section'),
+      );
+    assert.deepEqual(sections(), ['insurance', 'visits', 'responsible']);
+    assert.ok(dentist.byId('niche-council_number'));
+    assert.equal(dentist.byId('niche-insurance_names'), null, 'sem convênio, não pede nomes');
+    dentist.pick('niche-insurance', 'yes');
+    assert.equal(dentist.value().nicheAnswers.insurance, true);
+    assert.ok(dentist.byId('niche-insurance_names'));
+    dentist.byId('niche-council_number').value = 'CRO-SP 1';
+    dentist
+      .byId('niche-council_number')
+      .dispatchEvent(new dentist.window.Event('input', { bubbles: true }));
+    assert.equal(dentist.value().nicheAnswers.council_number, 'CRO-SP 1');
+    // Ordem: nome no painel, perfil, seções do ramo e só depois a operação.
+    const cards = Array.from(dentist.container.querySelectorAll('[data-business-card]'), (el) =>
+      el.getAttribute('data-business-card'),
+    );
+    assert.ok(cards.indexOf('profile') < cards.indexOf('niche-insurance'));
+    assert.ok(cards.indexOf('niche-responsible') < cards.indexOf('operation'));
+  } finally {
+    dentist.cleanup();
+  }
+  const salon = screen(base, { nicheTemplate: 'salon' });
+  try {
+    assert.equal(salon.container.querySelector('[data-niche-section="insurance"]'), null);
+    assert.equal(salon.byId('niche-council_number'), null);
+    assert.ok(salon.container.querySelector('[data-niche-section="products"]'));
+  } finally {
+    salon.cleanup();
+  }
+});
+
+test('negócio com niche_template antigo abre com o pacote básico, sem erro', () => {
+  const dom = screen(draft({ team: 'team' }), { nicheTemplate: 'health_clinic' });
+  try {
+    assert.equal(dom.container.querySelector('[data-niche-section]'), null);
+    assert.ok(dom.container.querySelector('[data-business-card="profile"]'));
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('pizzaria continua vendo entrega e retirada', () => {
+  const dom = screen(draft({ team: 'team', services: false, offerings: ['physical_products'] }), {
+    presetId: 'orders_menu',
+    vertical: 'orders',
+    services: false,
+  });
+  try {
+    assert.equal(dom.container.querySelector('[data-niche-section]'), null);
+    assert.ok(dom.byId('cfgDeliveryDetails'));
   } finally {
     dom.cleanup();
   }

@@ -179,6 +179,7 @@ export {
   firstOwnedWorkspace,
   getWorkspaceDetails,
   growWorkspace,
+  settleNicheAnswers,
   listUserWorkspaces,
   rebuildEmptyWorkspace,
   updateWorkspace,

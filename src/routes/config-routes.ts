@@ -26,6 +26,7 @@ import {
   normalizeBusinessSchedule,
   parseWorkspaceModules,
   patchTenantConfig,
+  settleNicheAnswers,
   splitWorkspaceFields,
   tenantConfig,
   type BusinessConfigPatch,
@@ -107,6 +108,13 @@ export async function handleConfigRoutes(
     try {
       if (business) {
         normalizeBusinessSchedule(business.config);
+        if (business.config.niche_answers)
+          business.config.niche_answers = await settleNicheAnswers(
+            env.DB,
+            auth.tenant,
+            auth.session.userId,
+            business.config.niche_answers,
+          );
       }
       let guard: ChannelConfigGuard | undefined;
       if (area === 'channel') {
@@ -199,8 +207,7 @@ export async function handleConfigRoutes(
           (Object.hasOwn(patch, 'hours_mode') || Object.hasOwn(patch, 'schedule_days'))
         ) {
           const isHealth =
-            auth.tenant.vertical !== 'store' &&
-            (workspace.health ?? parseWorkspaceModules(auth.tenant).health === true);
+            auth.tenant.vertical !== 'store' && parseWorkspaceModules(auth.tenant).health === true;
           soloProfessionalId = await syncSoloProfessional(env.DB, tenantId, config, isHealth);
         }
         return jsonResponse({

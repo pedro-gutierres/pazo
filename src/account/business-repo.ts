@@ -10,7 +10,6 @@ import { parseTenantConfig } from './tenant-config';
 /** Nome no painel e módulo de saúde, salvos junto com a página Configurações. */
 export interface BusinessWorkspacePatch {
   name?: string;
-  health?: boolean;
 }
 
 export async function patchTenantConfig(
@@ -28,14 +27,12 @@ export async function patchTenantConfig(
     throw new Error('O nome do negócio deve ter entre 2 e 120 caracteres.');
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await db
-      .prepare(`SELECT name,business_profile,niche_template,vertical,
+      .prepare(`SELECT name,business_profile,
         ${activePeopleCountSql('tenants.id')} AS active_people_count FROM tenants WHERE id=?1`)
       .bind(tenantId)
       .first<{
         name: string;
         business_profile: string;
-        niche_template: string | null;
-        vertical: string;
         active_people_count: number;
       }>();
     if (!row) throw new Error('Negócio não encontrado.');
@@ -59,24 +56,10 @@ export async function patchTenantConfig(
         ? next.business_name.trim()
         : row.name;
     next.business_name = businessName;
-    const canOfferServices = row.vertical !== 'store';
-    const nextNiche =
-      workspace.health === true && canOfferServices
-        ? 'health_clinic'
-        : workspace.health === false && row.niche_template === 'health_clinic'
-          ? null
-          : row.niche_template;
     const result = await db
-      .prepare(`UPDATE tenants SET business_profile=?1,niche_template=?5,name=COALESCE(?6,name)
-      WHERE id=?2 AND business_profile=?3 AND niche_template IS ?4`)
-      .bind(
-        JSON.stringify(next),
-        tenantId,
-        row.business_profile,
-        row.niche_template,
-        nextNiche,
-        workspace.name?.trim() ?? null,
-      )
+      .prepare(`UPDATE tenants SET business_profile=?1,name=COALESCE(?4,name)
+      WHERE id=?2 AND business_profile=?3`)
+      .bind(JSON.stringify(next), tenantId, row.business_profile, workspace.name?.trim() ?? null)
       .run();
     if ((result.meta?.changes ?? 0) === 1)
       return {

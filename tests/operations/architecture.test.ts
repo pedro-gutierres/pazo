@@ -944,7 +944,7 @@ function collectMetrics() {
   }
 
   // 5. Vocabulário proibido pelo glossário (docs/architecture.md#vocabulário) e identificadores em PT-BR
-  // Exclui termos legítimos do módulo de saúde (clinical_rules, "regras clínicas", "fotos clínicas",
+  // Exclui termos legítimos do módulo de saúde ("fotos clínicas",
   // "estética clínica", "psicóloga clínica"), o exemplo multi-segmento "salão, clínica, estúdio",
   // o adjetivo "experiente e paciente" no suporte e o padrão de redação de PII em text.ts.
   const clinicRe =

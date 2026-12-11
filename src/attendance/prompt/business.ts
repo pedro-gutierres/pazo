@@ -93,11 +93,6 @@ export function buildBusinessSection(
   if (cfg.online_service_details?.trim())
     lines.push(`- Atendimento online e abrangência: ${cfg.online_service_details.trim()}`);
 
-  if (health && cfg.doctor_name) {
-    lines.push(
-      `- Responsável Técnico: ${cfg.doctor_name}${cfg.doctor_cro ? ` (${cfg.doctor_cro})` : ''}`,
-    );
-  }
   if (cfg.address) lines.push(`- Endereço: ${cfg.address}`);
   if (cfg.address && cfg.parking) lines.push(`- Como chegar e estacionar: ${cfg.parking}`);
   if (cfg.delivery_details?.trim())
@@ -128,7 +123,6 @@ export function buildBusinessSection(
   }
   if (cfg.delay_tolerance && offersServices(cfg) && !scheduling)
     lines.push(`- Tolerância para atrasos: ${cfg.delay_tolerance}`);
-  if (health && cfg.insurance) lines.push(`- Convênios / Planos / Reembolso: ${cfg.insurance}`);
 
   const allowCatalogActions = context?.allowCatalogActions === true;
   const catalog = context?.catalog ?? [];
