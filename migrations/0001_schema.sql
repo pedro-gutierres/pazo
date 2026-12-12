@@ -307,6 +307,19 @@ CREATE TABLE attendance_product_requests (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (tenant_id, conversation_id)
 );
+-- Dúvidas que a IA não soube responder: o dono responde no Início e a resposta vai ao cliente.
+CREATE TABLE attendance_owner_questions (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  answer TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','expired')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  answered_at TEXT
+);
+CREATE INDEX idx_attendance_owner_questions_open
+  ON attendance_owner_questions(tenant_id, status, created_at);
 CREATE TABLE agenda_config (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),

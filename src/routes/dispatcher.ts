@@ -18,6 +18,7 @@ import { handleIntegrationsRoutes, isIntegrationsUrl } from './integrations-rout
 import { handleMercadoPagoWebhook } from './integrations-webhook-routes';
 import { handleMediaRoutes } from './media-routes';
 import { handleOrdersRoutes } from './orders-routes';
+import { handleOwnerQuestionsRoutes } from './owner-questions-routes';
 import { handleQuotesRoutes } from './quotes-routes';
 import { handleOverviewRoutes } from './overview-routes';
 import { handleMainOnlyPageRoutes, handlePageRoutes } from './pages-routes';
@@ -148,6 +149,9 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   ),
   route('orders', 'main_and_team', prefix('/api/orders'), (c) =>
     handleOrdersRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('owner_questions', 'main_and_team', prefix('/api/owner-questions'), (c) =>
+    handleOwnerQuestionsRoutes(c.request, c.env, c.url, c.portal),
   ),
   route('quotes', 'main_and_team', prefix('/api/quotes'), (c) =>
     handleQuotesRoutes(c.request, c.env, c.url, c.portal),

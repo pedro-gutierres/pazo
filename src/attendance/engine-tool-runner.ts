@@ -386,7 +386,8 @@ export async function executeEngineTool(
 
     case 'transferir_para_equipe': {
       const reason = cleanString(args.reason, 240).replace(/[\r\n]+/g, ' ');
-      const isSupport = args.support === true;
+      const grave = args.grave === true;
+      const isSupport = args.support === true || grave;
       if (!reason) {
         isError = true;
         payload = {
@@ -426,9 +427,10 @@ export async function executeEngineTool(
 
       state.handoff = reason;
       if (!canCommercialHandoff) state.supportHandoff = true;
+      if (grave) await runtime.notifyGrave?.(reason);
       state.simulationAction = 'handoff';
 
-      if (isSupport && attendance.unfilled_fallback === 'contato_suporte') {
+      if (isSupport && !grave && attendance.unfilled_fallback === 'contato_suporte') {
         const support = fallback(reason);
         state.canonicalReply ??= support.reply;
         if (support.link) state.followUpLink = safeLink(support.link);
@@ -468,6 +470,26 @@ export async function executeEngineTool(
         product_name: claim.product_name,
         message:
           'Aviso registrado para a equipe conferir. Agradeça e diga que a equipe vai conferir o pagamento e avisar. Não diga que o pagamento foi confirmado.',
+      };
+      break;
+    }
+
+    case 'perguntar_ao_dono': {
+      const question = cleanString(args.question, 300).replace(/[\r\n]+/g, ' ');
+      if (!question) {
+        isError = true;
+        payload = {
+          ok: false,
+          error: 'question_required',
+          message: 'Escreva a dúvida em uma frase.',
+        };
+        break;
+      }
+      await runtime.askOwner?.(question);
+      payload = {
+        ok: true,
+        message:
+          'Pergunta enviada ao dono. Diga ao contato que vai confirmar e volta a falar com ele por aqui, e continue ajudando no que já sabe. Não pause nem encaminhe a conversa.',
       };
       break;
     }

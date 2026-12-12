@@ -1369,6 +1369,9 @@ test('3-screen independent configuration generates accurate prompt', async () =>
   assert.ok(fullPrompt.includes('Sim, no subsolo com manobrista.'));
   assert.ok(fullPrompt.includes('responda com a resposta cadastrada'));
   assert.ok(fullPrompt.includes('vem antes de qualquer encaminhamento'));
-  assert.ok(fullPrompt.includes('não é motivo para encaminhar na primeira mensagem'));
+  assert.ok(fullPrompt.includes('chame perguntar_ao_dono'));
+  assert.ok(
+    fullPrompt.includes('Falta de informação nunca é motivo para chamar transferir_para_equipe'),
+  );
   assert.ok(fullPrompt.includes('Sempre mencione o café na recepção.'));
 });

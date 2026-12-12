@@ -36,6 +36,7 @@ import { validLocalDate } from '../shared/dates';
 import type { ChannelReplyJob, Env, ProfessionalRecord, Tenant } from '../shared/types';
 import type { AttendanceRuntime, MeetingProposalOutcome } from './engine';
 import { saveQualification } from './qualification-repo';
+import { notifyGraveCase, recordOwnerQuestion } from './owner-questions';
 import { recordProductRequest } from './simulation-repo';
 
 const SCHEDULING_UNAVAILABLE = 'A equipe pode ajudar com horários e disponibilidade por aqui.';
@@ -372,6 +373,13 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
         await recordReplyOptOut(env.DB, job, run);
       }
     },
+
+    askOwner: async (question) => {
+      await recordOwnerQuestion(env.DB, tenant.id, job.conversationId, question);
+    },
+
+    notifyGrave: (reason) =>
+      notifyGraveCase(env, tenant.id, job.conversationId, reason, replyKey(job)),
 
     ...(canGrowPreset(tenant.preset_id, 'agenda_services_products')
       ? { recordProductRequest: () => recordProductRequest(env.DB, tenant.id, job.conversationId) }

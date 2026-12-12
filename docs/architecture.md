@@ -149,6 +149,13 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   produção e só nos negócios que podem crescer, a IA tem a ferramenta silenciosa
   `anotar_pedido_de_produto`, que grava uma linha por conversa em `attendance_product_requests`
   (dono: `attendance`). Trocar o jeito de fechar continua sendo outro negócio.
+- Quando a IA não sabe algo, ela chama `perguntar_ao_dono` e a conversa segue sem pausar: a dúvida
+  fica em `attendance_owner_questions` (dono: `attendance`) e o dono responde no Início
+  (`POST /api/owner-questions/:id/answer`, em `src/app/owner-answers.ts`). Com a janela de 24h
+  aberta, a resposta vai ao cliente como aviso do negócio e entra no histórico da IA; fechada, a
+  pergunta expira e o Início pede para abrir a conversa. Só o pedido de uma pessoa e os casos
+  graves do ramo usam `transferir_para_equipe`, que pausa; com `grave=true`, o dono também
+  recebe o e-mail "Um cliente precisa de você agora".
 - A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio

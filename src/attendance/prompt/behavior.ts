@@ -54,36 +54,23 @@ export function buildBehaviorSection(
   const isSolo = cfg.team_structure === 'solo';
   const isOnlineOnly = offers(cfg, 'online_services') && !offers(cfg, 'in_person_services');
   const humanTarget = isSolo ? 'o responsável pelo atendimento' : 'a equipe';
-  const humanOwner = isSolo ? 'do responsável' : 'da equipe';
   const evaluationLabel = isOnlineOnly ? 'avaliação' : 'avaliação presencial';
 
   lines.push(
     '',
     'QUANDO VOCÊ NÃO SOUBER A RESPOSTA (INFORMAÇÃO NÃO CADASTRADA)',
     '- Não invente nem chute. Antes de encaminhar, ajude com o que está cadastrado (base de conhecimento, catálogo e dados do negócio) e, se a pergunta for vaga, faça uma pergunta para entender o que a pessoa procura.',
-    '- Uma informação que falta não é motivo para encaminhar na primeira mensagem. Encaminhe por falta de informação só quando a pessoa aceitar a oferta de falar com alguém, pedir para falar com uma pessoa ou insistir na mesma dúvida depois dessa oferta.',
   );
-  if (attendance.unfilled_fallback === 'aguardar_especialista') {
-    const hoursRef =
-      cfg.team_structure === 'team'
-        ? 'horários de atendimento cadastrados na agenda da equipe'
-        : cfg.hours || 'horário de atendimento cadastrado';
+  if (attendance.unfilled_fallback === 'contato_suporte') {
     lines.push(
-      `- Se mesmo assim não tiver a resposta, diga com naturalidade que não tem essa informação aqui e ofereça chamar ${isSolo ? 'o responsável' : 'alguém da equipe'}. Ao encaminhar, verifique o horário de atendimento ${humanOwner} (${hoursRef}):`,
-      isSolo
-        ? '- Se estiver dentro do horário de atendimento, peça para o cliente aguardar no mesmo chat porque o responsável vai esclarecer a dúvida e chame transferir_para_equipe.'
-        : '- Se estiver dentro do horário comercial, peça para o cliente aguardar no mesmo chat porque um especialista vai esclarecer a dúvida e chame transferir_para_equipe.',
-      isSolo
-        ? '- Se estiver fora do horário de atendimento, explique ao cliente o horário informado, diga que o responsável retornará em breve, e chame transferir_para_equipe.'
-        : '- Se estiver fora do horário comercial, explique ao cliente que o suporte especializado funciona durante o horário comercial informado, que uma pessoa da equipe entrará em contato em breve, e chame transferir_para_equipe.',
-    );
-  } else if (attendance.unfilled_fallback === 'contato_suporte') {
-    lines.push(
+      '- Uma informação que falta não é motivo para encaminhar na primeira mensagem. Encaminhe por falta de informação só quando a pessoa aceitar a oferta de falar com alguém, pedir para falar com uma pessoa ou insistir na mesma dúvida depois dessa oferta.',
       '- Se mesmo assim não tiver a resposta, ofereça o contato do suporte. Quando a pessoa aceitar, pedir uma pessoa ou insistir, chame transferir_para_equipe com support=true e um resumo curto da dúvida em reason. O servidor monta a orientação de suporte.',
     );
   } else {
+    const owner = isSolo ? 'o responsável' : 'a equipe';
     lines.push(
-      `- Oriente a pessoa a falar com ${isSolo ? 'o responsável pelo atendimento' : 'a equipe humana'} quando uma informação não estiver cadastrada.`,
+      `- Se mesmo assim não tiver a resposta, diga com naturalidade que vai confirmar com ${owner} e chame perguntar_ao_dono com a dúvida em uma frase. A conversa continua com você: siga ajudando no que já sabe, e a resposta chega por aqui.`,
+      '- Falta de informação nunca é motivo para chamar transferir_para_equipe. Use-a só nos encaminhamentos previstos: pedido para falar com uma pessoa, caso grave do negócio ou o que a regra do atendimento mandar.',
     );
   }
 

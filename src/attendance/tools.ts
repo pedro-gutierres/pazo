@@ -260,6 +260,23 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     },
   });
 
+  tools.push({
+    name: 'perguntar_ao_dono',
+    description:
+      'Quando você não sabe responder algo sobre o negócio, pergunta ao dono sem parar o atendimento. Diga ao contato que vai confirmar e continue ajudando no que já sabe; a resposta do dono chega na conversa.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        question: {
+          type: 'string',
+          description:
+            'A dúvida do contato em uma frase, como o dono vai ler (ex.: "Aceita Unimed?").',
+        },
+      },
+      required: ['question'],
+    },
+  });
+
   if (!simulation && options.productRequests) {
     tools.push({
       name: 'anotar_pedido_de_produto',
@@ -300,6 +317,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           ...options.registeredTools,
           'consultar_catalogo',
           'transferir_para_equipe',
+          'perguntar_ao_dono',
           'registrar_crm',
           'anotar_pedido_de_produto',
         ]);

@@ -380,6 +380,14 @@ const EXCEPTIONS: TenantScopeException[] = [
       'reconcileOfferMigrations relê a migração por id sob withBillingLock(env, row.tenant_id).',
   },
   {
+    file: 'src/attendance/owner-questions-repo.ts',
+    snippet:
+      'SELECT u.email, u.slug AS owner_slug, t.slug AS workspace_slug, t.name AS workspace_name FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=?1',
+    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
+    reason:
+      'graveNoticeTarget lê o titular owner_user_id do próprio tenant para o e-mail de caso grave.',
+  },
+  {
     file: 'src/billing/plans-repo.ts',
     snippet:
       "UPDATE users SET plan_tier='free',plan_offer_id=NULL,commercial_status='free',auto_renew=0 WHERE id=COALESCE(?2,(SELECT owner_user_id FROM tenants WHERE id=?1))",
@@ -1252,7 +1260,7 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 72);
+  assert.equal(tenantTables.size, 73);
   for (const required of [
     'agenda_config',
     'agenda_attendance',
@@ -1260,6 +1268,7 @@ test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceç
     'agenda_service_details',
     'appointments',
     'attendance_settings',
+    'attendance_owner_questions',
     'business_addons',
     'business_people',
     'catalog_items',
