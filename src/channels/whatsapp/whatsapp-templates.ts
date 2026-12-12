@@ -10,7 +10,7 @@ export const PAZO_TEMPLATE_LANGUAGE = 'pt_BR';
 
 export const PAZO_TEMPLATES = {
   pazo_pos_atendimento: {
-    body: 'Oi, {{1}}! Como foi o seu atendimento de {{2}} ontem? Se algo não ficou bom, é só responder aqui.',
+    body: 'Oi, {{1}}! Como foi o seu atendimento de {{2}}? Se algo não ficou bom, é só responder aqui.',
     examples: ['Marina', 'Limpeza'],
   },
   pazo_retorno: {
@@ -73,7 +73,15 @@ export async function pazoTemplateReady(
     const template = data?.data?.find(
       (item) => item.name === name && item.language === PAZO_TEMPLATE_LANGUAGE,
     );
-    if (template) return template.status === 'APPROVED';
+    if (template) {
+      // Em revisão, espera; recusado ou pausado pela Meta não sai até alguém olhar.
+      if (template.status !== 'APPROVED' && template.status !== 'PENDING')
+        logWarn('PAZO_TEMPLATE_NOT_APPROVED', {
+          channel: 'whatsapp',
+          details: { template: name, status: template.status ?? 'unknown' },
+        });
+      return template.status === 'APPROVED';
+    }
     const definition = PAZO_TEMPLATES[name];
     const created = await request(graph(env, `${encodeURIComponent(wabaId)}/message_templates`), {
       method: 'POST',

@@ -8,7 +8,8 @@ import type { WorkspaceHome } from '../../src/app/workspace-home-contract';
 import { BUSINESS_PRESETS, canGrowPreset, PRESET_IDS } from '../../src/shared/business-presets';
 import { buildWorkspaceSidebarZones } from '../../src/client/core/sidebar-items';
 import { closeDayBlock } from '../../src/client/home/home-actions';
-import { homeQuickActions } from '../../src/app/workspace-home';
+import { homeQuickActions, loadWorkspaceHome } from '../../src/app/workspace-home';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { recordOwnerQuestion } from '../../src/attendance/owner-questions';
 import { resolveNichePack } from '../../src/shared/niche-packs';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
@@ -271,6 +272,28 @@ test('pergunta aberta aparece em Pede você', async (t) => {
     { id: id!, question: 'Aceita Unimed?', contact_name: 'Marina' },
   ]);
   assert.ok(data.pending.some((item) => item.id === 'owner_questions' && item.count === 1));
+});
+
+test('Pede você fica só com quem cuida do negócio', async (t) => {
+  const { db, env, owner } = await tenantAccessFixture(t);
+  const accountId = connectWhatsAppFixture(db.sqlite, owner.id, {
+    phone: '5511999990002',
+    token: 'enc',
+  });
+  db.sqlite.exec(`
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id)
+      VALUES('conv-m','${owner.id}','whatsapp',${accountId},'5511888880001');
+  `);
+  await recordOwnerQuestion(env.DB, owner.id, 'conv-m', 'Aceita Unimed?');
+  const tenant = (await getTenantById(env.DB, owner.id))!;
+  const member = await loadWorkspaceHome(env, tenant, 1, false);
+  assert.deepEqual(member.owner_questions, []);
+  assert.equal(
+    member.pending.some((item) => item.id === 'owner_questions'),
+    false,
+  );
+  const manager = await loadWorkspaceHome(env, tenant, 1, true);
+  assert.equal(manager.owner_questions.length, 1);
 });
 
 test('membro da equipe não vê ajustes rápidos', () => {

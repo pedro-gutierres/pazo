@@ -171,8 +171,11 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   `pazo_confirmacao_vespera` quando ele está aprovado e o texto livre enquanto não está. Os três
   modelos (`src/channels/whatsapp/whatsapp-templates.ts`, categoria UTILITY, pt_BR) são criados no
   WABA do negócio na primeira vez que fazem falta; até a Meta aprovar, o envio espera a próxima
-  rodada (o "como foi?" olha até 3 dias para trás). O Início conta em `returns_booked` quem marcou
-  até 14 dias depois do aviso.
+  rodada (o "como foi?" olha até 3 dias para trás); modelo recusado ou pausado pela Meta fica no
+  log `PAZO_TEMPLATE_NOT_APPROVED`. Quem pediu para não receber mensagens não ganha o "como foi?".
+  O cron percorre tudo em páginas; "como foi?" sem resposta em 3 dias e retorno aceito que não saiu
+  em 14 dias do prazo deixam de valer. O Início conta em `returns_booked` quem marcou até 14 dias
+  depois do aviso; "Pede você" aparece só para quem cuida do negócio.
 - A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio

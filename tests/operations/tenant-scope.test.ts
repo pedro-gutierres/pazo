@@ -380,6 +380,14 @@ const EXCEPTIONS: TenantScopeException[] = [
       'reconcileOfferMigrations relê a migração por id sob withBillingLock(env, row.tenant_id).',
   },
   {
+    file: 'src/agenda/returns-repo.ts',
+    snippet:
+      "UPDATE agenda_returns SET status='canceled' WHERE (status='checkin_sent' AND julianday(checkin_sent_at) < julianday(?1) - ${...}) OR (status='consented' AND due_on < date(?1, '-${...} days'))",
+    category: 'rotina de manutenção ou fila sobre todos os negócios',
+    reason:
+      'expireReturns encerra, uma vez por dia, "como foi?" sem resposta e retornos vencidos de todos os negócios.',
+  },
+  {
     file: 'src/attendance/owner-questions-repo.ts',
     snippet:
       'SELECT u.email, u.slug AS owner_slug, t.slug AS workspace_slug, t.name AS workspace_name FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=?1',

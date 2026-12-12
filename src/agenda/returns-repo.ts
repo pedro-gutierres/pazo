@@ -32,6 +32,7 @@ export interface ReturnCandidate extends ReturnDelivery {
   contact_id: string | null;
   origin_conversation_id: string | null;
   return_after_days: number;
+  opted_out: number;
 }
 
 export interface DueReturn extends ReturnDelivery {
@@ -55,14 +56,28 @@ const deliveryFields = `a.tenant_id, a.contact_name, a.contact_phone, a.origin_c
   COALESCE(ct_appt.whatsapp_bsuid, ct_appt.phone, ct.whatsapp_bsuid, ct.phone) AS origin_recipient`;
 
 export const RETURN_BATCH = 200;
+/** Dias em que o "como foi?" espera a resposta do cliente. */
+export const CHECKIN_OPEN_DAYS = 3;
+/** Dias depois do prazo em que o aviso de retorno ainda pode sair. */
+export const DUE_GRACE_DAYS = 14;
 
-/** Horários concluídos (ou faltas) entre `fromDay` e `toDay` com prazo de retorno e sem linha. */
-export async function listReturnCandidates(db: D1Database, fromDay: string, toDay: string) {
-  // LIMIT: lote por rodada do cron; o que sobrar entra na rodada seguinte.
+/**
+ * Horários concluídos (ou faltas) entre `fromDay` e `toDay` com prazo de retorno e sem linha,
+ * em páginas por id (`afterId`) para o cron percorrer todos.
+ */
+export async function listReturnCandidates(
+  db: D1Database,
+  fromDay: string,
+  toDay: string,
+  afterId: number,
+  batch = RETURN_BATCH,
+) {
+  // LIMIT: página do cron; quem chama pede a próxima a partir do último id.
   const { results } = await db
     .prepare(
       `SELECT a.id, a.status, a.scheduled_at, a.service_id, a.service_name, a.contact_id,
-         a.origin_conversation_id, d.return_after_days, ${deliveryFields}
+         a.origin_conversation_id, d.return_after_days,
+         COALESCE(c.followup_opt_out, 0) AS opted_out, ${deliveryFields}
        FROM appointments a
        INNER JOIN agenda_service_details d ON d.tenant_id = a.tenant_id AND d.item_id = a.service_id
        ${deliveryJoins}
@@ -70,9 +85,10 @@ export async function listReturnCandidates(db: D1Database, fromDay: string, toDa
          AND a.status IN ('completed','no_show')
          AND substr(a.scheduled_at, 1, 10) BETWEEN ?1 AND ?2
          AND NOT EXISTS (SELECT 1 FROM agenda_returns r WHERE r.appointment_id = a.id)
-       ORDER BY a.scheduled_at, a.id LIMIT ${RETURN_BATCH}`,
+         AND a.id > ?3
+       ORDER BY a.id LIMIT ?4`,
     )
-    .bind(fromDay, toDay)
+    .bind(fromDay, toDay, afterId, batch)
     .all<ReturnCandidate>();
   return results;
 }
@@ -137,15 +153,24 @@ export function openReturnCheckin(db: D1Database, tenantId: string, conversation
          CAST(round(julianday(r.due_on) - julianday(substr(a.scheduled_at, 1, 10))) AS INTEGER) AS days
        FROM agenda_returns r JOIN appointments a ON a.id = r.appointment_id
        WHERE r.tenant_id=?1 AND r.conversation_id=?2 AND r.status='checkin_sent'
+         AND julianday(r.checkin_sent_at) >= julianday('now') - ${CHECKIN_OPEN_DAYS}
        ORDER BY r.id DESC LIMIT 1`,
     )
     .bind(tenantId, conversationId)
     .first<{ service_name: string | null; days: number }>();
 }
 
-/** Retornos aceitos cujo prazo chegou, com o aviso de que o cliente já marcou o mesmo serviço. */
-export async function listDueReturns(db: D1Database, today: string) {
-  // LIMIT: lote por rodada do cron; o que sobrar entra na rodada seguinte.
+/**
+ * Retornos aceitos cujo prazo chegou, com o aviso de que o cliente já marcou o mesmo serviço,
+ * em páginas por id (`afterId`).
+ */
+export async function listDueReturns(
+  db: D1Database,
+  today: string,
+  afterId: number,
+  batch = RETURN_BATCH,
+) {
+  // LIMIT: página do cron; quem chama pede a próxima a partir do último id.
   const { results } = await db
     .prepare(
       `SELECT r.id, r.service_name, ${deliveryFields},
@@ -158,10 +183,10 @@ export async function listDueReturns(db: D1Database, today: string) {
        FROM agenda_returns r
        INNER JOIN appointments a ON a.id = r.appointment_id
        ${deliveryJoins}
-       WHERE t.active = 1 AND r.status = 'consented' AND r.due_on <= ?1
-       ORDER BY r.due_on, r.id LIMIT ${RETURN_BATCH}`,
+       WHERE t.active = 1 AND r.status = 'consented' AND r.due_on <= ?1 AND r.id > ?2
+       ORDER BY r.id LIMIT ?3`,
     )
-    .bind(today)
+    .bind(today, afterId, batch)
     .all<DueReturn>();
   return results;
 }
@@ -192,3 +217,19 @@ export const returnsBookedSql = (tenantExpr: string) =>
      AND julianday(ra.created_at) <= julianday(rr.reminded_at) + 14
    WHERE rr.tenant_id = ${tenantExpr} AND rr.status = 'reminded'
      AND julianday(rr.reminded_at) >= julianday('now') - 30)`;
+
+/**
+ * Limpeza diária de todos os negócios: "como foi?" sem resposta em 3 dias e retorno aceito que não
+ * saiu em 14 dias do prazo (modelo recusado, negócio parado) deixam de valer.
+ */
+export async function expireReturns(db: D1Database, today: string) {
+  await db
+    .prepare(
+      `UPDATE agenda_returns SET status='canceled'
+       WHERE (status='checkin_sent'
+           AND julianday(checkin_sent_at) < julianday(?1) - ${CHECKIN_OPEN_DAYS})
+         OR (status='consented' AND due_on < date(?1, '-${DUE_GRACE_DAYS} days'))`,
+    )
+    .bind(today)
+    .run();
+}

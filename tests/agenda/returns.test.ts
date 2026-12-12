@@ -9,7 +9,8 @@ import { getTenantById } from '../../src/app/tenant-repo';
 import { loadWorkspaceHome } from '../../src/app/workspace-home';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import { buildAttendanceTools } from '../../src/attendance/tools';
-import { ensureConversation } from '../../src/channels';
+import { ensureConversation, PAZO_TEMPLATES } from '../../src/channels';
+import { openReturnCheckin } from '../../src/agenda/returns-repo';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -93,7 +94,7 @@ async function clinic() {
           scheduledAt,
           status,
           professional,
-          scheduledAt.slice(0, 11) + '23:00',
+          scheduledAt.slice(0, 14) + '30',
           channel === 'whatsapp' ? conv.id : null,
           channel,
         ).lastInsertRowid,
@@ -287,7 +288,9 @@ test('reclamação na resposta não registra retorno', () => {
     { business_name: 'Sorriso Claro' },
     { returnCheckin: { serviceName: 'Limpeza', days: 180 } },
   );
-  assert.match(staticPrompt, /Ontem perguntamos como foi Limpeza/);
+  assert.match(staticPrompt, /Perguntamos ao cliente como foi Limpeza/);
+  assert.doesNotMatch(staticPrompt, /Ontem/);
+  assert.doesNotMatch(PAZO_TEMPLATES.pazo_pos_atendimento.body, /ontem/);
   assert.match(staticPrompt, /Se for reclamação, passe para a equipe/);
   const tools = (returnCheckin: boolean) =>
     buildAttendanceTools({
@@ -325,4 +328,88 @@ test('Início conta quem marcou depois do aviso de retorno', async () => {
   assert.equal(await numbers(), 0);
   appointment('limpeza', '2026-12-20 09:00', 'scheduled');
   assert.equal(await numbers(), 1);
+});
+
+test('lote cheio não deixa ninguém para trás', async () => {
+  const { env, appointment } = await clinic();
+  appointment('limpeza', '2026-12-11 09:00', 'completed');
+  appointment('limpeza', '2026-12-11 10:00', 'completed');
+  appointment('limpeza', '2026-12-11 11:00', 'completed');
+  const network = graph();
+  try {
+    assert.deepEqual(await runReturnCheckins(env, NOW, always, 1), { sent: 3, skipped: 0 });
+  } finally {
+    network.restore();
+  }
+});
+
+test('quem pediu para não receber mensagens não ganha o como foi', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  db.sqlite.prepare('UPDATE conversations SET followup_opt_out=1 WHERE id=?').run(conv.id);
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const network = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent.length, 0);
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('como foi sem resposta em 3 dias expira e sai do atendimento', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-01 09:00', 'completed');
+  db.sqlite
+    .prepare(
+      `INSERT INTO agenda_returns(tenant_id,appointment_id,conversation_id,service_id,service_name,
+         due_on,status,checkin_sent_at) VALUES(?,?,?,'limpeza','Limpeza','2027-05-30','checkin_sent',?)`,
+    )
+    .run(TENANT, id, conv.id, '2026-12-02T13:30:00.000Z');
+  const network = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+  assert.equal(await openReturnCheckin(env.DB, TENANT, conv.id), null);
+});
+
+test('retorno aceito que não sai em 14 dias expira e não trava a fila', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-06-01 09:00', 'completed');
+  db.sqlite
+    .prepare(
+      `INSERT INTO agenda_returns(tenant_id,appointment_id,conversation_id,service_id,service_name,
+         due_on,status) VALUES(?,?,?,'limpeza','Limpeza','2026-11-01','consented')`,
+    )
+    .run(TENANT, id, conv.id);
+  const network = graph(false);
+  try {
+    await runDueReturns(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('modelo recusado pela Meta fica registrado no log', async () => {
+  const { env, appointment } = await clinic();
+  appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const original = globalThis.fetch;
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (line: string) => void warnings.push(String(line));
+  globalThis.fetch = (async () =>
+    Response.json({
+      data: [{ name: 'pazo_pos_atendimento', status: 'REJECTED', language: 'pt_BR' }],
+    })) as typeof fetch;
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    globalThis.fetch = original;
+    console.warn = warn;
+  }
+  assert.ok(warnings.some((line) => line.includes('PAZO_TEMPLATE_NOT_APPROVED')));
 });

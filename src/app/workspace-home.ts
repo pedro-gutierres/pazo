@@ -145,7 +145,8 @@ export async function loadWorkspaceHome(
     workspaceMetrics(db, tenant.id, periodRange('today', now)!),
     usesQuotes ? quotesOperations.summary(db, tenant.id) : null,
     onlinePaymentsSuggestion(env, tenant.id, presetId),
-    listOpenOwnerQuestions(db, tenant.id),
+    // Só quem cuida do negócio responde ao que a IA pergunta ao dono.
+    canManage ? listOpenOwnerQuestions(db, tenant.id) : [],
   ]);
   const journey = await Promise.all(
     recipe.homeJourney.map((id) =>
@@ -158,7 +159,7 @@ export async function loadWorkspaceHome(
     if (Number(count) > 0) pending.push({ id, count: Number(count), tab });
   };
   add('grave_cases', facts.grave_cases, 'conversas');
-  add('owner_questions', facts.owner_questions, 'inicio');
+  if (canManage) add('owner_questions', facts.owner_questions, 'inicio');
   add('pix_to_check', facts.pix_to_check, pendingTab(presetId));
   add('waiting_conversations', facts.waiting_conversations, 'conversas');
   add('channel_down', facts.whatsapp_down, 'conexoes/whatsapp');

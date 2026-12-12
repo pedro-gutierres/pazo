@@ -10,11 +10,15 @@ import {
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
 import {
+  RETURN_BATCH,
   answerReturnCheckin,
+  expireReturns,
   insertReturn,
   listDueReturns,
   listReturnCandidates,
   markReturn,
+  type DueReturn,
+  type ReturnCandidate,
   type ReturnDelivery,
 } from './returns-repo';
 
@@ -101,56 +105,74 @@ export async function runReturnCheckins(
   env: Env,
   now: Date,
   canOperate: CanOperate = anyTenant,
+  batch = RETURN_BATCH,
 ): Promise<{ sent: number; skipped: number }> {
   const today = agendaDay(now);
-  // Até 3 dias para trás: se o modelo ainda estava em revisão, a pergunta sai na rodada seguinte.
-  const candidates = await listReturnCandidates(env.DB, addDays(today, -3), addDays(today, -1));
+  await expireReturns(env.DB, today);
   const ready = new Map<string, boolean>();
   let sent = 0;
   let skipped = 0;
-  for (const row of candidates) {
-    const base = {
-      tenantId: row.tenant_id,
-      appointmentId: row.id,
-      conversationId: row.origin_conversation_id,
-      contactId: row.contact_id,
-      serviceId: row.service_id,
-      serviceName: row.service_name,
-      dueOn: addDays(row.scheduled_at.slice(0, 10), row.return_after_days),
-    };
-    // Falta ou cliente fora do WhatsApp: não há "como foi?" a mandar.
-    if (row.status === 'no_show' || !whatsappTarget(row)) {
-      await insertReturn(env.DB, { ...base, status: 'canceled' });
-      continue;
+  // Até 3 dias para trás: se o modelo ainda estava em revisão, a pergunta sai na rodada seguinte.
+  for (let afterId = 0; ; ) {
+    const page = await listReturnCandidates(
+      env.DB,
+      addDays(today, -3),
+      addDays(today, -1),
+      afterId,
+      batch,
+    );
+    for (const row of page) {
+      afterId = row.id;
+      const result = await checkinOne(env, now, row, canOperate, ready);
+      if (result === 'sent') sent++;
+      else if (result === 'skipped') skipped++;
     }
-    if (!(await canOperate(env, row.tenant_id, true))) {
-      skipped++;
-      continue;
-    }
-    const send = await templateSender(env, row, 'pazo_pos_atendimento', ready);
-    if (!send) {
-      skipped++;
-      continue;
-    }
-    try {
-      await send([row.contact_name, row.service_name || 'seu atendimento']);
-      await insertReturn(env.DB, {
-        ...base,
-        status: 'checkin_sent',
-        checkinSentAt: now.toISOString(),
-      });
-      sent++;
-    } catch (error) {
-      logError('RETURN_CHECKIN_FAILED', {
-        tenant_id: row.tenant_id,
-        channel: 'whatsapp',
-        error,
-        details: { appointment_id: row.id },
-      });
-      skipped++;
-    }
+    if (page.length < batch) break;
   }
   return { sent, skipped };
+}
+
+async function checkinOne(
+  env: Env,
+  now: Date,
+  row: ReturnCandidate,
+  canOperate: CanOperate,
+  ready: Map<string, boolean>,
+): Promise<'sent' | 'skipped' | 'canceled'> {
+  const base = {
+    tenantId: row.tenant_id,
+    appointmentId: row.id,
+    conversationId: row.origin_conversation_id,
+    contactId: row.contact_id,
+    serviceId: row.service_id,
+    serviceName: row.service_name,
+    dueOn: addDays(row.scheduled_at.slice(0, 10), row.return_after_days),
+  };
+  // Falta ou cliente fora do WhatsApp: não há "como foi?" a mandar.
+  if (row.status === 'no_show' || Number(row.opted_out) === 1 || !whatsappTarget(row)) {
+    await insertReturn(env.DB, { ...base, status: 'canceled' });
+    return 'canceled';
+  }
+  if (!(await canOperate(env, row.tenant_id, true))) return 'skipped';
+  const send = await templateSender(env, row, 'pazo_pos_atendimento', ready);
+  if (!send) return 'skipped';
+  try {
+    await send([row.contact_name, row.service_name || 'seu atendimento']);
+    await insertReturn(env.DB, {
+      ...base,
+      status: 'checkin_sent',
+      checkinSentAt: now.toISOString(),
+    });
+    return 'sent';
+  } catch (error) {
+    logError('RETURN_CHECKIN_FAILED', {
+      tenant_id: row.tenant_id,
+      channel: 'whatsapp',
+      error,
+      details: { appointment_id: row.id },
+    });
+    return 'skipped';
+  }
 }
 
 /** No prazo: chama de volta quem aceitou, a menos que já tenha marcado o mesmo serviço. */
@@ -158,34 +180,52 @@ export async function runDueReturns(
   env: Env,
   now: Date,
   canOperate: CanOperate = anyTenant,
+  batch = RETURN_BATCH,
 ): Promise<{ sent: number; canceled: number }> {
-  const due = await listDueReturns(env.DB, agendaDay(now));
+  const today = agendaDay(now);
+  await expireReturns(env.DB, today);
   const ready = new Map<string, boolean>();
   let sent = 0;
   let canceled = 0;
-  for (const row of due) {
-    if (Number(row.has_future) === 1 || !whatsappTarget(row)) {
-      await markReturn(env.DB, row.tenant_id, row.id, 'canceled');
-      canceled++;
-      continue;
+  for (let afterId = 0; ; ) {
+    const page = await listDueReturns(env.DB, today, afterId, batch);
+    for (const row of page) {
+      afterId = row.id;
+      const result = await remindOne(env, row, canOperate, ready);
+      if (result === 'sent') sent++;
+      else if (result === 'canceled') canceled++;
     }
-    if (!(await canOperate(env, row.tenant_id, true))) continue;
-    const send = await templateSender(env, row, 'pazo_retorno', ready);
-    if (!send) continue;
-    try {
-      await send([row.contact_name, row.service_name || 'seu atendimento']);
-      await markReturn(env.DB, row.tenant_id, row.id, 'reminded');
-      sent++;
-    } catch (error) {
-      logError('RETURN_REMINDER_FAILED', {
-        tenant_id: row.tenant_id,
-        channel: 'whatsapp',
-        error,
-        details: { return_id: row.id },
-      });
-    }
+    if (page.length < batch) break;
   }
   return { sent, canceled };
+}
+
+async function remindOne(
+  env: Env,
+  row: DueReturn,
+  canOperate: CanOperate,
+  ready: Map<string, boolean>,
+): Promise<'sent' | 'canceled' | 'waiting'> {
+  if (Number(row.has_future) === 1 || !whatsappTarget(row)) {
+    await markReturn(env.DB, row.tenant_id, row.id, 'canceled');
+    return 'canceled';
+  }
+  if (!(await canOperate(env, row.tenant_id, true))) return 'waiting';
+  const send = await templateSender(env, row, 'pazo_retorno', ready);
+  if (!send) return 'waiting';
+  try {
+    await send([row.contact_name, row.service_name || 'seu atendimento']);
+    await markReturn(env.DB, row.tenant_id, row.id, 'reminded');
+    return 'sent';
+  } catch (error) {
+    logError('RETURN_REMINDER_FAILED', {
+      tenant_id: row.tenant_id,
+      channel: 'whatsapp',
+      error,
+      details: { return_id: row.id },
+    });
+    return 'waiting';
+  }
 }
 
 /** A IA registra a resposta do cliente ao "como foi?". */

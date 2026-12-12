@@ -97,7 +97,7 @@ export function buildSystemPromptParts(
     ...(context?.returnCheckin
       ? [
           '',
-          `Ontem perguntamos como foi ${context.returnCheckin.serviceName}. Se a resposta for boa, pergunte se pode chamar daqui a ${context.returnCheckin.days} dias para o retorno e registre com registrar_retorno (accepted=true se aceitar, false se não quiser). Se for reclamação, passe para a equipe e não registre retorno.`,
+          `Perguntamos ao cliente como foi ${context.returnCheckin.serviceName}. Se a resposta for boa, pergunte se pode chamar daqui a ${context.returnCheckin.days} dias para o retorno e registre com registrar_retorno (accepted=true se aceitar, false se não quiser). Se for reclamação, passe para a equipe e não registre retorno.`,
         ]
       : []),
     ...buildCatalogSection(catalog, context, canBookAny, allFree),
