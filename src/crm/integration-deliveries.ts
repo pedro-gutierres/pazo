@@ -18,7 +18,7 @@ import {
   WebhookDestinationError,
   type IntegrationFetch,
 } from './webhook-destination';
-import { logError } from '../shared/log';
+import { log, logError } from '../shared/log';
 
 const maxAttempts = 4;
 const leaseMs = 60_000;
@@ -81,10 +81,14 @@ function hex(bytes: ArrayBuffer) {
 const encoder = new TextEncoder();
 
 export async function canSendInstagramCapi(env: Env, encryptedToken: string | null) {
-  const appId = env.META_APP_ID;
+  const appId = env.META_APP_ID?.trim();
   const appSecret = getPrimaryMetaAppSecret(env);
   const token = await decryptEncryptedTenantTokenForEnv(encryptedToken, env);
-  if (!appId || !appSecret || !token) return false;
+  const reject = (reason: string) => {
+    log('warn', 'INSTAGRAM_CAPI_PERMISSION_MISSING', { channel: 'instagram', details: { reason } });
+    return false;
+  };
+  if (!appId || !appSecret || !token) return reject('missing_credentials');
   const url = new URL(`https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/debug_token`);
   url.searchParams.set('input_token', token);
   try {
@@ -93,7 +97,7 @@ export async function canSendInstagramCapi(env: Env, encryptedToken: string | nu
       redirect: 'error',
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return reject(`http_${response.status}`);
     const { data } = await response.json<{
       data?: {
         is_valid?: boolean;
@@ -102,14 +106,14 @@ export async function canSendInstagramCapi(env: Env, encryptedToken: string | nu
         granular_scopes?: { scope: string }[];
       };
     }>();
-    return (
-      data?.is_valid === true &&
-      data.app_id === appId &&
-      (data.scopes?.includes('instagram_manage_events') === true ||
-        data.granular_scopes?.some(({ scope }) => scope === 'instagram_manage_events') === true)
-    );
+    if (data?.is_valid !== true) return reject('invalid_token');
+    if (data.app_id !== appId) return reject('other_app');
+    return data.scopes?.includes('instagram_manage_events') === true ||
+      data.granular_scopes?.some(({ scope }) => scope === 'instagram_manage_events') === true
+      ? true
+      : reject('scope_not_granted');
   } catch {
-    return false;
+    return reject('request_failed');
   }
 }
 

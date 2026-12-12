@@ -6,6 +6,7 @@ import {
 import type { SupportedChannel } from '../../shared/types';
 import type { DeliveryRow } from './tracking-lists';
 import { apiFetch } from '../core/fetch';
+import { showToast } from '../core/feedback';
 interface HookRef {
   id: string;
   name: string;
@@ -144,7 +145,10 @@ export function createTrackingModel(render: () => void) {
     try {
       await task();
     } catch (error) {
-      state[status] = error instanceof Error ? error.message : 'A operação não foi concluída.';
+      const message = error instanceof Error ? error.message : 'A operação não foi concluída.';
+      // Na tela, o aviso vira toast; dentro da janela de teste, fica escrito nela.
+      if (status === 'status') showToast(message, 'rose');
+      else state.testStatus = message;
     } finally {
       state.busy.delete(key);
       render();
@@ -215,7 +219,7 @@ export function createTrackingModel(render: () => void) {
           meta_access_token: meta.meta_access_token.trim(),
         });
         setMeta(data);
-        state.status = 'Configuração da Meta salva.';
+        showToast('Pronto, a Meta vai receber os avisos.');
       }),
     saveRules: () =>
       run('rules', async () => {
@@ -227,7 +231,7 @@ export function createTrackingModel(render: () => void) {
             campaignLabel: rule.campaignLabel.trim(),
           })),
         });
-        state.status = 'Frases de rastreamento salvas.';
+        showToast('Frases salvas.');
       }),
     addRule() {
       if (state.rules.length >= 30) return;
