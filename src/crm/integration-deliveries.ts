@@ -135,7 +135,8 @@ export async function buildMetaPayload(
     if (!/^\d{1,40}$/.test(data.instagramAccountId) || !/^\d{1,40}$/.test(data.igSid)) {
       return { error: 'META_IG_IDENTITY_MISSING' } as const;
     }
-    userData.instagram_business_account_id = data.instagramAccountId;
+    // A Meta exige `ig_account_id`; o `instagram_business_account_id` da documentação é recusado (2804079).
+    userData.ig_account_id = data.instagramAccountId;
     userData.ig_sid = data.igSid;
   } else {
     if (!data.wabaId) return { error: 'META_IDENTITY_MISSING' } as const;
@@ -280,7 +281,13 @@ async function sendMeta(
   const text = await responseText(response);
   let metadata: {
     events_received?: number;
-    error?: { code?: number; error_subcode?: number; is_transient?: boolean; message?: string };
+    error?: {
+      code?: number;
+      error_subcode?: number;
+      is_transient?: boolean;
+      message?: string;
+      error_user_msg?: string;
+    };
   } = {};
   try {
     metadata = JSON.parse(text) ?? {};
@@ -290,10 +297,13 @@ async function sendMeta(
     return { httpStatus: response.status, excerpt: 'Eventos recebidos pela Meta: ' + received };
   }
   const detail = error && [error.code, error.error_subcode].filter(Number.isInteger).join('/');
+  // A explicação para pessoas (error_user_msg) diz qual campo faltou; `message` é genérica.
   const message =
-    typeof error?.message === 'string'
-      ? error.message
-      : 'A Meta não confirmou o recebimento do evento.';
+    typeof error?.error_user_msg === 'string'
+      ? error.error_user_msg
+      : typeof error?.message === 'string'
+        ? error.message
+        : 'A Meta não confirmou o recebimento do evento.';
   const userData = result.payload?.data[0].user_data;
   const excerpt = safeExcerpt((detail ? 'Meta ' + detail + ' — ' : '') + message, [
     token,

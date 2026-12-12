@@ -298,7 +298,7 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
   assert.equal(sent.length, 1);
   assert.equal(sent[0].test_event_code, 'TESTIG');
   assert.deepEqual(sent[0].data[0].user_data, {
-    instagram_business_account_id: profile,
+    ig_account_id: profile,
     ig_sid: organicSender,
   });
   assert.equal((await owner(events, 'PATCH', { meta_instagram_capi_enabled: true })).status, 200);

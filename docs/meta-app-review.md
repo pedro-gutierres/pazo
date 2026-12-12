@@ -177,6 +177,11 @@ recusar, acha a Página cujo `instagram_business_account` é o perfil conectado 
 (`src/channels/instagram/instagram-profile.ts`). Sem nome, o contato fica sem nome e a
 próxima mensagem tenta de novo.
 
+**Evento do Instagram (12/12/2026):** no `user_data`, a Meta exige `ig_account_id`
+com o ID do perfil profissional. O `instagram_business_account_id` do guia da
+Conversions API for Business Messaging é recusado com `100/2804079` ("não tem um
+parâmetro ig_account_id"). Com `ig_account_id` e `ig_sid` o evento é aceito.
+
 Se a Página já tinha sido compartilhada numa conexão anterior, a tela da Meta a
 mostra como "já compartilhada" e não deixa marcá-la de novo; ela continua
 atribuída ao app até o cliente remover a integração nas configurações do negócio.
