@@ -50,6 +50,15 @@ Se houver uma conversa de teste sem clique ou com clique vencido, verificar tamb
 - [ ] **Levar ao Google.** Marcar, remarcar e cancelar um horário no Pazo e conferir, em até 2 minutos, o evento criado, movido e removido no Google. Trocar a pessoa do horário e conferir que ele muda de agenda.
 - [ ] **Desconectar.** Desconectar e conferir que os eventos continuam no Google e que os horários deixam de fechar.
 
+## Ramos prontos (dentista, salão e estética)
+
+- [ ] **Criar pelo ramo.** Em Novo negócio, criar um dentista, um salão e uma clínica de estética respondendo às perguntas fixas. Conferir que cada um nasce com os serviços sugeridos (sem preço esperam o dono), o menu com as palavras do ramo e as Configurações com as perguntas dele.
+- [ ] **Jeito do ramo.** No Testar como cliente de cada um, mandar as conversas de teste do pacote (por exemplo, "Vocês aceitam Amil?" no dentista) e conferir a resposta com os fatos informados. Mandar o caso grave (dor com sangramento, couro cabeludo com bolhas, lábio inchado e roxo) e conferir que a IA avisa que alguém da equipe vai falar com a pessoa.
+- [ ] **Pede você.** Perguntar algo que o negócio não informou e conferir que a conversa segue, sem pausa, e que a dúvida aparece no Início em "Pede você". Responder ali com a janela de 24h aberta e conferir a mensagem no aparelho de teste.
+- [ ] **Caso grave em produção.** Pelo WhatsApp de teste, mandar o caso grave e conferir a conversa pausada, a pendência no Início e o e-mail "Um cliente precisa de você agora".
+- [ ] **Ajustes rápidos.** No Início, bloquear um horário, fechar o dia e pausar a IA, e conferir cada efeito na Agenda e no atendimento.
+- [ ] **Retorno.** Num serviço com "Chamar de volta depois de quantos dias?" preenchido, concluir um horário vindo do WhatsApp e conferir, no dia seguinte entre 10h e 11h, o modelo `pazo_pos_atendimento` no aparelho (na primeira vez, o modelo é criado no WABA e só sai depois da aprovação da Meta). Responder que gostou, aceitar o retorno e conferir `agenda_returns` com `consented`. A confirmação de véspera chega pelo modelo `pazo_confirmacao_vespera` quando ele estiver aprovado.
+
 ## Etapa 4 · Mini-CRM e Follow-up
 
 - [ ] **Funil e venda.** Conferir no navegador a progressão de um lead da entrada à resposta confirmada da IA e ao agendamento. Registrar uma venda no chat e conferir no Kanban e na lista o estágio ganho, a contagem e a soma das vendas. Fechar um card que já tenha venda e verificar que o total não duplica. Marcar outra conversa como perdida com motivo e verificar o cancelamento da cadência pendente.
