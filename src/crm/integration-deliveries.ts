@@ -84,8 +84,12 @@ export async function canSendInstagramCapi(env: Env, encryptedToken: string | nu
   const appId = env.META_APP_ID?.trim();
   const appSecret = getPrimaryMetaAppSecret(env);
   const token = await decryptEncryptedTenantTokenForEnv(encryptedToken, env);
-  const reject = (reason: string) => {
-    log('warn', 'INSTAGRAM_CAPI_PERMISSION_MISSING', { channel: 'instagram', details: { reason } });
+  const reject = (reason: string, error?: unknown) => {
+    log('warn', 'INSTAGRAM_CAPI_PERMISSION_MISSING', {
+      channel: 'instagram',
+      details: { reason },
+      ...(error === undefined ? {} : { error }),
+    });
     return false;
   };
   if (!appId || !appSecret || !token) return reject('missing_credentials');
@@ -94,7 +98,7 @@ export async function canSendInstagramCapi(env: Env, encryptedToken: string | nu
   try {
     const response = await fetch(url.href, {
       headers: { authorization: `Bearer ${appId}|${appSecret}` },
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) return reject(`http_${response.status}`);
@@ -112,8 +116,8 @@ export async function canSendInstagramCapi(env: Env, encryptedToken: string | nu
       data.granular_scopes?.some(({ scope }) => scope === 'instagram_manage_events') === true
       ? true
       : reject('scope_not_granted');
-  } catch {
-    return reject('request_failed');
+  } catch (error) {
+    return reject('request_failed', error);
   }
 }
 
