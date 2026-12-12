@@ -9,6 +9,12 @@ Configuração, homologação e App Review do WhatsApp e do Instagram na Meta. O
   o domínio HTTPS permitido e o callback `/webhook`. Assinar os campos `messages`,
   `account_update`, `history`, `smb_app_state_sync` e `smb_message_echoes` no tópico
   `whatsapp_business_account`.
+- A configuração do Embedded Signup usa só o produto WhatsApp Cloud API, o ativo
+  Contas do WhatsApp, as permissões `whatsapp_business_management` e
+  `whatsapp_business_messaging` e token de usuário do sistema que **nunca expira**.
+  O Pazo guarda o token e não o renova, então um token de 60 dias derruba o canal
+  em silêncio. A expiração não muda depois de criada a configuração; em 11/12/2026
+  a de 60 dias (`1724023242390144`) foi trocada pela `1184559413957640`.
 - Configurar `META_APP_ID`, `META_EMBEDDED_CONFIG_ID` e `WA_VERIFY_TOKEN`. Usar
   `META_APP_SECRET` como segredo primário de OAuth. Segredos adicionais em
   `META_APP_SECRETS` também são aceitos na verificação de assinatura. Provisionar as
