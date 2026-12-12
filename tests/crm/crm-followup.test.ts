@@ -810,8 +810,8 @@ test('one Kanban purchase creates one CAPI and webhook delivery and is idempoten
   const member = await login(db, env, 'member');
   const secret = await encryptTenantTokenForEnv('meta-token', env);
   db.sqlite
-    .prepare(`INSERT INTO workspace_tracking_configs(tenant_id,meta_capi_enabled,meta_dataset_id,meta_page_id,meta_access_token_enc)
-    VALUES('a',1,'456','88',?)`)
+    .prepare(`INSERT OR REPLACE INTO workspace_tracking_configs(tenant_id,meta_custom_dataset_id,meta_custom_token_enc)
+    VALUES('a','456',?)`)
     .run(secret);
   db.sqlite.exec(`INSERT INTO workspace_webhooks(id,tenant_id,name,url,events_json)
     VALUES('hook','a','Hook','https://8.8.8.8','["conversion.recorded"]')`);

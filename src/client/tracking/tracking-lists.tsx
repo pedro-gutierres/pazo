@@ -65,13 +65,12 @@ export type DeliveryRow = {
   channel: string;
   event: string;
   status: 'pending' | 'failed' | 'sent';
-  http: string;
   details: string;
 };
 
 const statuses: Record<DeliveryRow['status'], { label: string; tone: BadgeTone }> = {
-  pending: { label: 'Pendente', tone: 'attention' },
-  failed: { label: 'Falhou', tone: 'danger' },
+  pending: { label: 'Esperando', tone: 'attention' },
+  failed: { label: 'Não enviado', tone: 'danger' },
   sent: { label: 'Enviado', tone: 'success' },
 };
 
@@ -90,7 +89,6 @@ export function DeliveryRows({ rows }: { rows: DeliveryRow[] }) {
               {statuses[row.status].label}
             </Badge>
           </td>
-          <td class="px-3 py-2.5 tabular-nums">{row.http}</td>
           <td class="break-words px-3 py-2.5 text-pz-muted">{row.details}</td>
         </tr>
       ))}

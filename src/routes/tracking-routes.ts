@@ -41,11 +41,11 @@ export async function handleTrackingRoutes(
 
   try {
     if (configRoute && method === 'GET') {
-      return jsonResponse(await getTrackingState(env.DB, tenant.id));
+      return jsonResponse(await getTrackingState(env, tenant));
     }
     if (configRoute && method === 'PATCH') {
       const body = await readJsonBody(request, trackingConfigPatchBody, trackingBodyLimit);
-      return jsonResponse(await patchTrackingConfig(env, tenant.id, body));
+      return jsonResponse(await patchTrackingConfig(env, tenant, body));
     }
     if (capiTest && method === 'POST') {
       const body = await readJsonBody(request, capiTestBody, trackingBodyLimit);
@@ -82,9 +82,6 @@ export async function handleTrackingRoutes(
     if (error instanceof AppError) throw error;
     if (String(error).includes('WORKSPACE_WEBHOOK_LIMIT')) {
       return jsonResponse({ error: 'O negócio já possui cinco webhooks.' }, 409);
-    }
-    if (String(error).includes('tracking_capi_credentials')) {
-      return jsonResponse({ error: 'Informe o Dataset ID e o token para ativar a CAPI.' }, 400);
     }
     logError('TRACKING_API_FAILED', { tenant_id: tenant.id, error });
     return jsonResponse({ error: 'Não foi possível concluir a operação.' }, 500);

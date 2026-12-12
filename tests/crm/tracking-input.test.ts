@@ -70,9 +70,9 @@ test('Rastreamento indica o campo com tipo inválido sem alterar o banco', async
   const before = totalChanges();
 
   for (const [method, route, body, field] of [
-    ['PATCH', tracking, { meta_capi_enabled: 'true' }, 'meta_capi_enabled'],
-    ['PATCH', tracking, { meta_dataset_id: 123 }, 'meta_dataset_id'],
-    ['PATCH', tracking, { meta_access_token: null }, 'meta_access_token'],
+    ['PATCH', tracking, { meta_whatsapp_enabled: 'true' }, 'meta_whatsapp_enabled'],
+    ['PATCH', tracking, { custom_pixel: { dataset_id: 123 } }, 'custom_pixel.dataset_id'],
+    ['PATCH', tracking, { custom_pixel: { dataset_id: '1', token: null } }, 'custom_pixel.token'],
     ['PATCH', tracking, { capi_events: { purchase_manual: 'sim' } }, 'capi_events.purchase_manual'],
     ['PATCH', tracking, { capi_events: { desconhecido: true } }, 'capi_events.desconhecido'],
     ['PATCH', tracking, { text_rules: 'regra' }, 'text_rules'],
@@ -82,6 +82,7 @@ test('Rastreamento indica o campo com tipo inválido sem alterar o banco', async
     ['PATCH', hooks + '/hook-1', { active: 1 }, 'active'],
     ['PATCH', hooks + '/hook-1', { secret: 99 }, 'secret'],
     ['POST', capiTest, { conversation_id: 7 }, 'conversation_id'],
+    ['POST', capiTest, { conversation_id: 'c1', test_code: 7 }, 'test_code'],
     ['POST', conversion, { value: '25' }, 'value'],
     ['POST', conversion, { value: 25, notes: 3 }, 'notes'],
     ['POST', conversion, { value: 25, expected_count: '1' }, 'expected_count'],
@@ -136,7 +137,18 @@ test('Rastreamento mantém as regras de cada campo e as atualizações parciais'
 
   const before = totalChanges();
   for (const [method, route, body, error] of [
-    ['PATCH', tracking, { meta_dataset_id: 'abc' }, 'Dataset ID deve conter somente números.'],
+    [
+      'PATCH',
+      tracking,
+      { custom_pixel: { dataset_id: 'abc', token: 'chave' } },
+      'Número do pixel deve conter somente números.',
+    ],
+    [
+      'PATCH',
+      tracking,
+      { custom_pixel: { dataset_id: '123' } },
+      'Cole a chave de acesso desse pixel.',
+    ],
     [
       'PATCH',
       tracking,
@@ -167,6 +179,7 @@ test('Rastreamento mantém as regras de cada campo e as atualizações parciais'
       'Selecione pelo menos um evento válido.',
     ],
     ['POST', capiTest, { channel: 'sms', conversation_id: 'c1' }, 'Canal inválido.'],
+    ['POST', capiTest, { conversation_id: 'c1' }, 'Cole o código de teste da Meta.'],
     [
       'POST',
       conversion,
@@ -188,7 +201,7 @@ test('Rastreamento mantém as regras de cada campo e as atualizações parciais'
   assert.equal(totalChanges(), before);
 
   const saved = await call('PATCH', tracking, {
-    meta_page_id: '1234',
+    meta_instagram_enabled: false,
     capi_events: { purchase_manual: false },
     text_rules: [
       { id: 'r1', matchText: ' CÓDIGO 42 ', sourceLabel: 'Busca', campaignLabel: 'Maio', extra: 1 },
@@ -197,20 +210,23 @@ test('Rastreamento mantém as regras de cada campo e as atualizações parciais'
   });
   assert.equal(saved.status, 200);
   const state = (await saved.json()) as {
-    meta_page_id: string;
+    channels: Record<string, { enabled: boolean; status: string }>;
+    custom_pixel: unknown;
     capi_events: Record<string, boolean>;
     text_rules: unknown;
   };
-  assert.equal(state.meta_page_id, '1234');
+  assert.deepEqual(state.channels.instagram, { enabled: false, status: 'off' });
+  assert.equal(state.channels.whatsapp.enabled, true);
+  assert.equal(state.custom_pixel, null);
   assert.equal(state.capi_events.purchase_manual, false);
   assert.equal(state.capi_events.lead_on_ad_message, true);
   assert.deepEqual(state.text_rules, [
     { id: 'r1', matchText: 'CÓDIGO 42', sourceLabel: 'Busca', campaignLabel: 'Maio' },
   ]);
 
-  const cleared = await call('PATCH', tracking, { meta_page_id: null });
+  const cleared = await call('PATCH', tracking, { custom_pixel: null });
   assert.equal(cleared.status, 200);
-  assert.equal(((await cleared.json()) as { meta_page_id: null }).meta_page_id, null);
+  assert.equal(((await cleared.json()) as { custom_pixel: null }).custom_pixel, null);
 
   const paused = await call('PATCH', hooks + '/hook-1', { active: false });
   assert.equal(paused.status, 200);

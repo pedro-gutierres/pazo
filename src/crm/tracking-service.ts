@@ -1,19 +1,26 @@
-import { encryptTenantTokenForEnv, isEncryptedTenantToken } from '../account';
+import {
+  decryptEncryptedTenantTokenForEnv,
+  encryptTenantTokenForEnv,
+  isEncryptedTenantToken,
+} from '../account';
 import { instagramAccountForWorkspace } from '../channels';
 import { AppError } from '../shared/errors';
 import type { Env, Tenant } from '../shared/types';
+import { logError } from '../shared/log';
 import {
   buildMetaPayload,
-  canSendInstagramCapi,
   processIntegrationDeliveries,
   startIntegrationDeliveries,
 } from './integration-deliveries';
+import { metaEventsPermission, readCustomPixel, requestChannelDataset } from './meta-dataset';
 import {
   defaultCapiEvents,
   trackingWebhookEvents,
   type CapiEvents,
   type CapiTestInput,
   type ConversionInput,
+  type MetaChannel,
+  type MetaChannelState,
   type TextTrackingRule,
   type TrackingConfigPatchInput,
   type WorkspaceTrackingConfig,
@@ -29,6 +36,7 @@ import {
   integrationDelivery,
   listWorkspaceWebhooks,
   recentIntegrationDeliveries,
+  saveChannelDataset,
   trackingConfig,
   updateTrackingConfig,
   updateWorkspaceWebhook,
@@ -93,20 +101,96 @@ function normalizeTrackingRules(value: TextTrackingRule[]) {
 
 function publicTrackingConfig(config: WorkspaceTrackingConfig | null) {
   return {
-    meta_capi_enabled: config?.meta_capi_enabled === 1,
-    meta_dataset_id: config?.meta_dataset_id ?? null,
-    meta_page_id: config?.meta_page_id ?? null,
-    meta_test_event_code: config?.meta_test_event_code ?? null,
-    meta_instagram_capi_enabled: config?.meta_instagram_capi_enabled === 1,
-    meta_instagram_dataset_id: config?.meta_instagram_dataset_id ?? null,
-    meta_instagram_test_event_code: config?.meta_instagram_test_event_code ?? null,
-    has_meta_token: isEncryptedTenantToken(config?.meta_access_token_enc),
+    custom_pixel: config?.meta_custom_dataset_id
+      ? { dataset_id: config.meta_custom_dataset_id }
+      : null,
     capi_events: {
       ...defaultCapiEvents,
       ...JSON.parse(config?.capi_events_json ?? '{}'),
     } as CapiEvents,
     text_rules: JSON.parse(config?.text_rules_json ?? '[]') as TextTrackingRule[],
   };
+}
+
+interface ChannelConnection {
+  account: string;
+  tokenEnc: string;
+}
+
+async function channelConnection(
+  db: D1Database,
+  tenant: Tenant,
+  channel: MetaChannel,
+): Promise<ChannelConnection | null> {
+  if (channel === 'whatsapp') {
+    const account = tenant.whatsapp;
+    const waba = account?.waba_id?.trim();
+    return waba && account?.access_token_enc
+      ? { account: waba, tokenEnc: account.access_token_enc }
+      : null;
+  }
+  const account = await instagramAccountForWorkspace(db, tenant.id);
+  return account?.status === 'connected' && account.access_token_enc
+    ? { account: account.external_account_id, tokenEnc: account.access_token_enc }
+    : null;
+}
+
+/**
+ * Situação de um canal na tela. Com a permissão em dia e sem pixel próprio, já pede à Meta o
+ * conjunto de dados da conexão, para o primeiro aviso não esperar por isso.
+ */
+async function metaChannelState(
+  env: Env,
+  tenant: Tenant,
+  channel: MetaChannel,
+  config: WorkspaceTrackingConfig | null,
+): Promise<MetaChannelState> {
+  const enabled =
+    (channel === 'whatsapp' ? config?.meta_whatsapp_enabled : config?.meta_instagram_enabled) !== 0;
+  if (!enabled) return { enabled, status: 'off' };
+  const connection = await channelConnection(env.DB, tenant, channel);
+  if (!connection) return { enabled, status: 'not_connected' };
+  if (config?.meta_custom_dataset_id) return { enabled, status: 'ready' };
+  const permission = await metaEventsPermission(env, channel, connection.tokenEnc);
+  if (permission === 'missing') return { enabled, status: 'needs_reconnect' };
+  const saved =
+    channel === 'whatsapp'
+      ? config?.meta_whatsapp_dataset_account
+      : config?.meta_instagram_dataset_account;
+  if (permission === 'granted' && saved !== connection.account) {
+    await ensureChannelDataset(env, tenant.id, channel, connection);
+  }
+  return { enabled, status: 'ready' };
+}
+
+async function ensureChannelDataset(
+  env: Env,
+  tenantId: string,
+  channel: MetaChannel,
+  connection: ChannelConnection,
+) {
+  try {
+    const token = await decryptEncryptedTenantTokenForEnv(connection.tokenEnc, env);
+    if (!token) return;
+    const dataset = await requestChannelDataset(
+      env,
+      connection.account,
+      token,
+      fetch,
+      AbortSignal.timeout(8_000),
+    );
+    if (dataset.ok) {
+      await saveChannelDataset(env.DB, tenantId, channel, connection.account, dataset.id);
+    } else {
+      logError('META_DATASET_UNAVAILABLE', {
+        tenant_id: tenantId,
+        channel,
+        details: { status: dataset.status, error: dataset.error },
+      });
+    }
+  } catch (error) {
+    logError('META_DATASET_UNAVAILABLE', { tenant_id: tenantId, channel, error });
+  }
 }
 
 function publicWebhook(webhook: WorkspaceWebhook) {
@@ -164,93 +248,89 @@ export async function listPublicWorkspaceWebhooks(db: D1Database, tenantId: stri
   return { webhooks: webhooks.map(publicWebhook) };
 }
 
-export async function getTrackingState(db: D1Database, tenantId: string) {
+export async function getTrackingState(env: Env, tenant: Tenant) {
   const [config, hooks, deliveries] = await Promise.all([
-    trackingConfig(db, tenantId),
-    listWorkspaceWebhooks(db, tenantId),
-    recentIntegrationDeliveries(db, tenantId),
+    trackingConfig(env.DB, tenant.id),
+    listWorkspaceWebhooks(env.DB, tenant.id),
+    recentIntegrationDeliveries(env.DB, tenant.id),
+  ]);
+  const [whatsapp, instagram] = await Promise.all([
+    metaChannelState(env, tenant, 'whatsapp', config),
+    metaChannelState(env, tenant, 'instagram', config),
   ]);
   return {
     ...publicTrackingConfig(config),
+    channels: { whatsapp, instagram },
     webhooks: hooks.map(publicWebhook),
     deliveries: deliveries.deliveries,
     deliveries_total: deliveries.total,
   };
 }
 
-export async function patchTrackingConfig(
+async function customPixelChanges(
   env: Env,
   tenantId: string,
+  input: NonNullable<TrackingConfigPatchInput['custom_pixel']>,
+) {
+  const datasetId = idField(input.dataset_id, 'Número do pixel');
+  if (!datasetId) throw new TrackingInputError('Informe o número do pixel.');
+  const config = await trackingConfig(env.DB, tenantId);
+  const typed = input.token?.trim();
+  let token = typed ? text(typed, 'Chave do pixel', 4096) : null;
+  if (!token) {
+    if (config?.meta_custom_dataset_id !== datasetId || !config.meta_custom_token_enc) {
+      throw new TrackingInputError('Cole a chave de acesso desse pixel.');
+    }
+    token = await decryptEncryptedTenantTokenForEnv(config.meta_custom_token_enc, env);
+    if (!token) throw new TrackingInputError('Cole a chave de acesso desse pixel de novo.');
+  }
+  let pixel: Awaited<ReturnType<typeof readCustomPixel>>;
+  try {
+    pixel = await readCustomPixel(env, datasetId, token);
+  } catch {
+    throw new TrackingInputError(
+      'Não consegui falar com a Meta agora. Tente de novo em instantes.',
+    );
+  }
+  if (!pixel.ok) {
+    throw new TrackingInputError('Essa chave não abre esse pixel. Confira o número e a chave.');
+  }
+  return [
+    { column: 'meta_custom_dataset_id', value: datasetId },
+    {
+      column: 'meta_custom_token_enc',
+      value: typed ? await encryptTenantTokenForEnv(token, env) : config!.meta_custom_token_enc,
+    },
+  ] satisfies TrackingConfigChange[];
+}
+
+export async function patchTrackingConfig(
+  env: Env,
+  tenant: Tenant,
   body: TrackingConfigPatchInput,
 ) {
   const changes: TrackingConfigChange[] = [];
   const set = (column: TrackingConfigColumn, value: string | number | null, mergeJson = false) =>
     changes.push({ column, value, mergeJson });
 
-  if (body.meta_capi_enabled !== undefined) {
-    set('meta_capi_enabled', toggle(body.meta_capi_enabled));
+  if (body.meta_whatsapp_enabled !== undefined) {
+    set('meta_whatsapp_enabled', toggle(body.meta_whatsapp_enabled));
   }
-  if ('meta_dataset_id' in body) {
-    set('meta_dataset_id', idField(body.meta_dataset_id, 'Dataset ID'));
+  if (body.meta_instagram_enabled !== undefined) {
+    set('meta_instagram_enabled', toggle(body.meta_instagram_enabled));
   }
-  if ('meta_page_id' in body) set('meta_page_id', idField(body.meta_page_id, 'Page ID'));
-  if ('meta_test_event_code' in body) {
-    set('meta_test_event_code', nullableText(body.meta_test_event_code, 'Código de teste', 150));
-  }
-  if ('meta_instagram_test_event_code' in body) {
-    set(
-      'meta_instagram_test_event_code',
-      nullableText(body.meta_instagram_test_event_code, 'Código de teste do Instagram', 150),
-    );
-  }
-  if ('meta_instagram_dataset_id' in body || 'meta_instagram_capi_enabled' in body) {
-    const config = await trackingConfig(env.DB, tenantId);
-    const previousDataset = config?.meta_instagram_dataset_id ?? null;
-    const dataset =
-      'meta_instagram_dataset_id' in body
-        ? idField(body.meta_instagram_dataset_id, 'Dataset ID do Instagram')
-        : previousDataset;
-    const wasEnabled = config?.meta_instagram_capi_enabled ?? 0;
-    const enabled =
-      body.meta_instagram_capi_enabled !== undefined
-        ? toggle(body.meta_instagram_capi_enabled)
-        : wasEnabled;
-    let profileId = config?.meta_instagram_account_id ?? null;
-    if (enabled && !dataset) throw new TrackingInputError('Informe o Dataset ID do Instagram.');
-    const changingDataset = dataset !== previousDataset;
-    if (dataset && (changingDataset || !profileId || (enabled && !wasEnabled))) {
-      const account = await instagramAccountForWorkspace(env.DB, tenantId);
-      if (account?.status !== 'connected' || !account.access_token_enc) {
-        throw new TrackingInputError(
-          'Conecte o perfil profissional do Instagram para configurar a CAPI.',
-        );
-      }
-      if (profileId && profileId !== account.external_account_id && !changingDataset) {
-        throw new TrackingInputError('Salve o dataset vinculado ao perfil do Instagram conectado.');
-      }
-      if (enabled && !(await canSendInstagramCapi(env, account.access_token_enc))) {
-        throw new TrackingInputError(
-          'Reconecte o Instagram com a permissão instagram_manage_events para ativar a CAPI.',
-        );
-      }
-      profileId = account.external_account_id;
-    }
-    set('meta_instagram_dataset_id', dataset);
-    set('meta_instagram_account_id', dataset ? profileId : null);
-    set('meta_instagram_capi_enabled', enabled);
-  }
-  if (body.meta_access_token) {
-    set(
-      'meta_access_token_enc',
-      await encryptTenantTokenForEnv(text(body.meta_access_token, 'Token da Meta', 4096), env),
-    );
+  if (body.custom_pixel === null) {
+    set('meta_custom_dataset_id', null);
+    set('meta_custom_token_enc', null);
+  } else if (body.custom_pixel) {
+    changes.push(...(await customPixelChanges(env, tenant.id, body.custom_pixel)));
   }
   if (body.capi_events) set('capi_events_json', JSON.stringify(body.capi_events), true);
   if (body.text_rules) {
     set('text_rules_json', JSON.stringify(normalizeTrackingRules(body.text_rules)));
   }
-  await updateTrackingConfig(env.DB, tenantId, changes);
-  return getTrackingState(env.DB, tenantId);
+  await updateTrackingConfig(env.DB, tenant.id, changes);
+  return getTrackingState(env, tenant);
 }
 
 export function getWorkspaceWebhook(db: D1Database, tenantId: string, id: string) {
@@ -312,75 +392,53 @@ export async function sendCapiTest(
     throw new TrackingInputError('Canal inválido.');
   }
   const id = text(body.conversation_id, 'Conversa', 100);
-  const config = await trackingConfig(env.DB, tenant.id);
+  const testCode = body.test_code?.trim();
+  if (!testCode) throw new TrackingInputError('Cole o código de teste da Meta.');
+  text(testCode, 'Código de teste', 150);
+  const eventId = 'pazo_evt_test_' + crypto.randomUUID();
+  const eventTime = Math.floor(Date.now() / 1000);
   if (channel === 'instagram') {
-    if (!config?.meta_instagram_dataset_id || !config.meta_instagram_test_event_code) {
-      throw new TrackingInputError(
-        'Salve o Dataset ID e o código de teste do Instagram antes de testar.',
-      );
-    }
-    const conversation = await instagramCapiTestConversation(
-      env.DB,
-      tenant.id,
-      id,
-      config.meta_instagram_account_id,
-    );
+    const conversation = await instagramCapiTestConversation(env.DB, tenant.id, id);
     if (!conversation) {
       return {
         status: 404,
-        body: { error: 'Conversa não encontrada para o perfil do Instagram configurado.' },
+        body: { error: 'Essa conversa não é do Instagram conectado.' },
       };
     }
     return runTestDelivery(
       env,
       tenant.id,
       'meta_capi',
-      config.meta_instagram_dataset_id,
+      channel,
       'LeadSubmitted',
-      'pazo_evt_test_' + crypto.randomUUID(),
-      { channel, eventTime: Math.floor(Date.now() / 1000), ...conversation },
+      eventId,
+      { channel, eventTime, testCode, ...conversation },
       id,
     );
   }
-  if (!config?.meta_test_event_code) {
-    throw new TrackingInputError('Salve um Test Event Code antes de testar.');
-  }
-  if (!config?.meta_dataset_id || !isEncryptedTenantToken(config.meta_access_token_enc)) {
-    throw new TrackingInputError('Salve o Dataset ID e o token antes de testar.');
-  }
+  const wabaId = tenant.whatsapp?.waba_id ?? null;
+  if (!wabaId) throw new TrackingInputError('Conecte o WhatsApp antes de testar.');
   const conversation = await whatsappCapiTestConversation(env.DB, tenant.id, id);
   if (!conversation) return { status: 404, body: { error: 'Conversa não encontrada.' } };
-  const event_id = 'pazo_evt_test_' + crypto.randomUUID();
-  const now = Math.floor(Date.now() / 1000);
   const data = {
-    eventTime: now,
-    wabaId: tenant.whatsapp?.waba_id ?? null,
+    channel,
+    eventTime,
+    testCode,
+    wabaId,
     clickId: conversation.ctwa_clid,
     clickTime: conversation.click_time,
-  };
+  } as const;
   const candidate = await buildMetaPayload(
-    { event_name: 'LeadSubmitted', event_id },
+    { event_name: 'LeadSubmitted', event_id: eventId },
     data,
-    config.meta_page_id,
-    config.meta_test_event_code,
+    null,
     conversation.contact_phone,
-    now,
+    eventTime,
   );
   if (candidate.error) {
-    throw new TrackingInputError(
-      'Escolha uma conversa com clique recente ou configure o Page ID para usar o telefone.',
-    );
+    throw new TrackingInputError('Escolha uma conversa que veio de anúncio ou que tenha telefone.');
   }
-  return runTestDelivery(
-    env,
-    tenant.id,
-    'meta_capi',
-    config.meta_dataset_id,
-    'LeadSubmitted',
-    event_id,
-    data,
-    id,
-  );
+  return runTestDelivery(env, tenant.id, 'meta_capi', channel, 'LeadSubmitted', eventId, data, id);
 }
 
 export function sendWebhookTest(

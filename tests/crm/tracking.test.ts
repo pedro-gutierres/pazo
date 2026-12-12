@@ -177,7 +177,7 @@ function addHook(db: MockD1Database, url = 'https://8.8.8.8/receiver') {
     .run(url, JSON.stringify(recordedEvents));
 }
 
-test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do canal na CAPI', async (t) => {
+test('Instagram registra origem e lead uma vez e usa o conjunto de dados da conexão na CAPI', async (t) => {
   const { db, env } = setup();
   t.after(() => db.sqlite.close());
   env.META_APP_ID = '12345';
@@ -194,29 +194,34 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
   addHook(db);
   const sent: Record<string, any>[] = [];
   let permitted = false;
+  let datasetRequests = 0;
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     assert.equal(url.hostname, 'graph.facebook.com');
     if (url.pathname.endsWith('/debug_token')) {
-      assert.equal(url.searchParams.get('input_token'), profileToken);
       return Response.json({
         data: {
           is_valid: true,
           app_id: env.META_APP_ID,
-          scopes: permitted ? ['instagram_manage_events'] : [],
+          scopes:
+            permitted && url.searchParams.get('input_token') === profileToken
+              ? ['instagram_manage_events']
+              : [],
         },
       });
     }
-    assert.equal(url.pathname, '/v26.0/900/events');
     assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${profileToken}`);
+    if (url.pathname === `/v26.0/${profile}/dataset`) {
+      datasetRequests++;
+      return Response.json({ id: '900' });
+    }
+    assert.equal(url.pathname, '/v26.0/900/events');
     sent.push(JSON.parse(String(init?.body)));
     return Response.json({ events_received: 1 });
   });
   assert.equal(
     (
       await owner(events, 'PATCH', {
-        meta_instagram_dataset_id: '900',
-        meta_instagram_test_event_code: 'TESTIG',
         text_rules: rules,
         capi_events: { schedule_on_appointment: true },
       })
@@ -268,11 +273,30 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
       .get()?.n,
     0,
   );
-  assert.equal((await owner(events, 'PATCH', { meta_instagram_capi_enabled: true })).status, 400);
+  const channels = async () =>
+    ((await (await owner(events)).json()) as { channels: Record<string, { status: string }> })
+      .channels;
+  assert.equal((await channels()).instagram.status, 'needs_reconnect');
+  assert.equal(datasetRequests, 0);
   permitted = true;
+  assert.equal((await channels()).instagram.status, 'ready');
+  assert.equal(datasetRequests, 1);
+  assert.deepEqual(
+    {
+      ...db.sqlite
+        .prepare(
+          "SELECT meta_instagram_dataset_id AS id,meta_instagram_dataset_account AS account FROM workspace_tracking_configs WHERE tenant_id='a'",
+        )
+        .get(),
+    },
+    { id: '900', account: profile },
+  );
+  await channels();
+  assert.equal(datasetRequests, 1);
   const testEvent = await owner(events + '/capi-test', 'POST', {
     channel: 'instagram',
     conversation_id: organic,
+    test_code: 'TESTIG',
   });
   assert.equal(testEvent.status, 200);
   assert.equal(((await testEvent.json()) as { success: boolean }).success, true);
@@ -280,19 +304,14 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
     .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
       VALUES('b','instagram','17840000000000555',?,datetime('now'),1)`)
     .run(await encryptTenantTokenForEnv('other-ig-token', env));
-  assert.equal(
-    (
-      await otherOwner(events, 'PATCH', {
-        meta_instagram_dataset_id: '901',
-        meta_instagram_test_event_code: 'OTHER_TEST',
-      })
-    ).status,
-    200,
-  );
   await assertNotFoundWithoutChanges(
     db,
     () =>
-      otherOwner(events + '/capi-test', 'POST', { channel: 'instagram', conversation_id: organic }),
+      otherOwner(events + '/capi-test', 'POST', {
+        channel: 'instagram',
+        conversation_id: organic,
+        test_code: 'OTHER_TEST',
+      }),
     'Teste da CAPI do Instagram com conversa de outro negócio',
   );
   assert.equal(sent.length, 1);
@@ -301,7 +320,6 @@ test('Instagram registra origem e lead uma vez e usa o dataset e a identidade do
     ig_account_id: profile,
     ig_sid: organicSender,
   });
-  assert.equal((await owner(events, 'PATCH', { meta_instagram_capi_enabled: true })).status, 200);
 
   const paidSender = '17840000000000444';
   const referral = {
@@ -433,7 +451,7 @@ test('captures only the first text, suppresses leads from existing and cleared c
     SELECT 'old','a','whatsapp',account_id,'${phone}' FROM whatsapp_accounts WHERE tenant_id='a'`);
   addHook(db);
   db.sqlite
-    .prepare("INSERT INTO workspace_tracking_configs(tenant_id,text_rules_json) VALUES('a',?)")
+    .prepare("UPDATE workspace_tracking_configs SET text_rules_json=? WHERE tenant_id='a'")
     .run(JSON.stringify(rules));
   await inbound(env, 'old-new', { text: 'Código 42' });
   assert.equal(
@@ -519,7 +537,7 @@ test('builds Meta business messaging payloads and falls back when the click is e
     clickTime: now - 10,
     valueCents: 12345,
   };
-  const ctwa = await buildMetaPayload(event, input, '23', 'TEST', phone, now);
+  const ctwa = await buildMetaPayload(event, { ...input, testCode: 'TEST' }, '777', phone, now);
   assert.deepEqual(ctwa.payload, {
     data: [
       {
@@ -534,39 +552,44 @@ test('builds Meta business messaging payloads and falls back when the click is e
     test_event_code: 'TEST',
   });
   const expired = { ...input, clickTime: now - 8 * 86400 };
-  const fallback = await buildMetaPayload(event, expired, '23', null, '+55 (11) 99988-7766', now);
+  const fallback = await buildMetaPayload(event, expired, '777', '+55 (11) 99988-7766', now);
   assert.deepEqual(fallback.payload?.data[0].user_data, {
     whatsapp_business_account_id: '12',
-    page_id: '23',
+    whatsapp_phone_number_id: '777',
     ph: [createHash('sha256').update(phone).digest('hex')],
   });
   assert.equal(Object.hasOwn(fallback.payload!, 'test_event_code'), false);
+  assert.equal((await buildMetaPayload(event, expired, null, null, now)).error, 'CLICK_EXPIRED');
   assert.equal(
-    (await buildMetaPayload(event, expired, null, null, phone, now)).error,
-    'CLICK_EXPIRED',
-  );
-  assert.equal(
-    (
-      await buildMetaPayload(
-        event,
-        { ...expired, eventTime: now - 8 * 86400 },
-        '23',
-        null,
-        phone,
-        now,
-      )
-    ).error,
+    (await buildMetaPayload(event, { ...expired, eventTime: now - 8 * 86400 }, null, phone, now))
+      .error,
     'EVENT_EXPIRED',
   );
 });
 
-test('workspace API encrypts credentials, enforces roles and records member purchases once per key', async (t) => {
+test('workspace API encrypts the own pixel key, enforces roles and records member purchases once per key', async (t) => {
   const { db, env } = setup();
   seedWorkspace(db, 'b');
   const owner = await login(db, env, 'owner');
   const member = await login(db, env, 'member');
   const admin = await login(db, env, 'admin');
   const outsider = await login(db, env, 'owner', 'b');
+  const pixels: Record<string, string> = { '456': 'test-meta-token', '457': 'other-test-token' };
+  const bearer = (pixel: string) => ['Bearer', pixels[pixel]].join(' ');
+  const requests: { url: string; init: RequestInit }[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const parsed = new URL(url);
+    const pixel = parsed.pathname.match(/^\/v26\.0\/(\d+)$/)?.[1];
+    if (pixel) {
+      return new Headers(init.headers).get('authorization') === bearer(pixel)
+        ? Response.json({ id: pixel, name: 'Pixel ' + pixel })
+        : Response.json({ error: { code: 100 } }, { status: 400 });
+    }
+    requests.push({ url, init });
+    return parsed.hostname === 'graph.facebook.com'
+      ? Response.json({ events_received: 1 })
+      : new Response('Recebido');
+  });
   const id = await inbound(env, 'sale-click', {
     referral: { ctwa_clid: 'SALE_CLICK', source_id: '1234' },
     timestamp: second(),
@@ -579,13 +602,15 @@ test('workspace API encrypts credentials, enforces roles and records member purc
     () => outsider(post, 'POST', { value: 10 }, 'separate'),
     'POST ' + post,
   );
-  assert.equal((await owner(events, 'PATCH', { meta_capi_enabled: true })).status, 400);
-  const configBody = {
-    meta_capi_enabled: true,
-    meta_dataset_id: '456',
-    meta_access_token: 'test-meta-token',
-    meta_page_id: '88',
-  };
+  const wrongKey = await admin(events, 'PATCH', {
+    custom_pixel: { dataset_id: '456', token: 'wrong-token' },
+  });
+  assert.equal(wrongKey.status, 400);
+  assert.equal(
+    ((await wrongKey.json()) as { error: string }).error,
+    'Essa chave não abre esse pixel. Confira o número e a chave.',
+  );
+  const configBody = { custom_pixel: { dataset_id: '456', token: pixels['456'] } };
   assert.equal((await admin(events, 'PATCH', configBody)).status, 200);
   assert.equal((await owner(events + '/capi-test', 'POST', { conversation_id: id })).status, 400);
   const created = await owner(hooks, 'POST', {
@@ -597,26 +622,25 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   assert.equal(created.status, 201);
   assert.equal(((await created.json()) as any).has_secret, true);
   const config = (await (await owner(events)).json()) as any;
-  assert.equal(config.has_meta_token, true);
-  assert.equal(config.meta_page_id, '88');
+  assert.deepEqual(config.custom_pixel, { dataset_id: '456' });
+  assert.deepEqual(config.channels.whatsapp, { enabled: true, status: 'not_connected' });
+  assert.doesNotMatch(JSON.stringify(config), /test-meta-token/);
   assert.deepEqual(config.capi_events, {
     lead_on_ad_message: true,
     qualified_on_handoff: true,
     schedule_on_appointment: false,
     purchase_manual: true,
   });
-  const token = db.sqlite
-    .prepare('SELECT meta_access_token_enc FROM workspace_tracking_configs')
-    .get()?.meta_access_token_enc;
+  const storedKey = () =>
+    db.sqlite
+      .prepare("SELECT meta_custom_token_enc FROM workspace_tracking_configs WHERE tenant_id='a'")
+      .get()?.meta_custom_token_enc;
+  const token = storedKey();
   const secret = db.sqlite.prepare('SELECT secret_enc FROM workspace_webhooks').get()?.secret_enc;
-  assert.notEqual(token, configBody.meta_access_token);
+  assert.notEqual(token, pixels['456']);
   assert.notEqual(secret, 'test-hook-secret');
-  assert.equal((await owner(events, 'PATCH', { meta_access_token: '' })).status, 200);
-  assert.equal(
-    db.sqlite.prepare('SELECT meta_access_token_enc FROM workspace_tracking_configs').get()
-      ?.meta_access_token_enc,
-    token,
-  );
+  assert.equal((await owner(events, 'PATCH', { custom_pixel: { dataset_id: '456' } })).status, 200);
+  assert.equal(storedKey(), token);
 
   const payload = { value: 125.1, notes: 'Venda fechada' };
   assert.equal((await member(post, 'POST', payload)).status, 400);
@@ -634,19 +658,18 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   assert.equal(details.conversions.recent.length, 1);
   assert.doesNotMatch(JSON.stringify(details), /SALE_CLICK/);
 
-  const requests: { url: string; init: RequestInit }[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    requests.push({ url, init });
-    return url.includes('graph.facebook.com')
-      ? Response.json({ events_received: 1 })
-      : new Response('Recebido');
-  });
   await Promise.all([processIntegrationDeliveries(env), processIntegrationDeliveries(env)]);
-  assert.equal(requests.length, 2);
-  const meta = requests.find((item) => item.url.includes('graph.facebook.com'))!;
-  assert.equal(meta.url, 'https://graph.facebook.com/v26.0/456/events');
-  assert.equal(new Headers(meta.init.headers).get('authorization'), 'Bearer test-meta-token');
-  assert.equal(JSON.parse(String(meta.init.body)).data[0].event_name, 'Purchase');
+  // Ligado por padrão: a mensagem do anúncio e a venda vão para o pixel, e a venda para o webhook.
+  assert.equal(requests.length, 3);
+  const metaEvents = requests.filter((item) => item.url.includes('graph.facebook.com'));
+  assert.deepEqual(
+    metaEvents.map((item) => JSON.parse(String(item.init.body)).data[0].event_name).sort(),
+    ['LeadSubmitted', 'Purchase'],
+  );
+  for (const meta of metaEvents) {
+    assert.equal(meta.url, 'https://graph.facebook.com/v26.0/456/events');
+    assert.equal(new Headers(meta.init.headers).get('authorization'), bearer('456'));
+  }
   const hook = requests.find((item) => item.url.startsWith('https://8.8.8.8'))!;
   assert.equal(
     new Headers(hook.init.headers).get('X-Pazo-Signature'),
@@ -658,27 +681,24 @@ test('workspace API encrypts credentials, enforces roles and records member purc
   assert.equal(
     db.sqlite.prepare("SELECT count(*) AS n FROM integration_deliveries WHERE status='sent'").get()
       ?.n,
-    2,
+    3,
   );
-  assert.equal((await owner(events, 'PATCH', { meta_test_event_code: 'TEST_ONLY' })).status, 200);
   const testResult = (await (
-    await owner(events + '/capi-test', 'POST', { conversation_id: id })
+    await owner(events + '/capi-test', 'POST', { conversation_id: id, test_code: 'TEST_ONLY' })
   ).json()) as any;
   assert.equal(testResult.success, true);
   assert.equal(JSON.parse(String(requests.at(-1)?.init.body)).test_event_code, 'TEST_ONLY');
   assert.equal(
     (
       await outsider(events, 'PATCH', {
-        meta_dataset_id: '457',
-        meta_access_token: 'other-test-token',
-        meta_test_event_code: 'OTHER_TEST',
+        custom_pixel: { dataset_id: '457', token: pixels['457'] },
       })
     ).status,
     200,
   );
   await assertNotFoundWithoutChanges(
     db,
-    () => outsider(events + '/capi-test', 'POST', { conversation_id: id }),
+    () => outsider(events + '/capi-test', 'POST', { conversation_id: id, test_code: 'OTHER_TEST' }),
     'Teste da CAPI do WhatsApp com conversa de outro negócio',
   );
   assert.equal(
@@ -690,10 +710,78 @@ test('workspace API encrypts credentials, enforces roles and records member purc
     ).status,
     200,
   );
-  await owner(events, 'PATCH', { meta_capi_enabled: false });
+  await owner(events, 'PATCH', { meta_whatsapp_enabled: false });
   assert.equal((await member(post, 'POST', { value: 20 }, 'second-sale')).status, 201);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 2);
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
+});
+
+test('WhatsApp pede o conjunto de dados da conexão, guarda e pede de novo quando a conta muda', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  env.META_APP_ID = '12345';
+  env.META_APP_SECRETS = 'meta-app-secret-test';
+  const owner = await login(db, env, 'owner');
+  const connectionToken = 'wa-connection-token';
+  db.sqlite
+    .prepare(
+      "UPDATE channel_accounts SET access_token_enc=? WHERE tenant_id='a' AND channel='whatsapp'",
+    )
+    .run(await encryptTenantTokenForEnv(connectionToken, env));
+  let scopes = ['whatsapp_business_management'];
+  const datasets: string[] = [];
+  const sent: { url: string; body: any }[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/debug_token')) {
+      return Response.json({ data: { is_valid: true, app_id: env.META_APP_ID, scopes } });
+    }
+    assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${connectionToken}`);
+    const waba = url.pathname.match(/^\/v26\.0\/(\d+)\/dataset$/)?.[1];
+    if (waba) {
+      datasets.push(waba);
+      return Response.json({ id: '70' + waba });
+    }
+    sent.push({ url: url.pathname, body: JSON.parse(String(init?.body)) });
+    return Response.json({ events_received: 1 });
+  });
+  const state = async () =>
+    ((await (await owner(events)).json()) as { channels: Record<string, { status: string }> })
+      .channels.whatsapp.status;
+  assert.equal(await state(), 'needs_reconnect');
+  scopes = [...scopes, 'whatsapp_business_manage_events'];
+  assert.equal(await state(), 'ready');
+  assert.deepEqual(datasets, ['55555']);
+
+  const id = await inbound(env, 'wa-sale');
+  const post = chats + '/' + id + '/conversion';
+  assert.equal((await owner(post, 'POST', { value: 40 }, 'wa-sale')).status, 201);
+  await processIntegrationDeliveries(env);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, '/v26.0/7055555/events');
+  assert.deepEqual(sent[0].body.data[0].user_data, {
+    whatsapp_business_account_id: '55555',
+    whatsapp_phone_number_id: phoneId,
+    ph: [createHash('sha256').update(phone).digest('hex')],
+  });
+
+  db.sqlite.exec(
+    "UPDATE channel_accounts SET waba_id='66666' WHERE tenant_id='a' AND channel='whatsapp'",
+  );
+  assert.equal((await owner(post, 'POST', { value: 50 }, 'wa-sale-2')).status, 201);
+  await processIntegrationDeliveries(env);
+  assert.deepEqual(datasets, ['55555', '66666']);
+  assert.equal(sent.at(-1)?.url, '/v26.0/7066666/events');
+  assert.deepEqual(
+    {
+      ...db.sqlite
+        .prepare(
+          "SELECT meta_whatsapp_dataset_id AS id,meta_whatsapp_dataset_account AS account FROM workspace_tracking_configs WHERE tenant_id='a'",
+        )
+        .get(),
+    },
+    { id: '7066666', account: '66666' },
+  );
 });
 
 test('Destino de webhook de outro negócio não pode ser editado, excluído ou testado', async (t) => {

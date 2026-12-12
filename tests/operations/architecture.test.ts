@@ -443,6 +443,11 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Falha entregas de rastreamento pendentes ao desativar o negócio.',
   },
+  tracking_addon_added: {
+    domain: 'crm',
+    category: 'atomic_behavior',
+    reason: 'Cria a configuração do rastreamento, ligada por padrão, ao incluir tracking.',
+  },
   tracking_addon_removed: {
     domain: 'crm',
     category: 'atomic_behavior',
@@ -589,15 +594,10 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Move lead inicial (ou abre novo ciclo de ganho) para Qualificando na evidência da IA.',
   },
-  tracking_capi_destination_changed: {
+  tracking_capi_channel_disabled: {
     domain: 'crm',
     category: 'atomic_behavior',
-    reason: 'Falha entregas CAPI WhatsApp pendentes ao desligar ou trocar dataset.',
-  },
-  tracking_instagram_capi_destination_changed: {
-    domain: 'crm',
-    category: 'atomic_behavior',
-    reason: 'Falha entregas CAPI Instagram pendentes ao desligar ou trocar dataset/conta.',
+    reason: 'Falha entregas CAPI pendentes do canal que o dono desligou.',
   },
   tracking_instagram_capi_disconnected: {
     domain: 'crm',

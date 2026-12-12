@@ -4908,7 +4908,7 @@ test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem 
   }
 });
 
-test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para dois LeadSubmitted', async () => {
+test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para contar duas vezes', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/tracking.js']);
   try {
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
@@ -4928,12 +4928,11 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
     window.fetch = (async () =>
       window.Response.json({
-        meta_capi_enabled: true,
-        meta_dataset_id: '150',
-        meta_page_id: '400',
-        meta_instagram_capi_enabled: false,
-        meta_instagram_dataset_id: '500',
-        has_meta_token: true,
+        channels: {
+          whatsapp: { enabled: true, status: 'needs_reconnect' },
+          instagram: { enabled: false, status: 'off' },
+        },
+        custom_pixel: { dataset_id: '150' },
         capi_events: {
           lead_on_ad_message: true,
           qualified_on_handoff: true,
@@ -4956,20 +4955,47 @@ test('Tráfego respeita a função e o módulo, mostra o Page ID e alerta para d
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'tracking');
     assert.equal(nav()?.hidden, false);
-    const field = (name: string) =>
-      window.document.querySelector('#trackingMetaForm [name="' + name + '"]') as any;
-    assert.equal(field('meta_page_id').value, '400');
-    assert.equal(field('meta_access_token').value, '');
-    assert.equal(field('meta_instagram_dataset_id').value, '500');
-    assert.equal(field('meta_instagram_capi_enabled').checked, false);
+    const field = (name: string) => window.document.querySelector('[name="' + name + '"]') as any;
+    const row = (channel: string) =>
+      window.document.querySelector('#trackingChannels [data-channel="' + channel + '"]')!
+        .textContent;
+    assert.match(row('whatsapp'), /Reconecte o WhatsApp/);
+    assert.match(row('instagram'), /Desligado/);
+    assert.equal(field('meta_whatsapp_enabled').checked, true);
+    assert.equal(field('meta_instagram_enabled').checked, false);
+    assert.equal(field('custom_dataset_id').value, '150');
+    assert.equal(field('custom_token').value, '');
     assert.match(
       window.document.getElementById('trackingDeliveryList')!.textContent,
-      /Instagram.*LeadSubmitted/,
+      /Instagram.*Contato novo/,
     );
     const warning = window.document.getElementById('trackingDoubleCount')!;
     assert.equal(warning.hidden, true);
+    const sent: unknown[] = [];
+    window.fetch = (async (_url: string, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return window.Response.json({
+        channels: {
+          whatsapp: { enabled: true, status: 'needs_reconnect' },
+          instagram: { enabled: false, status: 'off' },
+        },
+        custom_pixel: { dataset_id: '150' },
+        capi_events: {
+          lead_on_ad_message: true,
+          qualified_on_handoff: true,
+          schedule_on_appointment: true,
+          purchase_manual: true,
+        },
+        text_rules: [],
+        webhooks: [],
+        deliveries: [],
+        deliveries_total: 0,
+      });
+    }) as any;
     field('schedule_on_appointment').checked = true;
     field('schedule_on_appointment').dispatchEvent(new window.Event('change', { bubbles: true }));
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(sent, [{ capi_events: { schedule_on_appointment: true } }]);
     assert.equal(warning.hidden, false);
 
     panelModule(window, 'core/state').currentAccess.value = {

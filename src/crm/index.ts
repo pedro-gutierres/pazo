@@ -57,7 +57,6 @@ export {
 } from './followup-whatsapp';
 export {
   buildMetaPayload,
-  canSendInstagramCapi,
   processIntegrationDeliveries,
   purgeIntegrationDeliveries,
   startIntegrationDeliveries,

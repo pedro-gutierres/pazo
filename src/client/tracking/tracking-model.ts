@@ -1,12 +1,14 @@
 import {
   defaultCapiEvents,
   type CapiEvents,
+  type MetaChannel,
+  type MetaChannelState,
   type TextTrackingRule,
 } from '../../crm/tracking-contract';
-import type { SupportedChannel } from '../../shared/types';
 import type { DeliveryRow } from './tracking-lists';
 import { apiFetch } from '../core/fetch';
 import { showToast } from '../core/feedback';
+
 interface HookRef {
   id: string;
   name: string;
@@ -14,26 +16,19 @@ interface HookRef {
 
 interface DeliverySummary {
   kind: 'meta_capi' | 'webhook';
-  channel?: 'whatsapp' | 'instagram' | null;
+  channel?: MetaChannel | null;
   target_id: string;
   event_name: string;
   is_test: number;
   status: 'pending' | 'failed' | 'sent';
   created_at: string;
-  http_status: number | null;
   error_code: string | null;
   response_excerpt: string | null;
 }
 
 interface TrackingState {
-  meta_capi_enabled: boolean;
-  meta_dataset_id: string | null;
-  meta_page_id: string | null;
-  meta_test_event_code: string | null;
-  meta_instagram_capi_enabled: boolean;
-  meta_instagram_dataset_id: string | null;
-  meta_instagram_test_event_code: string | null;
-  has_meta_token: boolean;
+  channels: Record<MetaChannel, MetaChannelState>;
+  custom_pixel: { dataset_id: string } | null;
   capi_events: CapiEvents;
   text_rules: TextTrackingRule[];
   webhooks: HookRef[];
@@ -44,6 +39,20 @@ interface TrackingState {
 
 const base = '/api/workspace/tracking';
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+/** O que aconteceu, nas palavras do dono, para cada aviso da Meta e de integrações externas. */
+const happenings: Record<string, string> = {
+  LeadSubmitted: 'Contato novo',
+  QualifiedLead: 'Passou para a equipe',
+  Purchase: 'Venda',
+  'lead.created': 'Contato novo',
+  'ai.handoff': 'Passou para a equipe',
+  'appointment.created': 'Horário marcado',
+  'appointment.confirmed': 'Horário confirmado',
+  'conversion.recorded': 'Venda',
+  'webhook.test': 'Teste',
+};
+
 async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await apiFetch(path, {
     method,
@@ -52,14 +61,16 @@ async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
       : {}),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'A operação não foi concluída.');
+  if (!response.ok) throw new Error(data.error || 'Não deu certo. Tente de novo.');
   return data as T;
 }
 
 function testMessage(result: { success: boolean; delivery: DeliverySummary }) {
-  const description = result.delivery?.response_excerpt || result.delivery?.error_code;
+  const description = result.delivery?.response_excerpt;
   return (
-    (result.success ? 'Teste enviado.' : 'O teste falhou.') + (description ? ' ' + description : '')
+    (result.success
+      ? 'Teste enviado. Ele aparece na Meta em alguns minutos.'
+      : 'A Meta recusou o teste.') + (description && !result.success ? ' ' + description : '')
   );
 }
 
@@ -71,7 +82,7 @@ function deliveryRows(data: TrackingState): DeliveryRow[] {
       when: Number.isNaN(timestamp.valueOf()) ? '—' : dateFormat.format(timestamp),
       target:
         delivery.kind === 'meta_capi'
-          ? 'Meta CAPI'
+          ? 'Meta'
           : data.webhooks.find((hook) => hook.id === delivery.target_id)?.name ||
             'Integração externa',
       channel:
@@ -80,56 +91,48 @@ function deliveryRows(data: TrackingState): DeliveryRow[] {
           : delivery.channel === 'whatsapp'
             ? 'WhatsApp'
             : '—',
-      event: delivery.event_name + (delivery.is_test ? ' · teste' : ''),
+      event:
+        (happenings[delivery.event_name] ?? delivery.event_name) +
+        (delivery.is_test ? ' · teste' : ''),
       status: delivery.status,
-      http: String(delivery.http_status ?? '—'),
-      details: delivery.response_excerpt || delivery.error_code || '—',
+      details: delivery.response_excerpt || '—',
     };
   });
 }
 
-function metaDraft(data?: TrackingState) {
-  return {
-    meta_capi_enabled: Boolean(data?.meta_capi_enabled),
-    meta_instagram_capi_enabled: Boolean(data?.meta_instagram_capi_enabled),
-    meta_dataset_id: data?.meta_dataset_id ?? '',
-    meta_page_id: data?.meta_page_id ?? '',
-    meta_test_event_code: data?.meta_test_event_code ?? '',
-    meta_instagram_dataset_id: data?.meta_instagram_dataset_id ?? '',
-    meta_instagram_test_event_code: data?.meta_instagram_test_event_code ?? '',
-    meta_access_token: '',
-    capi_events: { ...(data?.capi_events ?? defaultCapiEvents) },
-  };
-}
+const offChannels: Record<MetaChannel, MetaChannelState> = {
+  whatsapp: { enabled: true, status: 'not_connected' },
+  instagram: { enabled: true, status: 'not_connected' },
+};
 
-export function createTrackingModel(render: () => void) {
-  let saved: TrackingState | undefined;
+/** `openConnection` leva o dono à conexão do canal (a página liga isso ao roteador). */
+export function createTrackingModel(
+  render: () => void,
+  openConnection: (channel: MetaChannel) => void = () => {},
+) {
   let conversationsVersion = 0;
   const state = {
-    meta: metaDraft(),
-    hasToken: false,
+    channels: offChannels,
+    customPixel: null as TrackingState['custom_pixel'],
+    pixel: { dataset_id: '', token: '' },
+    capiEvents: { ...defaultCapiEvents },
     rules: [] as TextTrackingRule[],
     logs: [] as DeliveryRow[],
     logsTotal: 0,
-    status: 'Carregando tráfego…',
+    status: 'Carregando…',
     busy: new Set<string>(),
     testOpen: false,
-    channel: 'whatsapp' as SupportedChannel,
-    ready: { whatsapp: false, instagram: false },
+    channel: 'whatsapp' as MetaChannel,
     conversation: '',
     conversations: [] as { value: string; label: string }[],
+    testCode: '',
     testStatus: '',
   };
-  function setMeta(data: TrackingState) {
-    saved = data;
-    state.meta = metaDraft(data);
-    state.hasToken = data.has_meta_token;
-    state.ready.whatsapp = Boolean(
-      data.meta_test_event_code && data.meta_dataset_id && data.has_meta_token,
-    );
-    state.ready.instagram = Boolean(
-      data.meta_instagram_test_event_code && data.meta_instagram_dataset_id,
-    );
+  function apply(data: TrackingState) {
+    state.channels = data.channels;
+    state.customPixel = data.custom_pixel;
+    state.pixel = { dataset_id: data.custom_pixel?.dataset_id ?? '', token: '' };
+    state.capiEvents = { ...defaultCapiEvents, ...data.capi_events };
     state.logs = deliveryRows(data);
     state.logsTotal = data.deliveries_total;
   }
@@ -145,7 +148,7 @@ export function createTrackingModel(render: () => void) {
     try {
       await task();
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'A operação não foi concluída.';
+      const message = error instanceof Error ? error.message : 'Não deu certo. Tente de novo.';
       // Na tela, o aviso vira toast; dentro da janela de teste, fica escrito nela.
       if (status === 'status') showToast(message, 'rose');
       else state.testStatus = message;
@@ -154,12 +157,12 @@ export function createTrackingModel(render: () => void) {
       render();
     }
   }
-  async function refresh() {
-    const data = await api<TrackingState>(base);
-    state.logs = deliveryRows(data);
-    state.logsTotal = data.deliveries_total;
-  }
-  async function loadConversations(channel: SupportedChannel) {
+  const patch = (key: string, body: object, done?: string) =>
+    run(key, async () => {
+      apply(await api<TrackingState>(base, 'PATCH', body));
+      if (done) showToast(done);
+    });
+  async function loadConversations(channel: MetaChannel) {
     const version = ++conversationsVersion;
     state.channel = channel;
     state.conversation = '';
@@ -186,41 +189,48 @@ export function createTrackingModel(render: () => void) {
             (item.has_ctwa_clid &&
               item.attributed_at &&
               Date.parse(item.attributed_at) >= minimum) ||
-              (saved?.meta_page_id && /^[1-9]\d{7,14}$/.test(item.external_contact_id)),
+              /^[1-9]\d{7,14}$/.test(item.external_contact_id),
           );
         })
         .map((item) => ({ value: item.id, label: item.contact_name ?? item.external_contact_id }));
-      state.testStatus = state.conversations.length ? '' : 'Nenhuma conversa elegível para teste.';
+      state.testStatus = state.conversations.length ? '' : 'Nenhuma conversa serve para o teste.';
     } catch (error) {
       if (version === conversationsVersion)
-        state.testStatus = error instanceof Error ? error.message : 'Falha ao carregar conversas.';
+        state.testStatus =
+          error instanceof Error ? error.message : 'Não consegui abrir as conversas.';
     }
     render();
   }
+  const connected = (channel: MetaChannel) => state.channels[channel].status !== 'not_connected';
   return {
     state,
     render,
     load: () =>
       run('load', async () => {
         const data = await api<TrackingState>(base);
-        setMeta(data);
+        apply(data);
         state.rules = data.text_rules.map((rule) => ({ ...rule }));
       }),
-    saveMeta: () =>
-      run('meta', async () => {
-        const meta = state.meta;
-        const data = await api<TrackingState>(base, 'PATCH', {
-          ...meta,
-          meta_dataset_id: meta.meta_dataset_id.trim(),
-          meta_page_id: meta.meta_page_id.trim(),
-          meta_test_event_code: meta.meta_test_event_code.trim(),
-          meta_instagram_dataset_id: meta.meta_instagram_dataset_id.trim(),
-          meta_instagram_test_event_code: meta.meta_instagram_test_event_code.trim(),
-          meta_access_token: meta.meta_access_token.trim(),
-        });
-        setMeta(data);
-        showToast('Pronto, a Meta vai receber os avisos.');
+    setChannel: (channel: MetaChannel, enabled: boolean) =>
+      patch('channel-' + channel, {
+        [channel === 'whatsapp' ? 'meta_whatsapp_enabled' : 'meta_instagram_enabled']: enabled,
       }),
+    setEvent: (key: keyof CapiEvents, value: boolean) =>
+      patch('event-' + key, { capi_events: { [key]: value } }),
+    openConnection,
+    savePixel: () =>
+      patch(
+        'pixel',
+        {
+          custom_pixel: {
+            dataset_id: state.pixel.dataset_id.trim(),
+            ...(state.pixel.token.trim() ? { token: state.pixel.token.trim() } : {}),
+          },
+        },
+        'Pronto. Os avisos vão para o seu pixel.',
+      ),
+    removePixel: () =>
+      patch('pixel', { custom_pixel: null }, 'Pronto. Os avisos voltam a ir para a Meta direto.'),
     saveRules: () =>
       run('rules', async () => {
         await api(base, 'PATCH', {
@@ -247,15 +257,18 @@ export function createTrackingModel(render: () => void) {
       state.rules = state.rules.filter((rule) => rule.id !== id);
       render();
     },
-    reloadLogs: () => run('logs', () => refresh()),
+    reloadLogs: () =>
+      run('logs', async () => {
+        apply(await api<TrackingState>(base));
+      }),
+    connected,
     openTest: () =>
       run('testOpen', async () => {
-        if (!state.ready.whatsapp && !state.ready.instagram)
-          throw new Error(
-            'Salve o ID do Pixel/Dataset, as credenciais e o código de teste do canal antes de testar.',
-          );
+        if (!connected('whatsapp') && !connected('instagram'))
+          throw new Error('Conecte o WhatsApp ou o Instagram para testar.');
         state.testOpen = true;
-        await loadConversations(state.ready.whatsapp ? 'whatsapp' : 'instagram');
+        state.testCode = '';
+        await loadConversations(connected('whatsapp') ? 'whatsapp' : 'instagram');
       }),
     closeTest() {
       conversationsVersion++;
@@ -271,10 +284,14 @@ export function createTrackingModel(render: () => void) {
           const result = await api<{ success: boolean; delivery: DeliverySummary }>(
             base + '/capi-test',
             'POST',
-            { conversation_id: state.conversation, channel: state.channel },
+            {
+              conversation_id: state.conversation,
+              channel: state.channel,
+              test_code: state.testCode.trim(),
+            },
           );
           if (version === conversationsVersion) state.testStatus = testMessage(result);
-          await refresh();
+          apply(await api<TrackingState>(base));
         },
         'testStatus',
       ),

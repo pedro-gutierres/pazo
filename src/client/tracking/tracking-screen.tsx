@@ -1,193 +1,166 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { CapiEvents, MetaChannel, MetaChannelState } from '../../crm/tracking-contract';
 import { pz } from '../../shared/pz-classes';
-import { Button, PartialListNote } from '../components';
+import { Badge, type BadgeTone, Button, PartialListNote } from '../components';
 import { DeliveryRows } from './tracking-lists';
 import type { TrackingModel } from './tracking-model';
+
 const card = pz.panel + ' flex flex-col gap-4 p-5';
 const h2 = 'm-0 text-base font-semibold text-pz-ink';
-const legend = 'float-left mb-3 w-full p-0 text-sm font-semibold text-pz-ink';
-const group = 'm-0 flex min-w-0 flex-col gap-3 border-0 p-0';
+const h3 = 'm-0 text-sm font-semibold text-pz-ink';
 const check = 'inline-flex cursor-pointer items-center gap-2 text-sm text-pz-ink';
-const smallNote = 'text-[12px] font-normal text-pz-muted';
 
-const metaFields = {
-  whatsapp: [
-    ['meta_dataset_id', 'ID do Pixel / Dataset', 'id'],
-    ['meta_page_id', 'ID da Página do Facebook (opcional)', 'id'],
-    ['meta_access_token', 'Chave de acesso', 'secret'],
-    ['meta_test_event_code', 'Código de teste', 'code'],
-  ],
-  instagram: [
-    ['meta_instagram_dataset_id', 'ID do Dataset do Instagram', 'id'],
-    ['meta_instagram_test_event_code', 'Código de teste do Instagram', 'code'],
-  ],
-} as const;
+const channelNames: Record<MetaChannel, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
 
-const capiEvents = [
-  ['lead_on_ad_message', 'Primeira mensagem de anúncio'],
-  ['qualified_on_handoff', 'Contato passado para a equipe'],
-  ['schedule_on_appointment', 'Agendamento criado'],
-  ['purchase_manual', 'Venda registrada no chat'],
-] as const;
+const capiEvents: [keyof CapiEvents, string][] = [
+  ['lead_on_ad_message', 'Quando alguém chama pelo anúncio'],
+  ['qualified_on_handoff', 'Quando a conversa passa para a equipe'],
+  ['schedule_on_appointment', 'Quando marca um horário'],
+  ['purchase_manual', 'Quando você registra uma venda'],
+];
+
 const ruleFields = [
   ['matchText', 'Frase ou código', 200],
   ['sourceLabel', 'Origem', 100],
   ['campaignLabel', 'Campanha', 100],
 ] as const;
 
+function channelLine(
+  channel: MetaChannel,
+  { status }: MetaChannelState,
+  customPixel: boolean,
+): { text: string; badge: string; tone: BadgeTone; action?: string } {
+  const name = channelNames[channel];
+  if (status === 'off') return { text: 'Desligado.', badge: 'Desligado', tone: 'neutral' };
+  if (status === 'not_connected')
+    return {
+      text: `Conecte o ${name} para eu contar.`,
+      badge: 'Falta conectar',
+      tone: 'neutral',
+      action: 'Conectar',
+    };
+  if (status === 'needs_reconnect')
+    return {
+      text: `Reconecte o ${name} para eu poder contar.`,
+      badge: 'Falta reconectar',
+      tone: 'attention',
+      action: 'Reconectar',
+    };
+  return {
+    text: customPixel ? 'Contando para o seu pixel.' : 'Contando para a Meta.',
+    badge: 'Ligado',
+    tone: 'success',
+  };
+}
+
 export function TrackingScreen({ model }: { model: TrackingModel }) {
   const { state, render } = model;
-  const { meta } = state;
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     if (state.testOpen && dialog.current && !dialog.current.open) dialog.current.showModal();
     if (!state.testOpen && dialog.current?.open) dialog.current.close();
   }, [state.testOpen]);
+  const loading = state.busy.has('load');
   return (
     <>
       <div class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-4">
         <p id="trackingStatus" role="status" class={pz.hint + ' empty:hidden'}>
-          {state.status}
-        </p>
-        <p class={pz.hint}>
-          Esta tela é para quem anuncia no Facebook e no Instagram: ela avisa a Meta quando um
-          anúncio gera contato, agendamento ou venda, para os anúncios melhorarem. Se você não
-          anuncia, pode deixá-la como está.
+          {loading ? state.status : ''}
         </p>
         <section class={card} aria-labelledby="trackingMetaHeading">
           <h2 id="trackingMetaHeading" class={h2}>
-            Conversões para anúncios da Meta (CAPI)
+            Seus anúncios na Meta
           </h2>
           <p class={pz.hint}>
-            Avise a Meta quando um lead chegar ou comprar para otimizar o resultado dos seus
-            anúncios.
+            Quando alguém chega por um anúncio do Facebook ou do Instagram e vira cliente, eu conto
+            para a Meta. Assim seus anúncios aprendem a achar mais gente assim.
           </p>
-          <form
-            id="trackingMetaForm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void model.saveMeta();
-            }}
-            class="flex flex-col gap-5"
-          >
+          <ul id="trackingChannels" class="m-0 flex list-none flex-col gap-2 p-0">
             {(['whatsapp', 'instagram'] as const).map((channel) => {
-              const instagram = channel === 'instagram';
-              const name = instagram ? 'Instagram' : 'WhatsApp';
-              const flag = instagram ? 'meta_instagram_capi_enabled' : 'meta_capi_enabled';
+              const current = state.channels[channel];
+              const line = channelLine(channel, current, Boolean(state.customPixel));
+              const flag =
+                channel === 'whatsapp' ? 'meta_whatsapp_enabled' : 'meta_instagram_enabled';
               return (
-                <fieldset key={channel} class={group}>
-                  <legend class={legend}>{name}</legend>
-                  <label class={check}>
-                    <input
-                      type="checkbox"
-                      name={flag}
-                      role="switch"
-                      class="pz-switch"
-                      checked={meta[flag]}
-                      aria-checked={meta[flag]}
-                      onChange={(e) => {
-                        meta[flag] = e.currentTarget.checked;
-                        render();
-                      }}
-                    />{' '}
-                    Enviar avisos do {name} para a Meta
-                  </label>
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    {metaFields[channel].map((field) => {
-                      const [name, label, kind] = field;
-                      return (
-                        <label key={name} class={pz.field}>
-                          {label}
-                          <input
-                            name={name}
-                            // O Preact tipa cada `type` à parte; a união dos dois é válida no HTML.
-                            type={(kind === 'secret' ? 'password' : 'text') as 'text'}
-                            maxLength={kind === 'id' ? 40 : kind === 'secret' ? 4096 : 150}
-                            inputMode={kind === 'id' ? 'numeric' : undefined}
-                            pattern={kind === 'id' ? '[0-9]+' : undefined}
-                            autoComplete={kind === 'id' ? undefined : 'off'}
-                            class={kind === 'secret' ? pz.control : pz.control + ' max-w-xs'}
-                            value={meta[name]}
-                            onInput={(e) => {
-                              meta[name] = e.currentTarget.value;
-                            }}
-                          />
-                          {kind === 'secret' && (
-                            <small id="trackingTokenStatus" class={smallNote}>
-                              {state.hasToken && 'Chave salva'}
-                            </small>
-                          )}
-                        </label>
-                      );
-                    })}
+                <li
+                  key={channel}
+                  data-channel={channel}
+                  class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line p-4"
+                >
+                  <div class="flex min-w-0 flex-col gap-1">
+                    <span class="flex items-center gap-2">
+                      <span class={h3}>{channelNames[channel]}</span>
+                      <Badge tone={line.tone} marker>
+                        {line.badge}
+                      </Badge>
+                    </span>
+                    <span class={pz.hint}>{line.text}</span>
                   </div>
-                  {instagram && (
-                    <p class={pz.hint}>
-                      Use o Dataset vinculado ao perfil profissional e autorize a permissão de
-                      anúncios ao conectar o Instagram.
-                    </p>
-                  )}
-                </fieldset>
+                  <div class="flex items-center gap-3">
+                    {line.action && (
+                      <button
+                        type="button"
+                        class={pz.secondary}
+                        onClick={() => model.openConnection(channel)}
+                      >
+                        {line.action}
+                      </button>
+                    )}
+                    <label class={check}>
+                      <input
+                        type="checkbox"
+                        name={flag}
+                        role="switch"
+                        class="pz-switch"
+                        checked={current.enabled}
+                        aria-checked={current.enabled}
+                        disabled={loading || state.busy.has('channel-' + channel)}
+                        onChange={(e) => void model.setChannel(channel, e.currentTarget.checked)}
+                      />
+                      <span class="sr-only">Contar o que vem do {channelNames[channel]}</span>
+                    </label>
+                  </div>
+                </li>
               );
             })}
-            <fieldset class={group}>
-              <legend class={legend}>O que enviar nos canais ligados</legend>
-              <div class="grid gap-2 sm:grid-cols-2">
-                {capiEvents.map(([value, label]) => (
-                  <label key={value} class={check}>
-                    <input
-                      type="checkbox"
-                      name={value}
-                      class={pz.checkbox}
-                      checked={meta.capi_events[value]}
-                      onChange={(e) => {
-                        meta.capi_events[value] = e.currentTarget.checked;
-                        render();
-                      }}
-                    />{' '}
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <p
-              id="trackingDoubleCount"
-              hidden={
-                !(meta.capi_events.lead_on_ad_message && meta.capi_events.schedule_on_appointment)
-              }
-              class={pz.notice}
-            >
-              Atenção: com os dois ativos, a Meta pode contar a mensagem e o agendamento como dois
-              leads (LeadSubmitted) para o mesmo contato.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <button
-                type="submit"
-                disabled={state.busy.has('meta') || state.busy.has('load')}
-                class={pz.primary}
-              >
-                Salvar configuração
-              </button>
-              <button
-                type="button"
-                id="trackingMetaTestOpen"
-                onClick={() => void model.openTest()}
-                disabled={state.busy.has('testOpen')}
-                class={pz.secondary}
-              >
-                Testar envio na Meta
-              </button>
+          </ul>
+          <fieldset class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+            <legend class="mb-3 p-0 text-sm font-semibold text-pz-ink">O que contar</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+              {capiEvents.map(([value, label]) => (
+                <label key={value} class={check}>
+                  <input
+                    type="checkbox"
+                    name={value}
+                    class={pz.checkbox}
+                    checked={state.capiEvents[value]}
+                    disabled={loading || state.busy.has('event-' + value)}
+                    onChange={(e) => void model.setEvent(value, e.currentTarget.checked)}
+                  />{' '}
+                  {label}
+                </label>
+              ))}
             </div>
-          </form>
+          </fieldset>
+          <p
+            id="trackingDoubleCount"
+            hidden={
+              !(state.capiEvents.lead_on_ad_message && state.capiEvents.schedule_on_appointment)
+            }
+            class={pz.notice}
+          >
+            Com “chama pelo anúncio” e “marca um horário” ligados, a Meta pode contar a mesma pessoa
+            duas vezes.
+          </p>
         </section>
 
         <section class={card} aria-labelledby="trackingRulesHeading">
           <h2 id="trackingRulesHeading" class={h2}>
-            Identificar origem por frase na mensagem
+            Saber de onde veio pela frase
           </h2>
           <p class={pz.hint}>
-            Quando a primeira mensagem do contato contiver uma frase ou código específico, o Pazo
-            identifica automaticamente a origem e a campanha.
+            Se a primeira mensagem tiver uma frase ou um código seu, eu anoto de onde a pessoa veio
+            e qual campanha trouxe.
           </p>
           <form
             id="trackingRulesForm"
@@ -237,7 +210,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               </button>
               <button
                 type="submit"
-                disabled={state.busy.has('rules') || state.busy.has('load')}
+                disabled={state.busy.has('rules') || loading}
                 class={pz.primary}
               >
                 Salvar frases
@@ -249,7 +222,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
         <section class={card} aria-labelledby="trackingDeliveriesHeading">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 id="trackingDeliveriesHeading" class={h2}>
-              Histórico de disparos
+              O que já contei
             </h2>
             <button
               type="button"
@@ -258,16 +231,16 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               disabled={state.busy.has('logs')}
               class={pz.secondary}
             >
-              Atualizar histórico
+              Atualizar
             </button>
           </div>
           <PartialListNote
             shown={state.logs.length}
             total={state.logsTotal}
-            rest="As mais antigas não aparecem aqui."
+            rest="Os mais antigos não aparecem aqui."
           />
           <p id="trackingNoDeliveries" hidden={Boolean(state.logs.length)} class={pz.hint}>
-            Nenhuma entrega registrada.
+            Nada ainda. Quando alguém chegar por um anúncio, aparece aqui.
           </p>
           <div
             class="overflow-x-auto rounded-lg border border-pz-line"
@@ -277,12 +250,11 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
             <table class="w-full border-collapse text-left text-[13px] [&_th]:px-3 [&_th]:py-2.5 [&_th]:font-medium">
               <thead class="border-b border-pz-line bg-pz-soft text-[12px] text-pz-muted">
                 <tr>
-                  <th scope="col">Horário</th>
-                  <th scope="col">Integração</th>
+                  <th scope="col">Quando</th>
+                  <th scope="col">Para</th>
                   <th scope="col">Canal</th>
-                  <th scope="col">Aviso</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Código HTTP</th>
+                  <th scope="col">O quê</th>
+                  <th scope="col">Situação</th>
                   <th scope="col">Detalhes</th>
                 </tr>
               </thead>
@@ -292,6 +264,93 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
             </table>
           </div>
         </section>
+
+        <details id="trackingAdvanced" class={pz.panel + ' p-5'}>
+          <summary class="cursor-pointer text-sm font-semibold text-pz-ink">Avançado</summary>
+          <div class="mt-4 flex flex-col gap-6">
+            <form
+              id="trackingPixelForm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void model.savePixel();
+              }}
+              class="flex flex-col gap-3"
+            >
+              <h3 class={h3}>Usar meu próprio pixel</h3>
+              <p class={pz.hint}>
+                Para quem já tem um pixel, até em outra conta de anúncios. O WhatsApp e o Instagram
+                passam a contar para ele, com a chave de acesso que você colar.
+              </p>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class={pz.field}>
+                  Número do pixel
+                  <input
+                    name="custom_dataset_id"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]+"
+                    maxLength={40}
+                    class={pz.control + ' max-w-xs'}
+                    value={state.pixel.dataset_id}
+                    onInput={(e) => {
+                      state.pixel.dataset_id = e.currentTarget.value;
+                    }}
+                  />
+                </label>
+                <label class={pz.field}>
+                  Chave de acesso
+                  <input
+                    name="custom_token"
+                    type="password"
+                    autoComplete="off"
+                    maxLength={4096}
+                    required={!state.customPixel}
+                    placeholder={state.customPixel ? 'Já guardada. Cole outra para trocar.' : ''}
+                    class={pz.control}
+                    value={state.pixel.token}
+                    onInput={(e) => {
+                      state.pixel.token = e.currentTarget.value;
+                    }}
+                  />
+                </label>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="submit" disabled={state.busy.has('pixel')} class={pz.primary}>
+                  Usar este pixel
+                </button>
+                {state.customPixel && (
+                  <button
+                    type="button"
+                    id="trackingPixelRemove"
+                    disabled={state.busy.has('pixel')}
+                    onClick={() => void model.removePixel()}
+                    class={pz.secondary}
+                  >
+                    Voltar a contar direto para a Meta
+                  </button>
+                )}
+              </div>
+            </form>
+            <div class="flex flex-col gap-3">
+              <h3 class={h3}>Testar com a Meta</h3>
+              <p class={pz.hint}>
+                Use o código que a Meta mostra na tela de testes do seu pixel. O teste aparece lá em
+                alguns minutos.
+              </p>
+              <div>
+                <button
+                  type="button"
+                  id="trackingMetaTestOpen"
+                  onClick={() => void model.openTest()}
+                  disabled={state.busy.has('testOpen')}
+                  class={pz.secondary}
+                >
+                  Mandar um teste
+                </button>
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
       <dialog
         id="trackingMetaTestDialog"
@@ -309,7 +368,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
           class="flex flex-col gap-4"
         >
           <h2 id="trackingTestHeading" class={h2}>
-            Testar envio na Meta
+            Mandar um teste
           </h2>
           <label class={pz.field}>
             Canal
@@ -324,10 +383,10 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               data-native=""
               class={pz.control}
             >
-              <option value="whatsapp" disabled={!state.ready.whatsapp}>
+              <option value="whatsapp" disabled={!model.connected('whatsapp')}>
                 WhatsApp
               </option>
-              <option value="instagram" disabled={!state.ready.instagram}>
+              <option value="instagram" disabled={!model.connected('instagram')}>
                 Instagram
               </option>
             </select>
@@ -345,7 +404,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               required
               class={pz.control}
             >
-              <option value="">Selecione uma conversa</option>
+              <option value="">Escolha uma conversa</option>
               {state.conversations.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -353,16 +412,26 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               ))}
             </select>
           </label>
+          <label class={pz.field}>
+            Código de teste da Meta
+            <input
+              name="test_code"
+              required
+              autoComplete="off"
+              maxLength={150}
+              class={pz.control}
+              value={state.testCode}
+              onInput={(e) => {
+                state.testCode = e.currentTarget.value;
+              }}
+            />
+          </label>
           <p id="trackingTestStatus" role="status" class={pz.hint + ' empty:hidden'}>
             {state.testStatus}
           </p>
           <div class="flex gap-2">
-            <button
-              type="submit"
-              disabled={state.busy.has('test') || state.busy.has('load')}
-              class={pz.primary}
-            >
-              Enviar teste
+            <button type="submit" disabled={state.busy.has('test') || loading} class={pz.primary}>
+              Mandar
             </button>
             <button
               type="button"

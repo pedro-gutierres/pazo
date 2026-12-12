@@ -3,15 +3,10 @@ import type { WorkspaceTrackingConfig, WorkspaceWebhook } from './tracking-contr
 
 /** Colunas de `workspace_tracking_configs` que o painel pode alterar. */
 export type TrackingConfigColumn =
-  | 'meta_capi_enabled'
-  | 'meta_dataset_id'
-  | 'meta_page_id'
-  | 'meta_test_event_code'
-  | 'meta_instagram_test_event_code'
-  | 'meta_instagram_dataset_id'
-  | 'meta_instagram_account_id'
-  | 'meta_instagram_capi_enabled'
-  | 'meta_access_token_enc'
+  | 'meta_whatsapp_enabled'
+  | 'meta_instagram_enabled'
+  | 'meta_custom_dataset_id'
+  | 'meta_custom_token_enc'
   | 'capi_events_json'
   | 'text_rules_json';
 
@@ -207,23 +202,46 @@ export async function insertTestDelivery(db: D1Database, tenantId: string, deliv
   return result.meta.changes > 0;
 }
 
-/** Conversa do Instagram usada no teste da CAPI, só do perfil conectado e configurado. */
+/**
+ * Guarda o conjunto de dados que a Meta devolveu para a conta conectada do canal. Só grava se o
+ * rastreamento estiver ativo; a conta (`account`) diz a qual WABA ou perfil o conjunto pertence.
+ */
+export async function saveChannelDataset(
+  db: D1Database,
+  tenantId: string,
+  channel: 'whatsapp' | 'instagram',
+  account: string,
+  datasetId: string,
+) {
+  const column = channel === 'whatsapp' ? 'meta_whatsapp' : 'meta_instagram';
+  await db.batch([
+    db
+      .prepare(`INSERT INTO workspace_tracking_configs(tenant_id) SELECT id FROM tracking_workspaces WHERE id=?1
+        ON CONFLICT(tenant_id) DO NOTHING`)
+      .bind(tenantId),
+    db
+      .prepare(`UPDATE workspace_tracking_configs SET ${column}_dataset_id=?2,${column}_dataset_account=?3,
+        updated_at=datetime('now') WHERE tenant_id=?1 AND EXISTS (SELECT 1 FROM tracking_workspaces WHERE id=?1)`)
+      .bind(tenantId, datasetId, account),
+  ]);
+}
+
+/** Conversa do Instagram usada no teste, só do perfil conectado. */
 export function instagramCapiTestConversation(
   db: D1Database,
   tenantId: string,
   conversationId: string,
-  instagramAccountId: string | null,
 ) {
   return db
     .prepare(`SELECT c.external_contact_id AS igSid,a.external_account_id AS instagramAccountId
       FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
       WHERE c.tenant_id=?1 AND c.id=?2 AND c.channel='instagram' AND a.channel='instagram'
-        AND a.status='connected' AND a.access_token_enc IS NOT NULL AND a.external_account_id=?3`)
-    .bind(tenantId, conversationId, instagramAccountId)
+        AND a.status='connected' AND a.access_token_enc IS NOT NULL`)
+    .bind(tenantId, conversationId)
     .first<{ igSid: string; instagramAccountId: string }>();
 }
 
-/** Conversa do WhatsApp usada no teste da CAPI, com o clique de anúncio quando houver. */
+/** Conversa do WhatsApp usada no teste, com o clique de anúncio quando houver. */
 export function whatsappCapiTestConversation(
   db: D1Database,
   tenantId: string,

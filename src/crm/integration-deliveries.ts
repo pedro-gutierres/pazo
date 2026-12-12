@@ -1,5 +1,5 @@
 import { createRequestLimiter } from '../shared/limited-fetch';
-import { decryptEncryptedTenantTokenForEnv, getPrimaryMetaAppSecret } from '../account';
+import { decryptEncryptedTenantTokenForEnv } from '../account';
 import type { Env } from '../shared/types';
 import {
   claimIntegrationDelivery,
@@ -12,13 +12,16 @@ import {
   hasValidDeliveryLease,
   listDueIntegrationDeliveryIds,
   type IntegrationDeliveryRecord,
+  type MetaDeliveryCredentials,
 } from './integration-deliveries-repo';
+import { graphErrorText, graphUrl, requestChannelDataset } from './meta-dataset';
+import { saveChannelDataset } from './tracking-settings-repo';
 import {
   verifyWebhookDestination,
   WebhookDestinationError,
   type IntegrationFetch,
 } from './webhook-destination';
-import { log, logError } from '../shared/log';
+import { logError } from '../shared/log';
 
 const maxAttempts = 4;
 const leaseMs = 60_000;
@@ -29,6 +32,8 @@ type Delivery = IntegrationDeliveryRecord;
 type MetaDeliveryData = {
   eventTime: number;
   valueCents?: number;
+  /** Código da aba "Eventos de teste" da Meta, só nas entregas de teste. */
+  testCode?: string;
 } & (
   | {
       channel?: 'whatsapp';
@@ -80,52 +85,10 @@ function hex(bytes: ArrayBuffer) {
 
 const encoder = new TextEncoder();
 
-export async function canSendInstagramCapi(env: Env, encryptedToken: string | null) {
-  const appId = env.META_APP_ID?.trim();
-  const appSecret = getPrimaryMetaAppSecret(env);
-  const token = await decryptEncryptedTenantTokenForEnv(encryptedToken, env);
-  const reject = (reason: string, error?: unknown) => {
-    log('warn', 'INSTAGRAM_CAPI_PERMISSION_MISSING', {
-      channel: 'instagram',
-      details: { reason },
-      ...(error === undefined ? {} : { error }),
-    });
-    return false;
-  };
-  if (!appId || !appSecret || !token) return reject('missing_credentials');
-  const url = new URL(`https://graph.facebook.com/${env.GRAPH_VERSION || 'v26.0'}/debug_token`);
-  url.searchParams.set('input_token', token);
-  try {
-    const response = await fetch(url.href, {
-      headers: { authorization: `Bearer ${appId}|${appSecret}` },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) return reject(`http_${response.status}`);
-    const { data } = await response.json<{
-      data?: {
-        is_valid?: boolean;
-        app_id?: string;
-        scopes?: string[];
-        granular_scopes?: { scope: string }[];
-      };
-    }>();
-    if (data?.is_valid !== true) return reject('invalid_token');
-    if (data.app_id !== appId) return reject('other_app');
-    return data.scopes?.includes('instagram_manage_events') === true ||
-      data.granular_scopes?.some(({ scope }) => scope === 'instagram_manage_events') === true
-      ? true
-      : reject('scope_not_granted');
-  } catch (error) {
-    return reject('request_failed', error);
-  }
-}
-
 export async function buildMetaPayload(
   delivery: Pick<Delivery, 'event_name' | 'event_id'>,
   data: MetaDeliveryData,
-  pageId: string | null,
-  testCode: string | null,
+  phoneNumberId: string | null,
   phone: string | null,
   now: number,
 ) {
@@ -144,10 +107,11 @@ export async function buildMetaPayload(
     if (data.clickId && recent(data.clickTime, now)) {
       userData.ctwa_clid = data.clickId;
     } else {
+      // Sem o clique, a Meta tenta achar o anúncio pelo telefone embaralhado (só cliques de até 7 dias).
       const digits = normalizedTrackingPhone(phone);
-      if (!pageId || !digits)
+      if (!digits)
         return { error: data.clickId ? 'CLICK_EXPIRED' : 'META_IDENTITY_MISSING' } as const;
-      userData.page_id = pageId;
+      if (phoneNumberId) userData.whatsapp_phone_number_id = phoneNumberId;
       userData.ph = [hex(await crypto.subtle.digest('SHA-256', encoder.encode(digits)))];
     }
   }
@@ -168,7 +132,7 @@ export async function buildMetaPayload(
           ...(purchase ? { custom_data: { currency: 'BRL', value: data.valueCents! / 100 } } : {}),
         },
       ],
-      ...(testCode ? { test_event_code: testCode } : {}),
+      ...(data.testCode ? { test_event_code: data.testCode } : {}),
     },
   } as const;
 }
@@ -225,11 +189,50 @@ function transientStatus(status: number) {
 
 const messages: Record<string, string> = {
   EVENT_EXPIRED: 'O evento ocorreu há mais de sete dias.',
-  CLICK_EXPIRED: 'O clique expirou e o fallback por telefone está indisponível.',
-  META_IDENTITY_MISSING: 'O evento exige um clique recente ou Page ID e telefone válidos.',
+  CLICK_EXPIRED: 'O clique no anúncio tem mais de sete dias e a conversa não tem telefone.',
+  META_IDENTITY_MISSING: 'A conversa não veio de um anúncio recente nem tem telefone.',
   META_IG_IDENTITY_MISSING: 'O evento exige uma conta do Instagram e uma conversa válidas.',
   INVALID_PAYLOAD: 'Os dados do evento são inválidos.',
 };
+
+type MetaDestination = { datasetId: string; token: string } | { failure: Outcome };
+
+/**
+ * Para onde vai o aviso: o pixel próprio, se o dono colou um, ou o conjunto de dados da conta
+ * conectada. Na primeira vez, pede o conjunto à Meta e guarda para os próximos avisos.
+ */
+async function metaDestination(
+  env: Env,
+  delivery: Delivery,
+  channel: 'whatsapp' | 'instagram',
+  cfg: MetaDeliveryCredentials,
+  request: IntegrationFetch,
+  signal: AbortSignal,
+): Promise<MetaDestination> {
+  if (cfg.meta_custom_dataset_id) {
+    const token = await decryptEncryptedTenantTokenForEnv(cfg.meta_custom_token_enc, env);
+    if (!token)
+      return { failure: failure('CREDENTIAL_UNAVAILABLE', 'A chave do pixel está indisponível.') };
+    return { datasetId: cfg.meta_custom_dataset_id, token };
+  }
+  const token = await decryptEncryptedTenantTokenForEnv(cfg.account_token_enc, env);
+  if (!token)
+    return { failure: failure('CREDENTIAL_UNAVAILABLE', 'A conexão do canal está indisponível.') };
+  if (cfg.dataset_id && cfg.dataset_account === cfg.account_id)
+    return { datasetId: cfg.dataset_id, token };
+  const dataset = await requestChannelDataset(env, cfg.account_id, token, request, signal);
+  if (!dataset.ok)
+    return {
+      failure: {
+        httpStatus: dataset.status,
+        errorCode: 'DATASET_UNAVAILABLE',
+        excerpt: safeExcerpt(dataset.error, [token, cfg.account_id]),
+        retry: dataset.retry,
+      },
+    };
+  await saveChannelDataset(env.DB, delivery.tenant_id, channel, cfg.account_id, dataset.id);
+  return { datasetId: dataset.id, token };
+}
 
 async function sendMeta(
   env: Env,
@@ -240,54 +243,43 @@ async function sendMeta(
   lease: string,
 ) {
   const data = JSON.parse(delivery.payload_json) as MetaDeliveryData;
-  const instagram = data.channel === 'instagram';
-  const cfg = instagram
-    ? await findInstagramMetaDeliveryCredentials(
-        env.DB,
-        delivery,
-        data.instagramAccountId,
-        data.igSid,
-      )
-    : await findWhatsAppMetaDeliveryCredentials(env.DB, delivery);
-  if (!cfg) return failure('DESTINATION_CHANGED', 'O destino Meta foi desativado ou alterado.');
-  if (delivery.is_test && !cfg.meta_test_event_code)
-    return failure('TEST_CODE_REQUIRED', 'Configure um código de teste da Meta.');
-  const token = await decryptEncryptedTenantTokenForEnv(cfg.meta_access_token_enc, env);
-  if (!token) return failure('CREDENTIAL_UNAVAILABLE', 'O token da Meta está indisponível.');
-  if (data.channel !== 'instagram' && data.wabaId !== cfg.waba_id)
+  const channel = data.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  const cfg =
+    data.channel === 'instagram'
+      ? await findInstagramMetaDeliveryCredentials(
+          env.DB,
+          delivery,
+          data.instagramAccountId,
+          data.igSid,
+        )
+      : await findWhatsAppMetaDeliveryCredentials(env.DB, delivery);
+  if (!cfg) return failure('DESTINATION_CHANGED', 'O canal foi desligado ou desconectado.');
+  if (data.channel !== 'instagram' && data.wabaId !== cfg.account_id)
     return failure('DESTINATION_CHANGED', 'A conta WhatsApp foi alterada.');
   const result = await buildMetaPayload(
     delivery,
-    data,
-    cfg.meta_page_id,
-    !instagram || delivery.is_test ? cfg.meta_test_event_code : null,
+    delivery.is_test ? data : { ...data, testCode: undefined },
+    cfg.phone_number_id,
     cfg.contact_phone,
     Math.floor(now / 1000),
   );
   if (result.error) return failure(result.error, messages[result.error] ?? result.error);
+  const destination = await metaDestination(env, delivery, channel, cfg, request, signal);
+  if ('failure' in destination) return destination.failure;
+  const { datasetId, token } = destination;
   const valid = await hasValidDeliveryLease(env.DB, delivery.id, lease);
   if (!valid) return failure('DESTINATION_CHANGED', 'O destino Meta foi alterado antes do envio.');
-  const version = env.GRAPH_VERSION || 'v26.0';
-  const response = await request(
-    `https://graph.facebook.com/${version}/${encodeURIComponent(delivery.target_id)}/events`,
-    {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-      body: JSON.stringify(result.payload),
-      signal,
-      redirect: 'manual',
-    },
-  );
+  const response = await request(graphUrl(env, encodeURIComponent(datasetId) + '/events'), {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(result.payload),
+    signal,
+    redirect: 'manual',
+  });
   const text = await responseText(response);
   let metadata: {
     events_received?: number;
-    error?: {
-      code?: number;
-      error_subcode?: number;
-      is_transient?: boolean;
-      message?: string;
-      error_user_msg?: string;
-    };
+    error?: Parameters<typeof graphErrorText>[0];
   } = {};
   try {
     metadata = JSON.parse(text) ?? {};
@@ -296,23 +288,18 @@ async function sendMeta(
   if (response.ok && !error && typeof received === 'number' && received > 0) {
     return { httpStatus: response.status, excerpt: 'Eventos recebidos pela Meta: ' + received };
   }
-  const detail = error && [error.code, error.error_subcode].filter(Number.isInteger).join('/');
-  // A explicação para pessoas (error_user_msg) diz qual campo faltou; `message` é genérica.
-  const message =
-    typeof error?.error_user_msg === 'string'
-      ? error.error_user_msg
-      : typeof error?.message === 'string'
-        ? error.message
-        : 'A Meta não confirmou o recebimento do evento.';
   const userData = result.payload?.data[0].user_data;
-  const excerpt = safeExcerpt((detail ? 'Meta ' + detail + ' — ' : '') + message, [
-    token,
-    data.channel === 'instagram' ? data.igSid : data.clickId,
-    data.channel === 'instagram' ? data.instagramAccountId : null,
-    cfg.contact_phone,
-    cfg.meta_test_event_code,
-    ...(userData?.ph ?? []),
-  ]);
+  const excerpt = safeExcerpt(
+    graphErrorText(error, 'A Meta não confirmou o recebimento do evento.'),
+    [
+      token,
+      data.channel === 'instagram' ? data.igSid : data.clickId,
+      data.channel === 'instagram' ? data.instagramAccountId : null,
+      cfg.contact_phone,
+      data.testCode,
+      ...(userData?.ph ?? []),
+    ],
+  );
   return {
     httpStatus: response.status,
     errorCode: 'META_REJECTED',

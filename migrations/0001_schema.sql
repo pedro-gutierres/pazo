@@ -880,20 +880,23 @@ CREATE TABLE conversation_attributions (
 -- [7. Tracking & Webhooks]
 CREATE TABLE workspace_tracking_configs (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
-  meta_capi_enabled INTEGER NOT NULL DEFAULT 0 CHECK(meta_capi_enabled IN (0,1)),
-  meta_dataset_id TEXT,
-  meta_access_token_enc TEXT,
-  meta_page_id TEXT,
-  meta_test_event_code TEXT,
+  -- Avisos de conversão para a Meta, ligados por padrão em cada canal.
+  meta_whatsapp_enabled INTEGER NOT NULL DEFAULT 1 CHECK(meta_whatsapp_enabled IN (0,1)),
+  meta_instagram_enabled INTEGER NOT NULL DEFAULT 1 CHECK(meta_instagram_enabled IN (0,1)),
+  -- Conjunto de dados que a Meta devolve para a conta conectada (POST /{conta}/dataset) e a conta dele.
+  meta_whatsapp_dataset_id TEXT,
+  meta_whatsapp_dataset_account TEXT,
+  meta_instagram_dataset_id TEXT,
+  meta_instagram_dataset_account TEXT,
+  -- Pixel próprio (opção avançada): recebe os avisos dos dois canais com a chave de quem o colou.
+  meta_custom_dataset_id TEXT,
+  meta_custom_token_enc TEXT,
   capi_events_json TEXT NOT NULL DEFAULT '{"lead_on_ad_message":true,"qualified_on_handoff":true,"schedule_on_appointment":false,"purchase_manual":true}',
   text_rules_json TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  meta_instagram_dataset_id TEXT,
-  meta_instagram_account_id TEXT,
-  meta_instagram_test_event_code TEXT,
-  meta_instagram_capi_enabled INTEGER NOT NULL DEFAULT 0 CHECK(meta_instagram_capi_enabled IN (0,1)
-    AND (meta_instagram_capi_enabled=0 OR (meta_instagram_dataset_id IS NOT NULL AND meta_instagram_account_id IS NOT NULL))),
-  CONSTRAINT tracking_capi_credentials CHECK(meta_capi_enabled=0 OR (meta_dataset_id IS NOT NULL AND meta_access_token_enc IS NOT NULL))
+  CONSTRAINT tracking_custom_pixel CHECK((meta_custom_dataset_id IS NULL)=(meta_custom_token_enc IS NULL)),
+  CONSTRAINT tracking_whatsapp_dataset CHECK((meta_whatsapp_dataset_id IS NULL)=(meta_whatsapp_dataset_account IS NULL)),
+  CONSTRAINT tracking_instagram_dataset CHECK((meta_instagram_dataset_id IS NULL)=(meta_instagram_dataset_account IS NULL))
 );
 -- [7. Tracking & Webhooks]
 CREATE TABLE workspace_webhooks (
@@ -1273,6 +1276,11 @@ BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='WORKSPACE_DISABLED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
   WHERE tenant_id=NEW.id AND status='pending';
 END;
+CREATE TRIGGER tracking_addon_added AFTER INSERT ON business_addons
+WHEN NEW.addon='tracking'
+BEGIN
+  INSERT OR IGNORE INTO workspace_tracking_configs(tenant_id) VALUES(NEW.tenant_id);
+END;
 CREATE TRIGGER tracking_addon_removed AFTER DELETE ON business_addons
 WHEN OLD.addon='tracking'
 BEGIN
@@ -1606,22 +1614,14 @@ BEGIN
 END;
 
 -- --- 7. Tracking & Webhooks ---
-CREATE TRIGGER tracking_capi_destination_changed AFTER UPDATE OF meta_capi_enabled,meta_dataset_id ON workspace_tracking_configs
-WHEN (OLD.meta_capi_enabled=1 AND NEW.meta_capi_enabled=0) OR OLD.meta_dataset_id IS NOT NEW.meta_dataset_id
+CREATE TRIGGER tracking_capi_channel_disabled
+AFTER UPDATE OF meta_whatsapp_enabled,meta_instagram_enabled ON workspace_tracking_configs
+WHEN (OLD.meta_whatsapp_enabled=1 AND NEW.meta_whatsapp_enabled=0)
+  OR (OLD.meta_instagram_enabled=1 AND NEW.meta_instagram_enabled=0)
 BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
-  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND target_id=OLD.meta_dataset_id AND status='pending'
-    AND coalesce(json_extract(payload_json,'$.channel'),'whatsapp')='whatsapp';
-END;
-CREATE TRIGGER tracking_instagram_capi_destination_changed
-AFTER UPDATE OF meta_instagram_capi_enabled,meta_instagram_dataset_id,meta_instagram_account_id ON workspace_tracking_configs
-WHEN (OLD.meta_instagram_capi_enabled=1 AND NEW.meta_instagram_capi_enabled=0)
-  OR OLD.meta_instagram_dataset_id IS NOT NEW.meta_instagram_dataset_id
-  OR OLD.meta_instagram_account_id IS NOT NEW.meta_instagram_account_id
-BEGIN
-  UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
-  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND target_id=OLD.meta_instagram_dataset_id AND status='pending'
-    AND json_extract(payload_json,'$.channel')='instagram';
+  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND status='pending'
+    AND ((target_id='whatsapp' AND NEW.meta_whatsapp_enabled=0) OR (target_id='instagram' AND NEW.meta_instagram_enabled=0));
 END;
 CREATE TRIGGER tracking_instagram_capi_disconnected AFTER UPDATE OF status,access_token_enc ON channel_accounts
 WHEN OLD.channel='instagram' AND OLD.status='connected' AND (NEW.status<>'connected' OR NEW.access_token_enc IS NULL)
@@ -1760,27 +1760,27 @@ BEGIN
     AND EXISTS (SELECT 1 FROM json_each(w.events_json) WHERE value=NEW.webhook_event);
 
   INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json)
-  SELECT lower(hex(randomblob(16))),t.id,'meta_capi',cfg.meta_dataset_id,NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
-    json_object('eventTime',unixepoch(NEW.occurred_at),'clickId',c.ctwa_clid,'clickTime',unixepoch(c.attributed_at),
+  SELECT lower(hex(randomblob(16))),t.id,'meta_capi','whatsapp',NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
+    json_object('channel','whatsapp','eventTime',unixepoch(NEW.occurred_at),'clickId',c.ctwa_clid,'clickTime',unixepoch(c.attributed_at),
       'wabaId',t.waba_id,'valueCents',json_extract(NEW.data_json,'$.value_cents'))
   FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
   JOIN conversations c ON c.id=NEW.conversation_id AND c.tenant_id=t.id AND c.channel='whatsapp'
-  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_capi_enabled=1
-    AND cfg.meta_dataset_id IS NOT NULL AND cfg.meta_access_token_enc IS NOT NULL AND nullif(trim(t.waba_id),'') IS NOT NULL
+  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_whatsapp_enabled=1
+    AND nullif(trim(t.waba_id),'') IS NOT NULL
     AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
-    AND (c.ctwa_clid IS NOT NULL OR (coalesce(NEW.requires_click,0)=0 AND cfg.meta_page_id IS NOT NULL
+    AND (c.ctwa_clid IS NOT NULL OR (coalesce(NEW.requires_click,0)=0
       AND length(c.external_contact_id) BETWEEN 8 AND 15 AND c.external_contact_id NOT GLOB '*[^0-9]*'));
 
   INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json)
-  SELECT lower(hex(randomblob(16))),c.tenant_id,'meta_capi',cfg.meta_instagram_dataset_id,NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
+  SELECT lower(hex(randomblob(16))),c.tenant_id,'meta_capi','instagram',NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
     json_object('channel','instagram','eventTime',unixepoch(NEW.occurred_at),'igSid',c.external_contact_id,
       'instagramAccountId',a.external_account_id,'valueCents',json_extract(NEW.data_json,'$.value_cents'))
   FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
   JOIN conversations c ON c.id=NEW.conversation_id AND c.tenant_id=t.id AND c.channel='instagram'
   JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel='instagram'
-    AND a.status='connected' AND a.access_token_enc IS NOT NULL AND a.external_account_id=cfg.meta_instagram_account_id
-  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_instagram_capi_enabled=1
-    AND cfg.meta_instagram_dataset_id IS NOT NULL AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
+    AND a.status='connected' AND a.access_token_enc IS NOT NULL
+  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_instagram_enabled=1
+    AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
     AND (coalesce(NEW.requires_click,0)=0 OR c.attribution_source='meta_instagram');
 END;
 

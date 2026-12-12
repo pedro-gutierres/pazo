@@ -23,7 +23,7 @@ openssl rand -hex 32 | npx wrangler secret put AUTH_SECRET
 
 ## 2. Gestão de `TOKEN_ENCRYPTION_KEY` (Tokens de Canais, CAPI e Webhooks)
 
-**Impacto:** chave **dedicada obrigatória** (sem fallback para `AUTH_SECRET` nem aceitação de tokens em texto puro) usada em AES-GCM (`enc:v1:`) para `channel_accounts.access_token_enc` (WhatsApp e Instagram), os tokens das integrações (`integration_connections.access_token_enc`/`refresh_token_enc` e os logins em andamento de `oauth_states`), `workspace_tracking_configs.meta_access_token_enc`, `workspace_webhooks.secret_enc` e PINs de coexistência.
+**Impacto:** chave **dedicada obrigatória** (sem fallback para `AUTH_SECRET` nem aceitação de tokens em texto puro) usada em AES-GCM (`enc:v1:`) para `channel_accounts.access_token_enc` (WhatsApp e Instagram), os tokens das integrações (`integration_connections.access_token_enc`/`refresh_token_enc` e os logins em andamento de `oauth_states`), `workspace_tracking_configs.meta_custom_token_enc` (pixel próprio), `workspace_webhooks.secret_enc` e PINs de coexistência.
 
 - **Nunca altere `TOKEN_ENCRYPTION_KEY` sem re-criptografar os registros existentes** (em pré-lançamento sem contas conectadas, pode ser definida diretamente). Sem re-criptografar, toda integração ligada (Mercado Pago, Google Agenda) passa a pedir um novo login (`needs_reconnect`) no primeiro uso.
 

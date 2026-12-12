@@ -13,12 +13,19 @@ export interface IntegrationDeliveryRecord {
   is_test: number;
 }
 
+/** Tudo o que o envio à Meta precisa: destino (pixel próprio ou conjunto da conexão) e a conversa. */
 export type MetaDeliveryCredentials = Pick<
   WorkspaceTrackingConfig,
-  'meta_page_id' | 'meta_access_token_enc' | 'meta_test_event_code'
+  'meta_custom_dataset_id' | 'meta_custom_token_enc'
 > & {
+  /** Conjunto de dados já obtido para a conta do canal, e a conta a que ele pertence. */
+  dataset_id: string | null;
+  dataset_account: string | null;
+  /** WABA ou perfil do Instagram conectado. */
+  account_id: string;
+  account_token_enc: string | null;
+  phone_number_id: string | null;
   contact_phone: string | null;
-  waba_id: string | null;
 };
 
 export function findInstagramMetaDeliveryCredentials(
@@ -28,19 +35,19 @@ export function findInstagramMetaDeliveryCredentials(
   igSid: string,
 ) {
   return db
-    .prepare(`SELECT cfg.meta_instagram_test_event_code AS meta_test_event_code,
-        a.access_token_enc AS meta_access_token_enc,NULL AS meta_page_id,NULL AS contact_phone,NULL AS waba_id
+    .prepare(`SELECT cfg.meta_custom_dataset_id,cfg.meta_custom_token_enc,
+        cfg.meta_instagram_dataset_id AS dataset_id,cfg.meta_instagram_dataset_account AS dataset_account,
+        a.external_account_id AS account_id,a.access_token_enc AS account_token_enc,
+        NULL AS phone_number_id,NULL AS contact_phone
       FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
-      JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='instagram' AND c.external_contact_id=?7
+      JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='instagram' AND c.external_contact_id=?6
       JOIN channel_accounts a ON a.tenant_id=t.id AND a.id=c.channel_account_id AND a.channel='instagram'
-        AND a.status='connected' AND a.external_account_id=?6 AND a.access_token_enc IS NOT NULL
-      WHERE cfg.tenant_id=?1 AND cfg.meta_instagram_dataset_id=?3 AND cfg.meta_instagram_account_id=a.external_account_id
-        AND (?4=1 OR cfg.meta_instagram_capi_enabled=1)
-        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?5 AND d.status='pending')`)
+        AND a.status='connected' AND a.external_account_id=?5 AND a.access_token_enc IS NOT NULL
+      WHERE cfg.tenant_id=?1 AND (?3=1 OR cfg.meta_instagram_enabled=1)
+        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?4 AND d.status='pending')`)
     .bind(
       delivery.tenant_id,
       delivery.conversation_id,
-      delivery.target_id,
       delivery.is_test,
       delivery.id,
       instagramAccountId,
@@ -54,19 +61,18 @@ export function findWhatsAppMetaDeliveryCredentials(
   delivery: IntegrationDeliveryRecord,
 ) {
   return db
-    .prepare(`SELECT cfg.*,COALESCE(ct.phone,c.external_contact_id) AS contact_phone,t.waba_id FROM workspace_tracking_configs cfg
-      JOIN tracking_workspaces t ON t.id=cfg.tenant_id
+    .prepare(`SELECT cfg.meta_custom_dataset_id,cfg.meta_custom_token_enc,
+        cfg.meta_whatsapp_dataset_id AS dataset_id,cfg.meta_whatsapp_dataset_account AS dataset_account,
+        w.waba_id AS account_id,w.access_token_enc AS account_token_enc,w.phone_number_id,
+        COALESCE(ct.phone,c.external_contact_id) AS contact_phone
+      FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
+      JOIN whatsapp_accounts w ON w.tenant_id=t.id AND nullif(trim(w.waba_id),'') IS NOT NULL
       LEFT JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='whatsapp'
       LEFT JOIN contacts ct ON ct.id=c.contact_id
-      WHERE cfg.tenant_id=?1 AND cfg.meta_dataset_id=?3 AND (?4=1 OR cfg.meta_capi_enabled=1)
-        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?5 AND d.status='pending')`)
-    .bind(
-      delivery.tenant_id,
-      delivery.conversation_id,
-      delivery.target_id,
-      delivery.is_test,
-      delivery.id,
-    )
+      WHERE cfg.tenant_id=?1 AND (?3=1 OR cfg.meta_whatsapp_enabled=1)
+        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?4 AND d.status='pending')
+      ORDER BY w.generation DESC LIMIT 1`)
+    .bind(delivery.tenant_id, delivery.conversation_id, delivery.is_test, delivery.id)
     .first<MetaDeliveryCredentials>();
 }
 

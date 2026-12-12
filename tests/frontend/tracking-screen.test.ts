@@ -49,7 +49,7 @@ test('Rastreamento limita a trinta regras e libera uma vaga ao remover uma delas
   }
 });
 
-test('Histórico de disparos avisa quando mostra só as entregas mais recentes', () => {
+test('Histórico de avisos diz quando mostra só os mais recentes', () => {
   const dom = preactDom();
   try {
     const model = createTrackingModel(() => render(h(TrackingScreen, { model }), dom.container));
@@ -61,17 +61,41 @@ test('Histórico de disparos avisa quando mostra só as entregas mais recentes',
         channel: 'WhatsApp',
         event: 'lead.created',
         status: 'sent',
-        http: '200',
         details: '—',
       },
     ];
     model.state.logsTotal = 31;
     model.render();
     const note = () => dom.document.querySelector('[data-partial-list]');
-    assert.equal(note()?.textContent, 'Mostrando 1 de 31. As mais antigas não aparecem aqui.');
+    assert.equal(note()?.textContent, 'Mostrando 1 de 31. Os mais antigos não aparecem aqui.');
     model.state.logsTotal = 1;
     model.render();
     assert.equal(note(), null);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Canal sem a permissão de avisos pede para reconectar e leva à conexão dele', () => {
+  const dom = preactDom();
+  try {
+    const opened: string[] = [];
+    const model = createTrackingModel(
+      () => render(h(TrackingScreen, { model }), dom.container),
+      (channel) => opened.push(channel),
+    );
+    model.state.channels = {
+      whatsapp: { enabled: true, status: 'ready' },
+      instagram: { enabled: true, status: 'needs_reconnect' },
+    };
+    model.render();
+    const row = (channel: string) =>
+      dom.document.querySelector<HTMLElement>(`#trackingChannels [data-channel="${channel}"]`)!;
+    assert.match(row('whatsapp').textContent!, /Contando para a Meta/);
+    assert.equal(row('whatsapp').querySelector('button'), null);
+    assert.match(row('instagram').textContent!, /Reconecte o Instagram/);
+    row('instagram').querySelector('button')!.click();
+    assert.deepEqual(opened, ['instagram']);
   } finally {
     dom.cleanup();
   }

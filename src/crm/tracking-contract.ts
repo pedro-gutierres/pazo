@@ -19,14 +19,18 @@ const clearableText = v.optional(v.nullable(v.string()));
 
 /** Corpo do PATCH de /api/workspace/tracking. Campos ausentes ficam como estão. */
 export const trackingConfigPatchBody = v.object({
-  meta_capi_enabled: v.optional(v.boolean()),
-  meta_dataset_id: clearableText,
-  meta_page_id: clearableText,
-  meta_test_event_code: clearableText,
-  meta_instagram_capi_enabled: v.optional(v.boolean()),
-  meta_instagram_dataset_id: clearableText,
-  meta_instagram_test_event_code: clearableText,
-  meta_access_token: v.optional(v.string()),
+  meta_whatsapp_enabled: v.optional(v.boolean()),
+  meta_instagram_enabled: v.optional(v.boolean()),
+  /** Pixel próprio para os dois canais; `null` volta ao conjunto de dados de cada conexão. */
+  custom_pixel: v.optional(
+    v.nullable(
+      v.object({
+        dataset_id: v.string(),
+        /** Opcional quando o mesmo pixel já tem chave salva. */
+        token: v.optional(v.string()),
+      }),
+    ),
+  ),
   capi_events: v.optional(
     v.strictObject({
       lead_on_ad_message: v.optional(v.boolean()),
@@ -56,10 +60,11 @@ export const workspaceWebhookBody = v.object({
   secret: clearableText,
 });
 
-/** Corpo do teste de evento da CAPI com uma conversa real. */
+/** Corpo do teste de evento da CAPI com uma conversa real e o código da aba "Eventos de teste". */
 export const capiTestBody = v.object({
   channel: v.optional(v.string()),
   conversation_id: v.optional(v.string()),
+  test_code: v.optional(v.string()),
 });
 
 /** Corpo do registro manual de venda numa conversa. `value` é em reais. */
@@ -85,17 +90,32 @@ export interface TextTrackingRule {
 }
 
 export interface WorkspaceTrackingConfig {
-  meta_capi_enabled: number;
-  meta_dataset_id: string | null;
-  meta_access_token_enc: string | null;
-  meta_page_id: string | null;
-  meta_test_event_code: string | null;
-  meta_instagram_capi_enabled: number;
+  meta_whatsapp_enabled: number;
+  meta_instagram_enabled: number;
+  meta_whatsapp_dataset_id: string | null;
+  meta_whatsapp_dataset_account: string | null;
   meta_instagram_dataset_id: string | null;
-  meta_instagram_account_id: string | null;
-  meta_instagram_test_event_code: string | null;
+  meta_instagram_dataset_account: string | null;
+  meta_custom_dataset_id: string | null;
+  meta_custom_token_enc: string | null;
   capi_events_json: string;
   text_rules_json: string;
+}
+
+export type MetaChannel = 'whatsapp' | 'instagram';
+
+/**
+ * Situação dos avisos de um canal para a Meta:
+ * - `ready`: a conexão tem a permissão de eventos e os avisos seguem;
+ * - `off`: o dono desligou;
+ * - `not_connected`: o canal não está conectado;
+ * - `needs_reconnect`: a conexão é anterior à permissão de eventos e precisa ser refeita.
+ */
+export type MetaChannelStatus = 'ready' | 'off' | 'not_connected' | 'needs_reconnect';
+
+export interface MetaChannelState {
+  enabled: boolean;
+  status: MetaChannelStatus;
 }
 
 export interface WorkspaceWebhook {

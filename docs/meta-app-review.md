@@ -201,6 +201,44 @@ atribuída ao app até o cliente remover a integração nas configurações do n
   em `GET /{ig-user-id}/conversations?fields=messages{id,created_time,from,to,message}`
   com o token do usuário do sistema, mas a API pode não devolver as mais antigas.
 
+## Avisos de conversão (CAPI de mensagens)
+
+O Pazo avisa a Meta quando uma conversa que veio de anúncio vira contato, passa
+para a equipe, marca horário ou vira venda. O dono não digita nada: com a ferramenta
+Tráfego, os avisos já começam ligados nos dois canais.
+
+- **Conjunto de dados automático.** Na primeira vez, o Pazo chama
+  `POST /{waba_id}/dataset` (WhatsApp) ou `POST /{ig_user_id}/dataset` (Instagram)
+  com a chave da própria conexão. A Meta cria o conjunto na primeira chamada e
+  devolve o mesmo nas seguintes. O ID fica em `workspace_tracking_configs`
+  (`meta_whatsapp_dataset_id`/`meta_instagram_dataset_id`) junto com a conta a que
+  pertence; se a conta conectada mudar, o Pazo pede de novo.
+- **Pixel próprio (Tráfego → Avançado).** Para quem tem um pixel em outra conta de
+  anúncios ou outra BM: número do pixel + chave de acesso própria (de um usuário do
+  sistema com acesso ao pixel). Vale para os dois canais. O Pazo confere a chave com
+  `GET /{pixel}` antes de guardar.
+- **Sem o clique no WhatsApp.** Sem `ctwa_clid` (ou com clique de mais de 7 dias),
+  agendamento, passagem para a equipe e venda vão com o telefone em SHA-256 e
+  `whatsapp_phone_number_id`; a Meta só liga a um anúncio dos últimos 7 dias.
+- **Permissão por canal.** A tela confere com `debug_token` se a chave da conexão tem
+  `whatsapp_business_manage_events` ou `instagram_manage_events`; sem ela, mostra
+  "Reconecte".
+
+**Pendências na Meta antes do App Review:**
+
+1. Incluir `whatsapp_business_manage_events` na configuração do Embedded Signup
+   (`META_EMBEDDED_CONFIG_ID`) e reconectar o WhatsApp de teste.
+2. Pedir acesso avançado a `whatsapp_business_manage_events` (no caso de uso do
+   WhatsApp). Segundo a Meta, quem já tem acesso avançado a
+   `whatsapp_business_messaging` é aprovado automaticamente; o mesmo vale para
+   `instagram_manage_events` com `instagram_manage_messages`.
+3. Pedir o **Marketing API Access Tier** com **Full Access**, exigido para a CAPI de
+   mensagens nos dois canais. Requisito: 500 chamadas com sucesso à Marketing API
+   nos últimos 15 dias, com menos de 10% de erro (chamadas feitas por quem tem papel
+   no app contam). Acompanhar a contagem no painel do app antes de pedir.
+
+[Guia da Meta: Conversions API for Business Messaging](https://developers.facebook.com/docs/marketing-api/conversions-api/business-messaging)
+
 ### Gravação para o App Review do Instagram
 
 **Preparação (fazer antes de gravar):**
@@ -236,9 +274,9 @@ atribuída ao app até o cliente remover a integração nas configurações do n
 
 **Passo 3 — Evento de rastreamento (`instagram_manage_events`)**
 
-1. No Pazo, abrir **Tráfego & Integrações → Testar envio na Meta**
-2. Selecionar **Instagram** e a conversa de teste (@palice.z)
-3. Clicar em **Enviar teste**
+1. No Pazo, abrir **Tráfego → Avançado → Mandar um teste**
+2. Selecionar **Instagram**, a conversa de teste (@palice.z) e colar o código de teste do Gerenciador de Eventos
+3. Clicar em **Mandar**
 4. Mostrar o resultado no painel do Pazo
 5. Abrir o Gerenciador de Eventos da Meta e mostrar o evento registrado
 
