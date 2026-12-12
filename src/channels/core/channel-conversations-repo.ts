@@ -424,7 +424,7 @@ export async function listChannelConversations(
     LEFT JOIN messages m ON m.id=(SELECT id FROM messages x WHERE x.conversation_id=c.id
       ORDER BY julianday(x.created_at) DESC,x.id DESC LIMIT 1)
     WHERE c.tenant_id=?1 AND c.channel=?2 AND a.status='connected' AND (?3 IS NULL OR c.id=?3))
-    SELECT * FROM inbox WHERE (?4 IS NULL OR (sort_time,sort_id,id)<(?4,?5,?6))
+    SELECT * FROM inbox WHERE (channel<>'instagram' OR message_count>0) AND (?4 IS NULL OR (sort_time,sort_id,id)<(?4,?5,?6))
       AND (?7 IS NULL OR contact_name GLOB ?7 OR ('@'||coalesce(contact_username,'')) GLOB ?7
         OR external_contact_id GLOB ?7 OR last_body GLOB ?7)
     ORDER BY sort_time DESC,sort_id DESC,id DESC LIMIT 51`)

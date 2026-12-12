@@ -193,6 +193,17 @@ test('inbox cursor, search and direct lookup remain scoped to the workspace and 
   assert.equal((await call('?cursor=invalid')).status, 400);
 });
 
+test('Instagram conversation only shows up once its first message is saved', async () => {
+  const db = setup();
+  db.sqlite.exec(`INSERT INTO tenants(id,name,business_profile) VALUES ('a','a','{"business_name":"a"}');
+    INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
+    VALUES ('a','instagram','ig-a','connected','token');`);
+  const conversation = await ensureConversation(db as any, 'a', 'instagram', 'ig-a', 'cliente');
+  assert.equal((await listChannelConversations(db as any, 'a', 'instagram')).length, 0);
+  await claimChannelInbound(db as any, conversation, 'mid-1', 'Oi');
+  assert.equal((await listChannelConversations(db as any, 'a', 'instagram')).length, 1);
+});
+
 test('conversation identity isolates businesses, channels and two accounts of one channel', async () => {
   const db = setup();
   for (const [id, phone] of [
