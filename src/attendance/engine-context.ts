@@ -21,6 +21,7 @@ import {
 } from '../rules';
 import { buildClaudeMessages, type ChatTurn, type ImageAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
+import type { NichePack } from '../shared/niche-pack-contract';
 import type { RegisteredAttendance } from '../shared/vertical-contract';
 import type { AttendanceSettings } from './attendance-settings-contract';
 import type { SimulationAction } from './actions';
@@ -143,6 +144,8 @@ export interface AttendanceEngineInput {
     lastBooking: unknown;
   };
   professionals?: ProfessionalRecord[];
+  /** Pacote do ramo do negócio (fatos, jeito de atender e casos graves). */
+  nichePack?: NichePack;
   history: ChatTurn[];
   contactMessage?: string;
   attachments?: readonly ImageAttachment[];
@@ -320,6 +323,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
       addonInstructions: input.registered?.addonInstructions,
       nowBrasiliaStr: brasiliaNow(),
       professionals,
+      nichePack: input.nichePack,
     },
     channel,
   );

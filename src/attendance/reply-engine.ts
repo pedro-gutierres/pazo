@@ -44,6 +44,7 @@ import { attendanceBehavior, readAttendanceSettings } from './attendance-setting
 import { finishClaudeExecution, reserveClaudeExecution } from './circuit-repo';
 import { conversationVoice, returningCustomerProfile } from './conversation-context-repo';
 import { runAttendanceEngine } from './engine';
+import { tenantNichePack } from './prompt';
 import { readQualification } from './qualification-repo';
 import { hasReplyUrl, replyGroups, splitReplyText, whatsappReplyLimit } from './reply-parts';
 import { createProductionRuntime } from './reply-tools';
@@ -229,6 +230,7 @@ export async function generateReplyDelivery(
           ? await returningCustomerProfile(env.DB, tenant.id, job.conversationId)
           : undefined,
         professionals,
+        nichePack: tenantNichePack(tenant),
         history,
         contactMessage: usefulText,
         attachments: images,

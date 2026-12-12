@@ -18,6 +18,7 @@ import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
 import type { AttendanceSettings } from './attendance-settings-contract';
 import { readAttendanceSettings } from './attendance-settings-repo';
 import { runAttendanceEngine, type AttendanceRuntime } from './engine';
+import { tenantNichePack } from './prompt';
 import type { ResolveOnlinePayment, ResolveRegisteredAttendance } from './reply-engine';
 import { cleanAssistantHistory, redactAssistantText, withoutActionTags } from './text';
 
@@ -52,7 +53,7 @@ function simulationCatalog(items: readonly CatalogItem[]): CatalogItem[] {
   });
 }
 
-function simulationConfig(config: BotConfig): BotConfig {
+export function simulationConfig(config: BotConfig): BotConfig {
   return {
     business_name: shorten(config.business_name, 160) || 'nosso negócio',
     team_structure:
@@ -80,6 +81,7 @@ function simulationConfig(config: BotConfig): BotConfig {
     solo_break_start: shorten(config.solo_break_start, 10),
     solo_break_end: shorten(config.solo_break_end, 10),
     address: shorten(config.address),
+    niche_answers: config.niche_answers,
     parking: shorten(config.parking),
     hours: shorten(config.hours),
     holiday_service:
@@ -238,6 +240,7 @@ export async function askContactSimulation(
     registered: hooks.resolveRegistered?.(tenant, selectedRule, original, allowCatalogActions),
     onlinePayment,
     professionals,
+    nichePack: tenantNichePack(tenant),
     returningCustomer,
     customerProfile: returningCustomer
       ? {

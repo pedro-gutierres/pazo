@@ -5,12 +5,14 @@ import { buildBehaviorSection } from './behavior';
 import { buildBusinessSection } from './business';
 import { buildCatalogSection, resolveSingleSalesLink } from './prompt-catalog';
 import { buildAttendanceTaskSection } from './attendance-task-prompt';
+import { buildNicheSection } from './prompt-niche';
 import { buildPlaybookSection } from './prompt-playbook';
 import { buildMediaConductSection, buildSecuritySection } from './security';
 import type { PromptContext, SystemPromptParts } from './prompt-types';
 import { buildVoiceSection } from './prompt-voice';
 
 export type { PromptContext, SystemPromptParts } from './prompt-types';
+export { tenantNichePack } from './prompt-niche';
 
 function buildSchedulingToolsGuide(
   context: PromptContext | undefined,
@@ -91,6 +93,7 @@ export function buildSystemPromptParts(
     ...buildSecuritySection(health),
     '',
     ...buildBusinessSection(cfg, context, canBookAny),
+    ...buildNicheSection(context?.nichePack, cfg.niche_answers ?? {}),
     ...buildCatalogSection(catalog, context, canBookAny, allFree),
     ...buildPlaybookSection(catalog, rule, context?.settings),
     '',

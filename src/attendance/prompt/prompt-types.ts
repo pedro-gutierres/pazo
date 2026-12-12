@@ -1,6 +1,7 @@
 import type { AttendanceDefinition } from '../../rules';
 import type { WorkspaceModules } from '../../account';
 import type { SystemPromptParts } from '../../shared/claude';
+import type { NichePack } from '../../shared/niche-pack-contract';
 import type { CatalogItem, ProfessionalRecord } from '../../shared/types';
 
 import type { AttendanceSettings } from '../attendance-settings-contract';
@@ -23,4 +24,6 @@ export interface PromptContext {
   modules?: WorkspaceModules;
   agendaEnabled?: boolean;
   professionals?: ProfessionalRecord[];
+  /** Pacote do ramo; as respostas vêm de `niche_answers` da configuração. */
+  nichePack?: NichePack;
 }

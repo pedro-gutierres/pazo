@@ -237,7 +237,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
   tools.push({
     name: 'transferir_para_equipe',
     description:
-      'Encaminha a conversa para atendimento humano da equipe (ou envia o contato de WhatsApp cadastrado em qualificação). Use em encaminhamentos qualificados, escalonamento de suporte, quando o contato pedir para falar com uma pessoa ou quando não houver informação cadastrada, a regra exigir especialista e o contato aceitar o encaminhamento ou insistir depois da oferta. Não use na primeira dúvida sem resposta.',
+      'Encaminha a conversa para atendimento humano da equipe (ou envia o contato de WhatsApp cadastrado em qualificação). Use só quando o contato pedir para falar com uma pessoa, num caso grave do negócio, num encaminhamento qualificado ou num escalonamento de suporte previsto, ou quando a regra exigir especialista e o contato aceitar ou insistir depois da oferta. Nunca use na primeira dúvida sem resposta, e nunca porque não sabe responder.',
     input_schema: {
       type: 'object',
       properties: {
@@ -249,6 +249,11 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           type: 'boolean',
           description:
             'true para dúvidas, suporte, pedido do contato para falar com uma pessoa e encaminhamentos operacionais que não envolvem uma oferta comercial.',
+        },
+        grave: {
+          type: 'boolean',
+          description:
+            'true só num caso grave listado nas instruções do negócio (ex.: dor forte, sangramento, reação depois de um procedimento). O dono recebe aviso na hora.',
         },
       },
       required: ['reason'],
