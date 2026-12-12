@@ -206,7 +206,6 @@ export {
   sendInstagramText,
   sendInstagramMedia,
   downloadInstagramMedia,
-  getInstagramContact,
   loadSignedInstagramMedia,
   hexBytes,
   InstagramSendError,

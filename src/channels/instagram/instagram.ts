@@ -348,40 +348,6 @@ export const sendInstagramMedia = (
   url: string,
 ) => instagramSend(accountId, token, contactId, { attachment: { type, payload: { url } } });
 
-export async function getInstagramContact(token: string, id: string) {
-  try {
-    const response = await fetch(
-      `${instagramGraph}/${encodeURIComponent(id)}?fields=name,username`,
-      {
-        headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(4000),
-      },
-    );
-    if (response.ok) {
-      const profile = await response.json<{ username?: string; name?: string }>();
-      return {
-        username: typeof profile.username === 'string' ? profile.username.slice(0, 100) : null,
-        name: typeof profile.name === 'string' ? profile.name.slice(0, 160) : null,
-      };
-    }
-    // O nome é opcional, mas a recusa da Meta fica no log para dar para entender.
-    const failure = await response
-      .json<{ error?: { code?: number; error_subcode?: number } }>()
-      .catch(() => null);
-    logWarn('INSTAGRAM_PROFILE_UNAVAILABLE', {
-      channel: 'instagram',
-      details: {
-        status: response.status,
-        code: failure?.error?.code ?? 0,
-        subcode: failure?.error?.error_subcode ?? 0,
-      },
-    });
-  } catch (error) {
-    logWarn('INSTAGRAM_PROFILE_UNAVAILABLE', { channel: 'instagram', error });
-  }
-  return { username: null, name: null };
-}
-
 type GraphAttachment = {
   mime_type?: string;
   image_data?: { url?: string };

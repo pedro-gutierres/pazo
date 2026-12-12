@@ -166,6 +166,17 @@ usuário do sistema não listam as Páginas em `granular_scopes`). O resultado f
 em `metadata_json.linked_page`: `shared`, `not_shared` (login pelo Facebook sem
 Página, com aviso na tela para reconectar), `not_requested` (configuração sem
 Página) ou `unknown` (a Meta não confirmou).
+**Nome de quem manda DM (12/12/2026):** com a conexão pelo Facebook, a Meta recusa
+`GET /{IGSID}?fields=name,username` com a chave da conexão (código 36103) e só entrega
+o perfil com a **chave da Página**. Para pedir a chave da Página, a conexão precisa de
+`pages_read_engagement` (sem ela a Meta responde "This endpoint requires the
+'pages_read_engagement' permission"). `pages_manage_metadata`, citada na documentação,
+não foi necessária no teste. O Pazo tenta primeiro a chave da conexão e, se a Meta
+recusar, acha a Página cujo `instagram_business_account` é o perfil conectado em
+`/me/assigned_pages` (ou `/me/accounts`) e busca o perfil com a chave dela
+(`src/channels/instagram/instagram-profile.ts`). Sem nome, o contato fica sem nome e a
+próxima mensagem tenta de novo.
+
 Se a Página já tinha sido compartilhada numa conexão anterior, a tela da Meta a
 mostra como "já compartilhada" e não deixa marcá-la de novo; ela continua
 atribuída ao app até o cliente remover a integração nas configurações do negócio.
@@ -177,8 +188,10 @@ atribuída ao app até o cliente remover a integração nas configurações do n
   em `META_IG_CONFIG_ID`. O ID `4819205925068128` (com Página) vai para
   `META_IG_PAGE_CONFIG_ID`.
 - **App Review.** Para clientes sem papel no app, incluir acesso avançado a
-  `public_profile` e `pages_show_list` no envio do Instagram, junto com
-  `instagram_basic`, `instagram_manage_messages` e `instagram_manage_events`.
+  `public_profile`, `pages_show_list` e `pages_read_engagement` no envio do
+  Instagram, junto com `instagram_basic`, `instagram_manage_messages` e
+  `instagram_manage_events`. A `pages_read_engagement` também precisa estar na
+  configuração com Página (`META_IG_PAGE_CONFIG_ID`).
 - **Mensagens perdidas.** DMs que chegaram durante a falha podem ser consultadas
   em `GET /{ig-user-id}/conversations?fields=messages{id,created_time,from,to,message}`
   com o token do usuário do sistema, mas a API pode não devolver as mais antigas.

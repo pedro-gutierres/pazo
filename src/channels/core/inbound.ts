@@ -24,11 +24,8 @@ import {
   type StoredMedia,
 } from './channel-conversations-repo';
 import { processReply } from './delivery';
-import {
-  getInstagramAttachments,
-  getInstagramContact,
-  instagramWindowMs,
-} from '../instagram/instagram';
+import { getInstagramAttachments, instagramWindowMs } from '../instagram/instagram';
+import { getInstagramContact } from '../instagram/instagram-profile';
 import {
   connectedInstagramForConversation,
   instagramConnectionMatches,
@@ -265,7 +262,9 @@ export async function ingestInbound(
   if (!conversation) return;
   if (instagram && account && !conversation.contact_name) {
     const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
-    const contact = token ? await getInstagramContact(token, job.externalContactId) : null;
+    const contact = token
+      ? await getInstagramContact(token, job.externalContactId, job.externalAccountId)
+      : null;
     await setInstagramContact(
       env.DB,
       conversation,
