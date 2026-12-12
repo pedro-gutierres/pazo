@@ -239,19 +239,34 @@ export async function lastInstagramInboundMs(
   return timestamp ? Date.parse(timestamp) : 0;
 }
 
+// Conversa só aparece no painel com a conta conectada; desconectar não apaga, reconectar traz de volta.
+export const conversationOnConnectedAccountSql = (alias: string) =>
+  `EXISTS (SELECT 1 FROM channel_accounts visible_account WHERE visible_account.id=${alias}.channel_account_id
+    AND visible_account.tenant_id=${alias}.tenant_id AND visible_account.status='connected')`;
+
+/** Conversa do negócio; com `onlyConnected`, só se a conta dela estiver conectada (o painel). */
 export async function conversationForTenant(
   db: D1Database,
   tenantId: string,
   channel: string,
   conversationId: string,
+  onlyConnected = false,
 ): Promise<ChannelConversation | null> {
   return db
     .prepare(`SELECT ${conversationFields}
     FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id
-    WHERE c.id=?1 AND c.tenant_id=?2 AND c.channel=?3`)
-    .bind(conversationId, tenantId, channel)
+    WHERE c.id=?1 AND c.tenant_id=?2 AND c.channel=?3
+      AND (?4=0 OR ${conversationOnConnectedAccountSql('c')})`)
+    .bind(conversationId, tenantId, channel, onlyConnected ? 1 : 0)
     .first<ChannelConversation>();
 }
+
+export const visibleConversationForTenant = (
+  db: D1Database,
+  tenantId: string,
+  channel: string,
+  conversationId: string,
+) => conversationForTenant(db, tenantId, channel, conversationId, true);
 
 // Gatilhos na gravação da mensagem recebida: `crm_record_inbound` atualiza entrada no Funil e
 // cancela follow-ups pendentes; `crm_reopen_lost_on_inbound` reabre lead perdido em novo ciclo.
@@ -302,7 +317,7 @@ export async function channelMessages(
   conversationId: string,
   beforeId?: number,
 ) {
-  const conversation = await conversationForTenant(db, tenantId, channel, conversationId);
+  const conversation = await visibleConversationForTenant(db, tenantId, channel, conversationId);
   if (!conversation) return null;
   const {
     tracking_text_seen: _,
@@ -408,7 +423,7 @@ export async function listChannelConversations(
         ORDER BY (contact_id=c.external_contact_id) DESC,updated_at DESC,contact_id LIMIT 1)
     LEFT JOIN messages m ON m.id=(SELECT id FROM messages x WHERE x.conversation_id=c.id
       ORDER BY julianday(x.created_at) DESC,x.id DESC LIMIT 1)
-    WHERE c.tenant_id=?1 AND c.channel=?2 AND (?3 IS NULL OR c.id=?3))
+    WHERE c.tenant_id=?1 AND c.channel=?2 AND a.status='connected' AND (?3 IS NULL OR c.id=?3))
     SELECT * FROM inbox WHERE (?4 IS NULL OR (sort_time,sort_id,id)<(?4,?5,?6))
       AND (?7 IS NULL OR contact_name GLOB ?7 OR ('@'||coalesce(contact_username,'')) GLOB ?7
         OR external_contact_id GLOB ?7 OR last_body GLOB ?7)
@@ -430,7 +445,10 @@ export async function channelSyncState(
   channel: string,
   conversationId?: string,
 ) {
-  if (conversationId && !(await conversationForTenant(db, tenantId, channel, conversationId)))
+  if (
+    conversationId &&
+    !(await visibleConversationForTenant(db, tenantId, channel, conversationId))
+  )
     return null;
   const row = await db
     .prepare(`SELECT COALESCE(MAX(id),0) AS latest_id,

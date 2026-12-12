@@ -225,13 +225,15 @@ const salesSql = (filter: string) => `SELECT v.conversation_id,sum(${currentCycl
     sum(CASE WHEN ${currentCycle} THEN 0 ELSE v.value_cents END) AS previous_total
   FROM conversation_conversions v JOIN conversations x ON x.id=v.conversation_id AND x.tenant_id=v.tenant_id
   WHERE v.tenant_id=?1${filter} GROUP BY v.conversation_id`;
+// O Funil mostra só conversas da conta conectada agora, como a lista de conversas.
 const cardsSql = `WITH sales AS (${salesSql('')}), cards AS (
   SELECT c.id,c.channel,ct.name AS contact_name,c.external_contact_id,c.crm_stage_id,c.deal_value_cents,c.lost_reason,c.lost_notes,c.stage_updated_at,
     coalesce(c.crm_entered_at,c.updated_at) AS entered_at,s.stage_id,s.kind AS stage_kind,
     CASE WHEN ?7=1 THEN c.attribution_source END AS attribution_source,CASE WHEN ?7=1 THEN c.attribution_campaign END AS attribution_campaign,
     ${saleFields},CASE WHEN s.kind='won' THEN coalesce(sales.total,0) ELSE coalesce(c.deal_value_cents,0) END AS display_value_cents
   FROM conversations c JOIN crm_effective_stages s ON s.conversation_id=c.id LEFT JOIN contacts ct ON ct.id=c.contact_id LEFT JOIN sales ON sales.conversation_id=c.id
-  WHERE c.tenant_id=?1 AND (?2='' OR instr(lower(coalesce(ct.name,'')),?2)>0 OR instr(lower(c.external_contact_id),?2)>0)
+  WHERE c.tenant_id=?1 AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=c.tenant_id AND a.status='connected')
+    AND (?2='' OR instr(lower(coalesce(ct.name,'')),?2)>0 OR instr(lower(c.external_contact_id),?2)>0)
     AND (?3='' OR EXISTS (SELECT 1 FROM conversation_tags x WHERE x.tenant_id=?1 AND x.conversation_id=c.id AND x.tag_id=?3))
     AND (?4='' OR (?7=1 AND coalesce(c.attribution_source,'unattributed')=?4))
     AND (?5 IS NULL OR unixepoch(coalesce(c.crm_entered_at,c.updated_at))>=?5)

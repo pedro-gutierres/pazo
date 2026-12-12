@@ -17,8 +17,8 @@ import {
   channelMessages,
   channelReplyStates,
   channelSyncState,
-  conversationForTenant,
   listChannelConversations,
+  visibleConversationForTenant,
   setChannelAiPaused,
   setReturningCustomer,
   type ChannelConversation,
@@ -54,7 +54,7 @@ export async function getChannelSyncPayload(
   ]);
   if (!result) return null;
   const active = params.activeId
-    ? await conversationForTenant(db, tenantId, channel, params.activeId)
+    ? await visibleConversationForTenant(db, tenantId, channel, params.activeId)
     : null;
   return {
     ...result,

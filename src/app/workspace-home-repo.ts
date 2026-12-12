@@ -1,4 +1,5 @@
 import { emptyWorkspaceSql } from '../account';
+import { conversationOnConnectedAccountSql } from '../channels';
 import { returnsBookedSql } from '../agenda';
 import {
   attendanceTestedSql,
@@ -39,6 +40,7 @@ export async function workspaceHomeFacts(
         (${emptyWorkspaceSql('?1')}) AS still_empty,
         (SELECT count(*) FROM charges ch WHERE ch.tenant_id=?1 AND ch.status='informed') AS pix_to_check,
         (SELECT count(*) FROM conversations c WHERE c.tenant_id=?1 AND c.ai_paused=1
+          AND ${conversationOnConnectedAccountSql('c')}
           AND c.handoff_at IS NOT NULL
           AND (c.last_outbound_at IS NULL OR c.last_inbound_at>c.last_outbound_at)) AS waiting_conversations,
         ${down('whatsapp')} AS whatsapp_down,

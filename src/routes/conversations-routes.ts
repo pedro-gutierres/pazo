@@ -1,5 +1,5 @@
 import {
-  conversationForTenant,
+  visibleConversationForTenant,
   customerStatusBody,
   getChannelConversationSummary,
   getChannelSyncPayload,
@@ -92,7 +92,7 @@ export async function handleChannelConversationApi(
   }
   if (!id) return jsonResponse({ error: 'Conversa obrigatória.' }, 400);
 
-  const conversation = await conversationForTenant(env.DB, tenantId, channel, id);
+  const conversation = await visibleConversationForTenant(env.DB, tenantId, channel, id);
   if (!conversation) return jsonResponse({ error: 'Conversa não encontrada.' }, 404);
 
   if (method === 'GET' && path[1] === 'messages') {

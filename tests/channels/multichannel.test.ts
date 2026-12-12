@@ -217,9 +217,10 @@ test('conversation identity isolates businesses, channels and two accounts of on
   assert.equal(await claimChannelInbound(db as any, ig, 'provider-1', 'Instagram'), 'retry');
   assert.equal(await claimChannelInbound(db as any, b, 'wa-3', 'WhatsApp B'), 'new');
   assert.equal((await channelMessages(db as any, 'a', 'whatsapp', a1.id))?.messages.length, 1);
-  assert.equal((await channelMessages(db as any, 'a', 'whatsapp', a2.id))?.messages.length, 1);
-  assert.equal((await listChannelConversations(db as any, 'a', 'whatsapp')).length, 2);
-  assert.equal((await listChannelConversations(db as any, 'a', 'instagram')).length, 1);
+  // A conversa do número desconectado fica guardada, mas não aparece no painel.
+  assert.equal(await channelMessages(db as any, 'a', 'whatsapp', a2.id), null);
+  assert.equal((await listChannelConversations(db as any, 'a', 'whatsapp')).length, 1);
+  assert.equal((await listChannelConversations(db as any, 'a', 'instagram')).length, 0);
   assert.equal(await conversationForTenant(db as any, 'b', 'whatsapp', a1.id), null);
   assert.equal(await channelMessages(db as any, 'a', 'whatsapp', ig.id), null);
   assert.equal(await setChannelAiPaused(db as any, 'a', 'whatsapp', a1.id, true), true);
@@ -497,16 +498,20 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
       (await conversationForTenant(db as any, 'a', 'whatsapp', current.id))?.ai_paused,
       1,
     );
+    // A conversa do número anterior some do painel, mas não é apagada.
     const old = await call(previous.id, 'send', { text: 'Teste' });
-    assert.equal(((await old.json()) as any).whatsapp_sent, false);
+    assert.equal(old.status, 404);
     assert.equal(calls.length, 1);
-    assert.equal(
-      (await channelMessages(db as any, 'a', 'whatsapp', previous.id))?.messages.length,
-      2,
+    assert.equal(await channelMessages(db as any, 'a', 'whatsapp', previous.id), null);
+    assert.deepEqual(
+      (await listChannelConversations(db as any, 'a', 'whatsapp')).map((row) => row.id),
+      [current.id],
     );
+    db.sqlite.exec(`UPDATE channel_accounts SET status='disconnected' WHERE external_account_id='phone-current';
+      UPDATE channel_accounts SET status='connected' WHERE external_account_id='phone-previous';`);
     assert.equal(
       (await channelMessages(db as any, 'a', 'whatsapp', previous.id))?.messages.length,
-      2,
+      1,
     );
   } finally {
     globalThis.fetch = original;
@@ -1299,9 +1304,15 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     );
     assert.equal(
       (await call(base + '/send', { method: 'POST', body: '{"text":"off"}' })).status,
-      409,
+      404,
     );
-    assert.ok((await call(base + '/messages')).ok);
+    assert.equal((await call(base + '/messages')).status, 404);
+    assert.equal(
+      db.sqlite
+        .prepare("SELECT count(*) AS n FROM messages WHERE external_message_id='scheduled'")
+        .get()!.n,
+      1,
+    );
   } finally {
     globalThis.fetch = original;
   }

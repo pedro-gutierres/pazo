@@ -382,6 +382,7 @@ const EXCEPTIONS: TenantScopeException[] = [
   {
     file: 'src/agenda/returns-repo.ts',
     snippet:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: o trecho guarda o SQL como está no código.
       "UPDATE agenda_returns SET status='canceled' WHERE (status='checkin_sent' AND julianday(checkin_sent_at) < julianday(?1) - ${...}) OR (status='consented' AND due_on < date(?1, '-${...} days'))",
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason:

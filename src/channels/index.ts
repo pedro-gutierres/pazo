@@ -28,6 +28,8 @@ export {
   ensureWhatsAppConversation,
   ensureInstagramConversation,
   conversationForTenant,
+  visibleConversationForTenant,
+  conversationOnConnectedAccountSql,
   claimChannelInbound,
   channelMessages,
   listChannelConversations,

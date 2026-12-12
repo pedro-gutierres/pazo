@@ -18,7 +18,10 @@ a vista `whatsapp_accounts` expõe a conta atual (número, WABA, modo de coexist
 `Tenant.whatsapp` a carrega junto com o negócio; a geração da conexão é o maior
 `connection_version` das contas de WhatsApp do negócio. Trocar ou desconectar o número marca
 a conta anterior como `disconnected` em vez de apagá-la. Reconectar o mesmo número ou perfil
-recupera suas conversas, e as contas anteriores ficam disponíveis para leitura no histórico.
+recupera suas conversas. Conversas de uma conta que não está `connected` ficam guardadas, mas
+saem do painel: a lista de conversas, abrir uma conversa, os cartões do Funil e a contagem do
+Início só mostram conversas da conta conectada agora (`visibleConversationForTenant`,
+`conversationOnConnectedAccountSql`). O motor de atendimento segue usando `conversationForTenant`.
 
 ## Contratos atuais
 
