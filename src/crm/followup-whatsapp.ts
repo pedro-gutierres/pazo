@@ -135,7 +135,7 @@ export async function listMetaTemplates(
       response = await request(url.href, {
         headers: { authorization: 'Bearer ' + token },
         signal: deadline,
-        redirect: 'error',
+        redirect: 'manual',
       });
     } catch {
       throw new FollowupProviderError(
@@ -254,7 +254,7 @@ export async function sendFollowupMessage(
   try {
     response = await fetch(graph(env, encodeURIComponent(phoneNumberId) + '/messages'), {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(8000),
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify({

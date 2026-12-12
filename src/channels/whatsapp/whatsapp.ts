@@ -177,7 +177,7 @@ export async function fetchWhatsAppMedia(
     `https://graph.facebook.com/${env.GRAPH_VERSION}/${encodeURIComponent(mediaId)}`,
     {
       signal: AbortSignal.timeout(15_000),
-      redirect: 'error',
+      redirect: 'manual',
       headers: { authorization: `Bearer ${token}` },
     },
   );
@@ -204,7 +204,7 @@ export async function fetchWhatsAppMedia(
     throw new Error('Meta media URL inválida.');
   const binRes = await fetch(downloadUrl, {
     signal: AbortSignal.timeout(15_000),
-    redirect: 'error',
+    redirect: 'manual',
     headers: { authorization: `Bearer ${token}`, 'user-agent': metaMediaUserAgent },
   });
   if (!binRes.ok) {
@@ -316,7 +316,7 @@ export async function sendText(
     {
       method: 'POST',
       signal: AbortSignal.timeout(15_000),
-      redirect: 'error',
+      redirect: 'manual',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
@@ -416,7 +416,7 @@ export async function exchangeMetaOAuthCode(
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: params.toString(),
     signal: AbortSignal.timeout(8000),
-    redirect: 'error',
+    redirect: 'manual',
   });
 
   if (!res.ok) {
@@ -443,7 +443,7 @@ export async function inspectMetaWhatsAppToken(
     {
       headers: { authorization: `Bearer ${appId}|${appSecret}` },
       signal: AbortSignal.timeout(8000),
-      redirect: 'error',
+      redirect: 'manual',
     },
   );
   if (!response.ok) throw new Error('META_TOKEN_INSPECTION_FAILED');
@@ -489,7 +489,7 @@ export async function wabaHasPhoneNumber(env: Env, token: string, wabaId: string
     const response = await fetch(`${endpoint}?${query}`, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8000),
-      redirect: 'error',
+      redirect: 'manual',
     });
     if (!response.ok) throw new Error('META_WABA_LOOKUP_FAILED');
     const { data, paging } = (await response.json()) as {
@@ -548,7 +548,7 @@ export async function whatsappGraphPost(
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(8000),
-      redirect: 'error',
+      redirect: 'manual',
     },
   );
   return {

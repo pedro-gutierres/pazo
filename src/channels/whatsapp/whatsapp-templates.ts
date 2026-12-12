@@ -61,7 +61,7 @@ export async function pazoTemplateReady(
     const found = await request(url.href, {
       headers,
       signal: AbortSignal.timeout(8000),
-      redirect: 'error',
+      redirect: 'manual',
     });
     if (!found.ok) {
       await found.body?.cancel();
@@ -87,7 +87,7 @@ export async function pazoTemplateReady(
       method: 'POST',
       headers,
       signal: AbortSignal.timeout(8000),
-      redirect: 'error',
+      redirect: 'manual',
       body: JSON.stringify({
         name,
         language: PAZO_TEMPLATE_LANGUAGE,
@@ -127,7 +127,7 @@ export async function sendPazoTemplate(
   const response = await request(graph(env, `${encodeURIComponent(phoneNumberId)}/messages`), {
     method: 'POST',
     signal: AbortSignal.timeout(15_000),
-    redirect: 'error',
+    redirect: 'manual',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       messaging_product: 'whatsapp',
