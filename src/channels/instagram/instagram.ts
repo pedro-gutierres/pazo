@@ -364,8 +364,20 @@ export async function getInstagramContact(token: string, id: string) {
         name: typeof profile.name === 'string' ? profile.name.slice(0, 160) : null,
       };
     }
-  } catch {
-    /* Profile access is optional. */
+    // O nome é opcional, mas a recusa da Meta fica no log para dar para entender.
+    const failure = await response
+      .json<{ error?: { code?: number; error_subcode?: number } }>()
+      .catch(() => null);
+    logWarn('INSTAGRAM_PROFILE_UNAVAILABLE', {
+      channel: 'instagram',
+      details: {
+        status: response.status,
+        code: failure?.error?.code ?? 0,
+        subcode: failure?.error?.error_subcode ?? 0,
+      },
+    });
+  } catch (error) {
+    logWarn('INSTAGRAM_PROFILE_UNAVAILABLE', { channel: 'instagram', error });
   }
   return { username: null, name: null };
 }

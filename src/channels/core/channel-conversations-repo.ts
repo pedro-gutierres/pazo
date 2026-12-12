@@ -204,14 +204,14 @@ export async function setInstagramContact(
   name: string | null,
   username: string | null,
 ) {
-  const resolvedName = name || username || conversation.external_contact_id;
+  const resolvedName = name || username || null; // sem nome: o painel mostra o número e tenta de novo
   const statements: D1PreparedStatement[] = [
     db
       .prepare(`UPDATE conversations SET contact_username=COALESCE(contact_username,?1)
       WHERE id=?2 AND tenant_id=?3 AND channel='instagram'`)
       .bind(username, conversation.id, conversation.tenant_id),
   ];
-  if (conversation.contact_id) {
+  if (conversation.contact_id && resolvedName) {
     statements.push(
       updateContactNameStatement(
         db,
