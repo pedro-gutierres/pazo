@@ -14,7 +14,12 @@ export * from './niche-pack-contract';
 // Conteúdo dos ramos prontos (desenho em ~/Documents/pazo-ramos/desenho.md, seção 8.2, revisado
 // pelo titular) e os pacotes básicos dos modelos que ainda não têm ramo pronto.
 
-const AGENDA_NUMBERS = ['appointments_today', 'confirmed_today', 'new_contacts'] as const;
+const AGENDA_NUMBERS = [
+  'appointments_today',
+  'confirmed_today',
+  'new_contacts',
+  'returns_booked',
+] as const;
 
 const yesNo = (id: string, text: string, fact: string, extra?: Partial<NicheQuestion>) =>
   ({ id, text, kind: 'yes_no', fact, ...extra }) satisfies NicheQuestion;

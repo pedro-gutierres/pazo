@@ -8,6 +8,13 @@ import {
 } from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { Button, cx, Diamond } from '../components';
+import {
+  type HomeOwnerActions,
+  type OwnerAnswerState,
+  OwnerQuestions,
+  QuickActions,
+  type QuickState,
+} from './home-owner';
 
 export type HomeShortcut = { tab: string; label: string };
 
@@ -18,10 +25,13 @@ export type HomeScreenState = {
   /** Atalhos do dia a dia (as telas do menu do negócio, sem o próprio Início). */
   shortcuts: readonly HomeShortcut[];
   growing: boolean;
+  /** Respostas do dono em Pede você, por pergunta. */
+  answers: Record<string, OwnerAnswerState>;
+  /** Ajuste rápido aberto na janela. */
+  quick: QuickState | null;
 };
 
-export type HomeScreenActions = {
-  onOpen: (tab: string) => void;
+export type HomeScreenActions = HomeOwnerActions & {
   onRebuild: () => void;
   onGrow: (presetId: PresetId) => void;
   onRetry: () => void;
@@ -55,6 +65,7 @@ const NUMBER_COPY: Record<HomeNumberId, NumberCopy> = {
     many: 'aprovados no mês',
     format: 'money',
   },
+  returns_booked: { one: 'retorno marcado', many: 'retornos marcados' },
 };
 
 function numberValue(value: number, format: NumberCopy['format']) {
@@ -134,6 +145,10 @@ function pendingText(item: HomePending) {
         : `${n} orçamentos enviados ficaram sem resposta`;
     case 'online_payments':
       return `Você já conferiu ${n} Pix à mão. Quer que o Mercado Pago confira por você?`;
+    case 'grave_cases':
+      return n === 1 ? '1 cliente precisa de você agora' : `${n} clientes precisam de você agora`;
+    case 'owner_questions':
+      return n === 1 ? '1 pergunta da IA para você' : `${n} perguntas da IA para você`;
   }
 }
 
@@ -143,6 +158,8 @@ const pendingAction: Record<HomePending['id'], string> = {
   channel_down: 'Reconectar',
   stalled_quotes: 'Ver orçamentos',
   online_payments: 'Conectar',
+  grave_cases: 'Abrir',
+  owner_questions: 'Responder',
 };
 
 function Journey({ home, actions }: { home: WorkspaceHome; actions: HomeScreenActions }) {
@@ -212,14 +229,16 @@ function Journey({ home, actions }: { home: WorkspaceHome; actions: HomeScreenAc
 }
 
 function Today({ home, actions }: { home: WorkspaceHome; actions: HomeScreenActions }) {
+  // As perguntas da IA aparecem inteiras em Pede você, logo abaixo.
+  const pending = home.pending.filter((item) => item.id !== 'owner_questions');
   return (
     <section class="flex flex-col gap-4" aria-labelledby="homeTodayTitle" data-home-today>
       <h2 id="homeTodayTitle" class="m-0 text-xl font-semibold text-pz-ink">
         Hoje
       </h2>
-      {home.pending.length > 0 && (
+      {pending.length > 0 && (
         <ul class="m-0 flex list-none flex-col gap-2 p-0" data-home-pending>
-          {home.pending.map((item) => (
+          {pending.map((item) => (
             <li
               key={item.id + item.tab}
               data-home-pending-item={item.id}
@@ -335,6 +354,8 @@ export function HomeScreen({
       ) : (
         <Journey home={home} actions={actions} />
       )}
+      <OwnerQuestions home={home} answers={state.answers} actions={actions} />
+      {home.live && <QuickActions home={home} quick={state.quick} actions={actions} />}
       {home.live && <Shortcuts shortcuts={state.shortcuts} actions={actions} />}
       <Growth state={state} actions={actions} />
       {home.can_rebuild && (

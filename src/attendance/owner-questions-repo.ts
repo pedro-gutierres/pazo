@@ -90,3 +90,48 @@ export function graveNoticeTarget(db: D1Database, tenantId: string) {
       workspace_name: string;
     }>();
 }
+
+/** Pede você: as dúvidas abertas mais antigas primeiro. */
+export const OWNER_QUESTIONS_SHOWN = 10;
+
+export async function listOpenOwnerQuestions(db: D1Database, tenantId: string) {
+  // LIMIT: o Início mostra só as primeiras; a contagem completa vem de countOpenOwnerQuestions.
+  const { results } = await db
+    .prepare(
+      `SELECT q.id, q.question,
+         COALESCE(ct.name, c.contact_username, c.external_contact_id, '') AS contact_name
+       FROM attendance_owner_questions q JOIN conversations c ON c.id=q.conversation_id
+       LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=q.tenant_id
+       WHERE q.tenant_id=?1 AND q.status='open' ORDER BY q.created_at, q.id LIMIT ${OWNER_QUESTIONS_SHOWN}`,
+    )
+    .bind(tenantId)
+    .all<{ id: string; question: string; contact_name: string }>();
+  return results;
+}
+
+/** Expressão SQL: dúvidas abertas esperando o dono. */
+export const openOwnerQuestionsSql = (tenantExpr: string) =>
+  `(SELECT count(*) FROM attendance_owner_questions oq WHERE oq.tenant_id=${tenantExpr} AND oq.status='open')`;
+
+/** Guarda o caso grave da conversa (o último vale). */
+export async function insertGraveCase(
+  db: D1Database,
+  tenantId: string,
+  conversationId: string,
+  reason: string,
+) {
+  await db
+    .prepare(
+      `INSERT INTO attendance_grave_cases(tenant_id,conversation_id,reason)
+       SELECT ?1,?2,?3 WHERE EXISTS (SELECT 1 FROM conversations WHERE id=?2 AND tenant_id=?1)
+       ON CONFLICT(tenant_id,conversation_id) DO UPDATE SET reason=excluded.reason,created_at=CURRENT_TIMESTAMP`,
+    )
+    .bind(tenantId, conversationId, reason)
+    .run();
+}
+
+/** Expressão SQL: conversas pausadas por caso grave que ainda esperam alguém. */
+export const graveCasesSql = (tenantExpr: string) =>
+  `(SELECT count(*) FROM attendance_grave_cases g JOIN conversations gc ON gc.id=g.conversation_id
+    WHERE g.tenant_id=${tenantExpr} AND gc.ai_paused=1 AND gc.handoff_at IS NOT NULL
+      AND julianday(g.created_at) >= julianday(gc.handoff_at) - 0.01)`;

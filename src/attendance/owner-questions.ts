@@ -2,7 +2,7 @@ import { sendTransactionalEmail } from '../shared/email';
 import { escapeHtml } from '../shared/http';
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
-import { graveNoticeTarget, insertOwnerQuestion } from './owner-questions-repo';
+import { graveNoticeTarget, insertGraveCase, insertOwnerQuestion } from './owner-questions-repo';
 
 const QUESTION_LIMIT = 300;
 const REASON_LIMIT = 240;
@@ -27,13 +27,14 @@ export async function notifyGraveCase(
   reason: string,
   idempotencyKey: string,
 ): Promise<void> {
+  const summary = reason.replace(/\s+/g, ' ').trim().slice(0, REASON_LIMIT);
+  await insertGraveCase(env.DB, tenantId, conversationId, summary);
   const target = await graveNoticeTarget(env.DB, tenantId);
   if (!target?.email) return;
   const path =
     target.owner_slug && target.workspace_slug
       ? `/${encodeURIComponent(target.owner_slug)}/${encodeURIComponent(target.workspace_slug)}#conversas`
       : '/login';
-  const summary = reason.replace(/\s+/g, ' ').trim().slice(0, REASON_LIMIT);
   const result = await sendTransactionalEmail(env, {
     to: target.email,
     subject: 'Um cliente precisa de você agora',

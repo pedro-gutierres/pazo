@@ -86,6 +86,8 @@ export const HOME_NUMBER_IDS = [
   'quotes_sent',
   'quotes_approved_month',
   'quotes_approved_month_value',
+  /** Retornos que viraram horário (Tarefa de retorno). */
+  'returns_booked',
 ] as const;
 export type HomeNumberId = (typeof HOME_NUMBER_IDS)[number];
 

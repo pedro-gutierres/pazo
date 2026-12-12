@@ -1260,7 +1260,7 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 73);
+  assert.equal(tenantTables.size, 74);
   for (const required of [
     'agenda_config',
     'agenda_attendance',
@@ -1269,6 +1269,7 @@ test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceç
     'appointments',
     'attendance_settings',
     'attendance_owner_questions',
+    'attendance_grave_cases',
     'business_addons',
     'business_people',
     'catalog_items',

@@ -1,5 +1,10 @@
 import { emptyWorkspaceSql } from '../account';
-import { attendanceTestedSql, productRequestsSql } from '../attendance';
+import {
+  attendanceTestedSql,
+  graveCasesSql,
+  openOwnerQuestionsSql,
+  productRequestsSql,
+} from '../attendance';
 
 export type WorkspaceHomeFacts = {
   tested: number;
@@ -9,6 +14,8 @@ export type WorkspaceHomeFacts = {
   waiting_conversations: number;
   whatsapp_down: number;
   instagram_down: number;
+  owner_questions: number;
+  grave_cases: number;
 };
 
 /**
@@ -33,7 +40,9 @@ export async function workspaceHomeFacts(
           AND c.handoff_at IS NOT NULL
           AND (c.last_outbound_at IS NULL OR c.last_inbound_at>c.last_outbound_at)) AS waiting_conversations,
         ${down('whatsapp')} AS whatsapp_down,
-        ${down('instagram')} AS instagram_down`,
+        ${down('instagram')} AS instagram_down,
+        ${openOwnerQuestionsSql('?1')} AS owner_questions,
+        ${graveCasesSql('?1')} AS grave_cases`,
     )
     .bind(tenantId)
     .first<WorkspaceHomeFacts>();
@@ -46,6 +55,8 @@ export async function workspaceHomeFacts(
       waiting_conversations: 0,
       whatsapp_down: 0,
       instagram_down: 0,
+      owner_questions: 0,
+      grave_cases: 0,
     }
   );
 }

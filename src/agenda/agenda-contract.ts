@@ -80,6 +80,8 @@ export type AttendanceOutcomeInput = v.InferOutput<typeof attendanceOutcomeBody>
 /** Corpo de POST /api/agenda/blocks. No modo solo, o profissional pode faltar. */
 export const agendaBlockBody = v.object({
   professionalId: optionalProfessionalId,
+  /** Bloqueia todos os profissionais ativos (ex.: fechar o dia). */
+  everyone: v.optional(v.boolean()),
   startsAt: optionalText,
   endsAt: optionalText,
 });

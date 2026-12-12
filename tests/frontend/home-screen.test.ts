@@ -29,6 +29,8 @@ function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
     can_rebuild: false,
     growth: [],
     product_requests: 0,
+    owner_questions: [],
+    quick_actions: [],
     ...overrides,
   };
 }
@@ -43,10 +45,24 @@ function draw(
     onRebuild: () => events.push(['rebuild']),
     onGrow: (presetId) => events.push(['grow', presetId]),
     onRetry: () => events.push(['retry']),
+    onAnswerInput: (id, text) => events.push(['answer-input', id, text]),
+    onAnswer: (id) => events.push(['answer', id]),
+    onQuick: (action) => events.push(['quick', action ?? '']),
+    onQuickInput: (patch) => events.push(['quick-input', JSON.stringify(patch)]),
+    onQuickConfirm: () => events.push(['quick-confirm']),
   };
   render(
     h(HomeScreen, {
-      state: { home: null, loading: false, error: '', shortcuts: [], growing: false, ...state },
+      state: {
+        home: null,
+        loading: false,
+        error: '',
+        shortcuts: [],
+        growing: false,
+        answers: {},
+        quick: null,
+        ...state,
+      },
       actions,
     }),
     container,
@@ -170,6 +186,50 @@ test('Início sem dados: carregando e, no erro, um jeito de tentar de novo', () 
     assert.match(dom.container.querySelector('[role="alert"]')!.textContent!, /Sem conexão/);
     dom.container.querySelector<HTMLButtonElement>('button')!.click();
     assert.deepEqual(events, [['retry']]);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('responder fora da janela mostra a frase de abrir a conversa', () => {
+  const dom = preactDom();
+  try {
+    const events = draw(dom.container, {
+      home: sample({
+        live: true,
+        owner_questions: [{ id: 'q1', question: 'Aceita Unimed?', contact_name: 'Marina' }],
+        pending: [{ id: 'owner_questions', count: 1, tab: 'inicio' }],
+      }),
+      answers: { q1: { draft: 'Sim.', sending: false, outcome: 'expired' } },
+    });
+    const block = dom.container.querySelector('[data-home-owner-question="q1"]')!;
+    assert.match(block.textContent!, /Marina/);
+    assert.match(block.textContent!, /Aceita Unimed\?/);
+    assert.match(
+      block.textContent!,
+      /Essa pessoa não fala com a gente há mais de um dia\. Abra a conversa para responder\./,
+    );
+    (block.querySelector('[data-home-open="conversas"]') as HTMLButtonElement).click();
+    assert.deepEqual(events.at(-1), ['open', 'conversas']);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('ajustes rápidos aparecem para quem cuida do negócio e abrem a janela', () => {
+  const dom = preactDom();
+  try {
+    const events = draw(dom.container, {
+      home: sample({ live: true, quick_actions: ['block_time', 'close_day', 'pause_ai'] }),
+    });
+    const buttons = [...dom.container.querySelectorAll('[data-home-quick]')].map((node) =>
+      node.getAttribute('data-home-quick'),
+    );
+    assert.deepEqual(buttons, ['block_time', 'close_day', 'pause_ai']);
+    (dom.container.querySelector('[data-home-quick="close_day"]') as HTMLButtonElement).click();
+    assert.deepEqual(events.at(-1), ['quick', 'close_day']);
+    draw(dom.container, { home: sample({ live: true, quick_actions: [] }) });
+    assert.equal(dom.container.querySelector('[data-home-quick]'), null);
   } finally {
     dom.cleanup();
   }

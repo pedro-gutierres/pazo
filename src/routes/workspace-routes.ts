@@ -80,7 +80,11 @@ export async function handleWorkspaceRoutes(
     }
     if (path === '/api/workspace/home') {
       if (method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      return jsonResponse(await loadWorkspaceHome(env, tenant, user.id), 200, noStore);
+      return jsonResponse(
+        await loadWorkspaceHome(env, tenant, user.id, context.canManageWorkspace),
+        200,
+        noStore,
+      );
     }
     if (path === '/api/workspace/grow') {
       if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);

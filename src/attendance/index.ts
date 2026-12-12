@@ -62,6 +62,9 @@ export {
   closeOwnerQuestion,
   countOpenOwnerQuestions,
   getOwnerQuestion,
+  graveCasesSql,
+  listOpenOwnerQuestions,
+  openOwnerQuestionsSql,
 } from './owner-questions-repo';
 export { notifyGraveCase, recordOwnerQuestion } from './owner-questions';
 export { ownerQuestionAnswerBody } from './owner-questions-contract';

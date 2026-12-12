@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { effect } from '@preact/signals';
-import type { WorkspaceHome } from '../../app/workspace-home-contract';
+import type { HomeQuickAction, WorkspaceHome } from '../../app/workspace-home-contract';
 import type { PresetId } from '../../shared/business-presets';
 import { mountScreen } from '../components';
 import { dashboardContext } from '../core/context';
@@ -12,6 +12,8 @@ import { currentAccess, currentUser, teamStructure } from '../core/state';
 import { openBusinessRebuild } from '../creation/creation-flow';
 import { dashboardMounts } from '../dashboard/mounts';
 import { growToProducts } from '../business/business-growth';
+import { showToast } from '../core/feedback';
+import { blockTimeBody, closeDayBlock } from './home-actions';
 import {
   HomeScreen,
   type HomeScreenActions,
@@ -25,6 +27,8 @@ const state: Omit<HomeScreenState, 'shortcuts'> = {
   loading: false,
   error: '',
   growing: false,
+  answers: {},
+  quick: null,
 };
 let request: AbortController | null = null;
 
@@ -50,7 +54,109 @@ const actions: HomeScreenActions = {
   onRebuild: () => openBusinessRebuild(dashboardContext.workspaceSlug ?? ''),
   onGrow: (presetId) => void grow(presetId),
   onRetry: () => void loadHome(),
+  onAnswerInput: (id, text) =>
+    update({ answers: { ...state.answers, [id]: { draft: text, sending: false } } }),
+  onAnswer: (id) => void answer(id),
+  onQuick: (action) => update({ quick: action ? openQuick(action) : null }),
+  onQuickInput: (patch) =>
+    state.quick && update({ quick: { ...state.quick, ...patch, error: '' } }),
+  onQuickConfirm: () => void confirmQuick(),
 };
+
+/** Hoje no fuso da Agenda (Brasília), como AAAA-MM-DD. */
+function today() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+}
+
+function openQuick(action: HomeQuickAction) {
+  return { action, day: today(), start: '', end: '', busy: false, error: '' };
+}
+
+async function answer(id: string) {
+  const current = state.answers[id];
+  if (!current?.draft.trim()) return;
+  update({ answers: { ...state.answers, [id]: { ...current, sending: true, error: '' } } });
+  try {
+    const result = await apiJson<{ delivered: boolean }>(
+      `/api/owner-questions/${encodeURIComponent(id)}/answer`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ answer: current.draft.trim() }),
+      },
+    );
+    if (result.delivered) {
+      const { [id]: _sent, ...rest } = state.answers;
+      update({ answers: rest });
+      showToast('Resposta enviada.', 'emerald');
+      await loadHome(true);
+      return;
+    }
+    update({
+      answers: { ...state.answers, [id]: { ...current, sending: false, outcome: 'expired' } },
+    });
+  } catch (error) {
+    update({
+      answers: {
+        ...state.answers,
+        [id]: {
+          ...current,
+          sending: false,
+          error: error instanceof Error ? error.message : 'Não consegui enviar agora.',
+        },
+      },
+    });
+  }
+}
+
+async function confirmQuick() {
+  const quick = state.quick;
+  if (!quick) return;
+  if (quick.action === 'block_time' && (!quick.start || !quick.end || quick.end <= quick.start)) {
+    update({ quick: { ...quick, error: 'Escolha um início e um término depois dele.' } });
+    return;
+  }
+  update({ quick: { ...quick, busy: true, error: '' } });
+  try {
+    if (quick.action === 'pause_ai') {
+      for (const channel of ['whatsapp', 'instagram'] as const) {
+        await apiJson('/api/workspace/operational', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ channel, enabled: false }),
+        });
+      }
+    } else {
+      const body =
+        quick.action === 'close_day'
+          ? closeDayBlock(quick.day)
+          : blockTimeBody(quick.day, quick.start, quick.end);
+      await apiJson('/api/agenda/blocks', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    }
+    update({ quick: null });
+    showToast(
+      quick.action === 'pause_ai'
+        ? 'A IA pausou.'
+        : quick.action === 'close_day'
+          ? 'Dia fechado.'
+          : 'Horário bloqueado.',
+      'emerald',
+    );
+    await loadHome(true);
+  } catch (error) {
+    update({
+      quick: {
+        ...quick,
+        busy: false,
+        error: error instanceof Error ? error.message : 'Não deu certo agora. Tente de novo.',
+      },
+    });
+  }
+}
 
 function draw() {
   const root = dashboardMounts.homeRoot;

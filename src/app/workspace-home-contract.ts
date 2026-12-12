@@ -16,6 +16,8 @@ export const HOME_PENDING_IDS = [
   'channel_down',
   'stalled_quotes',
   'online_payments',
+  'owner_questions',
+  'grave_cases',
 ] as const;
 export type HomePendingId = (typeof HOME_PENDING_IDS)[number];
 
@@ -23,6 +25,12 @@ export type HomePendingId = (typeof HOME_PENDING_IDS)[number];
 export type HomePending = { id: HomePendingId; count: number; tab: string };
 
 export type HomeNumber = { id: HomeNumberId; value: number };
+
+/** Dúvida que a IA não soube e espera a resposta do dono. */
+export type HomeOwnerQuestion = { id: string; question: string; contact_name: string };
+
+export const HOME_QUICK_ACTIONS = ['block_time', 'close_day', 'pause_ai'] as const;
+export type HomeQuickAction = (typeof HOME_QUICK_ACTIONS)[number];
 
 /** Início do negócio: jornada até a IA atender e, depois, o resumo do dia. */
 export type WorkspaceHome = {
@@ -39,4 +47,8 @@ export type WorkspaceHome = {
   growth: PresetId[];
   /** Conversas em que clientes pediram produto, num negócio que ainda não vende. */
   product_requests: number;
+  /** Pede você: dúvidas que a IA perguntou ao dono. */
+  owner_questions: HomeOwnerQuestion[];
+  /** Ajustes rápidos; vazio para quem não cuida do negócio. */
+  quick_actions: HomeQuickAction[];
 };

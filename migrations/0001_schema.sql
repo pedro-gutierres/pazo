@@ -320,6 +320,14 @@ CREATE TABLE attendance_owner_questions (
 );
 CREATE INDEX idx_attendance_owner_questions_open
   ON attendance_owner_questions(tenant_id, status, created_at);
+-- Último caso grave de cada conversa: o Início mostra enquanto a conversa segue pausada.
+CREATE TABLE attendance_grave_cases (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (tenant_id, conversation_id)
+);
 CREATE TABLE agenda_config (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   schedule_mode TEXT CHECK (schedule_mode IN ('pazo','dedicated','external_manual','request')),

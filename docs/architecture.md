@@ -155,7 +155,12 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   aberta, a resposta vai ao cliente como aviso do negócio e entra no histórico da IA; fechada, a
   pergunta expira e o Início pede para abrir a conversa. Só o pedido de uma pessoa e os casos
   graves do ramo usam `transferir_para_equipe`, que pausa; com `grave=true`, o dono também
-  recebe o e-mail "Um cliente precisa de você agora".
+  recebe o e-mail "Um cliente precisa de você agora" e o caso fica em `attendance_grave_cases`
+  (dono: `attendance`) enquanto a conversa segue pausada.
+- O Início mostra essas dúvidas em "Pede você", com resposta ali mesmo, os casos graves como
+  pendência, os números do pacote do ramo (`homeNumbers`) e ajustes rápidos para quem cuida do
+  negócio: bloquear um horário e fechar o dia (`POST /api/agenda/blocks` com `everyone: true`,
+  um bloqueio por profissional ativo) e pausar a IA (`POST /api/workspace/operational`).
 - A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio

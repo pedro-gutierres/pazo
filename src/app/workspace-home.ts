@@ -9,15 +9,22 @@ import {
   type PresetId,
 } from '../shared/business-presets';
 import { AppError } from '../shared/errors';
+import { resolveNichePack } from '../shared/niche-packs';
 import type { Env, Tenant } from '../shared/types';
 import { getClientVertical } from '../shared/vertical-contract';
 import { configuredOAuthAdapter, findIntegrationConnection } from '../integrations';
+import { listOpenOwnerQuestions } from '../attendance';
 import { countManuallyConfirmedCharges } from '../payments';
 import { loadWorkspaceAccess } from './onboarding';
 import { periodRange } from './overview';
 import { workspaceMetrics } from './overview-repo';
 import { ordersOperations, quotesOperations } from './verticals-registry';
-import type { HomePending, HomeStep, WorkspaceHome } from './workspace-home-contract';
+import type {
+  HomePending,
+  HomeQuickAction,
+  HomeStep,
+  WorkspaceHome,
+} from './workspace-home-contract';
 import { workspaceHomeFacts } from './workspace-home-repo';
 import { hasPreparedAgenda } from './workspace-readiness';
 
@@ -112,10 +119,19 @@ async function onlinePaymentsSuggestion(env: Env, tenantId: string, presetId: Pr
   return manual >= 3 ? manual : 0;
 }
 
+/** Ajustes rápidos do Início: bloquear e fechar o dia só com Agenda; nada para quem não gerencia. */
+export function homeQuickActions(presetId: PresetId, canManage: boolean): HomeQuickAction[] {
+  if (!canManage) return [];
+  return BUSINESS_PRESETS[presetId].vertical === 'agenda'
+    ? ['block_time', 'close_day', 'pause_ai']
+    : ['pause_ai'];
+}
+
 export async function loadWorkspaceHome(
   env: Env,
   tenant: Tenant,
   userId: number,
+  canManage: boolean,
   now = Date.now(),
 ): Promise<WorkspaceHome> {
   const presetId = tenant.preset_id;
@@ -123,12 +139,13 @@ export async function loadWorkspaceHome(
   const db = env.DB;
   const recipe = BUSINESS_PRESETS[presetId];
   const usesQuotes = recipe.vertical === 'quotes';
-  const [access, facts, metrics, quotes, manualPix] = await Promise.all([
+  const [access, facts, metrics, quotes, manualPix, questions] = await Promise.all([
     loadWorkspaceAccess(db, tenant),
     workspaceHomeFacts(db, tenant.id),
     workspaceMetrics(db, tenant.id, periodRange('today', now)!),
     usesQuotes ? quotesOperations.summary(db, tenant.id) : null,
     onlinePaymentsSuggestion(env, tenant.id, presetId),
+    listOpenOwnerQuestions(db, tenant.id),
   ]);
   const journey = await Promise.all(
     recipe.homeJourney.map((id) =>
@@ -140,6 +157,8 @@ export async function loadWorkspaceHome(
   const add = (id: HomePending['id'], count: number | null | undefined, tab: string) => {
     if (Number(count) > 0) pending.push({ id, count: Number(count), tab });
   };
+  add('grave_cases', facts.grave_cases, 'conversas');
+  add('owner_questions', facts.owner_questions, 'inicio');
   add('pix_to_check', facts.pix_to_check, pendingTab(presetId));
   add('waiting_conversations', facts.waiting_conversations, 'conversas');
   add('channel_down', facts.whatsapp_down, 'conexoes/whatsapp');
@@ -162,6 +181,7 @@ export async function loadWorkspaceHome(
     quotes_sent: Number(quotes?.sent ?? 0),
     quotes_approved_month: Number(quotes?.approved_month ?? 0),
     quotes_approved_month_value: Number(quotes?.approved_month_cents ?? 0),
+    returns_booked: 0,
   };
   const owner = tenant.owner_user_id === userId;
   return {
@@ -170,9 +190,14 @@ export async function loadWorkspaceHome(
     live: access.can_operate,
     journey,
     pending,
-    numbers: recipe.homeNumbers.map((id) => ({ id, value: Number(values[id] ?? 0) })),
+    numbers: resolveNichePack(presetId, tenant.niche_template ?? null).homeNumbers.map((id) => ({
+      id,
+      value: Number(values[id] ?? 0),
+    })),
     can_rebuild: owner && Number(facts.still_empty) === 1,
     growth: owner ? [...recipe.growsTo] : [],
     product_requests: recipe.growsTo.length ? Number(facts.product_requests) : 0,
+    owner_questions: questions,
+    quick_actions: homeQuickActions(presetId, canManage),
   };
 }

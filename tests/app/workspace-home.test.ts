@@ -7,6 +7,10 @@ import {
 import type { WorkspaceHome } from '../../src/app/workspace-home-contract';
 import { BUSINESS_PRESETS, canGrowPreset, PRESET_IDS } from '../../src/shared/business-presets';
 import { buildWorkspaceSidebarZones } from '../../src/client/core/sidebar-items';
+import { closeDayBlock } from '../../src/client/home/home-actions';
+import { homeQuickActions } from '../../src/app/workspace-home';
+import { recordOwnerQuestion } from '../../src/attendance/owner-questions';
+import { resolveNichePack } from '../../src/shared/niche-packs';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -235,4 +239,64 @@ test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só u
   data = await home(owner.call);
   assert.deepEqual(data.growth, []);
   assert.equal(data.product_requests, 0, 'já vende produtos: o sinal some');
+});
+
+test('dentista vê os números do pacote', async (t) => {
+  const { db, owner } = await tenantAccessFixture(t);
+  db.sqlite
+    .prepare("UPDATE tenants SET preset_id='agenda_services', niche_template='dentist' WHERE id=?")
+    .run(owner.id);
+  const data = await home(owner.call);
+  assert.deepEqual(
+    data.numbers.map((item) => item.id),
+    [...resolveNichePack('agenda_services', 'dentist').homeNumbers],
+  );
+  assert.ok(data.numbers.some((item) => item.id === 'returns_booked'));
+});
+
+test('pergunta aberta aparece em Pede você', async (t) => {
+  const { db, env, owner } = await tenantAccessFixture(t);
+  const accountId = connectWhatsAppFixture(db.sqlite, owner.id, {
+    phone: '5511999990001',
+    token: 'enc',
+  });
+  db.sqlite.exec(`
+    INSERT INTO contacts(id,tenant_id,name) VALUES('ct-q','${owner.id}','Marina');
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,contact_id)
+      VALUES('conv-q','${owner.id}','whatsapp',${accountId},'5511888880000','ct-q');
+  `);
+  const id = await recordOwnerQuestion(env.DB, owner.id, 'conv-q', 'Aceita Unimed?');
+  const data = await home(owner.call);
+  assert.deepEqual(data.owner_questions, [
+    { id: id!, question: 'Aceita Unimed?', contact_name: 'Marina' },
+  ]);
+  assert.ok(data.pending.some((item) => item.id === 'owner_questions' && item.count === 1));
+});
+
+test('membro da equipe não vê ajustes rápidos', () => {
+  assert.deepEqual(homeQuickActions('agenda_services', false), []);
+  assert.deepEqual(homeQuickActions('agenda_services', true), [
+    'block_time',
+    'close_day',
+    'pause_ai',
+  ]);
+  assert.deepEqual(homeQuickActions('orders_menu', true), ['pause_ai']);
+});
+
+test('fechar o dia cria bloqueio do dia inteiro', async (t) => {
+  const { db, owner } = await tenantAccessFixture(t);
+  const response = await owner.call('POST', '/api/agenda/blocks', closeDayBlock('2026-12-24'));
+  assert.equal(response.status, 201, await response.clone().text());
+  const blocks = db.sqlite
+    .prepare('SELECT professional_id, starts_at, ends_at FROM appointment_blocks WHERE tenant_id=?')
+    .all(owner.id) as Array<{ professional_id: number; starts_at: string; ends_at: string }>;
+  const active = db.sqlite
+    .prepare('SELECT count(*) AS n FROM business_people WHERE tenant_id=? AND active=1')
+    .get(owner.id) as { n: number };
+  assert.ok(active.n > 0);
+  assert.equal(blocks.length, active.n);
+  for (const block of blocks) {
+    assert.equal(block.starts_at, '2026-12-24 00:00');
+    assert.equal(block.ends_at, '2026-12-25 00:00');
+  }
 });

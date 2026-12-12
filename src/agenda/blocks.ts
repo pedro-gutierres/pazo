@@ -8,7 +8,7 @@ import {
   deleteAppointmentBlock,
   listAppointmentBlocks,
 } from './blocks-repo';
-import { getProfessionalById } from './professionals-repo';
+import { getProfessionalById, listProfessionals } from './professionals-repo';
 import { ensureSoloProfessionalId } from './solo';
 
 export async function listAgendaBlocks(db: D1Database, tenantId: string) {
@@ -47,6 +47,33 @@ export async function createAgendaBlock(
       'Inicie a preparação da agenda com o acesso do responsável.',
     );
   }
+  const startsAt = body.startsAt ?? '';
+  const endsAt = body.endsAt ?? '';
+  const invalid = () =>
+    new AppError(
+      400,
+      undefined,
+      'Informe profissional, início e término válidos (horário de Brasília).',
+    );
+  if (!validLocalDate(startsAt) || !validLocalDate(endsAt) || startsAt >= endsAt) throw invalid();
+  const starts = startsAt.replace('T', ' ');
+  const ends = endsAt.replace('T', ' ');
+
+  if (body.everyone) {
+    // Fechar o dia: um bloqueio para cada profissional ativo (no solo, o próprio dono).
+    const soloId =
+      tenantConfig(tenant).team_structure === 'solo'
+        ? await ensureSoloProfessionalId(db, tenant.id)
+        : null;
+    const people = soloId ? [{ id: soloId }] : await listProfessionals(db, tenant.id, true);
+    if (!people.length) throw new AppError(400, undefined, 'Cadastre quem atende antes.');
+    const ids: number[] = [];
+    for (const person of people) {
+      ids.push(await createAppointmentBlock(db, tenant.id, person.id, starts, ends));
+    }
+    return { success: true, id: ids[0]!, ids };
+  }
+
   let professionalId = Number(body.professionalId);
   if (
     (!Number.isSafeInteger(professionalId) || professionalId <= 0) &&
@@ -54,32 +81,12 @@ export async function createAgendaBlock(
   ) {
     professionalId = (await ensureSoloProfessionalId(db, tenant.id)) ?? 0;
   }
-  const startsAt = body.startsAt ?? '';
-  const endsAt = body.endsAt ?? '';
-  if (
-    !Number.isSafeInteger(professionalId) ||
-    professionalId <= 0 ||
-    !validLocalDate(startsAt) ||
-    !validLocalDate(endsAt) ||
-    startsAt >= endsAt
-  ) {
-    throw new AppError(
-      400,
-      undefined,
-      'Informe profissional, início e término válidos (horário de Brasília).',
-    );
-  }
+  if (!Number.isSafeInteger(professionalId) || professionalId <= 0) throw invalid();
   const professional = await getProfessionalById(db, tenant.id, professionalId);
   if (!professional) throw new AppError(404, undefined, 'Profissional não encontrado.');
   if (!professional.active) {
     throw new AppError(400, undefined, 'Profissional não encontrado ou inativo.');
   }
-  const id = await createAppointmentBlock(
-    db,
-    tenant.id,
-    professionalId,
-    startsAt.replace('T', ' '),
-    endsAt.replace('T', ' '),
-  );
+  const id = await createAppointmentBlock(db, tenant.id, professionalId, starts, ends);
   return { success: true, id };
 }
