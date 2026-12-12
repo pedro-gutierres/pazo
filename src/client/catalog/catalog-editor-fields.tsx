@@ -326,6 +326,23 @@ export function ServiceFields({
               ]}
             />
           </FieldShell>
+          <FieldShell
+            id="catalog-service-return"
+            label="Chamar de volta depois de quantos dias?"
+            class="sm:col-span-2 sm:max-w-xs"
+          >
+            <FilteredInput
+              id="catalog-service-return"
+              name="return_after_days"
+              inputMode="numeric"
+              pattern="[0-9]{1,3}"
+              maxLength={3}
+              placeholder="Deixe vazio se não tem retorno"
+              defaultValue={editor.values.return_after_days ?? ''}
+              chars={/^[0-9]+$/}
+              format={/^[0-9]{0,3}$/}
+            />
+          </FieldShell>
         </div>
       </PanelSection>
       <PanelSection title="Pagamento">

@@ -95,6 +95,7 @@ export const TABLE_OWNERS: Record<string, Owner> = {
   attendance_product_requests: { row: 'attendance' },
   attendance_owner_questions: { row: 'attendance' },
   attendance_grave_cases: { row: 'attendance' },
+  agenda_returns: { row: 'agenda' },
   attendance_qualification_evidence: { row: 'attendance' },
   attendance_claude_circuits: { row: 'attendance' },
   agenda_schedules: { row: 'agenda' },

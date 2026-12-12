@@ -36,6 +36,8 @@ export interface AttendanceToolOptions {
   simulation: boolean;
   /** O negócio ainda não vende produtos e pode passar a vender: a IA anota quem pede. */
   productRequests?: boolean;
+  /** A conversa tem um "como foi?" esperando resposta. */
+  returnCheckin?: boolean;
 }
 
 const cleanText = (value: string | undefined, limit = 600) =>
@@ -277,6 +279,21 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
     },
   });
 
+  if (options.returnCheckin) {
+    tools.push({
+      name: 'registrar_retorno',
+      description:
+        'Registra se o cliente aceita ser chamado de novo no prazo do retorno do serviço. Use só depois de perguntar e ouvir a resposta; nunca em reclamação.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          accepted: { type: 'boolean', description: 'true se o cliente aceitou ser chamado.' },
+        },
+        required: ['accepted'],
+      },
+    });
+  }
+
   if (!simulation && options.productRequests) {
     tools.push({
       name: 'anotar_pedido_de_produto',
@@ -318,6 +335,7 @@ export function buildAttendanceTools(options: AttendanceToolOptions): ClaudeTool
           'consultar_catalogo',
           'transferir_para_equipe',
           'perguntar_ao_dono',
+          'registrar_retorno',
           'registrar_crm',
           'anotar_pedido_de_produto',
         ]);

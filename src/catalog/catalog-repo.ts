@@ -35,6 +35,7 @@ interface CatalogItemRow {
   deposit_percent: number | null;
   payment_methods_json: string | null;
   service_payment_instructions: string | null;
+  return_after_days: number | null;
   checkout_url: string | null;
   no_checkout_url: number | null;
   product_payment_instructions: string | null;
@@ -51,6 +52,7 @@ export function catalogItemsJsonSql(tenantExpr: string) {
     'available',c.available,'price_cents',c.price_cents,'currency',c.currency,'price_type',c.price_type,
     'duration',asd.duration,'modality',asd.modality,'deposit_percent',asd.deposit_percent,
     'payment_methods_json',asd.payment_methods_json,'service_payment_instructions',asd.payment_instructions,
+    'return_after_days',asd.return_after_days,
     'checkout_url',spd.checkout_url,'no_checkout_url',spd.no_checkout_url,
     'product_payment_instructions',spd.payment_instructions,'fulfillment',spd.fulfillment,
     'questions_json',qsd.questions_json,
@@ -110,6 +112,7 @@ export function parseCatalogItems(json: unknown): StoredCatalogItem[] {
       ...(row.deposit_percent ? { deposit_percent: row.deposit_percent } : {}),
       ...(methods ? { payment_methods: methods } : {}),
       ...(paymentInstructions != null ? { payment_instructions: paymentInstructions } : {}),
+      ...(row.return_after_days != null ? { return_after_days: row.return_after_days } : {}),
       ...(row.fulfillment != null ? { fulfillment: row.fulfillment } : {}),
       ...(row.questions_json != null
         ? { questions: JSON.parse(row.questions_json) as string[] }

@@ -1,0 +1,328 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import { encryptTenantTokenForEnv } from '../../src/account/auth';
+import { runDayBeforeConfirmations } from '../../src/agenda/confirmations';
+import { recordReturnConsent, runDueReturns, runReturnCheckins } from '../../src/agenda/returns';
+import { isReturnsHour } from '../../src/app/scheduler';
+import { getTenantById } from '../../src/app/tenant-repo';
+import { loadWorkspaceHome } from '../../src/app/workspace-home';
+import { buildSystemPromptParts } from '../../src/attendance/prompt';
+import { buildAttendanceTools } from '../../src/attendance/tools';
+import { ensureConversation } from '../../src/channels';
+import type { Env } from '../../src/shared/types';
+import { MockD1Database } from '../helpers/d1-mock';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+
+// Retorno por serviço: "como foi?" no dia seguinte (modelo), consentimento na conversa e o aviso
+// de retorno no prazo. Tudo fora da janela de 24h vai por modelo.
+
+const TENANT = 'sorriso';
+const DAY = 24 * 60 * 60 * 1000;
+// 12/12/2026, 10h30 em Brasília.
+const NOW = new Date('2026-12-12T13:30:00Z');
+const always = async () => true;
+
+async function clinic() {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  const env = {
+    DB: db as unknown as D1Database,
+    AUTH_SECRET: 'auth-for-return-tests-32-characters',
+    TOKEN_ENCRYPTION_KEY: 'token-key-for-return-tests-32-ch',
+    GRAPH_VERSION: 'v26.0',
+  } as Env;
+  const userId = Number(
+    db.sqlite
+      .prepare(
+        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,'ana@sorriso.test','h','Ana','user')`,
+      )
+      .run(TENANT).lastInsertRowid,
+  );
+  db.sqlite
+    .prepare(
+      `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile,owner_user_id,active)
+       VALUES(?,'Sorriso Claro','agenda_services','dentist',?,?,1)`,
+    )
+    .run(TENANT, JSON.stringify({ business_name: 'Sorriso Claro' }), userId);
+  connectWhatsAppFixture(db.sqlite, TENANT, {
+    phone: '551199004455',
+    waba: 'waba-1',
+    diagnosedAt: new Date().toISOString(),
+    token: await encryptTenantTokenForEnv('dev-token', env),
+  });
+  const professional = Number(
+    db.sqlite
+      .prepare(`INSERT INTO business_people(tenant_id,name) VALUES(?,'Dra. Ana')`)
+      .run(TENANT).lastInsertRowid,
+  );
+  db.sqlite.exec(`
+    INSERT INTO catalog_items(id,tenant_id,vertical,kind,name,available,price_cents,currency,price_type)
+      VALUES('limpeza','${TENANT}','agenda','service','Limpeza',1,15000,'BRL','fixed'),
+            ('clareamento','${TENANT}','agenda','service','Clareamento',1,50000,'BRL','fixed');
+    INSERT INTO agenda_service_details(tenant_id,item_id,duration,return_after_days)
+      VALUES('${TENANT}','limpeza','45 min',180),('${TENANT}','clareamento','1h',NULL);
+  `);
+  const conv = await ensureConversation(
+    env.DB,
+    TENANT,
+    'whatsapp',
+    '551199004455',
+    '5511988887777',
+    'Marina',
+  );
+  const appointment = (
+    service: 'limpeza' | 'clareamento',
+    scheduledAt: string,
+    status: string,
+    channel = 'whatsapp',
+  ) =>
+    Number(
+      db.sqlite
+        .prepare(
+          `INSERT INTO appointments(tenant_id,contact_phone,contact_name,service_name,service_id,
+             scheduled_at,status,professional_id,ends_at,origin_conversation_id,origin_channel)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+        )
+        .run(
+          TENANT,
+          '5511988887777',
+          'Marina',
+          service === 'limpeza' ? 'Limpeza' : 'Clareamento',
+          service,
+          scheduledAt,
+          status,
+          professional,
+          scheduledAt.slice(0, 11) + '23:00',
+          channel === 'whatsapp' ? conv.id : null,
+          channel,
+        ).lastInsertRowid,
+    );
+  return { db, env, conv, appointment };
+}
+
+/** Graph da Meta: modelos aprovados e mensagens enviadas. */
+function graph(approved = true) {
+  const sent: Array<{ type: string; template?: { name: string }; text?: { body: string } }> = [];
+  const created: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input, init) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname.endsWith('/message_templates')) {
+      if (init?.method === 'POST') {
+        created.push(JSON.parse(String(init.body)).name);
+        return Response.json({ id: 'tpl-1' });
+      }
+      const name = url.searchParams.get('name');
+      return Response.json({
+        data: approved ? [{ name, status: 'APPROVED', language: 'pt_BR' }] : [],
+      });
+    }
+    sent.push(JSON.parse(String(init?.body ?? '{}')));
+    return Response.json({ messages: [{ id: `wamid.${crypto.randomUUID()}` }] });
+  }) as typeof fetch;
+  return { sent, created, restore: () => (globalThis.fetch = original) };
+}
+
+function returnRow(db: MockD1Database, appointmentId: number) {
+  return db.sqlite
+    .prepare('SELECT status, due_on FROM agenda_returns WHERE appointment_id=?')
+    .get(appointmentId) as { status: string; due_on: string } | undefined;
+}
+
+test('manda como foi um dia depois do atendimento concluído', async () => {
+  const { db, env, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const network = graph();
+  try {
+    assert.deepEqual(await runReturnCheckins(env, NOW, always), { sent: 1, skipped: 0 });
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent.length, 1);
+  assert.equal(network.sent[0]!.type, 'template');
+  assert.equal(network.sent[0]!.template?.name, 'pazo_pos_atendimento');
+  assert.equal(returnRow(db, id)?.status, 'checkin_sent');
+  // Rodar de novo não repete.
+  const again = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    again.restore();
+  }
+  assert.equal(again.sent.length, 0);
+});
+
+test('modelo ainda não aprovado: pede a criação e tenta na próxima rodada', async () => {
+  const { db, env, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const network = graph(false);
+  try {
+    assert.deepEqual(await runReturnCheckins(env, NOW, always), { sent: 0, skipped: 1 });
+  } finally {
+    network.restore();
+  }
+  assert.deepEqual(network.created, ['pazo_pos_atendimento']);
+  assert.equal(returnRow(db, id), undefined);
+});
+
+test('não manda para serviço sem prazo', async () => {
+  const { db, env, appointment } = await clinic();
+  const id = appointment('clareamento', '2026-12-11 09:00', 'completed');
+  const network = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent.length, 0);
+  assert.equal(returnRow(db, id), undefined);
+});
+
+test('não manda para quem veio pelo Instagram', async () => {
+  const { db, env, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed', 'instagram');
+  const network = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent.length, 0);
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('falta cancela o retorno', async () => {
+  const { db, env, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'no_show');
+  const network = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent.length, 0);
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('consentimento grava consented com due_on = concluído + N dias', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const network = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    network.restore();
+  }
+  await recordReturnConsent(env.DB, TENANT, conv.id, true);
+  assert.deepEqual({ ...returnRow(db, id) }, { status: 'consented', due_on: '2027-06-09' });
+});
+
+test('no prazo, manda pazo_retorno', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const setup = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    setup.restore();
+  }
+  await recordReturnConsent(env.DB, TENANT, conv.id, true);
+  const later = new Date(Date.parse('2027-06-09T13:30:00Z'));
+  const network = graph();
+  try {
+    assert.deepEqual(await runDueReturns(env, later, always), { sent: 1, canceled: 0 });
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent[0]!.template?.name, 'pazo_retorno');
+  assert.equal(returnRow(db, id)?.status, 'reminded');
+  // Antes do prazo, nada sai.
+  assert.ok(later.getTime() - NOW.getTime() > 170 * DAY);
+});
+
+test('quem já marcou o mesmo serviço não recebe', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const setup = graph();
+  try {
+    await runReturnCheckins(env, NOW, always);
+  } finally {
+    setup.restore();
+  }
+  await recordReturnConsent(env.DB, TENANT, conv.id, true);
+  appointment('limpeza', '2027-06-20 09:00', 'scheduled');
+  const network = graph();
+  try {
+    assert.deepEqual(await runDueReturns(env, new Date('2027-06-09T13:30:00Z'), always), {
+      sent: 0,
+      canceled: 1,
+    });
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent.length, 0);
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('confirmação de véspera usa modelo', async () => {
+  const { env, appointment } = await clinic();
+  const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+    new Date(Date.now() + DAY),
+  );
+  appointment('limpeza', `${tomorrow} 14:00`, 'scheduled');
+  const network = graph();
+  try {
+    const result = await runDayBeforeConfirmations(env, always, TENANT);
+    assert.equal(result.sent, 1);
+  } finally {
+    network.restore();
+  }
+  assert.equal(network.sent[0]!.type, 'template');
+  assert.equal(network.sent[0]!.template?.name, 'pazo_confirmacao_vespera');
+});
+
+test('reclamação na resposta não registra retorno', () => {
+  const { staticPrompt } = buildSystemPromptParts(
+    { business_name: 'Sorriso Claro' },
+    { returnCheckin: { serviceName: 'Limpeza', days: 180 } },
+  );
+  assert.match(staticPrompt, /Ontem perguntamos como foi Limpeza/);
+  assert.match(staticPrompt, /Se for reclamação, passe para a equipe/);
+  const tools = (returnCheckin: boolean) =>
+    buildAttendanceTools({
+      catalog: [],
+      rule: null,
+      modules: { agenda: true, crm: false, followup: false, tracking: false, health: true },
+      allowCatalogActions: false,
+      canBookCatalog: false,
+      returnCheckin,
+    }).map((tool) => tool.name);
+  assert.ok(tools(true).includes('registrar_retorno'));
+  assert.ok(!tools(false).includes('registrar_retorno'));
+});
+
+test('retornos rodam uma vez por dia, às 10h de Brasília', () => {
+  assert.equal(isReturnsHour(Date.parse('2026-12-12T13:00:00Z')), true);
+  assert.equal(isReturnsHour(Date.parse('2026-12-12T14:00:00Z')), false);
+  assert.equal(isReturnsHour(Date.parse('2026-12-12T10:00:00Z')), false);
+});
+
+test('Início conta quem marcou depois do aviso de retorno', async () => {
+  const { db, env, conv, appointment } = await clinic();
+  const first = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  db.sqlite
+    .prepare(
+      `INSERT INTO agenda_returns(tenant_id,appointment_id,conversation_id,service_id,service_name,
+         due_on,status,reminded_at) VALUES(?,?,?,'limpeza','Limpeza','2026-12-12','reminded',
+         datetime('now','-1 day'))`,
+    )
+    .run(TENANT, first, conv.id);
+  const numbers = async () =>
+    (await loadWorkspaceHome(env, (await getTenantById(env.DB, TENANT))!, 1, true)).numbers.find(
+      (number) => number.id === 'returns_booked',
+    )?.value;
+  assert.equal(await numbers(), 0);
+  appointment('limpeza', '2026-12-20 09:00', 'scheduled');
+  assert.equal(await numbers(), 1);
+});

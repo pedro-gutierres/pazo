@@ -1,5 +1,5 @@
 import { parseWorkspaceModules, tenantConfig } from '../account';
-import { listProfessionals } from '../agenda';
+import { listProfessionals, openReturnCheckin } from '../agenda';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
 import {
   arrayBufferToBase64,
@@ -206,6 +206,9 @@ export async function generateReplyDelivery(
       contactId: hooks?.contactId ?? null,
     });
 
+    const checkin = modules.agenda
+      ? await openReturnCheckin(env.DB, tenant.id, job.conversationId)
+      : null;
     try {
       engineResult = await runAttendanceEngine({
         env,
@@ -231,6 +234,9 @@ export async function generateReplyDelivery(
           : undefined,
         professionals,
         nichePack: tenantNichePack(tenant),
+        returnCheckin: checkin
+          ? { serviceName: checkin.service_name || 'o atendimento', days: checkin.days }
+          : undefined,
         history,
         contactMessage: usefulText,
         attachments: images,

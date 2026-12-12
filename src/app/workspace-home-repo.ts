@@ -1,4 +1,5 @@
 import { emptyWorkspaceSql } from '../account';
+import { returnsBookedSql } from '../agenda';
 import {
   attendanceTestedSql,
   graveCasesSql,
@@ -16,6 +17,7 @@ export type WorkspaceHomeFacts = {
   instagram_down: number;
   owner_questions: number;
   grave_cases: number;
+  returns_booked: number;
 };
 
 /**
@@ -42,7 +44,8 @@ export async function workspaceHomeFacts(
         ${down('whatsapp')} AS whatsapp_down,
         ${down('instagram')} AS instagram_down,
         ${openOwnerQuestionsSql('?1')} AS owner_questions,
-        ${graveCasesSql('?1')} AS grave_cases`,
+        ${graveCasesSql('?1')} AS grave_cases,
+        ${returnsBookedSql('?1')} AS returns_booked`,
     )
     .bind(tenantId)
     .first<WorkspaceHomeFacts>();
@@ -57,6 +60,7 @@ export async function workspaceHomeFacts(
       instagram_down: 0,
       owner_questions: 0,
       grave_cases: 0,
+      returns_booked: 0,
     }
   );
 }

@@ -494,6 +494,22 @@ export async function executeEngineTool(
       break;
     }
 
+    case 'registrar_retorno': {
+      if (typeof args.accepted !== 'boolean') {
+        isError = true;
+        payload = { ok: false, error: 'accepted_required', message: 'Informe accepted.' };
+        break;
+      }
+      await runtime.recordReturn?.(args.accepted);
+      payload = {
+        ok: true,
+        message: args.accepted
+          ? 'Retorno registrado. Agradeça e diga que vai chamar quando chegar a hora.'
+          : 'Anotado que não quer ser chamado. Agradeça sem insistir.',
+      };
+      break;
+    }
+
     case 'anotar_pedido_de_produto': {
       await runtime.recordProductRequest?.();
       payload = {

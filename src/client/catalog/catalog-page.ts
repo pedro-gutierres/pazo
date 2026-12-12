@@ -252,8 +252,8 @@ function openProfessionalFromService(opener: HTMLElement) {
 function editorValues(item: CatalogEntry | undefined, servicePricing?: 'paid' | 'free') {
   const values: Record<string, string> = {};
   for (const [field, value] of Object.entries(item ?? {}))
-    if (typeof value === 'string')
-      values[field] = field === 'duration' ? String(durationMinutes(value) ?? '') : value;
+    if (typeof value === 'string' || field === 'return_after_days')
+      values[field] = field === 'duration' ? String(durationMinutes(value) ?? '') : String(value);
   const savedPrice = item && readCatalogPrice(item);
   values.price = savedPrice?.amount.replace('.', ',') ?? '';
   values.currency = savedPrice?.currency ?? item?.currency ?? 'BRL';
@@ -374,7 +374,6 @@ async function submit() {
   const body = Object.fromEntries<FormDataEntryValue | boolean>(values);
   if (values.has('no_checkout_url')) body.no_checkout_url = true;
   const depositPercent = Number(values.get('deposit_percent') ?? 0) || 0;
-  const advancePayment = depositPercent > 0;
   delete body.deposit_percent;
   delete body.payment_methods;
   delete body.professional;
@@ -435,7 +434,8 @@ async function submit() {
             kind: 'service',
             professional_ids: selectedProfessionals,
             deposit_percent: depositPercent,
-            ...(advancePayment
+            return_after_days: Number(values.get('return_after_days')) || null,
+            ...(depositPercent > 0
               ? {
                   payment_methods: values
                     .getAll('payment_methods')

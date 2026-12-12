@@ -71,16 +71,23 @@ test('cria dentista com convênio, respostas no perfil e ofertas sugeridas', asy
 
   const items = fixture.db.sqlite
     .prepare(
-      `SELECT c.name, c.price_type, c.available, c.price_cents, d.duration
+      `SELECT c.name, c.price_type, c.available, c.price_cents, d.duration, d.return_after_days
        FROM catalog_items c LEFT JOIN agenda_service_details d
          ON d.tenant_id=c.tenant_id AND d.item_id=c.id
        WHERE c.tenant_id=? ORDER BY c.position`,
     )
-    .all(id) as { name: string; price_type: string; available: number; duration: string }[];
+    .all(id) as {
+    name: string;
+    price_type: string;
+    available: number;
+    duration: string;
+    return_after_days: number | null;
+  }[];
   assert.equal(items.length, 7);
   assert.equal(items[0]!.name, 'Avaliação');
   const cleaning = items.find((item) => item.name === 'Limpeza')!;
   assert.equal(cleaning.duration, '45 min');
+  assert.equal(cleaning.return_after_days, 180, 'limpeza nasce com retorno de 6 meses');
   assert.equal(cleaning.available, 0, 'sem preço, a oferta espera o dono');
   const canal = items.find((item) => item.name === 'Canal')!;
   assert.equal(canal.price_type, 'quote');

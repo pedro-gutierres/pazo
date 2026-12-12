@@ -248,3 +248,10 @@ export {
   sendBusinessNotice,
   type BusinessNoticeResult,
 } from './core/business-notice';
+export {
+  PAZO_TEMPLATES,
+  pazoTemplateReady,
+  pazoTemplateText,
+  sendPazoTemplate,
+  type PazoTemplateName,
+} from './whatsapp/whatsapp-templates';

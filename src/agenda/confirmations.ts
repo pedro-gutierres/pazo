@@ -1,6 +1,13 @@
 import type { Env } from '../shared/types';
 import { resolveTenantAccessToken } from '../account';
-import { observeWhatsAppSend, saveOutbound, whatsappTransport } from '../channels';
+import {
+  observeWhatsAppSend,
+  pazoTemplateReady,
+  pazoTemplateText,
+  saveOutbound,
+  sendPazoTemplate,
+  whatsappTransport,
+} from '../channels';
 import { logError, logWarn } from '../shared/log';
 import { listAppointmentsForDayBeforeConfirmation } from './confirmations-repo';
 
@@ -27,6 +34,7 @@ export async function runDayBeforeConfirmations(
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+  const templateReady = new Map<string, boolean>();
 
   for (const app of list) {
     const contact = app.origin_contact_id ?? app.contact_phone?.trim();
@@ -63,7 +71,21 @@ export async function runDayBeforeConfirmations(
       ? app.scheduled_at.split(' ')[1]
       : app.scheduled_at;
 
-    const msgText = `Olá${contactName ? `, ${contactName}` : ''}! 😊\nPassando para confirmar seu horário de *${serviceName}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
+    // Fora da janela de 24h o WhatsApp só aceita modelo: usa o pazo_confirmacao_vespera quando
+    // ele já está aprovado no WABA do negócio; antes disso, o texto livre (que só chega a quem
+    // escreveu nas últimas 24h).
+    const params = [contactName || 'tudo bem', serviceName, timePart ?? ''];
+    const templateKey = `${app.tenant_id}`;
+    if (app.waba_id && !templateReady.has(templateKey)) {
+      templateReady.set(
+        templateKey,
+        await pazoTemplateReady(env, app.waba_id, token, 'pazo_confirmacao_vespera'),
+      );
+    }
+    const useTemplate = templateReady.get(templateKey) === true;
+    const msgText = useTemplate
+      ? pazoTemplateText('pazo_confirmacao_vespera', params)
+      : `Olá${contactName ? `, ${contactName}` : ''}! 😊\nPassando para confirmar seu horário de *${serviceName}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
 
     try {
       if (!(await canOperate(env, app.tenant_id, true))) {
@@ -78,13 +100,22 @@ export async function runDayBeforeConfirmations(
           access_token_enc: app.access_token_enc,
         },
         () =>
-          whatsappTransport.sendText(
-            env,
-            sendingAccount,
-            token,
-            app.origin_recipient ?? contact,
-            msgText,
-          ),
+          useTemplate
+            ? sendPazoTemplate(
+                env,
+                sendingAccount,
+                token,
+                app.origin_recipient ?? contact,
+                'pazo_confirmacao_vespera',
+                params,
+              )
+            : whatsappTransport.sendText(
+                env,
+                sendingAccount,
+                token,
+                app.origin_recipient ?? contact,
+                msgText,
+              ),
       );
       await saveOutbound(env.DB, app.tenant_id, contact, msgText, sentId, sendingAccount);
       sent++;

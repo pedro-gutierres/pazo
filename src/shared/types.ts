@@ -383,6 +383,8 @@ export interface CatalogItem {
   deposit_percent?: number;
   payment_methods?: string[];
   payment_instructions?: string;
+  /** Retorno: depois de quantos dias chamar o cliente de novo (1–730); ausente = sem retorno. */
+  return_after_days?: number;
   fulfillment?: string;
   /** Perguntas de coleta do serviço sob orçamento (vertical `quotes`). */
   questions?: string[];

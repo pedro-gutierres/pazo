@@ -4,6 +4,7 @@ import {
   findNextMeetingSlot,
   getAppointmentById,
   listProfessionals,
+  recordReturnConsent,
   releaseAwaitingAppointment,
 } from '../agenda';
 import {
@@ -377,6 +378,9 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
     askOwner: async (question) => {
       await recordOwnerQuestion(env.DB, tenant.id, job.conversationId, question);
     },
+
+    recordReturn: (accepted) =>
+      recordReturnConsent(env.DB, tenant.id, job.conversationId, accepted),
 
     notifyGrave: (reason) =>
       notifyGraveCase(env, tenant.id, job.conversationId, reason, replyKey(job)),

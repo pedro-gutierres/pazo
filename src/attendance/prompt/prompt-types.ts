@@ -26,4 +26,6 @@ export interface PromptContext {
   professionals?: ProfessionalRecord[];
   /** Pacote do ramo; as respostas vêm de `niche_answers` da configuração. */
   nichePack?: NichePack;
+  /** "Como foi?" enviado ontem nesta conversa, esperando a resposta do cliente. */
+  returnCheckin?: { serviceName: string; days: number };
 }

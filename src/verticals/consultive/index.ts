@@ -51,6 +51,7 @@ export const consultiveVertical: VerticalDefinition = {
               depositPercent: item.deposit_percent ?? 0,
               paymentMethods: item.payment_methods ?? null,
               paymentInstructions: item.payment_instructions ?? null,
+              returnAfterDays: item.return_after_days ?? null,
             }),
           ]
         : [],

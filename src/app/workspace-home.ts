@@ -181,7 +181,7 @@ export async function loadWorkspaceHome(
     quotes_sent: Number(quotes?.sent ?? 0),
     quotes_approved_month: Number(quotes?.approved_month ?? 0),
     quotes_approved_month_value: Number(quotes?.approved_month_cents ?? 0),
-    returns_booked: 0,
+    returns_booked: Number(facts.returns_booked),
   };
   const owner = tenant.owner_user_id === userId;
   return {

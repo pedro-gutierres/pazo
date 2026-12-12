@@ -5,6 +5,8 @@ import { purgeExpiredPasswordResets } from '../account';
 import {
   concludeForgottenAttendance,
   runDayBeforeConfirmations as runAgendaConfirmations,
+  runDueReturns,
+  runReturnCheckins,
 } from '../agenda';
 import { purgeExpiredSimulationData } from '../attendance';
 import { processStripeInbox } from '../billing';
@@ -108,11 +110,34 @@ async function recordCheckpoint(
   }
 }
 
+/** Retornos saem uma vez por dia, entre 10h e 11h de Brasília. */
+export function isReturnsHour(scheduledTime: number) {
+  const hour = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(scheduledTime));
+  return Number(hour) === 10;
+}
+
 export async function runHourlyMaintenance(
   env: Env,
   scheduledTime: number,
 ): Promise<TaskRunSummary[]> {
+  const returns = isReturnsHour(scheduledTime)
+    ? [
+        {
+          name: 'return_checkins',
+          run: () => runReturnCheckins(env, new Date(scheduledTime), canStillOperate),
+        },
+        {
+          name: 'due_returns',
+          run: () => runDueReturns(env, new Date(scheduledTime), canStillOperate),
+        },
+      ]
+    : [];
   const summaries = await runNamedTasks([
+    ...returns,
     { name: 'purge_integration_deliveries', run: () => purgeIntegrationDeliveries(env.DB) },
     { name: 'purge_followups', run: () => purgeFollowups(env.DB, scheduledTime) },
     { name: 'purge_whatsapp_signup_data', run: () => purgeWhatsAppSignupData(env) },

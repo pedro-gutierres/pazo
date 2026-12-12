@@ -54,6 +54,7 @@ function offerStatements(
         ? [
             upsertAgendaServiceDetailStatement(env.DB, tenantId, id, revision, {
               duration: offer.duration ?? null,
+              returnAfterDays: offer.return_after_days ?? null,
             }),
           ]
         : []),

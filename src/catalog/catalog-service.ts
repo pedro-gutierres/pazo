@@ -132,6 +132,7 @@ export function parseItem(
           'deposit_percent',
           'payment_methods',
           'payment_instructions',
+          'return_after_days',
         ]
       : form === 'quote_service'
         ? ['questions']
@@ -213,6 +214,11 @@ export function parseItem(
     if (!Number.isInteger(depositPercent) || depositPercent < 0 || depositPercent > 100)
       throw new RuleInputError('Informe o sinal de 0 a 100% do preço.');
     const advancePayment = depositPercent > 0;
+    // Retorno: depois de quantos dias chamar o cliente de novo; vazio = sem retorno.
+    const returnAfterDays =
+      body.return_after_days === undefined ? before?.return_after_days : body.return_after_days;
+    if (returnAfterDays != null && (returnAfterDays < 1 || returnAfterDays > 730))
+      throw new RuleInputError('Informe o retorno entre 1 e 730 dias.');
     const methods =
       body.payment_methods ?? (advancePayment ? before?.payment_methods : undefined) ?? [];
     if (
@@ -226,6 +232,7 @@ export function parseItem(
       duration: `${minutes} min`,
       pricing: pricing === 'paid' || pricing === 'free' ? pricing : undefined,
       modality,
+      ...(returnAfterDays != null ? { return_after_days: returnAfterDays } : {}),
       ...(advancePayment
         ? {
             deposit_percent: depositPercent,

@@ -161,6 +161,18 @@ recupera suas conversas, e as contas anteriores ficam disponíveis para leitura 
   pendência, os números do pacote do ramo (`homeNumbers`) e ajustes rápidos para quem cuida do
   negócio: bloquear um horário e fechar o dia (`POST /api/agenda/blocks` com `everyone: true`,
   um bloqueio por profissional ativo) e pausar a IA (`POST /api/workspace/operational`).
+- Retorno por serviço (`src/agenda/returns.ts`, tabela `agenda_returns`, dono: `agenda`): o
+  serviço guarda `return_after_days` em `agenda_service_details`. No cron de hora em hora, às 10h
+  de Brasília, quem teve atendimento concluído vindo do WhatsApp recebe no dia seguinte o modelo
+  `pazo_pos_atendimento` ("como foi?"). Se a resposta for boa, a IA pergunta se pode chamar no
+  prazo e registra com `registrar_retorno` (só existe quando há um "como foi?" aberto na conversa);
+  reclamação vai para a equipe. No prazo, sai o modelo `pazo_retorno`, a menos que o cliente já
+  tenha marcado o mesmo serviço; falta cancela o retorno. A confirmação de véspera usa o modelo
+  `pazo_confirmacao_vespera` quando ele está aprovado e o texto livre enquanto não está. Os três
+  modelos (`src/channels/whatsapp/whatsapp-templates.ts`, categoria UTILITY, pt_BR) são criados no
+  WABA do negócio na primeira vez que fazem falta; até a Meta aprovar, o envio espera a próxima
+  rodada (o "como foi?" olha até 3 dias para trás). O Início conta em `returns_booked` quem marcou
+  até 14 dias depois do aviso.
 - A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio

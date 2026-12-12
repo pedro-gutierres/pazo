@@ -38,6 +38,7 @@ export const catalogItemBody = v.strictObject({
   deposit_percent: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(100))),
   payment_methods: v.optional(v.array(v.string())),
   payment_instructions: text,
+  return_after_days: v.nullish(v.pipe(v.number(), v.safeInteger())),
   // Produto
   checkout_url: text,
   no_checkout_url: flag,

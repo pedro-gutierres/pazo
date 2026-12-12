@@ -153,6 +153,22 @@ test('Produto sem link pede as instruções de pagamento e troca o texto pelo ti
   }
 });
 
+test('Serviço pergunta depois de quantos dias chamar o cliente de volta', () => {
+  const dom = screen({
+    form: 'service',
+    vocabulary: services,
+    editor: editor({ values: { return_after_days: '180' } }),
+  });
+  try {
+    const field = dom.named<HTMLInputElement>('return_after_days');
+    assert.equal(field.value, '180');
+    assert.equal(field.required, false);
+    assert.match(dom.container.textContent ?? '', /Chamar de volta depois de quantos dias\?/);
+  } finally {
+    dom.cleanup();
+  }
+});
+
 test('Campos numéricos recusam letras e voltam ao último valor válido', () => {
   const dom = screen({ form: 'service', vocabulary: services, editor: editor() });
   try {

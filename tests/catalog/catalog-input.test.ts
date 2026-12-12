@@ -398,3 +398,39 @@ test('Catálogo: serviço sob orçamento guarda as perguntas e só cobra preço 
     /até 8 perguntas/,
   );
 });
+
+test('Serviço guarda depois de quantos dias chamar o cliente de volta', async (t) => {
+  const { db, owner, service, revision } = await catalogFixture(t);
+  const patch = async (extra: object) =>
+    owner.call('PATCH', service, {
+      kind: 'service',
+      page: 'services',
+      name: 'Limpeza',
+      duration: '45',
+      modality: 'presencial',
+      pricing: 'free',
+      revision: await revision(),
+      ...extra,
+    });
+  const saved = await patch({ return_after_days: 180 });
+  assert.equal(saved.status, 200);
+  const body = (await saved.json()) as { item: { return_after_days?: number } };
+  assert.equal(body.item.return_after_days, 180);
+  assert.equal(
+    (
+      db.sqlite
+        .prepare('SELECT return_after_days FROM agenda_service_details WHERE item_id=?')
+        .get(owner.serviceId) as { return_after_days: number }
+    ).return_after_days,
+    180,
+  );
+  const tooFar = await patch({ return_after_days: 900 });
+  assert.equal(tooFar.status, 400);
+  // Sem o campo, o prazo some.
+  const cleared = await patch({ return_after_days: null });
+  assert.equal(cleared.status, 200);
+  assert.equal(
+    ((await cleared.json()) as { item: { return_after_days?: number } }).item.return_after_days,
+    undefined,
+  );
+});

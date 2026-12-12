@@ -109,6 +109,8 @@ export interface AttendanceRuntime {
   askOwner?: (question: string) => Promise<void>;
   /** Caso grave: avisa o dono por e-mail (só produção). */
   notifyGrave?: (reason: string) => Promise<void>;
+  /** Resposta ao "como foi?": o cliente aceita (ou não) ser chamado no prazo (só produção). */
+  recordReturn?: (accepted: boolean) => Promise<void>;
   /** Produção grava o aviso para o Funil; o simulador não grava nada. */
   recordPaymentClaim?: (input: {
     productId: string;
@@ -150,6 +152,8 @@ export interface AttendanceEngineInput {
   professionals?: ProfessionalRecord[];
   /** Pacote do ramo do negócio (fatos, jeito de atender e casos graves). */
   nichePack?: NichePack;
+  /** "Como foi?" esperando resposta nesta conversa. */
+  returnCheckin?: { serviceName: string; days: number };
   history: ChatTurn[];
   contactMessage?: string;
   attachments?: readonly ImageAttachment[];
@@ -328,6 +332,7 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
       nowBrasiliaStr: brasiliaNow(),
       professionals,
       nichePack: input.nichePack,
+      returnCheckin: input.returnCheckin,
     },
     channel,
   );
@@ -343,12 +348,14 @@ export function prepareEngineContext(input: AttendanceEngineInput) {
     extraTools: input.registered?.extraTools,
     simulation,
     productRequests: Boolean(input.runtime.recordProductRequest),
+    returnCheckin: Boolean(input.returnCheckin),
   });
 
   const silentToolNames = new Set<string>([
     'registrar_crm',
     'anotar_pedido_de_produto',
     'perguntar_ao_dono',
+    'registrar_retorno',
     'transferir_para_equipe',
     ...(input.registered
       ? input.registered.silentToolNames

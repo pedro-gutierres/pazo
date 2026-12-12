@@ -399,6 +399,8 @@ CREATE TABLE agenda_service_details (
   deposit_percent INTEGER NOT NULL DEFAULT 0 CHECK(deposit_percent BETWEEN 0 AND 100),
   payment_methods_json TEXT CHECK(payment_methods_json IS NULL OR (json_valid(payment_methods_json) AND json_type(payment_methods_json)='array')),
   payment_instructions TEXT,
+  -- Retorno: depois de quantos dias chamar o cliente de novo (com o consentimento dele).
+  return_after_days INTEGER CHECK(return_after_days IS NULL OR return_after_days BETWEEN 1 AND 730),
   PRIMARY KEY (tenant_id, item_id),
   FOREIGN KEY (tenant_id, item_id) REFERENCES catalog_items(tenant_id, id) ON DELETE CASCADE
 );
@@ -708,6 +710,24 @@ CREATE TABLE appointments (
   origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
 , ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','deposit_paid','paid')));
 CREATE INDEX idx_appointments_contact_id ON appointments(tenant_id, contact_id) WHERE contact_id IS NOT NULL;
+-- Retorno por serviço: "como foi?" no dia seguinte, consentimento e o aviso no prazo.
+CREATE TABLE agenda_returns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,
+  conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+  contact_id TEXT REFERENCES contacts(id) ON DELETE SET NULL,
+  service_id TEXT,
+  service_name TEXT,
+  due_on TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('checkin_due','checkin_sent','consented','declined','reminded','canceled')),
+  checkin_sent_at TEXT,
+  consented_at TEXT,
+  reminded_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_agenda_returns_status ON agenda_returns(status, due_on);
+CREATE INDEX idx_agenda_returns_conversation ON agenda_returns(tenant_id, conversation_id, status);
 -- [6. CRM & Follow-up]
 CREATE TABLE crm_tags (
   id TEXT PRIMARY KEY,
