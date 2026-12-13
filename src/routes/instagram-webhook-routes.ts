@@ -2,6 +2,7 @@ import {
   connectedInstagramByExternalId,
   instagramEchoDelaySeconds,
   instagramTransport,
+  instagramUnsentDelaySeconds,
   loadSignedInstagramMedia,
 } from '../channels';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
@@ -93,7 +94,13 @@ export async function handleInstagramWebhook(
         bytes = 0;
       }
       // O echo espera o Pazo gravar o que ele mesmo enviou; assim só sobra o que a equipe mandou pelo app.
-      batch.push(job.echo ? { body, delaySeconds: instagramEchoDelaySeconds } : { body });
+      // A mensagem apagada espera a original ser gravada, para ter o que apagar.
+      const delaySeconds = job.echo
+        ? instagramEchoDelaySeconds
+        : job.unsent
+          ? instagramUnsentDelaySeconds
+          : undefined;
+      batch.push(delaySeconds ? { body, delaySeconds } : { body });
       bytes += size;
     }
     if (batch.length) await env.INBOX.sendBatch(batch);

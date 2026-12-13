@@ -63,6 +63,9 @@ const mediaPlaceholders = new Set([
   '[Mensagem de áudio recebida]',
 ]);
 
+// Texto que fica no lugar da mensagem que o contato apagou no Instagram.
+const unsentBody = '[Mensagem apagada pelo cliente]';
+
 function contentOf(m: ChatMessage): MessageContent {
   const body = String(m.body || '');
   if (m.media_type === 'audio') {
@@ -98,6 +101,7 @@ function contentOf(m: ChatMessage): MessageContent {
       label: m.media_type === 'video' ? 'Baixar vídeo' : 'Baixar arquivo',
       href: mediaUrl(m.id, undefined, true),
     };
+  if (body === unsentBody) return { type: 'text', text: 'Mensagem apagada pelo cliente' };
   return { type: 'text', text: body };
 }
 

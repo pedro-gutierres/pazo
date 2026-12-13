@@ -229,6 +229,7 @@ export {
 } from './instagram/instagram-outbound';
 
 export { instagramEchoDelaySeconds } from './instagram/instagram-echo';
+export { instagramUnsentDelaySeconds } from './instagram/instagram-unsent';
 export {
   instagramWebhookStatus,
   instagramConversationStatus,

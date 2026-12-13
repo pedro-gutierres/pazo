@@ -297,7 +297,9 @@ export function buildChatScreenState(
     id: c.id,
     name: c.contact_name || c.external_contact_id || '',
     time: formatConversationItemTime(c.last_created_at),
-    preview: (c.last_body || 'Sem mensagens').replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: '),
+    preview: (c.last_body || 'Sem mensagens')
+      .replace(/^\[Áudio transcrito\]:\s*/i, 'Áudio: ')
+      .replace(/^\[Mensagem apagada pelo cliente\]$/, 'Mensagem apagada pelo cliente'),
     outgoing: c.last_direction === 'out',
     status: statusOf(c, available),
     campaign: campaignOf(c),

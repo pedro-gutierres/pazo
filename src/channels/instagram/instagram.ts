@@ -232,6 +232,31 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
         }
         continue;
       }
+      // O contato apagou a mensagem: o Pazo apaga o que guardou dela.
+      if (
+        message?.is_deleted === true &&
+        sender &&
+        sender !== account &&
+        recipient === account &&
+        typeof mid === 'string' &&
+        mid.trim() &&
+        mid.length <= 512 &&
+        typeof timestampMs === 'number' &&
+        Number.isSafeInteger(timestampMs) &&
+        timestampMs > 0
+      ) {
+        jobs.push({
+          channel: 'instagram',
+          externalAccountId: account,
+          externalContactId: sender,
+          externalMessageId: mid,
+          timestampMs,
+          text: null,
+          attachments: [],
+          unsent: true,
+        });
+        continue;
+      }
       if (
         !event ||
         !message ||

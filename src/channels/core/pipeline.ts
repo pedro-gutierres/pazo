@@ -1,5 +1,6 @@
 import type { Env, QueueJob } from '../../shared/types';
 import { recordInstagramEcho } from '../instagram/instagram-echo';
+import { eraseInstagramUnsent } from '../instagram/instagram-unsent';
 import { processReply } from './delivery';
 import { ingestInbound } from './inbound';
 import type { ChannelPipelineRuntime } from './reply-context';
@@ -13,6 +14,10 @@ export async function processJob(
   runtime: ChannelPipelineRuntime,
 ): Promise<void> {
   if ('kind' in job) return processReply(env, job, attempt, runtime);
+  if (job.channel === 'instagram' && job.unsent) {
+    await eraseInstagramUnsent(env, job);
+    return;
+  }
   if (job.channel === 'instagram' && job.echo) {
     await recordInstagramEcho(env, job, runtime.loadTenant);
     return;

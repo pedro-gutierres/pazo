@@ -581,8 +581,12 @@ test('Instagram normalizes DMs, rejects non-inbound events and splits text by UT
     ),
   );
   assert.deepEqual(
-    events.map((event) => event.externalMessageId),
-    ['text', 'media'],
+    events.map((event) => [event.externalMessageId, event.unsent ?? false]),
+    [
+      ['text', false],
+      ['media', false],
+      ['delete', true],
+    ],
   );
   assert.deepEqual(
     events[1].attachments.map((file) => file.type),

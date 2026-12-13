@@ -143,6 +143,8 @@ export interface InstagramMessage {
   referral?: { adId: string; title?: string };
   /** Mensagem enviada pela conta do negócio (app do Instagram ou o próprio Pazo). */
   echo?: true;
+  /** O contato apagou esta mensagem no Instagram: o conteúdo some do Pazo. */
+  unsent?: true;
 }
 
 export interface InstagramConnectionRef {
