@@ -241,7 +241,15 @@ async function metaDestination(
         retry: dataset.retry,
       },
     };
-  await saveChannelDataset(env.DB, delivery.tenant_id, channel, cfg.account_id, dataset.id);
+  await saveChannelDataset(
+    env.DB,
+    delivery.tenant_id,
+    channel,
+    cfg.account_id,
+    dataset.id,
+    cfg.channel_account_id,
+    cfg.connection_version,
+  );
   return { datasetId: dataset.id, token };
 }
 

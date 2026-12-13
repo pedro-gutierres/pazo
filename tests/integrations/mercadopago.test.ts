@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { ensureConversation, whatsappTransport } from '../../src/channels';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import {
   expiredNotice,
   expireOnlinePayments,
@@ -652,5 +655,53 @@ test('Mercado Pago: vendedor que desvincula o Pazo vê o pedido de reconectar em
     ctx.row(`SELECT count(*) AS n FROM integration_events`).n,
     0,
     'nada fica na fila de avisos',
+  );
+});
+
+test('T27 • falha do aviso no número de origem e repetição do pagamento não recriam a cobrança', async (t) => {
+  const ctx = await setup(t);
+  const { db, env } = ctx;
+  connectWhatsAppFixture(db.sqlite, 't1', {
+    phone: '10001',
+    waba: '8000',
+    token: await encryptTenantTokenForEnv('primeiro', env),
+  });
+  connectWhatsAppFixture(db.sqlite, 't1', {
+    phone: '10002',
+    waba: '8000',
+    generation: 4,
+    token: await encryptTenantTokenForEnv('segundo', env),
+  });
+  const conversation = await ensureConversation(env.DB, 't1', 'whatsapp', '10001', '5511999887766');
+  db.sqlite
+    .prepare(
+      "UPDATE conversations SET last_inbound_at=datetime('now') WHERE tenant_id='t1' AND id=?",
+    )
+    .run(conversation.id);
+  const orderId = ctx.addOrder(4590);
+  const { runtime, fake } = ctx.runtime([createOrderCall]);
+  await requestMercadoPagoLink(runtime, ctx.connection, {
+    ...orderRequest(orderId, 4590),
+    conversationId: conversation.id,
+  });
+  fake.assertDone();
+  const chargeId = String(ctx.row('SELECT id FROM charges WHERE subject_id=?', orderId).id);
+  const sent: string[] = [];
+  t.mock.method(whatsappTransport, 'sendText', async (_env: Env, id: string, token: string) => {
+    sent.push(id + '/' + token);
+    throw new Error('Falha simulada');
+  });
+  const reads = stubGlobalFetch(t, [orderCall(ORDER, chargeId)]);
+  for (const result of ['recorded', 'duplicate']) {
+    const response = await deliver(ctx, await signedNotice(ORDER));
+    assert.deepEqual(await response!.json(), { ok: true, result });
+  }
+  reads.assertDone();
+  assert.deepEqual(sent, ['10001/primeiro']);
+  assert.equal(ctx.row("SELECT count(*) AS n FROM charges WHERE tenant_id='t1'").n, 1);
+  assert.equal(ctx.row('SELECT status FROM charges WHERE id=?', chargeId).status, 'confirmed');
+  assert.equal(
+    ctx.row('SELECT payment_status FROM orders WHERE id=?', orderId).payment_status,
+    'paid',
   );
 });

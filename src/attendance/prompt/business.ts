@@ -88,14 +88,21 @@ export function buildBusinessSection(
       '- Estrutura de atendimento: Atendimento individual (o responsável trabalha sozinho, sem equipe). Refira-se ao atendimento humano de forma individual, sem dizer "nossa equipe" ou "um de nossos atendentes".',
     );
   }
-  if (cfg.service_location_details?.trim())
+  const hasOfferings = offerings.length > 0;
+  const hasInPerson = !hasOfferings || offerings.includes('in_person_services');
+  const hasOnline = !hasOfferings || offerings.includes('online_services');
+  const hasPhysicalProducts = !hasOfferings || offerings.includes('physical_products');
+  const hasLocalAccess = hasInPerson || hasPhysicalProducts;
+
+  if (hasInPerson && cfg.service_location_details?.trim())
     lines.push(`- Atendimento presencial: ${cfg.service_location_details.trim()}`);
-  if (cfg.online_service_details?.trim())
+  if (hasOnline && cfg.online_service_details?.trim())
     lines.push(`- Atendimento online e abrangência: ${cfg.online_service_details.trim()}`);
 
-  if (cfg.address) lines.push(`- Endereço: ${cfg.address}`);
-  if (cfg.address && cfg.parking) lines.push(`- Como chegar e estacionar: ${cfg.parking}`);
-  if (cfg.delivery_details?.trim())
+  if (hasLocalAccess && cfg.address) lines.push(`- Endereço: ${cfg.address}`);
+  if (hasLocalAccess && cfg.address && cfg.parking)
+    lines.push(`- Como chegar e estacionar: ${cfg.parking}`);
+  if (hasPhysicalProducts && cfg.delivery_details?.trim())
     lines.push(
       `- Entrega de produtos: ${cfg.delivery_details.trim()} Siga as condições do Catálogo quando o produto tiver instruções próprias.`,
     );
@@ -109,7 +116,7 @@ export function buildBusinessSection(
     }
   } else if (hoursMode === 'always') {
     lines.push(
-      `- ${hoursLabel}: Todos os dias, 24 horas (atendimento e agendamentos disponíveis em qualquer dia e horário).`,
+      `- ${hoursLabel}: Todos os dias, 24 horas (atendimento automático contínuo; para agendamentos, ofereça apenas os horários disponíveis na Agenda do profissional, nunca crie vagas de madrugada).`,
     );
   } else {
     if (cfg.hours) lines.push(`- ${hoursLabel}: ${cfg.hours}`);
@@ -136,11 +143,10 @@ export function buildBusinessSection(
     if (isSolo) {
       const pro = professionals[0];
       if (pro) {
-        const scheduleLabel =
-          hoursMode === 'always' ? 'Todos os dias, 24 horas' : formatProfessionalDailySchedule(pro);
+        const scheduleLabel = formatProfessionalDailySchedule(pro);
         const procLabel = formatProfessionalServices(pro, catalog, rule, allowCatalogActions);
         const breakText =
-          hoursMode !== 'always' && pro.break_start && pro.break_end
+          pro.break_start && pro.break_end
             ? ` | Intervalo: ${pro.break_start} às ${pro.break_end}`
             : '';
         lines.push(

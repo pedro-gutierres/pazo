@@ -14,12 +14,14 @@ import { patchTenantConfig, isCrucialConfigComplete } from '../../src/account';
 import { getTenantById } from '../../src/app/tenant-repo';
 import { createAppointmentFromConversation } from '../../src/agenda';
 import {
-  channelConfig,
-  getChannelSettings,
+  getAccountChannelSettings,
   instagramLinkedPage,
-  patchChannelConfig,
+  patchAccountChannelSettings,
 } from '../../src/channels';
-import { loadChannelRule } from '../../src/rules';
+import {
+  loadConsultiveRuleForProfile,
+  upsertConsultiveProfileRuleStatement,
+} from '../../src/rules';
 import {
   ensureConversation,
   claimChannelInbound,
@@ -68,20 +70,33 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     .bind('a', 'Uma clínica', JSON.stringify(initial))
     .run();
   seedCatalogFixture(db.sqlite, 'a', [{ id: 'consulta', name: 'Consulta', duration: '30 min' }]);
-  connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-a' });
+  const accountId = connectWhatsAppFixture(db.sqlite, 'a', { phone: 'phone-a' });
   const ruleId = await seedRule(db as any, 'a', {
     ...handoffRule,
     behavior: { tone: 'tecnico', voice_replies: true },
   });
-  await patchChannelConfig(db as any, 'a', 'whatsapp', { rule_id: ruleId });
+  await upsertConsultiveProfileRuleStatement(db as any, {
+    tenantId: 'a',
+    attendanceId: 'default',
+    ruleId,
+    allowCatalogActions: false,
+    expectedProfileRevision: 1,
+  }).run();
+  await patchAccountChannelSettings(db as any, {
+    tenantId: 'a',
+    channel: 'whatsapp',
+    channelAccountId: accountId,
+    typingIndicator: true,
+    expectedRevision: null,
+  });
   const afterBusiness = await patchTenantConfig(db as any, 'a', {
     service_location_details: 'No endereço do negócio.',
     address: 'Rua Nova',
     business_name: 'Novo nome',
   });
-  const channels = await getChannelSettings(db as any, 'a');
+  const settings = await getAccountChannelSettings(db as any, 'a', 'whatsapp', accountId);
   const loadedTenant = (await getTenantById(db as any, 'a'))!;
-  assert.deepEqual(channelConfig(channels, 'whatsapp'), { rule_id: ruleId });
+  assert.equal(settings?.typing_indicator, true);
   assert.equal(afterBusiness.address, 'Rua Nova');
   assert.equal(afterBusiness.business_name, 'Novo nome');
   assert.equal(
@@ -89,7 +104,7 @@ test('business and channel saves preserve each other and the prompt uses funnel 
     'Uma clínica',
   );
   assert.equal(isCrucialConfigComplete(afterBusiness, undefined, loadedTenant.catalog), true);
-  const rule = await loadChannelRule(db as any, 'a', channels, 'whatsapp');
+  const rule = await loadConsultiveRuleForProfile(db as any, 'a', 'default');
   const prompt = buildSystemPromptParts(afterBusiness, {
     nowBrasiliaStr: 'agora',
     catalog: loadedTenant.catalog,
@@ -291,7 +306,7 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   seedCatalogFixture(db.sqlite, 'tenant', [
     { id: 'consulta', name: 'Consulta', duration: '30 min' },
   ]);
-  connectWhatsAppFixture(db.sqlite, 'tenant', { phone: 'phone-tenant' });
+  const waAccountId = connectWhatsAppFixture(db.sqlite, 'tenant', { phone: 'phone-tenant' });
   const inserted = await db
     .prepare(
       "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('tenant','admin@test.com','hash','Admin','user')",
@@ -320,7 +335,17 @@ test('separate authenticated save routes preserve business and WhatsApp values',
       env,
     );
   const ruleId = await seedRule(db as any, 'tenant', handoffRule);
-  const channel = await request('/api/channels/whatsapp/config', 'PATCH', { rule_id: ruleId });
+  const profileRule = await request('/api/attendance/profiles/default/rule', 'PUT', {
+    ruleId,
+    allowCatalogActions: false,
+    expectedRevision: 1,
+  });
+  assert.equal(profileRule.status, 200);
+  const channel = await request('/api/channels/whatsapp/config', 'PATCH', {
+    channelAccountId: waAccountId,
+    expectedRevision: null,
+    typing_indicator: true,
+  });
   assert.equal(channel.status, 200);
   const business = await request('/api/business/config', 'PATCH', {
     address: 'Rua Um',
@@ -328,10 +353,17 @@ test('separate authenticated save routes preserve business and WhatsApp values',
   });
   assert.equal(business.status, 200);
   const config = ((await (await request('/api/business/config', 'GET')).json()) as any).config;
-  const whatsapp = ((await (await request('/api/channels/whatsapp/config', 'GET')).json()) as any)
-    .config;
+  const whatsapp = (
+    (await (
+      await request(`/api/channels/whatsapp/config?channelAccountId=${waAccountId}`, 'GET')
+    ).json()) as any
+  ).config;
   assert.equal(config.address, 'Rua Um');
-  assert.deepEqual(whatsapp, { rule_id: ruleId });
+  assert.deepEqual(whatsapp, {
+    channelAccountId: waAccountId,
+    typing_indicator: true,
+    revision: 1,
+  });
   assert.equal('channels' in config, false);
   assert.equal('catalog_items' in config, false);
   assert.equal(config.business_name, 'Teste Novo');
@@ -620,10 +652,19 @@ test('preserves WhatsApp account aliases and enforces ownership of connected Ins
   );
   connect.run('a', '1001', 'connected');
   assert.throws(() => connect.run('b', '1001', 'connected'), /UNIQUE/);
-  assert.throws(() => connect.run('a', '1002', 'connected'), /UNIQUE/);
+  // Lote 09: um mesmo negócio pode conectar mais de uma conta Instagram; a posse exclusiva por conta externa continua ativa.
+  connect.run('a', '1002', 'connected');
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT COUNT(*) AS n FROM channel_accounts WHERE tenant_id='a' AND channel='instagram' AND status='connected'",
+      )
+      .get()!.n,
+    2,
+  );
   connect.run('b', '1001', 'disconnected');
   db.sqlite.exec(
-    "UPDATE channel_accounts SET status='disconnected' WHERE tenant_id='a' AND channel='instagram'",
+    "UPDATE channel_accounts SET status='disconnected' WHERE tenant_id='a' AND channel='instagram' AND external_account_id='1001'",
   );
   db.sqlite.exec(
     "UPDATE channel_accounts SET status='connected' WHERE tenant_id='b' AND channel='instagram'",
@@ -926,13 +967,19 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
       },
     },
   } as unknown as Env;
-  db.sqlite
+  const igRes = db.sqlite
     .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,access_token_enc,connected_at,connection_version)
     VALUES ('a','instagram','1001',?,?,1)`)
     .run(
       await encryptTenantTokenForEnv('portfolio-secret', env),
       new Date(Date.now() - instagramWindowMs * 2).toISOString(),
     );
+  const igAccountId = Number(igRes.lastInsertRowid);
+  db.sqlite
+    .prepare(
+      "INSERT OR IGNORE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id) VALUES('a',?,'default')",
+    )
+    .run(igAccountId);
   const token = await createSessionToken(
     { userId: 1, tenantId: 'a', email: 'integration@example.test', name: 'Owner', role: 'user' },
     env.AUTH_SECRET,
@@ -997,7 +1044,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     ).text(),
     'sample',
   );
-  const review = await call('/api/workspace/operational?channel=instagram');
+  const review = await call(`/api/workspace/operational?channelAccountId=${igAccountId}`);
   assert.equal(review.status, 200);
   const {
     review: { id: previousReviewId },
@@ -1013,10 +1060,16 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const staleReview = await call('/api/workspace/operational', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ enabled: true, channel: 'instagram', reviewId: previousReviewId }),
+    body: JSON.stringify({
+      channelAccountId: igAccountId,
+      enabled: true,
+      expectedConnectionVersion: 1,
+      expectedAiVersion: 0,
+      reviewId: previousReviewId,
+    }),
   });
   assert.equal(staleReview.status, 409);
-  const currentReview = await call('/api/workspace/operational?channel=instagram');
+  const currentReview = await call(`/api/workspace/operational?channelAccountId=${igAccountId}`);
   const {
     review: { id: reviewId },
   } = (await currentReview.json()) as { review: { id: string } };
@@ -1024,7 +1077,13 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
   const activate = await call('/api/workspace/operational', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ enabled: true, channel: 'instagram', reviewId }),
+    body: JSON.stringify({
+      channelAccountId: igAccountId,
+      enabled: true,
+      expectedConnectionVersion: 1,
+      expectedAiVersion: 0,
+      reviewId,
+    }),
   });
   const activation = (await activate.json()) as any;
   assert.equal(activate.status, 200, JSON.stringify(activation));

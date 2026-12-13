@@ -9,7 +9,15 @@ import {
   type PresetId,
 } from '../shared/business-presets';
 import { AppError } from '../shared/errors';
-import { resolveNichePack } from '../shared/niche-packs';
+import { resolveNichePack, unadoptedSuggestedOffers } from '../shared/niche-packs';
+import {
+  blockingIssues,
+  readinessTarget,
+  recommendationIssues,
+  sortReadinessIssues,
+  type ReadinessIssue,
+} from '../shared/readiness-contract';
+import { catalogPendingCodes } from '../catalog';
 import type { Env, Tenant } from '../shared/types';
 import { getClientVertical } from '../shared/vertical-contract';
 import { configuredOAuthAdapter, findIntegrationConnection } from '../integrations';
@@ -30,18 +38,34 @@ import { hasPreparedAgenda } from './workspace-readiness';
 
 type Access = Awaited<ReturnType<typeof loadWorkspaceAccess>>;
 
-/** Primeira página de oferta do modelo que ainda não tem nada no atendimento. */
-function missingOfferTab(tenant: Tenant, presetId: PresetId): string | null {
-  for (const { page } of BUSINESS_PRESETS[presetId].offerPages) {
-    const filled = tenant.catalog.some(
-      (item) =>
-        item.checked !== false &&
-        Boolean(item.name?.trim()) &&
-        catalogItemPage(presetId, item) === page,
-    );
-    if (!filled) return OFFER_PAGE_TABS[page];
+/** Primeira página de oferta principal que ainda precisa de item pronto. */
+function primaryOfferStatus(
+  tenant: Tenant,
+  presetId: PresetId,
+): {
+  done: boolean;
+  tab: string;
+  itemId?: string;
+  incompleteCount?: number;
+} {
+  // Prioriza a página principal: produto secundário vazio não bloqueia a Agenda.
+  const primaryPage = BUSINESS_PRESETS[presetId].offerPages[0]!;
+  const primaryTab = OFFER_PAGE_TABS[primaryPage.page];
+  const active = tenant.catalog.filter(
+    (item) => item.checked !== false && catalogItemPage(presetId, item) === primaryPage.page,
+  );
+  const eligible = active.filter((item) => catalogPendingCodes(item).length === 0);
+  if (eligible.length > 0) return { done: true, tab: primaryTab };
+  const incomplete = active.filter((item) => catalogPendingCodes(item).length > 0);
+  if (incomplete.length > 0) {
+    return {
+      done: false,
+      tab: primaryTab,
+      itemId: incomplete[0]!.id,
+      incompleteCount: incomplete.length,
+    };
   }
-  return null;
+  return { done: false, tab: primaryTab };
 }
 
 async function journeyStep(
@@ -57,11 +81,13 @@ async function journeyStep(
     case 'hours':
       return { id, done: hasPreparedAgenda(tenant), tab: 'agenda' };
     case 'offers': {
-      const missing = missingOfferTab(tenant, presetId);
+      const status = primaryOfferStatus(tenant, presetId);
       return {
         id,
-        done: missing === null,
-        tab: missing ?? OFFER_PAGE_TABS[BUSINESS_PRESETS[presetId].offerPages[0]!.page],
+        done: status.done,
+        tab: status.tab,
+        ...(status.itemId ? { itemId: status.itemId } : {}),
+        ...(status.incompleteCount ? { incompleteCount: status.incompleteCount } : {}),
       };
     }
     case 'delivery_pix': {
@@ -86,13 +112,13 @@ async function journeyStep(
     case 'qualification':
       return { id, done: channels.some((channel) => channel.rule), tab: 'atendimento' };
     case 'test':
-      return { id, done: tested, tab: 'atendimento' };
+      return { id, done: tested, tab: 'atendimento', section: 'simulation' };
     case 'connect': {
       const connected = channels.some((channel) => channel.connected);
       return {
         id,
         done: access.can_operate,
-        tab: connected ? 'atendimento' : 'conexoes/whatsapp',
+        tab: connected ? 'atendimento' : 'conexoes',
       };
     }
   }
@@ -185,13 +211,29 @@ export async function loadWorkspaceHome(
     returns_booked: Number(facts.returns_booked),
   };
   const owner = tenant.owner_user_id === userId;
+  const tested = Number(facts.tested) === 1;
+  const baseIssues: ReadinessIssue[] = [...(access.issues ?? [])];
+  if (!tested) {
+    baseIssues.push({
+      code: 'first_test',
+      blocks: [],
+      scope: 'attendance',
+      target: readinessTarget('atendimento', { section: 'simulation' }),
+    });
+  }
+  const allIssues = sortReadinessIssues(baseIssues);
+  const pausedReady =
+    !access.can_operate &&
+    Object.values(access.channels).some((channel) => channel.connected && channel.ready);
+  const pack = resolveNichePack(presetId, tenant.niche_template ?? null);
+  const suggestedOffers = unadoptedSuggestedOffers(pack, tenant.catalog);
   return {
     preset_id: presetId,
     niche_template: tenant.niche_template ?? null,
     live: access.can_operate,
     journey,
     pending,
-    numbers: resolveNichePack(presetId, tenant.niche_template ?? null).homeNumbers.map((id) => ({
+    numbers: pack.homeNumbers.map((id) => ({
       id,
       value: Number(values[id] ?? 0),
     })),
@@ -200,5 +242,9 @@ export async function loadWorkspaceHome(
     product_requests: recipe.growsTo.length ? Number(facts.product_requests) : 0,
     owner_questions: questions,
     quick_actions: homeQuickActions(presetId, canManage),
+    issues: blockingIssues(allIssues),
+    recommendations: recommendationIssues(allIssues),
+    paused_ready: pausedReady,
+    ...(suggestedOffers.length ? { suggested_offers: suggestedOffers } : {}),
   };
 }

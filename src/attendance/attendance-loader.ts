@@ -1,8 +1,9 @@
 import { listProfessionals } from '../agenda';
 import { catalogReady } from '../catalog';
-import { loadChannelRule, loadWorkspaceRules, type ResolvedRule } from '../rules';
+import { loadConsultiveRuleForProfile, type ResolvedRule } from '../rules';
 import type { SupportedChannel, Tenant } from '../shared/types';
 import { verticalUsesChannelRules } from '../shared/vertical-contract';
+import { DEFAULT_ATTENDANCE_PROFILE_ID } from './attendance-profile-contract';
 import {
   businessAttendanceId,
   type BusinessAttendanceSnapshot,
@@ -62,16 +63,17 @@ export async function loadBusinessAttendance(db: D1Database, tenant: Tenant) {
 export async function loadChannelAttendance(
   db: D1Database,
   tenant: Tenant,
-  channel: SupportedChannel,
+  _channel: SupportedChannel,
+  attendanceId = DEFAULT_ATTENDANCE_PROFILE_ID,
 ) {
   return verticalUsesChannelRules(tenant.vertical)
-    ? loadChannelRule(db, tenant.id, tenant.channels, channel)
+    ? loadConsultiveRuleForProfile(db, tenant.id, attendanceId)
     : loadBusinessAttendance(db, tenant);
 }
 
 export async function loadWorkspaceAttendance(db: D1Database, tenant: Tenant) {
-  if (verticalUsesChannelRules(tenant.vertical))
-    return loadWorkspaceRules(db, tenant.id, tenant.channels);
-  const selection = await loadBusinessAttendance(db, tenant);
+  const selection = verticalUsesChannelRules(tenant.vertical)
+    ? await loadConsultiveRuleForProfile(db, tenant.id, DEFAULT_ATTENDANCE_PROFILE_ID)
+    : await loadBusinessAttendance(db, tenant);
   return { whatsapp: selection, instagram: selection };
 }

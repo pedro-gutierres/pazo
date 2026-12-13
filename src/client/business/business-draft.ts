@@ -23,6 +23,7 @@ export type BusinessDraft = {
   description: string;
   serviceLocationDetails: string;
   deliveryDetails: string;
+  receivesInPerson: boolean;
   address: string;
   parking: string[];
   onlineDetails: string;
@@ -87,10 +88,16 @@ export function draftFromConfig(
   const stored = Array.isArray(config.schedule_days) && config.schedule_days.length === 7;
   const solo = config.team_structure === 'solo';
   const services = meta.services !== false;
+  const offerings = [...(config.offerings ?? [])];
+  const hasAddressOrParking = Boolean(text(config.address).trim() || text(config.parking).trim());
+  const digitalOrOnlineOnly =
+    offerings.length > 0 &&
+    !offerings.includes('in_person_services') &&
+    !offerings.includes('physical_products');
   return {
     panelName: meta.panelName,
     team: config.team_structure ?? '',
-    offerings: [...(config.offerings ?? [])],
+    offerings,
     services,
     identity: config.solo_identity_mode === 'brand' ? 'brand' : 'personal',
     soloName: text(config.solo_profile_name),
@@ -98,6 +105,7 @@ export function draftFromConfig(
     description: text(config.business_description),
     serviceLocationDetails: text(config.service_location_details),
     deliveryDetails: text(config.delivery_details),
+    receivesInPerson: !digitalOrOnlineOnly || hasAddressOrParking,
     address: text(config.address),
     parking: text(config.parking)
       .split(' | ')
@@ -127,8 +135,6 @@ export function draftMissing(draft: BusinessDraft): DraftProblem[] {
       missing.push({ field: 'cfgBusinessName', label: 'o nome da marca' });
   } else if (!name(draft.businessName))
     missing.push({ field: 'cfgBusinessName', label: 'o nome do negócio' });
-  if (!draft.description.trim())
-    missing.push({ field: 'cfgBusinessDescription', label: 'o que o negócio faz' });
   if (solo) {
     if (!draft.hoursMode)
       missing.push({ field: 'wsStepHours', label: 'como funcionam seus horários' });

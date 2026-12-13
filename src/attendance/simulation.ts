@@ -71,6 +71,24 @@ export async function runAttendanceSimulation(
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
     throw assistantError(400, 'Canal indisponível para simulação.');
   }
+  const rawAttendanceId = body.attendanceId;
+  const rawChannelAccountId = body.channelAccountId;
+  if (
+    rawAttendanceId !== undefined &&
+    (typeof rawAttendanceId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(rawAttendanceId))
+  ) {
+    throw assistantError(400, 'Selecione um atendimento válido.');
+  }
+  if (
+    rawChannelAccountId !== undefined &&
+    (typeof rawChannelAccountId !== 'number' ||
+      !Number.isSafeInteger(rawChannelAccountId) ||
+      rawChannelAccountId < 1)
+  ) {
+    throw assistantError(400, 'Selecione uma conexão válida.');
+  }
+  const attendanceId = rawAttendanceId as string | undefined;
+  const channelAccountId = rawChannelAccountId as number | undefined;
   if (
     !verticalUsesChannelRules(tenant.vertical) &&
     (body.draftRule !== undefined ||
@@ -79,6 +97,10 @@ export async function runAttendanceSimulation(
     throw assistantError(409, 'Abra Atendimento para testar as ofertas atuais.');
   }
   let rule: ResolvedRule | null;
+  let resolvedProfileId: string | null = attendanceId ?? null;
+  let bindingRevision: number | null = null;
+  let resolvedProfileRevision: number | null = null;
+  let behaviorOverrides = hooks.behaviorOverrides;
   if (body.draftRule !== undefined) {
     let field = 'draftRule';
     try {
@@ -108,6 +130,21 @@ export async function runAttendanceSimulation(
         fieldErrors: { [field]: error.message },
       });
     }
+  } else if (
+    (attendanceId !== undefined || channelAccountId !== undefined) &&
+    hooks.resolveProfile
+  ) {
+    const resolved = await hooks.resolveProfile(env.DB, tenant, {
+      attendanceId,
+      channelAccountId,
+      channel,
+    });
+    resolvedProfileId = resolved.profileId;
+    bindingRevision = resolved.bindingRevision ?? null;
+    resolvedProfileRevision = resolved.profileRevision;
+    behaviorOverrides = resolved.overrides;
+    rule = resolved.rule;
+    if (!rule) throw assistantError(409, 'Escolha as ofertas antes de testar.');
   } else if (body.ruleId === businessAttendanceId || body.ruleId === undefined) {
     rule = await loadBusinessAttendance(env.DB, tenant);
     if (!rule) throw assistantError(409, 'Escolha as ofertas antes de testar.');
@@ -146,6 +183,11 @@ export async function runAttendanceSimulation(
     new TextEncoder().encode(
       JSON.stringify([
         channel,
+        resolvedProfileId,
+        resolvedProfileRevision,
+        bindingRevision,
+        channelAccountId ?? null,
+        behaviorOverrides ?? null,
         returningCustomer,
         body.draftRule ? rule : ruleReference(rule),
         tenant.business_profile,
@@ -229,13 +271,16 @@ export async function runAttendanceSimulation(
     const simulation = await askContactSimulation(
       env,
       tenant,
-      [...history, { role: 'user', content: userContext }],
+      [
+        ...(previousRequestId && state?.scope !== scope ? [] : history),
+        { role: 'user', content: userContext },
+      ],
       channel,
       media.attachment,
       rule,
       returningCustomer,
       state?.scope === scope ? state.state : undefined,
-      hooks,
+      { ...hooks, behaviorOverrides },
     );
     if (!simulation.reply) throw new Error('SIMULATION_EMPTY_REPLY');
     const { state: nextState, ...output } = simulation;

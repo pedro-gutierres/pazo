@@ -71,6 +71,7 @@ Os limites de autenticação são armazenados no D1.
 - `GET`/`PATCH /api/business/config` gerenciam os dados compartilhados; `GET`/`PATCH /api/channels/<canal>/config` gerenciam WhatsApp e Instagram.
 - `/api/rules` gerencia as regras de atendimento nos **4 objetivos oficiais** (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), sempre integradas ao catálogo (`/api/catalog`).
 - Conversas são isoladas por negócio, canal, conta conectada e contato: `GET /api/channels/<canal>/conversations`, `GET .../<id>/messages`, `.../sync`, `.../<id>/pause`, `.../<id>/send` e `.../<id>/conversion` (com envio externo implementado para **WhatsApp** e **Instagram Direct**).
+- Cada evento Meta de Tráfego guarda a conexão de origem e a versão usada. As preferências de envio e os conjuntos nativos ficam em `connection_tracking_configs`. O pixel próprio continua por negócio. O schema ainda permite uma conexão ativa por canal. As provas com dois números usam exclusivamente bancos descartáveis em memória.
 
 ## Filas e Monitoramento
 

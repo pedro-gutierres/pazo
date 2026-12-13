@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import {
   type AttendanceActions,
   type AttendanceState,
@@ -334,6 +335,167 @@ test('Simulador oferece exemplo de cliente do nicho para testar a IA com um toqu
     starter.click();
     assert.equal(used, true);
   } finally {
+    cleanup();
+  }
+});
+
+test('T05: Atendimento distingue sugestões incompletas de catálogo vazio e abre a primeira ficha pendente', () => {
+  const { container, cleanup } = preactDom();
+  try {
+    const opened: Array<string | undefined> = [];
+    render(
+      h(AttendanceScreen, {
+        state: state({
+          offers: {
+            error: '',
+            view: {
+              selection: {
+                vertical: 'agenda',
+                updated_at: null,
+                service_ids: [],
+                allow_catalog_actions: false,
+              },
+              offers: [],
+              incompleteOffers: Array.from({ length: 7 }, (_, i) => ({
+                id: `svc-${i + 1}`,
+                name: i === 0 ? 'Corte' : `Serviço ${i + 1}`,
+                kind: 'service' as const,
+                eligible: false,
+                pending: ['Preço'],
+                professional_ids: [],
+              })),
+              disabledOffersCount: 0,
+              error: '',
+              saving: false,
+              dirty: false,
+            },
+          },
+        }),
+        actions: {
+          ...spy().actions,
+          onOffersChange: () => {},
+          onOffersSave: () => {},
+          onOpenOffer: (itemId) => opened.push(itemId),
+        },
+      }),
+      container,
+    );
+    assert.ok(container.querySelector('[data-offers-empty="incomplete"]'));
+    assert.match(container.textContent!, /Complete um dos 7 serviços/);
+    assert.doesNotMatch(container.textContent!, /Adicione itens ao catálogo/);
+    container.querySelector<HTMLButtonElement>('[data-complete-offer="svc-1"]')!.click();
+    assert.deepEqual(opened, ['svc-1']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('T14: alternar as três abas internas do Atendimento preserva edição, indica alcance das preferências e mantém Testar como cliente', async () => {
+  const { container, document, window, cleanup } = preactDom();
+  try {
+    const { calls, actions } = spy();
+    await act(() => {
+      render(
+        h(AttendanceScreen, {
+          state: state({
+            offers: {
+              error: '',
+              view: {
+                selection: {
+                  vertical: 'store',
+                  updated_at: null,
+                  products: [{ id: 'curso-a' }],
+                  allow_catalog_actions: false,
+                },
+                offers: [
+                  {
+                    id: 'curso-a',
+                    name: 'Curso inicial',
+                    kind: 'digital',
+                    eligible: true,
+                    pending: [],
+                    professional_ids: [],
+                  },
+                ],
+                error: '',
+                saving: false,
+                dirty: false,
+              },
+            },
+            preferences: {
+              settings: {
+                updated_at: null,
+                behavior: { tone: 'acolhedor', response_delay_seconds: 0 },
+                faq_items: [],
+                objections: [],
+                escalation: undefined,
+              },
+              error: '',
+              saving: false,
+              dirty: false,
+            },
+          }),
+          actions: {
+            ...actions,
+            onOffersChange: () => {},
+            onOffersSave: () => {},
+            onPreferencesChange: () => {},
+            onPreferencesSave: () => {},
+          },
+        }),
+        container,
+      );
+    });
+
+    const howTab = document.getElementById('attendanceSectionTab-how')!;
+    const offersTab = document.getElementById('attendanceSectionTab-offers')!;
+    const whereTab = document.getElementById('attendanceSectionTab-where')!;
+    const howPanel = document.getElementById('attendanceSectionPanel-how')!;
+    const offersPanel = document.getElementById('attendanceSectionPanel-offers')!;
+    const wherePanel = document.getElementById('attendanceSectionPanel-where')!;
+
+    // Começa em Onde atende, alterna para Ofertas e Como atender sem desmontar controles
+    assert.equal(wherePanel.hidden, false);
+    assert.equal(offersPanel.hidden, true);
+    assert.equal(howPanel.hidden, true);
+
+    await act(() => {
+      offersTab.click();
+    });
+    assert.equal(offersPanel.hidden, false);
+    assert.equal(wherePanel.hidden, true);
+    assert.equal(offersTab.getAttribute('aria-selected'), 'true');
+
+    await act(() => {
+      howTab.click();
+    });
+    assert.equal(howPanel.hidden, false);
+    assert.equal(
+      document.getElementById('attendancePreferencesScope')!.textContent,
+      'Vale para todos os atendimentos',
+    );
+    const delayInput = document.getElementById('attendanceReplyDelay') as HTMLInputElement;
+    assert.equal(delayInput.value, '0', 'zero explícito não vira padrão nem vazio');
+
+    // Navegação por teclado nas abas internas (ArrowRight de Como -> Ofertas)
+    await act(() => {
+      howTab.dispatchEvent(
+        new window.KeyboardEvent('keydown', {
+          key: 'ArrowRight',
+          bubbles: true,
+        }) as unknown as Event,
+      );
+    });
+    assert.equal(offersPanel.hidden, false);
+
+    // Testar como cliente permanece acessível em qualquer aba
+    document.getElementById('btnTestAsCustomer')!.click();
+    assert.deepEqual(calls, [['test-customer']]);
+    assert.ok(whereTab);
+  } finally {
+    await act(() => {
+      render(null, container);
+    });
     cleanup();
   }
 });

@@ -23,14 +23,21 @@ const MAX_TOOL_ROUNDS = 4;
 export async function runAttendanceEngine(
   input: AttendanceEngineInput,
 ): Promise<AttendanceEngineResult | null> {
-  if (input.settings) {
-    const { rule, promptRule } = input;
+  if (input.settings || input.behaviorOverrides) {
+    const { rule, promptRule, behaviorOverrides } = input;
     input = {
       ...input,
-      rule: rule && { ...rule, behavior: attendanceBehavior(input.settings, rule.behavior) },
+      rule: rule && {
+        ...rule,
+        behavior: attendanceBehavior(input.settings, rule.behavior, behaviorOverrides),
+      },
       promptRule: promptRule && {
         ...promptRule,
-        behavior: attendanceBehavior(input.promptSettings ?? input.settings, promptRule.behavior),
+        behavior: attendanceBehavior(
+          input.promptSettings ?? input.settings,
+          promptRule.behavior,
+          behaviorOverrides,
+        ),
       },
     };
   }

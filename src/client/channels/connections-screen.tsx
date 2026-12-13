@@ -5,6 +5,11 @@ import { getClientVertical, type VerticalId } from '../../shared/vertical-contra
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import { type HookAction, TrackingHooks } from '../tracking/tracking-lists';
+import {
+  ConnectionsListPanel,
+  type ConnectionsListActions,
+  type ManagedConnectionItem,
+} from './connections-list-panel';
 import type { ConnectionsWebhooksState, WebhookEditorState } from './connections-webhooks';
 import { IntegrationsCards } from './integrations-cards';
 import type { IntegrationsActions, IntegrationsState } from './integrations-panel';
@@ -14,6 +19,8 @@ import {
   type InstagramSettingsState,
 } from './instagram-settings';
 import { WhatsAppSettings, type WhatsAppSettingsState } from './whatsapp-settings';
+import type { WhatsAppConnectOptions, WhatsAppDisconnectTarget } from './whatsapp-connect';
+import type { InstagramConnectOptions, InstagramDisconnectTarget } from './instagram-connect';
 
 export type ConnectionDetailChannel = 'whatsapp' | 'instagram' | null;
 
@@ -22,21 +29,24 @@ export type ConnectionsScreenProps = {
   activeChannel: ConnectionDetailChannel;
   whatsapp: WhatsAppSettingsState;
   instagram: InstagramSettingsState;
+  connections?: ManagedConnectionItem[];
+  canManage?: boolean;
+  connectionListActions?: ConnectionsListActions;
   webhooks: ConnectionsWebhooksState;
   integrations: IntegrationsState;
   integrationActions: IntegrationsActions;
   onSelectChannel: (channel: ConnectionDetailChannel) => void;
   whatsappActions: {
-    onConnect: () => void;
-    onDisconnect: (opener: HTMLButtonElement) => void;
+    onConnect: (options?: WhatsAppConnectOptions) => void;
+    onDisconnect: (opener: HTMLButtonElement, target?: WhatsAppDisconnectTarget) => void;
     onOpenPin: () => void;
     onClosePin: () => void;
     onPinPassword: (password: string) => void;
     onDemo: () => void;
   };
   instagramActions: {
-    onConnect: (login: InstagramLogin) => void;
-    onDisconnect: (opener: HTMLButtonElement) => void;
+    onConnect: (login: InstagramLogin, options?: InstagramConnectOptions) => void;
+    onDisconnect: (opener: HTMLButtonElement, target?: InstagramDisconnectTarget) => void;
   };
   webhookActions: {
     onNew: () => void;
@@ -189,6 +199,14 @@ export function ConnectionsScreen(props: ConnectionsScreenProps) {
           <div id="instagramConnectionDetail">
             <InstagramSettings state={instagram} {...props.instagramActions} />
           </div>
+        )}
+        {props.connections && props.connectionListActions && (
+          <ConnectionsListPanel
+            connections={props.connections}
+            canManage={props.canManage !== false}
+            busy={whatsapp.busy || instagram.busy}
+            actions={props.connectionListActions}
+          />
         )}
       </section>
 

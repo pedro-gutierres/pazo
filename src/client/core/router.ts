@@ -16,6 +16,7 @@ import { dashboardContext } from './context';
 import {
   conversationTab,
   canonicalDashboardTab,
+  defaultWorkspaceTab,
   accountOverviewPath,
   isRetiredParameterTab,
 } from '../../shared/dashboard-navigation';
@@ -25,11 +26,14 @@ import {
   type ChatChannel,
   activeChannel,
   attendanceChannel,
+  bumpScreenRevision,
   currentUser,
   currentAccess,
   sidebarPage,
   usesBusinessAttendance,
 } from './state';
+import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
+import { stopPolling } from './polling';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
@@ -47,14 +51,25 @@ import { closeHeaderMenus } from './header-state';
 type NavigationOptions = {
   conversationId?: string;
   focus?: string;
+  itemId?: string;
+  section?: string;
+  returnTo?: string;
   ruleId?: string;
   duplicateRuleId?: string;
   createRule?: boolean;
   returnChannel?: ChatChannel;
   createCatalogItem?: boolean;
+  prefillOffer?: {
+    suggestionKey: string;
+    name: string;
+    category?: string;
+    duration?: string;
+    returnAfterDays?: number;
+  };
   returnToRule?: boolean;
   servicePricing?: 'paid' | 'free';
   resumeCatalog?: boolean;
+  businessId?: string;
 };
 
 type ScreenEntry = {
@@ -319,7 +334,7 @@ export function navigationTabFromHash() {
   if (ACCOUNT_TABS.has(tab)) return tab;
   if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
     return tab;
-  return currentUser.value?.canManageWorkspace ? 'inicio' : 'conversas';
+  return defaultWorkspaceTab(currentUser.value?.canManageWorkspace === true);
 }
 
 function replaceNavigationHash(hash: string) {
@@ -327,6 +342,18 @@ function replaceNavigationHash(hash: string) {
   if (location.hash !== hash) {
     history.replaceState(null, '', location.pathname + location.search + hash);
   }
+}
+
+function navigateToAccountUrl(tabId: string, options?: NavigationOptions) {
+  const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
+  stopPolling();
+  let search = tabId === 'plan' ? location.search : '';
+  if (tabId === 'acessos' && options?.businessId) {
+    search = '?negocio=' + encodeURIComponent(options.businessId);
+  }
+  location.assign(
+    accountOverviewPath(userSlug) + search + (tabId === 'overview' ? '' : '#' + tabId),
+  );
 }
 
 export function selectNavigationTab(tabId: string, ...params: unknown[]) {
@@ -337,19 +364,20 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     tabId = canonicalDashboardTab(tabId);
     if (ACCOUNT_TABS.has(tabId) && isTeamMember()) tabId = 'chat';
     if (!hasWorkspace && !accountTabAllowed(tabId)) tabId = 'overview';
+    const options = params[0] as NavigationOptions | undefined;
     if (hasWorkspace && ACCOUNT_TABS.has(tabId)) {
-      // Dentro de um negócio, as telas da Conta abrem na própria Conta.
-      const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
-      location.assign(
-        accountOverviewPath(userSlug) +
-          (tabId === 'plan' ? location.search : '') +
-          (tabId === 'overview' ? '' : '#' + tabId),
-      );
+      if (hasPendingEdits({ leavingWorkspace: true })) {
+        const nextAccountTab = tabId;
+        void confirmPendingEdits({ leavingWorkspace: true }).then((ok) => {
+          if (ok) navigateToAccountUrl(nextAccountTab, options);
+        });
+        return;
+      }
+      navigateToAccountUrl(tabId, options);
       return;
     }
     const retiredTab = isRetiredParameterTab(tabId) ? tabId : null;
     if (retiredTab) tabId = 'unavailable';
-    const options = params[0] as NavigationOptions | undefined;
     const previousView = document.body.dataset.view;
     let route = channelRoute(tabId);
 
@@ -357,6 +385,13 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (!Object.hasOwn(dashboardScreens, tabId)) return;
     const requested = dashboardScreens[tabId];
     if (!requested) return;
+    if (previousView && previousView !== tabId && hasPendingEdits({ leavingTab: previousView })) {
+      const targetTab = route?.tab || tabId;
+      void confirmPendingEdits({ leavingTab: previousView }).then((ok) => {
+        if (ok) selectNavigationTab(targetTab, ...params);
+      });
+      return;
+    }
     const canManage = currentUser.value?.canManageWorkspace === true;
     const permitted = requested.permitted?.() ?? true;
     if (!permitted && requested.deniedMessage) showToast(requested.deniedMessage, 'amber');
@@ -365,8 +400,13 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       (hasWorkspace && requested.managerOnly && !canManage) ||
       (hasWorkspace && requested.requiredAddon && !hasActiveAddon(requested.requiredAddon))
     ) {
-      tabId = 'chat';
-      route = channelRoute(conversationTab(route?.channel || activeChannel.value));
+      if (canManage && hasWorkspace) {
+        tabId = 'inicio';
+        route = null;
+      } else {
+        tabId = 'chat';
+        route = channelRoute(conversationTab(route?.channel || activeChannel.value));
+      }
     }
     const currentTab = retiredTab || route?.tab || tabId;
     const menuTab = tabId === 'chat' ? 'conversas' : tabId === 'conexoes' ? 'conexoes' : currentTab;
@@ -374,6 +414,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     if (!page) return;
     const visibleView = page.view;
     const title = page.title;
+    bumpScreenRevision();
     closeHeaderMenus();
     closeVerticalMenu();
     closeWorkspaceDropdown();

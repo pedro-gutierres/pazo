@@ -5,9 +5,12 @@
 O Atendimento suporta WhatsApp e Instagram Direct. O negócio tem pessoas (`business_people`),
 contatos (`contacts`), cobranças (`charges`), agenda compartilhada (`agenda_config` e
 `agenda_schedules`) quando usa Agenda, e conversas independentes por canal, conta e contato.
-Cada canal tem sua própria prontidão e ativação. No Consultivo, cada canal usa uma regra de
-qualificação escolhida pelo titular ou administrador; na Agenda e na Loja, as ofertas em
-atendimento são compartilhadas entre os canais em Atendimento (`#atendimento`).
+Cada negócio nasce com o atendimento principal (`attendance_profiles.id = default`).
+Na Agenda e na Loja a seleção de ofertas pertence ao atendimento. O vínculo de uma
+conexão fica em `attendance_bindings`, com chaves compostas pelo negócio. Durante a
+transição as conexões sem vínculo explícito usam o principal. No Consultivo o vínculo
+de perfil fica em `consultive_attendance_rules`. O principal ainda lê a escolha por
+canal quando não há vínculo de regra no perfil.
 
 Os dois canais guardam a conexão em `channel_accounts`, dono `channels`: no máximo uma conta
 `connected` por negócio e canal (`idx_connected_workspace_channel`) e um número ou perfil
@@ -50,12 +53,52 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
 - O estado operacional da ferramenta de Agenda (`schedule_mode`, `agenda_ready_at`,
   `agenda_reviewed_at`, `confirm_eve`) vive em `agenda_config` (dono: `agenda`), separado da
   seleção de ofertas da vertical Agenda (`agenda_attendance`).
-- Agenda e Loja escolhem as ofertas uma vez em Atendimento. O
-  `GET /api/attendance/selection` lê a seleção e o `PUT` grava em `agenda_attendance` ou
-  `store_attendance` pelo adaptador `VerticalDefinition.attendance`, com o `updated_at`
-  retornado pela leitura e validação do catálogo.
-  A mesma seleção vale no WhatsApp, Instagram e simulador. A gravação pausa os canais no mesmo
-  lote para que cada canal seja revisado com as ofertas novas antes de voltar a atender.
+- `GET /api/connections` lista os destinos do negócio. Quem administra pode consultar
+  `GET /api/attendance/profiles` e criar ou copiar um atendimento com `POST`, `name`,
+  `requestId` e `copyFromId` opcional. Pedidos e Orçamentos ficam com o principal.
+  O `PATCH /api/attendance/profiles/:id` exige `expectedRevision`. Em `overrides`,
+  `null` restaura a herança, enquanto zero e falso são escolhas explícitas.
+  O principal e os perfis vinculados ficam protegidos contra arquivamento.
+- Em Agenda e Loja, `GET /api/attendance/selection?attendanceId=...` lê a seleção do
+  perfil. O `PUT` usa o corpo da vertical com `attendanceId`, `updated_at` e as ofertas.
+  A cópia fica no adaptador `VerticalDefinition.attendance.copySelection`.
+  O ID sintético `attendance:business` continua identificando a regra gerada.
+- `PUT /api/attendance/bindings/:channelAccountId` compara as versões da conexão e do
+  vínculo. A primeira revisão do vínculo é nula. A troca pausa só o destino movido.
+  A revisão de ativação por `channelAccountId` em `/api/workspace/operational` inclui
+  perfil e vínculo. O simulador aceita `attendanceId` com ou sem `channelAccountId`.
+  Ao receber os dois, exige que a conta corresponda ao perfil e ao canal.
+- O painel pede confirmação quando a gravação das ofertas ou a edição comercial de um
+  item do catálogo retorna 409 com `IMPACT_REVIEW_REQUIRED`. Reenvia a proposta com
+  o `impactId` recebido só após o gesto do usuário. A asserção `attendance_assert`
+  compara o estado e a permissão dentro do lote D1. Divergência cancela a gravação.
+  Para pausa coletiva, o Início consulta `POST /api/attendance/impact` com `pause_all`
+  e envia a lista revisada de contas e versões a `POST /api/attendance/pause-all`.
+  O índice de uma conexão ativa por canal permanece até a validação das automações.
+- Cada tarefa em `followup_jobs` guarda a conexão da conversa e as versões da conexão e da IA.
+  O agendador confere a origem, o consentimento e as versões antes de enviar. Uma pausa
+  individual interrompe somente os trabalhos daquele número, inclusive em WABA compartilhada.
+- A Agenda usa a conversa de origem para confirmações e retornos. Em reserva manual sem
+  conversa, `channelAccountId` escolhe o número quando há mais de um. A Agenda guarda
+  `manual_channel_account_id` com chave composta pelo negócio. Um agendamento antigo sem
+  origem só admite escolha automática quando existe um único número conectado.
+  Antes do envio, a Agenda reserva a tarefa para aquele horário em `confirmation_claim`,
+  `checkin_claim` ou `reminder_claim`. Em falha após a reserva, conferir a entrega antes
+  de qualquer reenvio. Uma resposta incerta do provedor não dispara nova tentativa automática.
+- No WhatsApp em coexistência, `whatsapp_sync`, `whatsapp_import_batches` e
+  `whatsapp_history_media` distinguem a conexão e sua geração. Objetos novos incluem a
+  conta na chave. Alertas do número guardam a origem em `whatsapp_health_alerts`.
+- Em Tráfego, `workspace_tracking_configs` concentra pixel próprio, eventos e regras de texto.
+  `connection_tracking_configs` guarda a ativação (ligada por padrão), o conjunto de dados,
+  a identidade da WABA ou perfil e a revisão por conexão. Uma entrega Meta em
+  `integration_deliveries` usa a conta e a versão da conversa, inclusive nos testes.
+  Trocar a credencial, a identidade ou a versão cancela pendências daquela conexão.
+  Alterar o pixel próprio ou sua chave cancela os envios Meta pendentes do negócio.
+  Webhooks continuam por negócio. O painel oferece o controle de eventos após a conexão.
+  O PATCH de ativação exige uma única conexão ativa do canal. Com zero ou várias,
+  devolve 409 sem gravar as demais alterações da mesma requisição.
+  Antes de aplicar o schema sobre dados existentes, mapear flags e conjuntos antigos
+  para as conexões correspondentes, preservando desativações e validando a identidade.
 - `POST /api/catalog/import-photo` recebe imagem multipart (até 5 MB via `readBounded` +
   `parseMultipartBytes`) e devolve até 40 rascunhos de itens extraídos por visão (`src/catalog/catalog-photo-import.ts`)
   para revisão antes de salvar na página aberta (campo `page`). No Cardápio e nos produtos de

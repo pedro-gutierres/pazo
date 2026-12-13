@@ -3,6 +3,7 @@ import {
   type CapiEvents,
   type MetaChannel,
   type MetaChannelState,
+  type MetaConnectionTrackingState,
   type TextTrackingRule,
 } from '../../crm/tracking-contract';
 import type { DeliveryRow } from './tracking-lists';
@@ -28,6 +29,7 @@ interface DeliverySummary {
 
 interface TrackingState {
   channels: Record<MetaChannel, MetaChannelState>;
+  connections?: MetaConnectionTrackingState[];
   custom_pixel: { dataset_id: string } | null;
   capi_events: CapiEvents;
   text_rules: TextTrackingRule[];
@@ -113,6 +115,7 @@ export function createTrackingModel(
   let conversationsVersion = 0;
   const state = {
     channels: offChannels,
+    connections: [] as MetaConnectionTrackingState[],
     customPixel: null as TrackingState['custom_pixel'],
     pixel: { dataset_id: '', token: '' },
     capiEvents: { ...defaultCapiEvents },
@@ -123,6 +126,7 @@ export function createTrackingModel(
     busy: new Set<string>(),
     testOpen: false,
     channel: 'whatsapp' as MetaChannel,
+    testAccountId: null as number | null,
     conversation: '',
     conversations: [] as { value: string; label: string }[],
     testCode: '',
@@ -130,6 +134,7 @@ export function createTrackingModel(
   };
   function apply(data: TrackingState) {
     state.channels = data.channels;
+    state.connections = Array.isArray(data.connections) ? data.connections : [];
     state.customPixel = data.custom_pixel;
     state.pixel = { dataset_id: data.custom_pixel?.dataset_id ?? '', token: '' };
     state.capiEvents = { ...defaultCapiEvents, ...data.capi_events };
@@ -162,14 +167,25 @@ export function createTrackingModel(
       apply(await api<TrackingState>(base, 'PATCH', body));
       if (done) showToast(done);
     });
-  async function loadConversations(channel: MetaChannel) {
+  async function loadConversations(channel: MetaChannel, accountId?: number | null) {
     const version = ++conversationsVersion;
     state.channel = channel;
+    const channelConnections = state.connections.filter((c) => c.channel === channel);
+    const resolvedAccountId =
+      accountId !== undefined
+        ? accountId
+        : channelConnections.length > 1
+          ? (channelConnections[0]?.channel_account_id ?? null)
+          : null;
+    state.testAccountId = resolvedAccountId;
     state.conversation = '';
     state.conversations = [];
     state.testStatus = 'Carregando conversas…';
     render();
     try {
+      const url = resolvedAccountId
+        ? `/api/channels/${channel}/conversations?channelAccountId=${resolvedAccountId}`
+        : `/api/channels/${channel}/conversations`;
       const data = await api<{
         conversations: {
           id: string;
@@ -179,7 +195,7 @@ export function createTrackingModel(
           can_send?: boolean | number;
           attributed_at?: string | null;
         }[];
-      }>(`/api/channels/${channel}/conversations`);
+      }>(url);
       if (version !== conversationsVersion) return;
       const minimum = Date.now() - 7 * 86400 * 1000;
       state.conversations = data.conversations
@@ -214,6 +230,10 @@ export function createTrackingModel(
     setChannel: (channel: MetaChannel, enabled: boolean) =>
       patch('channel-' + channel, {
         [channel === 'whatsapp' ? 'meta_whatsapp_enabled' : 'meta_instagram_enabled']: enabled,
+      }),
+    setConnection: (channelAccountId: number, enabled: boolean) =>
+      patch('conn-' + channelAccountId, {
+        connections: [{ channel_account_id: channelAccountId, enabled }],
       }),
     setEvent: (key: keyof CapiEvents, value: boolean) =>
       patch('event-' + key, { capi_events: { [key]: value } }),
@@ -287,6 +307,7 @@ export function createTrackingModel(
             {
               conversation_id: state.conversation,
               channel: state.channel,
+              ...(state.testAccountId ? { channel_account_id: state.testAccountId } : {}),
               test_code: state.testCode.trim(),
             },
           );

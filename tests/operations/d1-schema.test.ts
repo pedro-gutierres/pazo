@@ -50,10 +50,17 @@ test('Verificação D1 ignora formatação e metadados internos, mas não litera
 test('Ajuste de regras conserva os dados e os vínculos já existentes no D1', () => {
   const database = new DatabaseSync(':memory:');
   const expected = expectedD1Schema().filter(({ name }) =>
-    ['rules', 'consultive_channel_rules', 'rules_tenant', 'idx_consultive_channel_rule'].includes(
-      name,
-    ),
+    ['rules', 'rules_tenant'].includes(name),
   );
+  const legacyChannelRulesSql = `CREATE TABLE consultive_channel_rules (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
+  rule_id TEXT REFERENCES rules(id) ON DELETE SET NULL,
+  allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, channel)
+);
+CREATE INDEX idx_consultive_channel_rule ON consultive_channel_rules(rule_id) WHERE rule_id IS NOT NULL`;
   const scripts = expected.filter(({ name }) => name !== 'rules').map(({ sql }) => sql);
   const previousRules = expected
     .find(({ name }) => name === 'rules')!
@@ -70,7 +77,7 @@ test('Ajuste de regras conserva os dados e os vínculos já existentes no D1', (
     database.exec(`PRAGMA foreign_keys=ON;
       CREATE TABLE tenants (id TEXT PRIMARY KEY);
       ${previousRules};
-      ${scripts.find((sql) => sql.startsWith('CREATE TABLE'))};
+      ${legacyChannelRulesSql};
       ${scripts.filter((sql) => sql.startsWith('CREATE INDEX')).join(';\n')};
       INSERT INTO tenants VALUES ('clinic');
       INSERT INTO rules(id,tenant_id,name,objective_type,steps_json,behavior_json,active,created_at,updated_at)
@@ -103,7 +110,12 @@ COMMIT;`);
     const actual = database
       .prepare(D1_SCHEMA_QUERY)
       .all()
-      .filter(({ name }) => name !== 'tenants');
+      .filter(
+        ({ name }) =>
+          !['tenants', 'consultive_channel_rules', 'idx_consultive_channel_rule'].includes(
+            String(name),
+          ),
+      );
     assert.deepEqual(compareD1Schemas(expected, actual), {
       missing: [],
       changed: [],
@@ -200,6 +212,14 @@ test('Limpeza dos vínculos deixa Consultivo e negócios que ainda precisam migr
   try {
     db.exec(readFileSync('migrations/0001_schema.sql', 'utf8'));
     db.exec(`
+      CREATE TABLE consultive_channel_rules (
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
+        rule_id TEXT REFERENCES rules(id) ON DELETE SET NULL,
+        allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        PRIMARY KEY (tenant_id, channel)
+      );
       INSERT INTO tenants(id,name,preset_id) VALUES
         ('agenda-new','Agenda revisada','agenda_services'), ('agenda-old','Agenda a revisar','agenda_services'),
         ('store-new','Loja revisada','link_sales'), ('store-old','Loja a revisar','link_sales'),

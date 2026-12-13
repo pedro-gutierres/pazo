@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { buildWorkspaceAccessSummary, type TeamWorkspaceOption } from '../../account/team-contract';
 import { Button, InputField, cx } from '../components';
 import { pz } from '../../shared/pz-classes';
 import type { TeamRole, TeamMemberSummary } from '../../shared/types';
@@ -6,8 +7,8 @@ import { TeamRows, WorkspaceChecks, type TeamPerson, type DirectoryAction } from
 
 export type Access = { role: TeamRole; all_workspaces: boolean; workspace_ids: string[] };
 export type InviteDraft = Access & { name: string; email: string };
-const defaultAccess: Access = { role: 'member', all_workspaces: true, workspace_ids: [] };
-type Workspace = { id: string; name: string };
+export const defaultAccess: Access = { role: 'member', all_workspaces: false, workspace_ids: [] };
+type Workspace = Pick<TeamWorkspaceOption, 'id' | 'name' | 'preset_id' | 'addons'>;
 type Props = {
   active: boolean;
   name: string;
@@ -17,6 +18,7 @@ type Props = {
   tone: 'neutral' | 'error' | 'ok';
   url: string;
   invite?: { url: string; message: string };
+  preselectedWorkspaceId?: string;
   workspaces: Workspace[];
   members: TeamPerson[];
   invites: TeamPerson[];
@@ -27,6 +29,7 @@ type Props = {
   onPortal: () => void;
   onCopy: (url: string, message: string) => void;
   onInvite: (draft: InviteDraft) => Promise<boolean>;
+  onInviteDirty?: (dirty: boolean) => void;
   onEdit: (id: string, access: Access) => void;
   onClose: () => void;
   onAction: (action: DirectoryAction, id: string) => void;
@@ -104,6 +107,33 @@ function AccessFields({
             onChange={(workspace_ids) => onChange({ ...access, workspace_ids })}
           />
         </div>
+        {access.all_workspaces && (
+          <p class="m-0 rounded-lg border border-pz-line bg-pz-soft px-3 py-2 text-[13px] text-pz-ink">
+            Este acesso libera todos os negócios da conta, inclusive novos negócios criados depois.
+          </p>
+        )}
+        {(() => {
+          const selectedWorkspaces = access.all_workspaces
+            ? workspaces
+            : workspaces.filter((ws) => access.workspace_ids.includes(ws.id));
+          if (selectedWorkspaces.length === 0) return null;
+          return (
+            <div
+              id={prefix + 'CapabilitiesSummary'}
+              class="rounded-lg border border-pz-line bg-pz-soft/60 p-3 text-[13px]"
+            >
+              <p class="m-0 mb-1.5 font-medium text-pz-ink">O que esta pessoa poderá fazer:</p>
+              <ul class="m-0 flex list-none flex-col gap-1 p-0 text-pz-muted">
+                {selectedWorkspaces.map((ws) => (
+                  <li key={ws.id}>
+                    <strong class="font-medium text-pz-ink">{ws.name}:</strong>{' '}
+                    {buildWorkspaceAccessSummary(ws, access.role).join(' · ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })()}
       </fieldset>
     </>
   );
@@ -224,10 +254,34 @@ function EditMember({
 }
 
 export function TeamScreen(p: Props) {
-  const [draft, setDraft] = useState<InviteDraft>({ ...defaultAccess, name: '', email: '' });
+  const initialIds =
+    p.preselectedWorkspaceId && p.workspaces.some((w) => w.id === p.preselectedWorkspaceId)
+      ? [p.preselectedWorkspaceId]
+      : [];
+  const [draft, setDraft] = useState<InviteDraft>({
+    ...defaultAccess,
+    workspace_ids: initialIds,
+    name: '',
+    email: '',
+  });
+  useEffect(() => {
+    if (
+      p.preselectedWorkspaceId &&
+      p.workspaces.some((w) => w.id === p.preselectedWorkspaceId) &&
+      !draft.all_workspaces &&
+      draft.workspace_ids.length === 0 &&
+      !draft.name &&
+      !draft.email
+    ) {
+      setDraft((current) => ({ ...current, workspace_ids: [p.preselectedWorkspaceId!] }));
+    }
+  }, [p.preselectedWorkspaceId, p.workspaces]);
+  useEffect(() => {
+    p.onInviteDirty?.(Boolean(draft.name.trim() || draft.email.trim()));
+  }, [draft.name, draft.email]);
   const submitInvite = async () => {
     if (await p.onInvite(draft))
-      setDraft((current) => ({ ...current, name: '', email: '', workspace_ids: [] }));
+      setDraft({ ...defaultAccess, workspace_ids: initialIds, name: '', email: '' });
   };
   return (
     <>

@@ -2,28 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-// Criação do negócio pelo ramo: o dono escolhe um ramo pronto e responde as perguntas fixas.
-// O servidor decide o modelo pelo pacote do ramo, grava as respostas e cria as ofertas sugeridas.
+// Criação curta do negócio pelo ramo (Lote 04 — T11):
+// corpo estrito `{ niche, name, answers, requestId }`, idempotência por requestId + hash,
+// zero itens/pessoas semeados automaticamente, limite Free sob concorrência e rebuild seguro.
 
 type Fixture = Awaited<ReturnType<typeof tenantAccessFixture>>;
 
-const WEEK = [1, 2, 3, 4, 5].map((day) => ({
-  day,
-  enabled: true,
-  startHour: '08',
-  startMinute: '00',
-  endHour: '18',
-  endMinute: '00',
-}));
-
 function body(overrides: Record<string, unknown> = {}) {
   return {
-    niche: 'dentist',
-    name: 'Sorriso Leve',
-    answers: { insurance: true, insurance_names: 'Amil', urgency: true },
-    address: 'Rua das Flores, 10',
-    schedule_days: WEEK,
-    team_structure: 'solo',
+    niche: 'salon',
+    name: 'Studio Bela',
+    answers: {},
+    requestId: crypto.randomUUID(),
     ...overrides,
   };
 }
@@ -37,7 +27,11 @@ async function create(fixture: Fixture, payload: Record<string, unknown>) {
   freeSlot(fixture);
   const res = await fixture.owner.call('POST', '/api/workspaces', payload);
   const text = await res.clone().text();
-  return { res, text, json: res.ok ? ((await res.json()) as { workspace: { id: string } }) : null };
+  return {
+    res,
+    text,
+    json: res.ok ? ((await res.json()) as { workspace: { id: string; slug: string } }) : null,
+  };
 }
 
 function tenantRow(fixture: Fixture, id: string) {
@@ -51,95 +45,122 @@ function tenantRow(fixture: Fixture, id: string) {
   };
 }
 
-test('cria dentista com convênio, respostas no perfil e ofertas sugeridas', async (t) => {
+test('T11: cria salão curto sem gravar sugestões nem pessoa titular automaticamente', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const { res, text, json } = await create(fixture, body());
   assert.equal(res.status, 201, text);
   const id = json!.workspace.id;
   const row = tenantRow(fixture, id);
   assert.equal(row.preset_id, 'agenda_services');
-  assert.equal(row.niche_template, 'dentist');
+  assert.equal(row.niche_template, 'salon');
   const profile = JSON.parse(row.business_profile);
-  assert.equal(profile.business_name, 'Sorriso Leve');
-  assert.equal(profile.address, 'Rua das Flores, 10');
-  assert.deepEqual(profile.niche_answers, {
-    insurance: true,
-    insurance_names: 'Amil',
-    urgency: true,
-  });
-  assert.equal(profile.schedule_days.length, 5);
+  assert.equal(profile.business_name, 'Studio Bela');
 
-  const items = fixture.db.sqlite
-    .prepare(
-      `SELECT c.name, c.price_type, c.available, c.price_cents, d.duration, d.return_after_days
-       FROM catalog_items c LEFT JOIN agenda_service_details d
-         ON d.tenant_id=c.tenant_id AND d.item_id=c.id
-       WHERE c.tenant_id=? ORDER BY c.position`,
-    )
-    .all(id) as {
-    name: string;
-    price_type: string;
-    available: number;
-    duration: string;
-    return_after_days: number | null;
-  }[];
-  assert.equal(items.length, 7);
-  assert.equal(items[0]!.name, 'Avaliação');
-  const cleaning = items.find((item) => item.name === 'Limpeza')!;
-  assert.equal(cleaning.duration, '45 min');
-  assert.equal(cleaning.return_after_days, 180, 'limpeza nasce com retorno de 6 meses');
-  assert.equal(cleaning.available, 0, 'sem preço, a oferta espera o dono');
-  const canal = items.find((item) => item.name === 'Canal')!;
-  assert.equal(canal.price_type, 'quote');
-  assert.equal(canal.available, 1, 'sob avaliação não precisa de preço');
+  const catalogCount = fixture.db.sqlite
+    .prepare('SELECT count(*) AS n FROM catalog_items WHERE tenant_id=?')
+    .get(id) as { n: number };
+  assert.equal(catalogCount.n, 0, 'sugestões não são inseridas automaticamente em catalog_items');
+
+  const peopleCount = fixture.db.sqlite
+    .prepare('SELECT count(*) AS n FROM business_people WHERE tenant_id=?')
+    .get(id) as { n: number };
+  assert.equal(peopleCount.n, 0, 'titular não é criado automaticamente como recurso na agenda');
 });
 
-test('dentista nasce com saúde ligada', async (t) => {
+test('T11: mesmo requestId devolve o mesmo negócio sem duplicar e corpo trocado conflita (409)', async (t) => {
   const fixture = await tenantAccessFixture(t);
-  const { json } = await create(fixture, body());
+  const requestId = crypto.randomUUID();
+  const payload = body({ requestId, name: 'Studio Bela' });
+
+  const first = await create(fixture, payload);
+  assert.equal(first.res.status, 201, first.text);
+
+  // Repetição idêntica com mesmo requestId devolve o mesmo negócio mesmo sob limite Free=1
+  const retry = await fixture.owner.call('POST', '/api/workspaces', payload);
+  assert.equal(retry.status, 201);
+  const retryJson = (await retry.json()) as { workspace: { id: string; slug: string } };
+  assert.equal(retryJson.workspace.id, first.json!.workspace.id);
+  assert.equal(retryJson.workspace.slug, first.json!.workspace.slug);
+
+  // Mesmo requestId com corpo alterado retorna 409 CREATION_REQUEST_CONFLICT
+  const conflict = await fixture.owner.call(
+    'POST',
+    '/api/workspaces',
+    body({ requestId, name: 'Outro Nome' }),
+  );
+  assert.equal(conflict.status, 409);
+  const conflictJson = (await conflict.json()) as { code?: string };
+  assert.equal(conflictJson.code, 'CREATION_REQUEST_CONFLICT');
+});
+
+test('T11: limite Free bloqueia duas criações concorrentes com requestIds distintos', async (t) => {
+  const fixture = await tenantAccessFixture(t);
+  freeSlot(fixture);
+
+  const [r1, r2] = await Promise.all([
+    fixture.owner.call('POST', '/api/workspaces', body({ name: 'Salão Um' })),
+    fixture.owner.call('POST', '/api/workspaces', body({ name: 'Salão Dois' })),
+  ]);
+  const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+  assert.deepEqual(
+    statuses,
+    [201, 403],
+    'exatamente uma criação passa e a outra bate no limite Free',
+  );
+  const blocked = r1.status === 403 ? r1 : r2;
+  assert.equal(((await blocked.json()) as { code?: string }).code, 'WORKSPACE_LIMIT_REACHED');
+});
+
+test('dentista nasce com saúde ligada e descarta respostas fora do pacote', async (t) => {
+  const fixture = await tenantAccessFixture(t);
+  const { json } = await create(
+    fixture,
+    body({
+      niche: 'dentist',
+      name: 'Sorriso Leve',
+      answers: { insurance: false, insurance_names: 'Amil', invented: 'x' },
+    }),
+  );
+  const profile = JSON.parse(tenantRow(fixture, json!.workspace.id).business_profile);
+  assert.deepEqual(profile.niche_answers, { insurance: false });
+
   const res = await fixture.owner.call('GET', '/api/workspaces');
   const list = (await res.json()) as { workspaces: { id: string; modules: { health: boolean } }[] };
   const created = list.workspaces.find((w) => w.id === json!.workspace.id)!;
   assert.equal(created.modules.health, true);
 });
 
-test('salão que vende produtos nasce com Agenda + produtos', async (t) => {
+test('recusa campos extras fora do contrato estrito e ramo fora dos prontos', async (t) => {
   const fixture = await tenantAccessFixture(t);
-  const { res, text, json } = await create(
-    fixture,
-    body({ niche: 'salon', name: 'Studio Bela', answers: { sells_products: true } }),
+  const badNiche = await create(fixture, body({ niche: 'barbershop' }));
+  assert.equal(badNiche.res.status, 400);
+
+  const extraField = await fixture.owner.call(
+    'POST',
+    '/api/workspaces',
+    body({ team_structure: 'solo' }),
   );
-  assert.equal(res.status, 201, text);
-  assert.equal(tenantRow(fixture, json!.workspace.id).preset_id, 'agenda_services_products');
+  assert.equal(extraField.status, 400, 'contrato estrito recusa campos antigos na criação');
 });
 
-test('descarta resposta de pergunta que não existe ou está escondida', async (t) => {
-  const fixture = await tenantAccessFixture(t);
-  const { json } = await create(
-    fixture,
-    body({ answers: { insurance: false, insurance_names: 'Amil', invented: 'x' } }),
-  );
-  const profile = JSON.parse(tenantRow(fixture, json!.workspace.id).business_profile);
-  assert.deepEqual(profile.niche_answers, { insurance: false });
-});
-
-test('recusa tipo de negócio fora dos ramos prontos', async (t) => {
-  const fixture = await tenantAccessFixture(t);
-  const { res } = await create(fixture, body({ niche: 'barbershop' }));
-  assert.equal(res.status, 400);
-});
-
-test('remonta negócio vazio no lugar, só pelo titular', async (t) => {
+test('T11: remonta negócio realmente vazio no lugar e bloqueia se houver pessoa/escala/oferta', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const { db, owner, other } = fixture;
-  const payload = body({ niche: 'aesthetics', name: 'Clínica Pele', answers: { packages: false } });
+  const payload = body({ niche: 'aesthetics', name: 'Clínica Pele', answers: {} });
 
-  // Com item na oferta, o negócio já começou: não troca.
+  // Com item na oferta e profissional, o negócio já começou: não troca.
   const busy = await owner.call('POST', '/api/workspace/rebuild', payload);
   assert.equal(busy.status, 409);
   assert.equal(((await busy.json()) as { code: string }).code, 'WORKSPACE_NOT_EMPTY');
 
+  // Apagar só catálogo não basta se ainda há pessoa/escala
   db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(owner.id);
+  const hasPerson = await owner.call('POST', '/api/workspace/rebuild', payload);
+  assert.equal(hasPerson.status, 409);
+
+  // Negócio realmente vazio (mesmo com sugestões exibidas no Início) pode ser refeito
+  db.sqlite.prepare('DELETE FROM agenda_schedules WHERE tenant_id=?').run(owner.id);
+  db.sqlite.prepare('DELETE FROM business_people WHERE tenant_id=?').run(owner.id);
   const rebuilt = await owner.call('POST', '/api/workspace/rebuild', payload);
   assert.equal(rebuilt.status, 200, await rebuilt.clone().text());
   const row = tenantRow(fixture, owner.id);
@@ -149,9 +170,11 @@ test('remonta negócio vazio no lugar, só pelo titular', async (t) => {
   const count = db.sqlite
     .prepare('SELECT count(*) AS n FROM catalog_items WHERE tenant_id=?')
     .get(owner.id) as { n: number };
-  assert.equal(count.n, 6);
+  assert.equal(count.n, 0, 'rebuild também não insere sugestões automaticamente');
 
   db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(other.id);
+  db.sqlite.prepare('DELETE FROM agenda_schedules WHERE tenant_id=?').run(other.id);
+  db.sqlite.prepare('DELETE FROM business_people WHERE tenant_id=?').run(other.id);
   db.sqlite.prepare('UPDATE tenants SET owner_user_id=NULL WHERE id=?').run(other.id);
   const notOwner = await other.call('POST', '/api/workspace/rebuild', payload);
   assert.ok([403, 404].includes(notOwner.status), String(notOwner.status));

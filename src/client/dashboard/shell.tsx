@@ -5,6 +5,7 @@ import { verticalUsesChannelRules } from '../../shared/vertical-contract';
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import { ImageLightbox, lightboxPhoto } from '../chat/image-lightbox';
+import { PendingEditDialog, pendingEditPrompt } from '../core/pending-edit-dialog';
 import { mountScreen } from '../components/mount';
 import { dashboardContext } from '../core/context';
 import { effect } from '@preact/signals';
@@ -15,12 +16,14 @@ function DashboardShell({
   view,
   photo,
   notification,
+  pendingPrompt,
   canManage,
   isConsultive,
 }: {
   view: string;
   photo: typeof lightboxPhoto.value;
   notification: typeof toast.value;
+  pendingPrompt: typeof pendingEditPrompt.value;
   canManage: boolean;
   isConsultive: boolean;
 }) {
@@ -328,6 +331,8 @@ function DashboardShell({
         }}
       />
 
+      <PendingEditDialog prompt={pendingPrompt} />
+
       <div id="agendaModalsRoot" ref={dashboardRefs.agendaModalsRoot}></div>
 
       <div id="professionalsModalRoot" ref={dashboardRefs.professionalsModalRoot}></div>
@@ -367,6 +372,7 @@ export function mountDashboardShell() {
         view={sidebarPage.value?.view || initial}
         photo={lightboxPhoto.value}
         notification={toast.value}
+        pendingPrompt={pendingEditPrompt.value}
         canManage={sidebarVisibility.value?.canManage ?? true}
         isConsultive={isConsultive}
       />,

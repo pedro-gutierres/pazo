@@ -497,7 +497,7 @@ export async function editCrmConversation(
       set('followup_consent_by', actor.id);
       sets.push(
         "followup_consent_at=datetime('now')",
-        'followup_consent_waba_id=(SELECT waba_id FROM whatsapp_accounts WHERE tenant_id=?1)',
+        'followup_consent_waba_id=(SELECT waba_id FROM whatsapp_accounts WHERE tenant_id=?1 AND account_id=conversations.channel_account_id)',
         'followup_opt_out=0',
       );
     } else if ('followup_opt_out' in data) {

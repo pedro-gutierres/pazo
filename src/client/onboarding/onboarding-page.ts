@@ -1,9 +1,4 @@
-import {
-  BUSINESS_PRESETS,
-  businessVerticals,
-  firstOfferTab,
-  offerPageVocabulary,
-} from '../../shared/business-presets';
+import { businessVerticals, firstOfferTab } from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
   activePhone,
@@ -25,6 +20,7 @@ import {
   hasChannelRules,
   hasPendingRule,
   loadRuleChannels,
+  readinessAction,
   savedRuleLabel,
 } from '../attendance/attendance-channel-form';
 import { confirmAction } from '../ui/confirmation-ui';
@@ -51,7 +47,15 @@ import {
   changeAttendancePreferences,
   saveAttendancePreferences,
 } from '../attendance/attendance-preferences';
-import type { AttendanceReadinessRow } from '../attendance/attendance-readiness-rows';
+import {
+  type AttendanceReadinessRow,
+  type ReadinessBlocker,
+  ownOffersWords,
+} from '../attendance/attendance-readiness-rows';
+import {
+  attendanceProfileActions,
+  attendanceProfilesView,
+} from '../attendance/attendance-profiles-state';
 import {
   type AttendanceActions,
   type AttendanceRefs,
@@ -64,7 +68,6 @@ import { renderAgendaBlocks } from '../agenda/agenda-blocks';
 import { reportError } from '../core/report';
 
 type ChannelAccess = WorkspaceAccess['channels'][SupportedChannel];
-type ReadinessBlocker = ChannelAccess['blockers'][number];
 let onboardingBusy = false;
 let onboardingRequestId = 0;
 let onboardingRequests = 0;
@@ -139,67 +142,6 @@ export async function loadOnboarding({ background = false } = {}) {
 function setOnboardingRefreshNotice(message: string) {
   sidebarOnboardingNotice.value = message;
 }
-type ReadinessAction = { label: string; tab: string; focus: string };
-
-/** Pedidos e Orçamentos só atendem com a própria página de ofertas preenchida. */
-function ownOffersWords() {
-  const access = currentAccess.value;
-  if (!access?.preset_id) return null;
-  if (access.vertical !== 'orders' && access.vertical !== 'quotes') return null;
-  const page = BUSINESS_PRESETS[access.preset_id].offerPages[0]?.page;
-  return page ? offerPageVocabulary(access.preset_id, page, access.niche_template) : null;
-}
-function readinessAction(
-  blocker: Exclude<ReadinessBlocker, 'rule'>,
-  channel: SupportedChannel,
-): ReadinessAction {
-  const focusRule = 'channelRule' + (channel === 'instagram' ? '-instagram' : '');
-  const solo = currentAccess.value?.team_structure === 'solo';
-  const actions: Record<typeof blocker, ReadinessAction> = {
-    business_info: { label: 'Abrir Configurações', tab: 'workspace-settings', focus: 'wsStepTeam' },
-    bookable_offer: {
-      label: 'Cadastrar um serviço com duração',
-      tab: 'servicos',
-      focus: 'createService',
-    },
-    offer_catalog: {
-      label: `Cadastrar ${ownOffersWords()?.plural ?? 'itens'}`,
-      tab: firstOfferTab(currentAccess.value?.preset_id) ?? 'atendimento',
-      focus: 'createProduct',
-    },
-    catalog_items: { label: 'Revisar os itens da regra', tab: 'atendimento', focus: focusRule },
-    agenda_setup: { label: 'Escolher regra sem Agenda', tab: 'atendimento', focus: focusRule },
-    agenda: solo
-      ? {
-          label: 'Configurar seus horários em Configurações',
-          tab: 'workspace-settings',
-          focus: 'cfgSoloName',
-        }
-      : {
-          label: 'Configurar disponibilidade na Agenda',
-          tab: 'agenda',
-          focus: 'agendaProfessionalsLink',
-        },
-    closer_professional: solo
-      ? {
-          label: 'Configurar seus horários em Configurações',
-          tab: 'workspace-settings',
-          focus: 'cfgSoloName',
-        }
-      : { label: 'Revisar o profissional da regra', tab: 'atendimento', focus: focusRule },
-    whatsapp_connection: {
-      label: 'Conectar WhatsApp',
-      tab: 'conexoes/whatsapp',
-      focus: 'btnLaunchEmbeddedSignup',
-    },
-    instagram_connection: {
-      label: 'Conectar Instagram',
-      tab: 'conexoes/instagram',
-      focus: 'settingsInstagramConnect',
-    },
-  };
-  return actions[blocker];
-}
 
 const operationalMessages: Record<SupportedChannel, string> = { whatsapp: '', instagram: '' };
 const activationRefs: AttendanceRefs = {
@@ -247,7 +189,7 @@ function readinessRows(
   ];
   if (state.requires_catalog)
     items.push({ key: 'bookable_offer', title: 'Serviços para agendamento' });
-  const ownOffers = ownOffersWords();
+  const ownOffers = ownOffersWords(currentAccess.value);
   if (ownOffers || state.blockers.includes('offer_catalog')) {
     items.push({ key: 'offer_catalog', title: ownOffers?.label ?? 'Ofertas' });
   }
@@ -280,7 +222,7 @@ function readinessRows(
   const open = (key: Exclude<ReadinessBlocker, 'rule'>) => {
     if (sharedOffers && key === 'catalog_items')
       return { label: 'Rever ofertas', onClick: () => focusControl('attendanceOffers') };
-    const action = readinessAction(key, channel);
+    const action = readinessAction(key, channel, currentAccess.value);
     return {
       label: action.label,
       onClick: () => {
@@ -375,9 +317,16 @@ const activationActions: AttendanceActions = {
   onPreferencesChange: changeAttendancePreferences,
   onPreferencesSave: () => void saveAttendancePreferences(),
   onOffersSave: () => void saveAttendanceOffers(),
+  onOpenOffer: (itemId) => {
+    const tab =
+      firstOfferTab(currentAccess.value?.preset_id) ??
+      (attendanceOffersVertical() === 'store' ? 'produtos' : 'servicos');
+    selectNavigationTab(tab, { ...(itemId ? { itemId } : {}), returnTo: 'atendimento' });
+  },
   onOrdersSaved: () => void loadOnboarding(),
   onOpenTab: (tab) => selectNavigationTab(tab),
   onTestAsCustomer: focusAttendanceSimulation,
+  ...attendanceProfileActions,
 };
 
 /** Desenha o Atendimento inteiro a partir do acesso do negócio e do formulário de cada canal. */
@@ -399,6 +348,7 @@ export function refreshAttendanceControls() {
           : '',
         selected: attendanceChannel.value,
         teamStructure: teamStructure.value,
+        profiles: attendanceProfilesView(),
         ...(ordersActive
           ? {
               ordersAttendance: {
@@ -461,6 +411,12 @@ async function operateChannel(channel: SupportedChannel) {
   )
     return;
   const enabled = !access.channels[channel].enabled;
+  const connection = access.channels[channel].connection;
+  if (!connection) {
+    operationalMessages[channel] = 'Conecte este canal antes de ativar a IA.';
+    refreshAttendanceControls();
+    return;
+  }
   const workspace = ruleWorkspace();
   const version = attendanceVersion;
   const inWorkspace = () => workspace === ruleWorkspace();
@@ -503,10 +459,24 @@ async function operateChannel(channel: SupportedChannel) {
     let reviewId: string | undefined;
     if (enabled) {
       const snapshot = await requestOperation(
-        await apiFetch(endpoint + '?channel=' + channel, { headers, cache: 'no-store' }),
+        await apiFetch(endpoint + '?channelAccountId=' + connection.channelAccountId, {
+          headers,
+          cache: 'no-store',
+        }),
       );
       if (!isCurrent()) return;
-      const account = snapshot.access?.channels?.[channel]?.account_label || channelNames[channel];
+      if (
+        snapshot.channelAccountId !== connection.channelAccountId ||
+        snapshot.aiVersion !== connection.aiVersion ||
+        snapshot.connectionVersion !== connection.connectionVersion ||
+        snapshot.profile?.id !== connection.attendanceId ||
+        snapshot.profile?.revision !== connection.profileRevision
+      )
+        throw new Error('A conexão mudou. Atualize a página antes de ativar.');
+      const account =
+        snapshot.access?.channels?.[channel]?.account_label ||
+        access.channels[channel].account_label ||
+        channelNames[channel];
       reviewId = snapshot.review?.id;
       if (!reviewId || snapshot.review?.channel !== channel)
         throw new Error('Não foi possível confirmar a conta deste canal.');
@@ -526,7 +496,13 @@ async function operateChannel(channel: SupportedChannel) {
       await apiFetch(endpoint, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
-        body: JSON.stringify({ channel, enabled, reviewId }),
+        body: JSON.stringify({
+          channelAccountId: connection.channelAccountId,
+          enabled,
+          expectedConnectionVersion: connection.connectionVersion,
+          expectedAiVersion: connection.aiVersion,
+          ...(reviewId ? { reviewId } : {}),
+        }),
       }),
     );
     if (isCurrent()) announce(enabled ? 'IA ativada.' : 'IA pausada.');

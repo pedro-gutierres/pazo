@@ -2,15 +2,13 @@ import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../
 import { logError } from '../../shared/log';
 import type { Env } from '../../shared/types';
 import { splitInstagramText } from '../instagram/instagram';
-import { connectedInstagramForConversation } from '../instagram/instagram-accounts-repo';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
-import { getActiveTenantWhatsApp } from '../whatsapp/whatsapp-accounts-repo';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import {
   businessNoticeConversation,
-  channelAccountExternalId,
   saveBusinessNoticeOutbound,
 } from './channel-conversations-repo';
+import { loadConversationConnection } from './connection';
 import { instagramTransport, whatsappTransport } from './transport';
 
 // Aviso do negócio enviado fora do motor de resposta (ex.: orçamento respondido pelo dono). A IA
@@ -77,21 +75,20 @@ async function sendWhatsAppNotice(
   conversation: NoticeConversation,
   text: string,
 ) {
-  const tenant = await getActiveTenantWhatsApp(env.DB, tenantId);
-  const whatsapp = tenant?.active === 1 ? tenant.whatsapp : null;
-  const accountId = await channelAccountExternalId(
-    env.DB,
+  const connection = await loadConversationConnection(env.DB, {
     tenantId,
-    conversation.channel_account_id,
-  );
+    conversationId: conversation.id,
+    channel: 'whatsapp',
+    expectedAccountId: conversation.channel_account_id,
+  });
+  if (connection?.channel !== 'whatsapp') return null;
+  const whatsapp = connection.whatsapp;
+  const accountId = connection.externalAccountId;
   const recipient =
     conversation.wa_contact_bsuid ??
     conversation.wa_contact_phone ??
     conversation.external_contact_id;
   if (
-    !whatsapp ||
-    !accountId ||
-    accountId !== whatsapp.phone_number_id ||
     whatsapp.health_status === 'disconnected' ||
     (whatsapp.connection_mode && !whatsappContactPhone(recipient) && !whatsappBsuid(recipient))
   ) {
@@ -112,12 +109,14 @@ async function sendInstagramNotice(
   conversation: NoticeConversation,
   text: string,
 ) {
-  const account = await connectedInstagramForConversation(
-    env.DB,
+  const connection = await loadConversationConnection(env.DB, {
     tenantId,
-    conversation.channel_account_id,
-  );
-  if (!account) return null;
+    conversationId: conversation.id,
+    channel: 'instagram',
+    expectedAccountId: conversation.channel_account_id,
+  });
+  if (connection?.channel !== 'instagram') return null;
+  const account = connection.instagram;
   const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
   if (!token) return null;
   const sent: Array<{ id: string; text: string }> = [];

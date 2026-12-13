@@ -2,6 +2,10 @@
 
 Comece pelo [`README.md`](../README.md) (setup e comandos) e pelo [`AGENTS.md`](../AGENTS.md) (mapa de domínios, regras e fluxo de trabalho).
 
+## Produto e experiência
+
+- [Diagnóstico, pilotos, evidências e decisões de produto](produto/README.md)
+
 ## Arquitetura e contratos
 
 - [Arquitetura e Contratos Operacionais](architecture.md) — fluxo ponta a ponta de mensagens, canais, banco de dados e convenções de formulários.

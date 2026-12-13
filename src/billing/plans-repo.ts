@@ -80,7 +80,7 @@ export async function getBillingTenantById(
     active_people_count: 0,
     catalog: [],
     catalog_snapshot: '[]',
-    channels: {},
+    account_settings: {},
     channels_snapshot: '[]',
     addons: [],
     addons_snapshot: '[]',

@@ -86,8 +86,8 @@ export interface Env {
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
 }
 
-// Uma mensagem recebida do contato, já "limpa", que viaja pela fila.
-export interface InboundJob {
+// Payload externo normalizado de uma mensagem recebida do WhatsApp antes de resolver a conta interna.
+export interface WhatsAppInboundMessage {
   channel?: 'whatsapp';
   wabaId?: string;
   phoneNumberId: string; // número do negócio que recebeu (chave de roteamento)
@@ -102,6 +102,21 @@ export interface InboundJob {
   mimeType?: string; // mime type informado no webhook
   timestamp?: number;
   referral?: WhatsAppReferral;
+}
+
+/** Referência interna de conexão propagada entre webhook, fila e entrega (nunca guarda token/PIN). */
+export interface ChannelConnectionRef {
+  tenantId: string;
+  channelAccountId: number;
+  connectionVersion: number;
+  channel: SupportedChannel;
+}
+
+// Uma mensagem recebida do contato, já "limpa", que viaja pela fila.
+export interface InboundJob extends WhatsAppInboundMessage {
+  tenantId?: string;
+  channelAccountId?: number;
+  connectionVersion?: number;
   traceId?: string;
 }
 
@@ -119,6 +134,9 @@ export interface WhatsAppReplyJob {
   channel?: 'whatsapp';
   kind: 'reply';
   tenantId: string;
+  channelAccountId?: number;
+  connectionVersion?: number;
+  aiVersion?: number;
   conversationId: string;
   triggerMessageId: number;
   phoneNumberId: string;
@@ -147,11 +165,9 @@ export interface InstagramMessage {
   unsent?: true;
 }
 
-export interface InstagramConnectionRef {
-  tenantId: string;
-  channelAccountId: number;
-  connectionVersion: number;
-}
+export type InstagramConnectionRef = Omit<ChannelConnectionRef, 'channel'> & {
+  channel?: 'instagram';
+};
 
 export type InstagramInboundJob = InstagramMessage & InstagramConnectionRef & { traceId?: string };
 
@@ -162,6 +178,7 @@ export interface InstagramReplyJob extends InstagramConnectionRef {
   triggerMessageId: number;
   externalAccountId: string;
   externalContactId: string;
+  aiVersion?: number;
   traceId?: string;
 }
 
@@ -236,9 +253,9 @@ export interface Tenant {
   active_people_count: number;
   /** Snapshot JSON cru de `catalog_items` para travas otimistas no SQL. */
   catalog_snapshot: string;
-  /** Configurações de canal e seleção de regra, lidas junto com o negócio. */
-  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>;
-  /** Snapshot JSON das configurações por canal para travas otimistas no SQL. */
+  /** Configurações de transporte por conta (`channel_settings`), lidas junto com o negócio. */
+  account_settings: Record<number, ChannelAccountSettings>;
+  /** Snapshot JSON das configurações de transporte por conta para travas otimistas no SQL. */
   channels_snapshot: string;
   /** Configuração comum usada na resposta e na revisão de ativação. */
   attendance_settings_snapshot?: string | null;
@@ -262,7 +279,7 @@ export type TenantRow = Omit<
   | 'catalog'
   | 'catalog_snapshot'
   | 'active_people_count'
-  | 'channels'
+  | 'account_settings'
   | 'channels_snapshot'
   | 'attendance_settings_snapshot'
   | 'attendance_selection_snapshot'
@@ -277,6 +294,7 @@ export interface WorkspaceSummary {
   id: string;
   slug: string;
   name: string;
+  public_name?: string | null;
   preset_id?: PresetId;
   vertical?: VerticalId;
   niche_template?: string | null;
@@ -391,15 +409,22 @@ export interface CatalogItem {
   fulfillment?: string;
   /** Perguntas de coleta do serviço sob orçamento (vertical `quotes`). */
   questions?: string[];
+  /** Chave estável da sugestão do pacote de ramo quando o item nasceu de uma sugestão. */
+  suggestion_key?: string;
 }
 
 export type StoredCatalogItem = CatalogItem & { id: string };
 
+export interface ChannelAccountSettings {
+  channelAccountId: number;
+  typing_indicator: boolean;
+  revision: number | null;
+}
+
 export interface ChannelAttendanceConfig {
-  rule_id?: string;
-  allow_catalog_actions?: boolean;
+  channelAccountId?: number;
   typing_indicator?: boolean;
-  typing_indicator_phone_id?: string;
+  revision?: number | null;
 }
 
 export type BusinessTeamStructure = 'solo' | 'team';
@@ -420,6 +445,8 @@ export interface BotConfig {
   business_description?: string;
   team_structure?: BusinessTeamStructure;
   solo_identity_mode?: SoloIdentityMode;
+  presentation_person_id?: number | null;
+  responsible_person_id?: number | null;
   offerings?: BusinessOffering[];
   service_location_details?: string;
   /** Área de entrega, prazo e frete dos produtos físicos. */

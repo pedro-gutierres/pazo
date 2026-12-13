@@ -4,6 +4,7 @@ const activeConnection = `t.active=1 AND w.connection_mode='coexistence'
 const coexistenceFrom = 'whatsapp_accounts w JOIN tenants t ON t.id=w.tenant_id';
 
 export interface WhatsAppCoexistenceConnection {
+  channel_account_id: number;
   tenant_id: string;
   generation: number;
   phone_number_id: string;
@@ -15,12 +16,17 @@ export interface WhatsAppCoexistenceConnection {
 export type WhatsAppSyncKind = 'history' | 'smb_app_state_sync';
 export type WhatsAppImportField = 'history' | 'smb_app_state_sync' | 'smb_message_echoes';
 
-export async function listWhatsAppSyncStatus(db: D1Database, tenantId: string, generation: number) {
+export async function listWhatsAppSyncStatus(
+  db: D1Database,
+  tenantId: string,
+  generation: number,
+  accountId: number,
+) {
   const { results } = await db
     .prepare(
-      'SELECT kind,status,progress FROM whatsapp_sync WHERE tenant_id=?1 AND generation=?2 ORDER BY kind',
+      'SELECT kind,status,progress FROM whatsapp_sync WHERE tenant_id=?1 AND generation=?2 AND channel_account_id=?3 ORDER BY kind',
     )
-    .bind(tenantId, generation)
+    .bind(tenantId, generation, accountId)
     .all<{ kind: string; status: string; progress: number }>();
   return results;
 }
@@ -35,7 +41,7 @@ export async function reconcileWhatsAppSyncStatuses(
     db
       .prepare(`UPDATE whatsapp_sync SET status='canceled',updated_at=?1
       WHERE status IN ('pending','requesting','syncing') AND NOT EXISTS(SELECT 1 FROM ${coexistenceFrom}
-        WHERE w.tenant_id=whatsapp_sync.tenant_id AND w.generation=whatsapp_sync.generation
+        WHERE w.tenant_id=whatsapp_sync.tenant_id AND w.account_id=whatsapp_sync.channel_account_id AND w.generation=whatsapp_sync.generation
           AND ${activeConnection})`)
       .bind(now),
     db
@@ -43,7 +49,7 @@ export async function reconcileWhatsAppSyncStatuses(
       WHERE status='syncing' AND (progress=100 OR (kind='smb_app_state_sync' AND request_id IS NOT NULL))
         AND (kind='history' OR updated_at<=?2)
         AND NOT EXISTS(SELECT 1 FROM whatsapp_import_batches b WHERE b.tenant_id=whatsapp_sync.tenant_id
-          AND b.generation=whatsapp_sync.generation AND b.field=whatsapp_sync.kind AND b.done=0)`)
+          AND b.channel_account_id=whatsapp_sync.channel_account_id AND b.generation=whatsapp_sync.generation AND b.field=whatsapp_sync.kind AND b.done=0)`)
       .bind(now, stateSyncIdleCutoff),
     db
       .prepare(`UPDATE whatsapp_sync SET status='failed',updated_at=?1 WHERE
@@ -54,8 +60,8 @@ export async function reconcileWhatsAppSyncStatuses(
 
 export async function listPendingWhatsAppSyncJobs(db: D1Database, now: number, tenantId?: string) {
   const { results } = await db
-    .prepare(`SELECT s.tenant_id,s.generation,s.kind,w.phone_number_id,w.waba_id,w.access_token_enc
-    FROM whatsapp_sync s JOIN whatsapp_accounts w ON w.tenant_id=s.tenant_id AND w.generation=s.generation
+    .prepare(`SELECT s.tenant_id,s.channel_account_id,s.generation,s.kind,w.phone_number_id,w.waba_id,w.access_token_enc
+    FROM whatsapp_sync s JOIN whatsapp_accounts w ON w.tenant_id=s.tenant_id AND w.account_id=s.channel_account_id AND w.generation=s.generation
       JOIN tenants t ON t.id=w.tenant_id
     WHERE s.status='pending' AND s.deadline>?1 AND s.updated_at<=?1 AND ${activeConnection}
       AND (?2 IS NULL OR s.tenant_id=?2)
@@ -69,14 +75,15 @@ export async function claimWhatsAppSyncJob(
   db: D1Database,
   tenantId: string,
   generation: number,
+  accountId: number,
   kind: WhatsAppSyncKind,
   now: number,
 ): Promise<boolean> {
   const claimed = await db
     .prepare(`UPDATE whatsapp_sync SET status='requesting',updated_at=?4
-      WHERE tenant_id=?1 AND generation=?2 AND kind=?3 AND status='pending' AND deadline>?4
-      AND EXISTS(SELECT 1 FROM ${coexistenceFrom} WHERE w.tenant_id=?1 AND w.generation=?2 AND ${activeConnection})`)
-    .bind(tenantId, generation, kind, now)
+      WHERE tenant_id=?1 AND generation=?2 AND kind=?3 AND channel_account_id=?5 AND status='pending' AND deadline>?4
+      AND EXISTS(SELECT 1 FROM ${coexistenceFrom} WHERE w.tenant_id=?1 AND w.generation=?2 AND w.account_id=?5 AND ${activeConnection})`)
+    .bind(tenantId, generation, kind, now, accountId)
     .run();
   return Boolean(claimed.meta.changes);
 }
@@ -85,6 +92,7 @@ export async function updateWhatsAppSyncJobAfterRequest(
   db: D1Database,
   tenantId: string,
   generation: number,
+  accountId: number,
   kind: WhatsAppSyncKind,
   status: 'syncing' | 'pending' | 'failed',
   requestId: string | null,
@@ -93,8 +101,8 @@ export async function updateWhatsAppSyncJobAfterRequest(
   await db
     .prepare(`UPDATE whatsapp_sync SET status=CASE WHEN status='requesting' THEN ?4 ELSE status END,
       request_id=COALESCE(?5,request_id),updated_at=?6 WHERE tenant_id=?1 AND generation=?2 AND kind=?3
-       AND status NOT IN ('canceled','declined')`)
-    .bind(tenantId, generation, kind, status, requestId, updatedAt)
+       AND channel_account_id=?7 AND status NOT IN ('canceled','declined')`)
+    .bind(tenantId, generation, kind, status, requestId, updatedAt, accountId)
     .run();
 }
 
@@ -104,7 +112,7 @@ export function findActiveWhatsAppCoexistenceConnection(
   phoneNumberId: string,
 ) {
   return db
-    .prepare(`SELECT w.tenant_id,w.generation,w.phone_number_id,w.waba_id,w.access_token_enc,w.connected_at
+    .prepare(`SELECT w.tenant_id,w.account_id AS channel_account_id,w.generation,w.phone_number_id,w.waba_id,w.access_token_enc,w.connected_at
     FROM ${coexistenceFrom} WHERE w.phone_number_id=?1 AND w.waba_id=?2 AND ${activeConnection}`)
     .bind(phoneNumberId, wabaId)
     .first<WhatsAppCoexistenceConnection>();
@@ -116,8 +124,8 @@ export function acceptsWhatsAppHistorySync(
 ) {
   return db
     .prepare(`SELECT 1 AS allowed FROM whatsapp_sync WHERE tenant_id=?1 AND generation=?2
-    AND kind='history' AND status IN ('requesting','syncing','complete','failed')`)
-    .bind(connection.tenant_id, connection.generation)
+    AND channel_account_id=?3 AND kind='history' AND status IN ('requesting','syncing','complete','failed')`)
+    .bind(connection.tenant_id, connection.generation, connection.channel_account_id)
     .first<number>('allowed');
 }
 
@@ -131,9 +139,17 @@ export function updateWhatsAppSyncProgress(
 ) {
   return db
     .prepare(`UPDATE whatsapp_sync SET status=?4,progress=MAX(progress,?5),updated_at=?6
-    WHERE tenant_id=?1 AND generation=?2 AND kind=?3 AND status IN ('requesting','syncing','failed')
-      AND EXISTS(SELECT 1 FROM ${coexistenceFrom} WHERE w.tenant_id=?1 AND w.generation=?2 AND ${activeConnection})`)
-    .bind(connection.tenant_id, connection.generation, kind, status, progress, now)
+    WHERE tenant_id=?1 AND generation=?2 AND kind=?3 AND channel_account_id=?7 AND status IN ('requesting','syncing','failed')
+      AND EXISTS(SELECT 1 FROM ${coexistenceFrom} WHERE w.tenant_id=?1 AND w.generation=?2 AND w.account_id=?7 AND ${activeConnection})`)
+    .bind(
+      connection.tenant_id,
+      connection.generation,
+      kind,
+      status,
+      progress,
+      now,
+      connection.channel_account_id,
+    )
     .run();
 }
 
@@ -175,7 +191,7 @@ export async function insertArchivedWhatsAppMessage(
     .prepare(`INSERT OR IGNORE INTO messages(tenant_id,channel,channel_account_id,conversation_id,
     external_contact_id,direction,external_message_id,wa_message_id,body,status,created_at,wa_origin,wa_reply_to_id)
     SELECT ?1,'whatsapp',?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?13 FROM ${coexistenceFrom}
-    WHERE w.tenant_id=?1 AND w.phone_number_id=?11 AND w.generation=?12 AND ${activeConnection}`)
+    WHERE w.tenant_id=?1 AND w.account_id=?2 AND w.phone_number_id=?11 AND w.generation=?12 AND ${activeConnection}`)
     .bind(
       params.tenantId,
       params.channelAccountId,
@@ -203,10 +219,18 @@ export async function insertWhatsAppHistoryMediaReference(
   caption: string | null,
 ) {
   await db
-    .prepare(`INSERT OR IGNORE INTO whatsapp_history_media(tenant_id,generation,message_id,media_id,media_type,caption)
-    SELECT ?1,?2,?3,?4,?5,?6 FROM ${coexistenceFrom}
-    WHERE w.tenant_id=?1 AND w.generation=?2 AND ${activeConnection}`)
-    .bind(connection.tenant_id, connection.generation, messageId, mediaId, mediaType, caption)
+    .prepare(`INSERT OR IGNORE INTO whatsapp_history_media(tenant_id,generation,message_id,media_id,media_type,caption,channel_account_id)
+    SELECT ?1,?2,?3,?4,?5,?6,?7 FROM ${coexistenceFrom}
+    WHERE w.tenant_id=?1 AND w.generation=?2 AND w.account_id=?7 AND ${activeConnection}`)
+    .bind(
+      connection.tenant_id,
+      connection.generation,
+      messageId,
+      mediaId,
+      mediaType,
+      caption,
+      connection.channel_account_id,
+    )
     .run();
 }
 
@@ -217,10 +241,16 @@ export function findPendingWhatsAppHistoryMedia(
 ) {
   return db
     .prepare(`SELECT p.media_id,p.media_type,p.caption,m.id FROM whatsapp_history_media p
-    JOIN messages m ON m.tenant_id=p.tenant_id AND m.external_message_id=p.message_id AND m.channel='whatsapp'
+    JOIN messages m ON m.tenant_id=p.tenant_id AND m.channel_account_id=p.channel_account_id AND m.external_message_id=p.message_id AND m.channel='whatsapp'
     JOIN channel_accounts a ON a.id=m.channel_account_id AND a.external_account_id=?4
-    WHERE p.tenant_id=?1 AND p.generation=?2 AND p.message_id=?3 AND m.wa_origin IN ('history','business_app') AND m.media_key IS NULL`)
-    .bind(connection.tenant_id, connection.generation, messageId, connection.phone_number_id)
+    WHERE p.tenant_id=?1 AND p.generation=?2 AND p.message_id=?3 AND p.channel_account_id=?5 AND m.wa_origin IN ('history','business_app') AND m.media_key IS NULL`)
+    .bind(
+      connection.tenant_id,
+      connection.generation,
+      messageId,
+      connection.phone_number_id,
+      connection.channel_account_id,
+    )
     .first<{ media_id: string; media_type: string; caption: string | null; id: number }>();
 }
 
@@ -239,7 +269,7 @@ export async function attachMediaToArchivedMessage(
   const updated = await db
     .prepare(`UPDATE messages SET media_key=?3,media_mime=?4,media_type=?5,
     body=COALESCE(?6,body) WHERE id=?1 AND tenant_id=?2 AND EXISTS(SELECT 1 FROM ${coexistenceFrom}
-      WHERE w.tenant_id=?2 AND w.generation=?7 AND ${activeConnection})`)
+      WHERE w.tenant_id=?2 AND w.account_id=messages.channel_account_id AND w.generation=?7 AND ${activeConnection})`)
     .bind(
       params.messageRowId,
       params.tenantId,
@@ -260,9 +290,9 @@ export async function deleteWhatsAppHistoryMediaReference(
 ) {
   await db
     .prepare(
-      'DELETE FROM whatsapp_history_media WHERE tenant_id=?1 AND generation=?2 AND message_id=?3',
+      'DELETE FROM whatsapp_history_media WHERE tenant_id=?1 AND generation=?2 AND message_id=?3 AND channel_account_id=?4',
     )
-    .bind(connection.tenant_id, connection.generation, messageId)
+    .bind(connection.tenant_id, connection.generation, messageId, connection.channel_account_id)
     .run();
 }
 
@@ -277,6 +307,7 @@ export async function insertWhatsAppImportBatch(
   db: D1Database,
   params: {
     objectKey: string;
+    channelAccountId: number;
     tenantId: string;
     generation: number;
     phoneNumberId: string;
@@ -286,8 +317,8 @@ export async function insertWhatsAppImportBatch(
   },
 ) {
   await db
-    .prepare(`INSERT OR IGNORE INTO whatsapp_import_batches(object_key,tenant_id,generation,phone_number_id,waba_id,field,expires_at)
-      VALUES(?1,?2,?3,?4,?5,?6,?7)`)
+    .prepare(`INSERT OR IGNORE INTO whatsapp_import_batches(object_key,tenant_id,generation,phone_number_id,waba_id,field,expires_at,channel_account_id)
+      VALUES(?1,?2,?3,?4,?5,?6,?7,?8)`)
     .bind(
       params.objectKey,
       params.tenantId,
@@ -296,6 +327,7 @@ export async function insertWhatsAppImportBatch(
       params.wabaId,
       params.field,
       params.expiresAt,
+      params.channelAccountId,
     )
     .run();
 }
@@ -320,7 +352,7 @@ export async function upsertWhatsAppCoexistenceContact(
     SELECT ?1,?2,COALESCE((SELECT contact_id FROM whatsapp_contacts WHERE tenant_id=?1 AND phone_number_id=?2
       AND (contact_id=?3 OR contact_id=?10 OR bsuid=?10) ORDER BY (bsuid=?10) DESC,contact_id LIMIT 1),?3),
       ?4,?5,?6,?7,?8,?10 FROM ${coexistenceFrom}
-      WHERE w.tenant_id=?1 AND w.generation=?9 AND ${activeConnection}
+      WHERE w.tenant_id=?1 AND w.phone_number_id=?2 AND w.generation=?9 AND ${activeConnection}
     ON CONFLICT(tenant_id,phone_number_id,contact_id) DO UPDATE SET phone=COALESCE(excluded.phone,whatsapp_contacts.phone),
       name=excluded.name,username=excluded.username,updated_at=excluded.updated_at,removed=excluded.removed,
       bsuid=COALESCE(excluded.bsuid,whatsapp_contacts.bsuid)
@@ -375,12 +407,13 @@ export async function advanceWhatsAppImportBatchPosition(
   leaseToken: string,
   position: number,
 ) {
-  await db
+  const result = await db
     .prepare(
       'UPDATE whatsapp_import_batches SET position=?3 WHERE object_key=?1 AND lease_token=?2',
     )
     .bind(objectKey, leaseToken, position)
     .run();
+  return result.meta.changes === 1;
 }
 
 export async function completeWhatsAppImportBatch(
@@ -388,10 +421,11 @@ export async function completeWhatsAppImportBatch(
   objectKey: string,
   leaseToken: string,
 ) {
-  await db
+  const result = await db
     .prepare('UPDATE whatsapp_import_batches SET done=1 WHERE object_key=?1 AND lease_token=?2')
     .bind(objectKey, leaseToken)
     .run();
+  return result.meta.changes === 1;
 }
 
 export async function releaseWhatsAppImportBatchLease(
@@ -416,7 +450,7 @@ export async function markWhatsAppSyncFailedForBatch(
     .prepare(`UPDATE whatsapp_sync SET status='failed',updated_at=?2
     WHERE status IN ('requesting','syncing') AND EXISTS(SELECT 1 FROM whatsapp_import_batches b
       WHERE b.object_key=?1 AND b.done=0 AND b.tenant_id=whatsapp_sync.tenant_id
-        AND b.generation=whatsapp_sync.generation AND b.field=whatsapp_sync.kind)`)
+        AND b.channel_account_id=whatsapp_sync.channel_account_id AND b.generation=whatsapp_sync.generation AND b.field=whatsapp_sync.kind)`)
     .bind(objectKey, now)
     .run();
 }
@@ -432,7 +466,7 @@ export async function purgeExpiredWhatsAppSignupState(
       .bind(now),
     db.prepare('DELETE FROM whatsapp_pin_limits WHERE window_start<=?1').bind(pinWindowCutoff),
     db.prepare(`DELETE FROM whatsapp_history_media WHERE NOT EXISTS(SELECT 1 FROM ${coexistenceFrom}
-      WHERE w.tenant_id=whatsapp_history_media.tenant_id AND w.generation=whatsapp_history_media.generation
+      WHERE w.tenant_id=whatsapp_history_media.tenant_id AND w.account_id=whatsapp_history_media.channel_account_id AND w.generation=whatsapp_history_media.generation
         AND ${activeConnection})`),
   ]);
 }
@@ -478,22 +512,36 @@ export async function searchActiveWhatsAppContacts(
   return results;
 }
 
-export function findConnectedWhatsAppPhoneNumberId(db: D1Database, tenantId: string) {
-  return db
-    .prepare(`SELECT w.phone_number_id FROM ${coexistenceFrom}
-    WHERE w.tenant_id=?1 AND t.active=1 AND w.health_status<>'disconnected'`)
-    .bind(tenantId)
-    .first<string>('phone_number_id');
+export async function findConnectedWhatsAppPhoneNumberId(
+  db: D1Database,
+  tenantId: string,
+  channelAccountId?: number,
+) {
+  const { results } = await db
+    .prepare(`SELECT w.account_id, w.phone_number_id FROM ${coexistenceFrom}
+    WHERE w.tenant_id=?1 AND t.active=1 AND w.health_status<>'disconnected'
+      AND (?2 IS NULL OR w.account_id=?2)`)
+    .bind(tenantId, channelAccountId ?? null)
+    .all<{ account_id: number; phone_number_id: string }>();
+  if (results.length > 1) return { status: 'ambiguous' as const };
+  if (!results[0]) return { status: 'not_found' as const };
+  return { status: 'ok' as const, phoneNumberId: results[0].phone_number_id };
 }
 
-export function findActiveWhatsAppContactById(db: D1Database, tenantId: string, contactId: string) {
-  return db
+export async function findActiveWhatsAppContactById(
+  db: D1Database,
+  tenantId: string,
+  contactId: string,
+  channelAccountId?: number,
+) {
+  const { results } = await db
     .prepare(`SELECT c.contact_id,c.name,c.username,c.phone_number_id,c.phone,c.bsuid FROM whatsapp_contacts c
     JOIN whatsapp_accounts w ON w.tenant_id=c.tenant_id AND w.phone_number_id=c.phone_number_id
     JOIN tenants t ON t.id=w.tenant_id
-    WHERE c.tenant_id=?1 AND c.contact_id=?2 AND c.removed=0 AND ${activeConnection}`)
-    .bind(tenantId, contactId)
-    .first<{
+    WHERE c.tenant_id=?1 AND c.contact_id=?2 AND c.removed=0 AND ${activeConnection}
+      AND (?3 IS NULL OR w.account_id=?3)`)
+    .bind(tenantId, contactId, channelAccountId ?? null)
+    .all<{
       contact_id: string;
       name: string | null;
       phone_number_id: string;
@@ -501,4 +549,7 @@ export function findActiveWhatsAppContactById(db: D1Database, tenantId: string, 
       bsuid: string | null;
       username: string | null;
     }>();
+  if (results.length > 1) return { status: 'ambiguous' as const };
+  if (!results[0]) return { status: 'not_found' as const };
+  return { status: 'ok' as const, contact: results[0] };
 }

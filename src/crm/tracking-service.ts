@@ -2,26 +2,21 @@ import {
   decryptEncryptedTenantTokenForEnv,
   encryptTenantTokenForEnv,
   isEncryptedTenantToken,
-  resolveTenantAccessToken,
 } from '../account';
-import { instagramAccountForWorkspace } from '../channels';
 import { AppError } from '../shared/errors';
 import type { Env, Tenant } from '../shared/types';
-import { logError } from '../shared/log';
 import {
   buildMetaPayload,
   processIntegrationDeliveries,
   startIntegrationDeliveries,
 } from './integration-deliveries';
-import { metaEventsPermission, readCustomPixel, requestChannelDataset } from './meta-dataset';
+import { evaluateConnectionTracking, readCustomPixel, summarizeChannelState } from './meta-dataset';
 import {
   defaultCapiEvents,
   trackingWebhookEvents,
   type CapiEvents,
   type CapiTestInput,
   type ConversionInput,
-  type MetaChannel,
-  type MetaChannelState,
   type TextTrackingRule,
   type TrackingConfigPatchInput,
   type WorkspaceTrackingConfig,
@@ -35,14 +30,15 @@ import {
   insertWorkspaceWebhook,
   instagramCapiTestConversation,
   integrationDelivery,
+  listConnectedTrackingAccounts,
   listWorkspaceWebhooks,
   recentIntegrationDeliveries,
-  saveChannelDataset,
   trackingConfig,
   updateTrackingConfig,
   updateWorkspaceWebhook,
   whatsappCapiTestConversation,
   workspaceWebhook,
+  type ConnectionTrackingToggle,
   type TrackingConfigChange,
   type TrackingConfigColumn,
 } from './tracking-settings-repo';
@@ -113,85 +109,6 @@ function publicTrackingConfig(config: WorkspaceTrackingConfig | null) {
   };
 }
 
-interface ChannelConnection {
-  account: string;
-  token: string;
-}
-
-/** Conta conectada do canal e a chave que fala com a Meta por ela (a mesma das mensagens). */
-async function channelConnection(
-  env: Env,
-  tenant: Tenant,
-  channel: MetaChannel,
-): Promise<ChannelConnection | null> {
-  if (channel === 'whatsapp') {
-    const account = tenant.whatsapp;
-    const waba = account?.waba_id?.trim();
-    const token = waba ? await resolveTenantAccessToken(account, env) : null;
-    return waba && token ? { account: waba, token } : null;
-  }
-  const account = await instagramAccountForWorkspace(env.DB, tenant.id);
-  if (account?.status !== 'connected') return null;
-  const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
-  return token ? { account: account.external_account_id, token } : null;
-}
-
-/**
- * Situação de um canal na tela. Com a permissão em dia e sem pixel próprio, já pede à Meta o
- * conjunto de dados da conexão, para o primeiro aviso não esperar por isso.
- */
-async function metaChannelState(
-  env: Env,
-  tenant: Tenant,
-  channel: MetaChannel,
-  config: WorkspaceTrackingConfig | null,
-): Promise<MetaChannelState> {
-  const enabled =
-    (channel === 'whatsapp' ? config?.meta_whatsapp_enabled : config?.meta_instagram_enabled) !== 0;
-  if (!enabled) return { enabled, status: 'off' };
-  const connection = await channelConnection(env, tenant, channel);
-  if (!connection) return { enabled, status: 'not_connected' };
-  if (config?.meta_custom_dataset_id) return { enabled, status: 'ready' };
-  const permission = await metaEventsPermission(env, channel, connection.token);
-  if (permission === 'missing') return { enabled, status: 'needs_reconnect' };
-  const saved =
-    channel === 'whatsapp'
-      ? config?.meta_whatsapp_dataset_account
-      : config?.meta_instagram_dataset_account;
-  if (permission === 'granted' && saved !== connection.account) {
-    await ensureChannelDataset(env, tenant.id, channel, connection);
-  }
-  return { enabled, status: 'ready' };
-}
-
-async function ensureChannelDataset(
-  env: Env,
-  tenantId: string,
-  channel: MetaChannel,
-  connection: ChannelConnection,
-) {
-  try {
-    const dataset = await requestChannelDataset(
-      env,
-      connection.account,
-      connection.token,
-      fetch,
-      AbortSignal.timeout(8_000),
-    );
-    if (dataset.ok) {
-      await saveChannelDataset(env.DB, tenantId, channel, connection.account, dataset.id);
-    } else {
-      logError('META_DATASET_UNAVAILABLE', {
-        tenant_id: tenantId,
-        channel,
-        details: { status: dataset.status, error: dataset.error },
-      });
-    }
-  } catch (error) {
-    logError('META_DATASET_UNAVAILABLE', { tenant_id: tenantId, channel, error });
-  }
-}
-
 function publicWebhook(webhook: WorkspaceWebhook) {
   return {
     id: webhook.id,
@@ -248,18 +165,20 @@ export async function listPublicWorkspaceWebhooks(db: D1Database, tenantId: stri
 }
 
 export async function getTrackingState(env: Env, tenant: Tenant) {
-  const [config, hooks, deliveries] = await Promise.all([
+  const [config, hooks, deliveries, accountRows] = await Promise.all([
     trackingConfig(env.DB, tenant.id),
     listWorkspaceWebhooks(env.DB, tenant.id),
     recentIntegrationDeliveries(env.DB, tenant.id),
+    listConnectedTrackingAccounts(env.DB, tenant.id),
   ]);
-  const [whatsapp, instagram] = await Promise.all([
-    metaChannelState(env, tenant, 'whatsapp', config),
-    metaChannelState(env, tenant, 'instagram', config),
-  ]);
+  const connections = await evaluateConnectionTracking(env, tenant.id, accountRows, config);
   return {
     ...publicTrackingConfig(config),
-    channels: { whatsapp, instagram },
+    channels: {
+      whatsapp: summarizeChannelState(connections, 'whatsapp'),
+      instagram: summarizeChannelState(connections, 'instagram'),
+    },
+    connections,
     webhooks: hooks.map(publicWebhook),
     deliveries: deliveries.deliveries,
     deliveries_total: deliveries.total,
@@ -324,11 +243,24 @@ export async function patchTrackingConfig(
   } else if (body.custom_pixel) {
     changes.push(...(await customPixelChanges(env, tenant.id, body.custom_pixel)));
   }
+  const connectionToggles: ConnectionTrackingToggle[] = (body.connections ?? []).map((item) => ({
+    channelAccountId: item.channel_account_id,
+    enabled: toggle(item.enabled),
+  }));
   if (body.capi_events) set('capi_events_json', JSON.stringify(body.capi_events), true);
   if (body.text_rules) {
     set('text_rules_json', JSON.stringify(normalizeTrackingRules(body.text_rules)));
   }
-  await updateTrackingConfig(env.DB, tenant.id, changes);
+  try {
+    await updateTrackingConfig(env.DB, tenant.id, changes, connectionToggles);
+  } catch (error) {
+    if (!String(error).includes('CRM_EDIT_CONFLICT')) throw error;
+    throw new AppError(
+      409,
+      undefined,
+      'Confira a conta em Conexões antes de mudar o envio de eventos.',
+    );
+  }
   return getTrackingState(env, tenant);
 }
 
@@ -397,7 +329,12 @@ export async function sendCapiTest(
   const eventId = 'pazo_evt_test_' + crypto.randomUUID();
   const eventTime = Math.floor(Date.now() / 1000);
   if (channel === 'instagram') {
-    const conversation = await instagramCapiTestConversation(env.DB, tenant.id, id);
+    const conversation = await instagramCapiTestConversation(
+      env.DB,
+      tenant.id,
+      id,
+      body.channel_account_id,
+    );
     if (!conversation) {
       return {
         status: 404,
@@ -411,14 +348,25 @@ export async function sendCapiTest(
       channel,
       'LeadSubmitted',
       eventId,
-      { channel, eventTime, testCode, ...conversation },
+      {
+        channel,
+        eventTime,
+        testCode,
+        igSid: conversation.igSid,
+        instagramAccountId: conversation.instagramAccountId,
+      },
       id,
     );
   }
-  const wabaId = tenant.whatsapp?.waba_id ?? null;
-  if (!wabaId) throw new TrackingInputError('Conecte o WhatsApp antes de testar.');
-  const conversation = await whatsappCapiTestConversation(env.DB, tenant.id, id);
+  const conversation = await whatsappCapiTestConversation(
+    env.DB,
+    tenant.id,
+    id,
+    body.channel_account_id,
+  );
   if (!conversation) return { status: 404, body: { error: 'Conversa não encontrada.' } };
+  const wabaId = conversation.waba_id ?? null;
+  if (!wabaId) throw new TrackingInputError('Conecte o WhatsApp antes de testar.');
   const data = {
     channel,
     eventTime,

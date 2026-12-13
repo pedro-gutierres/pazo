@@ -112,12 +112,56 @@ export function catalogPending(item: CatalogItem): string[] {
   return missing;
 }
 
+/** Códigos estáveis das pendências de um item do catálogo (sem comparar textos traduzidos). */
+export function catalogPendingCodes(item: CatalogItem): string[] {
+  const hasText = (value: unknown) => typeof value === 'string' && Boolean(value.trim());
+  if (item.vertical === 'quotes') {
+    return item.price_type === 'from' && !readCatalogPrice(item) ? ['price'] : [];
+  }
+  if (item.vertical === 'orders') {
+    const codes: string[] = [];
+    if (!hasText(item.name)) codes.push('name');
+    if (
+      item.price_type !== 'by_option' &&
+      item.price_type !== 'quote' &&
+      item.pricing !== 'free' &&
+      !readCatalogPrice(item)
+    ) {
+      codes.push('price');
+    }
+    return codes;
+  }
+  if (item.kind && item.kind !== 'service') {
+    const codes: string[] = [];
+    if (!hasText(item.name)) codes.push('name');
+    if (item.kind !== 'physical' && item.kind !== 'digital') codes.push('kind');
+    if (!hasText(item.note)) codes.push('note');
+    if (item.pricing !== 'paid' && item.pricing !== 'free') codes.push('pricing');
+    if (item.pricing !== 'free' && !readCatalogPrice(item)) codes.push('price');
+    if (item.no_checkout_url === true) {
+      if (!hasText(item.payment_instructions)) codes.push('payment_instructions');
+    } else if (!ruleWebUrl(item.checkout_url)) {
+      codes.push('checkout_url');
+    }
+    if (item.kind === 'digital' && !hasText(item.fulfillment)) codes.push('fulfillment');
+    return codes;
+  }
+  const codes: string[] = [];
+  if (!hasText(item.name)) codes.push('name');
+  if (durationMinutes(item.duration) === null) codes.push('duration');
+  if (item.modality !== 'presencial' && item.modality !== 'online' && item.modality !== 'ambos')
+    codes.push('modality');
+  if (!item.pricing) codes.push('pricing');
+  if (item.pricing === 'paid' && !readCatalogPrice(item)) codes.push('price');
+  return codes;
+}
+
 /** Valor do sinal do serviço em centavos, só com preço fixo; `null` sem sinal. */
 export function serviceDepositCents(item: CatalogItem): number | null {
   if ((item.kind && item.kind !== 'service') || item.pricing !== 'paid') return null;
   if (item.price_type && item.price_type !== 'fixed') return null;
   const percent = Math.min(100, item.deposit_percent ?? 0);
-  const price = item.price_cents;
+  const price = readCatalogPrice(item)?.cents;
   if (percent <= 0 || typeof price !== 'number' || price <= 0) return null;
   return Math.max(1, Math.round((price * percent) / 100));
 }
@@ -125,10 +169,16 @@ export function serviceDepositCents(item: CatalogItem): number | null {
 export function serviceAdvancePayment(item: CatalogItem) {
   if ((item.kind && item.kind !== 'service') || item.pricing !== 'paid' || !item.deposit_percent)
     return;
+  if (item.price_type && item.price_type !== 'fixed') return;
+  const depositCents = serviceDepositCents(item);
+  const formatted =
+    depositCents !== null
+      ? ` (${formatCatalogPrice({ price_cents: depositCents, currency: item.currency ?? 'BRL' })})`
+      : '';
   return [
     item.deposit_percent >= 100
-      ? 'Pagamento antecipado.'
-      : `Sinal de ${item.deposit_percent}% do preço para reservar.`,
+      ? `Pagamento antecipado${formatted}.`
+      : `Sinal de ${item.deposit_percent}% do preço para reservar${formatted}.`,
     Array.isArray(item.payment_methods) && item.payment_methods.length
       ? 'Formas de pagamento: ' + item.payment_methods.join(', ') + '.'
       : '',

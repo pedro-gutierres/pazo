@@ -1,4 +1,18 @@
+import type { WorkspaceAccess } from '../../account/workspace-contract';
+import { BUSINESS_PRESETS, offerPageVocabulary } from '../../shared/business-presets';
+import type { SupportedChannel } from '../../shared/types';
 import { Badge } from '../components';
+
+export type ReadinessBlocker = WorkspaceAccess['channels'][SupportedChannel]['blockers'][number];
+export type ReadinessAction = { label: string; tab: string; focus: string };
+
+/** Pedidos e Orçamentos só atendem com a própria página de ofertas preenchida. */
+export function ownOffersWords(access: WorkspaceAccess | null) {
+  if (!access?.preset_id) return null;
+  if (access.vertical !== 'orders' && access.vertical !== 'quotes') return null;
+  const page = BUSINESS_PRESETS[access.preset_id].offerPages[0]?.page;
+  return page ? offerPageVocabulary(access.preset_id, page, access.niche_template) : null;
+}
 
 export type AttendanceReadinessRow = {
   key: string;

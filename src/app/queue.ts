@@ -11,6 +11,7 @@ import { startIntegrationDeliveries } from '../crm';
 import { logError } from '../shared/log';
 import type { Env, QueueJob } from '../shared/types';
 import { registeredAttendance } from './attendance-registration';
+import { loadEffectiveAccountAttendance } from './connection-impact';
 import { getTenantById } from './tenant-repo';
 import { resolveCalendarBusy } from './integrations-calendar';
 import { resolveOnlinePayment } from './online-payments';
@@ -18,13 +19,15 @@ import { commercialAccess } from './workspace-readiness';
 
 const pipelineRuntime = {
   loadTenant: getTenantById,
+  loadAttendance: loadEffectiveAccountAttendance,
   canOperate: (
     tenant: Parameters<typeof commercialAccess>[0],
     now: number,
     channel: Parameters<typeof commercialAccess>[2],
     instagram: Parameters<typeof commercialAccess>[3],
     rule: Parameters<typeof commercialAccess>[4],
-  ) => commercialAccess(tenant, now, channel, instagram, rule).can_operate,
+    whatsapp?: Parameters<typeof commercialAccess>[5],
+  ) => commercialAccess(tenant, now, channel, instagram, rule, whatsapp).can_operate,
   resolveRegistered: registeredAttendance,
   resolveOnlinePayment: resolveOnlinePayment,
   resolveCalendarBusy: resolveCalendarBusy,

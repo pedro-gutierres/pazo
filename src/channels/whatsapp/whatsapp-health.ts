@@ -111,7 +111,7 @@ export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
       idempotencyKey: (claude ? 'attendance-claude/' : 'whatsapp-health/') + alert.id,
       html: claude
         ? `<p>O atendimento automático de <strong>${escapeHtml(alert.workspace_name)}</strong> está enviando uma resposta temporária após falhas consecutivas. Uma nova tentativa será feita após 15 minutos, quando chegar uma mensagem.</p>`
-        : `<p>O WhatsApp do negócio <strong>${escapeHtml(alert.workspace_name)}</strong> foi desconectado.</p>
+        : `<p>O WhatsApp${alert.account_label ? ' ' + escapeHtml(alert.account_label) : ''} do negócio <strong>${escapeHtml(alert.workspace_name)}</strong> foi desconectado.</p>
         <p><a href="https://pazo.dev${path}">Abrir configurações do WhatsApp</a></p>`,
     });
     if (result.success) {

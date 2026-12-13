@@ -23,8 +23,8 @@ function saveStatus({ draft, dirty, error }: BusinessScreenState) {
   return dirty ? 'Há alterações ainda não salvas.' : 'Tudo certo por aqui.';
 }
 
-function SaveBar({ state }: { state: BusinessScreenState }) {
-  const { saving, error } = state;
+function SaveBar({ state, onReload }: { state: BusinessScreenState; onReload?: () => void }) {
+  const { saving, error, conflict } = state;
   const status = saveStatus(state);
   return (
     <div
@@ -38,9 +38,16 @@ function SaveBar({ state }: { state: BusinessScreenState }) {
       >
         {status}
       </p>
-      <Button id="btnSaveBusinessConfig" type="submit" variant="primary" disabled={saving}>
-        {saving ? 'Salvando…' : 'Salvar configurações'}
-      </Button>
+      <div class="flex flex-wrap items-center gap-2">
+        {conflict && onReload && (
+          <Button id="btnReloadBusinessConfig" type="button" variant="secondary" onClick={onReload}>
+            Recarregar dados
+          </Button>
+        )}
+        <Button id="btnSaveBusinessConfig" type="submit" variant="primary" disabled={saving}>
+          {saving ? 'Salvando…' : 'Salvar configurações'}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -102,6 +109,23 @@ export function BusinessSettingsScreen({
         />
       )}
       <BusinessOperationSection state={state} actions={actions} />
+      {meta.presetId === 'link_sales' && draft.team !== 'team' && actions.onAddPerson && (
+        <PanelSection
+          title="Equipe"
+          help="Trabalha com mais alguém neste negócio? Adicione a primeira pessoa para liberar a aba Equipe."
+          data-business-card="add-person"
+        >
+          <div>
+            <Button
+              id="btnAddFirstPersonFromSettings"
+              type="button"
+              onClick={(event) => actions.onAddPerson?.(event.currentTarget)}
+            >
+              Adicionar pessoa
+            </Button>
+          </div>
+        </PanelSection>
+      )}
       {actions.onToggleAddon && (
         <BusinessToolsSection
           addons={state.meta.addons ?? []}
@@ -111,7 +135,7 @@ export function BusinessSettingsScreen({
           onOpenConnections={() => actions.onOpenConnections?.()}
         />
       )}
-      <SaveBar state={state} />
+      <SaveBar state={state} onReload={actions.onReload} />
     </form>
   );
 }

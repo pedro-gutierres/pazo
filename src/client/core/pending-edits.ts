@@ -1,0 +1,165 @@
+import { signal } from '@preact/signals';
+
+export type PendingEditEntry = {
+  /** Chave única desta ficha/edição enquanto montada. */
+  id: string;
+  /** Aba ou tela onde a edição mora (ex.: 'workspace-settings', 'servicos'). */
+  screenKey: string;
+  /** Nome legível da seção para o diálogo de confirmação. */
+  sectionLabel: string;
+  /** Identificador do negócio capturado ao abrir a edição. */
+  workspaceSlug: string;
+  /** Nome do negócio exibido na pergunta de saída. */
+  workspaceName?: () => string | undefined;
+  /** Indica se há mudanças não salvas. */
+  isDirty: () => boolean;
+  /** Indica se há gravação em curso (aguarda terminar antes de sair). */
+  isSaving?: () => boolean;
+  /** Indica se a pessoa tem permissão para salvar e se o rascunho é válido para “Salvar e sair”. */
+  canSave?: () => boolean;
+  /** Salva o rascunho; devolve true apenas quando salvo sem erro/conflito. */
+  save: () => Promise<boolean>;
+  /** Descarta alterações locais em memória. */
+  discard: () => void;
+  /** Se true, sair da aba também pede confirmação; se false, só ao trocar de negócio/conta/recarregar. */
+  guardTabChange?: boolean;
+};
+
+export type PendingEditPrompt = {
+  title: string;
+  sectionLabel: string;
+  canSave: boolean;
+  saving: boolean;
+  error: string;
+  resolve: (choice: 'stay' | 'discard' | 'save') => void;
+};
+
+const entries: PendingEditEntry[] = [];
+let resolutionInFlight: Promise<boolean> | null = null;
+let beforeUnloadBound = false;
+
+export const pendingEditPrompt = signal<PendingEditPrompt | null>(null);
+
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+  if (!hasPendingEdits()) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+function syncBeforeUnload() {
+  if (typeof window === 'undefined') return;
+  const active = entries.length > 0;
+  if (active && !beforeUnloadBound) {
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    beforeUnloadBound = true;
+  } else if (!active && beforeUnloadBound) {
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    beforeUnloadBound = false;
+  }
+}
+
+/** Registra uma edição aberta; devolve a função para remover ao desmontar. */
+export function registerPendingEdit(entry: PendingEditEntry): () => void {
+  const index = entries.findIndex((item) => item.id === entry.id);
+  if (index >= 0) entries[index] = entry;
+  else entries.push(entry);
+  syncBeforeUnload();
+  return () => {
+    const idx = entries.findIndex((item) => item.id === entry.id);
+    if (idx >= 0) entries.splice(idx, 1);
+    syncBeforeUnload();
+  };
+}
+
+/** Lista entradas sujas na ordem em que foram abertas, filtradas pelo escopo da saída. */
+export function dirtyPendingEdits(scope?: {
+  leavingWorkspace?: boolean;
+  leavingTab?: string;
+}): PendingEditEntry[] {
+  return entries.filter((entry) => {
+    if (!entry.isDirty() && !entry.isSaving?.()) return false;
+    if (scope?.leavingWorkspace) return true;
+    if (scope?.leavingTab) {
+      return entry.guardTabChange === true && entry.screenKey === scope.leavingTab;
+    }
+    return true;
+  });
+}
+
+export function hasPendingEdits(scope?: {
+  leavingWorkspace?: boolean;
+  leavingTab?: string;
+}): boolean {
+  return dirtyPendingEdits(scope).length > 0;
+}
+
+/** Limpa todos os registros (usado ao encerrar a sessão ou revogar acesso). */
+export function clearAllPendingEdits() {
+  entries.length = 0;
+  pendingEditPrompt.value = null;
+  syncBeforeUnload();
+}
+
+function askUserForEntry(entry: PendingEditEntry): Promise<'stay' | 'discard' | 'save'> {
+  return new Promise((resolve) => {
+    const businessName = entry.workspaceName?.()?.trim();
+    const title = businessName
+      ? `Sair de ${businessName} sem salvar?`
+      : 'Sair sem salvar as alterações?';
+    pendingEditPrompt.value = {
+      title,
+      sectionLabel: entry.sectionLabel,
+      canSave: entry.canSave ? entry.canSave() : true,
+      saving: Boolean(entry.isSaving?.()),
+      error: '',
+      resolve,
+    };
+  });
+}
+
+/**
+ * Resolve edições pendentes uma a uma na ordem de abertura antes de trocar de negócio,
+ * ir para a conta ou abandonar uma ficha que seria destruída.
+ * Devolve true apenas quando todas forem salvas ou descartadas sem falha.
+ */
+export async function confirmPendingEdits(scope?: {
+  leavingWorkspace?: boolean;
+  leavingTab?: string;
+}): Promise<boolean> {
+  if (resolutionInFlight) return resolutionInFlight;
+  const dirtyList = dirtyPendingEdits(scope);
+  if (dirtyList.length === 0) return true;
+
+  resolutionInFlight = (async () => {
+    try {
+      for (const entry of dirtyList) {
+        // Reconfere pois uma ação anterior pode já ter limpo esta entrada.
+        if (!entry.isDirty() && !entry.isSaving?.()) continue;
+        const choice = await askUserForEntry(entry);
+        if (choice === 'stay') {
+          pendingEditPrompt.value = null;
+          return false;
+        }
+        if (choice === 'discard') {
+          entry.discard();
+          pendingEditPrompt.value = null;
+          continue;
+        }
+        if (choice === 'save') {
+          if (pendingEditPrompt.value) {
+            pendingEditPrompt.value = { ...pendingEditPrompt.value, saving: true, error: '' };
+          }
+          const saved = await entry.save();
+          pendingEditPrompt.value = null;
+          if (!saved || entry.isDirty()) return false;
+        }
+      }
+      return true;
+    } finally {
+      pendingEditPrompt.value = null;
+      resolutionInFlight = null;
+    }
+  })();
+
+  return resolutionInFlight;
+}

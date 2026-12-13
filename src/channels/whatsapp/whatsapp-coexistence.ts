@@ -16,8 +16,6 @@ import {
   deleteWhatsAppImportBatchesByKeys,
   disconnectCoexistenceTenantFromMeta,
   findActiveWhatsAppCoexistenceConnection,
-  findActiveWhatsAppContactById,
-  findConnectedWhatsAppPhoneNumberId,
   findPendingWhatsAppHistoryMedia,
   findWhatsAppImportBatchDone,
   insertArchivedWhatsAppMessage,
@@ -31,7 +29,6 @@ import {
   purgeExpiredWhatsAppSignupState,
   reconcileWhatsAppSyncStatuses,
   releaseWhatsAppImportBatchLease,
-  searchActiveWhatsAppContacts,
   updateWhatsAppSyncJobAfterRequest,
   updateWhatsAppSyncProgress,
   upsertWhatsAppCoexistenceContact,
@@ -70,7 +67,12 @@ function address(value: unknown, scopedId: unknown) {
 }
 
 export async function whatsappSyncStatus(db: D1Database, tenant: Tenant) {
-  return listWhatsAppSyncStatus(db, tenant.id, tenant.whatsapp?.generation ?? 0);
+  return listWhatsAppSyncStatus(
+    db,
+    tenant.id,
+    tenant.whatsapp?.generation ?? 0,
+    tenant.whatsapp?.account_id ?? 0,
+  );
 }
 
 export async function processWhatsAppSyncRequests(env: Env, tenantId?: string) {
@@ -82,6 +84,7 @@ export async function processWhatsAppSyncRequests(env: Env, tenantId?: string) {
       env.DB,
       job.tenant_id,
       job.generation,
+      job.channel_account_id,
       job.kind,
       Date.now(),
     );
@@ -117,6 +120,7 @@ export async function processWhatsAppSyncRequests(env: Env, tenantId?: string) {
       env.DB,
       job.tenant_id,
       job.generation,
+      job.channel_account_id,
       job.kind,
       status,
       requestId || null,
@@ -284,7 +288,7 @@ async function attachPendingMedia(env: Env, connection: Connection, id: string) 
       ? providedMime
       : 'application/octet-stream';
   const month = new Date().toISOString().slice(0, 7);
-  const key = `tenants/${connection.tenant_id}/${month}/wa-sync-${row.id}.${mimeToExtension(mime)}`;
+  const key = `tenants/${connection.tenant_id}/${month}/wa-sync-${connection.channel_account_id}-${row.id}.${mimeToExtension(mime)}`;
   const options = { httpMetadata: { contentType: mime } };
   if (media.contentLength !== null) {
     await env.MEDIA_BUCKET.put(key, media.stream, options);
@@ -326,12 +330,13 @@ async function enqueueImport(
   const hash = Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
-  const key = `${importPrefix}${connection.tenant_id}/${connection.generation}/${hash}.json`;
+  const key = `${importPrefix}${connection.tenant_id}/${connection.channel_account_id}/${connection.generation}/${hash}.json`;
   const previous = await findWhatsAppImportBatchDone(env.DB, key);
   if (previous === 1) return;
   if (previous === null) {
     await insertWhatsAppImportBatch(env.DB, {
       objectKey: key,
+      channelAccountId: connection.channel_account_id,
       tenantId: connection.tenant_id,
       generation: connection.generation,
       phoneNumberId: connection.phone_number_id,
@@ -507,7 +512,11 @@ export async function processWhatsAppImport(env: Env, objectKey: string) {
       row.waba_id,
       row.phone_number_id,
     );
-    if (connection?.tenant_id === row.tenant_id && connection.generation === row.generation) {
+    if (
+      connection?.tenant_id === row.tenant_id &&
+      connection.channel_account_id === row.channel_account_id &&
+      connection.generation === row.generation
+    ) {
       const object = await env.MEDIA_BUCKET.get(objectKey);
       if (!object) throw new Error('WA_IMPORT_OBJECT_MISSING');
       const { field, value } = await object.json<{ field: ImportField; value: RecordValue }>();
@@ -522,10 +531,11 @@ export async function processWhatsAppImport(env: Env, objectKey: string) {
       }
     }
     if (next !== null) {
-      await advanceWhatsAppImportBatchPosition(env.DB, objectKey, lease, next);
+      if (!(await advanceWhatsAppImportBatchPosition(env.DB, objectKey, lease, next)))
+        return 'busy';
       await env.WA_IMPORT.send({ objectKey });
     } else {
-      await completeWhatsAppImportBatch(env.DB, objectKey, lease);
+      if (!(await completeWhatsAppImportBatch(env.DB, objectKey, lease))) return 'busy';
       await env.MEDIA_BUCKET.delete(objectKey).catch((error) =>
         logWarn('WA_IMPORT_CLEANUP_PENDING', {
           tenant_id: row.tenant_id,
@@ -557,30 +567,8 @@ export async function purgeWhatsAppSignupData(env: Env) {
   }
 }
 
-export async function searchWhatsAppContacts(db: D1Database, tenantId: string, query: string) {
-  const normalized = query.trim().slice(0, 128);
-  if (normalized.length < 2) return [];
-  return searchActiveWhatsAppContacts(
-    db,
-    tenantId,
-    normalized.replace(/^@/, ''),
-    normalized.replace(/\D/g, ''),
-  );
-}
-
-export async function openWhatsAppPhone(db: D1Database, tenantId: string, phone: string) {
-  const account = await findConnectedWhatsAppPhoneNumberId(db, tenantId);
-  if (!account) return null;
-  return ensureWhatsAppConversation(db, tenantId, account, { address: phone });
-}
-
-export async function openWhatsAppContact(db: D1Database, tenantId: string, contactId: string) {
-  const contact = await findActiveWhatsAppContactById(db, tenantId, contactId);
-  if (!contact) return null;
-  return ensureWhatsAppConversation(db, tenantId, contact.phone_number_id, {
-    address: contact.phone ?? contact.contact_id,
-    bsuid: contact.bsuid,
-    name: contact.name,
-    username: contact.username,
-  });
-}
+export {
+  openWhatsAppContact,
+  openWhatsAppPhone,
+  searchWhatsAppContacts,
+} from './whatsapp-contacts-open';

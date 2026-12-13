@@ -86,45 +86,84 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               const line = channelLine(channel, current, Boolean(state.customPixel));
               const flag =
                 channel === 'whatsapp' ? 'meta_whatsapp_enabled' : 'meta_instagram_enabled';
+              const channelConns = state.connections.filter((c) => c.channel === channel);
               return (
                 <li
                   key={channel}
                   data-channel={channel}
-                  class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line p-4"
+                  class="flex flex-col gap-3 rounded-lg border border-pz-line p-4"
                 >
-                  <div class="flex min-w-0 flex-col gap-1">
-                    <span class="flex items-center gap-2">
-                      <span class={h3}>{channelNames[channel]}</span>
-                      <Badge tone={line.tone} marker>
-                        {line.badge}
-                      </Badge>
-                    </span>
-                    <span class={pz.hint}>{line.text}</span>
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex min-w-0 flex-col gap-1">
+                      <span class="flex items-center gap-2">
+                        <span class={h3}>{channelNames[channel]}</span>
+                        <Badge tone={line.tone} marker>
+                          {line.badge}
+                        </Badge>
+                      </span>
+                      <span class={pz.hint}>{line.text}</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                      {line.action && (
+                        <button
+                          type="button"
+                          class={pz.secondary}
+                          onClick={() => model.openConnection(channel)}
+                        >
+                          {line.action}
+                        </button>
+                      )}
+                      {current.status !== 'not_connected' && channelConns.length <= 1 && (
+                        <label class={check}>
+                          <input
+                            type="checkbox"
+                            name={flag}
+                            role="switch"
+                            class="pz-switch"
+                            checked={current.enabled}
+                            aria-checked={current.enabled}
+                            disabled={loading || state.busy.has('channel-' + channel)}
+                            onChange={(e) =>
+                              void model.setChannel(channel, e.currentTarget.checked)
+                            }
+                          />
+                          <span class="sr-only">Mandar eventos do {channelNames[channel]}</span>
+                        </label>
+                      )}
+                    </div>
                   </div>
-                  <div class="flex items-center gap-3">
-                    {line.action && (
-                      <button
-                        type="button"
-                        class={pz.secondary}
-                        onClick={() => model.openConnection(channel)}
-                      >
-                        {line.action}
-                      </button>
-                    )}
-                    <label class={check}>
-                      <input
-                        type="checkbox"
-                        name={flag}
-                        role="switch"
-                        class="pz-switch"
-                        checked={current.enabled}
-                        aria-checked={current.enabled}
-                        disabled={loading || state.busy.has('channel-' + channel)}
-                        onChange={(e) => void model.setChannel(channel, e.currentTarget.checked)}
-                      />
-                      <span class="sr-only">Mandar eventos do {channelNames[channel]}</span>
-                    </label>
-                  </div>
+                  {channelConns.length > 1 && (
+                    <ul class="m-0 flex list-none flex-col divide-y divide-pz-line border-t border-pz-line p-0 pt-2">
+                      {channelConns.map((conn) => (
+                        <li
+                          key={conn.channel_account_id}
+                          data-tracking-connection={conn.channel_account_id}
+                          class="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-1 last:pb-0"
+                        >
+                          <span class="text-sm font-medium text-pz-ink">{conn.label}</span>
+                          <label class={check}>
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              class="pz-switch"
+                              checked={conn.enabled}
+                              aria-checked={conn.enabled}
+                              disabled={
+                                loading || state.busy.has('conn-' + conn.channel_account_id)
+                              }
+                              onChange={(e) =>
+                                void model.setConnection(
+                                  conn.channel_account_id,
+                                  e.currentTarget.checked,
+                                )
+                              }
+                            />
+                            <span class="sr-only">Mandar eventos de {conn.label}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
@@ -396,6 +435,31 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               </option>
             </select>
           </label>
+          {state.connections.filter((c) => c.channel === state.channel).length > 1 && (
+            <label class={pz.field}>
+              Conexão
+              <select
+                name="channel_account_id"
+                value={state.testAccountId ?? ''}
+                onChange={(e) =>
+                  void model.loadConversations(
+                    state.channel,
+                    e.currentTarget.value ? Number(e.currentTarget.value) : null,
+                  )
+                }
+                data-native=""
+                class={pz.control}
+              >
+                {state.connections
+                  .filter((c) => c.channel === state.channel)
+                  .map((conn) => (
+                    <option key={conn.channel_account_id} value={conn.channel_account_id}>
+                      {conn.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <label class={pz.field}>
             Conversa
             <select

@@ -12,7 +12,9 @@ const connectionMessages: Record<string, string> = {
   canceled: 'Conexão cancelada.',
   unavailable: unavailableMessage,
   select_one: 'Inicie novamente e compartilhe exatamente uma conta profissional do Instagram.',
-  conflict: 'Este perfil já está vinculado ou o negócio já possui outra conta Instagram ativa.',
+  conflict: 'Este perfil já está vinculado a outro negócio.',
+  identity_mismatch:
+    'Você autorizou um perfil diferente do escolhido para reconectar. Para usar outro perfil, clique em Adicionar Instagram.',
   webhook_failed: 'A Meta não confirmou o recebimento de mensagens. Tente conectar novamente.',
   failed: failedMessage,
 };
@@ -113,13 +115,29 @@ export async function loadInstagramStatus() {
   }
 }
 
-async function startConnection(login: InstagramLogin) {
+export type InstagramConnectOptions = {
+  intent?: 'add' | 'reconnect';
+  channelAccountId?: number;
+  expectedConnectionVersion?: number;
+};
+
+export type InstagramDisconnectTarget = {
+  channelAccountId: number;
+  expectedConnectionVersion: number;
+  label?: string;
+};
+
+async function startConnection(login: InstagramLogin, options?: InstagramConnectOptions) {
   if (instagramState.value.busy) return;
   patchState({ busy: true, notice: '' });
   try {
-    const response = await apiFetch(
-      instagramBase + '/connect/start?login=' + encodeURIComponent(login),
-    );
+    const query = new URLSearchParams({ login });
+    if (options?.intent) query.set('intent', options.intent);
+    if (options?.channelAccountId) query.set('channelAccountId', String(options.channelAccountId));
+    if (options?.expectedConnectionVersion !== undefined) {
+      query.set('expectedConnectionVersion', String(options.expectedConnectionVersion));
+    }
+    const response = await apiFetch(`${instagramBase}/connect/start?${query}`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || failedMessage);
     window.location.assign(data.url);
@@ -131,12 +149,15 @@ async function startConnection(login: InstagramLogin) {
   }
 }
 
-async function disconnectInstagram(opener: HTMLButtonElement) {
+async function disconnectInstagram(opener: HTMLButtonElement, target?: InstagramDisconnectTarget) {
   if (instagramState.value.busy) return;
+  const targetLabel = target?.label ? ` (${target.label})` : '';
   await runConfirmedAction(
     {
-      title: 'Desconectar o Instagram?',
-      message: 'O atendimento deste perfil pelo Pazo será interrompido.',
+      title: `Desconectar o Instagram${targetLabel}?`,
+      message: target
+        ? 'As conversas desse perfil saem da lista ativa, sem apagar o histórico. O atendimento dele será interrompido.'
+        : 'O atendimento deste perfil pelo Pazo será interrompido.',
       action: 'Desconectar Instagram',
       danger: true,
       opener,
@@ -144,7 +165,18 @@ async function disconnectInstagram(opener: HTMLButtonElement) {
     async () => {
       patchState({ busy: true });
       try {
-        const response = await apiFetch(instagramBase + '/disconnect', { method: 'POST' });
+        const response = await apiFetch(instagramBase + '/disconnect', {
+          method: 'POST',
+          ...(target
+            ? {
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  channelAccountId: target.channelAccountId,
+                  expectedConnectionVersion: target.expectedConnectionVersion,
+                }),
+              }
+            : {}),
+        });
         const data = await response.json();
         if (!response.ok)
           throw new Error(data.error || 'Não foi possível desconectar o Instagram.');
@@ -165,6 +197,8 @@ async function disconnectInstagram(opener: HTMLButtonElement) {
 
 export const instagramSettingsState = instagramState;
 export const instagramSettingsActions = {
-  onConnect: (login: InstagramLogin) => void startConnection(login),
-  onDisconnect: (opener: HTMLButtonElement) => void disconnectInstagram(opener),
+  onConnect: (login: InstagramLogin, options?: InstagramConnectOptions) =>
+    void startConnection(login, options),
+  onDisconnect: (opener: HTMLButtonElement, target?: InstagramDisconnectTarget) =>
+    void disconnectInstagram(opener, target),
 };

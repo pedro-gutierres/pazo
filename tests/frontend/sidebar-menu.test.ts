@@ -125,17 +125,30 @@ test('Nenhum modelo passa de 8 itens em Dia a dia e Do negócio, e o rodapé é 
     assert.ok(allRegisteredSidebarTabs.includes(tab), tab);
 });
 
-test('menu do dentista diz Tratamentos, e o teste como cliente fala como paciente', () => {
+test('menu do dentista diz Consultas, e o teste como cliente fala como paciente', () => {
   assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'dentist' })[1], [
     'business',
-    ['Tratamentos', 'Equipe', 'Atendimento'],
+    ['Consultas', 'Equipe', 'Atendimento'],
   ]);
-  assert.equal(
-    offerPageVocabulary('agenda_services', 'services', 'dentist').singular,
-    'tratamento',
-  );
+  assert.equal(offerPageVocabulary('agenda_services', 'services', 'dentist').singular, 'consulta');
   assert.match(simulationClientExample('agenda', 'dentist').message, /convênio/);
   assert.match(simulationClientExample('agenda', 'salon').message, /escova/);
+});
+
+test('fallback de varejo sem nicho diz Produtos e Consultivo sem nicho diz Serviços', () => {
+  assert.deepEqual(menu({ presetId: 'orders_retail', nicheTemplate: null })[1], [
+    'business',
+    ['Produtos', 'Equipe', 'Atendimento'],
+  ]);
+  assert.deepEqual(menu({ presetId: 'consultive_leads', nicheTemplate: null })[1], [
+    'business',
+    ['Serviços', 'Equipe', 'Atendimento'],
+  ]);
+  // Nomes específicos de negócios existentes são preservados.
+  assert.deepEqual(menu({ presetId: 'consultive_leads', nicheTemplate: 'real_estate' })[1], [
+    'business',
+    ['Imóveis', 'Equipe', 'Atendimento'],
+  ]);
 });
 
 test('barbearia antiga continua com o vocabulário de barbearia', () => {

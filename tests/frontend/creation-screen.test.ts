@@ -10,8 +10,7 @@ import {
   creationPayload,
   creationSteps,
   currentStep,
-  previousStep,
-  withAnswer,
+  withNiche,
   type CreationState,
 } from '../../src/client/creation/creation-steps';
 import { preactDom } from '../helpers/preact-dom';
@@ -19,12 +18,12 @@ import { preactDom } from '../helpers/preact-dom';
 const noop: CreationScreenActions = {
   close: () => {},
   back: () => {},
+  changeNiche: () => {},
+  togglePreparingForClient: () => {},
   chooseNiche: () => {},
   answer: () => {},
   changeText: () => {},
-  changeSchedule: () => {},
   next: () => {},
-  enter: () => {},
 };
 
 function open(patch: Partial<CreationState> = {}): CreationState {
@@ -37,113 +36,107 @@ function screen(state: CreationState, actions: Partial<CreationScreenActions> = 
   return dom;
 }
 
-test('mostra só os três ramos prontos no primeiro passo', () => {
+test('T11: primeiro passo mostra ramos prontos com resultado e nota discreta para cliente', () => {
   const chosen: string[] = [];
-  const dom = screen(open(), { chooseNiche: (id) => chosen.push(id) });
+  let toggled = 0;
+  const dom = screen(open(), {
+    chooseNiche: (id) => chosen.push(id),
+    togglePreparingForClient: () => toggled++,
+  });
   try {
     const cards = [...dom.container.querySelectorAll<HTMLButtonElement>('[data-creation-niche]')];
     assert.deepEqual(
       cards.map((card) => card.dataset.creationNiche),
-      ['dentist', 'salon', 'aesthetics'],
+      [
+        'dentist',
+        'salon',
+        'aesthetics',
+        'infoproduct',
+        'consulting',
+        'service_provider',
+        'pizzeria',
+        'burger_shop',
+        'neighborhood_store',
+      ],
     );
-    assert.deepEqual(
-      cards.map((card) => card.textContent),
-      ['Dentista', 'Salão de beleza', 'Estética'],
-    );
+    assert.match(cards[1]!.textContent!, /Salão de beleza.*Agenda de horários/);
     cards[1]!.click();
     assert.deepEqual(chosen, ['salon']);
+
+    const clientBtn = dom.document.getElementById('btnPreparingForClient')!;
+    assert.equal(dom.document.getElementById('preparingForClientNotice'), null);
+    clientBtn.click();
+    assert.equal(toggled, 1);
   } finally {
     dom.cleanup();
   }
-});
 
-test('pergunta de quais convênios some quando o dentista não atende convênio', () => {
-  const without = creationSteps('dentist', { insurance: false });
-  const withInsurance = creationSteps('dentist', { insurance: true });
-  assert.ok(!without.includes('q:insurance_names'));
-  assert.ok(withInsurance.includes('q:insurance_names'));
-  assert.deepEqual(without.slice(0, 2), ['niche', 'q:insurance']);
-  assert.deepEqual(without.slice(-4), ['name', 'team', 'address', 'hours']);
-});
-
-test('pergunta de sim ou não vira dois botões e devolve a resposta', () => {
-  const answers: unknown[] = [];
-  const state = open({ niche: 'dentist', step: 1 });
-  assert.equal(currentStep(state), 'q:insurance');
-  const dom = screen(state, { answer: (value) => answers.push(value) });
+  const withNotice = screen(open({ preparingForClient: true }));
   try {
-    assert.equal(
-      dom.document.getElementById('businessCreationTitle')!.textContent,
-      'Você atende convênio?',
+    assert.match(
+      withNotice.document.getElementById('preparingForClientNotice')!.textContent!,
+      /plano e a cobrança da sua conta atual/,
     );
-    const buttons = [
-      ...dom.container.querySelectorAll<HTMLButtonElement>('[data-creation-answer]'),
-    ];
-    assert.deepEqual(
-      buttons.map((b) => b.textContent),
-      ['Sim', 'Não'],
-    );
-    buttons[1]!.click();
-    assert.deepEqual(answers, [false]);
   } finally {
-    dom.cleanup();
+    withNotice.cleanup();
   }
 });
 
-test('voltar mantém a resposta anterior', () => {
-  let state = open({ niche: 'dentist', step: 1 });
-  state = withAnswer(state, 'insurance', true);
-  assert.equal(currentStep(state), 'q:insurance_names');
-  state = previousStep(state);
-  assert.equal(currentStep(state), 'q:insurance');
-  assert.equal(state.answers.insurance, true);
+test('T11: criação do salão tem apenas ramo e nome, conserva nome ao trocar e gera novo requestId', () => {
+  assert.deepEqual(creationSteps('salon', {}), ['niche', 'name']);
+  const s1 = open({ name: 'Studio Bela', niche: 'salon', step: 1 });
+  assert.equal(currentStep(s1), 'name');
+  const originalRequestId = s1.requestId;
+
+  // Voltar e escolher outro ramo conserva o nome e gera novo requestId
+  const s2 = withNiche({ ...s1, step: 0 }, 'aesthetics');
+  assert.equal(s2.name, 'Studio Bela');
+  assert.equal(s2.niche, 'aesthetics');
+  assert.notEqual(s2.requestId, originalRequestId);
 });
 
-test('envia ramo, respostas, nome, equipe, endereço e horários ao terminar', () => {
+test('T11: corpo final estrito { niche, name, answers, requestId } sem campos extras', () => {
   const state = open({
     niche: 'salon',
-    answers: { sells_products: true, deposit: false },
+    answers: {},
     name: '  Studio Bela ',
-    team: 'team',
-    address: 'Rua A, 1',
   });
   const payload = creationPayload(state);
+  assert.deepEqual(Object.keys(payload).sort(), ['answers', 'name', 'niche', 'requestId']);
   assert.equal(payload.niche, 'salon');
-  assert.deepEqual(payload.answers, { sells_products: true, deposit: false });
   assert.equal(payload.name, 'Studio Bela');
-  assert.equal(payload.team_structure, 'team');
-  assert.equal(payload.address, 'Rua A, 1');
-  assert.equal(payload.schedule_days.length, 7);
+  assert.deepEqual(payload.answers, {});
+  assert.match(payload.requestId, /^[0-9a-f-]{36}$/i);
 });
 
-test('erro do servidor aparece em frase humana, sem código', () => {
+test('T11: passo do nome exibe resumo do ramo, botão Alterar, erro humano e botão Criar negócio', () => {
+  let changed = 0;
   const dom = screen(
     open({
       niche: 'salon',
-      step: creationSteps('salon', {}).indexOf('name'),
-      name: 'Studio',
+      step: 1,
+      name: 'Studio Bela',
       error: 'Não consegui continuar agora. Tente de novo em instantes.',
     }),
+    { changeNiche: () => changed++ },
   );
   try {
+    assert.equal(
+      dom.document.getElementById('businessCreationTitle')!.textContent,
+      'Que nome seus clientes conhecem?',
+    );
+    assert.match(
+      dom.document.getElementById('businessCreationSummary')!.textContent!,
+      /Salão de beleza.*Agenda de horários/,
+    );
+    dom.document.getElementById('btnChangeCreationNiche')!.click();
+    assert.equal(changed, 1);
+
+    const submitBtn = dom.document.getElementById('businessCreationNext')!;
+    assert.equal(submitBtn.textContent, 'Criar negócio');
     const error = dom.document.getElementById('businessCreationError')!;
     assert.equal(error.getAttribute('role'), 'alert');
     assert.doesNotMatch(error.textContent!, /\d{3}|error|erro interno/i);
-  } finally {
-    dom.cleanup();
-  }
-});
-
-test('no fim, Começar leva para o negócio criado', () => {
-  let entered = 0;
-  const dom = screen(open({ done: { name: 'Studio Bela', slug: 'ws_x' } }), {
-    enter: () => entered++,
-  });
-  try {
-    assert.match(dom.document.getElementById('businessCreationTitle')!.textContent!, /Studio Bela/);
-    assert.equal(dom.container.querySelector('[data-creation-back]'), null);
-    dom.document.getElementById('businessCreationEnter')!.click();
-    assert.equal(entered, 1);
   } finally {
     dom.cleanup();
   }

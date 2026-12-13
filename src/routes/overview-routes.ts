@@ -4,7 +4,12 @@ import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
 import { workspaceQuotaBody, type WorkspaceQuotaResponse } from '../account';
 import { setMonthlyResponsesLimit } from '../account';
-import { accountOverview, periodRange, type Overview } from '../app/overview';
+import {
+  accountOverview,
+  periodRange,
+  type Overview,
+  type OverviewStatusFilter,
+} from '../app/overview';
 import type { RequestPortalContext } from '../account';
 import type { Env } from '../shared/types';
 import { logError, resolveRequestId } from '../shared/log';
@@ -35,13 +40,33 @@ export async function handleOverviewRoutes(
       const now = Date.now();
       const period = periodRange(url.searchParams.get('period') ?? '30d', now);
       if (!period) return invalid('Período inválido.');
-      const result = (await accountOverview(
-        env.DB,
-        user.id,
-        period,
-        now,
-        auth.portal,
-      )) satisfies Overview;
+      const rawStatus = url.searchParams.get('status') ?? 'all';
+      const validStatuses: readonly OverviewStatusFilter[] = [
+        'all',
+        'attention',
+        'setup',
+        'live',
+        'paused',
+      ];
+      if (!(validStatuses as readonly string[]).includes(rawStatus)) {
+        return invalid('Filtro de estado inválido.');
+      }
+      const rawPage = url.searchParams.get('page');
+      const rawPageSize = url.searchParams.get('page_size');
+      const page = rawPage ? Number(rawPage) : undefined;
+      const pageSize = rawPageSize ? Number(rawPageSize) : undefined;
+      if (
+        (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) ||
+        (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
+      ) {
+        return invalid('Parâmetros de paginação inválidos.');
+      }
+      const result = (await accountOverview(env.DB, user.id, period, now, auth.portal, {
+        q: url.searchParams.get('q') ?? undefined,
+        status: rawStatus as OverviewStatusFilter,
+        page,
+        pageSize,
+      })) satisfies Overview;
       return jsonResponse(result, 200, noStore);
     }
     const quota = path.match(/^\/api\/overview\/workspaces\/([a-zA-Z0-9_-]+)\/quota$/);

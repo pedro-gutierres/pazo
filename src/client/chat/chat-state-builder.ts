@@ -5,6 +5,7 @@ import { formatConversationItemTime } from '../core/clock';
 import {
   activeAiPaused,
   activeChannel,
+  activeChannelAccountId,
   activeConversationId,
   activePhone,
   conversations,
@@ -33,6 +34,7 @@ export interface ImportedContact {
 
 export interface ChatUiState {
   channelReset: boolean;
+  channelAccounts: Array<{ id: number; channel: SupportedChannel; label: string }>;
   search: string;
   listStatus: ConversationListState['status'];
   contactSearch: { query: string; results: ImportedContact[] };
@@ -57,6 +59,7 @@ export interface ChatUiState {
 export function createInitialChatUi(): ChatUiState {
   return {
     channelReset: false,
+    channelAccounts: [],
     search: '',
     listStatus: 'loading',
     contactSearch: { query: '', results: [] },
@@ -292,6 +295,10 @@ export function buildChatScreenState(
           (contact) => !list.some((row) => row.external_contact_id === contact.contact_id),
         )
       : [];
+  const channelOptions = ui.channelAccounts
+    .filter((item) => item.channel === channel)
+    .map(({ id, label }) => ({ id, label }));
+  const showAccountBadge = channelOptions.length > 1;
   const available = chatAiAvailable();
   const rows: ConversationRow[] = filtered.map((c) => ({
     id: c.id,
@@ -303,6 +310,7 @@ export function buildChatScreenState(
     outgoing: c.last_direction === 'out',
     status: statusOf(c, available),
     campaign: campaignOf(c),
+    accountLabel: showAccountBadge ? (c.account_label ?? undefined) : undefined,
     selected: c.id === activeId,
   }));
 
@@ -311,7 +319,14 @@ export function buildChatScreenState(
       ? '@' + target.contact_username
       : target.external_contact_id || activePhone.value || ''
     : '';
-  const active = target ? { id: target.id, name: target.contact_name || phone || '', phone } : null;
+  const active = target
+    ? {
+        id: target.id,
+        name: target.contact_name || phone || '',
+        phone,
+        accountLabel: showAccountBadge ? (target.account_label ?? undefined) : undefined,
+      }
+    : null;
 
   const modules = currentAccess.value?.modules;
   const trackingEnabled = Boolean(
@@ -326,6 +341,7 @@ export function buildChatScreenState(
   return {
     channel,
     channelReset: ui.channelReset,
+    accountFilter: { selected: activeChannelAccountId.value, options: channelOptions },
     search: ui.search,
     totalCount: list.length,
     hasMore: Boolean(cursors.nextCursor),

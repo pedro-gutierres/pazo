@@ -340,14 +340,26 @@ async function completeEmbeddedSignupExchange(
   }
 }
 
-async function launchMetaEmbeddedSignup() {
+export type WhatsAppConnectOptions = {
+  intent?: 'add' | 'reconnect';
+  channelAccountId?: number;
+  expectedConnectionVersion?: number;
+};
+
+export type WhatsAppDisconnectTarget = {
+  channelAccountId: number;
+  expectedConnectionVersion: number;
+  label?: string;
+};
+
+async function launchMetaEmbeddedSignup(options?: WhatsAppConnectOptions) {
   if (!canManageWorkspaceState || !canConnectOAuthState || esBusy) return;
   const es = whatsappConnectionState?.embedded_signup;
   if (!es?.enabled || !es.app_id || !es.config_id) {
     showToast('A conexão com o WhatsApp está indisponível neste ambiente.', 'amber');
     return;
   }
-  if (whatsappConnectionState?.pending_signup_id) {
+  if (!options?.intent && whatsappConnectionState?.pending_signup_id) {
     await completeEmbeddedSignupExchange(whatsappConnectionState.pending_signup_id);
     return;
   }
@@ -358,9 +370,16 @@ async function launchMetaEmbeddedSignup() {
   esBusy = true;
   esNotice = 'Abrindo janela da Meta…';
   renderWhatsappSettingsCard();
+  const startInit: RequestInit = options?.intent
+    ? {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(options),
+      }
+    : { method: 'POST' };
   try {
     const [response] = await Promise.all([
-      apiFetch('/api/channels/whatsapp/embedded-signup/start', { method: 'POST' }),
+      apiFetch('/api/channels/whatsapp/embedded-signup/start', startInit),
       ensureMetaSdkLoaded(es.app_id, es.graph_version).catch((error) => {
         esMetaSdkPromise = null;
         esInitializedAppId = null;
@@ -436,14 +455,20 @@ async function submitPinPassword(currentPassword: string) {
   }
 }
 
-async function handleDisconnectWhatsApp(opener?: HTMLButtonElement) {
+async function handleDisconnectWhatsApp(
+  opener?: HTMLButtonElement,
+  target?: WhatsAppDisconnectTarget,
+) {
   if (!canManageWorkspaceState || esBusy) return;
+  const targetLabel = target?.label ? ` (${target.label})` : '';
   await runConfirmedAction(
     {
-      title: 'Desconectar o WhatsApp?',
-      message: whatsappConnectionState?.has_registration_pin
-        ? 'Guarde o PIN do WhatsApp antes de desconectar. O atendimento automático será interrompido.'
-        : 'O atendimento automático será interrompido até reconectar.',
+      title: `Desconectar o WhatsApp${targetLabel}?`,
+      message: target
+        ? 'As conversas desse número saem da lista ativa, sem apagar o histórico. O atendimento automático dele será interrompido.'
+        : whatsappConnectionState?.has_registration_pin
+          ? 'Guarde o PIN do WhatsApp antes de desconectar. O atendimento automático será interrompido.'
+          : 'O atendimento automático será interrompido até reconectar.',
       action: 'Desconectar WhatsApp',
       danger: true,
       opener,
@@ -452,7 +477,18 @@ async function handleDisconnectWhatsApp(opener?: HTMLButtonElement) {
       esBusy = true;
       renderWhatsappSettingsCard();
       try {
-        const res = await apiFetch('/api/channels/whatsapp/disconnect', { method: 'POST' });
+        const res = await apiFetch('/api/channels/whatsapp/disconnect', {
+          method: 'POST',
+          ...(target
+            ? {
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  channelAccountId: target.channelAccountId,
+                  expectedConnectionVersion: target.expectedConnectionVersion,
+                }),
+              }
+            : {}),
+        });
         const data = await res.json();
         if (!res.ok || !data.success) {
           showToast(data.error || 'Erro ao desconectar WhatsApp.', 'rose');
@@ -498,11 +534,11 @@ async function sendReviewDemo() {
 }
 
 const whatsappSettingsActions = {
-  onConnect: () => {
-    void launchMetaEmbeddedSignup();
+  onConnect: (options?: WhatsAppConnectOptions) => {
+    void launchMetaEmbeddedSignup(options);
   },
-  onDisconnect: (opener: HTMLButtonElement) => {
-    void handleDisconnectWhatsApp(opener);
+  onDisconnect: (opener: HTMLButtonElement, target?: WhatsAppDisconnectTarget) => {
+    void handleDisconnectWhatsApp(opener, target);
   },
   onOpenPin: openWhatsAppPin,
   onClosePin: closeWhatsAppPin,

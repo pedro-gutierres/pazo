@@ -42,7 +42,7 @@ const FAILURE_PAUSE_REASON = 'Falha técnica no atendimento automático';
 type ReplyContext = NonNullable<Awaited<ReturnType<typeof currentReply>>>;
 
 async function replyAccessToken(env: Env, context: ReplyContext) {
-  if (!context.account) return resolveTenantAccessToken(context.tenant.whatsapp, env);
+  if (!context.account) return resolveTenantAccessToken(context.whatsapp, env);
   const token = await decryptEncryptedTenantTokenForEnv(context.account.access_token_enc, env);
   if (!token) await invalidateInstagramCredential(env.DB, context.account);
   return token;
@@ -75,7 +75,7 @@ async function sendReplyPart(
   } else {
     const { wa_contact_bsuid, wa_contact_phone, external_contact_id } = context.conversation;
     const recipient = wa_contact_bsuid ?? wa_contact_phone ?? external_contact_id;
-    const whatsapp = context.tenant.whatsapp;
+    const whatsapp = context.whatsapp;
     if (!whatsapp) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');
     sent = await observeWhatsAppSend(env, whatsapp, () =>
       voiceBytes
@@ -204,7 +204,11 @@ export async function processReply(
     if (scheduled) throw new DeferredWhatsAppReply(15);
     return;
   }
-  const expected = replySignature(initial.tenant, job.channel, initial.rule);
+  const expected = replySignature(initial.tenant, job.channel, initial.rule, {
+    profileId: initial.profileId ?? undefined,
+    profileRevision: initial.profileRevision ?? undefined,
+    overrides: initial.behaviorOverrides,
+  });
   let confirmed = run.confirmed_parts;
   let sendingPart: number | null = null;
   let delivery: Delivery | null = null;
@@ -283,6 +287,7 @@ export async function processReply(
           resolveOnlinePayment: runtime.resolveOnlinePayment,
           resolveCalendarBusy: runtime.resolveCalendarBusy,
           contactId: context.conversation.contact_id ?? null,
+          behaviorOverrides: context.behaviorOverrides,
         },
       );
       if (!delivery) {

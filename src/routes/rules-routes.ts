@@ -2,32 +2,34 @@ import { catalogSelection } from '../catalog';
 import type { RequestPortalContext } from '../account';
 import {
   attendanceSnapshot,
-  liveRuleImpact,
+  liveRuleAccountImpact,
+  ruleChannelUses,
   sameAttendanceSnapshot,
 } from '../app/attendance-snapshot';
 import { requireSession } from '../app/workspace-session';
-import { channelConfig } from '../channels';
-import { attendanceChannels, ruleConfirmation } from '../rules';
-import type { ResolvedRule, RuleChannel, RuleDetailResponse, RulesListResponse } from '../rules';
-import {
-  qualificationSteps,
-  RuleInputError,
-  validateRuleBehavior,
-  validateRuleDefinition,
-  validRuleName,
-} from '../rules';
-import { ruleDeleteBody, ruleSaveBody } from '../rules';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { listBoundAccountsForTenant } from '../attendance';
 import {
   createRule,
   deleteRuleAndUnlink,
   findRule,
-  ruleVersion,
+  listConsultiveProfileRulesForTenant,
   listRules,
+  qualificationSteps,
+  ruleConfirmation,
+  ruleDeleteBody,
+  RuleInputError,
+  ruleSaveBody,
+  ruleVersion,
   updateRuleAndPause,
   validateEffectiveRule,
+  validateRuleBehavior,
+  validateRuleDefinition,
+  validRuleName,
+  type ResolvedRule,
+  type RuleDetailResponse,
+  type RulesListResponse,
 } from '../rules';
-import { instagramAccountForWorkspace } from '../channels';
+import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
 import { verticalUsesChannelRules } from '../shared/vertical-contract';
 
@@ -61,28 +63,22 @@ export async function handleRuleRoutes(
   const previous = id ? await findRule(db, tenant.id, id) : null;
   if (id && !previous) return jsonResponse({ error: 'Regra não encontrada.' }, 404);
 
-  const instagram = await instagramAccountForWorkspace(db, tenant.id);
-  function uses(ruleId: string): RuleChannel[] {
-    return attendanceChannels
-      .filter((channel) => channelConfig(tenant.channels, channel).rule_id === ruleId)
-      .map((channel) => ({
-        channel,
-        enabled:
-          channel === 'whatsapp'
-            ? tenant.whatsapp?.ai_enabled === 1
-            : instagram?.status === 'connected' && instagram.ai_enabled === 1,
-        allow_catalog_actions:
-          channelConfig(tenant.channels, channel).allow_catalog_actions === true,
-      }));
-  }
-  const detail = (rule: ResolvedRule) => ({
+  const [profileRules, boundAccounts] = await Promise.all([
+    listConsultiveProfileRulesForTenant(db, tenant.id),
+    listBoundAccountsForTenant(db, tenant.id),
+  ]);
+  const profilesUsing = (ruleId: string) =>
+    profileRules.filter((entry) => entry.rule_id === ruleId);
+  const uses = (ruleId: string, pausedIds?: ReadonlySet<number>) =>
+    ruleChannelUses(ruleId, profileRules, boundAccounts, pausedIds);
+  const detail = (rule: ResolvedRule, pausedIds?: ReadonlySet<number>) => ({
     steps: rule.steps,
     behavior: rule.behavior,
     id: rule.id,
     name: rule.name,
     updated_at: rule.updated_at,
     ...(rule.catalog_ready === undefined ? {} : { catalog_ready: rule.catalog_ready }),
-    channels: uses(rule.id),
+    channels: uses(rule.id, pausedIds),
   });
   if (method === 'GET') {
     if (previous) return jsonResponse({ rule: detail(previous) } satisfies RuleDetailResponse);
@@ -101,11 +97,26 @@ export async function handleRuleRoutes(
   if (method === 'DELETE' && previous) {
     const input = await readJsonBody(request, ruleDeleteBody, ruleBodyLimit);
     if (input.updated_at !== previous.updated_at) return conflict();
+    const affectedProfiles = new Set(profilesUsing(previous.id).map((e) => e.attendance_id));
+    const affectedAccounts = boundAccounts.filter(
+      (acc) =>
+        acc.status === 'connected' &&
+        acc.attendance_id !== null &&
+        affectedProfiles.has(acc.attendance_id),
+    );
     const channels = uses(previous.id);
-    const snapshot = attendanceSnapshot(tenant, instagram);
-    const confirmation = channels.length
-      ? await ruleConfirmation(['delete', previous.id, previous.updated_at, snapshot, channels])
-      : null;
+    const snapshot = await attendanceSnapshot(db, tenant);
+    const confirmation =
+      affectedProfiles.size > 0
+        ? await ruleConfirmation([
+            'delete',
+            previous.id,
+            previous.updated_at,
+            snapshot,
+            [...affectedProfiles].sort(),
+            affectedAccounts.map((a) => [a.channel_account_id, a.ai_enabled, a.ai_version]),
+          ])
+        : null;
     if (confirmation && input.confirmation !== confirmation)
       return jsonResponse(
         {
@@ -117,16 +128,16 @@ export async function handleRuleRoutes(
         409,
       );
     if (!confirmation && input.confirmation) return conflict();
+    const pauseIds = affectedAccounts
+      .filter((acc) => acc.ai_enabled === 1)
+      .map((acc) => acc.channel_account_id);
     const deleted = await deleteRuleAndUnlink(
       db,
       tenant.id,
       previous,
       snapshot,
       sameAttendanceSnapshot(4),
-      {
-        whatsapp: channels.some((item) => item.channel === 'whatsapp'),
-        instagram: channels.some((item) => item.channel === 'instagram'),
-      },
+      pauseIds,
     );
     return deleted ? jsonResponse({ success: true }) : conflict();
   }
@@ -157,7 +168,7 @@ export async function handleRuleRoutes(
     return jsonResponse({ rule: detail(rule) }, 201);
   }
 
-  const channels = uses(previous.id);
+  const affectedProfiles = new Set(profilesUsing(previous.id).map((e) => e.attendance_id));
   if (
     rule.name === previous.name &&
     JSON.stringify(rule.steps) === JSON.stringify(previous.steps) &&
@@ -165,10 +176,8 @@ export async function handleRuleRoutes(
   ) {
     return jsonResponse({ rule: detail(previous) });
   }
-  const impact = channels.flatMap(({ channel }) =>
-    liveRuleImpact(tenant, instagram, channel, rule),
-  );
-  const snapshot = attendanceSnapshot(tenant, instagram);
+  const impact = await liveRuleAccountImpact(db, tenant, affectedProfiles, rule);
+  const snapshot = await attendanceSnapshot(db, tenant);
   const confirmation = impact.length
     ? await ruleConfirmation([
         previous.id,
@@ -192,6 +201,7 @@ export async function handleRuleRoutes(
       409,
     );
 
+  const pauseAccountIds = impact.filter((item) => item.pauses).map((item) => item.channelAccountId);
   const saved = await updateRuleAndPause(
     db,
     tenant.id,
@@ -199,24 +209,8 @@ export async function handleRuleRoutes(
     rule,
     snapshot,
     sameAttendanceSnapshot(8),
-    {
-      stepsChanged: input.steps !== undefined,
-      pauseWhatsApp: impact.some((item) => item.channel === 'whatsapp' && item.pauses),
-      pauseInstagramAccountId: impact.some((item) => item.channel === 'instagram' && item.pauses)
-        ? (instagram?.id ?? null)
-        : null,
-    },
+    { stepsChanged: input.steps !== undefined, pauseAccountIds },
   );
   if (!saved) return conflict();
-  return jsonResponse({
-    rule: {
-      ...detail(rule),
-      channels: channels.map((item) => ({
-        ...item,
-        enabled:
-          item.enabled &&
-          !impact.some((change) => change.channel === item.channel && change.pauses),
-      })),
-    },
-  });
+  return jsonResponse({ rule: detail(rule, new Set(pauseAccountIds)) });
 }

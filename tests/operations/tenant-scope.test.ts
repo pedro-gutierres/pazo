@@ -668,26 +668,6 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'idx_messages_external garante unicidade de (channel_account_id, external_message_id).',
   },
   {
-    file: 'src/channels/core/conversations-repo.ts',
-    snippet:
-      'SELECT body, media_key, media_mime, media_type FROM messages WHERE wa_message_id = ?1',
-    category: 'chave globalmente única no schema',
-    reason: 'messages.wa_message_id possui restrição UNIQUE no schema.',
-  },
-  {
-    file: 'src/channels/core/conversations-repo.ts',
-    snippet:
-      'UPDATE messages SET body = ?2, media_key = ?3, media_mime = ?4, media_type = ?5 WHERE wa_message_id = ?1',
-    category: 'chave globalmente única no schema',
-    reason: 'messages.wa_message_id possui restrição UNIQUE no schema.',
-  },
-  {
-    file: 'src/channels/core/conversations-repo.ts',
-    snippet: "UPDATE messages SET status = 'answered' WHERE wa_message_id = ?1",
-    category: 'chave globalmente única no schema',
-    reason: 'messages.wa_message_id possui restrição UNIQUE no schema.',
-  },
-  {
     file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
     snippet: "UPDATE channel_accounts SET access_token_enc=NULL,health_status='disconnected'",
     category: 'chave globalmente única no schema',
@@ -798,13 +778,6 @@ const EXCEPTIONS: TenantScopeException[] = [
       'UPDATE whatsapp_health_alerts SET next_attempt_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'flushWhatsAppAlerts reagenda tentativa conferindo id e lease_until.',
-  },
-  {
-    file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
-    snippet:
-      'UPDATE conversations SET last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2), reply_scheduled_for=?3 WHERE id=?1',
-    category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
-    reason: 'conversation já foi localizada para tenantId antes de atualizar por conversation.id.',
   },
   {
     file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
@@ -1269,7 +1242,7 @@ function auditSources(
 
 test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceção revisada', () => {
   const tenantTables = loadTenantTables(path.resolve('migrations/0001_schema.sql'));
-  assert.equal(tenantTables.size, 75);
+  assert.equal(tenantTables.size, 78);
   for (const required of [
     'agenda_config',
     'agenda_returns',
@@ -1277,10 +1250,13 @@ test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceç
     'agenda_schedules',
     'agenda_service_details',
     'appointments',
+    'attendance_profiles',
+    'attendance_bindings',
     'attendance_settings',
     'attendance_owner_questions',
     'attendance_grave_cases',
     'business_addons',
+    'connection_tracking_configs',
     'business_people',
     'catalog_items',
     'contact_addresses',
@@ -1300,7 +1276,7 @@ test('Consultas SQL em tabelas com tenant_id filtram por negócio ou têm exceç
     'quote_options',
     'quote_media',
     'channel_settings',
-    'consultive_channel_rules',
+    'consultive_attendance_rules',
     'conversations',
     'rules',
     'messages',

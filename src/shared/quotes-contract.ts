@@ -113,6 +113,12 @@ export const QUOTE_NICHE_QUESTIONS: Record<string, readonly string[]> = {
     'Já tem a arte pronta?',
     'Para quando precisa?',
   ],
+  service_provider: [
+    'Qual serviço você precisa?',
+    'Em qual bairro ou cidade fica o atendimento?',
+    'Para quando você precisa?',
+    'Pode mandar uma foto ou detalhe para ajudar na cotação?',
+  ],
   tech_repair: [
     'Qual o aparelho e o modelo?',
     'O que está acontecendo com ele?',

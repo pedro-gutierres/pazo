@@ -1,9 +1,13 @@
-import type { Overview, OverviewWorkspace } from '../../app/overview-contract';
+import type {
+  Overview,
+  OverviewStatusFilter,
+  OverviewWorkspace,
+} from '../../app/overview-contract';
 import { connectionTab } from '../../shared/dashboard-navigation';
 import type { SupportedChannel } from '../../shared/types';
 import { cx } from '../components';
 
-export type { Overview, OverviewWorkspace };
+export type { Overview, OverviewStatusFilter, OverviewWorkspace };
 
 /** Limite mensal de respostas sendo editado; `null` com a janela fechada. */
 export type OverviewQuota = {
@@ -23,10 +27,18 @@ export type OverviewState = {
   /** O titular pode criar negócios (fora do portal de uma equipe). */
   canCreate: boolean;
   quota: OverviewQuota | null;
+  query: string;
+  statusFilter: OverviewStatusFilter;
+  page: number;
 };
 
 export type OverviewActions = {
   onCreate: () => void;
+  onOpenPlan?: () => void;
+  onSearch?: (query: string) => void;
+  onStatusFilter?: (status: OverviewStatusFilter) => void;
+  onClearSearch?: () => void;
+  onPage?: (page: number) => void;
   onQuota: (slug: string) => void;
   onQuotaInput: (limit: string) => void;
   onQuotaSave: () => void;
@@ -40,6 +52,9 @@ export const initialOverviewState: OverviewState = {
   error: false,
   canCreate: false,
   quota: null,
+  query: '',
+  statusFilter: 'all',
+  page: 1,
 };
 
 export const formatNumber = new Intl.NumberFormat('pt-BR');
@@ -69,12 +84,7 @@ export const overviewSmallClass = 'block text-[12px] text-pz-muted';
 
 export function workspacePath(userSlug: string, slug: string, tab?: string) {
   return (
-    '/' +
-    encodeURIComponent(userSlug) +
-    '/' +
-    encodeURIComponent(slug) +
-    '#' +
-    (tab || 'atendimento')
+    '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug) + '#' + (tab || 'inicio')
   );
 }
 

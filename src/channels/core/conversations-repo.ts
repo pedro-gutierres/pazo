@@ -1,22 +1,17 @@
 import { ALWAYS, paramAfter, type SqlGuard } from '../../shared/sql-guard';
-import type { ChatTurn } from '../../shared/claude';
-import { ensureConversation } from './channel-conversations-repo';
+import {
+  conversationOnConnectedAccountSql,
+  ensureConversation,
+} from './channel-conversations-repo';
 
 export async function whatsappConversation(
   db: D1Database,
   tenantId: string,
   contact: string,
-  phoneNumberId?: string,
+  phoneNumberId: string,
 ) {
-  let account = phoneNumberId;
-  if (!account)
-    account = (
-      await db
-        .prepare('SELECT phone_number_id FROM whatsapp_accounts WHERE tenant_id=?1')
-        .bind(tenantId)
-        .first<{ phone_number_id: string }>()
-    )?.phone_number_id;
-  if (!account) throw new Error('Conta do WhatsApp não encontrada.');
+  const account = phoneNumberId?.trim();
+  if (!account) throw new Error('Conta do WhatsApp obrigatória.');
   const conversation = await ensureConversation(db, tenantId, 'whatsapp', account, contact);
   return {
     accountId: conversation.channel_account_id,
@@ -25,60 +20,11 @@ export async function whatsappConversation(
   };
 }
 
-export async function isAiPaused(
-  db: D1Database,
-  tenantId: string,
-  contact: string,
-  phoneNumberId?: string,
-): Promise<boolean> {
-  const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
-  return identity.aiPaused === 1;
-}
-
-export async function getInboundMessageByWaId(
-  db: D1Database,
-  waMessageId: string,
-): Promise<{
-  body: string | null;
-  media_key: string | null;
-  media_mime: string | null;
-  media_type: string | null;
-} | null> {
-  return db
-    .prepare(
-      'SELECT body, media_key, media_mime, media_type FROM messages WHERE wa_message_id = ?1',
-    )
-    .bind(waMessageId)
-    .first<{
-      body: string | null;
-      media_key: string | null;
-      media_mime: string | null;
-      media_type: string | null;
-    }>();
-}
-
-export async function updateInboundMessageMediaAndBody(
-  db: D1Database,
-  waMessageId: string,
-  body: string | null,
-  mediaKey: string | null,
-  mediaMime: string | null,
-  mediaType: string | null,
-): Promise<void> {
-  await db
-    .prepare(
-      `UPDATE messages
-       SET body = ?2, media_key = ?3, media_mime = ?4, media_type = ?5
-       WHERE wa_message_id = ?1`,
-    )
-    .bind(waMessageId, body, mediaKey, mediaMime, mediaType)
-    .run();
-}
-
 export async function getMessageMediaForTenant(
   db: D1Database,
   tenantId: string,
   msgId: number,
+  scope?: { conversationId?: string; channelAccountId?: number },
 ): Promise<{
   id: number;
   media_key: string | null;
@@ -88,11 +34,18 @@ export async function getMessageMediaForTenant(
 } | null> {
   return db
     .prepare(
-      `SELECT id, media_key, media_mime, media_type, created_at
-       FROM messages
-       WHERE id = ?1 AND tenant_id = ?2`,
+      `SELECT m.id, m.media_key, m.media_mime, m.media_type, m.created_at
+       FROM messages m
+       JOIN conversations c
+         ON c.id = m.conversation_id
+        AND c.tenant_id = m.tenant_id
+        AND c.channel_account_id = m.channel_account_id
+       WHERE m.id = ?1 AND m.tenant_id = ?2
+         AND ${conversationOnConnectedAccountSql('c')}
+         AND (?3 IS NULL OR m.conversation_id = ?3)
+         AND (?4 IS NULL OR m.channel_account_id = ?4)`,
     )
-    .bind(msgId, tenantId)
+    .bind(msgId, tenantId, scope?.conversationId ?? null, scope?.channelAccountId ?? null)
     .first<{
       id: number;
       media_key: string | null;
@@ -102,40 +55,13 @@ export async function getMessageMediaForTenant(
     }>();
 }
 
-// Últimas mensagens da conversa, no formato que o Claude espera.
-export async function loadHistory(
-  db: D1Database,
-  tenantId: string,
-  contact: string,
-  limit = 20,
-  phoneNumberId?: string,
-): Promise<ChatTurn[]> {
-  const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
-  const { results } = await db
-    .prepare(
-      `SELECT direction, body FROM messages
-       WHERE tenant_id = ?1 AND conversation_id = ?2 AND body IS NOT NULL
-       ORDER BY id DESC LIMIT ?3`,
-    )
-    .bind(tenantId, identity.conversationId, limit)
-    .all<{ direction: 'in' | 'out'; body: string }>();
-
-  const turns: ChatTurn[] = results
-    .reverse()
-    .map((m) => ({ role: m.direction === 'in' ? 'user' : 'assistant', content: m.body }));
-
-  // O Claude exige que a conversa comece com uma fala do usuário.
-  while (turns[0] && turns[0].role !== 'user') turns.shift();
-  return turns;
-}
-
 export async function saveOutbound(
   db: D1Database,
   tenantId: string,
   contact: string,
   body: string,
   waMessageId: string | null,
-  phoneNumberId?: string,
+  phoneNumberId: string,
 ): Promise<void> {
   const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
   await db
@@ -179,23 +105,26 @@ export function outboundMessageStatement(
     );
 }
 
-export async function markAnswered(db: D1Database, waMessageId: string): Promise<void> {
-  await db
-    .prepare("UPDATE messages SET status = 'answered' WHERE wa_message_id = ?1")
-    .bind(waMessageId)
-    .run();
-}
-
 /** Anexo de uma mensagem do Instagram (que pode ter vários), pela posição. */
 export function getInstagramAttachmentForTenant(
   db: D1Database,
   tenantId: string,
   msgId: number,
   position: number,
+  scope?: { conversationId?: string; channelAccountId?: number },
 ) {
   return db
-    .prepare(`SELECT a.media_key,a.media_mime FROM message_attachments a JOIN messages m ON m.id=a.message_id
-      WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3`)
-    .bind(tenantId, msgId, position)
+    .prepare(`SELECT a.media_key,a.media_mime
+      FROM message_attachments a
+      JOIN messages m ON m.id=a.message_id
+      JOIN conversations c
+        ON c.id=m.conversation_id
+       AND c.tenant_id=m.tenant_id
+       AND c.channel_account_id=m.channel_account_id
+      WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3
+        AND ${conversationOnConnectedAccountSql('c')}
+        AND (?4 IS NULL OR m.conversation_id=?4)
+        AND (?5 IS NULL OR m.channel_account_id=?5)`)
+    .bind(tenantId, msgId, position, scope?.conversationId ?? null, scope?.channelAccountId ?? null)
     .first<{ media_key: string; media_mime: string }>();
 }

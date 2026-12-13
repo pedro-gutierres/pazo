@@ -82,27 +82,61 @@ export function seedCatalogFixture(
   });
 }
 
-/** Grava a configuração de atendimento e digitação de um canal de teste. */
+/** Grava a configuração de atendimento (perfil padrão) e digitação (conta conectada) de teste. */
 export function seedChannelSettingsFixture(
   sqlite: DatabaseSync,
   tenantId: string,
   channel: SupportedChannel,
-  settings: ChannelAttendanceConfig,
+  settings: ChannelAttendanceConfig & {
+    rule_id?: string | null;
+    allow_catalog_actions?: boolean;
+    typing_indicator_phone_id?: string | null;
+    attendance_id?: string;
+    channel_account_id?: number;
+  },
 ) {
-  sqlite
-    .prepare(`INSERT INTO consultive_channel_rules(tenant_id,channel,rule_id,allow_catalog_actions)
-      VALUES(?,?,?,?)
-      ON CONFLICT(tenant_id,channel) DO UPDATE SET
-        rule_id=excluded.rule_id,allow_catalog_actions=excluded.allow_catalog_actions`)
-    .run(
-      tenantId,
-      channel,
-      settings.rule_id ?? null,
-      Number(settings.allow_catalog_actions === true),
-    );
-  sqlite
-    .prepare(`INSERT INTO channel_settings(tenant_id,channel,typing_indicator_phone_id)
-      VALUES(?,?,?) ON CONFLICT(tenant_id,channel) DO UPDATE SET
-        typing_indicator_phone_id=excluded.typing_indicator_phone_id`)
-    .run(tenantId, channel, settings.typing_indicator_phone_id ?? null);
+  const attendanceId = settings.attendance_id ?? 'default';
+  if (settings.rule_id) {
+    sqlite
+      .prepare(`INSERT INTO consultive_attendance_rules(tenant_id,attendance_id,rule_id,allow_catalog_actions)
+        VALUES(?,?,?,?)
+        ON CONFLICT(tenant_id,attendance_id) DO UPDATE SET
+          rule_id=excluded.rule_id,allow_catalog_actions=excluded.allow_catalog_actions`)
+      .run(
+        tenantId,
+        attendanceId,
+        settings.rule_id,
+        Number(settings.allow_catalog_actions === true),
+      );
+  }
+  const accountId =
+    settings.channel_account_id ??
+    (
+      sqlite
+        .prepare(
+          `SELECT id FROM channel_accounts
+           WHERE tenant_id=? AND channel=? AND (? IS NULL OR external_account_id=?)
+           ORDER BY (status='connected') DESC, id ASC LIMIT 1`,
+        )
+        .get(
+          tenantId,
+          channel,
+          settings.typing_indicator_phone_id ?? null,
+          settings.typing_indicator_phone_id ?? null,
+        ) as { id: number } | undefined
+    )?.id;
+  if (
+    accountId &&
+    (settings.typing_indicator !== undefined || settings.typing_indicator_phone_id !== undefined)
+  ) {
+    const enabled =
+      settings.typing_indicator === true || Boolean(settings.typing_indicator_phone_id);
+    sqlite
+      .prepare(
+        `INSERT INTO channel_settings(tenant_id,channel_account_id,typing_indicator)
+         VALUES(?,?,?) ON CONFLICT(tenant_id,channel_account_id) DO UPDATE SET
+           typing_indicator=excluded.typing_indicator, revision=channel_settings.revision+1`,
+      )
+      .run(tenantId, accountId, Number(enabled));
+  }
 }

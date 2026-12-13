@@ -1,6 +1,8 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { agendaHooks } from '../core/agenda-hooks';
+import { dashboardContext } from '../core/context';
 import { apiFetch } from '../core/fetch';
+import { registerPendingEdit } from '../core/pending-edits';
 import { selectNavigationTab } from '../core/router';
 import { currentAccess, currentConfig } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
@@ -28,10 +30,12 @@ import { reportError } from '../core/report';
 const root = dashboardMounts.businessSettingsRoot;
 let meta: BusinessMeta = { panelName: '' };
 let config: BotConfig | null = null;
+let profileRevision: string | undefined;
 let draft: BusinessDraft | null = null;
 /** A pessoa mexeu no formulário: dados que chegam depois não sobrescrevem o que ela digitou. */
 let dirty = false;
 let saving = false;
+let conflict = false;
 let toolsBusy = false;
 let error = '';
 
@@ -49,7 +53,7 @@ function draw() {
   mountScreen(
     root,
     h(BusinessSettingsScreen, {
-      state: { draft, meta: effectiveMeta, dirty, saving, toolsBusy, error },
+      state: { draft, meta: effectiveMeta, dirty, saving, conflict, toolsBusy, error },
       actions: {
         onChange: (patch) => {
           draft = { ...draft!, ...patch };
@@ -58,9 +62,19 @@ function draw() {
           draw();
         },
         onSave: (focus) => void saveBusinessConfig(focus),
+        onReload: () => void loadBusinessConfig(),
         onToggleAddon: (addon, enabled) => void toggleWorkspaceAddon(addon, enabled),
         onOpenAttendance: () => selectNavigationTab('atendimento'),
         onOpenConnections: () => selectNavigationTab('conexoes'),
+        onAddPerson: (opener) => {
+          agendaHooks.openProfessionalsModal({
+            opener,
+            onCreated: async () => {
+              await loadOnboarding();
+              await loadSidebarWorkspaces();
+            },
+          });
+        },
       },
     }),
   );
@@ -110,8 +124,10 @@ export async function loadBusinessConfig() {
     if (!response.ok) throw new Error('Não foi possível carregar os dados do negócio.');
     const data = await response.json();
     config = data.config || { business_name: '' };
+    profileRevision = typeof data.profileRevision === 'string' ? data.profileRevision : undefined;
     currentConfig.value = data.config || { business_name: '' };
     dirty = false;
+    conflict = false;
     error = '';
     rebuild();
     updateCrucialTrainingLockUI();
@@ -140,26 +156,38 @@ export function setBusinessWorkspaceMeta(next: {
   if (config) rebuild();
 }
 
-export async function saveBusinessConfig(focusField?: (id: string) => void) {
-  if (!draft || saving) return;
+export async function saveBusinessConfig(focusField?: (id: string) => void): Promise<boolean> {
+  if (!draft || saving) return false;
   const missing = draftMissing(draft);
   const firstMissing = missing[0];
   if (firstMissing) {
     error = `Para salvar, falta informar ${joinPt(missing.map((item) => item.label))}.`;
     draw();
     focusField?.(firstMissing.field);
-    return;
+    return false;
   }
   const sent = draft;
   saving = true;
+  conflict = false;
   error = '';
   draw();
   try {
-    const response = await configApi.saveBusiness(businessPayload(sent));
+    const payload = {
+      ...businessPayload(sent),
+      ...(profileRevision ? { expectedRevision: profileRevision } : {}),
+    };
+    const response = await configApi.saveBusiness(payload);
     const data = await response.json();
+    if (response.status === 409) {
+      conflict = true;
+      throw new Error(
+        data.error || 'As configurações mudaram em outra sessão. Recarregue antes de salvar.',
+      );
+    }
     if (!response.ok || !data.success)
       throw new Error(data.error || 'Não foi possível salvar as configurações.');
     config = data.config;
+    if (typeof data.profileRevision === 'string') profileRevision = data.profileRevision;
     currentConfig.value = data.config;
     // A resposta do ramo pode ter feito o negócio crescer (salão que passa a vender produtos).
     meta = { ...meta, panelName: sent.panelName.trim() || meta.panelName, presetId: undefined };
@@ -170,7 +198,7 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
     }
   } catch (err) {
     error = err instanceof Error ? err.message : 'Não foi possível salvar as configurações.';
-    return;
+    return false;
   } finally {
     saving = false;
     draw();
@@ -185,4 +213,23 @@ export async function saveBusinessConfig(focusField?: (id: string) => void) {
   } catch (err) {
     reportError('Erro ao atualizar o painel depois de salvar as configurações:', err);
   }
+  return true;
 }
+
+registerPendingEdit({
+  id: 'business-settings',
+  screenKey: 'workspace-settings',
+  sectionLabel: 'Configurações do negócio',
+  workspaceSlug: dashboardContext.workspaceSlug || '',
+  workspaceName: () => meta.panelName || draft?.panelName || undefined,
+  isDirty: () => dirty,
+  isSaving: () => saving,
+  canSave: () => Boolean(draft && draftMissing(draft).length === 0),
+  save: () => saveBusinessConfig(),
+  discard: () => {
+    dirty = false;
+    error = '';
+    draft = draftFromConfig(config, meta);
+    draw();
+  },
+});

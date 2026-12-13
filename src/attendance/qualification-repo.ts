@@ -1,6 +1,5 @@
-import { channelSettingsJsonSql, parseChannelSettings, type SupportedChannel } from '../channels';
-import { loadChannelRule, qualificationSteps, type ResolvedRule } from '../rules';
-import type { ChannelReplyJob } from '../shared/types';
+import { loadConsultiveRuleForProfile, qualificationSteps, type ResolvedRule } from '../rules';
+import type { ChannelReplyJob, SupportedChannel } from '../shared/types';
 import { verticalUsesChannelRules } from '../shared/vertical-contract';
 
 export type QualificationEvidence = {
@@ -55,21 +54,20 @@ export async function conversationQualification(
   db: D1Database,
   tenantId: string,
   conversationId: string,
-  channel: SupportedChannel,
+  _channel: SupportedChannel,
 ) {
   const row = await db
     .prepare(
-      `SELECT t.vertical, ${channelSettingsJsonSql('t.id')} AS channels_json FROM tenants t WHERE t.id=?1`,
+      `SELECT t.vertical, b.attendance_id
+       FROM tenants t
+       LEFT JOIN conversations c ON c.tenant_id=t.id AND c.id=?2
+       LEFT JOIN attendance_bindings b ON b.tenant_id=t.id AND b.channel_account_id=c.channel_account_id
+       WHERE t.id=?1`,
     )
-    .bind(tenantId)
-    .first<{ vertical: string; channels_json: string | null }>();
-  if (!row || !verticalUsesChannelRules(row.vertical)) return [];
-  const rule = await loadChannelRule(
-    db,
-    tenantId,
-    parseChannelSettings(row.channels_json),
-    channel,
-  );
+    .bind(tenantId, conversationId)
+    .first<{ vertical: string; attendance_id: string | null }>();
+  if (!row || !verticalUsesChannelRules(row.vertical) || !row.attendance_id) return [];
+  const rule = await loadConsultiveRuleForProfile(db, tenantId, row.attendance_id);
   const qualification = qualificationSteps(rule);
   if (!rule || !qualification) return [];
   const { results } = await readQualification(db, tenantId, conversationId, rule);

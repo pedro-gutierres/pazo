@@ -1,16 +1,19 @@
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
 import { resolvePortalHost, type RequestPortalContext } from '../account';
+import { portalNotFoundResponse } from './portal-errors';
 import { AppError } from '../shared/errors';
-import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
+import { htmlResponse, jsonResponse } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account-routes';
 import { preflightApi } from './api-preflight';
+import { handleAttendanceProfilesRoutes } from './attendance-profiles-routes';
 import { handleAttendanceSelectionRoutes } from './attendance-selection-routes';
 import { handleAgendaRoutes } from './agenda-routes';
 import { handleCatalogRoutes } from './catalog-routes';
 import { handleConfigRoutes } from './config-routes';
+import { handleConnectionsRoutes } from './connections-routes';
 import { enforceCsrfProtection } from './csrf';
 import { handleInstagramConnect } from './instagram-connect-routes';
 import { handleInstagramMedia, handleInstagramWebhook } from './instagram-webhook-routes';
@@ -142,7 +145,19 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     (c) => handleAgendaRoutes(c.request, c.env, c.url, c.ctx, c.portal),
   ),
   route('attendance_selection', 'main_and_team', prefix('/api/attendance/selection'), (c) =>
-    handleAttendanceSelectionRoutes(c.request, c.env, c.portal),
+    handleAttendanceSelectionRoutes(c.request, c.env, c.portal, c.url),
+  ),
+  route(
+    'attendance_profiles',
+    'main_and_team',
+    (url) =>
+      isPathOrPrefix(url.pathname, '/api/attendance/profiles') ||
+      isPathOrPrefix(url.pathname, '/api/attendance/bindings') ||
+      exact('/api/attendance/impact', '/api/attendance/pause-all')(url),
+    (c) => handleAttendanceProfilesRoutes(c.request, c.env, c.url, c.portal),
+  ),
+  route('connections', 'main_and_team', exact('/api/connections'), (c) =>
+    handleConnectionsRoutes(c.request, c.env, c.url, c.portal),
   ),
   route('payments', 'main_and_team', prefix('/api/payments'), (c) =>
     handlePaymentsRoutes(c.request, c.env, c.url, c.portal, c.ctx),
@@ -174,19 +189,6 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     handleMediaRoutes(c.request, c.env, c.url, c.portal),
   ),
 ];
-
-function portalNotFoundResponse(url: URL, portalKind: 'main' | 'team'): Response {
-  if (url.pathname.startsWith('/api/')) {
-    return jsonResponse({ error: 'Rota indisponível neste portal.' }, 404);
-  }
-  if (portalKind === 'team') {
-    return htmlResponse(
-      '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
-      404,
-    );
-  }
-  return new Response('not found', { status: 404, headers: SECURITY_HEADERS });
-}
 
 export async function dispatchRequest(
   request: Request,

@@ -46,11 +46,12 @@ export async function getChannelSyncPayload(
     activeId?: string;
     lastId: string | null;
     activeMsgId: string | null;
+    channelAccountId?: number;
   },
 ) {
   const [result, replyStates] = await Promise.all([
-    channelSyncState(db, tenantId, channel, params.activeId),
-    channelReplyStates(db, tenantId, channel),
+    channelSyncState(db, tenantId, channel, params.activeId, params.channelAccountId),
+    channelReplyStates(db, tenantId, channel, params.channelAccountId),
   ]);
   if (!result) return null;
   const active = params.activeId
@@ -91,9 +92,9 @@ export async function searchChannelWhatsAppContacts(
 export async function openWhatsAppConversation(
   db: D1Database,
   tenantId: string,
-  input: { contact_id?: string; phone?: string },
+  input: { contact_id?: string; phone?: string; channel_account_id?: number },
 ): Promise<ConversationServiceResult<{ conversation_id: string }>> {
-  const { contact_id, phone } = input;
+  const { contact_id, phone, channel_account_id } = input;
   try {
     const address = whatsappContactPhone(
       phone !== undefined && /^[+\d(). -]+$/.test(phone) ? phone.replace(/\D/g, '') : null,
@@ -102,7 +103,7 @@ export async function openWhatsAppConversation(
       if (!address || contact_id !== undefined) {
         return { ok: false, status: 400, error: 'Informe um telefone ou contato válido.' };
       }
-      const conversation = await openWhatsAppPhone(db, tenantId, address);
+      const conversation = await openWhatsAppPhone(db, tenantId, address, channel_account_id);
       return conversation
         ? { ok: true, data: { conversation_id: conversation.id } }
         : { ok: false, status: 404, error: 'Conecte o WhatsApp para abrir a conversa.' };
@@ -113,7 +114,7 @@ export async function openWhatsAppConversation(
     ) {
       return { ok: false, status: 400, error: 'Informe um telefone ou contato válido.' };
     }
-    const conversation = await openWhatsAppContact(db, tenantId, contact_id);
+    const conversation = await openWhatsAppContact(db, tenantId, contact_id, channel_account_id);
     return conversation
       ? { ok: true, data: { conversation_id: conversation.id } }
       : { ok: false, status: 404, error: 'Contato indisponível.' };
@@ -128,7 +129,7 @@ export async function listConversationsPage(
   tenantId: string,
   channel: SupportedChannel,
   includeTracking: boolean | undefined,
-  params: { rawCursor: string | null; query: string },
+  params: { rawCursor: string | null; query: string; channelAccountId?: number },
 ) {
   let cursor: [number, number, string] | undefined;
   if (params.rawCursor !== null) {
@@ -152,6 +153,7 @@ export async function listConversationsPage(
   const rows = await listChannelConversations(db, tenantId, channel, includeTracking, {
     cursor,
     query: params.query.trim().toLowerCase().slice(0, 200),
+    channelAccountId: params.channelAccountId,
   });
   const boundary = rows[49];
   return {

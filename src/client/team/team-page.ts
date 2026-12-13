@@ -14,6 +14,8 @@ import { showToast } from '../core/feedback';
 import { loadSidebarWorkspaces } from '../core/workspaces';
 import { runConfirmedAction } from '../ui/confirmation-ui';
 import { registerScreen } from '../core/screens';
+import { registerPendingEdit } from '../core/pending-edits';
+import { dashboardContext } from '../core/context';
 
 let teamState: TeamDetailsResponse | null = null;
 let slugEditedManually = false;
@@ -24,6 +26,8 @@ let slugStatus = '';
 let statusTone: 'neutral' | 'ok' | 'error' = 'neutral';
 let lastInvite: { url: string; message: string } | undefined;
 let editing: TeamMemberSummary | undefined;
+let preselectedWorkspaceId: string | undefined;
+let inviteDirty = false;
 const busy = { portal: false, invite: false, member: false };
 
 function displaySuffix(baseDomain: string): string {
@@ -68,11 +72,15 @@ function draw() {
       status: slugStatus,
       tone: statusTone,
       invite: lastInvite,
+      preselectedWorkspaceId,
       editing,
       busy,
       workspaces: teamState?.workspaces ?? [],
       members: (teamState?.members ?? []).map(person),
       invites: (teamState?.invites ?? []).map(person),
+      onInviteDirty: (dirty) => {
+        inviteDirty = dirty;
+      },
       onName: (value) => {
         portalName = value;
         if (!teamState?.team && !slugEditedManually) {
@@ -111,7 +119,13 @@ function setSlugStatus(message: string, tone: typeof statusTone = 'neutral') {
   draw();
 }
 
-async function loadTeamView() {
+async function loadTeamView(options?: unknown) {
+  const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  const optBusiness =
+    options && typeof options === 'object' && 'businessId' in options
+      ? String((options as { businessId?: string }).businessId ?? '')
+      : '';
+  preselectedWorkspaceId = optBusiness || params.get('negocio') || undefined;
   try {
     teamState = await apiJson<TeamDetailsResponse>(
       '/api/team',
@@ -250,16 +264,11 @@ function showGeneratedInviteBanner(email: string, url: string, emailSent: boolea
   draw();
 }
 
-async function handleSendTeamInvite(draft: InviteDraft) {
+async function submitTeamInvite(draft: InviteDraft): Promise<boolean> {
   const name = draft.name.trim();
   const email = draft.email.trim().toLowerCase();
   const { role, all_workspaces: allWorkspaces } = draft;
   const workspaceIds = allWorkspaces ? [] : draft.workspace_ids;
-  if (!allWorkspaces && workspaceIds.length === 0) {
-    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
-    return false;
-  }
-
   if (busy.invite) return false;
   busy.invite = true;
   draw();
@@ -284,6 +293,7 @@ async function handleSendTeamInvite(draft: InviteDraft) {
       data.emailSent ? 'Convite enviado por e-mail!' : 'Convite gerado com sucesso!',
       'emerald',
     );
+    inviteDirty = false;
     await loadTeamView();
     void loadSidebarWorkspaces();
     return true;
@@ -294,6 +304,32 @@ async function handleSendTeamInvite(draft: InviteDraft) {
     busy.invite = false;
     draw();
   }
+}
+
+async function handleSendTeamInvite(draft: InviteDraft) {
+  const { all_workspaces: allWorkspaces } = draft;
+  const workspaceIds = allWorkspaces ? [] : draft.workspace_ids;
+  if (!allWorkspaces && workspaceIds.length === 0) {
+    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
+    return false;
+  }
+  if (allWorkspaces) {
+    let sent = false;
+    await runConfirmedAction(
+      {
+        title: 'Liberar todos os negócios da conta?',
+        message:
+          'Esta pessoa terá acesso a todos os negócios atuais e também aos novos negócios que você criar no futuro.',
+        action: 'Enviar convite global',
+        danger: true,
+      },
+      async () => {
+        sent = await submitTeamInvite(draft);
+      },
+    );
+    return sent;
+  }
+  return submitTeamInvite(draft);
 }
 
 async function handleResendTeamInvite(inviteId: string) {
@@ -338,14 +374,9 @@ async function handleCancelTeamInvite(inviteId: string) {
   );
 }
 
-async function handleSaveTeamMemberEdit(memberId: string, access: Access) {
+async function submitTeamMemberEdit(memberId: string, access: Access) {
   const { role, all_workspaces: allWorkspaces } = access;
   const workspaceIds = allWorkspaces ? [] : access.workspace_ids;
-  if (!allWorkspaces && workspaceIds.length === 0) {
-    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
-    return;
-  }
-
   if (busy.member) return;
   busy.member = true;
   draw();
@@ -369,12 +400,39 @@ async function handleSaveTeamMemberEdit(memberId: string, access: Access) {
   }
 }
 
+async function handleSaveTeamMemberEdit(memberId: string, access: Access) {
+  const { all_workspaces: allWorkspaces } = access;
+  const workspaceIds = allWorkspaces ? [] : access.workspace_ids;
+  if (!allWorkspaces && workspaceIds.length === 0) {
+    showToast('Selecione pelo menos um negócio ou marque "Todos os negócios".', 'amber');
+    return;
+  }
+  const previous = teamState?.members.find((m) => m.id === memberId);
+  if (allWorkspaces && !previous?.all_workspaces) {
+    await runConfirmedAction(
+      {
+        title: 'Liberar todos os negócios da conta?',
+        message: `${previous?.name ?? 'Este membro'} terá acesso a todos os negócios atuais e aos novos negócios criados no futuro.`,
+        action: 'Confirmar acesso global',
+        danger: true,
+      },
+      () => submitTeamMemberEdit(memberId, access),
+    );
+    return;
+  }
+  await submitTeamMemberEdit(memberId, access);
+}
+
 async function handleRevokeTeamMember(memberId: string) {
   const member = teamState?.members.find((m) => m.id === memberId);
+  const scopeLabel = member
+    ? workspaceLabels(member.all_workspaces, member.workspace_ids)
+    : 'a equipe';
+  const roleLabel = member?.role === 'admin' ? 'Gestor' : 'Atendente';
   await runConfirmedAction(
     {
       title: 'Revogar acesso do membro?',
-      message: `${member ? `${member.name} (${member.email})` : 'Este usuário'} perderá acesso imediatamente ao portal da equipe.`,
+      message: `${member ? `${member.name} (${member.email}) — ${roleLabel} em ${scopeLabel}` : 'Este usuário'} perderá acesso imediatamente ao portal da equipe.`,
       action: 'Revogar acesso',
       danger: true,
     },
@@ -394,5 +452,21 @@ async function handleRevokeTeamMember(memberId: string) {
     },
   );
 }
+
+registerPendingEdit({
+  id: 'team-invite',
+  screenKey: 'acessos',
+  sectionLabel: 'Convite de equipe',
+  workspaceSlug: dashboardContext.workspaceSlug || '',
+  isDirty: () => inviteDirty,
+  isSaving: () => busy.invite,
+  canSave: () => false,
+  save: async () => false,
+  discard: () => {
+    inviteDirty = false;
+    draw();
+  },
+  guardTabChange: true,
+});
 
 registerScreen('acessos', loadTeamView);

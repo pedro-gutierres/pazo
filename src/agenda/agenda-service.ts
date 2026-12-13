@@ -113,6 +113,8 @@ export async function createAgendaAppointment(params: {
   const actor = (await getUserById(db, userId))?.name || null;
 
   const originConversationId = input.conversationId;
+  if (originConversationId && input.channelAccountId !== undefined)
+    throw new AppError(400, undefined, 'O número já vem da conversa.');
   const res = originConversationId
     ? await createAppointmentFromConversation(
         db,
@@ -145,6 +147,7 @@ export async function createAgendaAppointment(params: {
         undefined,
         undefined,
         assignment,
+        input.channelAccountId,
       );
 
   if (res.notFound) {

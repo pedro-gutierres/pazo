@@ -1,3 +1,4 @@
+import { confirmSelection } from '../helpers/confirm-selection';
 import { purgeExpiredSupportData } from '../../src/support/store';
 import { createTestBusinessFor, testDefaultPreset } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
@@ -134,13 +135,37 @@ async function api(env: Env, url: string, cookie = '', body?: unknown, method?: 
 }
 const activationPath = '/api/workspace/operational';
 async function operate(env: Env, cookie: string, enabled = true, channel = 'whatsapp') {
-  if (!enabled) return api(env, activationPath, cookie, { channel, enabled });
-  const review = await api(env, activationPath + '?channel=' + channel, cookie);
+  const onboarding = await api(env, '/api/onboarding', cookie);
+  if (!onboarding.ok) return onboarding;
+  const { access } = (await onboarding.json()) as any;
+  const conn = access?.channels?.[channel]?.connection;
+  if (!conn) {
+    return api(env, activationPath + '?channelAccountId=999999', cookie);
+  }
+  if (!enabled) {
+    return api(env, activationPath, cookie, {
+      channelAccountId: conn.channelAccountId,
+      enabled: false,
+      expectedConnectionVersion: conn.connectionVersion,
+      expectedAiVersion: conn.aiVersion,
+    });
+  }
+  const review = await api(
+    env,
+    activationPath + '?channelAccountId=' + conn.channelAccountId,
+    cookie,
+  );
   if (!review.ok) return review;
   const {
     review: { id },
   } = (await review.json()) as { review: { id: string } };
-  return api(env, activationPath, cookie, { channel, enabled, reviewId: id });
+  return api(env, activationPath, cookie, {
+    channelAccountId: conn.channelAccountId,
+    enabled: true,
+    expectedConnectionVersion: conn.connectionVersion,
+    expectedAiVersion: conn.aiVersion,
+    reviewId: id,
+  });
 }
 async function registerAccount(env: Env, email = crypto.randomUUID() + '@test.com') {
   const code = await createRegistrationVerification(env.DB, email, env.AUTH_SECRET!);
@@ -224,7 +249,7 @@ async function seedOperationalAttendance(db: MockD1Database, tenantId: string) {
   if (vertical === 'agenda') {
     db.sqlite
       .prepare(`INSERT INTO agenda_attendance(tenant_id,service_ids_json,updated_at)
-       VALUES (?, '["avaliacao"]', ?) ON CONFLICT(tenant_id) DO UPDATE SET
+       VALUES (?, '["avaliacao"]', ?) ON CONFLICT(tenant_id,attendance_id) DO UPDATE SET
        service_ids_json=excluded.service_ids_json, updated_at=excluded.updated_at`)
       .run(tenantId, new Date().toISOString());
   }
@@ -538,12 +563,9 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
   const getSelection = async () =>
     ((await (await api(env, selectionPath, owner.cookie)).json()) as any).selection;
   const patch = async (value: object) => {
-    const response = await api(
-      env,
-      selectionPath,
-      owner.cookie,
-      { ...(await getSelection()), ...value },
-      'PUT',
+    const draft = { ...(await getSelection()), ...value };
+    const response = await confirmSelection((impactId) =>
+      api(env, selectionPath, owner.cookie, { ...draft, impactId }, 'PUT'),
     );
     if (response.ok) assert.equal((await operate(env, owner.cookie)).status, 200);
     return response;
@@ -600,7 +622,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     assert.equal(
       (await setChannelConfig(env, owner.cookie, 'instagram', { allow_catalog_actions: true }))
         .status,
-      409,
+      400,
     );
     const saved = await patch({ allow_catalog_actions: true });
     assert.equal(saved.status, 200);
@@ -773,7 +795,7 @@ test('Prontidão por objetivo permite venda e qualificação com Agenda incomple
     assert.equal(access.channels.whatsapp.requires_agenda, false);
     assert.equal(access.channels.whatsapp.ready, true);
     assert.equal((await operate(env, business.cookie)).status, 200);
-    assert.equal((await operate(env, business.cookie, true, 'instagram')).status, 409);
+    assert.equal((await operate(env, business.cookie, true, 'instagram')).status, 404);
   }
 });
 
@@ -824,13 +846,14 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
     200,
   );
   const operational = (enabled: boolean) => operate(env, workspace.cookie, enabled);
-  const pending = await operational(true);
-  assert.equal(pending.status, 409);
-  assert.deepEqual(((await pending.json()) as any).access.readiness, {
+  const beforeConnect = await api(env, '/api/onboarding', workspace.cookie);
+  assert.equal(beforeConnect.status, 200);
+  assert.deepEqual(((await beforeConnect.json()) as any).access.readiness, {
     training: true,
     agenda: true,
     whatsapp: false,
   });
+  assert.equal((await operational(true)).status, 404);
   const mockTokenEnc = await encryptTenantToken('mock', 'test-token-encryption-key-ops');
   connectWhatsAppFixture(db.sqlite, workspace.id, {
     phone: 'phone-' + workspace.id,
@@ -4688,36 +4711,51 @@ test('TTS exige cota para todo o áudio e libera a reserva se o R2 falhar', asyn
   assert.equal(putMock.mock.callCount(), 1);
 });
 
-async function setChannelConfig(env: Env, cookie: string, channel: string, patch: object) {
-  const path = '/api/channels/' + channel + '/config';
-  const initial = await api(env, path, cookie, patch, 'PATCH');
+async function setChannelConfig(
+  env: Env,
+  cookie: string,
+  _channel: string,
+  patch: { rule_id?: string | null; allow_catalog_actions?: boolean },
+) {
+  const profilesRes = await api(env, '/api/attendance/profiles', cookie);
+  if (!profilesRes.ok) return profilesRes;
+  const { profiles } = (await profilesRes.json()) as any;
+  const profile = profiles.find((p: any) => p.isDefault) ?? profiles[0];
+  const path = '/api/attendance/profiles/' + profile.id + '/rule';
+  const body = {
+    ruleId: Object.hasOwn(patch, 'rule_id') ? (patch.rule_id ?? null) : (profile.ruleId ?? null),
+    allowCatalogActions: Object.hasOwn(patch, 'allow_catalog_actions')
+      ? patch.allow_catalog_actions === true
+      : profile.allowCatalogActions === true,
+    expectedRevision: profile.revision,
+  };
+  const initial = await api(env, path, cookie, body, 'PUT');
   if (initial.status !== 409) return initial;
   const result = (await initial.clone().json()) as {
     code?: string;
-    confirmation?: string;
+    impact?: { impactId?: string };
   };
-  return result.code === 'RULE_CONFIRMATION'
-    ? api(env, path, cookie, { ...patch, confirmation: result.confirmation }, 'PATCH')
+  return result.code === 'IMPACT_REVIEW_REQUIRED' && result.impact?.impactId
+    ? api(env, path, cookie, { ...body, impactId: result.impact.impactId }, 'PUT')
     : initial;
 }
 
 async function setLinkedRuleBehavior(
   env: Env,
   cookie: string,
-  channel: string,
+  _channel: string,
   behavior: RuleBehavior,
 ) {
-  const { config } = (await (
-    await api(env, '/api/channels/' + channel + '/config', cookie)
-  ).json()) as any;
-  if (!config.rule_id) {
+  const { profiles } = (await (await api(env, '/api/attendance/profiles', cookie)).json()) as any;
+  const profile = profiles?.find((p: any) => p.isDefault) ?? profiles?.[0];
+  if (!profile?.ruleId) {
     const path = '/api/attendance/settings';
     const { settings } = (await (await api(env, path, cookie)).json()) as any;
     const response = await api(env, path, cookie, { ...settings, behavior }, 'PUT');
     assert.equal(response.status, 200, await response.clone().text());
     return { ...serviceRule, behavior };
   }
-  const path = '/api/rules/' + config.rule_id;
+  const path = '/api/rules/' + profile.ruleId;
   const { rule } = (await (await api(env, path, cookie)).json()) as any;
   const patch = { updated_at: rule.updated_at, behavior };
   let response = await api(env, path, cookie, patch, 'PATCH');
@@ -4858,6 +4896,7 @@ test('Transferência só pausa após o envio e a reativação limpa motivo e dat
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: rule.id })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const early = mockNetwork((body, call) => {
     if (call === 1) return claudeToolUse('transferir_para_equipe', { reason: 'Pediu proposta' });
     assert.equal(lastToolResult(body)?.ok, false);
@@ -4952,6 +4991,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: ruleId })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const original = globalThis.fetch;
   const sendAttempts: string[] = [];
   let modelCalls = 0;
@@ -5055,13 +5095,9 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
     },
   ])
     assert.equal((await create(definition)).status, 400);
-  const channelConfigs = () =>
-    Promise.all(
-      ['whatsapp', 'instagram'].map(async (name) =>
-        (await api(env, '/api/channels/' + name + '/config', owner.cookie)).json(),
-      ),
-    );
-  const previousChannelConfigs = await channelConfigs();
+  const profileConfigs = async () =>
+    ((await (await api(env, '/api/attendance/profiles', owner.cookie)).json()) as any).profiles;
+  const previousProfileConfigs = await profileConfigs();
   assert.equal((await create({ ...handoffRule, channel: 'whatsapp' })).status, 400);
   assert.equal(
     (await create({ ...handoffRule, behavior: { response_delay_seconds: 180.5 } })).status,
@@ -5076,18 +5112,28 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
   assert.equal(response.status, 201);
   const { rule } = (await response.json()) as any;
   assert.deepEqual(rule.channels, []);
-  assert.deepEqual(await channelConfigs(), previousChannelConfigs);
+  assert.deepEqual(await profileConfigs(), previousProfileConfigs);
   assert.deepEqual(rule.steps.faq_items, [{ question: 'Prazo?', answer: 'Dois dias.' }]);
   const path = '/api/rules/' + rule.id;
   await assertNotFoundWithoutChanges(db, () => api(env, path, other.cookie), 'GET ' + path);
   await assertNotFoundWithoutChanges(
     db,
-    () => api(env, channel, other.cookie, { rule_id: rule.id }, 'PATCH'),
-    'PATCH ' + channel,
+    () =>
+      api(
+        env,
+        '/api/attendance/profiles/default/rule',
+        other.cookie,
+        { ruleId: rule.id, allowCatalogActions: false, expectedRevision: 1 },
+        'PUT',
+      ),
+    'PUT /api/attendance/profiles/default/rule',
   );
-  assert.equal((await api(env, channel, owner.cookie, { rule_id: rule.id }, 'PATCH')).status, 200);
-  const settings = (await (await api(env, channel, owner.cookie)).json()) as any;
-  assert.deepEqual(settings.config, { rule_id: rule.id });
+  assert.equal(
+    (await setChannelConfig(env, owner.cookie, 'whatsapp', { rule_id: rule.id })).status,
+    200,
+  );
+  const profilesAfter = (await profileConfigs()) as any[];
+  assert.equal(profilesAfter.find((p) => p.isDefault)?.ruleId, rule.id);
   const fetched = (await (await api(env, path, owner.cookie)).json()) as any;
   assert.deepEqual(fetched.rule.behavior, {
     response_delay_seconds: 180,
@@ -5114,10 +5160,8 @@ test('Funis validam playbook e links e protegem vínculos entre negócios', asyn
     ).status,
     200,
   );
-  assert.equal(
-    ((await (await api(env, channel, owner.cookie)).json()) as any).config.rule_id,
-    undefined,
-  );
+  const profilesAfterDelete = (await profileConfigs()) as any[];
+  assert.equal(profilesAfterDelete.find((p) => p.isDefault)?.ruleId, null);
   assert.equal(
     (await api(env, '/api/business/config', owner.cookie, { faq_items: [] }, 'PATCH')).status,
     400,
@@ -5203,11 +5247,17 @@ test('Excluir regra compartilhado confirma e pausa ambos os canais', async () =>
       (await setChannelConfig(env, user.cookie, channel, { rule_id: rule.id })).status,
       200,
     );
-  await db
-    .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
-    VALUES(?1,'instagram','instagram-delete','connected','mock')`)
-    .bind(user.id)
-    .run();
+  const igDelete = db.sqlite
+    .prepare(
+      `INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
+       VALUES(?,'instagram','instagram-delete','connected','mock')`,
+    )
+    .run(user.id);
+  db.sqlite
+    .prepare(
+      "INSERT OR IGNORE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id) VALUES(?,?,'default')",
+    )
+    .run(user.id, Number(igDelete.lastInsertRowid));
   assert.equal((await operate(env, user.cookie)).status, 200);
   assert.equal((await operate(env, user.cookie, true, 'instagram')).status, 200);
   const path = '/api/rules/' + rule.id;
@@ -5256,13 +5306,20 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
       200,
     );
   }
-  await db
-    .prepare(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
-    VALUES(?1,'instagram','instagram-test','connected','mock-instagram')`)
-    .bind(user.id)
-    .run();
+  const igTest = db.sqlite
+    .prepare(
+      `INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status,access_token_enc)
+       VALUES(?,'instagram','instagram-test','connected','mock-instagram')`,
+    )
+    .run(user.id);
+  const igTestId = Number(igTest.lastInsertRowid);
+  db.sqlite
+    .prepare(
+      "INSERT OR IGNORE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id) VALUES(?,?,'default')",
+    )
+    .run(user.id, igTestId);
   assert.equal((await operate(env, user.cookie)).status, 200);
-  const review = await api(env, activationPath + '?channel=instagram', user.cookie);
+  const review = await api(env, activationPath + '?channelAccountId=' + igTestId, user.cookie);
   assert.equal(review.status, 200);
   const reviewId = ((await review.json()) as any).review.id;
 
@@ -5271,13 +5328,23 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   const preview = await edit(nameChange);
   assert.equal(preview.status, 409);
   const first = (await preview.json()) as any;
-  assert.deepEqual(first.impact, [{ channel: 'whatsapp', pauses: false }]);
+  assert.deepEqual(
+    first.impact.map(({ channel, pauses }: any) => ({ channel, pauses })),
+    [{ channel: 'whatsapp', pauses: false }],
+  );
   const saved = await edit({ ...nameChange, confirmation: first.confirmation });
   assert.equal(saved.status, 200);
   const current = ((await saved.json()) as any).rule;
   assert.equal(
-    (await api(env, activationPath, user.cookie, { channel: 'instagram', enabled: true, reviewId }))
-      .status,
+    (
+      await api(env, activationPath, user.cookie, {
+        channelAccountId: igTestId,
+        enabled: true,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
+        reviewId,
+      })
+    ).status,
     409,
   );
   assert.equal((await operate(env, user.cookie, true, 'instagram')).status, 200);
@@ -5286,10 +5353,13 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   const behaviorPreview = await edit(behavior);
   assert.equal(behaviorPreview.status, 409);
   const behaviorReview = (await behaviorPreview.json()) as any;
-  assert.deepEqual(behaviorReview.impact, [
-    { channel: 'whatsapp', pauses: false },
-    { channel: 'instagram', pauses: false },
-  ]);
+  assert.deepEqual(
+    behaviorReview.impact.map(({ channel, pauses }: any) => ({ channel, pauses })),
+    [
+      { channel: 'whatsapp', pauses: false },
+      { channel: 'instagram', pauses: false },
+    ],
+  );
   const behaviorSave = await edit({ ...behavior, confirmation: behaviorReview.confirmation });
   assert.equal(behaviorSave.status, 200);
   const edited = ((await behaviorSave.json()) as any).rule;
@@ -5315,10 +5385,13 @@ test('Editar funil compartilhado exige confirmação atual e pausa somente quand
   const updated = await edit(schedule);
   assert.equal(updated.status, 409);
   const next = (await updated.json()) as any;
-  assert.deepEqual(next.impact, [
-    { channel: 'whatsapp', pauses: true },
-    { channel: 'instagram', pauses: true },
-  ]);
+  assert.deepEqual(
+    next.impact.map(({ channel, pauses }: any) => ({ channel, pauses })),
+    [
+      { channel: 'whatsapp', pauses: true },
+      { channel: 'instagram', pauses: true },
+    ],
+  );
   assert.equal((await edit({ ...schedule, confirmation: first.confirmation })).status, 409);
   assert.equal((await edit({ ...schedule, confirmation: next.confirmation })).status, 200);
   assert.equal((await edit({ ...schedule, confirmation: next.confirmation })).status, 409);
@@ -5343,6 +5416,7 @@ test('Resposta em fila é regenerada quando a versão da regra muda durante a ge
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: rule.id })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const jobs = captureReplyJobs(env);
   await inbound(env, user.id, 'funil-trocado-na-fila');
   assert.equal(jobs.length, 1);
@@ -5446,6 +5520,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: rule.id })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const offerMock = (): MockClaudeReply => (body, call) => {
     if (call === 1)
       return withQualificationEvidence(
@@ -5549,6 +5624,7 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: multiId })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const access = await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!);
   assert.equal(access.rule?.id, multiId);
   assert.deepEqual(access.blockers, []);
@@ -5641,6 +5717,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: proactiveFunnel.id })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const block = (id: number, start: string, end: string) =>
     db
       .prepare(`INSERT INTO appointment_blocks(tenant_id,professional_id,starts_at,ends_at)
@@ -5740,6 +5817,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
     ).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const alternative = await send(
     'reuniao-preferencia',
     'Quero melhorar o atendimento. Prefiro 2 de janeiro de 2030 às 11h30.',
@@ -5822,6 +5900,7 @@ test('Envio sem confirmação pausa por falha técnica sem repetir o envio nem c
     (await setChannelConfig(env, user.cookie, 'whatsapp', { rule_id: ruleId })).status,
     200,
   );
+  assert.equal((await operate(env, user.cookie)).status, 200);
   const original = globalThis.fetch;
   let sends = 0;
   globalThis.fetch = async (input) => {
@@ -5943,31 +6022,49 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
   const { db, env } = setup();
   const workspace = await account(env);
   await ready(db, workspace.id, false);
-  await api(
-    env,
-    '/api/channels/instagram/config',
-    workspace.cookie,
-    { rule_id: await seedRule(env.DB, workspace.id, handoffRule) },
-    'PATCH',
-  );
-  const connectInstagram = () =>
-    db
+  await setChannelConfig(env, workspace.cookie, 'instagram', {
+    rule_id: await seedRule(env.DB, workspace.id, handoffRule),
+  });
+  const connectInstagram = async () => {
+    await db
       .prepare(`INSERT INTO channel_accounts (tenant_id,channel,external_account_id,username,access_token_enc)
     VALUES (?1,'instagram','123','conta_teste','mock') ON CONFLICT(tenant_id,channel,external_account_id) DO UPDATE SET
       status='connected',access_token_enc='mock',connection_version=connection_version+1`)
       .bind(workspace.id)
       .run();
+    const row = db.sqlite
+      .prepare("SELECT id FROM channel_accounts WHERE tenant_id=? AND channel='instagram'")
+      .get(workspace.id) as { id: number };
+    db.sqlite
+      .prepare(
+        "INSERT OR IGNORE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id) VALUES(?,?,'default')",
+      )
+      .run(workspace.id, row.id);
+  };
   await connectInstagram();
 
   const status = async () =>
     ((await (await api(env, '/api/onboarding', workspace.cookie)).json()) as any).access.channels;
   const review = async (channel: string) => {
-    const response = await api(env, activationPath + '?channel=' + channel, workspace.cookie);
+    const conn = (await status())[channel].connection;
+    const response = await api(
+      env,
+      activationPath + '?channelAccountId=' + conn.channelAccountId,
+      workspace.cookie,
+    );
     assert.equal(response.status, 200);
     return ((await response.json()) as any).review.id;
   };
-  const confirm = (channel: string, reviewId: string) =>
-    api(env, activationPath, workspace.cookie, { channel, enabled: true, reviewId });
+  const confirm = async (channel: string, reviewId: string) => {
+    const conn = (await status())[channel].connection;
+    return api(env, activationPath, workspace.cookie, {
+      channelAccountId: conn.channelAccountId,
+      enabled: true,
+      expectedConnectionVersion: conn.connectionVersion,
+      expectedAiVersion: conn.aiVersion,
+      reviewId,
+    });
+  };
   assert.equal((await status()).instagram.enabled, false);
   assert.equal((await status()).whatsapp.enabled, false);
   const firstReview = await review('whatsapp');
@@ -6261,17 +6358,20 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
     cookie = owner.cookie,
   ) => {
     const current = ((await (await api(env, selectionPath, cookie)).json()) as any).selection;
-    return api(
-      env,
-      selectionPath,
-      cookie,
-      {
-        vertical,
-        updated_at: current?.updated_at ?? null,
-        allow_catalog_actions: false,
-        ...offers,
-      },
-      'PUT',
+    return confirmSelection((impactId) =>
+      api(
+        env,
+        selectionPath,
+        cookie,
+        {
+          vertical,
+          updated_at: current?.updated_at ?? null,
+          allow_catalog_actions: false,
+          ...offers,
+          impactId,
+        },
+        'PUT',
+      ),
     );
   };
   const setVertical = (vertical: string) =>

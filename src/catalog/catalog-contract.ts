@@ -18,6 +18,7 @@ const flag = v.optional(v.boolean());
 
 /** Corpo de POST /api/catalog e de PATCH /api/catalog/{id}. `null` apaga o texto opcional. */
 export const catalogItemBody = v.strictObject({
+  impactId: v.optional(v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/))),
   revision: v.optional(v.string()),
   /** Página de oferta onde o item mora; dela saem a vertical dona e os campos aceitos. */
   page: v.picklist(OFFER_PAGES),
@@ -46,6 +47,8 @@ export const catalogItemBody = v.strictObject({
   confirm_incomplete: flag,
   // Serviço sob orçamento
   questions: v.optional(v.array(v.string())),
+  /** Chave estável quando o item nasce de uma sugestão do pacote de ramo. */
+  suggestion_key: v.nullish(v.pipe(v.string(), v.trim(), v.maxLength(120))),
 });
 export type CatalogItemInput = v.InferOutput<typeof catalogItemBody>;
 

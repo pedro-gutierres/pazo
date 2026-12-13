@@ -1,6 +1,7 @@
 import type { RequestPortalContext } from '../account';
 import { agendaModeBody } from '../agenda';
 import { registeredAttendance } from '../app/attendance-registration';
+import { resolveSimulationProfile } from '../app/connection-impact';
 import { simulatedOnlinePayment } from '../app/online-payments';
 import { loadWorkspaceAccess, saveOnboardingAgendaMode } from '../app/onboarding';
 import { authenticatedBusiness } from '../app/workspace-session';
@@ -61,6 +62,7 @@ export async function preflightApi(
     return handleAttendanceSimulationRoute(request, env, business, {
       resolveRegistered: registeredAttendance,
       resolveOnlinePayment: simulatedOnlinePayment,
+      resolveProfile: resolveSimulationProfile,
     });
 
   const agendaRoute =
@@ -77,6 +79,7 @@ export async function preflightApi(
       path === '/api/appointments' ||
       (readOnly &&
         [
+          '/api/connections',
           '/api/onboarding',
           '/api/professionals',
           '/api/agenda/blocks',

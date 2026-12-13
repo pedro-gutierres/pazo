@@ -32,6 +32,9 @@ export function BusinessProfileSection({
   const set = actions.onChange;
   const solo = draft.team === 'solo';
   const example = descriptionExamples[draft.offerings[0] ?? 'in_person_services'];
+  const publicPreviewName =
+    (solo && draft.identity === 'personal' ? draft.soloName : draft.businessName).trim() ||
+    draft.panelName.trim();
   return (
     <PanelSection title="Seu negócio" data-business-card="profile">
       {solo && (
@@ -85,6 +88,13 @@ export function BusinessProfileSection({
             class="max-w-md"
           />
         </div>
+      )}
+
+      {publicPreviewName && (
+        <p id="businessIdentityPreview" class="m-0 text-[13px] text-pz-muted">
+          Como a IA se apresenta:{' '}
+          <strong class="font-medium text-pz-ink">{publicPreviewName}</strong>
+        </p>
       )}
 
       <div class="border-t border-pz-line pt-5">

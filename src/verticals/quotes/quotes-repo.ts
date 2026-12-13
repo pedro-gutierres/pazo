@@ -75,7 +75,8 @@ export function upsertQuotesAttendanceStatement(
     .prepare(
       `INSERT INTO quotes_attendance (
          tenant_id,validity_days,conditions,deposit_percent,pix_key,pix_recipient_name,follow_up,updated_at
-       ) VALUES (?1,?2,?3,?4,?5,?6,?7,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ) SELECT ?1,?2,?3,?4,?5,?6,?7,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)
        ON CONFLICT(tenant_id) DO UPDATE SET
          validity_days=excluded.validity_days,
          conditions=excluded.conditions,

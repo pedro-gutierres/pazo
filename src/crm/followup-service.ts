@@ -1,9 +1,15 @@
+import { listConnectedWhatsAppAccounts } from '../channels';
 import type { FollowupConfigInput, FollowupStepInput } from './crm-contract';
 import { crmStages, CrmInputError, requiredText, type StageKind } from './crm-repo';
 import type { FollowupRule, TemplateVariable } from './followup-contract';
 import { followupAudit, followupRules, replaceFollowupRules } from './followup-repo';
-import { connectedFollowupToken, listMetaTemplates, templateMatches } from './followup-whatsapp';
-import type { Env, Tenant } from '../shared/types';
+import {
+  connectedFollowupToken,
+  FollowupProviderError,
+  listMetaTemplates,
+  templateMatches,
+} from './followup-whatsapp';
+import type { Env, Tenant, WhatsAppAccount } from '../shared/types';
 
 function timeOfDay(value: unknown, label: string) {
   const time = requiredText(value, 5, label);
@@ -36,7 +42,7 @@ function mapTemplateVariables(value: NonNullable<FollowupStepInput['template_par
 function validateFollowupRule(
   item: FollowupStepInput,
   position: number,
-  tenant: Tenant,
+  wabaId: string | null,
   stages: ReadonlyMap<string, StageKind>,
 ): FollowupRule {
   const enabled = +(item.enabled ?? true);
@@ -95,7 +101,7 @@ function validateFollowupRule(
     message_body: message,
     template_name: template ? requiredText(item.template_name, 512, 'Template') : null,
     template_language: template ? requiredText(item.template_language, 20, 'Idioma') : null,
-    template_waba_id: template ? (tenant.whatsapp?.waba_id ?? null) : null,
+    template_waba_id: template ? wabaId : null,
     template_params_json: JSON.stringify(
       template ? mapTemplateVariables(item.template_params ?? []) : [],
     ),
@@ -139,6 +145,25 @@ export async function getFollowupConfig(db: D1Database, tenantId: string) {
   };
 }
 
+async function resolveFollowupWhatsAppAccount(
+  db: D1Database,
+  tenantId: string,
+  channelAccountId?: number,
+): Promise<WhatsAppAccount | null> {
+  const accounts = await listConnectedWhatsAppAccounts(db, tenantId);
+  if (channelAccountId !== undefined) {
+    return accounts.find((item) => item.account_id === channelAccountId) ?? null;
+  }
+  const withWaba = accounts.filter((item) => item.waba_id);
+  const wabas = new Set(withWaba.map((item) => item.waba_id));
+  if (wabas.size > 1) {
+    throw new CrmInputError(
+      'Escolha o WhatsApp para consultar e validar modelos aprovados fora da janela de 24h.',
+    );
+  }
+  return withWaba[0] ?? accounts[0] ?? null;
+}
+
 export async function saveFollowupConfig(env: Env, tenant: Tenant, input: FollowupConfigInput) {
   if (!input.steps || input.steps.length > 5) {
     throw new CrmInputError('Informe até cinco passos de follow-up.');
@@ -149,15 +174,19 @@ export async function saveFollowupConfig(env: Env, tenant: Tenant, input: Follow
   ]);
   const stageKinds = new Map(stages.map(({ id, kind }) => [id, kind]));
   const savedIds = new Set(previous.map(({ id }) => id));
+  const needsTemplate = input.steps.some((item) => item.message_mode === 'meta_template');
+  const account = needsTemplate
+    ? await resolveFollowupWhatsAppAccount(env.DB, tenant.id, input.channel_account_id)
+    : null;
+  const wabaId = account?.waba_id ?? null;
   const rules = input.steps.map((item, position) => {
     if (item.id !== undefined && !savedIds.has(requiredText(item.id, 100, 'ID do passo'))) {
       throw new CrmInputError('Passo de follow-up não encontrado.', 404);
     }
-    return validateFollowupRule(item, position, tenant, stageKinds);
+    return validateFollowupRule(item, position, wabaId, stageKinds);
   });
-  if (rules.some((rule) => rule.message_mode === 'meta_template')) {
-    const token = await connectedFollowupToken(tenant.whatsapp, env);
-    const wabaId = tenant.whatsapp?.waba_id;
+  if (needsTemplate) {
+    const token = await connectedFollowupToken(account, env);
     if (!wabaId) {
       throw new CrmInputError('Selecione um template aprovado e mapeie todas as variáveis.');
     }
@@ -174,18 +203,40 @@ export async function saveFollowupConfig(env: Env, tenant: Tenant, input: Follow
   if (canonicalRuleLayout(previous) === canonicalRuleLayout(rules)) {
     return getFollowupConfig(env.DB, tenant.id);
   }
-  await replaceFollowupRules(
-    env.DB,
-    { id: tenant.id, waba_id: tenant.whatsapp?.waba_id ?? null },
-    previous,
-    rules,
-  );
+  await replaceFollowupRules(env.DB, { id: tenant.id, waba_id: wabaId }, previous, rules);
   return getFollowupConfig(env.DB, tenant.id);
 }
 
-export async function listFollowupTemplates(env: Env, tenant: Tenant) {
-  const token = await connectedFollowupToken(tenant.whatsapp, env);
-  return { templates: await listMetaTemplates(env, tenant.whatsapp?.waba_id ?? '', token) };
+export async function listFollowupTemplates(env: Env, tenant: Tenant, channelAccountId?: number) {
+  const accounts = await listConnectedWhatsAppAccounts(env.DB, tenant.id);
+  if (channelAccountId !== undefined) {
+    const selected = accounts.find((item) => item.account_id === channelAccountId) ?? null;
+    const token = await connectedFollowupToken(selected, env);
+    return { templates: await listMetaTemplates(env, selected?.waba_id ?? '', token) };
+  }
+  const byWaba = new Map<string, WhatsAppAccount>();
+  for (const item of accounts) {
+    if (item.waba_id && !byWaba.has(item.waba_id)) byWaba.set(item.waba_id, item);
+  }
+  if (!byWaba.size) {
+    throw new FollowupProviderError(
+      'whatsapp_not_connected',
+      'terminal',
+      'Conecte uma conta do WhatsApp com acesso aos modelos aprovados.',
+    );
+  }
+  const seen = new Set<string>();
+  const templates: Awaited<ReturnType<typeof listMetaTemplates>> = [];
+  for (const [wabaId, item] of byWaba) {
+    const token = await connectedFollowupToken(item, env);
+    for (const template of await listMetaTemplates(env, wabaId, token)) {
+      const key = `${template.name}:${template.language}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      templates.push(template);
+    }
+  }
+  return { templates };
 }
 
 export function getFollowupJobs(db: D1Database, tenantId: string) {

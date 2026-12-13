@@ -75,8 +75,13 @@ CREATE TABLE tenants (
   vertical TEXT GENERATED ALWAYS AS (CASE preset_id WHEN 'agenda_services' THEN 'agenda' WHEN 'agenda_services_products' THEN 'agenda' WHEN 'orders_menu' THEN 'orders' WHEN 'orders_retail' THEN 'orders' WHEN 'link_sales' THEN 'store' WHEN 'consultive_leads' THEN 'consultive' WHEN 'quotes_services' THEN 'quotes' END) VIRTUAL,
   niche_template TEXT,
   monthly_responses_limit INTEGER
-    CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0))
+    CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)),
+  creation_request_id TEXT,
+  creation_request_hash TEXT
 );
+CREATE UNIQUE INDEX idx_tenants_owner_creation_request
+  ON tenants(owner_user_id, creation_request_id)
+  WHERE creation_request_id IS NOT NULL;
 -- [1. Account & Workspaces]
 CREATE TABLE business_addons (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -265,15 +270,18 @@ CREATE TABLE channel_accounts (
 );
 -- [3. Channels & Conversations]
 CREATE TABLE channel_settings (
-  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
-  typing_indicator_phone_id TEXT,
+  tenant_id TEXT NOT NULL,
+  channel_account_id INTEGER NOT NULL,
+  typing_indicator INTEGER NOT NULL DEFAULT 0 CHECK(typing_indicator IN (0,1)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (tenant_id, channel)
+  PRIMARY KEY (tenant_id, channel_account_id),
+  FOREIGN KEY (tenant_id, channel_account_id) REFERENCES channel_accounts(tenant_id, id) ON DELETE CASCADE
 );
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_health_alerts (
   id TEXT PRIMARY KEY,
+  channel_account_id INTEGER,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   recipient TEXT NOT NULL,
   workspace_name TEXT NOT NULL,
@@ -285,7 +293,8 @@ CREATE TABLE whatsapp_health_alerts (
   lease_until INTEGER NOT NULL DEFAULT 0,
   attempts INTEGER NOT NULL DEFAULT 0,
   finished_at INTEGER,
-  kind TEXT NOT NULL DEFAULT 'whatsapp' CHECK(kind IN ('whatsapp','attendance_claude'))
+  kind TEXT NOT NULL DEFAULT 'whatsapp' CHECK(kind IN ('whatsapp','attendance_claude')),
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id)
 );
 -- [4. Attendance & Vertical Config]
 CREATE TABLE attendance_settings (
@@ -336,18 +345,52 @@ CREATE TABLE agenda_config (
   confirm_eve INTEGER NOT NULL DEFAULT 1 CHECK(confirm_eve IN (0,1)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+CREATE TABLE attendance_profiles (
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80),
+  is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0, 1)),
+  behavior_overrides_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(behavior_overrides_json) AND json_type(behavior_overrides_json)='object'),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
+  archived_at TEXT,
+  creation_request_id TEXT,
+  creation_payload_hash TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, id),
+  CHECK(NOT (is_default = 1 AND archived_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX idx_attendance_profiles_default ON attendance_profiles(tenant_id) WHERE is_default = 1 AND archived_at IS NULL;
+CREATE UNIQUE INDEX idx_attendance_profiles_request ON attendance_profiles(tenant_id, creation_request_id) WHERE creation_request_id IS NOT NULL;
+CREATE TABLE attendance_bindings (
+  tenant_id TEXT NOT NULL,
+  channel_account_id INTEGER NOT NULL,
+  attendance_id TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, channel_account_id),
+  FOREIGN KEY (tenant_id, channel_account_id) REFERENCES channel_accounts(tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, attendance_id) REFERENCES attendance_profiles(tenant_id, id)
+);
+CREATE INDEX idx_attendance_bindings_profile ON attendance_bindings(tenant_id, attendance_id);
 CREATE TABLE agenda_attendance (
-  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  attendance_id TEXT NOT NULL DEFAULT 'default',
   service_ids_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(service_ids_json) AND json_type(service_ids_json)='array'),
   delay_tolerance TEXT,
   allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, attendance_id),
+  FOREIGN KEY (tenant_id, attendance_id) REFERENCES attendance_profiles(tenant_id, id) ON DELETE CASCADE
 );
 CREATE TABLE store_attendance (
-  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  attendance_id TEXT NOT NULL DEFAULT 'default',
   featured_products_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(featured_products_json) AND json_type(featured_products_json)='array'),
   allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (tenant_id, attendance_id),
+  FOREIGN KEY (tenant_id, attendance_id) REFERENCES attendance_profiles(tenant_id, id) ON DELETE CASCADE
 );
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE rules (
@@ -361,15 +404,18 @@ CREATE TABLE rules (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE consultive_channel_rules (
-  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL CHECK(channel IN ('whatsapp','instagram')),
-  rule_id TEXT REFERENCES rules(id) ON DELETE SET NULL,
+CREATE TABLE consultive_attendance_rules (
+  tenant_id TEXT NOT NULL,
+  attendance_id TEXT NOT NULL,
+  rule_id TEXT NOT NULL,
   allow_catalog_actions INTEGER NOT NULL DEFAULT 0 CHECK(allow_catalog_actions IN (0,1)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (tenant_id, channel)
+  PRIMARY KEY (tenant_id, attendance_id),
+  FOREIGN KEY (tenant_id, attendance_id) REFERENCES attendance_profiles(tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, rule_id) REFERENCES rules(tenant_id, id)
 );
-CREATE INDEX idx_consultive_channel_rule ON consultive_channel_rules(rule_id) WHERE rule_id IS NOT NULL;
+CREATE INDEX idx_consultive_attendance_rule ON consultive_attendance_rules(tenant_id, rule_id);
 -- [4. Rules & Attendance Simulation]
 CREATE TABLE catalog_items (
   id TEXT NOT NULL,
@@ -385,11 +431,15 @@ CREATE TABLE catalog_items (
   currency TEXT CHECK(currency IS NULL OR currency IN ('BRL','USD','EUR')),
   price_type TEXT NOT NULL DEFAULT 'fixed' CHECK(price_type IN ('fixed','from','by_option','quote')),
   position INTEGER NOT NULL DEFAULT 0,
+  suggestion_key TEXT,
   revision TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (tenant_id, id)
 );
 CREATE INDEX idx_catalog_items_tenant_position ON catalog_items(tenant_id, position, id);
+CREATE UNIQUE INDEX idx_catalog_items_suggestion_key
+  ON catalog_items(tenant_id, suggestion_key)
+  WHERE suggestion_key IS NOT NULL;
 -- [5. Agenda & Schedules]
 CREATE TABLE agenda_service_details (
   tenant_id TEXT NOT NULL,
@@ -550,7 +600,7 @@ CREATE TABLE messages (
   external_contact_id TEXT,
   contact_name TEXT,
   direction TEXT NOT NULL CHECK(direction IN ('in','out')),
-  wa_message_id TEXT UNIQUE,
+  wa_message_id TEXT,
   external_message_id TEXT,
   body TEXT,
   status TEXT NOT NULL DEFAULT 'received',
@@ -591,6 +641,9 @@ CREATE TABLE whatsapp_signup_attempts (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL UNIQUE REFERENCES tenants(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  intent TEXT NOT NULL DEFAULT 'add' CHECK(intent IN ('add','reconnect')),
+  target_account_id INTEGER,
+  expected_connection_version INTEGER,
   generation INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   lease_until INTEGER NOT NULL DEFAULT 0,
@@ -601,7 +654,8 @@ CREATE TABLE whatsapp_signup_attempts (
   waba_id TEXT,
   is_on_biz_app INTEGER CHECK (is_on_biz_app IN (0,1)),
   subscribed INTEGER NOT NULL DEFAULT 0,
-  registered INTEGER NOT NULL DEFAULT 0
+  registered INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY(tenant_id,target_account_id) REFERENCES channel_accounts(tenant_id,id) ON DELETE CASCADE
 );
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_registration_pins (
@@ -618,6 +672,7 @@ CREATE TABLE whatsapp_pin_limits (
 );
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_sync (
+  channel_account_id INTEGER NOT NULL,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   generation INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('history','smb_app_state_sync')),
@@ -627,7 +682,8 @@ CREATE TABLE whatsapp_sync (
   updated_at INTEGER NOT NULL,
   request_id TEXT,
   progress INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (tenant_id,generation,kind)
+  PRIMARY KEY (tenant_id,channel_account_id,generation,kind),
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id)
 );
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_contacts (
@@ -645,6 +701,7 @@ CREATE TABLE whatsapp_contacts (
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_import_batches (
   object_key TEXT PRIMARY KEY,
+  channel_account_id INTEGER NOT NULL,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   generation INTEGER NOT NULL,
   phone_number_id TEXT NOT NULL,
@@ -654,17 +711,20 @@ CREATE TABLE whatsapp_import_batches (
   expires_at INTEGER NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,
   lease_until INTEGER NOT NULL DEFAULT 0,
-  lease_token TEXT
+  lease_token TEXT,
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id)
 );
 -- [3. Channels & Conversations]
 CREATE TABLE whatsapp_history_media (
+  channel_account_id INTEGER NOT NULL,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   generation INTEGER NOT NULL,
   message_id TEXT NOT NULL,
   media_id TEXT NOT NULL,
   media_type TEXT NOT NULL,
   caption TEXT,
-  PRIMARY KEY (tenant_id,generation,message_id)
+  PRIMARY KEY (tenant_id,channel_account_id,generation,message_id),
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id)
 );
 -- [5. Agenda & Professionals]
 -- Horários ocupados no Google de uma pessoa (person_id) ou da agenda geral do negócio (nulo),
@@ -707,8 +767,14 @@ CREATE TABLE appointments (
   ends_at TEXT,
   created_by_name TEXT,
   origin_conversation_id TEXT REFERENCES conversations(id),
+  manual_channel_account_id INTEGER,
+  confirmation_claim TEXT,
+  checkin_claim TEXT,
+  reminder_claim TEXT,
   origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
-, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','deposit_paid','paid')));
+, ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','deposit_paid','paid')),
+  FOREIGN KEY(tenant_id,manual_channel_account_id) REFERENCES channel_accounts(tenant_id,id),
+  CHECK(manual_channel_account_id IS NULL OR (origin_conversation_id IS NULL AND origin_channel='whatsapp')));
 CREATE INDEX idx_appointments_contact_id ON appointments(tenant_id, contact_id) WHERE contact_id IS NOT NULL;
 -- Retorno por serviço: "como foi?" no dia seguinte, consentimento e o aviso no prazo.
 CREATE TABLE agenda_returns (
@@ -836,6 +902,9 @@ CREATE TABLE followup_rules (
 -- [6. CRM & Follow-up]
 CREATE TABLE followup_jobs (
   id TEXT PRIMARY KEY,
+  channel_account_id INTEGER NOT NULL,
+  connection_version INTEGER NOT NULL,
+  ai_version INTEGER NOT NULL,
   tenant_id TEXT NOT NULL,
   conversation_id TEXT NOT NULL,
   rule_id TEXT NOT NULL,
@@ -856,6 +925,7 @@ CREATE TABLE followup_jobs (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   UNIQUE(conversation_id,cycle_anchor_msg_id,step_position),
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id),
   FOREIGN KEY(tenant_id,conversation_id) REFERENCES conversations(tenant_id,id) ON DELETE CASCADE
 );
 -- [7. Tracking & Webhooks]
@@ -880,23 +950,24 @@ CREATE TABLE conversation_attributions (
 -- [7. Tracking & Webhooks]
 CREATE TABLE workspace_tracking_configs (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
-  -- Avisos de conversão para a Meta, ligados por padrão em cada canal.
-  meta_whatsapp_enabled INTEGER NOT NULL DEFAULT 1 CHECK(meta_whatsapp_enabled IN (0,1)),
-  meta_instagram_enabled INTEGER NOT NULL DEFAULT 1 CHECK(meta_instagram_enabled IN (0,1)),
-  -- Conjunto de dados que a Meta devolve para a conta conectada (POST /{conta}/dataset) e a conta dele.
-  meta_whatsapp_dataset_id TEXT,
-  meta_whatsapp_dataset_account TEXT,
-  meta_instagram_dataset_id TEXT,
-  meta_instagram_dataset_account TEXT,
   -- Pixel próprio (opção avançada): recebe os avisos dos dois canais com a chave de quem o colou.
   meta_custom_dataset_id TEXT,
   meta_custom_token_enc TEXT,
   capi_events_json TEXT NOT NULL DEFAULT '{"lead_on_ad_message":true,"qualified_on_handoff":true,"schedule_on_appointment":false,"purchase_manual":true}',
   text_rules_json TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  CONSTRAINT tracking_custom_pixel CHECK((meta_custom_dataset_id IS NULL)=(meta_custom_token_enc IS NULL)),
-  CONSTRAINT tracking_whatsapp_dataset CHECK((meta_whatsapp_dataset_id IS NULL)=(meta_whatsapp_dataset_account IS NULL)),
-  CONSTRAINT tracking_instagram_dataset CHECK((meta_instagram_dataset_id IS NULL)=(meta_instagram_dataset_account IS NULL))
+  CONSTRAINT tracking_custom_pixel CHECK((meta_custom_dataset_id IS NULL)=(meta_custom_token_enc IS NULL))
+);
+CREATE TABLE connection_tracking_configs (
+  tenant_id TEXT NOT NULL,
+  channel_account_id INTEGER NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+  dataset_id TEXT,
+  dataset_account TEXT,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
+  PRIMARY KEY(tenant_id,channel_account_id),
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id) ON DELETE CASCADE,
+  CHECK((dataset_id IS NULL)=(dataset_account IS NULL))
 );
 -- [7. Tracking & Webhooks]
 CREATE TABLE workspace_webhooks (
@@ -930,6 +1001,10 @@ CREATE TABLE integration_deliveries (
   response_excerpt TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   completed_at TEXT,
+  channel_account_id INTEGER,
+  connection_version INTEGER,
+  FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id),
+  CHECK(kind='webhook' OR (channel_account_id IS NOT NULL AND connection_version IS NOT NULL)),
   UNIQUE(tenant_id,kind,target_id,event_id)
 );
 -- [8. Platform Support]
@@ -994,12 +1069,16 @@ CREATE TABLE oauth_states (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   provider TEXT NOT NULL CHECK(provider IN ('instagram','mercadopago','google_calendar')),
   person_id INTEGER REFERENCES business_people(id) ON DELETE CASCADE,
+  intent TEXT NOT NULL DEFAULT 'add' CHECK(intent IN ('add','reconnect')),
+  target_account_id INTEGER,
+  expected_connection_version INTEGER,
   code_verifier_enc TEXT,
   finish_origin TEXT,
   return_to TEXT,
   pending_tokens_enc TEXT,
   expires_at INTEGER NOT NULL,
-  consumed_at INTEGER
+  consumed_at INTEGER,
+  FOREIGN KEY(tenant_id,target_account_id) REFERENCES channel_accounts(tenant_id,id) ON DELETE CASCADE
 );
 -- [10. Integrations]
 -- Ligação de um negócio (person_id nulo) ou de uma pessoa do negócio com um serviço de fora.
@@ -1122,17 +1201,20 @@ CREATE UNIQUE INDEX crm_conversation_workspace ON conversations(tenant_id,id);
 CREATE INDEX crm_conversations_stage ON conversations(tenant_id,crm_stage_id);
 CREATE INDEX followup_unanswered ON messages(conversation_id) WHERE direction='in' AND status='received';
 CREATE INDEX idx_channel_accounts_lookup ON channel_accounts(channel, external_account_id);
+CREATE UNIQUE INDEX idx_channel_accounts_tenant_id ON channel_accounts(tenant_id, id);
+CREATE UNIQUE INDEX idx_rules_tenant_id ON rules(tenant_id, id);
 CREATE UNIQUE INDEX idx_connected_channel_account
   ON channel_accounts(channel,external_account_id) WHERE status='connected';
--- Conexão atual: no máximo uma conta conectada por canal em cada negócio.
-CREATE UNIQUE INDEX idx_connected_workspace_channel
-  ON channel_accounts(tenant_id,channel) WHERE status='connected';
+-- Busca rápida das contas de um negócio por canal e estado (múltiplas conexões permitidas no Lote 09).
+CREATE INDEX idx_channel_accounts_workspace_channel_status
+  ON channel_accounts(tenant_id, channel, status);
 CREATE INDEX idx_conversations_tenant_channel ON conversations(tenant_id, channel, updated_at);
 CREATE INDEX idx_instagram_recent_inbound ON messages(tenant_id, conversation_id, provider_received_at DESC)
   WHERE channel='instagram' AND direction='in' AND provider_received_at IS NOT NULL;
 CREATE INDEX conversations_ai_resume ON conversations(ai_resume_at) WHERE ai_resume_at IS NOT NULL;
 CREATE INDEX idx_messages_channel_conversation ON messages(tenant_id,channel,conversation_id,id);
 CREATE UNIQUE INDEX idx_messages_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_messages_wa_account ON messages(channel_account_id,wa_message_id) WHERE wa_message_id IS NOT NULL;
 CREATE INDEX idx_messages_tenant_id ON messages(tenant_id,id);
 CREATE INDEX whatsapp_health_alerts_due ON whatsapp_health_alerts(next_attempt_at,lease_until) WHERE finished_at IS NULL;
 CREATE UNIQUE INDEX whatsapp_signup_claim_phone ON whatsapp_signup_attempts(phone_number_id) WHERE waba_id IS NOT NULL;
@@ -1214,6 +1296,7 @@ CREATE INDEX idx_integration_jobs_connection ON integration_jobs(connection_id);
 -- ============================================================================
 -- VIEWS
 -- ============================================================================
+CREATE VIEW attendance_assert(ok) AS SELECT NULL WHERE 0;
 CREATE VIEW crm_assert(ok) AS SELECT NULL WHERE 0;
 CREATE VIEW crm_effective_stages AS
 SELECT c.id AS conversation_id,s.id AS stage_id,s.kind,s.is_default_initial FROM conversations c
@@ -1231,10 +1314,9 @@ AS SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL WHERE 0;
 CREATE VIEW tracking_inbound(id,tenant_id,conversation_id,message_id,occurred_at,is_text,referral_json,rule_json,rules_version)
 AS SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL WHERE 0;
 CREATE VIEW tracking_workspaces AS
-SELECT t.id,w.waba_id FROM tenants t LEFT JOIN whatsapp_accounts w ON w.tenant_id=t.id
+SELECT t.id FROM tenants t
 WHERE t.active=1 AND EXISTS (SELECT 1 FROM business_addons a WHERE a.tenant_id=t.id AND a.addon='tracking');
--- Conexão atual do WhatsApp de cada negócio (só leitura). A geração da conexão é o maior
--- connection_version das contas WhatsApp do negócio; a conta atual sempre tem o maior.
+-- Uma linha por número conectado. Gerações só são comparáveis dentro da mesma conta.
 CREATE VIEW whatsapp_accounts AS
 SELECT id AS account_id,tenant_id,external_account_id AS phone_number_id,waba_id,access_token_enc,
   username AS display_phone,display_name AS verified_name,connected_at,diagnosed_at,connection_mode,
@@ -1403,6 +1485,12 @@ BEGIN
         WHERE s.conversation_id=NEW.id AND s.kind='open'
           AND (json_array_length(r.allowed_stage_ids_json)=0 OR s.stage_id IN (SELECT value FROM json_each(r.allowed_stage_ids_json)))));
 END;
+-- Garante o perfil de atendimento padrão ('default') em todo negócio criado.
+CREATE TRIGGER attendance_default_profile AFTER INSERT ON tenants
+BEGIN
+  INSERT OR IGNORE INTO attendance_profiles(tenant_id, id, name, is_default)
+  VALUES (NEW.id, 'default', 'Principal', 1);
+END;
 CREATE TRIGGER channel_cancel_paused_replies AFTER UPDATE OF status,ai_enabled ON channel_accounts
 WHEN (OLD.ai_enabled=1 AND NEW.ai_enabled=0)
   OR (OLD.ai_enabled=0 AND OLD.status='connected' AND NEW.status<>'connected') BEGIN
@@ -1430,21 +1518,21 @@ WHEN NEW.connection_version<>OLD.connection_version OR NEW.waba_id IS NOT OLD.wa
 BEGIN
   UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1 WHERE id=NEW.id;
 END;
-CREATE TRIGGER followup_whatsapp_account_guard AFTER UPDATE OF ai_enabled,status,waba_id ON channel_accounts
+CREATE TRIGGER followup_whatsapp_account_guard AFTER UPDATE OF ai_enabled,ai_version,connection_version,status,waba_id ON channel_accounts
 WHEN OLD.channel='whatsapp' AND OLD.status='connected'
-  AND (NEW.ai_enabled<>1 OR NEW.status<>'connected' OR NEW.waba_id IS NOT OLD.waba_id)
+  AND (NEW.ai_enabled<>1 OR NEW.ai_version<>OLD.ai_version OR NEW.connection_version<>OLD.connection_version OR NEW.status<>'connected' OR NEW.waba_id IS NOT OLD.waba_id)
 BEGIN
   UPDATE followup_jobs SET status=CASE WHEN sending_at IS NULL THEN 'canceled' ELSE status END, cancel_reason=CASE
-    WHEN NEW.status<>'connected' OR NEW.waba_id IS NOT OLD.waba_id THEN 'account_changed' ELSE 'workspace_paused' END,
+    WHEN NEW.status<>'connected' OR NEW.connection_version<>OLD.connection_version OR NEW.waba_id IS NOT OLD.waba_id THEN 'account_changed' ELSE 'workspace_paused' END,
     stop_after_send=1,updated_at=unixepoch('now')*1000
-  WHERE tenant_id=NEW.tenant_id AND status IN ('pending','processing');
+  WHERE tenant_id=NEW.tenant_id AND channel_account_id=NEW.id AND status IN ('pending','processing');
 END;
 CREATE TRIGGER whatsapp_health_alert AFTER UPDATE OF health_status ON channel_accounts
 WHEN NEW.channel='whatsapp' AND NEW.health_status='disconnected'
   AND (OLD.health_status<>'disconnected' OR OLD.health_error IS NULL) AND NEW.health_error IS NOT NULL
 BEGIN
-  INSERT INTO whatsapp_health_alerts(id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at)
-  SELECT lower(hex(randomblob(16))),t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),NEW.health_updated_at
+  INSERT INTO whatsapp_health_alerts(id,tenant_id,channel_account_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at)
+  SELECT lower(hex(randomblob(16))),t.id,NEW.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),NEW.health_updated_at
   FROM tenants t JOIN users u ON u.id=t.owner_user_id AND u.active=1 WHERE t.id=NEW.tenant_id AND t.active=1;
 END;
 
@@ -1615,21 +1703,24 @@ END;
 
 -- --- 7. Tracking & Webhooks ---
 CREATE TRIGGER tracking_capi_channel_disabled
-AFTER UPDATE OF meta_whatsapp_enabled,meta_instagram_enabled ON workspace_tracking_configs
-WHEN (OLD.meta_whatsapp_enabled=1 AND NEW.meta_whatsapp_enabled=0)
-  OR (OLD.meta_instagram_enabled=1 AND NEW.meta_instagram_enabled=0)
+AFTER UPDATE OF enabled ON connection_tracking_configs
+WHEN OLD.enabled=1 AND NEW.enabled=0
 BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
-  WHERE tenant_id=NEW.tenant_id AND kind='meta_capi' AND status='pending'
-    AND ((target_id='whatsapp' AND NEW.meta_whatsapp_enabled=0) OR (target_id='instagram' AND NEW.meta_instagram_enabled=0));
+  WHERE tenant_id=NEW.tenant_id AND channel_account_id=NEW.channel_account_id AND kind='meta_capi' AND status='pending';
 END;
-CREATE TRIGGER tracking_instagram_capi_disconnected AFTER UPDATE OF status,access_token_enc ON channel_accounts
-WHEN OLD.channel='instagram' AND OLD.status='connected' AND (NEW.status<>'connected' OR NEW.access_token_enc IS NULL)
+CREATE TRIGGER tracking_custom_pixel_changed AFTER UPDATE OF meta_custom_dataset_id,meta_custom_token_enc ON workspace_tracking_configs
+WHEN NEW.meta_custom_dataset_id IS NOT OLD.meta_custom_dataset_id OR NEW.meta_custom_token_enc IS NOT OLD.meta_custom_token_enc
 BEGIN
   UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
-  WHERE tenant_id=OLD.tenant_id AND kind='meta_capi' AND status='pending'
-    AND json_extract(payload_json,'$.channel')='instagram'
-    AND json_extract(payload_json,'$.instagramAccountId')=OLD.external_account_id;
+  WHERE tenant_id=OLD.tenant_id AND kind='meta_capi' AND status='pending';
+END;
+CREATE TRIGGER tracking_capi_disconnected AFTER UPDATE OF status,access_token_enc,connection_version,waba_id,external_account_id ON channel_accounts
+WHEN OLD.status='connected' AND (NEW.status<>'connected' OR NEW.access_token_enc IS NOT OLD.access_token_enc
+  OR NEW.connection_version<>OLD.connection_version OR NEW.waba_id IS NOT OLD.waba_id OR NEW.external_account_id<>OLD.external_account_id)
+BEGIN
+  UPDATE integration_deliveries SET status='failed',error_code='DESTINATION_CHANGED',completed_at=datetime('now'),lease_token=NULL,lease_until=0
+  WHERE tenant_id=OLD.tenant_id AND channel_account_id=OLD.id AND kind='meta_capi' AND status='pending';
 END;
 CREATE TRIGGER tracking_webhook_destination_changed AFTER UPDATE OF url,active ON workspace_webhooks
 WHEN OLD.url<>NEW.url OR (OLD.active=1 AND NEW.active=0)
@@ -1679,6 +1770,8 @@ CREATE TRIGGER support_message_activity AFTER INSERT ON support_messages BEGIN
 END;
 
 -- --- Other Triggers ---
+CREATE TRIGGER attendance_assert_edit INSTEAD OF INSERT ON attendance_assert WHEN NEW.ok IS NOT 1
+BEGIN SELECT RAISE(ABORT,'ATTENDANCE_EDIT_CONFLICT'); END;
 CREATE TRIGGER crm_assert_edit INSTEAD OF INSERT ON crm_assert WHEN NEW.ok IS NOT 1
 BEGIN SELECT RAISE(ABORT,'CRM_EDIT_CONFLICT'); END;
 CREATE TRIGGER tracking_capture_inbound INSTEAD OF INSERT ON tracking_inbound
@@ -1759,27 +1852,30 @@ BEGIN
   WHERE w.tenant_id=NEW.tenant_id AND w.active=1
     AND EXISTS (SELECT 1 FROM json_each(w.events_json) WHERE value=NEW.webhook_event);
 
-  INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json)
+  INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json,channel_account_id,connection_version)
   SELECT lower(hex(randomblob(16))),t.id,'meta_capi','whatsapp',NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
     json_object('channel','whatsapp','eventTime',unixepoch(NEW.occurred_at),'clickId',c.ctwa_clid,'clickTime',unixepoch(c.attributed_at),
-      'wabaId',t.waba_id,'valueCents',json_extract(NEW.data_json,'$.value_cents'))
+      'wabaId',w.waba_id,'valueCents',json_extract(NEW.data_json,'$.value_cents')),w.account_id,w.generation
   FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
   JOIN conversations c ON c.id=NEW.conversation_id AND c.tenant_id=t.id AND c.channel='whatsapp'
-  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_whatsapp_enabled=1
-    AND nullif(trim(t.waba_id),'') IS NOT NULL
+  JOIN whatsapp_accounts w ON w.tenant_id=t.id AND w.account_id=c.channel_account_id
+  LEFT JOIN connection_tracking_configs k ON k.tenant_id=t.id AND k.channel_account_id=w.account_id
+  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND coalesce(k.enabled,1)=1
+    AND nullif(trim(w.waba_id),'') IS NOT NULL
     AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
     AND (c.ctwa_clid IS NOT NULL OR (coalesce(NEW.requires_click,0)=0
       AND length(c.external_contact_id) BETWEEN 8 AND 15 AND c.external_contact_id NOT GLOB '*[^0-9]*'));
 
-  INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json)
+  INSERT OR IGNORE INTO integration_deliveries(id,tenant_id,kind,target_id,event_name,event_id,conversation_id,payload_json,channel_account_id,connection_version)
   SELECT lower(hex(randomblob(16))),c.tenant_id,'meta_capi','instagram',NEW.capi_event,'pazo_evt_'||NEW.event_key,c.id,
     json_object('channel','instagram','eventTime',unixepoch(NEW.occurred_at),'igSid',c.external_contact_id,
-      'instagramAccountId',a.external_account_id,'valueCents',json_extract(NEW.data_json,'$.value_cents'))
+      'instagramAccountId',a.external_account_id,'valueCents',json_extract(NEW.data_json,'$.value_cents')),a.id,a.connection_version
   FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
   JOIN conversations c ON c.id=NEW.conversation_id AND c.tenant_id=t.id AND c.channel='instagram'
   JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel='instagram'
     AND a.status='connected' AND a.access_token_enc IS NOT NULL
-  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND cfg.meta_instagram_enabled=1
+  LEFT JOIN connection_tracking_configs k ON k.tenant_id=t.id AND k.channel_account_id=a.id
+  WHERE t.id=NEW.tenant_id AND NEW.capi_event IS NOT NULL AND coalesce(k.enabled,1)=1
     AND json_extract(cfg.capi_events_json,'$.'||NEW.capi_flag)=1
     AND (coalesce(NEW.requires_click,0)=0 OR c.attribution_source='meta_instagram');
 END;

@@ -185,7 +185,7 @@ export async function createProfessional(
 ): Promise<number> {
   const firstPerson = await db
     .prepare(
-      `SELECT p.id, s.person_id AS has_schedule,
+      `SELECT p.id, p.roles_json, s.person_id AS has_schedule,
          (SELECT COUNT(*) FROM business_people WHERE tenant_id = ?1) AS total
        FROM business_people p
        LEFT JOIN agenda_schedules s ON s.person_id = p.id AND s.tenant_id = p.tenant_id
@@ -194,8 +194,20 @@ export async function createProfessional(
        LIMIT 1`,
     )
     .bind(tenantId)
-    .first<{ id: number; has_schedule: number | null; total: number }>();
-  if (firstPerson && firstPerson.total === 1 && firstPerson.has_schedule === null) {
+    .first<{
+      id: number;
+      roles_json: string | null;
+      has_schedule: number | null;
+      total: number;
+    }>();
+  const firstPersonIsResource =
+    firstPerson && parseRolesJson(firstPerson.roles_json, ['resource']).includes('resource');
+  if (
+    firstPerson &&
+    firstPerson.total === 1 &&
+    firstPerson.has_schedule === null &&
+    firstPersonIsResource
+  ) {
     const ownerPersonId = firstPerson.id;
     const saved = await upsertProfessionalSchedule(db, tenantId, ownerPersonId, {
       name: input.name,

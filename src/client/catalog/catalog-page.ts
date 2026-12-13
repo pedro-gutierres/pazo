@@ -1,12 +1,11 @@
+import { saveWithImpact } from '../attendance/attendance-confirmation';
 import {
-  catalogItemPage,
   OFFER_PAGE_TABS,
   OFFER_PAGES,
   offerPageForm,
   offerPageVocabulary,
   presetOfferPage,
   type OfferPage,
-  type OfferPageVocabulary,
 } from '../../shared/business-presets';
 import { dashboardMounts } from '../dashboard/mounts';
 import { canGrowToProducts, growToProducts } from '../business/business-growth';
@@ -18,23 +17,29 @@ import { close as closeControls } from '../ui/ui';
 import { agendaHooks } from '../core/agenda-hooks';
 import { registerScreen } from '../core/screens';
 import { h } from 'preact';
-import {
-  defaultProductKind,
-  defaultServiceModality,
-} from '../../account/business-profile-contract';
+import { defaultProductKind } from '../../account/business-profile-contract';
 import { catalogApi, type CatalogData } from './catalog-api';
+import { registerPendingEdit } from '../core/pending-edits';
 import { runCatalogPhotoImport, runConfirmCatalogPhotoImport } from './catalog-photo-flow';
 import {
   catalogProductPending,
-  formatOfferPrice,
-  readCatalogPrice,
   type CatalogEntry,
+  type CatalogItemInput,
 } from '../../catalog/catalog-contract';
-import { durationMinutes } from '../../shared/dates';
 import { defaultQuoteQuestions } from '../../shared/quotes-contract';
 import { confirmRuleAction, ruleWorkspace } from '../rules/rules-api';
 import type { CatalogItem } from '../../shared/types';
 import { mountScreen } from '../components';
+import {
+  serviceTerms,
+  buildCatalogEditorValues,
+  buildCatalogRows,
+  buildCatalogSuggestions,
+  type CatalogLoadOptions,
+  type CatalogPrefillOffer,
+  FALLBACK_FORMS,
+  FALLBACK_VOCABULARY,
+} from './catalog-types';
 import {
   CatalogScreen,
   type CatalogEditorState,
@@ -42,15 +47,8 @@ import {
   type CatalogScreenActions,
   type CatalogScreenRefs,
   type CatalogScreenState,
-  type OfferForm,
   serviceHelp,
 } from './catalog-screen';
-
-type CatalogLoadOptions = {
-  createCatalogItem?: boolean;
-  returnToRule?: boolean;
-  servicePricing?: 'paid' | 'free';
-};
 
 const root = dashboardMounts.catalogRoot;
 const refs: CatalogScreenRefs = {
@@ -72,16 +70,7 @@ let session = 0;
 let dirty = false;
 let writing = false;
 let returnToRule = false;
-const FALLBACK_VOCABULARY: Record<OfferPage, OfferPageVocabulary> = {
-  services: { label: 'Serviços', singular: 'serviço', plural: 'serviços' },
-  products: { label: 'Produtos', singular: 'produto', plural: 'produtos' },
-  menu: { label: 'Cardápio', singular: 'item', plural: 'itens' },
-};
-const FALLBACK_FORMS: Record<OfferPage, OfferForm> = {
-  services: 'service',
-  products: 'product',
-  menu: 'order_item',
-};
+let returnTarget: string | undefined;
 
 const view: CatalogScreenState = {
   form: 'product',
@@ -118,6 +107,7 @@ function draw() {
     h(CatalogScreen, {
       state: {
         ...view,
+        editor: view.editor ? { ...view.editor } : undefined,
         form: info.form,
         vocabulary: info.vocabulary,
         requiresCheckoutLink: info.requiresCheckoutLink,
@@ -149,31 +139,16 @@ function storeCatalog(result: CatalogData) {
 
 function rows(): CatalogRow[] {
   const { preset, form } = pageInfo();
-  return (data?.items ?? [])
-    .filter((item) => catalogItemPage(preset, item) === page)
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-    .map((item) => {
-      const price = formatOfferPrice(item) ?? '—';
-      const details: [string, string] =
-        form === 'service'
-          ? [item.duration ?? '—', price]
-          : form === 'order_item'
-            ? [item.price_type === 'by_option' ? 'Pelas opções' : price, item.category ?? '—']
-            : form === 'quote_service'
-              ? [price, String(item.questions?.length ?? 0)]
-              : [price, item.kind === 'digital' ? 'Digital' : 'Físico'];
-      return {
-        id: item.id,
-        name: item.name,
-        category: form === 'order_item' ? undefined : (item.category ?? undefined),
-        details,
-        usage: item.pending.length ? 'pending' : item.eligible ? 'ready' : 'out',
-      };
-    });
+  return buildCatalogRows(data?.items ?? [], preset, page, form);
 }
 
 function renderDirectory() {
   view.rows = rows();
+  const access = currentAccess.value;
+  const primaryPage = page === 'services' || page === 'menu' || access?.preset_id === 'link_sales';
+  view.suggestions = primaryPage
+    ? buildCatalogSuggestions(access?.preset_id, access?.niche_template, data?.items ?? [])
+    : [];
   view.status = view.rows.length
     ? ''
     : 'Nada cadastrado ainda. A IA só oferece o que estiver aqui.';
@@ -249,35 +224,21 @@ function openProfessionalFromService(opener: HTMLElement) {
   });
 }
 
-function editorValues(item: CatalogEntry | undefined, servicePricing?: 'paid' | 'free') {
-  const values: Record<string, string> = {};
-  for (const [field, value] of Object.entries(item ?? {}))
-    if (typeof value === 'string' || field === 'return_after_days')
-      values[field] = field === 'duration' ? String(durationMinutes(value) ?? '') : String(value);
-  const savedPrice = item && readCatalogPrice(item);
-  values.price = savedPrice?.amount.replace('.', ',') ?? '';
-  values.currency = savedPrice?.currency ?? item?.currency ?? 'BRL';
-  // Produto cadastrado antes da condição de pagamento: quem tem preço é pago.
-  const { form } = pageInfo();
-  if (form === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
-  if (form === 'service' && !item) {
-    if (servicePricing) values.pricing = servicePricing;
-    const modality = defaultServiceModality(data);
-    if (modality) values.modality = modality;
-  }
-  return values;
-}
-
-function openEditor(item?: CatalogEntry, servicePricing?: 'paid' | 'free') {
+function openEditor(
+  item?: CatalogEntry,
+  servicePricing?: 'paid' | 'free',
+  prefill?: CatalogPrefillOffer,
+) {
   if (!data) return;
   current = item;
-  const values = editorValues(item, servicePricing);
   const info = pageInfo();
+  const values = buildCatalogEditorValues(item, info.form, data, servicePricing, prefill);
   const editor: CatalogEditorState = {
     session: ++session,
     kind: info.form,
     itemId: item?.id,
-    title: item?.name ?? `Cadastrar ${info.vocabulary.singular}`,
+    suggestionKey: item?.suggestion_key ?? prefill?.suggestionKey,
+    title: item?.name ?? prefill?.name ?? `Cadastrar ${info.vocabulary.singular}`,
     requiresCheckoutLink: info.requiresCheckoutLink,
     priceType: item?.price_type === 'by_option' ? 'by_option' : 'fixed',
     ...(info.form === 'quote_service'
@@ -373,7 +334,7 @@ async function submit() {
   const info = pageInfo();
   const body = Object.fromEntries<FormDataEntryValue | boolean>(values);
   if (values.has('no_checkout_url')) body.no_checkout_url = true;
-  const depositPercent = Number(values.get('deposit_percent') ?? 0) || 0;
+
   delete body.deposit_percent;
   delete body.payment_methods;
   delete body.professional;
@@ -424,28 +385,21 @@ async function submit() {
       data.team_structure === 'solo'
         ? data.professionals.map((pro) => pro.id)
         : values.getAll('professional').map(Number);
-    const result = await catalogApi.save(workspace, itemId, {
+    const draft: CatalogItemInput = {
       ...body,
       page,
       revision: data.revision,
+      ...(editor.suggestionKey ? { suggestion_key: editor.suggestionKey } : {}),
       ...(quote ? { kind: 'service', questions } : {}),
-      ...(service
-        ? {
-            kind: 'service',
-            professional_ids: selectedProfessionals,
-            deposit_percent: depositPercent,
-            return_after_days: Number(values.get('return_after_days')) || null,
-            ...(depositPercent > 0
-              ? {
-                  payment_methods: values
-                    .getAll('payment_methods')
-                    .filter((entry): entry is string => typeof entry === 'string'),
-                }
-              : {}),
-          }
-        : {}),
+      ...(service ? serviceTerms(values, selectedProfessionals) : {}),
       ...(pending.length ? { confirm_incomplete: true } : {}),
-    });
+    };
+    const result = await saveWithImpact(
+      () =>
+        version === revision && workspace === ruleWorkspace() && view.editor === editor && onPage(),
+      (impactId) => catalogApi.save(workspace, itemId, { ...draft, impactId }),
+    );
+    if (!result) return;
     if (version !== revision || scope !== ruleWorkspace()) return;
     storeCatalog(result);
     current = result.item;
@@ -462,7 +416,16 @@ async function submit() {
     } else {
       showToast(savedMessage);
     }
-    if (onPage()) leaveEditor();
+    if (onPage()) {
+      const targetReturn = returnTarget;
+      returnTarget = undefined;
+      if (targetReturn && !current?.pending.length) {
+        leaveEditor();
+        selectNavigationTab(targetReturn);
+      } else {
+        leaveEditor();
+      }
+    }
   } catch (err) {
     if (version === revision && scope === ruleWorkspace()) showError((err as Error).message);
   } finally {
@@ -547,6 +510,16 @@ const actions: CatalogScreenActions = {
     view.photoImport = undefined;
     draw();
   },
+  onAdoptSuggestion: (offer) => {
+    if (!data || writing) return;
+    openEditor(undefined, 'paid', {
+      suggestionKey: offer.key,
+      name: offer.name,
+      category: offer.category,
+      duration: offer.duration,
+      returnAfterDays: offer.return_after_days,
+    });
+  },
 };
 
 const photoContext = {
@@ -569,6 +542,7 @@ async function loadCatalogView(target: OfferPage, options: CatalogLoadOptions = 
   page = target;
   scope = nextScope;
   returnToRule = Boolean(options.returnToRule);
+  returnTarget = options.returnTo;
   current = undefined;
   data = undefined;
   view.editor = undefined;
@@ -580,7 +554,16 @@ async function loadCatalogView(target: OfferPage, options: CatalogLoadOptions = 
     const result = await catalogApi.list(nextScope);
     if (version !== revision || nextScope !== ruleWorkspace() || !onPage()) return;
     storeCatalog(result);
-    if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
+    if (options.itemId) {
+      const targetItem = result.items.find((entry) => entry.id === options.itemId);
+      if (targetItem) openEditor(targetItem);
+      else {
+        showToast('Este item não está mais disponível.', 'amber');
+        renderDirectory();
+      }
+    } else if (options.prefillOffer)
+      openEditor(undefined, options.servicePricing, options.prefillOffer);
+    else if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
     else renderDirectory();
   } catch (err) {
     if (version === revision) {
@@ -595,5 +578,19 @@ for (const target of OFFER_PAGES) {
     loadCatalogView(target, (options as CatalogLoadOptions | undefined) ?? {}),
   );
 }
-
+registerPendingEdit({
+  id: 'catalog-offer',
+  screenKey: 'servicos',
+  sectionLabel: 'Ficha da oferta',
+  workspaceSlug: ruleWorkspace(),
+  isDirty: () => dirty && Boolean(view.editor),
+  isSaving: () => writing,
+  canSave: () => false,
+  save: async () => false,
+  discard: () => {
+    dirty = false;
+    view.editor = undefined;
+    draw();
+  },
+});
 draw();

@@ -13,12 +13,14 @@ import {
 } from './overview-screen';
 import { dashboardContext } from '../core/context';
 import { openBusinessCreation } from '../creation/creation-flow';
-import { isTeamPortal } from '../core/router';
+import { isTeamPortal, selectNavigationTab } from '../core/router';
 
 // Molde das telas do painel: o estado mora aqui, a tela é desenhada só a partir dele, e o
 // núcleo chama o carregamento pela aba registrada.
 const state: OverviewState = { ...initialOverviewState };
 let overviewRequest: AbortController | null = null;
+let overviewRevision = 0;
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Falha na solicitação.';
@@ -31,6 +33,25 @@ function update(changes: Partial<OverviewState>) {
 
 const actions: OverviewActions = {
   onCreate: () => openBusinessCreation(),
+  onOpenPlan: () => selectNavigationTab('plan'),
+  onSearch: (query) => {
+    update({ query, page: 1 });
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void loadOverviewView(), 180);
+  },
+  onStatusFilter: (statusFilter) => {
+    update({ statusFilter, page: 1 });
+    void loadOverviewView();
+  },
+  onClearSearch: () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    update({ query: '', statusFilter: 'all', page: 1 });
+    void loadOverviewView();
+  },
+  onPage: (page) => {
+    update({ page: Math.max(1, page) });
+    void loadOverviewView();
+  },
   onQuota: (slug) => {
     const row = state.overview?.workspaces.find((item) => item.slug === slug);
     if (!row?.owns) return;
@@ -53,23 +74,33 @@ function draw() {
     mountScreen(root, h(OverviewScreen, { state: { ...state, userSlug, canCreate }, actions }));
 }
 
+function overviewUrl() {
+  const params = new URLSearchParams({ period: 'today' });
+  if (state.query.trim()) params.set('q', state.query.trim());
+  if (state.statusFilter !== 'all') params.set('status', state.statusFilter);
+  if (state.page > 1) params.set('page', String(state.page));
+  return '/api/overview?' + params.toString();
+}
+
 export async function loadOverviewView(background = false) {
   // A atualização automática não atropela um carregamento em curso nem a janela de limite.
   if (background && (overviewRequest || state.quota)) return;
   overviewRequest?.abort();
   const controller = new AbortController();
+  const requestRevision = ++overviewRevision;
   overviewRequest = controller;
   if (!state.overview) update({ status: 'Carregando negócios…' });
   try {
     // Os cartões mostram o número do dia de cada negócio.
-    const result = await apiJson<Overview>('/api/overview?period=today', {
+    const result = await apiJson<Overview>(overviewUrl(), {
       signal: controller.signal,
     });
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || requestRevision !== overviewRevision) return;
     if (JSON.stringify(state.overview) !== JSON.stringify(result) || state.error)
       update({ overview: result, status: '', error: false });
   } catch (error) {
-    if (!controller.signal.aborted) update({ status: message(error), error: true });
+    if (!controller.signal.aborted && requestRevision === overviewRevision)
+      update({ status: message(error), error: true });
   } finally {
     if (overviewRequest === controller) overviewRequest = null;
   }

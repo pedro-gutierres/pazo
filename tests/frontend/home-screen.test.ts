@@ -234,3 +234,71 @@ test('ajustes rápidos aparecem para quem cuida do negócio e abrem a janela', (
     dom.cleanup();
   }
 });
+
+test('T05: Início mostra completar itens incompletos com itemId, Retomar atendimento quando pausado e recomendações separadas', () => {
+  const dom = preactDom();
+  try {
+    const opened: Array<[string, unknown]> = [];
+    render(
+      h(HomeScreen, {
+        state: {
+          home: sample({
+            live: false,
+            paused_ready: true,
+            journey: [
+              {
+                id: 'offers',
+                done: false,
+                tab: 'servicos',
+                itemId: 'svc-corte',
+                incompleteCount: 7,
+              },
+              { id: 'connect', done: false, tab: 'conexoes' },
+            ],
+            recommendations: [
+              {
+                code: 'description',
+                blocks: [],
+                scope: 'business',
+                target: {
+                  tab: 'workspace-settings',
+                  section: 'identity',
+                  field: 'cfgBusinessDesc',
+                },
+              },
+            ],
+          }),
+          loading: false,
+          error: '',
+          shortcuts: [],
+          growing: false,
+          answers: {},
+          quick: null,
+        },
+        actions: {
+          onOpen: (tab, target) => opened.push([tab, target]),
+          onRebuild: () => {},
+          onGrow: () => {},
+          onRetry: () => {},
+          onAnswerInput: () => {},
+          onAnswer: () => {},
+          onQuick: () => {},
+          onQuickInput: () => {},
+          onQuickConfirm: () => {},
+        },
+      }),
+      dom.container,
+    );
+    assert.match(dom.container.textContent!, /Complete um dos 7 serviços/);
+    assert.match(dom.container.textContent!, /Conecte WhatsApp ou Instagram/);
+    assert.match(dom.container.textContent!, /Retomar atendimento/);
+    assert.ok(dom.container.querySelector('[data-home-recommendations]'));
+    dom.container.querySelector<HTMLButtonElement>('[data-home-step="offers"] button')!.click();
+    assert.deepEqual(opened[0], [
+      'servicos',
+      { itemId: 'svc-corte', section: undefined, field: undefined },
+    ]);
+  } finally {
+    dom.cleanup();
+  }
+});

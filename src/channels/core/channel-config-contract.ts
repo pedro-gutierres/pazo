@@ -1,13 +1,23 @@
 import * as v from 'valibot';
 
 /**
- * Corpo do PATCH de /api/channels/{canal}/config (página Ativação). `rule_id: null` desvincula a
- * regra; `previous_rule_id` e `confirmation` protegem a troca contra mudanças simultâneas.
+ * Corpo do PATCH de /api/channels/{canal}/config: exclusivamente opções de transporte
+ * de uma conta específica (`channelAccountId`), protegidas por `expectedRevision`.
  */
 export const channelConfigPatchBody = v.strictObject({
-  rule_id: v.nullish(v.string()),
-  allow_catalog_actions: v.optional(v.boolean()),
-  typing_indicator: v.optional(v.boolean()),
-  previous_rule_id: v.nullish(v.string()),
-  confirmation: v.optional(v.string()),
+  channelAccountId: v.pipe(
+    v.number('Conexão inválida.'),
+    v.integer('Conexão inválida.'),
+    v.minValue(1, 'Conexão inválida.'),
+  ),
+  expectedRevision: v.nullable(
+    v.pipe(
+      v.number('Revisão inválida.'),
+      v.integer('Revisão inválida.'),
+      v.minValue(1, 'Revisão inválida.'),
+    ),
+  ),
+  typing_indicator: v.boolean('Informe se o WhatsApp deve mostrar o indicador de digitação.'),
 });
+
+export type ChannelConfigPatchInput = v.InferOutput<typeof channelConfigPatchBody>;

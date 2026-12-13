@@ -17,6 +17,7 @@ export type BusinessScreenState = {
   /** Há alterações na tela que ainda não foram salvas. */
   dirty: boolean;
   saving: boolean;
+  conflict?: boolean;
   toolsBusy?: boolean;
   error: string;
 };
@@ -24,9 +25,11 @@ export type BusinessScreenState = {
 export type BusinessScreenActions = {
   onChange: (patch: Partial<BusinessDraft>) => void;
   onSave: (focusField?: (id: string) => void) => void;
+  onReload?: () => void;
   onToggleAddon?: (addon: GrowthAddonId, enabled: boolean) => void;
   onOpenAttendance?: () => void;
   onOpenConnections?: () => void;
+  onAddPerson?: (opener: HTMLElement) => void;
 };
 
 export const choiceClass = cx(

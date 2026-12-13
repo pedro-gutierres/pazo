@@ -13,9 +13,14 @@ const products = v.array(
 const distinct = (ids: string[]) =>
   ids.length > 0 && ids.length <= playbookLimits.catalog_items && new Set(ids).size === ids.length;
 
+const profileId = v.optional(v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,80}$/)));
+const impactToken = v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(128)));
+
 export const attendanceSelectionBody = v.variant('vertical', [
   v.strictObject({
     vertical: v.literal('agenda'),
+    attendanceId: profileId,
+    impactId: impactToken,
     updated_at: revision,
     service_ids: v.pipe(v.array(offerId), v.check(distinct)),
     delay_tolerance: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ruleTextLimits.long))),
@@ -23,6 +28,8 @@ export const attendanceSelectionBody = v.variant('vertical', [
   }),
   v.strictObject({
     vertical: v.literal('store'),
+    attendanceId: profileId,
+    impactId: impactToken,
     updated_at: revision,
     products: v.pipe(
       products,

@@ -19,6 +19,8 @@ export type MetaDeliveryCredentials = Pick<
   'meta_custom_dataset_id' | 'meta_custom_token_enc'
 > & {
   /** Conjunto de dados já obtido para a conta do canal, e a conta a que ele pertence. */
+  channel_account_id: number;
+  connection_version: number;
   dataset_id: string | null;
   dataset_account: string | null;
   /** WABA ou perfil do Instagram conectado. */
@@ -36,15 +38,18 @@ export function findInstagramMetaDeliveryCredentials(
 ) {
   return db
     .prepare(`SELECT cfg.meta_custom_dataset_id,cfg.meta_custom_token_enc,
-        cfg.meta_instagram_dataset_id AS dataset_id,cfg.meta_instagram_dataset_account AS dataset_account,
+        a.id AS channel_account_id,a.connection_version AS connection_version,k.dataset_id,k.dataset_account,
         a.external_account_id AS account_id,a.access_token_enc AS account_token_enc,
         NULL AS phone_number_id,NULL AS contact_phone
       FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
       JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='instagram' AND c.external_contact_id=?6
       JOIN channel_accounts a ON a.tenant_id=t.id AND a.id=c.channel_account_id AND a.channel='instagram'
         AND a.status='connected' AND a.external_account_id=?5 AND a.access_token_enc IS NOT NULL
-      WHERE cfg.tenant_id=?1 AND (?3=1 OR cfg.meta_instagram_enabled=1)
-        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?4 AND d.status='pending')`)
+      LEFT JOIN connection_tracking_configs k ON k.tenant_id=t.id AND k.channel_account_id=a.id
+      WHERE cfg.tenant_id=?1 AND (?3=1 OR coalesce(k.enabled,1)=1)
+        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?4 AND d.status='pending'
+          AND d.tenant_id=t.id AND d.conversation_id=c.id AND d.target_id='instagram'
+          AND d.channel_account_id=a.id AND d.connection_version=a.connection_version)`)
     .bind(
       delivery.tenant_id,
       delivery.conversation_id,
@@ -62,16 +67,18 @@ export function findWhatsAppMetaDeliveryCredentials(
 ) {
   return db
     .prepare(`SELECT cfg.meta_custom_dataset_id,cfg.meta_custom_token_enc,
-        cfg.meta_whatsapp_dataset_id AS dataset_id,cfg.meta_whatsapp_dataset_account AS dataset_account,
+        w.account_id AS channel_account_id,w.generation AS connection_version,k.dataset_id,k.dataset_account,
         w.waba_id AS account_id,w.access_token_enc AS account_token_enc,w.phone_number_id,
         COALESCE(ct.phone,c.external_contact_id) AS contact_phone
       FROM workspace_tracking_configs cfg JOIN tracking_workspaces t ON t.id=cfg.tenant_id
       JOIN whatsapp_accounts w ON w.tenant_id=t.id AND nullif(trim(w.waba_id),'') IS NOT NULL
-      LEFT JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='whatsapp'
-      LEFT JOIN contacts ct ON ct.id=c.contact_id
-      WHERE cfg.tenant_id=?1 AND (?3=1 OR cfg.meta_whatsapp_enabled=1)
-        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?4 AND d.status='pending')
-      ORDER BY w.generation DESC LIMIT 1`)
+      JOIN conversations c ON c.tenant_id=t.id AND c.id=?2 AND c.channel='whatsapp' AND c.channel_account_id=w.account_id
+      LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=c.tenant_id
+      LEFT JOIN connection_tracking_configs k ON k.tenant_id=t.id AND k.channel_account_id=w.account_id
+      WHERE cfg.tenant_id=?1 AND (?3=1 OR coalesce(k.enabled,1)=1)
+        AND EXISTS (SELECT 1 FROM integration_deliveries d WHERE d.id=?4 AND d.status='pending'
+          AND d.tenant_id=t.id AND d.conversation_id=c.id AND d.target_id='whatsapp'
+          AND d.channel_account_id=w.account_id AND d.connection_version=w.generation)`)
     .bind(delivery.tenant_id, delivery.conversation_id, delivery.is_test, delivery.id)
     .first<MetaDeliveryCredentials>();
 }

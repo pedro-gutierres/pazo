@@ -452,7 +452,7 @@ export function executeGetCheckoutLink(
         (' ' + normalizeCatalogText(entry.name) + ' ').includes(' ' + query + ' '),
       );
   }
-  if (!item && productSteps(rule)) {
+  if (!item && !productId && !query && productSteps(rule)) {
     const selected = selectedCatalogItems(catalog, rule);
     if (selected?.length === 1) item = selected[0];
   }

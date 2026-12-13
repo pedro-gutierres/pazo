@@ -385,8 +385,7 @@ export function mountDashboardHeader() {
       root,
       <DashboardHeader
         title={
-          page?.title ||
-          (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Atendimento' : 'Meus negócios')
+          page?.title || (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Início' : 'Meus negócios')
         }
         accountTabs={accountTabs}
         userSlug={dashboardContext.userSlug || user?.slug}

@@ -4,27 +4,27 @@ import { dashboardMounts } from '../dashboard/mounts';
 import {
   answerCreationStep,
   backBusinessCreation,
-  changeCreationSchedule,
+  changeCreationNiche,
   changeCreationText,
   chooseCreationNiche,
   closeBusinessCreation,
   continueBusinessCreation,
   creationState,
-  enterCreatedBusiness,
+  togglePreparingForClient,
 } from './creation-flow';
 import { CreationScreen } from './creation-screen';
 
 const actions = {
   close: closeBusinessCreation,
   back: backBusinessCreation,
+  changeNiche: changeCreationNiche,
+  togglePreparingForClient,
   chooseNiche: chooseCreationNiche,
   answer: answerCreationStep,
   changeText: changeCreationText,
-  changeSchedule: changeCreationSchedule,
   next: () => {
     void continueBusinessCreation();
   },
-  enter: enterCreatedBusiness,
 };
 
 /** Monta a criação do negócio no ponto fixo da moldura do painel. */

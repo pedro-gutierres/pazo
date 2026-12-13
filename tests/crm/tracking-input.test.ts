@@ -200,6 +200,21 @@ test('Rastreamento mantém as regras de cada campo e as atualizações parciais'
   }
   assert.equal(totalChanges(), before);
 
+  const missing = await call('PATCH', tracking, {
+    meta_instagram_enabled: false,
+    capi_events: { purchase_manual: false },
+  });
+  assert.equal(missing.status, 409);
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT json_extract(capi_events_json,'$.purchase_manual') AS active FROM workspace_tracking_configs WHERE tenant_id=(SELECT tenant_id FROM workspace_webhooks WHERE id='hook-1')",
+      )
+      .get()?.active,
+    1,
+  );
+  db.sqlite.exec(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id)
+    SELECT tenant_id,'instagram','321' FROM workspace_webhooks WHERE id='hook-1'`);
   const saved = await call('PATCH', tracking, {
     meta_instagram_enabled: false,
     capi_events: { purchase_manual: false },

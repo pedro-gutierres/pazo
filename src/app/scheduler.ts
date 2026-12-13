@@ -29,14 +29,25 @@ import { purgeIntegrationWork, runIntegrationWork } from './integrations-process
 import { expireOnlinePayments } from './online-payments';
 import { runQuoteFollowUps } from './quotes';
 import { getTenantById } from './tenant-repo';
-import { canStillOperate, loadCommercialAccess } from './workspace-readiness';
+import { loadEffectiveAccountAttendance } from './connection-impact';
+import { canStillOperate, commercialAccess } from './workspace-readiness';
 
 const followupRuntime = {
   loadTenant: getTenantById,
   canOperate: async (
     db: D1Database,
     tenant: NonNullable<Awaited<ReturnType<typeof getTenantById>>>,
-  ) => (await loadCommercialAccess(db, tenant)).can_operate,
+  ) => {
+    if (!tenant.whatsapp) return false;
+    const effective = await loadEffectiveAccountAttendance(
+      db,
+      tenant,
+      'whatsapp',
+      tenant.whatsapp.account_id,
+    );
+    return commercialAccess(tenant, Date.now(), 'whatsapp', null, effective.rule, tenant.whatsapp)
+      .can_operate;
+  },
 };
 
 export interface NamedScheduledTask {

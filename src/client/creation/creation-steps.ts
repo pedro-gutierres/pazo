@@ -1,19 +1,17 @@
-import type { ScheduleDay } from '../../account/business-profile-contract';
 import type { CreationBody } from '../../app/business-creation-contract';
 import {
+  creationNicheQuestions,
   getReadyNichePack,
-  visibleNicheQuestions,
   type NicheAnswerValue,
   type NicheAnswers,
   type NicheQuestion,
   type ReadyNicheId,
 } from '../../shared/niche-packs';
-import { defaultSchedule } from '../business/business-draft';
 
-// Passos da criação do negócio, sem DOM: o ramo, as perguntas do ramo (respeitando o que já foi
-// respondido) e o que todo negócio precisa (nome, equipe, endereço e horários).
+// Criação curta do negócio pelo ramo: ramo -> (escolha de fechamento só quando houver >1) -> nome.
+// Não pergunta equipe, endereço, sinal nem horários; o resto vive nas telas próprias.
 
-export type CreationStepId = 'niche' | `q:${string}` | 'name' | 'team' | 'address' | 'hours';
+export type CreationStepId = 'niche' | `q:${string}` | 'name';
 export type CreationMode = 'create' | 'rebuild';
 
 export interface CreationState {
@@ -24,15 +22,19 @@ export interface CreationState {
   niche: ReadyNicheId | null;
   answers: NicheAnswers;
   name: string;
-  team: '' | 'solo' | 'team';
-  address: string;
-  schedule: ScheduleDay[];
+  /** Preferência local: abre a nota discreta de titularidade e cobrança para agências. */
+  preparingForClient: boolean;
+  /** UUID de idempotência da submissão atual; preservado em nova tentativa de rede. */
+  requestId: string;
   /** Posição em `creationSteps`. */
   step: number;
   pending: boolean;
   error: string;
   planUrl: string;
-  done: { name: string; slug: string } | null;
+}
+
+export function newCreationRequestId(): string {
+  return crypto.randomUUID();
 }
 
 export function closedCreation(): CreationState {
@@ -43,23 +45,19 @@ export function closedCreation(): CreationState {
     niche: null,
     answers: {},
     name: '',
-    team: '',
-    address: '',
-    schedule: defaultSchedule(),
+    preparingForClient: false,
+    requestId: newCreationRequestId(),
     step: 0,
     pending: false,
     error: '',
     planUrl: '',
-    done: null,
   };
 }
 
-const COMMON_STEPS: CreationStepId[] = ['name', 'team', 'address', 'hours'];
-
 export function creationSteps(niche: ReadyNicheId | null, answers: NicheAnswers): CreationStepId[] {
   if (!niche) return ['niche'];
-  const questions = visibleNicheQuestions(getReadyNichePack(niche), answers);
-  return ['niche', ...questions.map((q) => `q:${q.id}` as const), ...COMMON_STEPS];
+  const questions = creationNicheQuestions(getReadyNichePack(niche), answers);
+  return ['niche', ...questions.map((q) => `q:${q.id}` as const), 'name'];
 }
 
 export function currentStep(state: CreationState): CreationStepId {
@@ -86,38 +84,54 @@ export function previousStep(state: CreationState): CreationState {
   return { ...state, step: Math.max(0, state.step - 1), error: '' };
 }
 
+/** Escolhe ramo: conserva o nome já digitado, descarta respostas incompatíveis e gera novo requestId se mudou. */
 export function withNiche(state: CreationState, niche: ReadyNicheId): CreationState {
-  const answers = state.niche === niche ? state.answers : {};
-  return { ...state, niche, answers, step: 1, error: '' };
+  const changed = state.niche !== niche;
+  const answers = changed ? {} : state.answers;
+  return {
+    ...state,
+    niche,
+    answers,
+    requestId: changed ? newCreationRequestId() : state.requestId,
+    step: 1,
+    error: '',
+  };
 }
 
-/** Grava a resposta da pergunta atual e segue para a próxima. */
+/** Grava a resposta da pergunta atual de criação e segue para a próxima. */
 export function withAnswer(
   state: CreationState,
   id: string,
   value: NicheAnswerValue,
 ): CreationState {
-  return nextStep({ ...state, answers: { ...state.answers, [id]: value } });
+  const changed = state.answers[id] !== value;
+  const nextAnswers = { ...state.answers, [id]: value };
+  const visible = state.niche
+    ? new Set(creationNicheQuestions(getReadyNichePack(state.niche), nextAnswers).map((q) => q.id))
+    : new Set<string>();
+  const cleanAnswers = Object.fromEntries(
+    Object.entries(nextAnswers).filter(([key]) => visible.has(key)),
+  );
+  return nextStep({
+    ...state,
+    answers: cleanAnswers,
+    requestId: changed ? newCreationRequestId() : state.requestId,
+  });
 }
 
-/** O passo atual já pode seguir? Texto do ramo e endereço são opcionais. */
 export function canContinue(state: CreationState): boolean {
   const step = currentStep(state);
   if (step === 'niche') return state.niche !== null;
   if (step === 'name') return state.name.trim().length >= 2;
-  if (step === 'team') return state.team !== '';
-  if (step === 'hours') return state.schedule.some((day) => day.enabled);
   const question = stepQuestion(state);
   if (question?.required) return state.answers[question.id] !== undefined;
   return true;
 }
 
-export function creationPayload(state: CreationState): CreationBody & {
-  schedule_days: ScheduleDay[];
-} {
-  if (!state.niche || !state.team) throw new Error('Criação incompleta.');
+export function creationPayload(state: CreationState): CreationBody {
+  if (!state.niche) throw new Error('Criação incompleta.');
   const visible = new Set(
-    visibleNicheQuestions(getReadyNichePack(state.niche), state.answers).map((q) => q.id),
+    creationNicheQuestions(getReadyNichePack(state.niche), state.answers).map((q) => q.id),
   );
   const answers = Object.fromEntries(
     Object.entries(state.answers).filter(([id]) => visible.has(id)),
@@ -126,8 +140,6 @@ export function creationPayload(state: CreationState): CreationBody & {
     niche: state.niche,
     name: state.name.trim(),
     answers,
-    ...(state.address.trim() ? { address: state.address.trim() } : {}),
-    schedule_days: state.schedule,
-    team_structure: state.team,
+    requestId: state.requestId,
   };
 }

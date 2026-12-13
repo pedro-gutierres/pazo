@@ -1,3 +1,4 @@
+import { reviewCatalogChange } from '../app/catalog-impact';
 import type { RequestPortalContext } from '../account';
 import { buildCatalogDetailStatements, catalogReferencingSql } from '../app/catalog-details';
 import { requireSession } from '../app/workspace-session';
@@ -92,6 +93,8 @@ export async function handleCatalogRoutes(
     tenant: auth.tenant,
     itemId,
     input: body,
+    reviewChange: (before, after) =>
+      reviewCatalogChange(env.DB, auth.tenant, auth.user.id, before, after, body.impactId),
     isUpdate: Boolean(itemId),
     buildDetailStatements: (savedItem, rev) =>
       buildCatalogDetailStatements(env.DB, auth.tenant.id, savedItem, rev),

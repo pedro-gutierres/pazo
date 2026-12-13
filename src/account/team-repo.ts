@@ -1,3 +1,4 @@
+import type { PresetId } from '../shared/business-presets';
 import type {
   AccountTeamRecord,
   Env,
@@ -9,6 +10,7 @@ import { validateTeamSlug } from './team-slug';
 import { parseWorkspaceIdArray, TeamError } from './team-common';
 import type { TeamMemberInput, TeamPortalInput } from './team-contract';
 import { resolveBaseDomain, teamPortalOrigin } from './portal-host';
+import { businessAddonsJsonSql, parseBusinessAddons } from './workspace-modules';
 
 export async function getTeamByOwner(
   db: D1Database,
@@ -126,14 +128,24 @@ export async function upsertAccountTeam(
 export async function listOwnerWorkspaces(db: D1Database, ownerUserId: number) {
   const { results } = await db
     .prepare(
-      'SELECT id, slug, name, created_at FROM tenants WHERE owner_user_id = ?1 AND active = 1 ORDER BY created_at DESC, id',
+      `SELECT id, slug, name, preset_id, ${businessAddonsJsonSql('tenants.id')} AS addons_json, created_at
+       FROM tenants WHERE owner_user_id = ?1 AND active = 1 ORDER BY created_at DESC, id`,
     )
     .bind(ownerUserId)
-    .all<{ id: string; slug: string | null; name: string; created_at: string }>();
+    .all<{
+      id: string;
+      slug: string | null;
+      name: string;
+      preset_id: PresetId;
+      addons_json: string | null;
+      created_at: string;
+    }>();
   return results.map((w) => ({
     id: w.id,
     slug: w.slug || w.id,
     name: w.name,
+    preset_id: w.preset_id,
+    addons: parseBusinessAddons(w.addons_json),
     created_at: w.created_at,
   }));
 }
@@ -144,13 +156,27 @@ export async function validateWorkspaceScope(
   allWorkspaces: boolean | undefined,
   workspaceIds: string[] | undefined,
 ): Promise<{ allWorkspaces: boolean; workspaceIds: string[] }> {
-  if (allWorkspaces) return { allWorkspaces: true, workspaceIds: [] };
-
-  const uniqueIds = Array.from(
-    new Set((workspaceIds ?? []).map((id) => id.trim()).filter(Boolean)),
-  );
-  if (uniqueIds.length === 0) {
+  if (typeof allWorkspaces !== 'boolean') {
     throw new TeamError('Selecione pelo menos um negócio ou marque "Todos os negócios".', 400);
+  }
+  if (allWorkspaces) {
+    if (workspaceIds && workspaceIds.length > 0) {
+      throw new TeamError(
+        'Quando escolher "Todos os negócios", não informe negócios específicos.',
+        400,
+      );
+    }
+    return { allWorkspaces: true, workspaceIds: [] };
+  }
+
+  const rawIds = workspaceIds ?? [];
+  const trimmedIds = rawIds.map((id) => id.trim());
+  if (trimmedIds.length === 0 || trimmedIds.some((id) => !id)) {
+    throw new TeamError('Selecione pelo menos um negócio ou marque "Todos os negócios".', 400);
+  }
+  const uniqueIds = Array.from(new Set(trimmedIds));
+  if (uniqueIds.length !== trimmedIds.length) {
+    throw new TeamError('Há negócios repetidos na seleção.', 400);
   }
   const owned = await listOwnerWorkspaces(db, ownerUserId);
   const ownedSet = new Set(owned.map((w) => w.id));

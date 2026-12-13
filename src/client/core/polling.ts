@@ -2,6 +2,7 @@ import { chatApi } from '../chat/chat-api';
 import {
   activeAiPaused,
   activeChannel,
+  activeChannelAccountId,
   activeConversationId,
   channelRevision,
   conversations,
@@ -30,6 +31,14 @@ export function startPolling() {
   pollingState.pollingInterval = setInterval(checkSync, 3500);
 }
 
+export function stopPolling() {
+  if (pollingState.pollingInterval) {
+    clearInterval(pollingState.pollingInterval);
+    pollingState.pollingInterval = null;
+  }
+  pollingState.isPollingBusy = false;
+}
+
 export async function checkSync() {
   if (pollingState.isPollingBusy || document.hidden || document.body.dataset.view !== 'chat')
     return;
@@ -44,6 +53,7 @@ export async function checkSync() {
         conversationId,
         lastId: highestKnownMsgId.value,
         activeMessageId: highestActiveMsgId.value,
+        channelAccountId: activeChannelAccountId.value,
       },
       channel,
     );

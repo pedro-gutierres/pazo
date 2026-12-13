@@ -1,6 +1,9 @@
-import type { Env } from '../shared/types';
-import { whatsappTransport } from '../channels';
-import { receiveWhatsAppCoexistence } from '../channels';
+import type { Env, InboundJob } from '../shared/types';
+import {
+  receiveWhatsAppCoexistence,
+  resolveInboundConnection,
+  whatsappTransport,
+} from '../channels';
 import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
 import { createTraceId, logInfo, logWarn, resolveRequestId } from '../shared/log';
 
@@ -61,12 +64,37 @@ export async function handleWhatsAppWebhook(
     try {
       await receiveWhatsAppCoexistence(env, payload);
       const jobs = whatsappTransport.extractJobs(payload);
-      for (let start = 0; start < jobs.length; start += 20) {
-        await env.INBOX.sendBatch(
-          jobs
-            .slice(start, start + 20)
-            .map((job) => ({ body: { ...job, channel: 'whatsapp' as const, traceId } })),
-        );
+      const knownAccounts = new Map<string, Awaited<ReturnType<typeof resolveInboundConnection>>>();
+      const resolvedJobs: InboundJob[] = [];
+      let unknownAccount = 0;
+      for (const job of jobs) {
+        const cacheKey = `${job.phoneNumberId}\0${job.wabaId ?? ''}`;
+        if (!knownAccounts.has(cacheKey)) {
+          knownAccounts.set(
+            cacheKey,
+            await resolveInboundConnection(env.DB, {
+              channel: 'whatsapp',
+              externalAccountId: job.phoneNumberId,
+              wabaId: job.wabaId,
+            }),
+          );
+        }
+        const connection = knownAccounts.get(cacheKey);
+        if (connection?.channel !== 'whatsapp') {
+          unknownAccount++;
+          continue;
+        }
+        resolvedJobs.push({
+          ...job,
+          channel: 'whatsapp',
+          tenantId: connection.tenantId,
+          channelAccountId: connection.channelAccountId,
+          connectionVersion: connection.connectionVersion,
+          traceId,
+        });
+      }
+      for (let start = 0; start < resolvedJobs.length; start += 20) {
+        await env.INBOX.sendBatch(resolvedJobs.slice(start, start + 20).map((body) => ({ body })));
       }
       if (jobs.length > 0) {
         logInfo('WA_WEBHOOK_RECEIVED', {
@@ -74,7 +102,11 @@ export async function handleWhatsAppWebhook(
           request_id: requestId,
           channel: 'whatsapp',
           duration_ms: Date.now() - startedAt,
-          details: { queued: jobs.length },
+          details: {
+            parsed: jobs.length,
+            unknown_account: unknownAccount,
+            queued: resolvedJobs.length,
+          },
         });
       }
     } catch (error) {

@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { ScheduleDay } from '../../account/business-profile-contract';
 import {
+  getReadyNichePack,
   listReadyNichePacks,
   type NicheAnswerValue,
   type ReadyNicheId,
 } from '../../shared/niche-packs';
 import { pz } from '../../shared/pz-classes';
-import { ScheduleEditor } from '../business/schedule-editor';
 import { controlClass, cx } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
 import {
@@ -20,26 +19,23 @@ import {
 export type CreationScreenActions = {
   close: () => void;
   back: () => void;
+  changeNiche: () => void;
+  togglePreparingForClient: () => void;
   chooseNiche: (id: ReadyNicheId) => void;
   answer: (value: NicheAnswerValue) => void;
-  changeText: (field: 'name' | 'address' | 'answer', value: string) => void;
-  changeSchedule: (days: ScheduleDay[]) => void;
-  /** Segue para o próximo passo; no último, cria o negócio. */
+  changeText: (field: 'name' | 'answer', value: string) => void;
+  /** Segue para o próximo passo; no último, cria o negócio e entra em #inicio. */
   next: () => void;
-  enter: () => void;
 };
 
 export type CreationScreenProps = { state: CreationState; actions: CreationScreenActions };
 
 const TITLES = {
   niche: 'Com o que você trabalha?',
-  name: 'Como se chama o seu negócio?',
-  team: 'Você trabalha sozinho ou com equipe?',
-  address: 'Onde você atende?',
-  hours: 'Quais são os seus horários?',
+  name: 'Que nome seus clientes conhecem?',
 } as const;
 
-/** Criação do negócio em tela cheia: uma pergunta por vez, sem cara de formulário. */
+/** Criação curta do negócio em tela cheia: ramo, fechamento (se houver mais de um) e nome. */
 export function CreationScreen({ state, actions }: CreationScreenProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -49,7 +45,7 @@ export function CreationScreen({ state, actions }: CreationScreenProps) {
     if (!state.open && dialog.open) dialog.close();
   }, [state.open]);
 
-  const showBack = state.step > 0 && !state.done;
+  const showBack = state.step > 0;
 
   return (
     <dialog
@@ -91,11 +87,7 @@ export function CreationScreen({ state, actions }: CreationScreenProps) {
 
         <main class="flex flex-1 items-start justify-center overflow-y-auto px-5 pb-10 pt-[8vh]">
           <div class="flex w-full max-w-xl flex-col gap-6">
-            {state.done ? (
-              <Done name={state.done.name} enter={actions.enter} />
-            ) : (
-              <Step state={state} actions={actions} />
-            )}
+            <Step state={state} actions={actions} />
           </div>
         </main>
       </div>
@@ -115,7 +107,8 @@ function Step({ state, actions }: CreationScreenProps) {
   const step = currentStep(state);
   const question = stepQuestion(state);
   const answered = question ? state.answers[question.id] : undefined;
-  const textField = step === 'name' || step === 'address' || question?.kind === 'text';
+  const pack = state.niche ? getReadyNichePack(state.niche) : null;
+  const textField = step === 'name' || question?.kind === 'text';
 
   return (
     <form
@@ -132,21 +125,49 @@ function Step({ state, actions }: CreationScreenProps) {
             {state.mode === 'rebuild' ? 'Conte de novo: com o que você trabalha?' : TITLES.niche}
           </Title>
           <div class="grid gap-3 sm:grid-cols-3">
-            {listReadyNichePacks().map((pack) => (
+            {listReadyNichePacks().map((item) => (
               <button
-                key={pack.id}
+                key={item.id}
                 type="button"
-                data-creation-niche={pack.id}
-                aria-pressed={state.niche === pack.id}
+                data-creation-niche={item.id}
+                aria-pressed={state.niche === item.id}
                 disabled={state.pending}
-                class="flex flex-col items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 text-left text-[15px] font-semibold text-pz-ink hover:border-pz-ink aria-pressed:border-pz-ink"
-                onClick={() => actions.chooseNiche(pack.id as ReadyNicheId)}
+                class="flex flex-col items-start gap-2 rounded-xl border border-pz-line bg-pz-panel p-4 text-left text-pz-ink hover:border-pz-ink aria-pressed:border-pz-ink"
+                onClick={() => actions.chooseNiche(item.id as ReadyNicheId)}
               >
-                <PazoIcon name={pack.icon} class="h-6 w-6" />
-                {pack.label}
+                <PazoIcon name={item.icon} class="h-6 w-6" />
+                <span class="text-[15px] font-semibold">{item.label}</span>
+                {item.outcomeSummary && (
+                  <span class="text-xs font-normal text-pz-muted">{item.outcomeSummary}</span>
+                )}
               </button>
             ))}
           </div>
+          {state.mode === 'create' && (
+            <div class="flex flex-col items-start gap-2 pt-1">
+              <button
+                id="btnPreparingForClient"
+                type="button"
+                aria-expanded={state.preparingForClient}
+                class="border-0 bg-transparent p-0 text-[13px] font-medium text-pz-muted underline underline-offset-4 hover:text-pz-ink"
+                onClick={actions.togglePreparingForClient}
+              >
+                Estou preparando para um cliente
+              </button>
+              {state.preparingForClient && (
+                <div
+                  id="preparingForClientNotice"
+                  class="rounded-xl border border-pz-line bg-pz-panel p-3.5 text-[13px] leading-relaxed text-pz-muted"
+                >
+                  <p class="m-0">
+                    Criar por aqui usa o plano e a cobrança da sua conta atual. Se o seu cliente
+                    precisa ser o titular da conta e da cobrança, crie o negócio na conta dele e
+                    peça acesso pela equipe.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -203,65 +224,36 @@ function Step({ state, actions }: CreationScreenProps) {
 
       {step === 'name' && (
         <>
+          {pack && (
+            <div
+              id="businessCreationSummary"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pz-line bg-pz-panel px-4 py-3 text-sm"
+            >
+              <div class="flex flex-wrap items-center gap-2">
+                <PazoIcon name={pack.icon} class="h-4 w-4 text-pz-ink" />
+                <strong class="font-semibold text-pz-ink">{pack.label}</strong>
+                {pack.outcomeSummary && <span class="text-pz-muted">· {pack.outcomeSummary}</span>}
+              </div>
+              <button
+                id="btnChangeCreationNiche"
+                type="button"
+                disabled={state.pending}
+                class="border-0 bg-transparent p-0 text-[13px] font-medium text-pz-muted underline underline-offset-4 hover:text-pz-ink"
+                onClick={actions.changeNiche}
+              >
+                Alterar
+              </button>
+            </div>
+          )}
           <Title>{TITLES.name}</Title>
           <input
             id="businessCreationName"
             aria-labelledby="businessCreationTitle"
             maxLength={120}
+            placeholder={pack?.nameExample ?? 'Ex.: Studio Bela'}
             class={cx(controlClass, 'h-11 text-base')}
             value={state.name}
             onInput={(event) => actions.changeText('name', event.currentTarget.value)}
-          />
-        </>
-      )}
-
-      {step === 'team' && (
-        <>
-          <Title>{TITLES.team}</Title>
-          <div class="flex flex-wrap gap-2">
-            {(
-              [
-                ['solo', 'Sozinho'],
-                ['team', 'Com equipe'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                data-creation-team={value}
-                aria-pressed={state.team === value}
-                class={state.team === value ? pz.primary : pz.secondary}
-                onClick={() => actions.answer(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-
-      {step === 'address' && (
-        <>
-          <Title>{TITLES.address}</Title>
-          <input
-            id="businessCreationAddress"
-            aria-labelledby="businessCreationTitle"
-            maxLength={300}
-            placeholder="Rua, número e bairro"
-            class={cx(controlClass, 'h-11 text-base')}
-            value={state.address}
-            onInput={(event) => actions.changeText('address', event.currentTarget.value)}
-          />
-        </>
-      )}
-
-      {step === 'hours' && (
-        <>
-          <Title>{TITLES.hours}</Title>
-          <ScheduleEditor
-            days={state.schedule}
-            onChange={actions.changeSchedule}
-            idPrefix="creation-"
           />
         </>
       )}
@@ -281,7 +273,7 @@ function Step({ state, actions }: CreationScreenProps) {
         </p>
       )}
 
-      {(textField || step === 'hours') && (
+      {textField && (
         <div class="flex justify-end">
           <button
             type="submit"
@@ -289,27 +281,10 @@ function Step({ state, actions }: CreationScreenProps) {
             class={pz.primary}
             disabled={state.pending || !canContinue(state)}
           >
-            {state.pending ? 'Criando…' : isLastStep(state) ? 'Criar meu negócio' : 'Continuar'}
+            {state.pending ? 'Criando…' : isLastStep(state) ? 'Criar negócio' : 'Continuar'}
           </button>
         </div>
       )}
     </form>
-  );
-}
-
-function Done({ name, enter }: { name: string; enter: () => void }) {
-  return (
-    <div class="flex flex-col gap-5" data-creation-done>
-      <Title>
-        {name
-          ? `Pronto. Agora é deixar ${name} no ponto.`
-          : 'Pronto. Agora é deixar tudo no ponto.'}
-      </Title>
-      <div class="flex justify-end">
-        <button type="button" id="businessCreationEnter" class={pz.primary} onClick={enter}>
-          Começar
-        </button>
-      </div>
-    </div>
   );
 }

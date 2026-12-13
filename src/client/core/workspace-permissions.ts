@@ -1,4 +1,5 @@
 import { workspaceSettingsMissing } from '../../account/business-rules-contract';
+import { blockingIssues } from '../../shared/readiness-contract';
 import { chatHooks } from './chat-hooks';
 import { isWorkspaceSelected, followupAvailable } from './workspaces';
 import {
@@ -24,8 +25,20 @@ export function syncSettingsWarningBadge() {
   const canManage = hasWs && currentUser.value?.canManageWorkspace === true;
   let missing: string[] = [];
   if (hasWs && canManage) {
-    if (Array.isArray(currentAccess.value?.settings_missing)) {
-      missing = currentAccess.value.settings_missing;
+    const access = currentAccess.value;
+    if (Array.isArray(access?.issues)) {
+      const settingsBlockers = blockingIssues(access.issues).filter(
+        (issue) => issue.target.tab === 'workspace-settings',
+      );
+      if (settingsBlockers.length === 0) {
+        missing = [];
+      } else if (Array.isArray(access.settings_missing) && access.settings_missing.length) {
+        missing = access.settings_missing;
+      } else {
+        missing = ['dados obrigatórios'];
+      }
+    } else if (Array.isArray(access?.settings_missing)) {
+      missing = access.settings_missing;
     } else if (currentConfig.value) {
       missing = workspaceSettingsMissing(currentConfig.value);
     }

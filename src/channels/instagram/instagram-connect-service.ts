@@ -12,6 +12,7 @@ import { consumeOAuthState, createOAuthState } from '../../integrations';
 import {
   connectedInstagramByExternalId,
   disconnectWorkspaceInstagram,
+  instagramAccountById,
   instagramAccountForWorkspace,
   saveInstagramConnection,
   type InstagramAccount,
@@ -97,10 +98,22 @@ export async function consumeInstagramCallbackOAuthState(
   db: D1Database,
   state: string,
   userId: number,
-): Promise<{ tenantId: string; stateHash: string } | null> {
+): Promise<{
+  tenantId: string;
+  stateHash: string;
+  intent: 'add' | 'reconnect';
+  targetAccountId: number | null;
+  expectedConnectionVersion: number | null;
+} | null> {
   const stored = await consumeOAuthState(db, 'instagram', state, userId, Date.now());
   if (!stored) return null;
-  return { tenantId: stored.tenant_id, stateHash: stored.state_hash };
+  return {
+    tenantId: stored.tenant_id,
+    stateHash: stored.state_hash,
+    intent: stored.intent ?? 'add',
+    targetAccountId: stored.target_account_id ?? null,
+    expectedConnectionVersion: stored.expected_connection_version ?? null,
+  };
 }
 
 export async function completeInstagramOAuthCallback(
@@ -112,6 +125,9 @@ export async function completeInstagramOAuthCallback(
     tenantId: string;
     userId: number;
     stateHash: string;
+    intent?: 'add' | 'reconnect';
+    targetAccountId?: number | null;
+    expectedConnectionVersion?: number | null;
   },
 ): Promise<string> {
   const settings = instagramSettings(env);
@@ -119,6 +135,7 @@ export async function completeInstagramOAuthCallback(
   if (params.hasError) return 'canceled';
   if (!params.code || params.code.length > 4096) return 'failed';
 
+  const intent = params.intent ?? 'add';
   let stage = 'exchange_code';
   try {
     const exchange = new URL(`${instagramGraph}/oauth/access_token`);
@@ -161,15 +178,28 @@ export async function completeInstagramOAuthCallback(
     const id = instagramId(profile.id);
     if (!id) return 'failed';
     stage = 'check_account_ownership';
-    const [current, owner] = await Promise.all([
-      instagramAccountForWorkspace(env.DB, params.tenantId),
-      connectedInstagramByExternalId(env.DB, id),
-    ]);
-    if (
-      (owner && owner.tenant_id !== params.tenantId) ||
-      (current?.status === 'connected' && current.external_account_id !== id)
-    )
-      return 'conflict';
+    const owner = await connectedInstagramByExternalId(env.DB, id);
+    if (owner && owner.tenant_id !== params.tenantId) return 'conflict';
+
+    let reconnectTarget: { targetAccountId: number; expectedConnectionVersion: number } | null =
+      null;
+    if (intent === 'reconnect') {
+      if (params.targetAccountId == null || params.expectedConnectionVersion == null) {
+        return 'conflict';
+      }
+      const target = await instagramAccountById(env.DB, params.tenantId, params.targetAccountId);
+      if (!target || target.connection_version !== params.expectedConnectionVersion) {
+        return 'conflict';
+      }
+      if (target.external_account_id !== id) {
+        return 'identity_mismatch';
+      }
+      reconnectTarget = {
+        targetAccountId: target.id,
+        expectedConnectionVersion: target.connection_version,
+      };
+    }
+
     stage = 'read_instagram_profile';
     const detail = await instagramGraphGet<{ name?: string; username?: string }>(
       `/${id}?fields=name,username`,
@@ -218,6 +248,7 @@ export async function completeInstagramOAuthCallback(
       }),
       params.userId,
       params.stateHash,
+      reconnectTarget,
     );
     return save.meta.changes ? 'connected' : 'failed';
   } catch (error) {
@@ -239,6 +270,9 @@ export async function startInstagramOAuthConnection(
     login: string | null;
     tenantId: string;
     userId: number;
+    intent?: 'add' | 'reconnect';
+    channelAccountId?: number;
+    expectedConnectionVersion?: number;
   },
 ): Promise<StartInstagramOAuthResult> {
   const settings = instagramSettings(env);
@@ -259,9 +293,59 @@ export async function startInstagramOAuthConnection(
       code: 'INVALID_LOGIN',
     };
   }
+  const intent = params.intent ?? 'add';
+  let targetAccountId: number | null = null;
+  let expectedConnectionVersion: number | null = null;
+  if (intent === 'reconnect') {
+    if (!params.channelAccountId) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Escolha qual conta do Instagram deseja reconectar.',
+        code: 'RECONNECT_TARGET_REQUIRED',
+      };
+    }
+    const target = await instagramAccountById(env.DB, params.tenantId, params.channelAccountId);
+    if (!target) {
+      return {
+        ok: false,
+        status: 404,
+        error: 'Conta do Instagram não encontrada.',
+        code: 'CONNECTION_NOT_FOUND',
+      };
+    }
+    if (
+      params.expectedConnectionVersion !== undefined &&
+      target.connection_version !== params.expectedConnectionVersion
+    ) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Isso mudou em outra tela. Confira antes de continuar.',
+        code: 'CONNECTION_CONFLICT',
+      };
+    }
+    targetAccountId = target.id;
+    expectedConnectionVersion = target.connection_version;
+  } else if (params.channelAccountId !== undefined) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Para reconectar uma conta existente, informe a ação de reconexão.',
+      code: 'INVALID_SIGNUP_INTENT',
+    };
+  }
+
   const state = await createOAuthState(
     env.DB,
-    { provider: 'instagram', tenantId: params.tenantId, userId: params.userId },
+    {
+      provider: 'instagram',
+      tenantId: params.tenantId,
+      userId: params.userId,
+      intent,
+      targetAccountId,
+      expectedConnectionVersion,
+    },
     Date.now(),
   );
   const login = new URL('https://www.facebook.com/dialog/oauth');
@@ -281,12 +365,15 @@ export async function getInstagramConnectionState(
   params: {
     tenantId: string;
     canConnectOAuth: boolean;
+    channelAccountId?: number;
     verifyWebhook?: boolean;
     verifyContact?: string | null;
   },
 ) {
   const settings = instagramSettings(env);
-  const account = await instagramAccountForWorkspace(env.DB, params.tenantId);
+  const account = params.channelAccountId
+    ? await instagramAccountById(env.DB, params.tenantId, params.channelAccountId)
+    : await instagramAccountForWorkspace(env.DB, params.tenantId);
   const verifyContact = instagramUsername(params.verifyContact);
   return {
     instagram: formatInstagramStatus(account, settings),
@@ -302,7 +389,8 @@ export async function disconnectInstagramConnection(
   env: Env,
   tenantId: string,
   canConnectOAuth: boolean,
+  options?: { channelAccountId?: number; expectedConnectionVersion?: number },
 ) {
-  await disconnectWorkspaceInstagram(env.DB, tenantId);
+  await disconnectWorkspaceInstagram(env.DB, tenantId, options);
   return getInstagramConnectionState(env, { tenantId, canConnectOAuth });
 }

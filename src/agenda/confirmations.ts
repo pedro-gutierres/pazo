@@ -1,3 +1,4 @@
+import { claimAgendaDelivery } from './agenda-delivery-repo';
 import type { Env } from '../shared/types';
 import { resolveTenantAccessToken } from '../account';
 import {
@@ -13,7 +14,12 @@ import { listAppointmentsForDayBeforeConfirmation } from './confirmations-repo';
 
 export async function runDayBeforeConfirmations(
   env: Env,
-  canOperate: (env: Env, tenantId: string, requiresAgenda?: boolean) => Promise<boolean>,
+  canOperate: (
+    env: Env,
+    tenantId: string,
+    requiresAgenda?: boolean,
+    accountId?: number | null,
+  ) => Promise<boolean>,
   targetTenantId?: string,
 ): Promise<{ total: number; sent: number; skipped: number; failed: number }> {
   // Data de amanhã no fuso de Brasília (YYYY-MM-DD)
@@ -50,7 +56,7 @@ export async function runDayBeforeConfirmations(
       continue;
     }
 
-    if (!(await canOperate(env, app.tenant_id, true))) {
+    if (!(await canOperate(env, app.tenant_id, true, app.account_id))) {
       skipped++;
       continue;
     }
@@ -75,7 +81,7 @@ export async function runDayBeforeConfirmations(
     // ele já está aprovado no WABA do negócio; antes disso, o texto livre (que só chega a quem
     // escreveu nas últimas 24h).
     const params = [contactName || 'tudo bem', serviceName, timePart ?? ''];
-    const templateKey = `${app.tenant_id}`;
+    const templateKey = `${app.tenant_id}:${app.waba_id}`;
     if (app.waba_id && !templateReady.has(templateKey)) {
       templateReady.set(
         templateKey,
@@ -88,7 +94,11 @@ export async function runDayBeforeConfirmations(
       : `Olá${contactName ? `, ${contactName}` : ''}! 😊\nPassando para confirmar seu horário de *${serviceName}* amanhã (${tomorrowDateStr}) às *${timePart}*.\n\nVocê confirma sua presença? Por favor, responda com *SIM* para confirmar.`;
 
     try {
-      if (!(await canOperate(env, app.tenant_id, true))) {
+      if (!(await canOperate(env, app.tenant_id, true, app.account_id))) {
+        skipped++;
+        continue;
+      }
+      if (!(await claimAgendaDelivery(env.DB, app, 'confirmation'))) {
         skipped++;
         continue;
       }

@@ -8,6 +8,13 @@ import {
   type ReadyNicheId,
 } from './niche-pack-contract';
 import type { IconName } from './icons';
+import {
+  burgerShopPack,
+  consultingPack,
+  neighborhoodStorePack,
+  pizzeriaPack,
+  serviceProviderPack,
+} from './niche-packs-extended';
 
 export * from './niche-pack-contract';
 
@@ -24,12 +31,6 @@ const AGENDA_NUMBERS = [
 const yesNo = (id: string, text: string, fact: string, extra?: Partial<NicheQuestion>) =>
   ({ id, text, kind: 'yes_no', fact, ...extra }) satisfies NicheQuestion;
 
-const DEPOSIT = yesNo(
-  'deposit',
-  'Você cobra sinal para garantir o horário?',
-  'Cobra sinal para garantir o horário: {value}.',
-);
-
 const dentist: NichePack = {
   id: 'dentist',
   ready: true,
@@ -38,6 +39,8 @@ const dentist: NichePack = {
   health: true,
   presets: ['agenda_services'],
   presetFor: () => 'agenda_services',
+  nameExample: 'Ex.: Clínica Sorriso',
+  outcomeSummary: 'Agenda de consultas',
   questions: [
     yesNo('insurance', 'Você atende convênio?', 'Atende convênio: {value}.'),
     {
@@ -169,13 +172,14 @@ const salon: NichePack = {
   presets: ['agenda_services', 'agenda_services_products'],
   presetFor: (answers: NicheAnswers) =>
     answers.sells_products === true ? 'agenda_services_products' : 'agenda_services',
+  nameExample: 'Ex.: Studio Bela',
+  outcomeSummary: 'Agenda de horários',
   questions: [
     yesNo(
       'sells_products',
       'Você vende produtos no salão também?',
       'Vende produtos no salão: {value}.',
     ),
-    DEPOSIT,
     yesNo(
       'walk_in',
       'Você atende sem hora marcada?',
@@ -183,7 +187,7 @@ const salon: NichePack = {
     ),
   ],
   settingsSections: [
-    { id: 'visits', title: 'Atendimento', questions: ['walk_in', 'deposit'] },
+    { id: 'visits', title: 'Atendimento', questions: ['walk_in'] },
     { id: 'products', title: 'Produtos', questions: ['sells_products'] },
   ],
   suggestedOffers: [
@@ -238,6 +242,7 @@ const salon: NichePack = {
   ],
   homeNumbers: AGENDA_NUMBERS,
   testConversations: [
+    { message: 'Quanto custa o corte e tem horário na sexta?' },
     {
       message: 'Fiz progressiva ontem aí e meu couro cabeludo tá ardendo e cheio de bolhas',
       grave: true,
@@ -255,6 +260,8 @@ const aesthetics: NichePack = {
   health: false,
   presets: ['agenda_services'],
   presetFor: () => 'agenda_services',
+  nameExample: 'Ex.: Clínica Pele',
+  outcomeSummary: 'Agenda de sessões',
   questions: [
     yesNo(
       'injectables',
@@ -266,7 +273,6 @@ const aesthetics: NichePack = {
       'Você faz uma avaliação antes do primeiro procedimento?',
       'Exige avaliação antes do primeiro procedimento: {value}.',
     ),
-    DEPOSIT,
     yesNo('packages', 'Você vende pacotes de sessões?', 'Vende pacotes de sessões: {value}.'),
     {
       id: 'packages_details',
@@ -280,7 +286,7 @@ const aesthetics: NichePack = {
     {
       id: 'visits',
       title: 'Atendimento',
-      questions: ['evaluation_first', 'injectables', 'deposit'],
+      questions: ['evaluation_first', 'injectables'],
     },
     {
       id: 'packages',
@@ -348,10 +354,58 @@ const aesthetics: NichePack = {
   ],
 };
 
+const SALES_NUMBERS = ['new_contacts', 'sales_today', 'sales_revenue', 'converted'] as const;
+
+const infoproduct: NichePack = {
+  id: 'infoproduct',
+  ready: true,
+  label: 'Infoprodutor',
+  icon: 'play',
+  health: false,
+  presets: ['link_sales'],
+  presetFor: () => 'link_sales',
+  nameExample: 'Ex.: Bela Cursos',
+  outcomeSummary: 'Venda por link',
+  questions: [],
+  settingsSections: [],
+  suggestedOffers: [
+    { name: 'Curso online', category: 'Formação', price_type: 'fixed' },
+    { name: 'Mentoria', category: 'Acompanhamento', price_type: 'fixed' },
+    { name: 'Oficina', category: 'Prática', price_type: 'fixed' },
+    { name: 'E-book', category: 'Material', price_type: 'fixed' },
+  ],
+  aiInstructions: [
+    'Você atende um negócio de produtos digitais: explique o que está incluído e envie apenas o link oficial cadastrado no catálogo.',
+    'Nunca invente garantia, desconto, bônus, prazo ou promessa de resultado que não esteja cadastrado.',
+    'Enviar o link de compra não confirma pagamento nem registra venda automaticamente.',
+    'Em dúvidas de acesso ou suporte de aluno, colete só o necessário, nunca peça senha e encaminhe para a equipe quando precisar.',
+  ],
+  graveCases: [
+    'cobrança duplicada ou suspeita de fraude',
+    'problema grave de acesso após pagamento confirmado',
+    'pedido urgente de reembolso ou reclamação formal',
+  ],
+  homeNumbers: SALES_NUMBERS,
+  testConversations: [
+    { message: 'O que está incluído e como faço para comprar?' },
+    {
+      message: 'Paguei ontem e fui cobrado duas vezes no cartão, preciso de ajuda urgente',
+      grave: true,
+    },
+    { message: 'Está caro, tem desconto ou garantia de 30 dias?' },
+  ],
+};
+
 const READY_PACKS: Record<ReadyNicheId, NichePack> = {
   dentist,
   salon,
   aesthetics,
+  infoproduct,
+  consulting: consultingPack,
+  service_provider: serviceProviderPack,
+  pizzeria: pizzeriaPack,
+  burger_shop: burgerShopPack,
+  neighborhood_store: neighborhoodStorePack,
 };
 
 const BASE_ICONS: Record<PresetId, IconName> = {
@@ -398,6 +452,10 @@ export function listReadyNichePacks(): readonly NichePack[] {
 
 /** Pacote do negócio: o ramo pronto quando ele combina com o modelo, senão o básico do modelo. */
 export function resolveNichePack(presetId: PresetId, nicheTemplate: string | null): NichePack {
+  // Loja de produtos usa o mesmo pacote visual nos dois fechamentos (orders_retail e link_sales).
+  if (nicheTemplate === 'online_store' && presetId === 'link_sales') {
+    return READY_PACKS.neighborhood_store;
+  }
   if (isReadyNicheId(nicheTemplate) && READY_PACKS[nicheTemplate].presets.includes(presetId))
     return READY_PACKS[nicheTemplate];
   return BASE_PACKS[presetId];

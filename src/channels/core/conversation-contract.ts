@@ -7,6 +7,7 @@ const optionalText = v.optional(v.string());
 export const openWhatsAppConversationBody = v.object({
   contact_id: optionalText,
   phone: optionalText,
+  channel_account_id: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 });
 
 export const customerStatusBody = v.object({
@@ -26,6 +27,7 @@ export interface ConversationSummary {
   tenant_id?: string;
   channel?: SupportedChannel;
   channel_account_id?: number;
+  account_label?: string | null;
   external_contact_id: string;
   contact_name: string | null;
   contact_username?: string | null;

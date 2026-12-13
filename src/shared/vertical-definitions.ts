@@ -73,9 +73,9 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         label: 'Dentista',
         vertical: 'agenda',
         vocabularyOverride: {
-          catalogLabel: 'Tratamentos',
-          catalogItemSingular: 'tratamento',
-          catalogItemPlural: 'tratamentos',
+          catalogLabel: 'Consultas',
+          catalogItemSingular: 'consulta',
+          catalogItemPlural: 'consultas',
           customerSingular: 'paciente',
           customerPlural: 'pacientes',
         },
@@ -484,6 +484,15 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         simulationExample: {
           personaLabel: 'Cliente da gráfica',
           message: 'Oi! Quanto sai 500 cartões de visita com verniz?',
+        },
+      },
+      {
+        id: 'service_provider',
+        label: 'Prestador de serviços',
+        vertical: 'quotes',
+        simulationExample: {
+          personaLabel: 'Cliente pedindo orçamento',
+          message: 'Oi! Preciso de um orçamento para um serviço aqui em casa. Como funciona?',
         },
       },
       {

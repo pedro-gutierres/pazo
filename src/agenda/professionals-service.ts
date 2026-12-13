@@ -1,4 +1,4 @@
-import { parseWorkspaceModules } from '../account';
+import { clearPersonProfileReferences, parseWorkspaceModules } from '../account';
 import {
   bookableCatalogServices,
   catalogServices,
@@ -18,9 +18,45 @@ import {
   listProfessionals,
   updateBusinessPersonOnly,
   updateProfessional,
+  upsertProfessionalSchedule,
 } from './professionals-repo';
 
 const professionalTime = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+function parseDailyHoursJson(raw: string | null | undefined): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || !raw.trim()) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new AppError(400, undefined, 'Informe horários diários válidos.');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new AppError(400, undefined, 'Informe horários diários válidos.');
+  }
+  const clean: Record<string, { start: string; end: string }> = {};
+  for (const [dayKey, entry] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!/^[0-6]$/.test(dayKey)) continue;
+    const shift = entry as { start?: unknown; end?: unknown } | null;
+    if (
+      !shift ||
+      typeof shift.start !== 'string' ||
+      typeof shift.end !== 'string' ||
+      !professionalTime.test(shift.start) ||
+      !professionalTime.test(shift.end) ||
+      shift.start >= shift.end
+    ) {
+      throw new AppError(
+        400,
+        undefined,
+        'Informe um horário de atendimento válido, com início anterior ao fim.',
+      );
+    }
+    clean[dayKey] = { start: shift.start, end: shift.end };
+  }
+  return Object.keys(clean).length ? JSON.stringify(clean) : null;
+}
 
 export function normalizeProfessionalTime(value: string | null | undefined) {
   return typeof value === 'string' ? value.trim() || null : value;
@@ -74,9 +110,11 @@ export async function listProfessionalsDirectory(
   activeOnly: boolean,
 ) {
   const hasAgenda = parseWorkspaceModules(tenant).agenda;
-  const professionals = hasAgenda
-    ? await listProfessionals(db, tenant.id, activeOnly)
-    : await listBusinessDirectoryPeople(db, tenant.id, activeOnly);
+  const professionals = activeOnly
+    ? hasAgenda
+      ? await listProfessionals(db, tenant.id, true)
+      : await listBusinessDirectoryPeople(db, tenant.id, true)
+    : await listBusinessDirectoryPeople(db, tenant.id, false);
   if (activeOnly) return { professionals };
   if (!hasAgenda) return { professionals, services: [] };
   const services = bookableCatalogServices(tenant.catalog).map(({ id, name, duration }) => ({
@@ -84,7 +122,12 @@ export async function listProfessionalsDirectory(
     name,
     duration,
     professionalIds: professionals
-      .filter((professional) => professional.active && professionalOffersService(professional, id))
+      .filter(
+        (professional) =>
+          professional.active &&
+          professional.has_schedule !== false &&
+          professionalOffersService(professional, id),
+      )
       .map((professional) => professional.id),
   }));
   return { professionals, services };
@@ -102,7 +145,9 @@ export async function registerProfessional(
   if (input.roles && input.roles.length === 0) {
     throw new AppError(400, undefined, 'Selecione pelo menos um papel para a pessoa.');
   }
-  if (!parseWorkspaceModules(tenant).agenda) {
+  const hasAgenda = parseWorkspaceModules(tenant).agenda;
+  const wantsSchedule = hasAgenda && (!input.roles || input.roles.includes('resource'));
+  if (!wantsSchedule) {
     const id = await createBusinessPersonOnly(db, tenant.id, {
       name,
       roles: input.roles ?? ['handoff'],
@@ -118,6 +163,7 @@ export async function registerProfessional(
   const breakEnd = normalizeProfessionalTime(input.breakEnd) ?? null;
   const hoursError = professionalHoursError(startHour, endHour, breakStart, breakEnd);
   if (hoursError) throw new AppError(400, undefined, hoursError);
+  const dailyHoursJson = parseDailyHoursJson(input.dailyHoursJson);
 
   const workingDays = input.workingDays
     ? input.workingDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
@@ -135,6 +181,7 @@ export async function registerProfessional(
     endHour,
     breakStart,
     breakEnd,
+    dailyHoursJson,
     catalogScope,
     color: input.color,
     active: input.active,
@@ -163,6 +210,51 @@ export async function modifyProfessional(
       active: fields.active,
     });
     if (!updated) throw new AppError(404, undefined, 'Pessoa não encontrada.');
+    if (fields.active === false) await clearPersonProfileReferences(db, tenant.id, id);
+    return { success: true };
+  }
+
+  const existingSchedule = await getProfessionalById(db, tenant.id, id);
+  if (!existingSchedule) {
+    if (fields.roles?.includes('resource')) {
+      const startHour = normalizeProfessionalTime(fields.startHour) ?? '08:00';
+      const endHour = normalizeProfessionalTime(fields.endHour) ?? '18:00';
+      const breakStart = normalizeProfessionalTime(fields.breakStart) ?? null;
+      const breakEnd = normalizeProfessionalTime(fields.breakEnd) ?? null;
+      const hoursError = professionalHoursError(startHour, endHour, breakStart, breakEnd);
+      if (hoursError) throw new AppError(400, undefined, hoursError);
+      const dailyHoursJson = parseDailyHoursJson(fields.dailyHoursJson);
+      const workingDays = fields.workingDays?.length ? fields.workingDays : [1, 2, 3, 4, 5];
+      const catalogScope = resolveCatalogScope(
+        fields.catalogScope,
+        catalogServices(tenant.catalog),
+      );
+      const saved = await upsertProfessionalSchedule(db, tenant.id, id, {
+        name: fields.name,
+        croCrm: fields.croCrm,
+        workingDays,
+        startHour,
+        endHour,
+        breakStart,
+        breakEnd,
+        dailyHoursJson,
+        catalogScope,
+        color: fields.color,
+        active: fields.active,
+        roles: fields.roles,
+      });
+      if (!saved) throw new AppError(404, undefined, 'Pessoa não encontrada.');
+      if (fields.active === false) await clearPersonProfileReferences(db, tenant.id, id);
+      return { success: true };
+    }
+    const updated = await updateBusinessPersonOnly(db, tenant.id, id, {
+      name: fields.name,
+      roles: fields.roles,
+      croCrm: fields.croCrm,
+      active: fields.active,
+    });
+    if (!updated) throw new AppError(404, undefined, 'Pessoa não encontrada.');
+    if (fields.active === false) await clearPersonProfileReferences(db, tenant.id, id);
     return { success: true };
   }
 
@@ -176,10 +268,10 @@ export async function modifyProfessional(
   const endHour = fields.endHour?.trim();
   const breakStart = normalizeProfessionalTime(fields.breakStart);
   const breakEnd = normalizeProfessionalTime(fields.breakEnd);
+  const dailyHoursJson = parseDailyHoursJson(fields.dailyHoursJson);
   let expectedHours: ProfessionalRecord | null = null;
   if ([startHour, endHour, breakStart, breakEnd].some((value) => value !== undefined)) {
-    expectedHours = await getProfessionalById(db, tenant.id, id);
-    if (!expectedHours) throw new AppError(404, undefined, 'Profissional não encontrado.');
+    expectedHours = existingSchedule;
     const hoursError = professionalHoursError(
       startHour === undefined ? expectedHours.start_hour : startHour,
       endHour === undefined ? expectedHours.end_hour : endHour,
@@ -195,6 +287,7 @@ export async function modifyProfessional(
     endHour,
     breakStart,
     breakEnd,
+    dailyHoursJson,
     catalogScope,
     expectedHours: expectedHours ?? undefined,
   });
@@ -208,6 +301,7 @@ export async function modifyProfessional(
     }
     throw new AppError(404, undefined, 'Profissional não encontrado.');
   }
+  if (fields.active === false) await clearPersonProfileReferences(db, tenant.id, id);
   return { success: true };
 }
 
@@ -216,12 +310,14 @@ export async function removeProfessional(db: D1Database, tenant: Tenant, id: num
     if (!(await deleteBusinessPersonOnly(db, tenant.id, id))) {
       throw new AppError(404, undefined, 'Pessoa não encontrada.');
     }
+    await clearPersonProfileReferences(db, tenant.id, id);
     return { success: true };
   }
   try {
     if (!(await deleteProfessional(db, tenant.id, id))) {
       throw new AppError(404, undefined, 'Profissional não encontrado.');
     }
+    await clearPersonProfileReferences(db, tenant.id, id);
     return { success: true };
   } catch (err) {
     if (String(err).includes('PROFESSIONAL_IN_USE')) {

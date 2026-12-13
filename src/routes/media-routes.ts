@@ -38,14 +38,29 @@ export async function handleMediaRoutes(
     const attachment = url.searchParams.get('attachment');
     if (attachment !== null && !/^[0-9]$/.test(attachment))
       return jsonResponse({ error: 'Anexo inválido.' }, 400);
+    const rawConversationId = url.searchParams.get('conversation_id')?.trim() || undefined;
+    const rawAccountId = url.searchParams.get('channel_account_id');
+    let channelAccountId: number | undefined;
+    if (rawAccountId !== null) {
+      const parsed = Number(rawAccountId);
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        return jsonResponse({ error: 'Mídia não encontrada.' }, 404);
+      }
+      channelAccountId = parsed;
+    }
+    const scope =
+      rawConversationId || channelAccountId !== undefined
+        ? { conversationId: rawConversationId, channelAccountId }
+        : undefined;
     const record =
       attachment === null
-        ? await getMessageMediaForTenant(env.DB, auth.session.tenantId, msgId)
+        ? await getMessageMediaForTenant(env.DB, auth.session.tenantId, msgId, scope)
         : await getInstagramAttachmentForTenant(
             env.DB,
             auth.session.tenantId,
             msgId,
             Number(attachment),
+            scope,
           );
     if (!record?.media_key) {
       return jsonResponse({ error: 'Mídia não encontrada.' }, 404);

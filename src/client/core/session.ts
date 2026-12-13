@@ -1,9 +1,9 @@
 import { loadOnboarding, renderOnboarding } from '../onboarding/onboarding-page';
 import { runConfirmedAction } from '../ui/confirmation-ui';
-import { apiFetch } from './fetch';
+import { apiFetch, handleRevokedResponse } from './fetch';
 import { dashboardContext } from './context';
 import { agendaHooks } from './agenda-hooks';
-import { currentUser, currentAccess } from './state';
+import { clearWorkspaceMemory, currentUser, currentAccess } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { revealAccountEntry } from './navigation';
 import { connectionCheckFailed } from './header-state';
@@ -12,7 +12,8 @@ import { showToast } from './feedback';
 import { initTheme } from './theme';
 import { normalizeDashboardHash, navigationTabFromHash, selectNavigationTab } from './router';
 import { startServerClockSync } from './clock';
-import { startPolling } from './polling';
+import { startPolling, stopPolling } from './polling';
+import { clearAllPendingEdits } from './pending-edits';
 import { reportError } from './report';
 
 export const onboardingRefreshIntervalRef: { value: ReturnType<typeof setInterval> | null } = {
@@ -28,7 +29,15 @@ export async function loadCurrentUser() {
         ? { headers: { 'X-Workspace-Slug': workspaceSlug } }
         : undefined;
     const res = await apiFetch('/api/auth/me', options);
-    if (res.status === 401) {
+    if (res.status === 401 || res.status === 403) {
+      const errData = (await res.json().catch(() => null)) as { code?: string } | null;
+      stopPolling();
+      clearAllPendingEdits();
+      clearWorkspaceMemory();
+      if (res.status === 403 && errData?.code) {
+        handleRevokedResponse(res.status, errData.code);
+        return false;
+      }
       window.location.href = '/login';
       return false;
     }
@@ -82,6 +91,9 @@ export async function init() {
     void loadOnboarding({ background: true });
     if (document.body.dataset.view === 'agenda') void agendaHooks.loadAppointments();
   }, 30000);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) void loadCurrentUser();
+  });
 }
 
 // 7. LOGOUT
@@ -96,6 +108,9 @@ export async function handleLogout(opener?: HTMLElement | null) {
       try {
         const response = await apiFetch('/api/auth/logout', { method: 'POST' });
         if (!response.ok) throw new Error();
+        stopPolling();
+        clearAllPendingEdits();
+        clearWorkspaceMemory();
         const accountSlug = dashboardContext?.userSlug;
         if (accountSlug) {
           try {

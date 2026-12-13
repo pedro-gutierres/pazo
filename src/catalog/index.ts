@@ -6,6 +6,7 @@ export {
   catalogItems,
   catalogName,
   catalogPending,
+  catalogPendingCodes,
   catalogProducts,
   catalogReady,
   catalogSelection,

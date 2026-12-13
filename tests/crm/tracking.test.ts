@@ -164,7 +164,13 @@ async function inbound(env: Env, messageId: string, fields: Partial<InboundJob> 
     text: 'olá',
     ...fields,
   };
-  const conversation = await ensureConversation(env.DB, 'a', 'whatsapp', phoneId, job.from);
+  const conversation = await ensureConversation(
+    env.DB,
+    'a',
+    'whatsapp',
+    job.phoneNumberId,
+    job.from,
+  );
   await recordWhatsAppInbound(env.DB, conversation, job, job.text, Date.now(), false, 0);
   return conversation.id;
 }
@@ -285,7 +291,7 @@ test('Instagram registra origem e lead uma vez e usa o conjunto de dados da cone
     {
       ...db.sqlite
         .prepare(
-          "SELECT meta_instagram_dataset_id AS id,meta_instagram_dataset_account AS account FROM workspace_tracking_configs WHERE tenant_id='a'",
+          "SELECT k.dataset_id AS id,k.dataset_account AS account FROM connection_tracking_configs k JOIN channel_accounts a ON a.id=k.channel_account_id AND a.tenant_id=k.tenant_id WHERE k.tenant_id='a' AND a.channel='instagram'",
         )
         .get(),
     },
@@ -590,6 +596,16 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
       ? Response.json({ events_received: 1 })
       : new Response('Recebido');
   });
+  const wrongKey = await admin(events, 'PATCH', {
+    custom_pixel: { dataset_id: '456', token: 'wrong-token' },
+  });
+  assert.equal(wrongKey.status, 400);
+  assert.equal(
+    ((await wrongKey.json()) as { error: string }).error,
+    'Essa chave não abre esse pixel. Confira o número e a chave.',
+  );
+  const configBody = { custom_pixel: { dataset_id: '456', token: pixels['456'] } };
+  assert.equal((await admin(events, 'PATCH', configBody)).status, 200);
   const id = await inbound(env, 'sale-click', {
     referral: { ctwa_clid: 'SALE_CLICK', source_id: '1234' },
     timestamp: second(),
@@ -602,16 +618,6 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
     () => outsider(post, 'POST', { value: 10 }, 'separate'),
     'POST ' + post,
   );
-  const wrongKey = await admin(events, 'PATCH', {
-    custom_pixel: { dataset_id: '456', token: 'wrong-token' },
-  });
-  assert.equal(wrongKey.status, 400);
-  assert.equal(
-    ((await wrongKey.json()) as { error: string }).error,
-    'Essa chave não abre esse pixel. Confira o número e a chave.',
-  );
-  const configBody = { custom_pixel: { dataset_id: '456', token: pixels['456'] } };
-  assert.equal((await admin(events, 'PATCH', configBody)).status, 200);
   assert.equal((await owner(events + '/capi-test', 'POST', { conversation_id: id })).status, 400);
   const created = await owner(hooks, 'POST', {
     name: 'Saída',
@@ -778,7 +784,7 @@ test('WhatsApp pede o conjunto de dados da conexão, guarda e pede de novo quand
     {
       ...db.sqlite
         .prepare(
-          "SELECT meta_whatsapp_dataset_id AS id,meta_whatsapp_dataset_account AS account FROM workspace_tracking_configs WHERE tenant_id='a'",
+          "SELECT k.dataset_id AS id,k.dataset_account AS account FROM connection_tracking_configs k JOIN channel_accounts a ON a.id=k.channel_account_id AND a.tenant_id=k.tenant_id WHERE k.tenant_id='a' AND a.channel='whatsapp'",
         )
         .get(),
     },
@@ -1180,4 +1186,125 @@ test('rejects the sixth webhook and cancels old work when a configured target ch
     0,
   );
   assert.equal((await owner(events)).status, 403);
+});
+
+test('T27 • cada conversão e teste usa o número, a chave e o conjunto da conversa, mesmo com duas WABAs', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  const owner = await login(db, env, 'owner');
+  db.sqlite
+    .prepare("UPDATE channel_accounts SET access_token_enc=? WHERE tenant_id='a'")
+    .run(await encryptTenantTokenForEnv('token-A', env));
+  const secondId = connectWhatsAppFixture(db.sqlite, 'a', {
+    phone: '987654321',
+    waba: '66666',
+    generation: 9,
+    token: await encryptTenantTokenForEnv('token-B', env),
+  });
+  const first = await inbound(env, 'lead-a');
+  const other = await inbound(env, 'lead-b', { phoneNumberId: '987654321' });
+  assert.notEqual(first, other);
+  const seen: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const path = new URL(input).pathname;
+    const auth = new Headers(init?.headers).get('authorization');
+    const waba = auth === 'Bearer token-A' ? '55555' : '66666';
+    if (path.endsWith('/dataset')) {
+      assert.equal(path, '/v26.0/' + waba + '/dataset');
+      return Response.json({ id: '70' + waba });
+    }
+    const event = JSON.parse(String(init?.body));
+    const data = event.data[0].user_data;
+    seen.push(
+      [
+        auth,
+        path,
+        data.whatsapp_business_account_id,
+        data.whatsapp_phone_number_id,
+        event.test_event_code ?? 'sale',
+      ].join('/'),
+    );
+    return Response.json({ events_received: 1 });
+  });
+  const sell = (id: string, key: string) =>
+    owner(chats + '/' + id + '/conversion', 'POST', { value: 40 }, key);
+  assert.equal((await sell(first, 'first-sale')).status, 201);
+  assert.equal((await sell(first, 'first-sale')).status, 200);
+  assert.equal((await sell(other, 'other-sale')).status, 201);
+  await processIntegrationDeliveries(env);
+  const result = await owner(events + '/capi-test', 'POST', {
+    conversation_id: first,
+    test_code: 'TEST_ONLY',
+  });
+  assert.equal(((await result.json()) as { success: boolean }).success, true);
+  assert.deepEqual(seen.sort(), [
+    'Bearer token-A//v26.0/7055555/events/55555/123456789/TEST_ONLY',
+    'Bearer token-A//v26.0/7055555/events/55555/123456789/sale',
+    'Bearer token-B//v26.0/7066666/events/66666/987654321/sale',
+  ]);
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT sum(value_cents) AS revenue FROM conversation_conversions WHERE tenant_id='a'",
+      )
+      .get()?.revenue,
+    8000,
+  );
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT count(*) AS n FROM connection_tracking_configs WHERE tenant_id='a' AND dataset_id IS NOT NULL",
+      )
+      .get()?.n,
+    2,
+  );
+  db.sqlite
+    .prepare("UPDATE channel_accounts SET waba_id='55555' WHERE tenant_id='a' AND id=?")
+    .run(secondId);
+  addHook(db);
+  db.sqlite.exec(
+    "UPDATE workspace_webhooks SET events_json='[\"conversion.recorded\"]' WHERE tenant_id='a'",
+  );
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('offline');
+  });
+  await sell(first, 'first-again');
+  await sell(other, 'other-again');
+  db.sqlite
+    .prepare(
+      "UPDATE channel_accounts SET connection_version=connection_version+1 WHERE tenant_id='a' AND id=?",
+    )
+    .run(secondId);
+  const rows = db.sqlite
+    .prepare(
+      "SELECT kind,status,error_code,channel_account_id FROM integration_deliveries WHERE tenant_id='a' AND status<>'sent'",
+    )
+    .all();
+  assert.equal(rows.filter((r) => r.kind === 'webhook').length, 2);
+  assert.equal(rows.filter((r) => r.kind === 'meta_capi').length, 2);
+  assert.equal(
+    rows.find((r) => r.channel_account_id === secondId)?.error_code,
+    'DESTINATION_CHANGED',
+  );
+  assert.equal(
+    rows.find((r) => r.kind === 'meta_capi' && r.channel_account_id !== secondId)?.status,
+    'pending',
+  );
+  db.sqlite.exec(
+    "UPDATE workspace_tracking_configs SET meta_custom_dataset_id='4321',meta_custom_token_enc='teste' WHERE tenant_id='a'",
+  );
+  const changed = db.sqlite
+    .prepare(
+      "SELECT kind,status,error_code FROM integration_deliveries WHERE tenant_id='a' AND status<>'sent'",
+    )
+    .all();
+  assert.equal(
+    changed.filter((row) => row.kind === 'meta_capi' && row.error_code === 'DESTINATION_CHANGED')
+      .length,
+    2,
+  );
+  assert.equal(
+    changed.filter((row) => row.kind === 'webhook' && row.status === 'pending').length,
+    2,
+  );
 });

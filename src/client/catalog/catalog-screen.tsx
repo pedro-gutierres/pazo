@@ -318,6 +318,35 @@ function Directory({
           </tbody>
         </table>
       </div>
+      {state.suggestions && state.suggestions.length > 0 && actions.onAdoptSuggestion && (
+        <section
+          id="catalogSuggestions"
+          aria-labelledby="catalogSuggestionsHeading"
+          class={`${pz.panel} flex flex-col gap-3 p-5`}
+        >
+          <div class="flex flex-col gap-0.5">
+            <h3 id="catalogSuggestionsHeading" class="m-0 text-base font-semibold text-pz-ink">
+              Sugestões para começar rápido
+            </h3>
+            <p class="m-0 text-[13px] text-pz-muted">
+              São só sugestões: nada entra na sua lista até você confirmar e informar o preço.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            {state.suggestions.map((offer) => (
+              <Button
+                key={offer.key}
+                variant="secondary"
+                data-catalog-suggestion={offer.key}
+                onClick={() => actions.onAdoptSuggestion?.(offer)}
+              >
+                {offer.name}
+                {offer.duration ? ` · ${offer.duration}` : ''}
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
     </section>
   );
 }

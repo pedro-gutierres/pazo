@@ -1,11 +1,12 @@
 import { parseWorkspaceModules, type WorkspaceAccess } from '../account';
 import { setScheduleModeIfAvailable, type AgendaModeInput } from '../agenda';
-import { loadWorkspaceAttendance } from '../attendance';
+import type { loadWorkspaceAttendance } from '../attendance';
 import { instagramAccountForWorkspace, type InstagramAccount } from '../channels';
 import { ruleSummary } from '../rules';
 import { AppError } from '../shared/errors';
 import type { Tenant } from '../shared/types';
 import { getTenantById } from './tenant-repo';
+import { loadEffectiveAccountAttendance } from './connection-impact';
 import { commercialAccess } from './workspace-readiness';
 
 export async function saveOnboardingAgendaMode(
@@ -69,6 +70,7 @@ export function publicWorkspaceAccess(
     can_simulate: access.can_simulate,
     requires_agenda: access.requires_agenda,
     blockers: access.blockers,
+    issues: access.issues,
     readiness: access.readiness,
   });
   return {
@@ -76,6 +78,7 @@ export function publicWorkspaceAccess(
     can_read_history: whatsapp.can_read_history,
     can_operate: whatsapp.can_operate || instagram.can_operate,
     readiness: whatsapp.readiness,
+    issues: whatsapp.issues,
     preset_id: tenant.preset_id,
     vertical: tenant.vertical,
     niche_template: tenant.niche_template ?? null,
@@ -109,9 +112,44 @@ export function publicWorkspaceAccess(
 }
 
 export async function loadWorkspaceAccess(db: D1Database, tenant: Tenant) {
-  const [instagram, rules] = await Promise.all([
-    instagramAccountForWorkspace(db, tenant.id),
-    loadWorkspaceAttendance(db, tenant),
+  const instagram = await instagramAccountForWorkspace(db, tenant.id);
+  const wa = tenant.whatsapp;
+  const [whatsappProfile, instagramProfile] = await Promise.all([
+    loadEffectiveAccountAttendance(db, tenant, 'whatsapp', wa?.account_id),
+    loadEffectiveAccountAttendance(db, tenant, 'instagram', instagram?.id),
   ]);
-  return publicWorkspaceAccess(tenant, instagram, rules);
+  const access = publicWorkspaceAccess(tenant, instagram, {
+    whatsapp: whatsappProfile.rule,
+    instagram: instagramProfile.rule,
+  });
+  function connection(
+    channelAccountId: number,
+    connectionVersion: number,
+    aiVersion: number,
+    profile: typeof whatsappProfile,
+  ) {
+    return {
+      channelAccountId,
+      connectionVersion,
+      aiVersion,
+      attendanceId: profile.profileId,
+      profileRevision: profile.profileRevision,
+      bindingRevision: profile.bindingRevision,
+    };
+  }
+  if (wa && access.channels.whatsapp.connected)
+    access.channels.whatsapp.connection = connection(
+      wa.account_id,
+      wa.generation,
+      wa.ai_version,
+      whatsappProfile,
+    );
+  if (instagram && access.channels.instagram.connected)
+    access.channels.instagram.connection = connection(
+      instagram.id,
+      instagram.connection_version,
+      instagram.ai_version,
+      instagramProfile,
+    );
+  return access;
 }

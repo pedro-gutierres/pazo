@@ -45,9 +45,10 @@ test('Pagamentos informados trazem os 100 mais antigos e o total pendente', asyn
 
 test('Auditoria do follow-up traz os 30 próximos, as 30 últimas e o total de cada lista', async (t) => {
   const { db, conn, conversationId } = await setup(t);
-  const insert = db.sqlite.prepare(`INSERT INTO followup_jobs(id,tenant_id,conversation_id,rule_id,
+  const insert =
+    db.sqlite.prepare(`INSERT INTO followup_jobs(channel_account_id,connection_version,ai_version,id,tenant_id,conversation_id,rule_id,
     cycle_anchor_msg_id,step_position,scheduled_for,status,next_attempt_at,created_at,updated_at)
-    VALUES(?,'t',?,'regra',?,0,?,?,?,?,?)`);
+    SELECT channel_account_id,0,0,?1,'t',?2,'regra',?3,0,?4,?5,?6,?7,?8 FROM conversations WHERE id=?2`);
   for (let index = 0; index < 31; index++) {
     const at = 1_800_000_000_000 + index * 60_000;
     insert.run(`next-${index}`, conversationId, index, at, 'pending', at, at, at);

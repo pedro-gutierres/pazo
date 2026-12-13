@@ -1,3 +1,8 @@
+import {
+  deliveryJoins,
+  deliveryFields as destinationFields,
+  type AgendaDestination,
+} from './agenda-delivery-repo';
 // Retorno por serviço (dono: agenda). Uma linha por horário concluído de um serviço com prazo de
 // retorno: "como foi?" no dia seguinte, o sim do cliente e o aviso quando chega a hora.
 
@@ -10,7 +15,7 @@ export type ReturnStatus =
   | 'canceled';
 
 /** Para onde mandar pelo WhatsApp: o número do negócio e o endereço do cliente. */
-export interface ReturnDelivery {
+export interface ReturnDelivery extends AgendaDestination {
   tenant_id: string;
   contact_name: string;
   contact_phone: string | null;
@@ -41,19 +46,7 @@ export interface DueReturn extends ReturnDelivery {
   has_future: number;
 }
 
-// Mesma origem da confirmação de véspera: o número atual do negócio e o endereço da conversa.
-const deliveryJoins = `
-  INNER JOIN tenants t ON t.id = a.tenant_id
-  LEFT JOIN whatsapp_accounts w ON w.tenant_id = a.tenant_id
-  LEFT JOIN conversations c ON c.id = a.origin_conversation_id AND c.tenant_id = a.tenant_id
-  LEFT JOIN contacts ct_appt ON ct_appt.id = a.contact_id AND ct_appt.tenant_id = a.tenant_id
-  LEFT JOIN contacts ct ON ct.id = c.contact_id AND ct.tenant_id = a.tenant_id
-  LEFT JOIN channel_accounts ca ON ca.id = c.channel_account_id`;
-
-const deliveryFields = `a.tenant_id, a.contact_name, a.contact_phone, a.origin_channel,
-  w.phone_number_id, w.waba_id, w.access_token_enc, ca.external_account_id AS origin_account_id,
-  c.external_contact_id AS origin_contact_id,
-  COALESCE(ct_appt.whatsapp_bsuid, ct_appt.phone, ct.whatsapp_bsuid, ct.phone) AS origin_recipient`;
+const deliveryFields = `a.tenant_id,a.contact_name,a.contact_phone,a.origin_channel,${destinationFields}`;
 
 export const RETURN_BATCH = 200;
 /** Dias em que o "como foi?" espera a resposta do cliente. */
@@ -181,7 +174,7 @@ export async function listDueReturns(
              AND (f.contact_id = r.contact_id OR f.origin_conversation_id = r.conversation_id
                OR (f.contact_phone IS NOT NULL AND f.contact_phone = a.contact_phone))) AS has_future
        FROM agenda_returns r
-       INNER JOIN appointments a ON a.id = r.appointment_id
+       INNER JOIN appointments a ON a.id = r.appointment_id AND a.tenant_id=r.tenant_id
        ${deliveryJoins}
        WHERE t.active = 1 AND r.status = 'consented' AND r.due_on <= ?1 AND r.id > ?2
        ORDER BY r.id LIMIT ?3`,

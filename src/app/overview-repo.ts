@@ -1,5 +1,6 @@
 import { pendingAttendanceCountSql } from '../agenda';
 import { agendaLocalMinute } from '../agenda';
+import { graveCasesSql } from '../attendance';
 import { PLANS, quotaContext, tenantOfferSelect, tenantOfferFrom } from '../billing';
 import {
   businessAddonsJsonSql,
@@ -8,8 +9,16 @@ import {
   teamMemberHasWorkspaceSql,
   type RequestPortalContext,
 } from '../account';
+import { normalizeSearchText } from '../shared/dashboard-navigation';
 import type { TenantRow } from '../shared/types';
-import type { Overview, OverviewMetrics, OverviewPeriod } from './overview-contract';
+import type {
+  Overview,
+  OverviewMetrics,
+  OverviewPeriod,
+  OverviewStatusFilter,
+  OverviewWorkspace,
+  OverviewWorkspaceStatusGroup,
+} from './overview-contract';
 
 type Period = OverviewPeriod;
 
@@ -160,16 +169,87 @@ type InstagramHealth = {
   updated_at: string | null;
 };
 type OverviewTenant = TenantRow & {
+  public_name: string | null;
   addons_json: string | null;
   whatsapp_health: 'unknown' | 'connected' | 'disconnected' | 'error' | null;
   whatsapp_health_updated_at: string | null;
-  whatsapp_ai_enabled: number | null;
+  active_ai: number;
   instagram_status: InstagramHealth['status'] | null;
   instagram_updated_at: string | null;
-  instagram_ai_enabled: number | null;
+  conn_total: number;
+  conn_connected: number;
+  conn_ai_enabled: number;
+  conn_attention: number;
+  conn_wa_connected: number;
+  conn_ig_connected: number;
   pending_attendance: number;
   pending_claims: number;
+  urgent_count: number;
 };
+
+export type OverviewQueryOptions = {
+  q?: string;
+  status?: OverviewStatusFilter;
+  page?: number;
+  pageSize?: number;
+};
+
+function hasBrokenChannel(row: Pick<OverviewWorkspace, 'whatsapp' | 'instagram'>) {
+  return (
+    row.whatsapp === 'error' ||
+    row.whatsapp === 'disconnected' ||
+    row.instagram === 'error' ||
+    row.instagram === 'disconnected'
+  );
+}
+
+function hasConfiguredChannel(row: Pick<OverviewWorkspace, 'whatsapp' | 'instagram'>) {
+  return (
+    (row.whatsapp !== undefined && row.whatsapp !== 'unconfigured') ||
+    row.instagram !== 'unconfigured'
+  );
+}
+
+function workspaceStatusGroup(row: OverviewWorkspace): OverviewWorkspaceStatusGroup {
+  if (
+    (row.urgent_count ?? 0) > 0 ||
+    hasBrokenChannel(row) ||
+    row.pending_attendance > 0 ||
+    row.pending_claims > 0 ||
+    row.quota.state !== 'ok'
+  ) {
+    return 'attention';
+  }
+  if (row.ai_active) return 'live';
+  if (hasConfiguredChannel(row)) return 'paused';
+  return 'setup';
+}
+
+function workspaceSortPriority(row: OverviewWorkspace): number {
+  if ((row.urgent_count ?? 0) > 0 || hasBrokenChannel(row)) return 0;
+  if (row.pending_attendance > 0 || row.pending_claims > 0 || row.quota.state !== 'ok') return 1;
+  if (!row.ai_active && !hasConfiguredChannel(row)) return 2;
+  return 3;
+}
+
+function matchesStatusFilter(row: OverviewWorkspace, status: OverviewStatusFilter): boolean {
+  if (status === 'all') return true;
+  if (status === 'attention') {
+    return (
+      (row.urgent_count ?? 0) > 0 ||
+      hasBrokenChannel(row) ||
+      row.pending_attendance > 0 ||
+      row.pending_claims > 0 ||
+      row.quota.state !== 'ok'
+    );
+  }
+  if (status === 'live') return row.ai_active;
+  if (status === 'paused') {
+    return !row.ai_active && hasConfiguredChannel(row) && !hasBrokenChannel(row);
+  }
+  if (status === 'setup') return !row.ai_active && !hasConfiguredChannel(row);
+  return true;
+}
 
 export async function accountOverview(
   db: D1Database,
@@ -177,19 +257,49 @@ export async function accountOverview(
   period: Period,
   now: number,
   portal?: RequestPortalContext,
+  options?: OverviewQueryOptions,
 ): Promise<Overview> {
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, ${businessAddonsJsonSql('tenants.id')} AS addons_json,
-      wa.health_status AS whatsapp_health,wa.health_updated_at AS whatsapp_health_updated_at,
-      wa.ai_enabled AS whatsapp_ai_enabled, ig.status AS instagram_status, ig.updated_at AS instagram_updated_at, ig.ai_enabled AS instagram_ai_enabled,
+      .prepare(`SELECT ${tenantOfferSelect}, json_extract(tenants.business_profile, '$.business_name') AS public_name,
+      ${businessAddonsJsonSql('tenants.id')} AS addons_json,
+      coalesce(wa_err.health_status, wa.health_status) AS whatsapp_health,
+      coalesce(wa_err.health_updated_at, wa.health_updated_at) AS whatsapp_health_updated_at,
+      coalesce(ig_err.status, ig.status) AS instagram_status,
+      coalesce(ig_err.updated_at, ig.updated_at) AS instagram_updated_at,
+      coalesce(cs.conn_total, 0) AS conn_total,
+      coalesce(cs.conn_connected, 0) AS conn_connected,
+      coalesce(cs.conn_ai_enabled, 0) AS conn_ai_enabled,
+      coalesce(cs.conn_attention, 0) AS conn_attention,
+      coalesce(cs.conn_wa_connected, 0) AS conn_wa_connected,
+      coalesce(cs.conn_ig_connected, 0) AS conn_ig_connected,
+      (coalesce(cs.conn_ai_enabled, 0) > 0) AS active_ai,
       ${pendingAttendanceCountSql('tenants.id', `?${scope.binds.length + 2}`)} AS pending_attendance,
-      (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims
+      (SELECT count(*) FROM charges ch WHERE ch.tenant_id=tenants.id AND ch.status='informed') AS pending_claims,
+      ${graveCasesSql('tenants.id')} AS urgent_count
       ${tenantOfferFrom}
+      LEFT JOIN (
+        SELECT tenant_id,
+          count(*) AS conn_total,
+          sum(status='connected') AS conn_connected,
+          sum(status='connected' AND ai_enabled=1) AS conn_ai_enabled,
+          sum(status='error' OR (status='connected' AND health_status IN ('disconnected','error'))) AS conn_attention,
+          sum(channel='whatsapp' AND status='connected') AS conn_wa_connected,
+          sum(channel='instagram' AND status='connected') AS conn_ig_connected
+        FROM channel_accounts WHERE channel IN ('whatsapp','instagram') GROUP BY tenant_id
+      ) cs ON cs.tenant_id=tenants.id
+      LEFT JOIN channel_accounts wa_err ON wa_err.id=(
+        SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='whatsapp'
+          AND (a.status='error' OR (a.status='connected' AND a.health_status IN ('disconnected','error')))
+        ORDER BY a.updated_at DESC,a.id DESC LIMIT 1)
       LEFT JOIN channel_accounts wa ON wa.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='whatsapp'
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
+      LEFT JOIN channel_accounts ig_err ON ig_err.id=(
+        SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
+          AND a.status='error'
+        ORDER BY a.updated_at DESC,a.id DESC LIMIT 1)
       LEFT JOIN channel_accounts ig ON ig.id=(
         SELECT a.id FROM channel_accounts a WHERE a.tenant_id=tenants.id AND a.channel='instagram'
         ORDER BY (a.status='connected') DESC,a.updated_at DESC,a.id DESC LIMIT 1)
@@ -229,16 +339,21 @@ export async function accountOverview(
     accountWindow ? accountUsage.first<number>('used') : null,
   ]);
   const usage = new Map(perWorkspaceUsage.results.map((row) => [row.id, row.used]));
-  const rows = workspaces.results.map((tenant, index) => {
+  const allRows: OverviewWorkspace[] = workspaces.results.map((tenant, index) => {
     const owns = tenant.owner_user_id === userId;
     const used = usage.get(tenant.id) ?? 0;
     const limit = tenant.monthly_responses_limit ?? null;
     // Sem conta do WhatsApp, o número nunca foi conectado; uma conta antiga mostra a última saúde.
     const health = tenant.whatsapp_health ?? ('unconfigured' as const);
     const rowMetrics = metrics.get(tenant.id) ?? emptyMetrics();
-    return {
+    const publicName =
+      typeof tenant.public_name === 'string' && tenant.public_name.trim()
+        ? tenant.public_name.trim()
+        : null;
+    const baseRow: OverviewWorkspace = {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
+      public_name: publicName,
       preset_id: tenant.preset_id,
       vertical: tenant.vertical,
       addons: parseBusinessAddons(tenant.addons_json),
@@ -255,11 +370,20 @@ export async function accountOverview(
         tenant.vertical === 'store'
           ? Number(tenant.pending_claims)
           : 0,
+      urgent_count: Number(tenant.urgent_count ?? 0),
       whatsapp: health,
       health_updated_at: tenant.whatsapp_health_updated_at,
       instagram: tenant.instagram_status ?? ('unconfigured' as const),
       instagram_updated_at: tenant.instagram_updated_at,
-      ai_active: tenant.whatsapp_ai_enabled === 1 || tenant.instagram_ai_enabled === 1,
+      ai_active: tenant.active_ai === 1,
+      connections: {
+        total: Number(tenant.conn_total ?? 0),
+        connected: Number(tenant.conn_connected ?? 0),
+        ai_enabled: Number(tenant.conn_ai_enabled ?? 0),
+        attention: Number(tenant.conn_attention ?? 0),
+        whatsapp_connected: Number(tenant.conn_wa_connected ?? 0),
+        instagram_connected: Number(tenant.conn_ig_connected ?? 0),
+      },
       quota: {
         limit,
         used,
@@ -274,7 +398,31 @@ export async function accountOverview(
                 : ('ok' as const),
       },
     };
+    return { ...baseRow, status_group: workspaceStatusGroup(baseRow) };
   });
+
+  const queryText = normalizeSearchText(options?.q ?? '');
+  const statusFilter: OverviewStatusFilter = options?.status ?? 'all';
+  const filtered = allRows
+    .filter((row) => matchesStatusFilter(row, statusFilter))
+    .filter((row) => {
+      if (!queryText) return true;
+      const haystacks = [row.name, row.public_name ?? '', row.slug].map(normalizeSearchText);
+      return haystacks.some((text) => text.includes(queryText));
+    })
+    .sort((a, b) => {
+      const prio = workspaceSortPriority(a) - workspaceSortPriority(b);
+      if (prio !== 0) return prio;
+      const nameCmp = normalizeSearchText(a.name).localeCompare(normalizeSearchText(b.name));
+      if (nameCmp !== 0) return nameCmp;
+      return a.slug.localeCompare(b.slug);
+    });
+
+  const pageSize = Math.min(Math.max(options?.pageSize ?? 100, 1), 100);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const page = Math.min(Math.max(options?.page ?? 1, 1), totalPages);
+  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+
   const used = Number(accountUsed ?? 0);
   const pool = accountWindow
     ? {
@@ -282,8 +430,30 @@ export async function accountOverview(
         limit: accountWindow.limit,
         reset_at: accountWindow.reset_at,
         available: accountWindow.limit === null ? null : Math.max(0, accountWindow.limit - used),
-        allocated: rows.reduce((sum, row) => sum + (row.owns ? (row.quota.limit ?? 0) : 0), 0),
+        allocated: allRows.reduce((sum, row) => sum + (row.owns ? (row.quota.limit ?? 0) : 0), 0),
       }
     : null;
-  return { pool, workspaces: rows };
+  const isMainPortal = portal?.kind !== 'team';
+  const ownedCount = allRows.filter((row) => row.owns).length;
+  const workspaceLimit =
+    isMainPortal && owned ? quotaContext(owned, now).limits.workspaces : undefined;
+  return {
+    pool,
+    workspaces: paged,
+    total: allRows.length,
+    filtered_total: filtered.length,
+    page,
+    page_size: pageSize,
+    ...(isMainPortal
+      ? {
+          workspace_limit: workspaceLimit ?? null,
+          can_create_workspace:
+            workspaceLimit === undefined || workspaceLimit === null || ownedCount < workspaceLimit,
+          can_manage_billing: ownedCount > 0,
+        }
+      : {
+          can_create_workspace: false,
+          can_manage_billing: false,
+        }),
+  };
 }

@@ -43,6 +43,8 @@ import { showToast } from '../core/feedback';
 import { registerScreen } from '../core/screens';
 import { catalogApi } from '../catalog/catalog-api';
 import { isTeamPortal, selectNavigationTab } from '../core/router';
+import { registerPendingEdit } from '../core/pending-edits';
+import { dashboardContext } from '../core/context';
 import {
   currentUser,
   currentCatalog,
@@ -562,7 +564,8 @@ async function handleDeleteProfessional(id: number) {
 const actions: ProfessionalsScreenActions = {
   onCreate: (opener) => openProfessionalsModal({ opener }),
   onRetry: () => void loadProfessionals(),
-  onOpenAccountTeam: () => selectNavigationTab('acessos'),
+  onOpenAccountTeam: () =>
+    selectNavigationTab('acessos', { businessId: currentUser.value?.tenantId }),
   onEdit: (id, opener) => openProfessionalsModal({ opener, professionalId: id }),
   onToggle: (id, nextActive) => void toggleProfessionalActive(id, nextActive),
   onDelete: (id) => void handleDeleteProfessional(id),
@@ -581,5 +584,16 @@ registerProfessionalsHooks({
   closeProfessionalsModal,
 });
 
+registerPendingEdit({
+  id: 'professional-modal',
+  screenKey: professionalsView,
+  sectionLabel: 'Ficha da pessoa',
+  workspaceSlug: dashboardContext.workspaceSlug || '',
+  isDirty: () => Boolean(activeDialog && modal.open),
+  isSaving: () => Boolean(activeDialog?.saving),
+  canSave: () => false,
+  save: async () => false,
+  discard: () => closeProfessionalsModal(false),
+});
 drawScreen();
 drawModal();

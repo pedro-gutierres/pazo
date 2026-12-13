@@ -7,6 +7,7 @@ import {
 import { refreshRuleOptions } from '../attendance/attendance-channel-form';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
+import { registerPendingEdit } from '../core/pending-edits';
 import { selectNavigationTab } from '../core/router';
 import { currentAccess } from '../core/state';
 import { showFieldErrors, validateField } from '../ui/form-ui';
@@ -508,5 +509,20 @@ if (overview) {
       dirtyRef.value = true;
     },
     onBehaviorInput,
+  });
+  registerPendingEdit({
+    id: 'rules-editor',
+    screenKey: 'atendimento',
+    sectionLabel: 'Editor de atendimento',
+    workspaceSlug: ruleWorkspace(),
+    isDirty: () => dirtyRef.value,
+    isSaving: () => writing,
+    canSave: () => false,
+    save: async () => false,
+    discard: () => {
+      dirtyRef.value = false;
+      if (editor) editor.hidden = true;
+      if (overview) overview.hidden = false;
+    },
   });
 }

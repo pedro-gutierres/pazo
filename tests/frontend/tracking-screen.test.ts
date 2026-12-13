@@ -96,6 +96,11 @@ test('Canal sem a permissão de avisos pede para reconectar e leva à conexão d
     assert.match(row('instagram').textContent!, /Reconecte o Instagram/);
     row('instagram').querySelector('button')!.click();
     assert.deepEqual(opened, ['instagram']);
+    model.state.channels.instagram = { enabled: true, status: 'not_connected' };
+    model.render();
+    assert.equal(row('instagram').querySelector('[role="switch"]'), null);
+    assert.equal(row('instagram').querySelector('button')?.textContent, 'Conectar');
+    assert.ok(row('whatsapp').querySelector('[role="switch"]'));
   } finally {
     dom.cleanup();
   }

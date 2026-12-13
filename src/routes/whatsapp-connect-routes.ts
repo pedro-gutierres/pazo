@@ -5,9 +5,14 @@ import {
   sendWhatsAppReviewDemo,
   whatsAppReviewDemo,
 } from '../channels';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
-import { registrationPinBody, whatsappSignupBody } from '../channels';
+import {
+  registrationPinBody,
+  whatsappDisconnectBody,
+  whatsappSignupBody,
+  whatsappSignupStartBody,
+} from '../channels';
 import { getTenantById } from '../app/tenant';
 import {
   finishWhatsAppSignup,
@@ -121,8 +126,9 @@ export async function handleWhatsAppConnectRoutes(
           noStore,
         );
       }
+      const startOptions = await readOptionalJsonBody(request, whatsappSignupStartBody, bodyLimit);
       return jsonResponse(
-        { attempt_id: await startWhatsAppSignup(env, tenant, dbUser.id) },
+        { attempt_id: await startWhatsAppSignup(env, tenant, dbUser.id, startOptions) },
         201,
         noStore,
       );
@@ -132,9 +138,13 @@ export async function handleWhatsAppConnectRoutes(
         return jsonResponse({ error: 'Envie os dados em JSON.' }, 415, noStore);
       }
       if (action === 'registration-pin') {
-        const { currentPassword } = await readJsonBody(request, registrationPinBody, bodyLimit);
+        const { currentPassword, channelAccountId } = await readJsonBody(
+          request,
+          registrationPinBody,
+          bodyLimit,
+        );
         return jsonResponse(
-          { pin: await revealWhatsAppPin(env, tenant, dbUser, currentPassword) },
+          { pin: await revealWhatsAppPin(env, tenant, dbUser, currentPassword, channelAccountId) },
           200,
           noStore,
         );
@@ -156,7 +166,12 @@ export async function handleWhatsAppConnectRoutes(
       );
     }
 
-    if (await disconnectWhatsApp(env.DB, tenant.id)) {
+    const disconnectOptions = await readOptionalJsonBody(
+      request,
+      whatsappDisconnectBody,
+      bodyLimit,
+    );
+    if (await disconnectWhatsApp(env.DB, tenant.id, disconnectOptions)) {
       await flushWhatsAppAlerts(env, tenant.id).catch((error) =>
         logError('WHATSAPP_HEALTH_ALERT_FAILED', {
           tenant_id: tenant.id,

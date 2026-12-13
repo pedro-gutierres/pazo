@@ -19,6 +19,31 @@ npm run db:migrate:local
 npm run typecheck && npm run build && npm run check:docs && npm test
 ```
 
+### Ensaio local das preferências de Tráfego por conexão
+
+O [recorte de Tráfego](d1-updates/crm-04-connection-tracking.sql) usa SQLite local.
+Abra uma conexão dedicada sobre uma cópia descartável do schema novo com negócios e
+contas já copiados, incluindo os mesmos IDs, versões, estados e identidades externas.
+Anexe uma cópia do schema anterior à separação, com as colunas
+`meta_whatsapp_enabled` e `meta_instagram_enabled`, como `anterior` em modo somente leitura.
+O script usa tabelas temporárias e transação local. Não o execute no D1 remoto.
+
+Execute o arquivo com interrupção no primeiro erro. O primeiro resultado lista somente
+negócio, canal e motivo da divergência. Se houver qualquer linha, interrompa a conversão,
+feche a conexão e investigue a associação antes de repetir em outra cópia. Uma opção
+desligada sem conexão correspondente também exige revisão. O script não atribui a opção
+automaticamente a outro número. Uma segunda execução preserva revisões e vínculos iguais.
+
+Compare as contagens por negócio, os estados de ativação e a identidade dos conjuntos.
+Confira `PRAGMA foreign_key_check`. Este recorte não transfere configurações comuns,
+histórico de entregas ou trabalhos em andamento. Essas etapas precisam de ensaio próprio
+antes de qualquer publicação. Para entregas sem versão comprovada, não criar uma versão
+com base no estado atual nem reprocessar automaticamente.
+
+### Transição de múltiplas conexões e perfis de atendimento (Lotes 06 a 09)
+
+Para um banco local de pré-lançamento com schema anterior aos perfis de atendimento e múltiplas conexões (antes da substituição de `idx_connected_workspace_channel` por `idx_channel_accounts_workspace_channel_status`), ensaie a transição em uma cópia descartável usando [`d1-updates/multiconnection-01-schema-transition.sql`](d1-updates/multiconnection-01-schema-transition.sql) (e [`d1-updates/crm-04-connection-tracking.sql`](d1-updates/crm-04-connection-tracking.sql) para preferências de Tráfego). O ensaio aborta antes de qualquer escrita destrutiva quando há histórico ambíguo e é idempotente na repetição; confirme `PRAGMA foreign_key_check` vazio e `PRAGMA integrity_check` igual a `ok`.
+
 ### Reset do D1 Local (pré-lançamento após alteração em `0001_schema.sql`)
 
 Se o banco local já registrou `0001_schema.sql` como aplicada, a CLI não reaplica o arquivo após uma edição. Se os dados locais forem descartáveis, recrie o banco:

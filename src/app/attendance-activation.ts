@@ -1,82 +1,95 @@
 import { businessKindSnapshot } from '../account';
 import {
   type AttendanceActivationInput,
-  activationConnectionFields,
-  enableChannelAttendance,
-  loadWorkspaceAttendance,
-  pauseChannelAttendance,
+  enableAccountAttendance,
+  pauseAccountAttendance,
 } from '../attendance';
-import {
-  type InstagramAccount,
-  instagramAccountForWorkspace,
-  type SupportedChannel,
-} from '../channels';
+import { catalogSelection } from '../catalog';
+import { loadConnection, type ResolvedChannelConnection, type SupportedChannel } from '../channels';
 import { ruleReference } from '../rules';
 import { AppError } from '../shared/errors';
 import type { Tenant } from '../shared/types';
-import { attendanceSelectionJsonSql } from './attendance-selection-repo';
-import { loadWorkspaceAccess, publicWorkspaceAccess } from './onboarding';
+import {
+  attendanceSelectionJsonSql,
+  readProfileSelectionSnapshot,
+} from './attendance-selection-repo';
+import { loadEffectiveAccountAttendance } from './connection-impact';
+import { loadWorkspaceAccess } from './onboarding';
 import { getTenantById } from './tenant-repo';
+import { commercialAccess } from './workspace-readiness';
 
 const noStore = { 'cache-control': 'no-store' };
 
-/** Mesma ordem de `activationConnectionFields`: a ativação só grava se nada disso mudou. */
-function connectionSnapshot(
-  tenant: Tenant,
-  instagram: InstagramAccount | null,
-  channel: SupportedChannel,
-): unknown[] {
-  const whatsapp = tenant.whatsapp;
-  if (channel === 'whatsapp')
-    return whatsapp
-      ? [
-          whatsapp.account_id,
-          whatsapp.generation,
-          whatsapp.access_token_enc,
-          whatsapp.ai_version,
-          whatsapp.display_phone,
-          whatsapp.verified_name,
-          whatsapp.diagnosed_at,
-          whatsapp.health_status,
-          whatsapp.waba_id,
-        ]
-      : activationConnectionFields.map(() => null);
-  return instagram
-    ? [
-        instagram.id,
-        instagram.connection_version,
-        instagram.access_token_enc,
-        instagram.ai_version,
-        instagram.username,
-        instagram.display_name,
-        null,
-        'unknown',
-        null,
-      ]
-    : activationConnectionFields.map(() => null);
+function resolvedConnectionSnapshot(conn: ResolvedChannelConnection): unknown[] {
+  if (conn.channel === 'whatsapp') {
+    const wa = conn.whatsapp;
+    return [
+      wa.account_id,
+      wa.generation,
+      wa.access_token_enc,
+      wa.ai_version,
+      wa.display_phone,
+      wa.verified_name,
+      wa.diagnosed_at,
+      wa.health_status,
+      wa.waba_id,
+    ];
+  }
+  const ig = conn.instagram;
+  return [
+    ig.id,
+    ig.connection_version,
+    ig.access_token_enc,
+    ig.ai_version,
+    ig.username,
+    ig.display_name,
+    null,
+    'unknown',
+    null,
+  ];
+}
+
+function connectionLabel(conn: ResolvedChannelConnection): string {
+  if (conn.channel === 'whatsapp') {
+    return (
+      conn.whatsapp.display_phone ||
+      conn.whatsapp.verified_name ||
+      'Número ' + conn.whatsapp.phone_number_id
+    );
+  }
+  return conn.instagram.username
+    ? '@' + conn.instagram.username
+    : conn.instagram.display_name || 'Conta ' + conn.instagram.external_account_id;
 }
 
 async function reviewId(
   channel: SupportedChannel,
   configuration: unknown[],
   connection: unknown[],
+  extra: unknown[],
 ) {
-  const bytes = new TextEncoder().encode(JSON.stringify([channel, configuration, connection]));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([channel, configuration, connection, ...extra]),
+  );
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function activationConflictError(access: unknown) {
+function activationConflictError(access?: unknown) {
   return new AppError(
     409,
     undefined,
     'A configuração do canal mudou. Confira os requisitos e tente ativar novamente.',
     noStore,
-    { access },
+    access ? { access } : undefined,
   );
 }
 
-function buildConfigurationSnapshot(tenant: Tenant, userId: number) {
+function buildConfigurationSnapshot(
+  tenant: Tenant,
+  userId: number,
+  selectionSnapshot?: string | null,
+) {
   return [
     tenant.id,
     userId,
@@ -87,80 +100,216 @@ function buildConfigurationSnapshot(tenant: Tenant, userId: number) {
     tenant.agenda_ready_at ?? null,
     tenant.schedule_mode ?? null,
     tenant.attendance_settings_snapshot ?? null,
-    tenant.attendance_selection_snapshot ?? null,
+    selectionSnapshot !== undefined
+      ? selectionSnapshot
+      : (tenant.attendance_selection_snapshot ?? null),
     tenant.active_people_count,
   ];
 }
 
-export async function reviewChannelActivation(
+async function loadAnyChannelConnection(
+  db: D1Database,
+  tenantId: string,
+  channelAccountId: number,
+) {
+  return (
+    (await loadConnection(db, { tenantId, channelAccountId, channel: 'whatsapp' })) ??
+    (await loadConnection(db, { tenantId, channelAccountId, channel: 'instagram' }))
+  );
+}
+
+export async function reviewAccountActivation(
   db: D1Database,
   tenant: Tenant,
   userId: number,
-  channel: string | null,
+  channelAccountId: number,
 ) {
-  if (channel !== 'whatsapp' && channel !== 'instagram') {
-    throw new AppError(400, undefined, 'Informe um canal e uma ação válidos.');
+  const conn = await loadAnyChannelConnection(db, tenant.id, channelAccountId);
+  if (!conn) {
+    throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conexão não encontrada.');
   }
-  const [instagram, rules] = await Promise.all([
-    instagramAccountForWorkspace(db, tenant.id),
-    loadWorkspaceAttendance(db, tenant),
-  ]);
-  const access = publicWorkspaceAccess(tenant, instagram, rules);
-  const state = access.channels[channel];
-  const rule = rules[channel];
-  if (!access.can_prepare || !state.ready || state.enabled || !rule) {
-    throw activationConflictError(access);
+  const effective = await loadEffectiveAccountAttendance(
+    db,
+    tenant,
+    conn.channel,
+    conn.channelAccountId,
+  );
+  const access = commercialAccess(
+    tenant,
+    Date.now(),
+    conn.channel,
+    conn.instagram,
+    effective.rule,
+    conn.whatsapp,
+  );
+  if (
+    !access.can_prepare ||
+    !access.ready ||
+    access.enabled ||
+    !effective.rule ||
+    !effective.profileId ||
+    effective.profileRevision === null ||
+    effective.bindingRevision === null
+  ) {
+    throw activationConflictError(await loadWorkspaceAccess(db, tenant));
   }
-  const configuration = buildConfigurationSnapshot(tenant, userId);
-  const connection = connectionSnapshot(tenant, instagram, channel);
-  const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);
-  return { access, review: { channel, id } };
+  const selectionSnapshot = await readProfileSelectionSnapshot(
+    db,
+    tenant.id,
+    tenant.vertical,
+    effective.profileId,
+  );
+  const configuration = buildConfigurationSnapshot(tenant, userId, selectionSnapshot);
+  const connection = resolvedConnectionSnapshot(conn);
+  const id = await reviewId(
+    conn.channel,
+    [...configuration, ruleReference(effective.rule)],
+    connection,
+    [
+      conn.channelAccountId,
+      effective.profileId,
+      effective.profileRevision,
+      effective.bindingRevision,
+    ],
+  );
+  return {
+    channelAccountId: conn.channelAccountId,
+    channel: conn.channel,
+    label: connectionLabel(conn),
+    connectionVersion: conn.connectionVersion,
+    aiVersion: conn.aiVersion,
+    aiEnabled: conn.aiEnabled,
+    profile: {
+      id: effective.profileId,
+      name: effective.profileName,
+      revision: effective.profileRevision,
+    },
+    validOfferIds: catalogSelection(effective.rule) ?? [],
+    review: { channel: conn.channel, channelAccountId: conn.channelAccountId, id },
+    access: await loadWorkspaceAccess(db, tenant),
+  };
 }
 
-export async function toggleChannelActivation(
+export async function toggleAccountActivation(
   db: D1Database,
   tenant: Tenant,
   userId: number,
   body: AttendanceActivationInput,
 ) {
-  const channel = body.channel;
-  if ((channel !== 'whatsapp' && channel !== 'instagram') || body.enabled === undefined) {
-    throw new AppError(400, undefined, 'Informe um canal e uma ação válidos.');
+  const conn = await loadAnyChannelConnection(db, tenant.id, body.channelAccountId);
+  if (!conn) {
+    throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conexão não encontrada.');
   }
-  const [instagram, rules] = await Promise.all([
-    instagramAccountForWorkspace(db, tenant.id),
-    loadWorkspaceAttendance(db, tenant),
-  ]);
-  const access = publicWorkspaceAccess(tenant, instagram, rules);
-  const state = access.channels[channel];
+  if (
+    conn.connectionVersion !== body.expectedConnectionVersion ||
+    conn.aiVersion !== body.expectedAiVersion
+  ) {
+    throw activationConflictError(await loadWorkspaceAccess(db, tenant));
+  }
+
   const refreshAccess = async () =>
     loadWorkspaceAccess(db, (await getTenantById(db, tenant.id)) ?? tenant);
 
   if (body.enabled === false) {
-    const paused = await pauseChannelAttendance(db, channel, tenant.id, userId);
-    const updated = await refreshAccess();
-    if (!paused && updated.channels[channel].enabled) throw activationConflictError(updated);
-    return { success: true, access: updated };
+    const paused = await pauseAccountAttendance(
+      db,
+      tenant.id,
+      userId,
+      conn.channelAccountId,
+      body.expectedConnectionVersion,
+      body.expectedAiVersion,
+    );
+    const updated = await loadAnyChannelConnection(db, tenant.id, conn.channelAccountId);
+    if (!paused && updated?.aiEnabled) throw activationConflictError(await refreshAccess());
+    return {
+      success: true,
+      account: updated
+        ? {
+            channelAccountId: updated.channelAccountId,
+            channel: updated.channel,
+            aiEnabled: updated.aiEnabled,
+            aiVersion: updated.aiVersion,
+            connectionVersion: updated.connectionVersion,
+          }
+        : null,
+      access: await refreshAccess(),
+    };
   }
 
-  const rule = rules[channel];
-  if (!access.can_prepare || !state.ready || state.enabled || !rule) {
-    throw activationConflictError(access);
+  const effective = await loadEffectiveAccountAttendance(
+    db,
+    tenant,
+    conn.channel,
+    conn.channelAccountId,
+  );
+  const access = commercialAccess(
+    tenant,
+    Date.now(),
+    conn.channel,
+    conn.instagram,
+    effective.rule,
+    conn.whatsapp,
+  );
+  if (
+    !access.can_prepare ||
+    !access.ready ||
+    access.enabled ||
+    !effective.rule ||
+    !effective.profileId ||
+    effective.profileRevision === null ||
+    effective.bindingRevision === null
+  ) {
+    throw activationConflictError(await loadWorkspaceAccess(db, tenant));
   }
-  const configuration = buildConfigurationSnapshot(tenant, userId);
-  const connection = connectionSnapshot(tenant, instagram, channel);
-  const id = await reviewId(channel, [...configuration, ruleReference(rule)], connection);
-  if (body.reviewId !== id) throw activationConflictError(access);
+  const selectionSnapshot = await readProfileSelectionSnapshot(
+    db,
+    tenant.id,
+    tenant.vertical,
+    effective.profileId,
+  );
+  const configuration = buildConfigurationSnapshot(tenant, userId, selectionSnapshot);
+  const connection = resolvedConnectionSnapshot(conn);
+  const id = await reviewId(
+    conn.channel,
+    [...configuration, ruleReference(effective.rule)],
+    connection,
+    [
+      conn.channelAccountId,
+      effective.profileId,
+      effective.profileRevision,
+      effective.bindingRevision,
+    ],
+  );
+  if (!body.reviewId || body.reviewId !== id) {
+    throw activationConflictError(await loadWorkspaceAccess(db, tenant));
+  }
 
-  const enabled = await enableChannelAttendance(db, {
-    channel,
+  const escapedProfileId = `'${effective.profileId.replace(/'/g, "''")}'`;
+  const enabled = await enableAccountAttendance(db, {
+    channel: conn.channel,
+    channelAccountId: conn.channelAccountId,
+    attendanceId: effective.profileId,
+    profileRevision: effective.profileRevision,
+    bindingRevision: effective.bindingRevision,
     configuration,
     connection,
-    ruleId: rule.id,
-    ruleUpdatedAt: rule.updated_at,
-    attendanceSelectionSql: attendanceSelectionJsonSql('t.id', 't.vertical'),
+    ruleId: effective.rule.id,
+    ruleUpdatedAt: effective.rule.updated_at,
+    attendanceSelectionSql: attendanceSelectionJsonSql('t.id', 't.vertical', escapedProfileId),
   });
-  const updated = await refreshAccess();
-  if (!enabled) throw activationConflictError(updated);
-  return { success: true, access: updated };
+  if (!enabled) throw activationConflictError(await refreshAccess());
+  const updated = await loadAnyChannelConnection(db, tenant.id, conn.channelAccountId);
+  return {
+    success: true,
+    account: updated
+      ? {
+          channelAccountId: updated.channelAccountId,
+          channel: updated.channel,
+          aiEnabled: updated.aiEnabled,
+          aiVersion: updated.aiVersion,
+          connectionVersion: updated.connectionVersion,
+        }
+      : null,
+    access: await refreshAccess(),
+  };
 }

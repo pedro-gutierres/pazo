@@ -12,6 +12,8 @@ export type WhatsAppHealthSignal =
   | 'configuration';
 
 export interface WhatsAppHealthAlert {
+  channel_account_id: number | null;
+  account_label: string | null;
   id: string;
   tenant_id: string;
   recipient: string;
@@ -86,7 +88,9 @@ export async function listDueWhatsAppHealthAlerts(
   tenantId?: string,
 ): Promise<WhatsAppHealthAlert[]> {
   const alerts = await db
-    .prepare(`SELECT id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,attempts,kind
+    .prepare(`SELECT id,tenant_id,channel_account_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,attempts,kind,
+    (SELECT coalesce(nullif(a.username,''),nullif(a.display_name,''),a.external_account_id)
+       FROM channel_accounts a WHERE a.tenant_id=whatsapp_health_alerts.tenant_id AND a.id=whatsapp_health_alerts.channel_account_id) AS account_label
     FROM whatsapp_health_alerts WHERE finished_at IS NULL AND next_attempt_at<=?1 AND lease_until<=?1
       AND (?2 IS NULL OR (tenant_id=?2 AND kind='whatsapp')) ORDER BY next_attempt_at,id LIMIT ?3`)
     .bind(now, tenantId ?? null, tenantId ? 1 : 5)
@@ -110,7 +114,10 @@ export async function claimWhatsAppHealthAlert(
 
 export async function completeWhatsAppHealthAlert(
   db: D1Database,
-  alert: Pick<WhatsAppHealthAlert, 'id' | 'tenant_id' | 'incident_at' | 'kind'>,
+  alert: Pick<
+    WhatsAppHealthAlert,
+    'id' | 'tenant_id' | 'incident_at' | 'kind' | 'channel_account_id'
+  >,
   finishedAt: number,
   leaseUntil: number,
   sentAtIso: string,
@@ -127,9 +134,9 @@ export async function completeWhatsAppHealthAlert(
           db
             .prepare(
               `UPDATE channel_accounts SET alert_sent_at=?3 WHERE tenant_id=?1 AND channel='whatsapp'
-              AND health_updated_at=?2 AND health_status='disconnected'`,
+              AND id=?4 AND changes()=1 AND health_updated_at=?2 AND health_status='disconnected'`,
             )
-            .bind(alert.tenant_id, alert.incident_at, sentAtIso),
+            .bind(alert.tenant_id, alert.incident_at, sentAtIso, alert.channel_account_id),
         ]
       : []),
   ]);

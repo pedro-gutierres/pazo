@@ -1,9 +1,9 @@
 import {
-  connectedInstagramByExternalId,
   instagramEchoDelaySeconds,
   instagramTransport,
   instagramUnsentDelaySeconds,
   loadSignedInstagramMedia,
+  resolveInboundConnection,
 } from '../channels';
 import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
 import type { Env, InstagramInboundJob } from '../shared/types';
@@ -57,10 +57,7 @@ export async function handleInstagramWebhook(
   const traceId = createTraceId();
   const requestId = resolveRequestId(request);
   const jobs = instagramTransport.extractJobs(payload);
-  const knownAccounts = new Map<
-    string,
-    Awaited<ReturnType<typeof connectedInstagramByExternalId>>
-  >();
+  const knownAccounts = new Map<string, Awaited<ReturnType<typeof resolveInboundConnection>>>();
   const encoder = new TextEncoder();
   let batch: { body: InstagramInboundJob; delaySeconds?: number }[] = [];
   let bytes = 0;
@@ -70,8 +67,15 @@ export async function handleInstagramWebhook(
     for (const job of jobs) {
       const accountId = job.externalAccountId;
       if (!knownAccounts.has(accountId))
-        knownAccounts.set(accountId, await connectedInstagramByExternalId(env.DB, accountId));
-      const account = knownAccounts.get(accountId);
+        knownAccounts.set(
+          accountId,
+          await resolveInboundConnection(env.DB, {
+            channel: 'instagram',
+            externalAccountId: accountId,
+          }),
+        );
+      const connection = knownAccounts.get(accountId);
+      const account = connection?.channel === 'instagram' ? connection.instagram : null;
       if (!account?.connected_at) {
         unknownAccount++;
         continue;
@@ -82,9 +86,9 @@ export async function handleInstagramWebhook(
       }
       const body: InstagramInboundJob = {
         ...job,
-        tenantId: account.tenant_id,
-        channelAccountId: account.id,
-        connectionVersion: account.connection_version,
+        tenantId: connection!.tenantId,
+        channelAccountId: connection!.channelAccountId,
+        connectionVersion: connection!.connectionVersion,
         traceId,
       };
       const size = encoder.encode(JSON.stringify(body)).byteLength + 200;

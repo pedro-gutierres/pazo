@@ -25,10 +25,16 @@ export {
 } from './contract';
 export {
   allRuleClosersActiveSql,
-  channelAllowCatalogSql,
-  channelRuleIdSql,
-  upsertConsultiveChannelRuleStatement,
-  type ChannelConfigGuard,
+  consultiveProfileRulesJsonSql,
+  copyConsultiveProfileRuleStatement,
+  deleteConsultiveProfileRuleStatement,
+  listConsultiveProfileRulesForTenant,
+  profileAllowCatalogSql,
+  profileRuleIdSql,
+  readConsultiveProfileRule,
+  unlinkRuleFromProfilesStatement,
+  upsertConsultiveProfileRuleStatement,
+  type ConsultiveProfileRuleRow,
 } from './consultive-channel-repo';
 export { validateEffectiveRule } from './effective-rule';
 export {
@@ -38,8 +44,7 @@ export {
   deleteRuleAndUnlink,
   findRule,
   listRules,
-  loadChannelRule,
-  loadWorkspaceRules,
+  loadConsultiveRuleForProfile,
   ruleCanScheduleSql,
   ruleReference,
   ruleSummary,

@@ -1,5 +1,8 @@
+import { defaultWorkspaceTab } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
 import { apiFetch } from './fetch';
+import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
+import { stopPolling } from './polling';
 import { reportError } from './report';
 import { availableWorkspaces, currentUser, sidebarWorkspaceOpen } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
@@ -8,6 +11,8 @@ import { syncWorkspaceGatingUI } from './workspace-permissions';
 // GESTÃO DINÂMICA DE WORKSPACES & SELETOR DO MENU LATERAL
 // =========================================================================
 export { availableWorkspaces, billingWorkspaceSlug, type SidebarWorkspace } from './state';
+
+let switchingWorkspace = false;
 
 export function followupAvailable() {
   return currentUser.value?.canManageWorkspace === true;
@@ -51,14 +56,34 @@ export function closeWorkspaceDropdown() {
   sidebarWorkspaceOpen.value = false;
 }
 
-export function navigateToWorkspace(targetSlug: string, sectionHash = '') {
-  closeWorkspaceDropdown();
+function performWorkspaceNavigation(targetSlug: string, sectionHash: string): boolean {
   const workspace = availableWorkspaces.value?.find(
     (item) => item.slug === targetSlug || item.id === targetSlug,
   );
-  const hash = sectionHash || (workspace?.role === 'member' ? '#conversas' : '#atendimento');
+  const hash = sectionHash || '#' + defaultWorkspaceTab(workspace?.role !== 'member');
   const target = workspaceHomeUrl(targetSlug, hash);
-  if (target) location.assign(target);
+  if (!target) return false;
+  stopPolling();
+  location.assign(target);
+  return true;
+}
+
+export function navigateToWorkspace(
+  targetSlug: string,
+  sectionHash = '',
+): boolean | Promise<boolean> {
+  closeWorkspaceDropdown();
+  if (switchingWorkspace) return false;
+  if (!sectionHash && targetSlug === dashboardContext?.workspaceSlug) return false;
+  if (!hasPendingEdits({ leavingWorkspace: true })) {
+    return performWorkspaceNavigation(targetSlug, sectionHash);
+  }
+  switchingWorkspace = true;
+  return confirmPendingEdits({ leavingWorkspace: true })
+    .then((canLeave) => (canLeave ? performWorkspaceNavigation(targetSlug, sectionHash) : false))
+    .finally(() => {
+      switchingWorkspace = false;
+    });
 }
 
 /** Endereço de um negócio da conta, com a aba no `#`. */

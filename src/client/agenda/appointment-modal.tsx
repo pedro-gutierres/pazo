@@ -44,6 +44,8 @@ export type NewAppointmentModalState = {
   solo: boolean;
   contactName: string;
   contactPhone: string;
+  senders?: { id: number; label: string }[];
+  channelAccountId?: number;
   serviceId: string;
   professionalId: string;
   date: string;
@@ -289,6 +291,27 @@ export function AppointmentModal({
               class={`${control} max-w-[16rem]`}
             />
           </div>
+          {state.senders && state.senders.length > 1 && (
+            <div class={fieldCls}>
+              <label for="appSender">Qual WhatsApp vai enviar os lembretes?</label>
+              <select
+                id="appSender"
+                class={control}
+                required
+                value={String(state.channelAccountId ?? '')}
+                onChange={(e) =>
+                  actions.onChange({ channelAccountId: Number(e.currentTarget.value) || undefined })
+                }
+              >
+                <option value="">Escolha um número</option>
+                {state.senders.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div class={fieldCls}>
             <label for="appService">Serviço</label>
             <select

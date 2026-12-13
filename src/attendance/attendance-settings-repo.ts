@@ -33,8 +33,16 @@ export function readAttendanceSettings(snapshot?: string | null, tenantId?: stri
 export function attendanceBehavior(
   settings: AttendanceSettings | undefined,
   rule?: RuleBehavior,
+  overrides?: Partial<RuleBehavior>,
 ): RuleBehavior {
-  return { ...rule, ...settings?.behavior };
+  const merged: Record<string, unknown> = { ...rule };
+  for (const [key, value] of Object.entries(settings?.behavior ?? {})) {
+    if (value !== undefined) merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(overrides ?? {})) {
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged as RuleBehavior;
 }
 
 export function writeAttendanceSettings(

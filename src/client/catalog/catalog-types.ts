@@ -1,6 +1,126 @@
-import type { OfferForm, OfferPageVocabulary } from '../../shared/business-presets';
+import {
+  catalogItemPage,
+  type OfferForm,
+  type OfferPage,
+  type OfferPageVocabulary,
+  type PresetId,
+} from '../../shared/business-presets';
+import { durationMinutes } from '../../shared/dates';
+import {
+  resolveNichePack,
+  unadoptedSuggestedOffers,
+  type SuggestedOffer,
+} from '../../shared/niche-packs';
+import { defaultServiceModality } from '../../account/business-profile-contract';
+import {
+  formatOfferPrice,
+  readCatalogPrice,
+  type CatalogEntry,
+} from '../../catalog/catalog-contract';
 
-export type { OfferForm, OfferPageVocabulary };
+export type { OfferForm, OfferPage, OfferPageVocabulary };
+
+export type CatalogPrefillOffer = {
+  suggestionKey: string;
+  name: string;
+  category?: string;
+  duration?: string;
+  returnAfterDays?: number;
+};
+
+export type CatalogSuggestion = SuggestedOffer & { key: string };
+
+export type CatalogLoadOptions = {
+  createCatalogItem?: boolean;
+  prefillOffer?: CatalogPrefillOffer;
+  returnToRule?: boolean;
+  servicePricing?: 'paid' | 'free';
+  itemId?: string;
+  returnTo?: string;
+};
+
+export function buildCatalogEditorValues(
+  item: CatalogEntry | undefined,
+  form: OfferForm,
+  offeringsData: Parameters<typeof defaultServiceModality>[0],
+  servicePricing?: 'paid' | 'free',
+  prefill?: CatalogPrefillOffer,
+): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [field, value] of Object.entries(item ?? {}))
+    if (typeof value === 'string' || field === 'return_after_days')
+      values[field] = field === 'duration' ? String(durationMinutes(value) ?? '') : String(value);
+  const savedPrice = item && readCatalogPrice(item);
+  values.price = savedPrice?.amount.replace('.', ',') ?? '';
+  values.currency = savedPrice?.currency ?? item?.currency ?? 'BRL';
+  if (form === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
+  if (form === 'service' && !item) {
+    if (servicePricing) values.pricing = servicePricing;
+    const modality = defaultServiceModality(offeringsData);
+    if (modality) values.modality = modality;
+  }
+  if (!item && prefill) {
+    values.name = prefill.name;
+    if (prefill.category) values.category = prefill.category;
+    if (prefill.duration) values.duration = String(durationMinutes(prefill.duration) ?? '');
+    if (prefill.returnAfterDays) values.return_after_days = String(prefill.returnAfterDays);
+    // Preço nunca inventado automaticamente.
+    values.price = '';
+    if (form === 'service' && !values.pricing) values.pricing = 'paid';
+  }
+  return values;
+}
+
+export function buildCatalogSuggestions(
+  preset: PresetId | null | undefined,
+  nicheTemplate: string | null | undefined,
+  items: readonly CatalogEntry[],
+): CatalogSuggestion[] {
+  if (!preset) return [];
+  const pack = resolveNichePack(preset, nicheTemplate ?? null);
+  return unadoptedSuggestedOffers(pack, items);
+}
+
+export const FALLBACK_VOCABULARY: Record<OfferPage, OfferPageVocabulary> = {
+  services: { label: 'Serviços', singular: 'serviço', plural: 'serviços' },
+  products: { label: 'Produtos', singular: 'produto', plural: 'produtos' },
+  menu: { label: 'Cardápio', singular: 'item', plural: 'itens' },
+};
+
+export const FALLBACK_FORMS: Record<OfferPage, OfferForm> = {
+  services: 'service',
+  products: 'product',
+  menu: 'order_item',
+};
+
+export function buildCatalogRows(
+  items: readonly CatalogEntry[],
+  preset: PresetId | null | undefined,
+  page: OfferPage,
+  form: OfferForm,
+): CatalogRow[] {
+  return items
+    .filter((item) => catalogItemPage(preset, item) === page)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    .map((item) => {
+      const price = formatOfferPrice(item) ?? '—';
+      const details: [string, string] =
+        form === 'service'
+          ? [item.duration ?? '—', price]
+          : form === 'order_item'
+            ? [item.price_type === 'by_option' ? 'Pelas opções' : price, item.category ?? '—']
+            : form === 'quote_service'
+              ? [price, String(item.questions?.length ?? 0)]
+              : [price, item.kind === 'digital' ? 'Digital' : 'Físico'];
+      return {
+        id: item.id,
+        name: item.name,
+        category: form === 'order_item' ? undefined : (item.category ?? undefined),
+        details,
+        usage: item.pending.length ? 'pending' : item.eligible ? 'ready' : 'out',
+      };
+    });
+}
 export type CatalogUsage = 'ready' | 'pending' | 'out';
 export type CatalogRow = {
   id: string;
@@ -42,6 +162,7 @@ export type CatalogEditorState = {
   /** Formulário da página: cada página de oferta tem os campos dela. */
   kind: OfferForm;
   itemId?: string;
+  suggestionKey?: string;
   title: string;
   /** Página onde a venda fecha pelo link: o produto não pode ficar sem link. */
   requiresCheckoutLink?: boolean;
@@ -75,6 +196,7 @@ export type CatalogScreenState = {
   requiresCheckoutLink?: boolean;
   status: string;
   rows: CatalogRow[];
+  suggestions?: CatalogSuggestion[];
   returnVisible: boolean;
   removing?: string;
   editor?: CatalogEditorState;
@@ -113,6 +235,7 @@ export type CatalogScreenActions = {
   onConfirmPhotoImport?: () => void;
   onCancelPhotoImport?: () => void;
   onGrowProducts?: () => void;
+  onAdoptSuggestion?: (offer: CatalogSuggestion) => void;
 };
 
 export const productHelp = {
@@ -157,3 +280,20 @@ export const orderItemHelp = {
   priceType:
     'Quando o preço muda com o tamanho ou o sabor, escolha "Pelas opções" e cadastre as opções logo depois de salvar.',
 };
+
+export function serviceTerms(values: FormData, selectedProfessionals: number[]) {
+  const depositPercent = Number(values.get('deposit_percent') ?? 0) || 0;
+  return {
+    kind: 'service',
+    professional_ids: selectedProfessionals,
+    deposit_percent: depositPercent,
+    return_after_days: Number(values.get('return_after_days')) || null,
+    ...(depositPercent > 0
+      ? {
+          payment_methods: values
+            .getAll('payment_methods')
+            .filter((entry): entry is string => typeof entry === 'string'),
+        }
+      : {}),
+  };
+}

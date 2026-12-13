@@ -8,6 +8,7 @@ export type ConversationRow = {
   outgoing: boolean;
   status: { label: string; tone: BadgeTone };
   campaign?: string;
+  accountLabel?: string;
   selected: boolean;
 };
 export type ImportedContactRow = { id: string; name: string; phone?: string };
@@ -56,6 +57,14 @@ function Row({ row, onSelect }: { row: ConversationRow; onSelect: (id: string) =
             <Badge tone={row.status.tone} marker>
               {row.status.label}
             </Badge>
+            {row.accountLabel && (
+              <span
+                data-chat-row-account={row.id}
+                class="truncate rounded bg-pz-soft px-2 py-0.5 text-[11px] font-medium text-pz-ink"
+              >
+                {row.accountLabel}
+              </span>
+            )}
             {row.campaign && (
               <span class="truncate rounded bg-pz-soft px-2 py-0.5 text-[11px] font-medium text-pz-muted">
                 {row.campaign}

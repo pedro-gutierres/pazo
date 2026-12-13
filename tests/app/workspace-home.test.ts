@@ -63,13 +63,18 @@ test('Início da Agenda: passos saem dos dados, e o primeiro teste como cliente 
     data.journey.map((item) => item.id),
     ['hours', 'offers', 'test', 'connect'],
   );
-  // Tem serviço e falta produto: o passo leva à página que falta.
-  assert.deepEqual(step(data, 'offers'), { id: 'offers', done: false, tab: 'produtos' });
+  // Prioriza oferta principal (serviço já pronto); produto secundário vazio vira recomendação.
+  assert.deepEqual(step(data, 'offers'), { id: 'offers', done: true, tab: 'servicos' });
+  assert.ok(
+    data.recommendations?.some(
+      (item) => item.code === 'secondary' && item.target.tab === 'produtos',
+    ),
+  );
   assert.equal(step(data, 'test').done, false);
   assert.deepEqual(step(data, 'connect'), {
     id: 'connect',
     done: false,
-    tab: 'conexoes/whatsapp',
+    tab: 'conexoes',
   });
   assert.equal(data.can_rebuild, false, 'já tem item na oferta');
   assert.deepEqual(data.growth, []);
@@ -79,7 +84,14 @@ test('Início da Agenda: passos saem dos dados, e o primeiro teste como cliente 
   );
 
   seedCatalogFixture(db.sqlite, owner.id, [
-    { id: owner.serviceId, kind: 'service', name: 'Sessão', modality: 'online', pricing: 'free' },
+    {
+      id: owner.serviceId,
+      kind: 'service',
+      name: 'Sessão',
+      duration: '30 min',
+      modality: 'online',
+      pricing: 'free',
+    },
     { id: 'pomada', kind: 'physical', name: 'Pomada', vertical: 'store' },
   ]);
   const ownerId = (
@@ -186,6 +198,8 @@ test('Início do Cardápio: entrega e pagamento só contam com bairro ou sem ent
 test('Início: "Conte de novo" só para o titular de um negócio vazio', async (t) => {
   const { db, owner } = await tenantAccessFixture(t);
   db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(owner.id);
+  db.sqlite.prepare('DELETE FROM agenda_schedules WHERE tenant_id=?').run(owner.id);
+  db.sqlite.prepare('DELETE FROM business_people WHERE tenant_id=?').run(owner.id);
   assert.equal((await home(owner.call)).can_rebuild, true);
   connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990002' });
   assert.equal((await home(owner.call)).can_rebuild, false);
@@ -230,8 +244,15 @@ test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só u
       niche_template: 'barbershop',
     },
   );
-  // O serviço que já existia continua na página Serviços; a página Produtos aparece vazia.
-  assert.equal(step(await home(owner.call), 'offers').tab, 'produtos');
+  // O serviço que já existia continua pronto na página Serviços; Produtos vazio vira recomendação sem bloquear.
+  const grownHome = await home(owner.call);
+  assert.equal(step(grownHome, 'offers').done, true);
+  assert.equal(step(grownHome, 'offers').tab, 'servicos');
+  assert.ok(
+    grownHome.recommendations?.some(
+      (item) => item.code === 'secondary' && item.target.tab === 'produtos',
+    ),
+  );
 
   const again = await owner.call('POST', '/api/workspace/grow', {
     preset_id: 'agenda_services_products',
@@ -272,6 +293,214 @@ test('pergunta aberta aparece em Pede você', async (t) => {
     { id: id!, question: 'Aceita Unimed?', contact_name: 'Marina' },
   ]);
   assert.ok(data.pending.some((item) => item.id === 'owner_questions' && item.count === 1));
+});
+
+test('T05: fonte única de prontidão distingue vazio, só incompletos, só desativados, pronto sem seleção e selecionado inválido', async (t) => {
+  const { db, owner } = await tenantAccessFixture(t);
+  db.sqlite
+    .prepare("UPDATE tenants SET preset_id='agenda_services', niche_template='salon' WHERE id=?")
+    .run(owner.id);
+  const getAccess = async () =>
+    (
+      (await (await owner.call('GET', '/api/onboarding')).json()) as {
+        access: {
+          issues?: Array<{
+            code: string;
+            incompleteCount?: number;
+            target: { tab: string; itemId?: string };
+          }>;
+          channels: {
+            whatsapp: {
+              can_simulate: boolean;
+              ready: boolean;
+              issues?: Array<{
+                code: string;
+                blocks: string[];
+                target: { tab: string; itemId?: string };
+              }>;
+            };
+          };
+        };
+      }
+    ).access;
+
+  // 1) Nenhum item -> offer_missing
+  db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(owner.id);
+  let access = await getAccess();
+  let data = await home(owner.call);
+  assert.ok(access.issues?.some((i) => i.code === 'offer_missing' && i.target.tab === 'servicos'));
+  assert.equal(step(data, 'offers').done, false);
+  assert.equal(step(data, 'offers').incompleteCount, undefined);
+
+  // 2) Apenas itens incompletos (ex.: 2 sugestões sem preço) -> offer_incomplete com itemId e contagem
+  seedCatalogFixture(db.sqlite, owner.id, [
+    {
+      id: 's-corte',
+      kind: 'service',
+      name: 'Corte',
+      duration: '60 min',
+      modality: 'presencial',
+      pricing: 'paid',
+    },
+    {
+      id: 's-escova',
+      kind: 'service',
+      name: 'Escova',
+      duration: '45 min',
+      modality: 'presencial',
+      pricing: 'paid',
+    },
+  ]);
+  access = await getAccess();
+  data = await home(owner.call);
+  const incIssue = access.issues?.find((i) => i.code === 'offer_incomplete');
+  assert.ok(incIssue);
+  assert.equal(incIssue.incompleteCount, 2);
+  assert.equal(incIssue.target.tab, 'servicos');
+  assert.ok(incIssue.target.itemId);
+  assert.equal(step(data, 'offers').done, false);
+  assert.equal(step(data, 'offers').incompleteCount, 2);
+  assert.equal(step(data, 'offers').itemId, incIssue.target.itemId);
+
+  // 3) Apenas desativados -> offer_missing (item desativado não é sugestão para completar)
+  db.sqlite.prepare('UPDATE catalog_items SET available=0 WHERE tenant_id=?').run(owner.id);
+  access = await getAccess();
+  assert.ok(access.issues?.some((i) => i.code === 'offer_missing'));
+  assert.ok(!access.issues?.some((i) => i.code === 'offer_incomplete'));
+
+  // 4) Apto sem seleção -> sem offer_missing nem offer_incomplete; pede selection
+  seedCatalogFixture(db.sqlite, owner.id, [
+    {
+      id: 's-corte',
+      kind: 'service',
+      name: 'Corte',
+      duration: '60 min',
+      modality: 'presencial',
+      pricing: 'paid',
+      price: '80',
+      price_cents: 8000,
+    },
+  ]);
+  db.sqlite.prepare('DELETE FROM agenda_attendance WHERE tenant_id=?').run(owner.id);
+  access = await getAccess();
+  assert.ok(
+    !access.issues?.some((i) => i.code === 'offer_missing' || i.code === 'offer_incomplete'),
+  );
+  assert.ok(access.issues?.some((i) => i.code === 'selection' && i.target.tab === 'atendimento'));
+
+  // 5) Selecionado tornou-se inválido (desativado) -> offer_incomplete apontando para o itemId
+  const saveSel = await owner.call('PUT', '/api/attendance/selection', {
+    vertical: 'agenda',
+    updated_at: null,
+    service_ids: ['s-corte'],
+    allow_catalog_actions: false,
+  });
+  assert.equal(saveSel.status, 200, await saveSel.clone().text());
+  db.sqlite
+    .prepare("UPDATE catalog_items SET available=0 WHERE tenant_id=? AND id='s-corte'")
+    .run(owner.id);
+  access = await getAccess();
+  const invalidSel = access.issues?.find((i) => i.code === 'offer_incomplete');
+  assert.ok(invalidSel);
+  assert.equal(invalidSel.target.itemId, 's-corte');
+});
+
+test('T06: sem conexão simula mas não ativa, salva endereço sem descrição e revisão anterior falha após mudança', async (t) => {
+  const { db, owner } = await tenantAccessFixture(t);
+  db.sqlite
+    .prepare(
+      "UPDATE tenants SET preset_id='agenda_services_products', niche_template='salon' WHERE id=?",
+    )
+    .run(owner.id);
+  db.sqlite
+    .prepare(
+      "INSERT OR REPLACE INTO agenda_config(tenant_id, schedule_mode, agenda_ready_at) VALUES(?, 'pazo', datetime('now'))",
+    )
+    .run(owner.id);
+
+  // Salva endereço válido SEM descrição (descrição é opcional e vira recomendação)
+  const patchRes = await owner.call('PATCH', '/api/business/config', {
+    business_name: 'Studio Bela',
+    business_description: null,
+    address: 'Rua das Flores, 100',
+    hours: 'Seg a Sex 09h às 18h',
+  });
+  assert.equal(patchRes.status, 200, await patchRes.clone().text());
+
+  // Serviço pronto, produto secundário vazio, sem conexão
+  seedCatalogFixture(db.sqlite, owner.id, [
+    {
+      id: owner.serviceId,
+      kind: 'service',
+      name: 'Corte',
+      duration: '60 min',
+      modality: 'presencial',
+      pricing: 'paid',
+      price: '80',
+      price_cents: 8000,
+    },
+  ]);
+  const selRes = await owner.call('PUT', '/api/attendance/selection', {
+    vertical: 'agenda',
+    updated_at: null,
+    service_ids: [owner.serviceId],
+    allow_catalog_actions: false,
+  });
+  assert.equal(selRes.status, 200, await selRes.clone().text());
+
+  const onboarding = (await (await owner.call('GET', '/api/onboarding')).json()) as {
+    access: {
+      channels: {
+        whatsapp: {
+          can_simulate: boolean;
+          ready: boolean;
+          issues?: Array<{ code: string; blocks: string[] }>;
+        };
+      };
+    };
+  };
+  // Produto secundário vazio não bloqueia serviço; sem conexão simula mas não ativa
+  assert.equal(onboarding.access.channels.whatsapp.can_simulate, true);
+  assert.equal(onboarding.access.channels.whatsapp.ready, false);
+  const connIssue = onboarding.access.channels.whatsapp.issues?.find(
+    (i) => i.code === 'connection',
+  );
+  assert.deepEqual(connIssue?.blocks, ['activate']);
+  const descIssue = onboarding.access.channels.whatsapp.issues?.find(
+    (i) => i.code === 'description',
+  );
+  assert.deepEqual(descIssue?.blocks, []);
+
+  // Conecta WhatsApp, pede revisão, altera negócio e verifica que confirmação com revisão anterior falha (409)
+  const accountId = connectWhatsAppFixture(db.sqlite, owner.id, {
+    phone: '5511999992040',
+    token: 'enc',
+    health: 'connected',
+    diagnosedAt: new Date().toISOString(),
+  });
+  const reviewRes = await owner.call(
+    'GET',
+    `/api/workspace/operational?channelAccountId=${accountId}`,
+  );
+  assert.equal(reviewRes.status, 200, await reviewRes.clone().text());
+  const { review } = (await reviewRes.json()) as { review: { id: string } };
+  assert.ok(review.id);
+
+  // Altera o endereço após a revisão
+  const changed = await owner.call('PATCH', '/api/business/config', {
+    address: 'Rua das Flores, 200',
+  });
+  assert.equal(changed.status, 200);
+
+  // Tentativa de ativar com a revisão antiga falha com 409
+  const staleActivate = await owner.call('POST', '/api/workspace/operational', {
+    channelAccountId: accountId,
+    enabled: true,
+    expectedConnectionVersion: 0,
+    expectedAiVersion: 0,
+    reviewId: review.id,
+  });
+  assert.equal(staleActivate.status, 409);
 });
 
 test('Pede você fica só com quem cuida do negócio', async (t) => {

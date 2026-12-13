@@ -50,17 +50,31 @@ function shortcuts(): HomeShortcut[] {
 }
 
 const actions: HomeScreenActions = {
-  onOpen: (tab) => selectNavigationTab(tab),
+  onOpen: (tab, target) =>
+    selectNavigationTab(
+      tab,
+      target
+        ? {
+            ...(target.itemId ? { itemId: target.itemId } : {}),
+            ...(target.section ? { section: target.section } : {}),
+            ...(target.field ? { focus: target.field } : {}),
+            ...(target.createCatalogItem ? { createCatalogItem: true } : {}),
+            ...(target.prefillOffer ? { prefillOffer: target.prefillOffer } : {}),
+            returnTo: 'inicio',
+          }
+        : undefined,
+    ),
   onRebuild: () => openBusinessRebuild(dashboardContext.workspaceSlug ?? ''),
   onGrow: (presetId) => void grow(presetId),
   onRetry: () => void loadHome(),
   onAnswerInput: (id, text) =>
     update({ answers: { ...state.answers, [id]: { draft: text, sending: false } } }),
   onAnswer: (id) => void answer(id),
-  onQuick: (action) => update({ quick: action ? openQuick(action) : null }),
+  onQuick: (action) => void openQuick(action),
   onQuickInput: (patch) =>
     state.quick && update({ quick: { ...state.quick, ...patch, error: '' } }),
   onQuickConfirm: () => void confirmQuick(),
+  onQuickPauseOne: (channelAccountId) => void pauseSingleConnection(channelAccountId),
 };
 
 /** Hoje no fuso da Agenda (Brasília), como AAAA-MM-DD. */
@@ -68,8 +82,84 @@ function today() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 }
 
-function openQuick(action: HomeQuickAction) {
-  return { action, day: today(), start: '', end: '', busy: false, error: '' };
+async function openQuick(action: HomeQuickAction | null) {
+  if (!action) {
+    update({ quick: null });
+    return;
+  }
+  const quick = {
+    action,
+    day: today(),
+    start: '',
+    end: '',
+    busy: action === 'pause_ai',
+    error: '',
+  };
+  update({ quick });
+  if (action !== 'pause_ai') return;
+  const workspaceSlug = dashboardContext.workspaceSlug ?? '';
+  const current = () =>
+    state.quick === quick && workspaceSlug === (dashboardContext.workspaceSlug ?? '');
+  try {
+    const { connections } = await apiJson<{
+      connections: {
+        id: number;
+        label?: string;
+        connectionVersion: number;
+        aiVersion: number;
+        aiEnabled: boolean;
+        status: string;
+      }[];
+    }>('/api/connections', { workspaceSlug });
+    if (!current()) return;
+    const targets = connections
+      .filter((c) => c.status === 'connected' && c.aiEnabled)
+      .map((c) => ({
+        channelAccountId: c.id,
+        label: c.label,
+        expectedConnectionVersion: c.connectionVersion,
+        expectedAiVersion: c.aiVersion,
+      }));
+    if (!targets.length) throw new Error('A IA já está pausada.');
+    const impactTargets = targets.map(
+      ({ channelAccountId, expectedConnectionVersion, expectedAiVersion }) => ({
+        channelAccountId,
+        expectedConnectionVersion,
+        expectedAiVersion,
+      }),
+    );
+    const preview = await apiJson<{ impactId: string; affectedAccounts: { label: string }[] }>(
+      '/api/attendance/impact',
+      {
+        workspaceSlug,
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'pause_all', targets: impactTargets }),
+      },
+    );
+    if (current())
+      update({
+        quick: {
+          ...quick,
+          busy: false,
+          pause: {
+            workspaceSlug,
+            targets,
+            impactId: preview.impactId,
+            labels: preview.affectedAccounts.map((a) => a.label),
+          },
+        },
+      });
+  } catch (error) {
+    if (current())
+      update({
+        quick: {
+          ...quick,
+          busy: false,
+          error: error instanceof Error ? error.message : 'Confira as conexões e tente novamente.',
+        },
+      });
+  }
 }
 
 async function answer(id: string) {
@@ -109,9 +199,41 @@ async function answer(id: string) {
   }
 }
 
+async function pauseSingleConnection(channelAccountId: number) {
+  const quick = state.quick;
+  if (!quick?.pause || quick.busy) return;
+  const target = quick.pause.targets.find((item) => item.channelAccountId === channelAccountId);
+  if (!target) return;
+  update({ quick: { ...quick, busy: true, error: '' } });
+  try {
+    await apiJson('/api/workspace/operational', {
+      workspaceSlug: quick.pause.workspaceSlug,
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        channelAccountId: target.channelAccountId,
+        enabled: false,
+        expectedConnectionVersion: target.expectedConnectionVersion,
+        expectedAiVersion: target.expectedAiVersion,
+      }),
+    });
+    update({ quick: null });
+    showToast('Conexão pausada.', 'emerald');
+    await loadHome(true);
+  } catch (error) {
+    update({
+      quick: {
+        ...quick,
+        busy: false,
+        error: error instanceof Error ? error.message : 'Não deu certo agora. Tente de novo.',
+      },
+    });
+  }
+}
+
 async function confirmQuick() {
   const quick = state.quick;
-  if (!quick) return;
+  if (!quick || quick.busy || (quick.action === 'pause_ai' && !quick.pause)) return;
   if (quick.action === 'block_time' && (!quick.start || !quick.end || quick.end <= quick.start)) {
     update({ quick: { ...quick, error: 'Escolha um início e um término depois dele.' } });
     return;
@@ -119,13 +241,22 @@ async function confirmQuick() {
   update({ quick: { ...quick, busy: true, error: '' } });
   try {
     if (quick.action === 'pause_ai') {
-      for (const channel of ['whatsapp', 'instagram'] as const) {
-        await apiJson('/api/workspace/operational', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ channel, enabled: false }),
-        });
-      }
+      const { workspaceSlug, targets, impactId } = quick.pause!;
+      if (workspaceSlug !== (dashboardContext.workspaceSlug ?? ''))
+        throw new Error('Reabra o negócio para conferir as conexões.');
+      const pauseTargets = targets.map(
+        ({ channelAccountId, expectedConnectionVersion, expectedAiVersion }) => ({
+          channelAccountId,
+          expectedConnectionVersion,
+          expectedAiVersion,
+        }),
+      );
+      await apiJson('/api/attendance/pause-all', {
+        workspaceSlug,
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ targets: pauseTargets, impactId }),
+      });
     } else {
       const body =
         quick.action === 'close_day'

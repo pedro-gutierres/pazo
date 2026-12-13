@@ -3,8 +3,10 @@ import { h } from 'preact';
 import { isVerticalId } from '../../shared/vertical-contract';
 import { mountScreen } from '../components/mount';
 import { registerScreen } from '../core/screens';
-import { currentAccess } from '../core/state';
+import { apiFetch } from '../core/fetch';
+import { currentAccess, currentUser } from '../core/state';
 import { dashboardMounts } from '../dashboard/mounts';
+import type { ManagedConnectionItem } from './connections-list-panel';
 import { ConnectionsScreen, type ConnectionDetailChannel } from './connections-screen';
 import {
   closeConnectionWebhookEditor,
@@ -28,7 +30,19 @@ import {
 } from './whatsapp-connect';
 
 const activeDetailChannel = signal<ConnectionDetailChannel>(null);
+const managedConnections = signal<ManagedConnectionItem[]>([]);
 let mounted = false;
+
+async function loadManagedConnections() {
+  try {
+    const res = await apiFetch('/api/connections');
+    if (!res.ok) return;
+    const data = (await res.json()) as { connections?: ManagedConnectionItem[] };
+    managedConnections.value = Array.isArray(data.connections) ? data.connections : [];
+  } catch {
+    // Mantém cartões padrão se a lista detalhada não estiver disponível.
+  }
+}
 
 function ensureMounted() {
   if (mounted) return;
@@ -38,6 +52,7 @@ function ensureMounted() {
   effect(() => {
     const rawVertical = currentAccess.value?.vertical;
     const vertical = rawVertical && isVerticalId(rawVertical) ? rawVertical : 'agenda';
+    const canManage = currentUser.value?.canManageWorkspace !== false;
     mountScreen(
       root,
       h(ConnectionsScreen, {
@@ -45,11 +60,49 @@ function ensureMounted() {
         activeChannel: activeDetailChannel.value,
         whatsapp: whatsappSettingsState.value,
         instagram: instagramSettingsState.value,
+        connections: managedConnections.value,
+        canManage,
         webhooks: connectionsWebhooksState.value,
         integrations: integrationsState.value,
         integrationActions: integrationsActions,
         onSelectChannel: (channel) => {
           activeDetailChannel.value = channel;
+        },
+        connectionListActions: {
+          onAddWhatsApp: () => whatsappSettingsActions.onConnect({ intent: 'add' }),
+          onAddInstagram: (login) => instagramSettingsActions.onConnect(login, { intent: 'add' }),
+          onReconnect: (item) => {
+            if (item.channel === 'whatsapp') {
+              whatsappSettingsActions.onConnect({
+                intent: 'reconnect',
+                channelAccountId: item.id,
+                expectedConnectionVersion: item.connectionVersion,
+              });
+            } else {
+              instagramSettingsActions.onConnect('facebook', {
+                intent: 'reconnect',
+                channelAccountId: item.id,
+                expectedConnectionVersion: item.connectionVersion,
+              });
+            }
+          },
+          onDisconnect: (item, opener) => {
+            const target = {
+              channelAccountId: item.id,
+              expectedConnectionVersion: item.connectionVersion,
+              label: item.label,
+            };
+            const done = () => void loadManagedConnections();
+            if (item.channel === 'whatsapp') {
+              void Promise.resolve(whatsappSettingsActions.onDisconnect(opener, target)).finally(
+                done,
+              );
+            } else {
+              void Promise.resolve(instagramSettingsActions.onDisconnect(opener, target)).finally(
+                done,
+              );
+            }
+          },
         },
         whatsappActions: whatsappSettingsActions,
         instagramActions: instagramSettingsActions,
@@ -75,6 +128,7 @@ export async function openConnectionsPage(focusChannel?: ConnectionDetailChannel
   await Promise.all([
     loadBusinessSettingsView(),
     loadInstagramStatus(),
+    loadManagedConnections(),
     loadConnectionWebhooks(),
     loadIntegrations(),
   ]);

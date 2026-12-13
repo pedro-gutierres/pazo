@@ -90,6 +90,13 @@ export function buildCatalogSection(
 
   const lines: string[] = [];
   const hasAdvancePayment = activeItems.some(serviceAdvancePayment);
+  const serviceItems = activeItems.filter((item) => item.kind === 'service');
+  const mixedDeposits =
+    hasAdvancePayment &&
+    new Set(serviceItems.map((item) => serviceAdvancePayment(item) ?? '')).size > 1;
+  const depositClarification = mixedDeposits
+    ? '- As condições de sinal variam conforme o serviço (serviços sem sinal cadastrado não exigem pagamento antecipado). Se o contato perguntar sobre sinal sem especificar qual serviço deseja, pergunte primeiro qual serviço antes de informar valor ou percentual.'
+    : '';
 
   if (selected && selected.length > 0) {
     lines.push('', 'OFERTAS PRIORITÁRIAS DESTA REGRA:');
@@ -97,6 +104,7 @@ export function buildCatalogSection(
       lines.push(
         '- Use apenas as condições de pagamento antecipado cadastradas para o serviço escolhido. Quando houver condições, confirme que o contato as aceita antes de agendar. Se a reserva depender de comprovação, encaminhe a verificação para a equipe. Nunca afirme que recebeu ou verificou um pagamento.',
       );
+      if (depositClarification) lines.push(depositClarification);
     }
     for (const item of selected) {
       lines.push(
@@ -114,6 +122,7 @@ export function buildCatalogSection(
       lines.push(
         '- Use apenas as condições de pagamento antecipado cadastradas para o serviço escolhido. Quando houver condições, confirme que o contato as aceita antes de agendar. Nunca afirme que recebeu ou verificou um pagamento.',
       );
+      if (depositClarification) lines.push(depositClarification);
     }
     for (const item of activeItems) {
       lines.push(

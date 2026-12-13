@@ -116,11 +116,16 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
     health: 'connected',
     diagnosedAt: new Date(now).toISOString(),
   });
-  db.sqlite
+  const igRow = db.sqlite
     .prepare(`INSERT INTO channel_accounts (
     tenant_id, channel, external_account_id, access_token_enc, connected_at, ai_enabled
   ) VALUES (?, 'instagram', ?, ?, ?, 1)`)
     .run(tenantId, instagramId, igToken, new Date(now - day).toISOString());
+  db.sqlite
+    .prepare(
+      "INSERT OR IGNORE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id) VALUES(?,?,'default')",
+    )
+    .run(tenantId, Number(igRow.lastInsertRowid));
   db.sqlite
     .prepare("UPDATE tenants SET preset_id='link_sales',business_profile=? WHERE id=?")
     .run(JSON.stringify({ business_name: 'Workspace E2E', hours: 'Das 8h às 18h.' }), tenantId);

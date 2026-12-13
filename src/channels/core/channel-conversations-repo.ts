@@ -14,6 +14,7 @@ export interface ChannelConversation {
   tenant_id: string;
   channel: string;
   channel_account_id: number;
+  account_label?: string | null;
   external_contact_id: string;
   contact_id: string | null;
   wa_contact_phone: string | null;
@@ -319,13 +320,25 @@ export async function channelMessages(
 ) {
   const conversation = await visibleConversationForTenant(db, tenantId, channel, conversationId);
   if (!conversation) return null;
+  const accountLabel = await db
+    .prepare(
+      `SELECT CASE WHEN channel='instagram'
+        THEN COALESCE(CASE WHEN nullif(trim(username),'') IS NOT NULL THEN '@' || trim(username) END,
+          NULLIF(trim(display_name),''), external_account_id)
+        ELSE COALESCE(NULLIF(trim(username),''), NULLIF(trim(display_name),''), external_account_id)
+        END AS label
+       FROM channel_accounts WHERE id=?1 AND tenant_id=?2`,
+    )
+    .bind(conversation.channel_account_id, tenantId)
+    .first<string>('label');
   const {
     tracking_text_seen: _,
     attribution_source: _source,
     wa_contact_phone: _phone,
     wa_contact_bsuid: _bsuid,
-    ...publicConversation
+    ...publicBase
   } = conversation;
+  const publicConversation = { ...publicBase, account_label: accountLabel ?? null };
   if (channel === 'whatsapp') {
     const [page, latest] = await Promise.all([
       db
@@ -400,13 +413,24 @@ export async function listChannelConversations(
   tenantId: string,
   channel: string,
   tracking = false,
-  options: { cursor?: [number, number, string]; query?: string; id?: string } = {},
+  options: {
+    cursor?: [number, number, string];
+    query?: string;
+    id?: string;
+    channelAccountId?: number;
+  } = {},
 ) {
   const trackingFields = tracking
     ? ',c.attribution_source,c.attribution_campaign,c.attributed_at,c.ctwa_clid IS NOT NULL AS has_ctwa_clid'
     : '';
   const { results } = await db
-    .prepare(`WITH inbox AS (SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,c.external_contact_id,COALESCE(wc.name,ct.name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,c.ai_resume_at,c.ai_auto_resumed_at,
+    .prepare(`WITH inbox AS (SELECT c.id,c.channel,c.channel_account_id,a.external_account_id,
+    CASE WHEN a.channel='instagram'
+      THEN COALESCE(CASE WHEN nullif(trim(a.username),'') IS NOT NULL THEN '@' || trim(a.username) END,
+        NULLIF(trim(a.display_name),''), a.external_account_id)
+      ELSE COALESCE(NULLIF(trim(a.username),''), NULLIF(trim(a.display_name),''), a.external_account_id)
+      END AS account_label,
+    c.external_contact_id,COALESCE(wc.name,ct.name) AS contact_name,COALESCE(wc.username,c.contact_username) AS contact_username,c.ai_paused,c.reply_scheduled_for,c.returning_customer,c.handoff_reason,c.handoff_at,c.ai_resume_at,c.ai_auto_resumed_at,
     CASE WHEN c.channel='instagram' THEN a.status='connected' AND a.access_token_enc IS NOT NULL
       ELSE a.status='connected' AND a.health_status<>'disconnected'
         AND (a.connection_mode IS NULL OR ct.phone IS NOT NULL OR ct.whatsapp_bsuid IS NOT NULL
@@ -423,7 +447,8 @@ export async function listChannelConversations(
         ORDER BY (contact_id=c.external_contact_id) DESC,updated_at DESC,contact_id LIMIT 1)
     LEFT JOIN messages m ON m.id=(SELECT id FROM messages x WHERE x.conversation_id=c.id
       ORDER BY julianday(x.created_at) DESC,x.id DESC LIMIT 1)
-    WHERE c.tenant_id=?1 AND c.channel=?2 AND a.status='connected' AND (?3 IS NULL OR c.id=?3))
+    WHERE c.tenant_id=?1 AND c.channel=?2 AND a.status='connected' AND (?3 IS NULL OR c.id=?3)
+      AND (?8 IS NULL OR c.channel_account_id=?8))
     SELECT * FROM inbox WHERE (channel<>'instagram' OR message_count>0) AND (?4 IS NULL OR (sort_time,sort_id,id)<(?4,?5,?6))
       AND (?7 IS NULL OR contact_name GLOB ?7 OR ('@'||coalesce(contact_username,'')) GLOB ?7
         OR external_contact_id GLOB ?7 OR last_body GLOB ?7)
@@ -434,6 +459,7 @@ export async function listChannelConversations(
       options.id ?? null,
       ...(options.cursor ?? [null, null, null]),
       inboxSearchPattern(options.query),
+      options.channelAccountId ?? null,
     )
     .all<{ id: string; sort_time: number; sort_id: number }>();
   return results;
@@ -444,6 +470,7 @@ export async function channelSyncState(
   tenantId: string,
   channel: string,
   conversationId?: string,
+  channelAccountId?: number,
 ) {
   if (
     conversationId &&
@@ -454,17 +481,23 @@ export async function channelSyncState(
     .prepare(`SELECT COALESCE(MAX(id),0) AS latest_id,
     COALESCE(MAX(CASE WHEN conversation_id=?3 THEN id ELSE 0 END),0) AS active_latest_id,
     COUNT(CASE WHEN conversation_id=?3 AND (direction='in' OR wa_origin='business_app' OR wa_origin='history') AND media_type IS NOT NULL AND media_prepared=1 THEN 1 END) AS active_media_ready
-    FROM messages WHERE tenant_id=?1 AND channel=?2`)
-    .bind(tenantId, channel, conversationId ?? '')
+    FROM messages WHERE tenant_id=?1 AND channel=?2 AND (?4 IS NULL OR channel_account_id=?4)`)
+    .bind(tenantId, channel, conversationId ?? '', channelAccountId ?? null)
     .first<{ latest_id: number; active_latest_id: number; active_media_ready: number }>();
   return row ?? { latest_id: 0, active_latest_id: 0, active_media_ready: 0 };
 }
 
-export async function channelReplyStates(db: D1Database, tenantId: string, channel: string) {
+export async function channelReplyStates(
+  db: D1Database,
+  tenantId: string,
+  channel: string,
+  channelAccountId?: number,
+) {
   const { results } = await db
     .prepare(`SELECT id,ai_paused,reply_scheduled_for,handoff_reason FROM conversations
-      WHERE tenant_id=?1 AND channel=?2 AND (ai_paused=1 OR reply_scheduled_for IS NOT NULL)`)
-    .bind(tenantId, channel)
+      WHERE tenant_id=?1 AND channel=?2 AND (?3 IS NULL OR channel_account_id=?3)
+        AND (ai_paused=1 OR reply_scheduled_for IS NOT NULL)`)
+    .bind(tenantId, channel, channelAccountId ?? null)
     .all<{
       id: string;
       ai_paused: number;
@@ -531,32 +564,7 @@ export async function channelAccountExternalId(
   return row?.external_account_id ?? null;
 }
 
-export async function saveHumanChannelOutbound(
-  db: D1Database,
-  conversation: ChannelConversation,
-  text: string | null,
-  externalMessageId: string,
-  media?: StoredMedia,
-): Promise<void> {
-  await db
-    .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,
-    wa_message_id,external_message_id,body,status,media_key,media_mime,media_type,media_prepared)
-    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,?8,'human',?9,?10,?11,1)`)
-    .bind(
-      conversation.tenant_id,
-      conversation.channel,
-      conversation.channel_account_id,
-      conversation.id,
-      conversation.external_contact_id,
-      conversation.channel === 'whatsapp' ? externalMessageId : null,
-      externalMessageId,
-      text,
-      media?.key ?? null,
-      media?.mime ?? null,
-      media?.type ?? null,
-    )
-    .run();
-}
+export { saveBusinessNoticeOutbound, saveHumanChannelOutbound } from './channel-outbound-repo';
 
 /** Conversa de qualquer canal, com a hora da última mensagem do cliente em epoch ms. */
 export async function businessNoticeConversation(
@@ -572,28 +580,4 @@ export async function businessNoticeConversation(
     WHERE c.id=?1 AND c.tenant_id=?2`)
     .bind(conversationId, tenantId)
     .first<ChannelConversation & { last_inbound_ms: number | null }>();
-}
-
-/** Aviso do negócio enviado: fica no histórico como mensagem do atendimento, sem pausar a IA. */
-export async function saveBusinessNoticeOutbound(
-  db: D1Database,
-  conversation: ChannelConversation,
-  text: string,
-  externalMessageId: string,
-): Promise<void> {
-  await db
-    .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,
-    wa_message_id,external_message_id,body,status)
-    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,?8,'sent')`)
-    .bind(
-      conversation.tenant_id,
-      conversation.channel,
-      conversation.channel_account_id,
-      conversation.id,
-      conversation.external_contact_id,
-      conversation.channel === 'whatsapp' ? externalMessageId : null,
-      externalMessageId,
-      text,
-    )
-    .run();
 }

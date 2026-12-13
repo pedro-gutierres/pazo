@@ -161,7 +161,13 @@ async function inbound(env: Env, id: string, fields: Partial<InboundJob> = {}, e
     timestamp: Math.floor(fakeTime / 1000) - 60,
     ...fields,
   };
-  const conversation = await ensureConversation(env.DB, 'a', 'whatsapp', phone, job.from);
+  const conversation = await ensureConversation(
+    env.DB,
+    'a',
+    'whatsapp',
+    job.phoneNumberId,
+    job.from,
+  );
   const row = await recordWhatsAppInbound(env.DB, conversation, job, job.text, 0, eligible, 0);
   return { conversationId: conversation.id, messageId: row!.id };
 }
@@ -201,7 +207,16 @@ async function consentAndDraft(
   const owner = await login(db, env, 'owner');
   const config = await owner(follow + '/config', 'PUT', { steps });
   assert.equal(config.status, 200, await config.clone().text());
-  const incoming = await inbound(env, messageId);
+  return scheduleForNumber(db, env, owner, phone, messageId);
+}
+async function scheduleForNumber(
+  db: MockD1Database,
+  env: Env,
+  owner: Awaited<ReturnType<typeof login>>,
+  number: string,
+  messageId: string,
+) {
+  const incoming = await inbound(env, messageId, { phoneNumberId: number });
   const target = conversations + '/' + incoming.conversationId + '/crm';
   assert.equal(
     (await owner(target, 'PATCH', { followup_consent_source: 'Formulário autorizado' })).status,
@@ -213,7 +228,7 @@ async function consentAndDraft(
     tenantId: 'a',
     conversationId: incoming.conversationId,
     triggerMessageId: incoming.messageId,
-    phoneNumberId: phone,
+    phoneNumberId: number,
     from: patient,
   };
   await confirmReplyPart(env.DB, reply, run, 0, 'sent_' + messageId, 'Como posso ajudar?');
@@ -927,3 +942,65 @@ test('sub-cota esgotada encerra follow-up contextual antes de chamar IA ou Whats
   const job = db.sqlite.prepare('SELECT status,last_error FROM followup_jobs').get();
   assert.deepEqual({ ...job }, { status: 'failed', last_error: 'workspace_response_quota' });
 });
+
+for (const action of ['pause', 'waba', 'optout', 'deactivate', 'reconnect'] as const) {
+  test('T24 · três números preservam a origem do follow-up · ' + action, async (t) => {
+    let now = fakeTime;
+    t.mock.method(Date, 'now', () => now);
+    const { db, env } = setup();
+    t.after(() => db.sqlite.close());
+    const sql = db.sqlite;
+    await tenant(db, env);
+    const first = await consentAndDraft(db, env);
+    for (const number of ['1102', '1103']) {
+      connectWhatsAppFixture(sql, 'a', {
+        phone: number,
+        waba: number === '1102' ? waba : '90909',
+        aiEnabled: true,
+        generation: 2,
+        diagnosedAt: new Date().toISOString(),
+        token: await encryptTenantTokenForEnv('token-' + number, env),
+      });
+      await scheduleForNumber(db, env, first.owner, number, 'in-' + number);
+    }
+    const pending = () =>
+      sql
+        .prepare(
+          "SELECT a.external_account_id AS phone FROM followup_jobs j JOIN channel_accounts a ON j.channel_account_id=a.id AND a.tenant_id=j.tenant_id WHERE j.status='pending' ORDER BY a.id",
+        )
+        .all()
+        .map((row) => row.phone);
+    assert.deepEqual(pending(), [phone, '1102', '1103']);
+    if (action === 'deactivate') sql.exec("UPDATE tenants SET active=0 WHERE id='a'");
+    else if (action === 'optout')
+      assert.equal(
+        (await first.owner(first.target, 'PATCH', { followup_opt_out: true })).status,
+        200,
+      );
+    else {
+      const change =
+        action === 'pause'
+          ? 'ai_enabled=0'
+          : action === 'waba'
+            ? "waba_id='80808'"
+            : 'connection_version=connection_version+1';
+      sql
+        .prepare('UPDATE channel_accounts SET ' + change + ' WHERE external_account_id=?')
+        .run(phone);
+    }
+    const expected = action === 'deactivate' ? [] : ['1102', '1103'];
+    assert.deepEqual(pending(), expected);
+    const sent: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      const number = String(url).split('/').at(-2)!;
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer token-' + number);
+      sent.push(number);
+      return Response.json({ messages: [{ id: 'wamid.' + number }] });
+    });
+    now += 120000;
+    await processFollowups(env, undefined, () => now);
+    await processFollowups(env, undefined, () => now);
+    assert.deepEqual(sent.sort(), expected);
+    assert.deepEqual(pending(), []);
+  });
+}

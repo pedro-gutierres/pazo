@@ -3,12 +3,11 @@ import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
 import { resolveTenantAccessToken } from '../../account';
-import { getActiveTenantWhatsApp } from '../whatsapp/whatsapp-accounts-repo';
+import { loadConversationConnection } from './connection';
 
 import {
   conversationForTenant,
   setChannelAiPaused,
-  channelAccountExternalId,
   saveHumanChannelOutbound,
 } from './channel-conversations-repo';
 export {
@@ -33,21 +32,22 @@ export async function sendChannelText(
   const conversation = await conversationForTenant(env.DB, tenantId, channel, conversationId);
   if (!conversation) throw new Error('Conversa não encontrada.');
   if (channel !== 'whatsapp') throw new Error('Transporte deste canal ainda indisponível.');
-  const tenant = await getActiveTenantWhatsApp(env.DB, tenantId);
-  if (tenant?.active !== 1) throw new Error('Atendimento indisponível.');
-  const accountId = await channelAccountExternalId(
-    env.DB,
+  const connection = await loadConversationConnection(env.DB, {
     tenantId,
-    conversation.channel_account_id,
-  );
+    conversationId,
+    channel: 'whatsapp',
+    expectedAccountId: conversation.channel_account_id,
+    requireConnected: false,
+  });
+  if (connection?.channel !== 'whatsapp') throw new Error('Atendimento indisponível.');
+  const whatsapp = connection.whatsapp;
+  const accountId = connection.externalAccountId;
   const recipient =
     conversation.wa_contact_bsuid ??
     conversation.wa_contact_phone ??
     conversation.external_contact_id;
-  const whatsapp = tenant.whatsapp;
   const connected = Boolean(
-    whatsapp &&
-      accountId === whatsapp.phone_number_id &&
+    connection.status === 'connected' &&
       whatsapp.health_status !== 'disconnected' &&
       (!whatsapp.connection_mode || whatsappContactPhone(recipient) || whatsappBsuid(recipient)),
   );
@@ -55,10 +55,10 @@ export async function sendChannelText(
   await setChannelAiPaused(env.DB, tenantId, channel, conversationId, true);
   let sentId: string | null = null;
   let warning: string | undefined;
-  if (whatsapp && connected && token) {
+  if (connected && token) {
     try {
       sentId = await observeWhatsAppSend(env, whatsapp, () =>
-        whatsappTransport.sendText(env, accountId!, token, recipient, text),
+        whatsappTransport.sendText(env, accountId, token, recipient, text),
       );
     } catch {
       warning = 'Mensagem salva no painel, mas o envio pelo WhatsApp falhou.';

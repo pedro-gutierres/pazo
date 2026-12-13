@@ -1,13 +1,31 @@
 import type { HomeNumberId, HomeStepId, PresetId } from '../shared/business-presets';
+import type { ReadinessIssue } from '../shared/readiness-contract';
+import type { CatalogPriceType } from '../shared/vertical-contract';
+
+export type HomeSuggestedOffer = {
+  key: string;
+  name: string;
+  category: string;
+  duration?: string;
+  price_type: CatalogPriceType;
+  return_after_days?: number;
+};
 
 /** Um passo da jornada do Início: feito ou não, e a tela que resolve. */
 export type HomeStep = {
   id: HomeStepId;
   done: boolean;
-  /** Aba do painel que resolve o passo (ex.: `servicos`, `conexoes/whatsapp`). */
+  /** Aba do painel que resolve o passo (ex.: `servicos`, `conexoes`). */
   tab: string;
   /** O dono pode seguir sem ele (ex.: sinal no orçamento). */
   optional?: boolean;
+  /** Item específico para abrir diretamente (ex.: primeiro serviço incompleto). */
+  itemId?: string;
+  /** Quantidade de itens ativos incompletos para completar em vez de sugerir adicionar. */
+  incompleteCount?: number;
+  /** Seção ou campo alvo tipado. */
+  section?: string;
+  field?: string;
 };
 
 export const HOME_PENDING_IDS = [
@@ -51,4 +69,12 @@ export type WorkspaceHome = {
   owner_questions: HomeOwnerQuestion[];
   /** Ajustes rápidos; vazio para quem não cuida do negócio. */
   quick_actions: HomeQuickAction[];
+  /** Pendências bloqueantes calculadas pela fonte única de prontidão. */
+  issues?: ReadinessIssue[];
+  /** Recomendações opcionais (nunca bloqueiam teste nem ativação). */
+  recommendations?: ReadinessIssue[];
+  /** Verdadeiro quando todos os canais estão pausados mas já há atendimento pronto para retomar. */
+  paused_ready?: boolean;
+  /** Sugestões do pacote de ramo ainda não adotadas no catálogo (nunca gravadas automaticamente). */
+  suggested_offers?: HomeSuggestedOffer[];
 };

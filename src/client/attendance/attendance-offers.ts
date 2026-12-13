@@ -1,3 +1,4 @@
+import { saveWithImpact } from './attendance-confirmation';
 import type {
   AttendanceSelection,
   AttendanceSelectionInput,
@@ -6,6 +7,7 @@ import type {
 import { catalogApi } from '../catalog/catalog-api';
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
+import { registerPendingEdit } from '../core/pending-edits';
 import { currentAccess } from '../core/state';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
@@ -33,18 +35,29 @@ export function attendanceOffersError() {
   return loadError?.workspace === ruleWorkspace() ? loadError.message : '';
 }
 
-function fetchSelection(workspace: string, selection?: AttendanceSelectionInput) {
+function fetchSelection(
+  workspace: string,
+  attendanceId = 'default',
+  selection?: AttendanceSelectionInput,
+) {
+  const url =
+    !selection && attendanceId && attendanceId !== 'default'
+      ? `${endpoint}?attendanceId=${encodeURIComponent(attendanceId)}`
+      : endpoint;
   return apiJson<AttendanceSelectionResponse>(
-    endpoint,
+    url,
     {
       headers: { 'X-Workspace-Slug': workspace, 'content-type': 'application/json' },
-      ...(selection ? { method: 'PUT', body: JSON.stringify(selection) } : {}),
+      ...(selection ? { method: 'PUT', body: JSON.stringify({ ...selection, attendanceId }) } : {}),
     },
     'Não consegui acessar as ofertas. Tente novamente.',
   );
 }
 
-export async function loadAttendanceOffers() {
+let activeOffersAttendanceId = 'default';
+
+export async function loadAttendanceOffers(attendanceId = activeOffersAttendanceId) {
+  activeOffersAttendanceId = attendanceId || 'default';
   const vertical = attendanceOffersVertical();
   if (!vertical) {
     if (currentAccess.value?.vertical === 'orders' || currentAccess.value?.vertical === 'quotes') {
@@ -61,11 +74,20 @@ export async function loadAttendanceOffers() {
   loadError = null;
   try {
     const [{ selection }, { items }] = await Promise.all([
-      fetchSelection(workspace),
+      fetchSelection(workspace, activeOffersAttendanceId),
       catalogApi.list(workspace),
     ]);
     if (!current()) return;
     if (selection && selection.vertical !== vertical) return;
+    const matchesVertical = (item: (typeof items)[number]) =>
+      vertical === 'agenda'
+        ? !item.kind || item.kind === 'service'
+        : item.kind === 'physical' || item.kind === 'digital';
+    const matching = items.filter(matchesVertical);
+    const active = matching.filter((item) => item.checked !== false);
+    const eligible = active.filter((item) => item.eligible);
+    const incomplete = active.filter((item) => !item.eligible);
+    const disabledCount = matching.length - active.length;
     const common = { updated_at: null, allow_catalog_actions: false };
     loaded = {
       workspace,
@@ -76,13 +98,10 @@ export async function loadAttendanceOffers() {
           (vertical === 'agenda'
             ? { ...common, vertical, service_ids: [] }
             : { ...common, vertical, products: [] }),
-        offers: items.filter(
-          (item) =>
-            item.eligible &&
-            (vertical === 'agenda'
-              ? !item.kind || item.kind === 'service'
-              : item.kind === 'physical' || item.kind === 'digital'),
-        ),
+        offers: eligible,
+        incompleteOffers: incomplete,
+        disabledOffersCount: disabledCount,
+        allOffers: matching,
         error: '',
         saving: false,
         dirty: false,
@@ -109,15 +128,20 @@ export function changeAttendanceOffers(selection: AttendanceSelection) {
   refreshAttendanceControls();
 }
 
-export async function saveAttendanceOffers() {
+export async function saveAttendanceOffers(): Promise<boolean> {
   const view = attendanceOffersView();
-  if (!view || view.saving || !view.dirty) return;
+  if (!view || view.saving || !view.dirty) return false;
   const workspace = ruleWorkspace();
   view.saving = true;
   refreshAttendanceControls();
   try {
-    const { selection } = await fetchSelection(workspace, view.selection);
-    if (attendanceOffersView() !== view || !selection) return;
+    const draft = view.selection;
+    const result = await saveWithImpact(
+      () => attendanceOffersView() === view && view.selection === draft,
+      (impactId) => fetchSelection(workspace, activeOffersAttendanceId, { ...draft, impactId }),
+    );
+    const selection = result?.selection;
+    if (attendanceOffersView() !== view || !selection) return false;
     Object.assign(view, {
       selection,
       dirty: false,
@@ -127,11 +151,30 @@ export async function saveAttendanceOffers() {
     if (attendanceOffersView() === view) await loadAttendancePreferences();
     if (attendanceOffersView() === view)
       showToast('Ofertas prontas. Revise os canais para ligar a IA.', 'emerald');
+    return true;
   } catch (error) {
     if (attendanceOffersView() === view)
       view.error = error instanceof Error ? error.message : 'Não consegui salvar as ofertas.';
+    return false;
   } finally {
     view.saving = false;
     if (attendanceOffersView() === view) refreshAttendanceControls();
   }
 }
+
+registerPendingEdit({
+  id: 'attendance-offers',
+  screenKey: 'atendimento',
+  sectionLabel: 'Ofertas do atendimento',
+  workspaceSlug: ruleWorkspace(),
+  isDirty: () => Boolean(attendanceOffersView()?.dirty),
+  isSaving: () => Boolean(attendanceOffersView()?.saving),
+  save: () => saveAttendanceOffers(),
+  discard: () => {
+    const view = attendanceOffersView();
+    if (!view) return;
+    view.dirty = false;
+    view.error = '';
+    void loadAttendanceOffers();
+  },
+});

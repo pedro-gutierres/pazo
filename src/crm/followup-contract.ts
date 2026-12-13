@@ -38,6 +38,9 @@ export interface FollowupRule {
 }
 
 export interface FollowupJob {
+  channel_account_id: number;
+  connection_version: number;
+  ai_version: number;
   id: string;
   tenant_id: string;
   conversation_id: string;

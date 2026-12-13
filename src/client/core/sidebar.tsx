@@ -12,7 +12,9 @@ import {
   toggleSidebarCollapse,
   toggleVerticalMenu,
 } from './navigation';
-import { isTeamMember, lastNavHash, selectNavigationTab } from './router';
+import { isTeamMember, selectNavigationTab } from './router';
+import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
+import { stopPolling } from './polling';
 import { dashboardContext } from './context';
 import {
   currentAccess,
@@ -54,6 +56,7 @@ type SidebarProps = {
   notice: string;
   settingsWarning: string;
   onTab: (tab: string) => void;
+  onLeaveWorkspace: (href: string) => void;
   onCollapse: () => void;
   onToggleMobile: (event: Event) => void;
   onCloseMobile: () => void;
@@ -166,6 +169,11 @@ function Sidebar(props: SidebarProps) {
             if (props.teamMember) {
               event.preventDefault();
               props.onTab('conversas');
+              return;
+            }
+            if (hasPendingEdits({ leavingWorkspace: true })) {
+              event.preventDefault();
+              props.onLeaveWorkspace(accountOverviewPath(props.userSlug));
             }
           }}
         >
@@ -178,6 +186,12 @@ function Sidebar(props: SidebarProps) {
             class="pz-nav-item"
             href={accountOverviewPath(props.userSlug)}
             title="Meus negócios"
+            onClick={(event) => {
+              if (hasPendingEdits({ leavingWorkspace: true })) {
+                event.preventDefault();
+                props.onLeaveWorkspace(accountOverviewPath(props.userSlug));
+              }
+            }}
           >
             <PazoIcon name="arrow-left" class="pz-nav-icon" />
             <span>Meus negócios</span>
@@ -238,7 +252,7 @@ function Sidebar(props: SidebarProps) {
             <PazoIcon name="menu" />
           </button>
           <span id="selectedMenuLabel" class="pz-page-title" aria-hidden="true">
-            {props.title}
+            {props.workspace.selected?.name || props.title}
           </span>
         </div>
       </aside>
@@ -286,13 +300,13 @@ export function mountSidebar() {
             sidebarWorkspaceOpen.value = !sidebarWorkspaceOpen.value;
           },
           select: (slug) => {
-            const view = document.body.dataset.view;
-            const sectionHash = view && view !== 'unavailable' ? lastNavHash : '';
-            navigateToWorkspace(slug, sectionHash);
+            // Troca pelo seletor é entrada genérica (sem carregar lastNavHash).
+            void navigateToWorkspace(slug);
           },
+          close: closeWorkspaceDropdown,
         }}
         zones={zones}
-        title={page?.title || (teamMember ? 'Conversas' : 'Atendimento')}
+        title={page?.title || (teamMember ? 'Conversas' : 'Início')}
         businessSubtitle={
           access ? template?.label || (access.modules?.health ? 'Saúde' : 'Negócio') : ''
         }
@@ -308,6 +322,13 @@ export function mountSidebar() {
         settingsWarning={sidebarSettingsWarning.value}
         onTab={(tab) => {
           void selectNavigationTab(tab);
+        }}
+        onLeaveWorkspace={(href) => {
+          void confirmPendingEdits({ leavingWorkspace: true }).then((ok) => {
+            if (!ok) return;
+            stopPolling();
+            location.assign(href);
+          });
         }}
         onCollapse={toggleSidebarCollapse}
         onToggleMobile={toggleVerticalMenu}

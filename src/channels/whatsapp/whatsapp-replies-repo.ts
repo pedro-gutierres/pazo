@@ -191,7 +191,9 @@ export async function beginReplyPart(
       AND c.channel=?7 AND EXISTS (
         SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id AND a.channel=c.channel
           AND a.external_account_id=?6 AND a.status='connected' AND a.ai_enabled=1
-          AND (?7='whatsapp' OR (a.connection_version=?8 AND a.id=?9))))`)
+          AND (?8 IS NULL OR a.connection_version=?8)
+          AND (?9 IS NULL OR a.id=?9)
+          AND (?11 IS NULL OR a.ai_version=?11)))`)
     .bind(
       job.conversationId,
       job.triggerMessageId,
@@ -200,9 +202,10 @@ export async function beginReplyPart(
       Date.now() + LEASE_MS,
       job.channel === 'instagram' ? job.externalAccountId : job.phoneNumberId,
       job.channel ?? 'whatsapp',
-      job.channel === 'instagram' ? job.connectionVersion : null,
-      job.channel === 'instagram' ? job.channelAccountId : null,
+      job.connectionVersion ?? null,
+      job.channelAccountId ?? null,
       catalogConfig ?? null,
+      job.aiVersion ?? null,
     )
     .run();
   return result.meta.changes > 0;

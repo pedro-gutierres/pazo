@@ -1,4 +1,8 @@
-import { resolveVerticalVocabulary, type VerticalId } from './vertical-contract';
+import {
+  resolveNicheTemplate,
+  resolveVerticalVocabulary,
+  type VerticalId,
+} from './vertical-contract';
 
 // Modelos de negócio (presets). Existem só no backend e no código do painel: o dono nunca vê nem
 // escolhe um modelo. O modelo é a única fonte da estrutura do negócio (motor principal, motores
@@ -201,6 +205,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'services', vertical: 'quotes' }],
     nicheTemplates: [
+      'service_provider',
       'tattoo',
       'renovation',
       'custom_furniture',
@@ -289,6 +294,15 @@ export function offerPageVocabulary(
   const recipe = BUSINESS_PRESETS[id];
   const entry = recipe.offerPages.find((candidate) => candidate.page === page);
   const vertical = recipe.offerPages.length === 1 || !entry ? recipe.vertical : entry.vertical;
+  const nicheOverride = resolveNicheTemplate(vertical, nicheTemplate ?? null)?.vocabularyOverride;
+  if (!nicheOverride?.catalogLabel) {
+    if (id === 'orders_retail' && page === 'products') {
+      return { label: 'Produtos', singular: 'produto', plural: 'produtos' };
+    }
+    if (id === 'consultive_leads' && page === 'services') {
+      return { label: 'Serviços', singular: 'serviço', plural: 'serviços' };
+    }
+  }
   const vocabulary = resolveVerticalVocabulary(vertical, nicheTemplate ?? null);
   return {
     label: vocabulary.catalogLabel,

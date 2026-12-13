@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import type { RuleSummary } from '../rules/contract';
 import { PRESET_IDS, type PresetId } from '../shared/business-presets';
 import type { NicheAnswers } from '../shared/niche-pack-contract';
+import type { ReadinessIssue } from '../shared/readiness-contract';
 import { GROWTH_ADDON_IDS, type GrowthAddonId, type VerticalId } from '../shared/vertical-contract';
 import type {
   BusinessOffering,
@@ -33,6 +34,12 @@ export interface WorkspaceCreateInput {
     /** Respostas às perguntas do ramo, já limpas pelo pacote. */
     niche_answers?: NicheAnswers;
   };
+  /** Chave de idempotência opcional (UUID gerado na criação curta). */
+  creation_request_id?: string;
+  /** Hash SHA-256 canônico do corpo inicial para detectar reutilização conflitante do requestId. */
+  creation_request_hash?: string;
+  /** Se falso, não cria pessoa titular automática (usado pela criação curta). */
+  seed_owner_person?: boolean;
 }
 
 export interface ScheduleDayInput {
@@ -84,11 +91,20 @@ export interface WorkspaceChannelAccess {
   can_operate: boolean;
   connected: boolean;
   account_label: string | null;
+  connection?: {
+    channelAccountId: number;
+    connectionVersion: number;
+    aiVersion: number;
+    attendanceId: string | null;
+    profileRevision: number | null;
+    bindingRevision: number | null;
+  };
   rule: RuleSummary | null;
   requires_catalog: boolean;
   can_simulate: boolean;
   requires_agenda: boolean;
   blockers: AttendanceBlocker[];
+  issues?: ReadinessIssue[];
   readiness: WorkspaceReadiness;
 }
 
@@ -97,6 +113,7 @@ export interface WorkspaceAccess {
   can_read_history: boolean;
   can_operate: boolean;
   readiness: WorkspaceReadiness;
+  issues?: ReadinessIssue[];
   preset_id: PresetId;
   vertical: VerticalId;
   niche_template?: string | null;

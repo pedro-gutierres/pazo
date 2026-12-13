@@ -70,11 +70,36 @@ test('Configurações indicam o campo com tipo inválido ou desconhecido sem alt
     [business, { workspace_name: null }, 'workspace_name'],
     [business, { health: 'sim' }, 'health'],
     [business, { tone: 'tecnico' }, 'tone'],
-    [whatsapp, { allow_catalog_actions: 'true' }, 'allow_catalog_actions'],
-    [whatsapp, { rule_id: 5 }, 'rule_id'],
-    [instagram, { confirmation: 1 }, 'confirmation'],
-    [instagram, { previous_rule_id: false }, 'previous_rule_id'],
-    [whatsapp, { response_delay_seconds: 180 }, 'response_delay_seconds'],
+    [
+      whatsapp,
+      { channelAccountId: 'abc', expectedRevision: null, typing_indicator: true },
+      'channelAccountId',
+    ],
+    [
+      whatsapp,
+      { channelAccountId: 1, expectedRevision: '1', typing_indicator: true },
+      'expectedRevision',
+    ],
+    [
+      whatsapp,
+      { channelAccountId: 1, expectedRevision: null, typing_indicator: 'sim' },
+      'typing_indicator',
+    ],
+    [
+      whatsapp,
+      { channelAccountId: 1, expectedRevision: null, typing_indicator: true, rule_id: 'r1' },
+      'rule_id',
+    ],
+    [
+      instagram,
+      {
+        channelAccountId: 1,
+        expectedRevision: null,
+        typing_indicator: true,
+        allow_catalog_actions: true,
+      },
+      'allow_catalog_actions',
+    ],
   ] as const) {
     const response = await owner.call('PATCH', route, body);
     assert.equal(response.status, 400, `${route} (${field})`);
@@ -131,7 +156,11 @@ test('Configurações mantêm as regras de negócio, a limpeza com null e o vín
   });
   assert.equal(badDays.status, 400);
   assert.deepEqual(await badDays.json(), { error: 'Dias ou horários inválidos.' });
-  const typing = await owner.call('PATCH', instagram, { typing_indicator: true });
+  const typing = await owner.call('PATCH', instagram, {
+    channelAccountId: 1,
+    expectedRevision: null,
+    typing_indicator: true,
+  });
   assert.equal(typing.status, 400);
   assert.deepEqual(await typing.json(), {
     error: 'O indicador de digitação está disponível no WhatsApp.',
@@ -153,16 +182,12 @@ test('Configurações mantêm as regras de negócio, a limpeza com null e o vín
   assert.equal(Object.hasOwn(savedConfig(), 'parking'), false);
   assert.equal(savedConfig().address, 'Rua Nova, 10');
 
-  const channel = await owner.call('PATCH', whatsapp, { allow_catalog_actions: true });
-  assert.equal(channel.status, 200);
-  assert.deepEqual(((await channel.json()) as { config: unknown }).config, {
-    allow_catalog_actions: true,
+  const missingConn = await owner.call('PATCH', whatsapp, {
+    channelAccountId: 999,
+    expectedRevision: null,
+    typing_indicator: true,
   });
-  const unlinked = await owner.call('PATCH', whatsapp, { rule_id: null, previous_rule_id: null });
-  assert.equal(unlinked.status, 200);
-  assert.deepEqual(((await unlinked.json()) as { config: unknown }).config, {
-    allow_catalog_actions: true,
-  });
+  assert.equal(missingConn.status, 404);
 });
 
 test('O domínio das Configurações confere o formato com o mesmo esquema da rota', async (t) => {

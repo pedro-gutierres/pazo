@@ -369,10 +369,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
     business_profile: JSON.stringify({
       business_name: 'Negócio real',
     }),
-    channels: {
-      instagram: { allow_catalog_actions: true },
-      whatsapp: { allow_catalog_actions: false },
-    },
+    account_settings: {},
     catalog: [
       {
         id: 'avaliacao',
@@ -412,7 +409,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
       [{ role: 'user', content: 'Quero o Kit Completo.' }],
       'instagram',
       undefined,
-      serviceRule,
+      { ...serviceRule, allow_catalog_actions: true },
     );
     assert.match(igReply.reply, /https:\/\/example\.test\/kit-1/);
   } finally {
@@ -431,7 +428,7 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
       [{ role: 'user', content: 'Quero o Kit Completo.' }],
       'whatsapp',
       undefined,
-      serviceRule,
+      { ...serviceRule, allow_catalog_actions: false },
     );
     assert.doesNotMatch(waReply.reply, /https:/);
   } finally {

@@ -668,7 +668,7 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     // Salvar sem o essencial aponta o que falta e não envia nada.
     await panelModule(window, 'business/business-page').saveBusinessConfig();
     assert.equal(saved.length, 0);
-    assert.match(status(), /falta informar seu nome e o que o negócio faz/);
+    assert.match(status(), /falta informar seu nome/);
 
     choose('wsSoloIdentityMode', 'brand');
     type('wsEditName', 'Workspace Principal');
@@ -1319,7 +1319,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       graph_version: 'v26.0',
     },
   };
-  const state = (connected: boolean) => ({
+  const state = (connected: boolean, accountId: number) => ({
     connected,
     ready: false,
     enabled: false,
@@ -1328,6 +1328,16 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     rule: null,
     requires_catalog: false,
     account_label: '',
+    connection: connected
+      ? {
+          channelAccountId: accountId,
+          connectionVersion: 0,
+          aiVersion: 0,
+          attendanceId: 'default',
+          profileRevision: 1,
+          bindingRevision: 1,
+        }
+      : undefined,
     blockers: ['rule', 'business_info'],
     readiness: { training: false },
   });
@@ -1336,7 +1346,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     can_prepare: true,
     can_read_history: true,
     setup: { has_offer: false, has_business_info: false },
-    channels: { whatsapp: state(false), instagram: state(true) },
+    channels: { whatsapp: state(false, 1), instagram: state(true, 2) },
     // Consultivo: o Funil é a tela principal e a Agenda vem junto para marcar a reunião.
     preset_id: 'consultive_leads',
     vertical: 'consultive',
@@ -1366,8 +1376,24 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         hours: '',
       },
     },
-    '/api/channels/whatsapp/config': { config: {} },
-    '/api/channels/instagram/config': { config: {} },
+    '/api/channels/whatsapp/config': {
+      config: { channelAccountId: 1, typing_indicator: false, revision: null },
+    },
+    '/api/channels/instagram/config': {
+      config: { channelAccountId: 2, typing_indicator: false, revision: null },
+    },
+    '/api/attendance/profiles': {
+      profiles: [
+        {
+          id: 'default',
+          name: 'Principal',
+          isDefault: true,
+          revision: 1,
+          allowCatalogActions: false,
+          ruleId: null,
+        },
+      ],
+    },
     '/api/rules': { rules: [] },
     '/api/business/profile': {
       business: { id: 'test', name: 'Negócio' },
@@ -1400,12 +1426,25 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       assert.equal(new window.Headers(options?.headers as any).get('X-Workspace-Slug'), 'test');
     if (path === '/api/workspace/operational') {
       if (!options?.body) {
-        const channel = new URL(String(input), window.location.origin).searchParams.get('channel');
-        return window.Response.json({ access, review: { channel, id: channel + '-review' } });
+        const accountId = Number(
+          new URL(String(input), window.location.origin).searchParams.get('channelAccountId'),
+        );
+        const channel = accountId === 2 ? 'instagram' : 'whatsapp';
+        const conn = access.channels[channel].connection;
+        return window.Response.json({
+          channelAccountId: accountId,
+          channel,
+          connectionVersion: conn?.connectionVersion ?? 0,
+          aiVersion: conn?.aiVersion ?? 0,
+          profile: { id: conn?.attendanceId ?? 'default', revision: conn?.profileRevision ?? 1 },
+          access,
+          review: { channel, channelAccountId: accountId, id: channel + '-review' },
+        });
       }
       const update = JSON.parse(String(options.body));
       activations.push(update);
-      const channel = access.channels[update.channel as 'whatsapp' | 'instagram'];
+      const channelName = update.channelAccountId === 2 ? 'instagram' : 'whatsapp';
+      const channel = access.channels[channelName];
       if (staleActivation) {
         Object.assign(channel, {
           connected: false,
@@ -1708,6 +1747,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       ready: true,
       blockers: [],
       account_label: '5511000000000',
+      connection: {
+        channelAccountId: 1,
+        connectionVersion: 0,
+        aiVersion: 0,
+        attendanceId: 'default',
+        profileRevision: 1,
+        bindingRevision: 1,
+      },
     });
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     panelModule(window, 'core/router').selectNavigationTab('ativacao');
@@ -1752,7 +1799,13 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     confirm().click();
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(activations, [
-      { enabled: true, channel: 'whatsapp', reviewId: 'whatsapp-review' },
+      {
+        channelAccountId: 1,
+        enabled: true,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
+        reviewId: 'whatsapp-review',
+      },
     ]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent, 'IA ativa');
 
@@ -1797,9 +1850,26 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     doc.getElementById('instagramOperationalButton')!.click();
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(activations, [
-      { enabled: true, channel: 'whatsapp', reviewId: 'whatsapp-review' },
-      { enabled: true, channel: 'instagram', reviewId: 'instagram-review' },
-      { enabled: false, channel: 'instagram' },
+      {
+        channelAccountId: 1,
+        enabled: true,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
+        reviewId: 'whatsapp-review',
+      },
+      {
+        channelAccountId: 2,
+        enabled: true,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
+        reviewId: 'instagram-review',
+      },
+      {
+        channelAccountId: 2,
+        enabled: false,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
+      },
     ]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent, 'IA ativa');
     assert.equal(doc.getElementById('instagramAttendanceStatus')!.textContent, 'IA pausada');
@@ -2680,7 +2750,7 @@ test('Dentro de um negócio, as telas da Conta abrem na própria Conta', async (
   }
 });
 
-test('Seletor troca de negócio mantendo a seção e o canal ativos', async () => {
+test('T01: Seletor troca de negócio para a entrada segura do papel sem carregar lastNavHash', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'consultorio'), [
     'public/js/inbox/core.js',
   ]);
@@ -2706,19 +2776,26 @@ test('Seletor troca de negócio mantendo a seção e o canal ativos', async () =
         workspaces: [
           { id: 'a', slug: 'consultorio', name: 'Consultório', role: 'owner' },
           { id: 'b', slug: 'estudio', name: 'Estúdio', role: 'member' },
+          { id: 'c', slug: 'filial', name: 'Filial', role: 'owner' },
         ],
       })) as any;
     await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
 
     const selector = doc.getElementById('sidebarWorkspaceBtn')!;
-    const target = doc.querySelector<HTMLButtonElement>(
+    const memberTarget = doc.querySelector<HTMLButtonElement>(
       '#sidebarWorkspacesList [data-workspace-slug="estudio"]',
+    )!;
+    const ownerTarget = doc.querySelector<HTMLButtonElement>(
+      '#sidebarWorkspacesList [data-workspace-slug="filial"]',
     )!;
     for (const tab of ['conversas', 'conversas/instagram', 'agenda', 'followup']) {
       panelModule(window, 'core/router').selectNavigationTab(tab);
       selector.click();
-      target.click();
-      assert.equal(destinations.at(-1), '/u_test/estudio#' + tab);
+      memberTarget.click();
+      assert.equal(destinations.at(-1), '/u_test/estudio#conversas');
+      selector.click();
+      ownerTarget.click();
+      assert.equal(destinations.at(-1), '/u_test/filial#inicio');
     }
     assert.equal(doc.getElementById('sidebarWsLabel')!.textContent, 'Consultório');
     assert.equal(selector.getAttribute('aria-expanded'), 'false');
@@ -3792,29 +3869,17 @@ test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o P
     flow.openBusinessCreation();
     assert.equal(title(), 'Com o que você trabalha?');
     flow.chooseCreationNiche('salon');
-    assert.equal(title(), 'Você vende produtos no salão também?');
-    flow.answerCreationStep(true);
-    flow.answerCreationStep(false);
-    flow.answerCreationStep(false);
-    assert.equal(title(), 'Como se chama o seu negócio?');
+    assert.equal(title(), 'Que nome seus clientes conhecem?');
     flow.changeCreationText('name', 'Studio Bela');
-    await flow.continueBusinessCreation();
-    flow.answerCreationStep('solo');
-    await flow.continueBusinessCreation();
-    assert.equal(title(), 'Quais são os seus horários?');
-    // Nada vai ao servidor antes do último passo: as respostas saem juntas, uma vez só.
+    // Nada vai ao servidor antes do último passo: o envio é único com requestId.
     assert.equal(sent.length, 0);
     await flow.continueBusinessCreation();
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.url, '/api/workspaces');
     assert.equal(sent[0]!.body.niche, 'salon');
     assert.equal(sent[0]!.body.name, 'Studio Bela');
-    assert.equal(sent[0]!.body.team_structure, 'solo');
-    assert.deepEqual(sent[0]!.body.answers, {
-      sells_products: true,
-      deposit: false,
-      walk_in: false,
-    });
+    assert.deepEqual(sent[0]!.body.answers, {});
+    assert.match(sent[0]!.body.requestId, /^[0-9a-f-]{36}$/i);
     assert.match(
       window.document.getElementById('businessCreationError')!.textContent!,
       /Free.*1 negócio ativo/,
@@ -3823,10 +3888,10 @@ test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o P
     assert.equal(plan.getAttribute('href'), '/u_test/dashboard#plan');
     assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
 
-    // Voltar devolve o passo anterior com o que já foi respondido.
+    // Voltar conserva o nome digitado e permite trocar o ramo.
     flow.backBusinessCreation();
-    flow.backBusinessCreation();
-    flow.backBusinessCreation();
+    assert.equal(title(), 'Com o que você trabalha?');
+    flow.chooseCreationNiche('aesthetics');
     assert.equal(
       (window.document.getElementById('businessCreationName') as HTMLInputElement).value,
       'Studio Bela',
@@ -3844,8 +3909,14 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
   ]);
   try {
     const requests: any[] = [];
-    const settings = { rule_id: null as string | null, allow_catalog_actions: false };
-    const instagramSettings = { ...settings };
+    const profileState = {
+      id: 'default',
+      name: 'Principal',
+      isDefault: true,
+      revision: 1,
+      ruleId: null as string | null,
+      allowCatalogActions: false,
+    };
     let hasFunnels = false;
     const funnels = [
       { id: 'vender', name: 'Venda', kind: 'sales', active: true },
@@ -3864,21 +3935,22 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     panelModule(window, 'core/state').currentAccess.value = workspace;
     window.fetch = (async (url: string, init?: RequestInit) => {
       if (url === '/api/onboarding') {
-        whatsapp.rule = funnels.find((funnel) => funnel.id === settings.rule_id)!;
+        whatsapp.rule = funnels.find((funnel) => funnel.id === profileState.ruleId)!;
         return window.Response.json({ access: workspace });
       }
-      if (init?.method === 'PATCH') {
-        const patch = JSON.parse(String(init.body));
-        requests.push(patch);
-        if ('rule_id' in patch) settings.rule_id = patch.rule_id;
-        if ('allow_catalog_actions' in patch)
-          settings.allow_catalog_actions = patch.allow_catalog_actions;
-        return window.Response.json({ success: true, config: settings });
+      if (init?.method === 'PUT' && url === '/api/attendance/profiles/default/rule') {
+        const body = JSON.parse(String(init.body));
+        requests.push(body);
+        profileState.ruleId = body.ruleId;
+        profileState.allowCatalogActions = body.allowCatalogActions === true;
+        profileState.revision++;
+        return window.Response.json({ profile: { ...profileState } });
+      }
+      if (url === '/api/attendance/profiles') {
+        return window.Response.json({ profiles: [{ ...profileState }] });
       }
       return window.Response.json(
-        url === '/api/rules'
-          ? { rules: hasFunnels ? funnels : [] }
-          : { config: url.includes('/instagram/') ? instagramSettings : settings },
+        url === '/api/rules' ? { rules: hasFunnels ? funnels : [] } : { config: {} },
       );
     }) as any;
     const field = (id: string) => window.document.getElementById(id) as any;
@@ -3898,8 +3970,7 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       /Sem funil vinculado|Crie uma regra para usar neste canal/,
     );
     hasFunnels = true;
-    settings.rule_id = 'vender';
-    instagramSettings.rule_id = 'vender';
+    profileState.ruleId = 'vender';
     await panelModule(window, 'attendance/attendance-channel-form').loadRuleChannels();
     assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions').checked, false);
@@ -3916,7 +3987,9 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       new window.Event('submit', { bubbles: true, cancelable: true }),
     );
     await window.happyDOM.whenAsyncComplete();
-    assert.deepEqual(requests, [{ allow_catalog_actions: true }]);
+    assert.deepEqual(requests, [
+      { ruleId: 'vender', allowCatalogActions: true, expectedRevision: 1 },
+    ]);
     assert.equal(field('channelRule').value, 'vender');
     assert.equal(field('allowCatalogActions-instagram').checked, false);
     assert.ok(field('channelRule').querySelector('option[value=inativo]'));
@@ -3944,8 +4017,8 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
     );
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(requests, [
-      { allow_catalog_actions: true },
-      { rule_id: 'suporte', previous_rule_id: 'vender' },
+      { ruleId: 'vender', allowCatalogActions: true, expectedRevision: 1 },
+      { ruleId: 'suporte', allowCatalogActions: true, expectedRevision: 2 },
     ]);
     assert.equal(field('allowCatalogActions').checked, true);
     assert.equal(field('whatsappSavedRule').hidden, false);
@@ -4006,9 +4079,23 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
             },
           ],
         });
+      if (path === '/api/attendance/profiles') {
+        return window.Response.json({
+          profiles: [
+            {
+              id: 'default',
+              name: 'Principal',
+              isDefault: true,
+              revision: 1,
+              allowCatalogActions: false,
+              ruleId: 'f1',
+            },
+          ],
+        });
+      }
       if (path === '/api/rules') return window.Response.json({ rules: [rule] });
       if (path === '/api/rules/f1') return window.Response.json({ rule });
-      return window.Response.json({ config: { rule_id: 'f1' } });
+      return window.Response.json({ config: {} });
     }) as any;
     for (const channel of ['whatsapp', 'instagram']) {
       panelModule(window, 'core/router').selectNavigationTab('ativacao', {
@@ -5618,11 +5705,37 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
     window.fetch = (async (url: string, init?: RequestInit) => {
       if (url === '/api/onboarding') return window.Response.json({ access: workspace });
       calls.push(url);
-      if (init?.method === 'PATCH') {
-        const patch = JSON.parse(String(init.body));
-        assert.equal(url, '/api/channels/instagram/config');
-        assert.deepEqual(patch, { rule_id: 'ig', previous_rule_id: null });
-        return window.Response.json({ config: patch });
+      if (init?.method === 'PUT' && url === '/api/attendance/profiles/default/rule') {
+        const body = JSON.parse(String(init.body));
+        assert.deepEqual(body, {
+          ruleId: 'ig',
+          allowCatalogActions: false,
+          expectedRevision: 1,
+        });
+        return window.Response.json({
+          profile: {
+            id: 'default',
+            name: 'Principal',
+            isDefault: true,
+            revision: 2,
+            allowCatalogActions: false,
+            ruleId: 'ig',
+          },
+        });
+      }
+      if (url === '/api/attendance/profiles') {
+        return window.Response.json({
+          profiles: [
+            {
+              id: 'default',
+              name: 'Principal',
+              isDefault: true,
+              revision: 1,
+              allowCatalogActions: false,
+              ruleId: null,
+            },
+          ],
+        });
       }
       if (url === '/api/business/config')
         return window.Response.json({ config: { business_name: 'Negócio' } });
@@ -5652,7 +5765,7 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
     );
     await window.happyDOM.whenAsyncComplete();
     assert.equal(calls.filter((url) => url === '/api/business/config').length, 1);
-    assert.equal(calls.filter((url) => url === '/api/channels/instagram/config').length, 2);
+    assert.equal(calls.filter((url) => url === '/api/attendance/profiles/default/rule').length, 1);
   } finally {
     await window.happyDOM.close();
   }
@@ -6824,11 +6937,8 @@ test('Telas sob demanda não têm <script> no painel e são baixadas pelo import
   assert.ok(INBOX_HTML.includes(assetPath('js/inbox/dashboard.js')));
 });
 
-test('workspaceSettingsMissing pede dados do perfil sem repetir perguntas do Catálogo e de Pessoas', () => {
-  assert.deepEqual(workspaceSettingsMissing({ business_name: '' }), [
-    'O que o negócio faz',
-    'Nome do negócio',
-  ]);
+test('workspaceSettingsMissing pede dados obrigatórios do perfil sem exigir descrição opcional', () => {
+  assert.deepEqual(workspaceSettingsMissing({ business_name: '' }), ['Nome do negócio']);
 
   const onlineSolo = {
     business_name: 'Ana Silva',

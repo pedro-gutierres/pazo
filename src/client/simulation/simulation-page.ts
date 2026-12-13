@@ -1,6 +1,6 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { registerSimulationHooks } from './simulation-hooks';
-import { currentAccess, currentUser } from '../core/state';
+import { activeAttendanceContext, currentAccess, currentUser } from '../core/state';
 import { businessAttendanceId } from '../../attendance/attendance-selection-contract';
 import { dashboardContext } from '../core/context';
 import { loadScreen } from '../core/screens';
@@ -237,7 +237,21 @@ if (root) {
     state.retry = false;
     state.error = '';
     render();
+    const connection = currentAccess.value?.channels[origin].connection;
+    const attendanceCtx = activeAttendanceContext.value;
+    const activeProfileId = attendanceCtx?.profileId ?? connection?.attendanceId ?? 'default';
+    const matchingBound = attendanceCtx?.boundAccounts.find((b) => b.channel === origin);
     const data = {
+      ...(!draftRule && ruleId === businessAttendanceId
+        ? {
+            attendanceId: activeProfileId,
+            ...(matchingBound
+              ? { channelAccountId: matchingBound.channelAccountId }
+              : !attendanceCtx && connection?.channelAccountId
+                ? { channelAccountId: connection.channelAccountId }
+                : {}),
+          }
+        : {}),
       ...(draftRule ? { draftRule } : { ruleId }),
       ...(returning ? { returningCustomer: true } : {}),
       ...(state.previousRequestId ? { previousRequestId: state.previousRequestId } : {}),
@@ -396,6 +410,7 @@ if (root) {
         : rules.find((rule) => rule.id === ruleId);
     const version = JSON.stringify([
       returning,
+      currentAccess.value?.channels[selectedChannel].connection,
       draftRule ?? (selected ? selected.id + ':' + selected.updated_at : ''),
     ]);
     const changed =

@@ -268,7 +268,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
         .bind(ws1Id)
         .first<{ n: number }>()
     )?.n,
-    1,
+    0,
   );
   assert.equal(
     (
@@ -731,11 +731,17 @@ test('Gestor accepted via team portal manages granted workspaces without billing
   assert.equal(invited.workspaceRole, 'admin');
   assert.equal(invited.canManageWorkspace, true);
   assert.equal(invited.canManageBilling, false);
+  const adminWa = connectWhatsAppFixture(db.sqlite, workspaceId, {
+    phone: '5511999991111',
+    aiEnabled: true,
+  });
   assert.equal(
     (
       await adminRequest('/api/workspace/operational', workspaceSlug, 'POST', {
-        channel: 'whatsapp',
+        channelAccountId: adminWa,
         enabled: false,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
       })
     ).status,
     200,

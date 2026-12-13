@@ -18,6 +18,7 @@ import {
   resolveAttendance,
   ruleMeeting,
   type AttendanceDefinition,
+  type RuleBehavior,
 } from '../rules';
 import { buildClaudeMessages, type ChatTurn, type ImageAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/types';
@@ -138,6 +139,7 @@ export interface AttendanceEngineInput {
   calendarBusy?: CalendarBusyPort;
   settings?: AttendanceSettings;
   promptSettings?: AttendanceSettings;
+  behaviorOverrides?: Partial<RuleBehavior>;
   promptRule?: AttendanceDefinition | null;
   modules: WorkspaceModules;
   allowCatalogActions: boolean;

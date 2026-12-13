@@ -240,6 +240,8 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
     Object.assign(newModal, {
       open: true,
       seq: ++newModalSeq,
+      senders: undefined,
+      channelAccountId: undefined,
       saving: false,
       fromInstagram: Boolean(conversationId && channel === 'instagram'),
       contactName: '',
@@ -255,6 +257,25 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
     });
     drawModals();
     refreshSlotCheck(true);
+    if (!conversationId && currentAccess.value?.channels.whatsapp.connected) {
+      const seq = newModal.seq;
+      void apiJson<{ connections: { id: number; label: string; status: string }[] }>(
+        '/api/connections?channel=whatsapp',
+      )
+        .then(({ connections }) => {
+          if (!newModal.open || newModal.seq !== seq) return;
+          newModal.senders = connections.filter((c) => c.status === 'connected');
+          if (newModal.senders.length === 1) newModal.channelAccountId = newModal.senders[0]?.id;
+          drawModals();
+        })
+        .catch(() => {
+          if (newModal.open && newModal.seq === seq)
+            showToast(
+              'Não consegui conferir os números. Reabra o horário para tentar de novo.',
+              'amber',
+            );
+        });
+    }
     if (conversationId) {
       void agendaHooks.loadProfessionals();
       void deps.loadAppointments();
@@ -319,6 +340,7 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
           notes: newModal.notes.trim(),
           professionalId,
           conversationId: appointmentConversationId,
+          channelAccountId: newModal.channelAccountId,
         }),
       });
       const data = await res.json();

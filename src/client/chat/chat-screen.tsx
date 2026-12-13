@@ -19,6 +19,7 @@ export type ChatActiveContact = {
   id: string;
   name: string;
   phone: string;
+  accountLabel?: string;
 };
 
 export type ChatAiUiState = {
@@ -45,6 +46,7 @@ export type ChatAiUiState = {
 export type ChatScreenState = {
   channel: SupportedChannel;
   channelReset: boolean;
+  accountFilter?: { selected: number | null; options: Array<{ id: number; label: string }> };
   search: string;
   totalCount: number;
   hasMore: boolean;
@@ -70,6 +72,7 @@ export type ChatScreenState = {
 
 export type ChatScreenActions = {
   onChannel: (channel: SupportedChannel) => void;
+  onAccountFilter?: (accountId: number | null) => void;
   onSearch: (query: string) => void;
   onSelect: (id: string) => void;
   onOpenContact: (contact: string) => void;
@@ -173,6 +176,27 @@ export function ChatScreen({
               <span>Instagram</span>
             </button>
           </fieldset>
+          {state.accountFilter &&
+            state.accountFilter.options.length > 1 &&
+            actions.onAccountFilter && (
+              <select
+                id="chatAccountFilter"
+                aria-label="Filtrar por conexão"
+                value={state.accountFilter.selected ?? ''}
+                onChange={(event) => {
+                  const raw = event.currentTarget.value;
+                  actions.onAccountFilter?.(raw ? Number(raw) : null);
+                }}
+                class={`${field} h-9 py-1 text-[13px]`}
+              >
+                <option value="">Todas as conexões</option>
+                {state.accountFilter.options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            )}
           <div class="relative">
             <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-pz-muted">
               <SearchIcon size={16} class="h-4 w-4" />
@@ -239,6 +263,11 @@ export function ChatScreen({
                 class="m-0 mt-0.5 truncate text-[12px] tabular-nums text-pz-muted"
               >
                 {headerPhone}
+                {state.active?.accountLabel && (
+                  <span data-chat-active-account class="ml-2 font-medium text-pz-ink">
+                    · Enviando por {state.active.accountLabel}
+                  </span>
+                )}
               </p>
             </div>
           </div>

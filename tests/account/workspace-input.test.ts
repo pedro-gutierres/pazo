@@ -52,7 +52,7 @@ async function workspaceFixture(t: TestContext) {
     niche: 'salon',
     name: 'Studio',
     answers: {},
-    team_structure: 'solo',
+    requestId: crypto.randomUUID(),
     ...overrides,
   });
   return {
@@ -76,9 +76,30 @@ test('Negócios indicam o campo com tipo inválido sem alterar o banco', async (
     ['POST', workspaces, { name: 'Clínica', preset_id: 'agenda_services' }, 'niche'],
     ['PATCH', settings, { name: null }, 'name'],
     ['PATCH', settings, { addons: 'crm' }, 'addons'],
-    ['POST', operational, { channel: 'whatsapp', enabled: 'false' }, 'enabled'],
-    ['POST', operational, { channel: 1, enabled: false }, 'channel'],
-    ['POST', operational, { channel: 'whatsapp', enabled: true, reviewId: 9 }, 'reviewId'],
+    [
+      'POST',
+      operational,
+      { channelAccountId: 1, enabled: 'false', expectedConnectionVersion: 0, expectedAiVersion: 0 },
+      'enabled',
+    ],
+    [
+      'POST',
+      operational,
+      { channelAccountId: '1', enabled: false, expectedConnectionVersion: 0, expectedAiVersion: 0 },
+      'channelAccountId',
+    ],
+    [
+      'POST',
+      operational,
+      {
+        channelAccountId: 1,
+        enabled: true,
+        expectedConnectionVersion: 0,
+        expectedAiVersion: 0,
+        reviewId: 9,
+      },
+      'reviewId',
+    ],
   ] as const) {
     const response = await call(method, route, body);
     assert.equal(response.status, 400, `${method} ${route} (${field})`);
@@ -128,12 +149,7 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
 
   const before = totalChanges();
   for (const [method, route, body, error] of [
-    [
-      'POST',
-      workspaces,
-      creation({ name: ' X ' }),
-      'O nome do negócio deve ter entre 2 e 120 caracteres.',
-    ],
+    ['POST', workspaces, creation({ name: ' X ' }), 'Confira o campo “name”.'],
     [
       'PATCH',
       settings,
@@ -143,10 +159,15 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
     [
       'POST',
       operational,
-      { channel: 'sms', enabled: true },
-      'Informe um canal e uma ação válidos.',
+      { channelAccountId: 0, enabled: true, expectedConnectionVersion: 0, expectedAiVersion: 0 },
+      'Confira o campo “channelAccountId”.',
     ],
-    ['POST', operational, { channel: 'whatsapp' }, 'Informe um canal e uma ação válidos.'],
+    [
+      'POST',
+      operational,
+      { channelAccountId: 1, expectedConnectionVersion: 0, expectedAiVersion: 0 },
+      'Confira o campo “enabled”.',
+    ],
   ] as const) {
     const response = await call(method, route, body);
     assert.equal(response.status, 400, `${method} ${route}`);
@@ -166,8 +187,16 @@ test('Negócios mantêm as regras de nome, módulos e ativação de canal', asyn
   // O modelo é travado na criação: a edição ignora qualquer tentativa de trocar.
   assert.equal(tenant().vertical, 'agenda');
 
-  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990000', aiEnabled: true });
-  const disabled = await call('POST', operational, { channel: 'whatsapp', enabled: false });
+  const accountId = connectWhatsAppFixture(db.sqlite, owner.id, {
+    phone: '5511999990000',
+    aiEnabled: true,
+  });
+  const disabled = await call('POST', operational, {
+    channelAccountId: accountId,
+    enabled: false,
+    expectedConnectionVersion: 0,
+    expectedAiVersion: 0,
+  });
   assert.equal(disabled.status, 200);
   assert.deepEqual(
     {

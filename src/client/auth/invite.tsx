@@ -10,7 +10,13 @@ type InviteData = {
   reason?: string;
   hasExistingAccount?: boolean;
   inviterName?: string;
-  invite?: { role?: string; email?: string; name?: string };
+  invite?: {
+    role?: string;
+    email?: string;
+    name?: string;
+    all_workspaces?: boolean;
+    workspaces?: Array<{ id: string; name: string; capabilities: string[] }>;
+  };
 };
 
 export function Invite({ teamName, inviteToken }: { teamName: string; inviteToken: string }) {
@@ -32,7 +38,9 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
           invalid.value =
             data.reason === 'expired'
               ? 'Este convite expirou. Peça ao administrador da equipe para reenviar o convite.'
-              : 'Este convite não foi encontrado ou já foi utilizado.';
+              : data.reason === 'scope_empty'
+                ? 'Os negócios deste convite não estão mais disponíveis. Peça um novo convite.'
+                : 'Este convite não foi encontrado ou já foi utilizado.';
           return;
         }
         invite.value = data;
@@ -132,8 +140,27 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
           onSubmit={accept}
         >
           <div id="inviteSummaryBox" class={pub.note}>
-            {invite.value &&
-              `${invite.value.inviterName || 'O titular'} convidou você como ${role}.`}
+            {invite.value && (
+              <>
+                <p class="m-0">
+                  {invite.value.inviterName || 'O titular'} convidou você como {role}.
+                </p>
+                {invite.value.invite?.all_workspaces && (
+                  <p class="m-0 mt-1 text-xs">
+                    Inclui todos os negócios da equipe, atuais e futuros.
+                  </p>
+                )}
+                {invite.value.invite?.workspaces && invite.value.invite.workspaces.length > 0 && (
+                  <ul class="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-xs">
+                    {invite.value.invite.workspaces.map((ws) => (
+                      <li key={ws.id}>
+                        <strong>{ws.name}:</strong> {ws.capabilities.join(' · ')}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
           </div>
           <label class={pub.field} for="inviteEmail">
             E-mail convidado

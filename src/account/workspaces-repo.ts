@@ -10,6 +10,7 @@ export type WorkspaceRow = {
   id: string;
   slug: string | null;
   name: string;
+  public_name?: string | null;
   preset_id: PresetId;
   vertical: VerticalId;
   niche_template: string | null;
@@ -49,6 +50,9 @@ export async function findSoleOwnedWorkspaceSlug(
   return row?.total === 1 ? row.slug : null;
 }
 
+// Só exibe telefone no cartão quando ele identifica o negócio sem ambiguidade.
+const uniqueNumber = `NOT EXISTS (SELECT 1 FROM whatsapp_accounts other WHERE other.tenant_id=t.id AND other.account_id<>w.account_id)`;
+
 export async function listOwnedWorkspaceRows(
   db: D1Database,
   ownerUserId: number,
@@ -56,14 +60,15 @@ export async function listOwnedWorkspaceRows(
   const { results } = await db
     .prepare(`
     SELECT
-      t.id, t.slug, t.name, t.preset_id, t.vertical, t.niche_template,
+      t.id, t.slug, t.name, json_extract(t.business_profile, '$.business_name') AS public_name,
+      t.preset_id, t.vertical, t.niche_template,
       ${businessAddonsJsonSql('t.id')} AS addons_json,
       ${activePeopleCountSql('t.id')} AS active_people_count,
       t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
       'owner' AS role,
       u.name AS owner_name, u.email AS owner_email
     FROM tenants t
-    LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
+    LEFT JOIN whatsapp_accounts w ON w.tenant_id=t.id AND ${uniqueNumber}
     LEFT JOIN users u ON u.id = t.owner_user_id
     WHERE t.owner_user_id = ?1 AND t.active = 1
     ORDER BY t.created_at DESC, t.id
@@ -82,7 +87,8 @@ export async function listTeamMemberWorkspaceRows(
   const { results } = await db
     .prepare(`
       SELECT
-        t.id, t.slug, t.name, t.preset_id, t.vertical, t.niche_template,
+        t.id, t.slug, t.name, json_extract(t.business_profile, '$.business_name') AS public_name,
+        t.preset_id, t.vertical, t.niche_template,
         ${businessAddonsJsonSql('t.id')} AS addons_json,
         ${activePeopleCountSql('t.id')} AS active_people_count,
         t.owner_user_id, w.phone_number_id, w.display_phone, t.created_at,
@@ -90,7 +96,7 @@ export async function listTeamMemberWorkspaceRows(
         u.name AS owner_name, u.email AS owner_email
       FROM tenants t
       JOIN team_members tm ON tm.team_id = ?2 AND tm.user_id = ?1
-      LEFT JOIN whatsapp_accounts w ON w.tenant_id = t.id
+      LEFT JOIN whatsapp_accounts w ON w.tenant_id=t.id AND ${uniqueNumber}
       LEFT JOIN users u ON u.id = t.owner_user_id
       WHERE t.owner_user_id = ?3 AND t.active = 1
         AND ${teamMemberHasWorkspaceSql('t', '?1', undefined, '?2')}
@@ -99,6 +105,36 @@ export async function listTeamMemberWorkspaceRows(
     .bind(userId, teamId, ownerUserId)
     .all<WorkspaceRow>();
   return results;
+}
+
+export interface ExistingCreationRequestRow {
+  id: string;
+  slug: string | null;
+  name: string;
+  preset_id: PresetId;
+  niche_template: string | null;
+  addons_json: string | null;
+  created_at: string;
+  active: number;
+  creation_request_hash: string | null;
+}
+
+export async function findWorkspaceByCreationRequest(
+  db: D1Database,
+  ownerUserId: number,
+  requestId: string,
+): Promise<ExistingCreationRequestRow | null> {
+  return db
+    .prepare(
+      `SELECT t.id, t.slug, t.name, t.preset_id, t.niche_template,
+              ${businessAddonsJsonSql('t.id')} AS addons_json,
+              t.created_at, t.active, t.creation_request_hash
+       FROM tenants t
+       WHERE t.owner_user_id = ?1 AND t.creation_request_id = ?2
+       LIMIT 1`,
+    )
+    .bind(ownerUserId, requestId)
+    .first<ExistingCreationRequestRow>();
 }
 
 export async function insertWorkspaceWithinPlanLimit(
@@ -113,14 +149,17 @@ export async function insertWorkspaceWithinPlanLimit(
     addons: readonly GrowthAddonId[];
     createdAt: string;
     ownerUserId: number;
+    creationRequestId?: string;
+    creationRequestHash?: string;
+    seedOwnerPerson?: boolean;
     extraStatements?: readonly D1PreparedStatement[];
   },
-): Promise<boolean> {
+): Promise<'created' | 'limit' | 'duplicate_request'> {
   const insertTenant = db
     .prepare(`
     INSERT INTO tenants (id,slug,name,contact_email,business_profile,preset_id,niche_template,
-      owner_user_id,created_at)
-    SELECT ?1,?2,?3,u.email,?4,?5,?6,u.id,?7
+      owner_user_id,created_at,creation_request_id,creation_request_hash)
+    SELECT ?1,?2,?3,u.email,?4,?5,?6,u.id,?7,?9,?10
     FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
     WHERE u.id=?8 AND u.active=1 AND (o.workspaces IS NULL OR
       (SELECT COUNT(*) FROM tenants WHERE owner_user_id=u.id AND active=1)<o.workspaces)
@@ -134,6 +173,8 @@ export async function insertWorkspaceWithinPlanLimit(
       params.nicheTemplate,
       params.createdAt,
       params.ownerUserId,
+      params.creationRequestId ?? null,
+      params.creationRequestHash ?? null,
     );
   const insertOwnerPerson = db
     .prepare(
@@ -151,12 +192,23 @@ export async function insertWorkspaceWithinPlanLimit(
   );
   const statements: D1PreparedStatement[] = [
     insertTenant,
-    insertOwnerPerson,
+    ...(params.seedOwnerPerson === false ? [] : [insertOwnerPerson]),
     ...(params.extraStatements ?? []),
     ...addonStatements,
   ];
-  const [created] = await db.batch(statements);
-  return Boolean(created?.meta.changes);
+  try {
+    const [created] = await db.batch(statements);
+    return created?.meta.changes ? 'created' : 'limit';
+  } catch (error) {
+    if (
+      params.creationRequestId &&
+      String(error).includes('UNIQUE constraint failed') &&
+      String(error).includes('creation_request_id')
+    ) {
+      return 'duplicate_request';
+    }
+    throw error;
+  }
 }
 
 /**
@@ -237,13 +289,22 @@ export async function setMonthlyResponsesLimit(
 }
 
 /**
- * Condição SQL de negócio vazio: sem item na oferta, sem canal conectado e sem conversa. Só um
- * negócio vazio pode ser montado de novo pelas perguntas de criação.
+ * Condição SQL de negócio vazio: sem item na oferta, sem pessoa/escala/agendamento,
+ * sem conexão/integração, sem regra de atendimento e sem conversa/pedido/orçamento.
+ * Linhas padrão automaticamente semeadas (agenda_config, orders_attendance, quotes_attendance)
+ * não contam como trabalho do usuário.
  */
 export function emptyWorkspaceSql(tenantColumn: string): string {
   return `NOT EXISTS (SELECT 1 FROM catalog_items WHERE tenant_id=${tenantColumn})
   AND NOT EXISTS (SELECT 1 FROM channel_accounts WHERE tenant_id=${tenantColumn})
-  AND NOT EXISTS (SELECT 1 FROM conversations WHERE tenant_id=${tenantColumn})`;
+  AND NOT EXISTS (SELECT 1 FROM conversations WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM business_people WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM agenda_schedules WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM appointments WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM integration_connections WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM rules WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM orders WHERE tenant_id=${tenantColumn})
+  AND NOT EXISTS (SELECT 1 FROM quotes WHERE tenant_id=${tenantColumn})`;
 }
 
 const EMPTY_WORKSPACE_SQL = emptyWorkspaceSql('tenants.id');

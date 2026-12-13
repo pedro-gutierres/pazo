@@ -1,3 +1,4 @@
+import { claimAgendaDelivery } from './agenda-delivery-repo';
 import { resolveTenantAccessToken } from '../account';
 import {
   observeWhatsAppSend,
@@ -26,7 +27,12 @@ import {
 // gostou e aceita, a IA registra; no prazo do serviço, o Pazo chama de volta. Nunca antes do
 // atendimento acontecer.
 
-type CanOperate = (env: Env, tenantId: string, requiresAgenda?: boolean) => Promise<boolean>;
+type CanOperate = (
+  env: Env,
+  tenantId: string,
+  requiresAgenda?: boolean,
+  accountId?: number | null,
+) => Promise<boolean>;
 const anyTenant: CanOperate = async () => true;
 
 /** Dia no fuso da Agenda (Brasília), AAAA-MM-DD. */
@@ -75,7 +81,7 @@ async function templateSender(
   if (!target) return null;
   const token = await resolveTenantAccessToken({ access_token_enc: row.access_token_enc }, env);
   if (!token) return null;
-  const key = `${row.tenant_id}:${name}`;
+  const key = `${row.tenant_id}:${target.waba}:${name}`;
   if (!ready.has(key)) ready.set(key, await pazoTemplateReady(env, target.waba, token, name));
   if (!ready.get(key)) return null;
   return async (params: string[]) => {
@@ -153,10 +159,11 @@ async function checkinOne(
     await insertReturn(env.DB, { ...base, status: 'canceled' });
     return 'canceled';
   }
-  if (!(await canOperate(env, row.tenant_id, true))) return 'skipped';
+  if (!(await canOperate(env, row.tenant_id, true, row.account_id))) return 'skipped';
   const send = await templateSender(env, row, 'pazo_pos_atendimento', ready);
   if (!send) return 'skipped';
   try {
+    if (!(await claimAgendaDelivery(env.DB, row, 'checkin'))) return 'skipped';
     await send([row.contact_name, row.service_name || 'seu atendimento']);
     await insertReturn(env.DB, {
       ...base,
@@ -210,10 +217,11 @@ async function remindOne(
     await markReturn(env.DB, row.tenant_id, row.id, 'canceled');
     return 'canceled';
   }
-  if (!(await canOperate(env, row.tenant_id, true))) return 'waiting';
+  if (!(await canOperate(env, row.tenant_id, true, row.account_id))) return 'waiting';
   const send = await templateSender(env, row, 'pazo_retorno', ready);
   if (!send) return 'waiting';
   try {
+    if (!(await claimAgendaDelivery(env.DB, row, 'reminder'))) return 'waiting';
     await send([row.contact_name, row.service_name || 'seu atendimento']);
     await markReturn(env.DB, row.tenant_id, row.id, 'reminded');
     return 'sent';

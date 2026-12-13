@@ -12,7 +12,7 @@ export type ChatChannel = import('../../shared/types').SupportedChannel;
 
 export type SidebarWorkspace = Pick<
   import('../../shared/types').WorkspaceSummary,
-  'id' | 'slug' | 'name' | 'is_owner' | 'role' | 'team_structure'
+  'id' | 'slug' | 'name' | 'public_name' | 'is_owner' | 'role' | 'team_structure'
 >;
 
 /** Negócios da conta, como `GET /api/workspaces` devolve. */
@@ -33,8 +33,18 @@ export function billingWorkspaceSlug(): string | null {
 const channel = signal<ChatChannel>('whatsapp');
 export const attendanceChannel = signal<ChatChannel>('whatsapp');
 export const activeChannel: ReadonlySignal<ChatChannel> = channel;
+/** Filtro de conexão específica em Conversas (`null` = todas as conexões do canal). */
+const channelAccount = signal<number | null>(null);
+export const activeChannelAccountId: ReadonlySignal<number | null> = channelAccount;
+export interface ActiveAttendanceContext {
+  workspace: string;
+  profileId: string;
+  boundAccounts: Array<{ channel: ChatChannel; channelAccountId: number }>;
+}
+/** Atendimento selecionado em Atendimento, lido pelo Simulador sem acoplar os dois módulos. */
+export const activeAttendanceContext = signal<ActiveAttendanceContext | null>(null);
 const revision = signal(0);
-/** Muda a cada troca de canal: respostas pedidas antes da troca são descartadas. */
+/** Muda a cada troca de canal ou conexão: respostas pedidas antes da troca são descartadas. */
 export const channelRevision: ReadonlySignal<number> = revision;
 
 export function setActiveChannel(next: ChatChannel) {
@@ -42,6 +52,15 @@ export function setActiveChannel(next: ChatChannel) {
   batch(() => {
     revision.value++;
     channel.value = next;
+    channelAccount.value = null;
+  });
+}
+
+export function setActiveChannelAccountId(next: number | null) {
+  if (next === channelAccount.value) return;
+  batch(() => {
+    revision.value++;
+    channelAccount.value = next;
   });
 }
 
@@ -100,6 +119,37 @@ export function workspaceTeamStructure(): 'solo' | 'team' | null {
 export function syncTeamStructure() {
   const next = workspaceTeamStructure();
   if (teamStructure.value !== next) teamStructure.value = next;
+}
+
+export const screenRevision = signal(0);
+
+/** Avança a revisão da tela atual para descartar respostas assíncronas tardias. */
+export function bumpScreenRevision(): number {
+  screenRevision.value += 1;
+  return screenRevision.value;
+}
+
+/** Limpa dados do negócio em memória ao sair da sessão ou perder acesso. */
+export function clearWorkspaceMemory() {
+  batch(() => {
+    screenRevision.value += 1;
+    currentConfig.value = null;
+    currentCatalog.value = [];
+    conversations.value = [];
+    channelAccount.value = null;
+    activeAttendanceContext.value = null;
+    activeConversationId.value = null;
+    activePhone.value = null;
+    activeAiPaused.value = false;
+    highestKnownMsgId.value = 0;
+    highestActiveMsgId.value = 0;
+    appointments.value = [];
+    professionals.value = [];
+    sidebarPendingAttendance.value = 0;
+    sidebarPendingPayments.value = 0;
+    sidebarOnboardingNotice.value = '';
+    sidebarSettingsWarning.value = '';
+  });
 }
 
 effect(() => {

@@ -1,3 +1,4 @@
+import { confirmSelection } from '../helpers/confirm-selection';
 import assert from 'node:assert/strict';
 import { createTestBusinessFor, testDefaultPreset } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
@@ -177,16 +178,19 @@ async function createRule(env: Env, cookie: string, name: string, definition: Ru
           service_ids: 'service_ids' in steps ? steps.service_ids : ['avaliacao'],
           delay_tolerance: 'delay_tolerance' in steps ? steps.delay_tolerance : undefined,
         };
-  const selected = await api(
-    env,
-    endpoint,
-    cookie,
-    {
-      ...offers,
-      updated_at: previous?.updated_at ?? null,
-      allow_catalog_actions: false,
-    },
-    'PUT',
+  const selected = await confirmSelection((impactId) =>
+    api(
+      env,
+      endpoint,
+      cookie,
+      {
+        ...offers,
+        impactId,
+        updated_at: previous?.updated_at ?? null,
+        allow_catalog_actions: false,
+      },
+      'PUT',
+    ),
   );
   assert.equal(selected.status, 200, await selected.clone().text());
   const common = '/api/attendance/settings';
@@ -567,7 +571,9 @@ for (const vertical of ['agenda', 'store'] as const) {
       allow_catalog_actions: false,
       ...(vertical === 'agenda' ? { service_ids: ['limpeza'] } : { products: [{ id: 'kit' }] }),
     };
-    const saved = await api(env, endpoint, ws.cookie, input, 'PUT');
+    const saved = await confirmSelection((impactId) =>
+      api(env, endpoint, ws.cookie, { ...input, impactId }, 'PUT'),
+    );
     assert.equal(saved.status, 200, await saved.clone().text());
     const { selection } = (await saved.json()) as {
       selection: { updated_at: string };
@@ -578,13 +584,21 @@ for (const vertical of ['agenda', 'store'] as const) {
     assert.equal(access.channels.whatsapp.rule.id, 'attendance:business');
     assert.deepEqual(access.channels.whatsapp.rule, access.channels.instagram.rule);
     assert.equal(access.channels.whatsapp.enabled, false);
-    const review = await api(env, '/api/workspace/operational?channel=whatsapp', ws.cookie);
+    const connection = access.channels.whatsapp.connection;
+    assert.ok(connection?.channelAccountId);
+    const review = await api(
+      env,
+      '/api/workspace/operational?channelAccountId=' + connection.channelAccountId,
+      ws.cookie,
+    );
     assert.equal(review.status, 200, await review.clone().text());
     const {
       review: { id },
     } = (await review.json()) as any;
     const enabled = await api(env, '/api/workspace/operational', ws.cookie, {
-      channel: 'whatsapp',
+      channelAccountId: connection.channelAccountId,
+      expectedAiVersion: connection.aiVersion,
+      expectedConnectionVersion: connection.connectionVersion,
       enabled: true,
       reviewId: id,
     });
@@ -723,7 +737,7 @@ test('Agenda usa a seleção compartilhada e recusa os contratos de regra por ca
   assert.equal(
     (await api(env, '/api/channels/whatsapp/config', ws.cookie, { rule_id: 'legacy' }, 'PATCH'))
       .status,
-    409,
+    400,
   );
   const endpoint = '/api/attendance/selection';
   const selection = {
@@ -737,7 +751,14 @@ test('Agenda usa a seleção compartilhada e recusa os contratos de regra por ca
       .status,
     400,
   );
-  assert.equal((await api(env, endpoint, ws.cookie, selection, 'PUT')).status, 200);
+  assert.equal(
+    (
+      await confirmSelection((impactId) =>
+        api(env, endpoint, ws.cookie, { ...selection, impactId }, 'PUT'),
+      )
+    ).status,
+    200,
+  );
   assert.equal((await api(env, endpoint, ws.cookie, selection, 'PUT')).status, 409);
   const { access } = (await (await api(env, '/api/onboarding', ws.cookie)).json()) as any;
   assert.equal(access.channels.whatsapp.rule.id, 'attendance:business');
@@ -2117,11 +2138,40 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
   assert.equal(soloSchedulePatch.status, 200);
   const soloScheduleData = (await soloSchedulePatch.json()) as {
     success: boolean;
-    solo_professional_id: number;
     config: BotConfig;
+    profileRevision?: string;
   };
   assert.equal(soloScheduleData.success, true);
-  assert.ok(soloScheduleData.solo_professional_id > 0);
+  assert.ok(soloScheduleData.profileRevision, 'PATCH devolve profileRevision');
+
+  // Escala do profissional é salva explicitamente via /api/professionals (sem syncSoloProfessional implícito)
+  const listProsRes = await api(env, '/api/professionals', ws.cookie);
+  const listProsData = (await listProsRes.json()) as { professionals: Array<{ id: number }> };
+  const soloProfId = listProsData.professionals[0]?.id;
+  assert.ok(soloProfId && soloProfId > 0);
+  const updateProfSchedule = await api(
+    env,
+    '/api/professionals',
+    ws.cookie,
+    {
+      id: soloProfId,
+      workingDays: [1, 2, 3, 4, 5, 6],
+      startHour: '09:00',
+      endHour: '18:00',
+      breakStart: '12:00',
+      breakEnd: '13:00',
+      dailyHoursJson: JSON.stringify({
+        1: { start: '09:00', end: '18:00' },
+        2: { start: '09:00', end: '18:00' },
+        3: { start: '09:00', end: '18:00' },
+        4: { start: '09:00', end: '18:00' },
+        5: { start: '09:00', end: '18:00' },
+        6: { start: '08:00', end: '12:00' },
+      }),
+    },
+    'PATCH',
+  );
+  assert.equal(updateProfSchedule.status, 200);
 
   // Conflito respeita horário específico de sábado (2030-09-07 é sábado): 10:00 ok, 13:00 fora do expediente!
   const satOk = await checkAppointmentConflict(
@@ -2130,7 +2180,7 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
     '2030-09-07 10:00',
     '1h',
     undefined,
-    soloScheduleData.solo_professional_id,
+    soloProfId,
   );
   assert.equal(satOk.conflict, false);
   const satLate = await checkAppointmentConflict(
@@ -2139,7 +2189,7 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
     '2030-09-07 13:00',
     '1h',
     undefined,
-    soloScheduleData.solo_professional_id,
+    soloProfId,
   );
   assert.equal(satLate.conflict, true);
   assert.match(satLate.reason || '', /08:00 às 12:00/);
@@ -2150,7 +2200,7 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
     '2030-09-09 12:15',
     '30 min',
     undefined,
-    soloScheduleData.solo_professional_id,
+    soloProfId,
   );
   assert.equal(monLunch.conflict, true);
   assert.match(monLunch.reason || '', /12:00 às 13:00/);
@@ -2594,11 +2644,16 @@ test('Falha no indicador de leitura não interfere no envio e não repete por lo
     behavior: immediate,
   });
   await setChannelFunnel(db, ws.id, 'whatsapp', { rule_id: rule.id });
+  const accountId = (
+    db.sqlite
+      .prepare("SELECT id FROM channel_accounts WHERE tenant_id=? AND channel='whatsapp'")
+      .get(ws.id) as { id: number }
+  ).id;
   const enabled = await api(
     env,
     '/api/channels/whatsapp/config',
     ws.cookie,
-    { typing_indicator: true },
+    { channelAccountId: accountId, expectedRevision: null, typing_indicator: true },
     'PATCH',
   );
   assert.equal(enabled.status, 200);

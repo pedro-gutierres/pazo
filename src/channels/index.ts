@@ -5,19 +5,21 @@ export { whatsAppReviewDemo, sendWhatsAppReviewDemo } from './whatsapp/whatsapp-
 export type { SupportedChannel } from './core/channels';
 export { isSupportedChannel } from './core/channels';
 
-export { channelConfig, validateChannelPatch, validateConfigPatch } from './core/config';
+export { accountChannelConfig, validateChannelPatch, validateConfigPatch } from './core/config';
 export {
   channelSettingsJsonSql,
   ConfigChangedError,
-  getChannelSettings,
+  getAccountChannelSettings,
   parseChannelSettings,
-  patchChannelConfig,
+  patchAccountChannelSettings,
 } from './core/channel-settings-repo';
 
 export {
   disconnectWhatsApp,
   findWhatsAppAccountByPhone,
+  listConnectedWhatsAppAccounts,
   loadWhatsAppAccount,
+  loadWhatsAppAccountById,
   parseWhatsAppAccount,
   whatsappAccountJsonSql,
 } from './whatsapp/whatsapp-accounts-repo';
@@ -45,15 +47,20 @@ export {
 } from './core/channel-conversations-repo';
 
 export {
+  resolveInboundConnection,
+  loadConnection,
+  loadConversationConnection,
+  listConnectionSummaries,
+  type ResolvedChannelConnection,
+  type ConnectionSummary,
+} from './core/connection';
+export { channelAccountIdParam, connectionChannelQuery } from './core/connection-contract';
+
+export {
   whatsappConversation,
-  isAiPaused,
-  getInboundMessageByWaId,
-  updateInboundMessageMediaAndBody,
   getMessageMediaForTenant,
   getInstagramAttachmentForTenant,
-  loadHistory,
   saveOutbound,
-  markAnswered,
   outboundMessageStatement,
 } from './core/conversations-repo';
 
@@ -163,7 +170,12 @@ export {
   finishWhatsAppSignup,
   revealWhatsAppPin,
 } from './whatsapp/whatsapp-signup';
-export { registrationPinBody, whatsappSignupBody } from './whatsapp/whatsapp-signup-contract';
+export {
+  registrationPinBody,
+  whatsappDisconnectBody,
+  whatsappSignupBody,
+  whatsappSignupStartBody,
+} from './whatsapp/whatsapp-signup-contract';
 
 export type {
   InboundRow,
@@ -214,7 +226,9 @@ export type { InstagramLinkedPage } from './instagram/instagram';
 
 export type { InstagramAccount } from './instagram/instagram-accounts-repo';
 export {
+  instagramAccountById,
   instagramAccountForWorkspace,
+  listInstagramAccountsForWorkspace,
   connectedInstagramForConversation,
   connectedInstagramByExternalId,
   instagramConnectionMatches,

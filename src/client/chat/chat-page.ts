@@ -33,9 +33,11 @@ import { dashboardContext } from '../core/context';
 import { showToast } from '../core/feedback';
 import { reportError } from '../core/report';
 import { selectNavigationTab } from '../core/router';
+import { apiFetch } from '../core/fetch';
 import {
   activeAiPaused,
   activeChannel,
+  activeChannelAccountId,
   activeConversationId,
   activePhone,
   channelRevision,
@@ -44,6 +46,7 @@ import {
   highestActiveMsgId,
   highestKnownMsgId,
   setActiveChannel,
+  setActiveChannelAccountId,
 } from '../core/state';
 import type { CrmDetail, FollowupDetail } from '../crm/crm-shared';
 import { applyCommercialLocks } from '../onboarding/onboarding-page';
@@ -129,9 +132,38 @@ function resetChatChannel(channel: SupportedChannel) {
   draw();
 }
 
+let accountsLoadedWorkspace: string | undefined;
+
+async function ensureChatConnections() {
+  const workspace = dashboardContext?.workspaceSlug;
+  if (accountsLoadedWorkspace === workspace) return;
+  accountsLoadedWorkspace = workspace;
+  try {
+    const res = await apiFetch('/api/connections');
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      connections?: Array<{
+        id: number;
+        channel: SupportedChannel;
+        label: string;
+        status: string;
+      }>;
+    };
+    if (workspace !== dashboardContext?.workspaceSlug) return;
+    ui.channelAccounts = (data.connections ?? [])
+      .filter((c) => c.status === 'connected')
+      .map(({ id, channel, label }) => ({ id, channel, label }));
+    draw();
+  } catch {
+    // Mantém lista sem filtro por conexão se /api/connections não responder.
+  }
+}
+
 export async function loadConversations(isAutoRefresh = false, more = false) {
+  void ensureChatConnections();
   const query = ui.search.trim().toLowerCase();
   const workspace = dashboardContext?.workspaceSlug;
+  const accountId = activeChannelAccountId.value;
   const sameList = query === listQuery && workspace === listWorkspace;
   const cursor = more && sameList ? nextCursor : null;
   if (more && !cursor) return;
@@ -139,7 +171,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
   const channel = activeChatChannel();
   const revision = channelRevision.value;
   try {
-    const res = await chatApi.list(channel, query, cursor ?? undefined);
+    const res = await chatApi.list(channel, query, cursor ?? undefined, accountId);
     const data = await res.json();
     if (request !== listRequest || revision !== channelRevision.value) return;
     if (query !== ui.search.trim().toLowerCase() || workspace !== dashboardContext?.workspaceSlug)
@@ -382,6 +414,15 @@ const actions: ChatScreenActions = {
     if (!select || select.value === channel) return;
     select.value = channel;
     select.dispatchEvent(new Event('change'));
+  },
+  onAccountFilter: (accountId) => {
+    setActiveChannelAccountId(accountId);
+    nextCursor = null;
+    loadedAdditionalPages = false;
+    conversations.value = [];
+    ui.listStatus = 'loading';
+    draw();
+    void loadConversations();
   },
   onSearch: handleSearchInput,
   onSelect: (id) => void selectChat(id),

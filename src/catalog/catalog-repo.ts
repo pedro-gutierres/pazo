@@ -41,6 +41,7 @@ interface CatalogItemRow {
   product_payment_instructions: string | null;
   fulfillment: string | null;
   questions_json: string | null;
+  suggestion_key?: string | null;
   revision?: string;
 }
 
@@ -56,6 +57,7 @@ export function catalogItemsJsonSql(tenantExpr: string) {
     'checkout_url',spd.checkout_url,'no_checkout_url',spd.no_checkout_url,
     'product_payment_instructions',spd.payment_instructions,'fulfillment',spd.fulfillment,
     'questions_json',qsd.questions_json,
+    'suggestion_key',c.suggestion_key,
     'revision',c.revision
   ) ORDER BY c.position, c.id)
   FROM catalog_items c
@@ -117,6 +119,7 @@ export function parseCatalogItems(json: unknown): StoredCatalogItem[] {
       ...(row.questions_json != null
         ? { questions: JSON.parse(row.questions_json) as string[] }
         : {}),
+      ...(row.suggestion_key != null ? { suggestion_key: row.suggestion_key } : {}),
     };
   });
 }
@@ -187,6 +190,7 @@ function commonItemColumnValues(item: StoredCatalogItem) {
     priceCents,
     item.currency ?? null,
     priceType,
+    item.suggestion_key ?? null,
   ];
 }
 
@@ -203,6 +207,7 @@ export async function writeCatalog(
   rejectReferenced: boolean,
   buildDetailStatements?: CatalogDetailStatementsBuilder,
   referencingSql = '',
+  review?: { guard: D1PreparedStatement; pause?: D1PreparedStatement },
 ) {
   const itemId = action.kind === 'delete' ? action.itemId : action.item.id;
   const revision = crypto.randomUUID();
@@ -225,11 +230,11 @@ export async function writeCatalog(
       ? db
           .prepare(`INSERT INTO catalog_items(
               id,tenant_id,vertical,kind,name,category,note,photo_media_id,available,
-              price_cents,currency,price_type,position,revision,updated_at
+              price_cents,currency,price_type,suggestion_key,position,revision,updated_at
             )
-            SELECT ?2,?1,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,
+            SELECT ?2,?1,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,
               COALESCE((SELECT max(position)+1 FROM catalog_items WHERE tenant_id=?1),0),
-              ?16,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+              ?17,strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE ${guard}`)
           .bind(
             tenant.id,
@@ -244,8 +249,8 @@ export async function writeCatalog(
         ? db
             .prepare(`UPDATE catalog_items SET
                 vertical=?6,kind=?7,name=?8,category=?9,note=?10,photo_media_id=?11,
-                available=?12,price_cents=?13,currency=?14,price_type=?15,
-                revision=?16,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                available=?12,price_cents=?13,currency=?14,price_type=?15,suggestion_key=?16,
+                revision=?17,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
               WHERE tenant_id=?1 AND id=?2 AND ${guard}`)
             .bind(
               tenant.id,
@@ -298,10 +303,21 @@ export async function writeCatalog(
     ];
   });
 
-  const statements = [primary, ...detailStatements, ...scopeUpdates];
+  const statements = [
+    primary,
+    ...(review?.pause ? [review.pause] : []),
+    ...detailStatements,
+    ...scopeUpdates,
+  ];
   if (scopeUpdates.length) statements.push(refreshAgendaAfterProfessionalChange(db, tenant.id));
-  const [saved] = await db.batch(statements);
-  return (saved?.meta.changes ?? 0) > 0;
+  if (review) statements.unshift(review.guard);
+  try {
+    const result = await db.batch(statements);
+    return (result[review ? 1 : 0]?.meta.changes ?? 0) > 0;
+  } catch (error) {
+    if (String(error).includes('ATTENDANCE_EDIT_CONFLICT')) return false;
+    throw error;
+  }
 }
 
 export interface SeedCatalogItem {

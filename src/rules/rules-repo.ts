@@ -6,12 +6,15 @@ import {
   serviceIds,
 } from '../catalog';
 import { listProfessionals } from '../agenda';
-import { pauseChannelAiAfterStatement } from '../attendance';
-import { channelConfig, type SupportedChannel } from '../channels';
-import { allRuleClosersActiveSql, channelRuleIdSql } from './consultive-channel-repo';
+import { assertAttendanceConditionStatement, pauseAccountIdsStatement } from '../attendance';
+import {
+  allRuleClosersActiveSql,
+  profileRuleIdSql,
+  readConsultiveProfileRule,
+  unlinkRuleFromProfilesStatement,
+} from './consultive-channel-repo';
 import { attendanceFormKind, type RuleSummary, type ResolvedRule } from './contract';
 import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
-import type { ChannelAttendanceConfig } from '../shared/types';
 
 type RuleRow = Omit<RuleSummary, 'kind'> & {
   steps_json: string;
@@ -85,34 +88,16 @@ export async function findRule(db: D1Database, tenantId: string, id: string) {
   return rule;
 }
 
-export async function loadChannelRule(
+export async function loadConsultiveRuleForProfile(
   db: D1Database,
   tenantId: string,
-  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>,
-  channel: SupportedChannel,
+  attendanceId = 'default',
 ) {
-  const id = channelConfig(channels, channel).rule_id;
-  if (!id) return null;
-  return findRule(db, tenantId, id);
-}
-
-export async function loadWorkspaceRules(
-  db: D1Database,
-  tenantId: string,
-  channels: Partial<Record<SupportedChannel, ChannelAttendanceConfig>>,
-) {
-  const whatsapp = channelConfig(channels, 'whatsapp').rule_id;
-  const instagram = channelConfig(channels, 'instagram').rule_id;
-  if (!whatsapp && !instagram) return { whatsapp: null, instagram: null };
-  const first = whatsapp ? findRule(db, tenantId, whatsapp) : Promise.resolve(null);
-  const second =
-    instagram === whatsapp
-      ? first
-      : instagram
-        ? findRule(db, tenantId, instagram)
-        : Promise.resolve(null);
-  const [wa, ig] = await Promise.all([first, second]);
-  return { whatsapp: wa, instagram: ig };
+  const binding = await readConsultiveProfileRule(db, tenantId, attendanceId);
+  if (!binding) return null;
+  const rule = await findRule(db, tenantId, binding.rule_id);
+  if (!rule) return null;
+  return { ...rule, allow_catalog_actions: binding.allow_catalog_actions };
 }
 
 export async function createRule(
@@ -161,16 +146,16 @@ export function ruleVersion(previous?: string) {
 }
 
 export const ruleCanScheduleSql = (options: {
-  channel: string;
+  attendanceId: string;
   tenant: string;
   id: string;
   version: string;
   service?: string;
   professional?: string;
 }) => {
-  const { channel, tenant, id, version, service, professional } = options;
+  const { attendanceId, tenant, id, version, service, professional } = options;
   return `EXISTS (SELECT 1 FROM rules r WHERE r.tenant_id=${tenant}.id AND r.id=${id} AND r.updated_at=${version}
-    AND r.id=${channelRuleIdSql(channel, `${tenant}.id`)}
+    AND r.id=${profileRuleIdSql(attendanceId, `${tenant}.id`)}
     AND ${meetingModeSql}
         AND json_type(r.steps_json,'$.service_id')='text'
         AND json_type(r.steps_json,'$.professional_ids')='array'
@@ -183,8 +168,8 @@ export const ruleCanScheduleSql = (options: {
 type AttendanceSnapshotValues = readonly unknown[];
 
 /**
- * Exclui a regra, desvincula dos canais que a usam e pausa a IA desses canais, só se a
- * versão da regra e o estado do atendimento não mudaram desde a confirmação.
+ * Exclui a regra, desvincula dos atendimentos que a usam e pausa a IA das contas afetadas,
+ * só se a versão da regra e o estado do atendimento não mudaram desde a confirmação.
  */
 export async function deleteRuleAndUnlink(
   db: D1Database,
@@ -192,26 +177,35 @@ export async function deleteRuleAndUnlink(
   previous: Pick<ResolvedRule, 'id' | 'updated_at'>,
   snapshot: AttendanceSnapshotValues,
   snapshotSql: string,
-  channels: { whatsapp: boolean; instagram: boolean },
+  pauseAccountIds: readonly number[],
 ) {
-  const deleted = db
-    .prepare(`DELETE FROM rules WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
-      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND ${snapshotSql})`)
-    .bind(tenantId, previous.id, previous.updated_at, ...snapshot);
-  const statements = [deleted];
-  if (channels.whatsapp || channels.instagram)
-    statements.push(
-      pauseChannelAiAfterStatement(db, tenantId, {
-        whatsapp: channels.whatsapp,
-        instagram: channels.instagram ? 'all' : null,
-      }),
-    );
-  const [result] = await db.batch(statements);
-  return (result?.meta.changes ?? 0) > 0;
+  const guard = assertAttendanceConditionStatement(
+    db,
+    `EXISTS (SELECT 1 FROM rules r JOIN tenants t ON t.id=r.tenant_id
+      WHERE r.tenant_id=?1 AND r.id=?2 AND r.updated_at=?3 AND ${snapshotSql})`,
+    [tenantId, previous.id, previous.updated_at, ...snapshot],
+  );
+  const statements: D1PreparedStatement[] = [
+    guard,
+    unlinkRuleFromProfilesStatement(db, tenantId, previous.id),
+    db
+      .prepare(`DELETE FROM rules WHERE tenant_id=?1 AND id=?2 AND updated_at=?3`)
+      .bind(tenantId, previous.id, previous.updated_at),
+  ];
+  if (pauseAccountIds.length > 0) {
+    statements.push(pauseAccountIdsStatement(db, tenantId, pauseAccountIds, false));
+  }
+  try {
+    const results = await db.batch(statements);
+    return (results[2]?.meta.changes ?? 0) > 0;
+  } catch (error) {
+    if (String(error).includes('ATTENDANCE_EDIT_CONFLICT')) return false;
+    throw error;
+  }
 }
 
 /**
- * Salva a regra editada e pausa a IA dos canais afetados, só se a versão da regra e o estado
+ * Salva a regra editada e pausa a IA das contas afetadas, só se a versão da regra e o estado
  * do atendimento não mudaram desde a confirmação.
  */
 export async function updateRuleAndPause(
@@ -223,11 +217,10 @@ export async function updateRuleAndPause(
   snapshotSql: string,
   options: {
     stepsChanged: boolean;
-    pauseWhatsApp: boolean;
-    pauseInstagramAccountId: number | null;
+    pauseAccountIds: readonly number[];
   },
 ) {
-  const statements = [
+  const statements: D1PreparedStatement[] = [
     db
       .prepare(`UPDATE rules SET name=?4,steps_json=?5,updated_at=?6,behavior_json=?7
         WHERE tenant_id=?1 AND id=?2 AND updated_at=?3
@@ -244,13 +237,9 @@ export async function updateRuleAndPause(
         ...snapshot,
       ),
   ];
-  if (options.pauseWhatsApp || options.pauseInstagramAccountId !== null)
-    statements.push(
-      pauseChannelAiAfterStatement(db, tenantId, {
-        whatsapp: options.pauseWhatsApp,
-        instagram: options.pauseInstagramAccountId,
-      }),
-    );
+  if (options.pauseAccountIds.length > 0) {
+    statements.push(pauseAccountIdsStatement(db, tenantId, options.pauseAccountIds, true));
+  }
   const [result] = await db.batch(statements);
   return (result?.meta.changes ?? 0) > 0;
 }

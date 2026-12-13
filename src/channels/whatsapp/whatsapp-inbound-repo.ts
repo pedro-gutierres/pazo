@@ -31,6 +31,7 @@ export async function recordWhatsAppInbound(
   scheduledFor: number,
   eligible: boolean,
   activationVersion: number,
+  connectionVersion?: number,
 ) {
   const now = Date.now();
   const occurredAt = new Date(
@@ -43,6 +44,7 @@ export async function recordWhatsAppInbound(
     job.timestamp * 1000 <= now
       ? new Date(job.timestamp * 1000).toISOString()
       : null;
+  const expectedVersion = job.connectionVersion ?? connectionVersion ?? null;
   await db.batch([
     db
       .prepare(`INSERT OR IGNORE INTO messages
@@ -57,7 +59,8 @@ export async function recordWhatsAppInbound(
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
         JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
       WHERE c.id=?1 AND t.active=1 AND a.channel='whatsapp' AND a.status='connected'
-        AND a.external_account_id=?7`)
+        AND a.external_account_id=?7 AND a.id=?14
+        AND (?15 IS NULL OR a.connection_version=?15)`)
       .bind(
         conversation.id,
         job.contactName ?? null,
@@ -72,6 +75,8 @@ export async function recordWhatsAppInbound(
         occurredAt,
         Number(job.type === 'image'),
         now,
+        conversation.channel_account_id,
+        expectedVersion,
       ),
     await captureInboundTrackingStatement(
       db,
@@ -85,9 +90,20 @@ export async function recordWhatsAppInbound(
       .prepare(`UPDATE conversations SET
       last_inbound_msg_id=(SELECT id FROM messages WHERE conversation_id=?1 AND external_message_id=?2),
       reply_scheduled_for=?3
-      WHERE id=?1 AND EXISTS (SELECT 1 FROM messages WHERE conversation_id=?1 AND external_message_id=?2
-        AND status='received' AND id>COALESCE(conversations.last_inbound_msg_id,0))`)
-      .bind(conversation.id, job.waMessageId, scheduledFor),
+      WHERE id=?1 AND ai_paused=0 AND ?6=1 AND EXISTS (SELECT 1 FROM messages WHERE conversation_id=?1 AND external_message_id=?2
+        AND status='received' AND id>COALESCE(conversations.last_inbound_msg_id,0))
+        AND EXISTS (SELECT 1 FROM channel_accounts a JOIN tenants t ON t.id=a.tenant_id AND t.active=1
+          WHERE a.id=conversations.channel_account_id AND a.status='connected'
+            AND a.ai_enabled=1 AND a.ai_version=?5
+            AND (?4 IS NULL OR a.connection_version=?4))`)
+      .bind(
+        conversation.id,
+        job.waMessageId,
+        scheduledFor,
+        expectedVersion,
+        activationVersion,
+        eligible ? 1 : 0,
+      ),
     ...(job.contactName && conversation.contact_id
       ? [
           updateContactNameStatement(

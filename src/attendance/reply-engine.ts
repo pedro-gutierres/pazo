@@ -3,7 +3,6 @@ import { listProfessionals, openReturnCheckin } from '../agenda';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
 import {
   arrayBufferToBase64,
-  channelConfig,
   instagramMediaLimit,
   pendingReplyImages,
   replyHistory,
@@ -14,7 +13,12 @@ import {
   type MeetingOffer,
   type ReplyRun,
 } from '../channels';
-import { qualificationSteps, resolveAttendance, type ResolvedRule } from '../rules';
+import {
+  qualificationSteps,
+  resolveAttendance,
+  type ResolvedRule,
+  type RuleBehavior,
+} from '../rules';
 import { ClaudeRequestError, normalizeVisionMime, type ImageAttachment } from '../shared/claude';
 import { logInfo, logWarn } from '../shared/log';
 import type { BotConfig, ChannelReplyJob, Env, Tenant } from '../shared/types';
@@ -125,14 +129,13 @@ export async function generateReplyDelivery(
     resolveOnlinePayment?: ResolveOnlinePayment;
     resolveCalendarBusy?: ResolveCalendarBusy;
     contactId?: string | null;
+    behaviorOverrides?: Partial<RuleBehavior>;
   },
 ): Promise<Delivery | null> {
   const channel = job.channel ?? 'whatsapp';
   const config = tenantConfig(tenant);
   const modules = parseWorkspaceModules(tenant);
-  const allowCatalogActions =
-    rule?.allow_catalog_actions ??
-    channelConfig(tenant.channels, channel).allow_catalog_actions === true;
+  const allowCatalogActions = rule?.allow_catalog_actions === true;
   const canBookCatalog = Boolean(
     modules.agenda &&
       tenant.agenda_ready_at &&
@@ -221,6 +224,7 @@ export async function generateReplyDelivery(
         catalog: tenant.catalog,
         rule,
         settings: readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id),
+        behaviorOverrides: hooks?.behaviorOverrides,
         modules,
         allowCatalogActions,
         canBookCatalog,
@@ -260,7 +264,17 @@ export async function generateReplyDelivery(
   if (hooks && !(await hooks.checkCurrent())) return null;
 
   if (imageNotice) engineResult.reply += '\n\n' + imageNotice;
-  return formatDelivery(env, job, run, tenant, rule, rows, expected, engineResult);
+  return formatDelivery(
+    env,
+    job,
+    run,
+    tenant,
+    rule,
+    rows,
+    expected,
+    engineResult,
+    hooks?.behaviorOverrides,
+  );
 }
 
 function voiceFallbackLog(
@@ -297,12 +311,13 @@ async function formatDelivery(
     meetingOffer?: MeetingOffer;
     tags?: string[];
   },
+  behaviorOverrides?: Partial<RuleBehavior>,
 ): Promise<Delivery> {
   const modules = parseWorkspaceModules(tenant);
   const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
   const format = {
     ...resolveAttendance(rule, modules.agenda),
-    ...attendanceBehavior(settings),
+    ...attendanceBehavior(settings, rule?.behavior, behaviorOverrides),
   };
   const text = result.reply.trim() || (result.handoff ? WAIT_FOR_TEAM : EMPTY_REPLY_MESSAGE);
   const followUpLink = result.followUpLink;

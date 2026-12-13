@@ -114,7 +114,10 @@ export async function workspaceCrmRoutes(
       );
     }
     if (path === followup[1] && request.method === 'GET') {
-      return jsonResponse(await listFollowupTemplates(env, tenant));
+      const rawAccountId = url.searchParams.get('channelAccountId');
+      const channelAccountId =
+        rawAccountId && /^\d+$/.test(rawAccountId) ? Number(rawAccountId) : undefined;
+      return jsonResponse(await listFollowupTemplates(env, tenant, channelAccountId));
     }
     if (path === followup[2] && request.method === 'GET') {
       return jsonResponse(await getFollowupJobs(env.DB, tenant.id));

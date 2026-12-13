@@ -87,5 +87,5 @@ export function testCreationBody(
   name: string,
   niche: 'dentist' | 'salon' | 'aesthetics' = 'salon',
 ) {
-  return { niche, name, answers: {}, team_structure: 'solo' as const };
+  return { niche, name, answers: {}, requestId: crypto.randomUUID() };
 }

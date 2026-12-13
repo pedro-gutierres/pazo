@@ -5,7 +5,6 @@ import {
 } from '../../attendance';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
-import { findWhatsAppAccountByPhone } from '../whatsapp/whatsapp-accounts-repo';
 import { audioSeconds } from '../../shared/audio-duration';
 import { mimeToExtension } from '../../shared/media';
 import type {
@@ -15,6 +14,7 @@ import type {
   InstagramAttachment,
   InstagramInboundJob,
   Tenant,
+  WhatsAppAccount,
 } from '../../shared/types';
 import {
   conversationForTenant,
@@ -23,13 +23,11 @@ import {
   setInstagramContact,
   type StoredMedia,
 } from './channel-conversations-repo';
+import { loadConnection, resolveInboundConnection } from './connection';
 import { processReply } from './delivery';
 import { getInstagramAttachments, instagramWindowMs } from '../instagram/instagram';
 import { getInstagramContact } from '../instagram/instagram-profile';
-import {
-  connectedInstagramForConversation,
-  instagramConnectionMatches,
-} from '../instagram/instagram-accounts-repo';
+import { instagramConnectionMatches } from '../instagram/instagram-accounts-repo';
 import { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
 import { instagramTransport, whatsappTransport } from './transport';
 import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
@@ -172,13 +170,14 @@ async function prepareInboundMedia(
   job: ChannelInboundJob,
   messageId: number,
   body: string | null,
+  whatsapp: WhatsAppAccount | null,
   instagramToken?: () => Promise<string | null>,
 ) {
   if (job.channel === 'instagram')
     return prepareInstagramMedia(env, tenant, job, messageId, body, instagramToken);
   const audio = job.type === 'audio' || job.type === 'voice';
   const image = job.type === 'image';
-  const token = await resolveTenantAccessToken(tenant.whatsapp, env);
+  const token = await resolveTenantAccessToken(whatsapp, env);
   if ((!audio && !image) || !job.mediaId || !token) return { body, audioUnavailable: audio };
 
   try {
@@ -195,8 +194,11 @@ async function prepareInboundMedia(
       await env.MEDIA_BUCKET!.put(key, media.bytes, {
         httpMetadata: { contentType: media.mimeType },
       });
+    const transcriptKey = whatsapp
+      ? `whatsapp:${whatsapp.account_id}:${job.waMessageId}`
+      : job.waMessageId;
     const transcript = audio
-      ? await transcribeAudio(env, tenant, job.waMessageId, messageId, media)
+      ? await transcribeAudio(env, tenant, transcriptKey, messageId, media)
       : '';
     return {
       body: transcript ? '[Áudio transcrito]: ' + transcript : body,
@@ -226,21 +228,42 @@ export async function ingestInbound(
   const startedAt = Date.now();
   const instagram = job.channel === 'instagram';
   const channel = job.channel ?? 'whatsapp';
-  const tenantId = instagram
-    ? job.tenantId
-    : (await findWhatsAppAccountByPhone(env.DB, job.phoneNumberId))?.tenant_id;
-  const tenant = tenantId ? await runtime.loadTenant(env.DB, tenantId) : null;
-  const whatsapp = tenant?.whatsapp ?? null;
-  if (
-    tenant?.active !== 1 ||
-    (!instagram &&
-      (whatsapp?.phone_number_id !== job.phoneNumberId ||
-        whatsapp.health_status === 'disconnected'))
-  )
-    return;
-  const account = instagram
-    ? await connectedInstagramForConversation(env.DB, job.tenantId, job.channelAccountId)
-    : null;
+  const connection = instagram
+    ? await loadConnection(env.DB, {
+        tenantId: job.tenantId,
+        channelAccountId: job.channelAccountId,
+        channel: 'instagram',
+        expectedVersion: job.connectionVersion,
+      })
+    : job.channelAccountId !== undefined
+      ? job.tenantId
+        ? await loadConnection(env.DB, {
+            tenantId: job.tenantId,
+            channelAccountId: job.channelAccountId,
+            channel: 'whatsapp',
+            expectedVersion: job.connectionVersion,
+          })
+        : null
+      : await resolveInboundConnection(env.DB, {
+          channel: 'whatsapp',
+          externalAccountId: job.phoneNumberId,
+          wabaId: job.wabaId,
+        });
+  if (!connection) return;
+  if (!instagram) {
+    if (
+      connection.channel !== 'whatsapp' ||
+      connection.externalAccountId !== job.phoneNumberId ||
+      connection.whatsapp.health_status === 'disconnected' ||
+      (job.wabaId && connection.whatsapp.waba_id && connection.whatsapp.waba_id !== job.wabaId)
+    ) {
+      return;
+    }
+  }
+  const tenant = await runtime.loadTenant(env.DB, connection.tenantId);
+  const whatsapp = connection.channel === 'whatsapp' ? connection.whatsapp : null;
+  const account = connection.channel === 'instagram' ? connection.instagram : null;
+  if (tenant?.active !== 1) return;
   if (instagram && !instagramConnectionMatches(account, job, job.externalAccountId)) return;
   if (
     !instagram &&
@@ -259,7 +282,7 @@ export async function ingestInbound(
         name: job.contactName,
         username: job.contactUsername,
       });
-  if (!conversation) return;
+  if (!conversation || conversation.channel_account_id !== connection.channelAccountId) return;
   if (instagram && account && !conversation.contact_name) {
     const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
     const contact = token
@@ -273,10 +296,22 @@ export async function ingestInbound(
     );
   }
 
-  const rule = await loadChannelAttendance(env.DB, tenant, channel);
-  const canOperate = runtime.canOperate(tenant, Date.now(), channel, account, rule);
+  const effective = runtime.loadAttendance
+    ? await runtime.loadAttendance(env.DB, tenant, channel, connection.channelAccountId)
+    : {
+        profileId: 'default',
+        profileRevision: 1,
+        overrides: {},
+        rule: await loadChannelAttendance(env.DB, tenant, channel),
+      };
+  const rule = effective.rule;
+  const canOperate = runtime.canOperate(tenant, Date.now(), channel, account, rule, whatsapp);
   const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
-  const { response_delay_seconds: configuredDelay } = attendanceBehavior(settings, rule?.behavior);
+  const { response_delay_seconds: configuredDelay } = attendanceBehavior(
+    settings,
+    rule?.behavior,
+    effective.overrides,
+  );
   const type = instagram ? job.attachments[0]?.type : job.type;
   const body =
     job.text?.trim() ||
@@ -305,6 +340,7 @@ export async function ingestInbound(
         scheduledFor,
         canOperate,
         whatsapp?.ai_version ?? 0,
+        connection.connectionVersion,
       );
   if (!message) return;
   if (message.status === 'received' && configuredDelay !== 0) {
@@ -319,7 +355,7 @@ export async function ingestInbound(
   }
   const indicator =
     !instagram &&
-    tenant.channels.whatsapp?.typing_indicator_phone_id === job.phoneNumberId &&
+    tenant.account_settings[connection.channelAccountId]?.typing_indicator === true &&
     message.status === 'received'
       ? (async () => {
           if (!(await claimInboundIndicator(env.DB, tenant.id, conversation.id, message.id)))
@@ -346,7 +382,7 @@ export async function ingestInbound(
           env.DB,
           message.id,
           lease,
-          await prepareInboundMedia(env, tenant, job, message.id, body, async () =>
+          await prepareInboundMedia(env, tenant, job, message.id, body, whatsapp, async () =>
             account ? decryptEncryptedTenantTokenForEnv(account.access_token_enc, env) : null,
           ),
         );
@@ -377,12 +413,16 @@ export async function ingestInbound(
           channel: 'instagram',
           externalAccountId: job.externalAccountId,
           externalContactId: job.externalContactId,
-          channelAccountId: job.channelAccountId,
-          connectionVersion: job.connectionVersion,
+          channelAccountId: connection.channelAccountId,
+          connectionVersion: connection.connectionVersion,
+          aiVersion: account?.ai_version ?? 0,
         }
       : {
           ...source,
           channel: 'whatsapp',
+          channelAccountId: connection.channelAccountId,
+          connectionVersion: connection.connectionVersion,
+          aiVersion: whatsapp?.ai_version ?? 0,
           phoneNumberId: job.phoneNumberId,
           from: conversation.external_contact_id,
           contactName: job.contactName,

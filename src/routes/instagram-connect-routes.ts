@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import { authenticateAccount, isSuperAdminAuthorized, type RequestPortalContext } from '../account';
 import { authorizeWorkspace, requireSession } from '../app/workspace-session';
 import {
@@ -8,11 +9,25 @@ import {
   startInstagramOAuthConnection,
 } from '../channels';
 import { connectionTab } from '../shared/dashboard-navigation';
-import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
+import { jsonResponse, readOptionalJsonBody, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 
 const base = '/api/channels/instagram';
 const denied = () => jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
+
+const instagramDisconnectBody = v.strictObject({
+  channelAccountId: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1, 'Conexão inválida.'))),
+  expectedConnectionVersion: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(0, 'Versão inválida.')),
+  ),
+});
+
+function parseOptionalInt(raw: string | null, min: number): number | undefined | 'invalid' {
+  if (raw === null || raw === '') return undefined;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < min) return 'invalid';
+  return parsed;
+}
 
 function callbackResult(
   origin: string,
@@ -67,6 +82,9 @@ async function instagramCallback(
     tenantId: stored.tenantId,
     userId: account.user.id,
     stateHash: stored.stateHash,
+    intent: stored.intent,
+    targetAccountId: stored.targetAccountId,
+    expectedConnectionVersion: stored.expectedConnectionVersion,
   });
   return callbackResult(
     url.origin,
@@ -109,11 +127,26 @@ export async function handleInstagramConnect(
         403,
       );
     }
+    const rawIntent = url.searchParams.get('intent');
+    if (rawIntent !== null && rawIntent !== 'add' && rawIntent !== 'reconnect') {
+      return jsonResponse({ error: 'Ação de conexão inválida.' }, 400);
+    }
+    const channelAccountId = parseOptionalInt(url.searchParams.get('channelAccountId'), 1);
+    const expectedConnectionVersion = parseOptionalInt(
+      url.searchParams.get('expectedConnectionVersion'),
+      0,
+    );
+    if (channelAccountId === 'invalid' || expectedConnectionVersion === 'invalid') {
+      return jsonResponse({ error: 'Conexão inválida.' }, 400);
+    }
     const started = await startInstagramOAuthConnection(env, {
       origin: url.origin,
       login: url.searchParams.get('login'),
       tenantId,
       userId: workspace.user.id,
+      intent: rawIntent ?? 'add',
+      channelAccountId,
+      expectedConnectionVersion,
     });
     if (!started.ok) {
       return jsonResponse(
@@ -125,14 +158,21 @@ export async function handleInstagramConnect(
   }
 
   const canConnectOAuth = workspace.portal.kind === 'main';
-  const payload =
-    action === '/disconnect'
-      ? await disconnectInstagramConnection(env, tenantId, canConnectOAuth)
-      : await getInstagramConnectionState(env, {
-          tenantId,
-          canConnectOAuth,
-          verifyWebhook: url.searchParams.get('verify_webhook') === '1',
-          verifyContact: url.searchParams.get('verify_contact'),
-        });
+  if (action === '/disconnect') {
+    const body = await readOptionalJsonBody(request, instagramDisconnectBody, 16 * 1024);
+    const payload = await disconnectInstagramConnection(env, tenantId, canConnectOAuth, body);
+    return jsonResponse(payload, 200, { 'cache-control': 'no-store' });
+  }
+  const channelAccountId = parseOptionalInt(url.searchParams.get('channelAccountId'), 1);
+  if (channelAccountId === 'invalid') {
+    return jsonResponse({ error: 'Conexão inválida.' }, 400);
+  }
+  const payload = await getInstagramConnectionState(env, {
+    tenantId,
+    canConnectOAuth,
+    channelAccountId,
+    verifyWebhook: url.searchParams.get('verify_webhook') === '1',
+    verifyContact: url.searchParams.get('verify_contact'),
+  });
   return jsonResponse(payload, 200, { 'cache-control': 'no-store' });
 }

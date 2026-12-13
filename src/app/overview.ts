@@ -3,7 +3,7 @@
 import type { OverviewPeriod } from './overview-contract';
 
 export { accountOverview } from './overview-repo';
-export type { Overview } from './overview-contract';
+export type { Overview, OverviewStatusFilter } from './overview-contract';
 
 const saoPaulo = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Sao_Paulo',

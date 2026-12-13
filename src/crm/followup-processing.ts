@@ -16,7 +16,7 @@ import {
   templateMatches,
 } from './followup-whatsapp';
 import { createRequestLimiter } from '../shared/limited-fetch';
-import { observeWhatsAppSend } from '../channels';
+import { loadConversationConnection, observeWhatsAppSend } from '../channels';
 import { finishPlanUsage, reservePlanUsage } from '../billing';
 import {
   beginFollowupSend,
@@ -181,10 +181,21 @@ async function processOne(
   // the send marker is safe to reclaim, while an abandoned send is never repeated.
   const attempt = job.attempts + 1;
   try {
-    const [context, tenant] = await Promise.all([
+    const [context, business, connection] = await Promise.all([
       followupContext(env.DB, job),
       runtime.loadTenant(env.DB, job.tenant_id),
+      loadConversationConnection(env.DB, {
+        tenantId: job.tenant_id,
+        conversationId: job.conversation_id,
+        channel: 'whatsapp',
+        expectedAccountId: job.channel_account_id,
+        expectedVersion: job.connection_version,
+      }),
     ]);
+    const tenant =
+      business && connection?.channel === 'whatsapp' && connection.aiVersion === job.ai_version
+        ? { ...business, whatsapp: connection.whatsapp }
+        : null;
     if (
       !context ||
       !tenant ||

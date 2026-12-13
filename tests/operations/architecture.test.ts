@@ -411,6 +411,11 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'guard',
     reason: 'Trava atômica de concorrência e rate limit de 12/min no suporte da plataforma.',
   },
+  attendance_assert_edit: {
+    domain: 'attendance',
+    category: 'guard',
+    reason: 'Aborta o lote quando o destino ou o acesso muda depois da revisão.',
+  },
   crm_assert_edit: {
     domain: 'crm',
     category: 'guard',
@@ -547,6 +552,12 @@ const DB_TRIGGER_REGISTRY: Record<
     reason:
       'Anota em agenda_calendar_changes o agendamento apagado, para o evento do Google sair também.',
   },
+  attendance_default_profile: {
+    domain: 'attendance',
+    category: 'atomic_behavior',
+    reason:
+      'Garante o perfil de atendimento padrão (default) em todo negócio inserido para integridade das FKs compostas.',
+  },
   agenda_schedule_changed: {
     domain: 'agenda',
     category: 'atomic_behavior',
@@ -599,10 +610,15 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Falha entregas CAPI pendentes do canal que o dono desligou.',
   },
-  tracking_instagram_capi_disconnected: {
+  tracking_custom_pixel_changed: {
     domain: 'crm',
     category: 'atomic_behavior',
-    reason: 'Falha entregas CAPI Instagram pendentes ao desconectar ou remover token da conta.',
+    reason: 'Impede que eventos pendentes sigam para outro pixel ou usem uma nova chave.',
+  },
+  tracking_capi_disconnected: {
+    domain: 'crm',
+    category: 'atomic_behavior',
+    reason: 'Falha entregas CAPI pendentes ao trocar a conexão ou credencial de origem.',
   },
   tracking_webhook_destination_changed: {
     domain: 'crm',

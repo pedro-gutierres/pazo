@@ -21,6 +21,14 @@ const clearableText = v.optional(v.nullable(v.string()));
 export const trackingConfigPatchBody = v.object({
   meta_whatsapp_enabled: v.optional(v.boolean()),
   meta_instagram_enabled: v.optional(v.boolean()),
+  connections: v.optional(
+    v.array(
+      v.object({
+        channel_account_id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+        enabled: v.boolean(),
+      }),
+    ),
+  ),
   /** Pixel próprio para os dois canais; `null` volta ao conjunto de dados de cada conexão. */
   custom_pixel: v.optional(
     v.nullable(
@@ -63,6 +71,7 @@ export const workspaceWebhookBody = v.object({
 /** Corpo do teste de evento da CAPI com uma conversa real e o código da aba "Eventos de teste". */
 export const capiTestBody = v.object({
   channel: v.optional(v.string()),
+  channel_account_id: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
   conversation_id: v.optional(v.string()),
   test_code: v.optional(v.string()),
 });
@@ -114,6 +123,14 @@ export type MetaChannel = 'whatsapp' | 'instagram';
 export type MetaChannelStatus = 'ready' | 'off' | 'not_connected' | 'needs_reconnect';
 
 export interface MetaChannelState {
+  enabled: boolean;
+  status: MetaChannelStatus;
+}
+
+export interface MetaConnectionTrackingState {
+  channel_account_id: number;
+  channel: MetaChannel;
+  label: string;
   enabled: boolean;
   status: MetaChannelStatus;
 }

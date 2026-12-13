@@ -1,167 +1,84 @@
-import type { PresetId } from '../../shared/business-presets';
-import { channelNames } from '../../shared/dashboard-navigation';
-import { cx, Diamond } from '../components';
+import { duplicateWorkspaceNames, normalizeSearchText } from '../../shared/dashboard-navigation';
+import { cx } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
+import {
+  brokenChannel,
+  BusinessCard,
+  BusinessCompactRow,
+  hasAnyConfiguredChannel,
+} from './overview-business-items';
 import { QuotaDialog } from './overview-quota-modal';
 import {
   type Overview,
   type OverviewActions,
   type OverviewQuota,
   type OverviewState,
+  type OverviewStatusFilter,
   type OverviewWorkspace,
-  connectionPath,
   formatDate,
-  formatNumber,
   initialOverviewState,
-  overviewChannels,
-  overviewLinkClass,
-  overviewStates,
-  QuotaButton,
   UsageMeter,
   workspacePath,
 } from './overview-shared';
 
 export { initialOverviewState, workspacePath };
-export type { Overview, OverviewActions, OverviewQuota, OverviewState, OverviewWorkspace };
-
-const primary =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-pz-primary bg-pz-primary px-4 text-sm font-semibold text-pz-on-primary hover:bg-pz-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
-
-/** Número do dia de cada modelo: o que o dono quer saber ao abrir a conta. */
-const DAY_NUMBER: Record<
-  PresetId,
-  { metric: 'appointments' | 'orders' | 'leads' | 'quotes_waiting'; one: string; many: string }
-> = {
-  agenda_services: {
-    metric: 'appointments',
-    one: 'horário marcado hoje',
-    many: 'horários marcados hoje',
-  },
-  agenda_services_products: {
-    metric: 'appointments',
-    one: 'horário marcado hoje',
-    many: 'horários marcados hoje',
-  },
-  orders_menu: { metric: 'orders', one: 'pedido hoje', many: 'pedidos hoje' },
-  orders_retail: { metric: 'orders', one: 'pedido hoje', many: 'pedidos hoje' },
-  link_sales: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
-  consultive_leads: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
-  quotes_services: {
-    metric: 'quotes_waiting',
-    one: 'orçamento esperando preço',
-    many: 'orçamentos esperando preço',
-  },
+export type {
+  Overview,
+  OverviewActions,
+  OverviewQuota,
+  OverviewState,
+  OverviewStatusFilter,
+  OverviewWorkspace,
 };
 
-function businessUrl(userSlug: string, slug: string) {
-  return '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug);
+const primary =
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-pz-primary bg-pz-primary px-4 text-sm font-semibold text-pz-on-primary hover:bg-pz-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
+
+const secondary =
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-3 text-sm font-medium text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
+
+const STATUS_FILTERS: ReadonlyArray<{ id: OverviewStatusFilter; label: string }> = [
+  { id: 'all', label: 'Todos' },
+  { id: 'attention', label: 'Precisam de atenção' },
+  { id: 'setup', label: 'Em preparação' },
+  { id: 'live', label: 'Atendendo' },
+  { id: 'paused', label: 'Pausados' },
+];
+
+function localFilterRows(
+  rows: OverviewWorkspace[],
+  query: string,
+  statusFilter: OverviewStatusFilter,
+): OverviewWorkspace[] {
+  const normalized = normalizeSearchText(query);
+  return rows
+    .filter((row) => {
+      if (statusFilter === 'all') return true;
+      const broken = Boolean(brokenChannel(row));
+      const hasChannel = hasAnyConfiguredChannel(row);
+      if (statusFilter === 'attention') {
+        return (
+          (row.urgent_count ?? 0) > 0 ||
+          broken ||
+          row.pending_attendance > 0 ||
+          row.pending_claims > 0 ||
+          row.quota.state !== 'ok'
+        );
+      }
+      if (statusFilter === 'live') return row.ai_active;
+      if (statusFilter === 'paused') return !row.ai_active && hasChannel && !broken;
+      if (statusFilter === 'setup') return !row.ai_active && !hasChannel;
+      return true;
+    })
+    .filter((row) => {
+      if (!normalized) return true;
+      return [row.name, row.public_name ?? '', row.slug]
+        .map(normalizeSearchText)
+        .some((text) => text.includes(normalized));
+    });
 }
 
-function BusinessCard({
-  row,
-  userSlug,
-  actions,
-}: {
-  row: OverviewWorkspace;
-  userSlug: string;
-  actions: OverviewActions;
-}) {
-  const day = row.preset_id ? DAY_NUMBER[row.preset_id] : null;
-  const count = day ? row.metrics[day.metric] : 0;
-  const live = row.ai_active;
-  const status = live ? 'IA atendendo' : 'Falta pouco para a IA atender';
-  const channels = overviewChannels.filter((channel) => row[channel] !== 'unconfigured');
-  const quotaAlert = row.quota.state !== 'ok';
-  const heading = 'business-card-' + row.slug;
-  return (
-    <li
-      class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5"
-      data-business-card={row.slug}
-      aria-labelledby={heading}
-    >
-      <div class="flex items-start justify-between gap-3">
-        <h3 id={heading} class="m-0 min-w-0 text-base font-semibold text-pz-ink">
-          <a
-            class="block truncate text-pz-ink no-underline hover:underline"
-            href={businessUrl(userSlug, row.slug)}
-          >
-            {row.name}
-          </a>
-        </h3>
-        <span
-          class={cx(
-            'inline-flex shrink-0 items-center gap-1.5 text-[13px]',
-            live ? 'text-pz-ink' : 'text-pz-muted',
-          )}
-          data-business-status={live ? 'live' : 'setup'}
-        >
-          {live && <Diamond size={6} class="text-pz-accent" />}
-          {status}
-        </span>
-      </div>
-
-      {live && day && (
-        <p class="m-0 text-sm text-pz-muted" data-business-day>
-          <strong class="mr-1 text-[22px] font-semibold tabular-nums text-pz-ink">
-            {formatNumber.format(count)}
-          </strong>
-          {count === 1 ? day.one : day.many}
-        </p>
-      )}
-
-      {!live && (
-        <a
-          class={cx(overviewLinkClass, 'self-start text-sm')}
-          href={workspacePath(userSlug, row.slug, 'inicio')}
-          data-business-next
-        >
-          Continuar de onde parei
-        </a>
-      )}
-
-      {channels.length > 0 && (
-        <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
-          {channels.map((channel) => {
-            const state = row[channel] ?? 'unknown';
-            const broken = state === 'disconnected' || state === 'error';
-            return (
-              <li
-                key={channel}
-                class="flex flex-wrap items-center gap-x-2"
-                data-business-channel={channel}
-                data-state={state}
-              >
-                <PazoIcon name={channel} class="h-3.5 w-3.5" />
-                <span class={broken ? 'text-pz-danger' : 'text-pz-muted'}>
-                  {channelNames[channel]} · {overviewStates[state] ?? overviewStates.unknown}
-                </span>
-                {broken && (
-                  <a class={overviewLinkClass} href={connectionPath(userSlug, row.slug, channel)}>
-                    Reconectar
-                  </a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {row.owns && (
-        <div
-          class={cx(
-            'flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]',
-            quotaAlert ? 'text-pz-attention' : 'text-pz-muted',
-          )}
-        >
-          {quotaAlert && <span>{overviewStates[row.quota.state]}</span>}
-          <QuotaButton slug={row.slug} onQuota={actions.onQuota} />
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** Meus negócios: os negócios da conta em cartões, ou o convite para o primeiro. */
+/** Meus negócios: até 3 em cartões, a partir de 4 em lista compacta com busca e filtros. */
 export function OverviewScreen({
   state,
   actions,
@@ -170,9 +87,24 @@ export function OverviewScreen({
   actions: OverviewActions;
 }) {
   const { overview } = state;
-  const rows = overview?.workspaces ?? [];
-  const empty = Boolean(overview) && rows.length === 0;
+  const serverPaged = overview?.total !== undefined;
+  const rawRows = overview?.workspaces ?? [];
+  const rows = serverPaged ? rawRows : localFilterRows(rawRows, state.query, state.statusFilter);
+  const totalCount = overview?.total ?? rawRows.length;
+  const filteredTotal = overview?.filtered_total ?? rows.length;
+  const page = overview?.page ?? state.page ?? 1;
+  const pageSize = overview?.page_size ?? 50;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
+  const empty = Boolean(overview) && totalCount === 0;
+  const compactMode = totalCount >= 4;
+  const hasFilters = Boolean(state.query.trim()) || state.statusFilter !== 'all';
   const pool = overview?.pool;
+  const duplicates = duplicateWorkspaceNames(rows);
+  const limitReached =
+    state.canCreate &&
+    overview?.can_create_workspace === false &&
+    overview?.workspace_limit !== null &&
+    overview?.workspace_limit !== undefined;
 
   return (
     <div class="mx-auto flex w-full max-w-5xl flex-col gap-5">
@@ -180,13 +112,32 @@ export function OverviewScreen({
         <h2 id="businessesHeading" class="m-0 text-xl font-semibold text-pz-ink">
           Meus negócios
         </h2>
-        {state.canCreate && rows.length > 0 && (
+        {state.canCreate && totalCount > 0 && !limitReached && (
           <button type="button" id="btnNewBusiness" class={primary} onClick={actions.onCreate}>
             <PazoIcon name="plus" class="h-4 w-4" />
             Novo negócio
           </button>
         )}
       </div>
+
+      {limitReached && (
+        <section
+          id="overviewLimitNotice"
+          role="status"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-line bg-pz-soft px-4 py-3 text-sm"
+        >
+          <p class="m-0 text-pz-ink">
+            Você já usa{' '}
+            {overview?.workspace_limit === 1 ? 'a vaga' : `as ${overview?.workspace_limit} vagas`}{' '}
+            do seu plano atual.
+          </p>
+          {overview?.can_manage_billing && actions.onOpenPlan && (
+            <button type="button" class={secondary} onClick={actions.onOpenPlan}>
+              Ver plano
+            </button>
+          )}
+        </section>
+      )}
 
       <p
         id="overviewStatus"
@@ -213,7 +164,7 @@ export function OverviewScreen({
               class={primary}
               onClick={actions.onCreate}
             >
-              Começar
+              Criar meu negócio
             </button>
           ) : (
             <p class="m-0 text-[15px] text-pz-muted">
@@ -223,7 +174,7 @@ export function OverviewScreen({
         </section>
       )}
 
-      {pool && rows.length > 0 && (
+      {pool && totalCount > 0 && (
         <section
           id="overviewPoolPanel"
           aria-labelledby="overviewPoolHeading"
@@ -243,17 +194,144 @@ export function OverviewScreen({
         </section>
       )}
 
-      {rows.length > 0 && (
+      {compactMode && (
+        <section
+          id="overviewControls"
+          aria-label="Filtrar negócios"
+          class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4"
+        >
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="min-w-[14rem] flex-1">
+              <label for="overviewSearch" class="sr-only">
+                Buscar negócio
+              </label>
+              <input
+                id="overviewSearch"
+                type="search"
+                value={state.query}
+                placeholder="Buscar por nome…"
+                onInput={(event) => actions.onSearch?.(event.currentTarget.value)}
+                class="h-10 w-full rounded-lg border border-pz-control bg-pz-surface px-3 text-sm text-pz-ink placeholder:text-pz-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-pz-accent"
+              />
+            </div>
+            <p id="overviewFilteredCount" role="status" class="m-0 text-[13px] text-pz-muted">
+              {filteredTotal === totalCount
+                ? `${totalCount} negócios`
+                : `${filteredTotal} de ${totalCount} negócios`}
+            </p>
+          </div>
+          <fieldset class="m-0 flex flex-wrap gap-2 border-0 p-0">
+            <legend class="sr-only">Estado do negócio</legend>
+            {STATUS_FILTERS.map((filter) => {
+              const active = state.statusFilter === filter.id;
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  data-overview-filter={filter.id}
+                  aria-pressed={active}
+                  onClick={() => actions.onStatusFilter?.(filter.id)}
+                  class={cx(
+                    'min-h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors',
+                    active
+                      ? 'border-pz-primary bg-pz-primary text-pz-on-primary'
+                      : 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
+                  )}
+                >
+                  {filter.label}
+                </button>
+              );
+            })}
+          </fieldset>
+        </section>
+      )}
+
+      {totalCount > 0 && rows.length === 0 && hasFilters && (
+        <section
+          id="overviewNoResults"
+          class="flex flex-col items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-6"
+        >
+          <p class="m-0 text-sm text-pz-muted">Nenhum negócio combina com essa busca.</p>
+          {actions.onClearSearch && (
+            <button
+              id="btnClearOverviewSearch"
+              type="button"
+              class={secondary}
+              onClick={actions.onClearSearch}
+            >
+              Limpar busca
+            </button>
+          )}
+        </section>
+      )}
+
+      {rows.length > 0 && !compactMode && (
         <ul
           id="businessCards"
           aria-labelledby="businessesHeading"
           class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-3 p-0"
         >
           {rows.map((row) => (
-            <BusinessCard key={row.slug} row={row} userSlug={state.userSlug} actions={actions} />
+            <BusinessCard
+              key={row.slug}
+              row={row}
+              userSlug={state.userSlug}
+              actions={actions}
+              isHomonym={duplicates.has(normalizeSearchText(row.name))}
+            />
           ))}
         </ul>
       )}
+
+      {rows.length > 0 && compactMode && (
+        <ul
+          id="businessCards"
+          data-overview-layout="compact"
+          aria-labelledby="businessesHeading"
+          class="m-0 flex list-none flex-col divide-y divide-pz-line rounded-xl border border-pz-line bg-pz-panel p-0"
+        >
+          {rows.map((row) => (
+            <BusinessCompactRow
+              key={row.slug}
+              row={row}
+              userSlug={state.userSlug}
+              actions={actions}
+              isHomonym={duplicates.has(normalizeSearchText(row.name))}
+            />
+          ))}
+        </ul>
+      )}
+
+      {totalPages > 1 && actions.onPage && (
+        <nav
+          id="overviewPagination"
+          aria-label="Páginas de negócios"
+          class="flex items-center justify-between gap-3 text-sm"
+        >
+          <span class="text-pz-muted">
+            Página {page} de {totalPages}
+          </span>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class={secondary}
+              disabled={page <= 1}
+              onClick={() => actions.onPage?.(page - 1)}
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              class={secondary}
+              disabled={page >= totalPages}
+              onClick={() => actions.onPage?.(page + 1)}
+            >
+              Próxima
+            </button>
+          </div>
+        </nav>
+      )}
+
       <QuotaDialog quota={state.quota} actions={actions} />
     </div>
   );

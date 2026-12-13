@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import path from 'node:path';
 import worker from '../../src/index';
+import {
+  listOwnedWorkspaceRows,
+  listTeamMemberWorkspaceRows,
+} from '../../src/account/workspaces-repo';
 import { createSessionToken } from '../../src/account/auth';
 import { getTenantById } from '../../src/app/tenant-repo';
 import { finishPlanUsage, reservePlanUsage } from '../../src/billing/plans';
@@ -409,4 +413,131 @@ test('Teto mensal confere o formato do corpo e mantém a regra de número inteir
   const removed = await patch(json({ monthly_responses_limit: null }));
   assert.equal(removed.status, 200);
   assert.equal((await getTenantById(env.DB, 'clienta'))!.monthly_responses_limit, null);
+});
+
+test('T04: carteira ordena por urgência/falha, busca sem acento, filtra, pagina no servidor e oculta cobrança para equipe', async () => {
+  const { db, env } = setup();
+  const addCustom = (id: string, name: string, publicName: string) =>
+    db.sqlite
+      .prepare(`INSERT INTO tenants(id,slug,name,owner_user_id,business_profile) VALUES(?,?,?,?,?)`)
+      .run(id, id, name, 1, JSON.stringify({ business_name: publicName }));
+
+  // Total de 10 negócios para o titular 1 (clienta, clientb + 8)
+  addCustom('ws-acai', 'Açaí da Praça', 'Açaí Artesanal');
+  addCustom('ws-erro', 'Zebra Falha', 'Zebra Oficial');
+  addCustom('ws-live', 'Alfa Atendendo', 'Alfa Oficial');
+  addCustom('ws-pausa', 'Beta Pausada', 'Beta Oficial');
+  addCustom('ws-hom1', 'Studio Beleza Unidade', 'Unidade Norte');
+  addCustom('ws-hom2', 'Studio Beleza Unidade', 'Unidade Sul');
+  addCustom('ws-extra1', 'Clinica Extra 1', 'Clinica Extra 1');
+  addCustom('ws-extra2', 'Clinica Extra 2', 'Clinica Extra 2');
+
+  // Conecta canais: ws-erro com falha, ws-live atendendo, ws-pausa pausada
+  connectWhatsAppFixture(db.sqlite, 'ws-erro', {
+    phone: 'pn-erro',
+    health: 'error',
+    aiEnabled: false,
+  });
+  connectWhatsAppFixture(db.sqlite, 'ws-live', {
+    phone: 'pn-live',
+    health: 'connected',
+    aiEnabled: true,
+  });
+  connectWhatsAppFixture(db.sqlite, 'ws-pausa', {
+    phone: 'pn-pausa',
+    health: 'connected',
+    aiEnabled: false,
+  });
+
+  const owner = { cookie: await cookie(env, 1) };
+  // 1) Ordenação prioritária + paginação no servidor
+  const page1 = await api(env, '/api/overview?period=today&page=1&page_size=4', owner);
+  assert.equal(page1.status, 200);
+  const body1 = (await page1.json()) as {
+    total: number;
+    filtered_total: number;
+    page: number;
+    page_size: number;
+    workspaces: Array<{ slug: string; public_name?: string | null }>;
+    workspace_limit?: number | null;
+  };
+  assert.equal(body1.total, 10);
+  assert.equal(body1.filtered_total, 10);
+  assert.equal(body1.workspaces.length, 4);
+  // Falha de conexão tem prioridade máxima mesmo começando com 'Z'
+  assert.equal(body1.workspaces[0]!.slug, 'ws-erro');
+
+  // 2) Busca sem acento encontra Açaí
+  const search = await api(env, '/api/overview?period=today&q=acai', owner);
+  const searchBody = (await search.json()) as { workspaces: Array<{ slug: string }> };
+  assert.deepEqual(
+    searchBody.workspaces.map((w) => w.slug),
+    ['ws-acai'],
+  );
+
+  // 3) Busca por nome público diferencia homônimos
+  const homSearch = await api(env, '/api/overview?period=today&q=unidade%20sul', owner);
+  const homBody = (await homSearch.json()) as { workspaces: Array<{ slug: string }> };
+  assert.deepEqual(
+    homBody.workspaces.map((w) => w.slug),
+    ['ws-hom2'],
+  );
+
+  // 4) Filtro por estado
+  const paused = await api(env, '/api/overview?period=today&status=paused', owner);
+  const pausedBody = (await paused.json()) as { workspaces: Array<{ slug: string }> };
+  assert.deepEqual(
+    pausedBody.workspaces.map((w) => w.slug),
+    ['ws-pausa'],
+  );
+
+  // 5) Admin delegado não recebe dados reservados de cobrança
+  const admin = { cookie: await cookie(env, 2, 'team-1') };
+  const teamOverview = await api(
+    env,
+    '/api/overview?period=today',
+    admin,
+    'GET',
+    undefined,
+    'https://equipe-1.pazo.dev',
+  );
+  assert.equal(teamOverview.status, 200);
+  const teamBody = (await teamOverview.json()) as {
+    pool: unknown;
+    workspace_limit?: unknown;
+    can_manage_billing?: boolean;
+  };
+  assert.equal(teamBody.pool, null);
+  assert.equal(teamBody.workspace_limit, undefined);
+  assert.equal(teamBody.can_manage_billing, false);
+});
+
+test('T27 • duas conexões preservam cartões, cota, escopo da equipe e IA do primeiro número', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  const tenant = (await getTenantById(env.DB, 'clienta'))!;
+  await reservePlanUsage(env, tenant, 'responses', 't27');
+  const owner = { Cookie: await cookie(env, 1) };
+  const overview = async () =>
+    (
+      (await (await api(env, '/api/overview', owner)).json()) as {
+        workspaces: { slug: string; quota: { used: number }; ai_active: boolean }[];
+      }
+    ).workspaces;
+  const before = (await overview()).find((row) => row.slug === 'clienta')!;
+  assert.equal(before.quota.used, 1);
+  connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '10101', aiEnabled: true });
+  connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '20202', aiEnabled: false });
+  const owned = await listOwnedWorkspaceRows(env.DB, 1);
+  assert.equal(owned.length, 2);
+  assert.equal(owned.find((row) => row.id === 'clienta')?.phone_number_id, null);
+  const team = await listTeamMemberWorkspaceRows(env.DB, 2, 'team-1', 1);
+  assert.deepEqual(
+    team.map((row) => row.id),
+    ['clienta'],
+  );
+  const after = (await overview()).filter((row) => row.slug === 'clienta');
+  assert.equal(after.length, 1);
+  assert.deepEqual(after[0].quota, before.quota);
+  assert.equal(after[0].ai_active, true);
 });

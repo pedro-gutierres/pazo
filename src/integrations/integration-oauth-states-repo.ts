@@ -7,6 +7,9 @@ export interface OAuthStateRow {
   user_id: number;
   provider: OAuthStateProvider;
   person_id: number | null;
+  intent: 'add' | 'reconnect';
+  target_account_id: number | null;
+  expected_connection_version: number | null;
   code_verifier_enc: string | null;
   finish_origin: string | null;
   return_to: string | null;
@@ -21,6 +24,9 @@ export interface NewOAuthState {
   userId: number;
   provider: OAuthStateProvider;
   personId?: number | null;
+  intent?: 'add' | 'reconnect';
+  targetAccountId?: number | null;
+  expectedConnectionVersion?: number | null;
   codeVerifierEnc?: string | null;
   finishOrigin?: string | null;
   returnTo?: string | null;
@@ -33,13 +39,18 @@ export async function insertOAuthState(db: D1Database, state: NewOAuthState, now
     db.prepare('DELETE FROM oauth_states WHERE expires_at<=?1').bind(now),
     db
       .prepare(`INSERT INTO oauth_states(state_hash,tenant_id,user_id,provider,person_id,
-        code_verifier_enc,finish_origin,return_to,expires_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)`)
+        intent,target_account_id,expected_connection_version,
+        code_verifier_enc,finish_origin,return_to,expires_at)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`)
       .bind(
         state.stateHash,
         state.tenantId,
         state.userId,
         state.provider,
         state.personId ?? null,
+        state.intent ?? 'add',
+        state.targetAccountId ?? null,
+        state.expectedConnectionVersion ?? null,
         state.codeVerifierEnc ?? null,
         state.finishOrigin ?? null,
         state.returnTo ?? null,
@@ -109,7 +120,15 @@ export function deleteTenantOAuthStatesStatement(
   db: D1Database,
   tenantId: string,
   provider: OAuthStateProvider,
+  targetAccountId?: number | null,
 ) {
+  if (targetAccountId !== undefined) {
+    return db
+      .prepare(
+        'DELETE FROM oauth_states WHERE tenant_id=?1 AND provider=?2 AND target_account_id=?3',
+      )
+      .bind(tenantId, provider, targetAccountId);
+  }
   return db
     .prepare('DELETE FROM oauth_states WHERE tenant_id=?1 AND provider=?2')
     .bind(tenantId, provider);

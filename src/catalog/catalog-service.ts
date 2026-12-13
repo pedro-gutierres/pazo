@@ -52,6 +52,10 @@ export interface SaveCatalogItemParams {
   input: CatalogItemInput;
   isUpdate?: boolean;
   buildDetailStatements?: CatalogDetailStatementsBuilder;
+  reviewChange?: (
+    before: CatalogEntry,
+    after: CatalogEntry,
+  ) => Promise<{ guard: D1PreparedStatement; pause?: D1PreparedStatement } | undefined>;
   referencingSql?: string;
 }
 
@@ -123,6 +127,8 @@ export function parseItem(
     'category',
     'checked',
     'revision',
+    'impactId',
+    'suggestion_key',
     ...(form === 'service'
       ? [
           'duration',
@@ -159,6 +165,10 @@ export function parseItem(
         ? before?.category
         : text(body.category, 120, 'a categoria', true),
     price: text(body.price, 300, 'o preço', true),
+    suggestion_key:
+      body.suggestion_key === undefined
+        ? before?.suggestion_key
+        : text(body.suggestion_key, 120, 'a sugestão', true),
   };
   if (form === 'quote_service') {
     // Serviço sob orçamento: o dono dá o preço caso a caso, ou diz um valor inicial.
@@ -206,8 +216,9 @@ export function parseItem(
       );
     }
     // Sinal: percentual do preço cobrado antes (1–100), só em serviço pago com preço fixo.
+    const resolvedPriceType = body.price_type ?? (pricing === 'paid' ? 'fixed' : 'quote');
     const depositPercent =
-      pricing === 'paid' && (item.price_type ?? 'fixed') === 'fixed'
+      pricing === 'paid' && resolvedPriceType === 'fixed'
         ? ((body.deposit_percent === undefined ? before?.deposit_percent : body.deposit_percent) ??
           0)
         : 0;
@@ -470,6 +481,15 @@ export async function saveCatalogItem(
         409,
       );
   }
+  const previousEntry =
+    before && params.reviewChange
+      ? directory(items, professionals, agenda, teamStructure, config.offerings).items.find(
+          (entry) => entry.id === id,
+        )
+      : undefined;
+  const review = previousEntry
+    ? await params.reviewChange?.(previousEntry, currentItem)
+    : undefined;
   if (
     !(await writeCatalog(
       db,
@@ -480,6 +500,7 @@ export async function saveCatalogItem(
       invalidates,
       params.buildDetailStatements,
       referencingSql,
+      review,
     ))
   ) {
     throw new RuleInputError(

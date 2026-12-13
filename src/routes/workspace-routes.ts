@@ -10,7 +10,7 @@ import {
   type RequestPortalContext,
 } from '../account';
 import { attendanceActivationBody } from '../attendance';
-import { reviewChannelActivation, toggleChannelActivation } from '../app/attendance-activation';
+import { reviewAccountActivation, toggleAccountActivation } from '../app/attendance-activation';
 import { createBusinessFromNiche, rebuildBusinessFromNiche } from '../app/business-creation';
 import { creationBody } from '../app/business-creation-contract';
 import { loadWorkspaceHome } from '../app/workspace-home';
@@ -107,8 +107,13 @@ export async function handleWorkspaceRoutes(
     }
     if (path === '/api/workspace/operational') {
       if (method === 'GET') {
+        const rawAccountId = url.searchParams.get('channelAccountId');
+        const parsedAccountId = rawAccountId !== null ? Number(rawAccountId) : NaN;
+        if (!Number.isSafeInteger(parsedAccountId) || parsedAccountId < 1) {
+          return jsonResponse({ error: 'Conexão inválida.' }, 400, noStore);
+        }
         return jsonResponse(
-          await reviewChannelActivation(env.DB, tenant, user.id, url.searchParams.get('channel')),
+          await reviewAccountActivation(env.DB, tenant, user.id, parsedAccountId),
           200,
           noStore,
         );
@@ -116,7 +121,7 @@ export async function handleWorkspaceRoutes(
       if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
       const body = await readJsonBody(request, attendanceActivationBody, WORKSPACE_BODY_LIMIT);
       return jsonResponse(
-        await toggleChannelActivation(env.DB, tenant, user.id, body),
+        await toggleAccountActivation(env.DB, tenant, user.id, body),
         200,
         noStore,
       );

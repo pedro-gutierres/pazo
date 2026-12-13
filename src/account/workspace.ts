@@ -23,6 +23,7 @@ import type { WorkspaceCreateInput, WorkspaceSettingsInput } from './workspace-c
 import type { RequestPortalContext } from './portal-host';
 import {
   findFirstOwnedWorkspace,
+  findWorkspaceByCreationRequest,
   growWorkspaceRow,
   insertWorkspaceWithinPlanLimit,
   listOwnedWorkspaceRows,
@@ -30,6 +31,7 @@ import {
   rebuildWorkspaceRow,
   updateWorkspaceMetadataAndAddons,
   workspaceIsEmpty,
+  type ExistingCreationRequestRow,
   type WorkspaceRow,
 } from './workspaces-repo';
 
@@ -41,6 +43,48 @@ class WorkspaceLimitError extends AppError {
       `O plano ${plan} permite até ${limit} ${limit === 1 ? 'negócio ativo' : 'negócios ativos'}.`,
     );
   }
+}
+
+class CreationRequestConflictError extends AppError {
+  constructor() {
+    super(
+      409,
+      'CREATION_REQUEST_CONFLICT',
+      'Este pedido de criação já foi enviado com outros dados.',
+    );
+  }
+}
+
+function buildCreatedWorkspaceResponse(
+  existing: ExistingCreationRequestRow,
+  user: { name: string; email: string },
+) {
+  const recipe = getBusinessPreset(existing.preset_id);
+  const addons = parseBusinessAddons(existing.addons_json);
+  return {
+    success: true,
+    workspace: {
+      id: existing.id,
+      slug: existing.slug || existing.id,
+      name: existing.name,
+      preset_id: existing.preset_id,
+      vertical: recipe.vertical,
+      niche_template: existing.niche_template,
+      addons,
+      is_owner: true,
+      role: 'owner' as const,
+      modules: parseWorkspaceModules({
+        preset_id: existing.preset_id,
+        niche_template: existing.niche_template,
+        addons,
+      }),
+      owner_name: user.name,
+      owner_email: user.email,
+      wa_configured: false,
+      display_phone: null,
+      created_at: existing.created_at,
+    },
+  };
 }
 
 function workspaceName(raw: string | undefined): string | undefined {
@@ -60,10 +104,13 @@ function nicheForPreset(presetId: PresetId, niche: string | null | undefined) {
 function mapWorkspaceRow(r: WorkspaceRow, userId: number): WorkspaceSummary {
   const isOwner = r.owner_user_id === userId || r.role === 'owner';
   const addons = parseBusinessAddons(r.addons_json);
+  const publicName =
+    typeof r.public_name === 'string' && r.public_name.trim() ? r.public_name.trim() : null;
   return {
     id: r.id,
     slug: r.slug || r.id,
     name: r.name,
+    public_name: publicName,
     preset_id: r.preset_id,
     vertical: r.vertical,
     niche_template: r.niche_template,
@@ -158,12 +205,26 @@ export async function createWorkspace(
   const user = await getUserById(db, userId);
   if (user?.active !== 1) throw new Error('Usuário inativo ou não encontrado.');
 
+  if (body.creation_request_id) {
+    const existing = await findWorkspaceByCreationRequest(db, userId, body.creation_request_id);
+    if (existing) {
+      if (
+        existing.active === 1 &&
+        existing.creation_request_hash &&
+        existing.creation_request_hash === body.creation_request_hash
+      ) {
+        return buildCreatedWorkspaceResponse(existing, user);
+      }
+      throw new CreationRequestConflictError();
+    }
+  }
+
   const recipe = getBusinessPreset(presetId);
   const addons = workspaceGrowthAddons(presetId, nicheTemplate, body.addons);
   const slug = generateWorkspaceSlug();
   const id = `ws-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
-  const created = await insertWorkspaceWithinPlanLimit(db, {
+  const outcome = await insertWorkspaceWithinPlanLimit(db, {
     id,
     slug,
     name,
@@ -173,10 +234,26 @@ export async function createWorkspace(
     addons,
     createdAt: now,
     ownerUserId: userId,
+    creationRequestId: body.creation_request_id,
+    creationRequestHash: body.creation_request_hash,
+    seedOwnerPerson: body.seed_owner_person,
     extraStatements: buildExtraStatements?.({ tenantId: id, verticals: presetVerticals(presetId) }),
   });
 
-  if (!created) {
+  if (outcome === 'duplicate_request' && body.creation_request_id) {
+    const existing = await findWorkspaceByCreationRequest(db, userId, body.creation_request_id);
+    if (
+      existing &&
+      existing.active === 1 &&
+      existing.creation_request_hash &&
+      existing.creation_request_hash === body.creation_request_hash
+    ) {
+      return buildCreatedWorkspaceResponse(existing, user);
+    }
+    throw new CreationRequestConflictError();
+  }
+
+  if (outcome !== 'created') {
     const offer = await accountOffer(db, userId);
     if (offer?.workspaces != null) throw new WorkspaceLimitError(offer.name, offer.workspaces);
     throw new Error('A conta ou a oferta mudou. Tente novamente.');
@@ -303,10 +380,12 @@ export async function settleNicheAnswers(
   tenant: Pick<Tenant, 'id' | 'owner_user_id' | 'preset_id' | 'niche_template'>,
   userId: number,
   answers: NicheAnswers,
+  currentAnswers?: NicheAnswers,
 ): Promise<NicheAnswers | null> {
   if (!tenant.preset_id) return null;
   const pack = resolveNichePack(tenant.preset_id, tenant.niche_template ?? null);
-  const cleaned = cleanNicheAnswers(pack, answers);
+  const merged: NicheAnswers = { ...(currentAnswers ?? {}), ...answers };
+  const cleaned = cleanNicheAnswers(pack, merged);
   if (!Object.keys(cleaned).length) return null;
   const target = pack.presetFor(cleaned);
   if (target !== tenant.preset_id && canGrowPreset(tenant.preset_id, target))

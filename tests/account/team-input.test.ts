@@ -136,10 +136,18 @@ test('Equipe mantém as regras de papel, negócios, nome e aceite de convite', a
   for (const [body, error] of [
     [{ role: 'chefe' }, 'Papel inválido. Escolha Atendente ou Gestor.'],
     [
-      { role: 'admin', workspace_ids: [' ', ''] },
+      { role: 'admin', all_workspaces: false, workspace_ids: [' ', ''] },
       'Selecione pelo menos um negócio ou marque "Todos os negócios".',
     ],
     [{ role: 'admin' }, 'Selecione pelo menos um negócio ou marque "Todos os negócios".'],
+    [
+      { role: 'admin', all_workspaces: false, workspace_ids: ['clienta', 'clienta'] },
+      'Há negócios repetidos na seleção.',
+    ],
+    [
+      { role: 'admin', all_workspaces: true, workspace_ids: ['clienta'] },
+      'Quando escolher "Todos os negócios", não informe negócios específicos.',
+    ],
   ] as const) {
     const response = await call('PATCH', '/api/team/members/tm-2', body);
     assert.equal(response.status, 400);
@@ -156,7 +164,7 @@ test('Equipe mantém as regras de papel, negócios, nome e aceite de convite', a
   const member = await call('PATCH', '/api/team/members/tm-2', {
     role: 'admin',
     all_workspaces: false,
-    workspace_ids: [' clienta ', 'clienta', ''],
+    workspace_ids: [' clienta '],
     extra: 'ignorado',
   });
   assert.equal(member.status, 200);

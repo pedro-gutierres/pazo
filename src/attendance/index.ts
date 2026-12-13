@@ -1,3 +1,4 @@
+export { attendanceConflict, attendanceWriteGuard } from './attendance-guard-repo';
 export {
   asAttendanceRule,
   loadBusinessAttendance,
@@ -5,6 +6,45 @@ export {
   loadWorkspaceAttendance,
   readAttendanceSelection,
 } from './attendance-loader';
+export {
+  attendanceImpactBody,
+  behaviorOverridesPatchSchema,
+  createAttendanceProfileBody,
+  DEFAULT_ATTENDANCE_PROFILE_ID,
+  mergeBehaviorOverrides,
+  parseBehaviorOverrides,
+  patchAttendanceProfileBody,
+  pauseAllAttendanceBody,
+  putAttendanceBindingBody,
+  putProfileRuleBody,
+  type AttendanceImpactInput,
+  type BehaviorOverridesPatch,
+  type CreateAttendanceProfileInput,
+  type PatchAttendanceProfileInput,
+  type PauseAllAttendanceInput,
+  type PutAttendanceBindingInput,
+  type PutProfileRuleInput,
+} from './attendance-profile-contract';
+export {
+  archiveAttendanceProfileStatement,
+  ensureDefaultAttendanceProfileStatement,
+  findAttendanceProfileByRequestId,
+  getAttendanceBindingForAccount,
+  getAttendanceProfile,
+  insertAttendanceProfileStatement,
+  listAttendanceBindings,
+  listAttendanceProfiles,
+  listBoundAccountsForTenant,
+  pauseAccountCheckedStatement,
+  pauseAccountIdsStatement,
+  pauseAllAccountsAtomicStatement,
+  resolveProfileForAccount,
+  updateAttendanceProfileStatement,
+  upsertAttendanceBindingStatement,
+  type AttendanceBindingRow,
+  type AttendanceProfileRow,
+  type BoundAccountRow,
+} from './attendance-profiles-repo';
 export {
   attendanceSelectionBody,
   businessAttendanceId,
@@ -24,10 +64,13 @@ export {
 } from './activation-contract';
 export {
   activationConnectionFields,
-  enableChannelAttendance,
-  pauseChannelAttendance,
+  enableAccountAttendance,
+  pauseAccountAttendance,
 } from './activation-repo';
-export { pauseChannelAiAfterStatement } from './channel-ai-repo';
+export {
+  assertAttendanceConditionStatement,
+  pauseChannelAiAfterStatement,
+} from './channel-ai-repo';
 export {
   attendanceBehavior,
   attendanceSettingsJsonSql,

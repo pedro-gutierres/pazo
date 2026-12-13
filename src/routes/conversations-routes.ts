@@ -34,6 +34,13 @@ function serviceResponse<T>(result: ConversationServiceResult<T>): Response {
     : jsonResponse({ error: result.error }, result.status);
 }
 
+function parseAccountIdParam(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  if (!/^\d+$/.test(raw)) return undefined;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 export async function handleChannelConversationApi(
   request: Request,
   env: Env,
@@ -52,6 +59,7 @@ export async function handleChannelConversationApi(
       activeId: params.get('active_conversation_id') || undefined,
       lastId: params.get('last_id'),
       activeMsgId: params.get('active_msg_id'),
+      channelAccountId: parseAccountIdParam(params.get('channelAccountId')),
     });
     return payload
       ? jsonResponse(payload)
@@ -75,6 +83,7 @@ export async function handleChannelConversationApi(
       await listConversationsPage(env.DB, tenantId, channel, access?.tracking, {
         rawCursor: params.get('cursor'),
         query: params.get('q') ?? '',
+        channelAccountId: parseAccountIdParam(params.get('channelAccountId')),
       }),
     );
   }

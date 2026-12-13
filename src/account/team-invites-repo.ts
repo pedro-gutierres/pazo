@@ -2,7 +2,12 @@ import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
 import { type UserRecord, getUserByEmail } from './users-repo';
 import { getTeamByOwner, validateWorkspaceScope, listOwnerWorkspaces } from './team-repo';
 import { parseWorkspaceIdArray, TeamError, teamRoleLabel } from './team-common';
-import type { TeamInviteAcceptInput, TeamInviteInput } from './team-contract';
+import {
+  buildWorkspaceAccessSummary,
+  type TeamInviteAcceptInput,
+  type TeamInviteAuthorizedWorkspace,
+  type TeamInviteInput,
+} from './team-contract';
 import { teamPortalOrigin } from './portal-host';
 import { sendTeamInviteEmail } from '../shared/email';
 import { verifyPassword, hashPassword } from './auth';
@@ -242,7 +247,7 @@ export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord,
   const tokenHash = await hashInviteToken(cleanToken);
   const invite = await db
     .prepare(`
-    SELECT i.id, i.name, i.email, i.role, i.all_workspaces, i.expires_at,
+    SELECT i.id, i.name, i.email, i.role, i.all_workspaces, i.workspace_ids_json, i.expires_at,
       u.name AS inviter_name, u.email AS inviter_email
     FROM team_invites i
     JOIN users u ON u.id = i.invited_by_user_id
@@ -255,6 +260,7 @@ export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord,
       email: string;
       role: TeamRole;
       all_workspaces: number;
+      workspace_ids_json: string;
       expires_at: string;
       inviter_name: string;
       inviter_email: string;
@@ -266,7 +272,23 @@ export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord,
   if (new Date(invite.expires_at).getTime() <= Date.now()) {
     return { valid: false as const, reason: 'expired' as const };
   }
-  const existingUser = await getUserByEmail(db, invite.email);
+  const [existingUser, ownerWorkspaces] = await Promise.all([
+    getUserByEmail(db, invite.email),
+    listOwnerWorkspaces(db, team.owner_user_id),
+  ]);
+  const allowedIds =
+    invite.all_workspaces === 1 ? null : new Set(parseWorkspaceIdArray(invite.workspace_ids_json));
+  const authorizedWorkspaces: TeamInviteAuthorizedWorkspace[] = ownerWorkspaces
+    .filter((ws) => !allowedIds || allowedIds.has(ws.id))
+    .map((ws) => ({
+      id: ws.id,
+      name: ws.name,
+      preset_id: ws.preset_id,
+      capabilities: buildWorkspaceAccessSummary(ws, invite.role),
+    }));
+  if (invite.all_workspaces !== 1 && authorizedWorkspaces.length === 0) {
+    return { valid: false as const, reason: 'scope_empty' as const };
+  }
   return {
     valid: true as const,
     teamName: team.name,
@@ -279,6 +301,7 @@ export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord,
       role: invite.role,
       roleLabel: teamRoleLabel(invite.role),
       all_workspaces: invite.all_workspaces === 1,
+      workspaces: authorizedWorkspaces,
       expires_at: invite.expires_at,
     },
   };
@@ -361,6 +384,13 @@ export async function acceptTeamInvite(
     invite.all_workspaces === 1
       ? []
       : parseWorkspaceIdArray(invite.workspace_ids_json).filter((id) => ownedSet.has(id));
+  if (invite.all_workspaces !== 1 && targetWorkspaceIds.length === 0) {
+    throw new TeamError(
+      'Os negócios deste convite não estão mais disponíveis. Peça um novo convite.',
+      409,
+      'INVITE_SCOPE_EMPTY',
+    );
+  }
 
   let user = await getUserByEmail(db, invite.email);
   const now = new Date().toISOString();

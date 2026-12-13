@@ -5,7 +5,7 @@ import {
   verifyPassword,
 } from '../../account';
 import { AppError } from '../../shared/errors';
-import type { WhatsAppSignupInput } from './whatsapp-signup-contract';
+import type { WhatsAppSignupInput, WhatsAppSignupStartInput } from './whatsapp-signup-contract';
 import type { Env, Tenant } from '../../shared/types';
 import {
   exchangeMetaOAuthCode,
@@ -15,6 +15,11 @@ import {
   subscribeAppToWaba,
   wabaHasPhoneNumber,
 } from './whatsapp';
+import {
+  listConnectedWhatsAppAccounts,
+  loadWhatsAppAccountById,
+  loadWhatsAppAccountByPhoneForTenant,
+} from './whatsapp-accounts-repo';
 import {
   claimSignupAttemptWaba,
   claimWhatsAppSignupAttempt,
@@ -58,6 +63,12 @@ const conflict = () =>
     409,
     'NUMBER_IN_USE',
   );
+const identityMismatch = () =>
+  new WhatsAppSignupError(
+    'A Meta devolveu um número diferente do que você está reconectando. Para conectar outro número, adicione uma nova conexão.',
+    409,
+    'IDENTITY_MISMATCH',
+  );
 const retry = (message: string, code: string) => new WhatsAppSignupError(message, 503, code);
 
 export function whatsappSignupEnabled(env: Env, tenantId: string) {
@@ -71,13 +82,59 @@ export function whatsappSignupEnabled(env: Env, tenantId: string) {
   );
 }
 
-export async function startWhatsAppSignup(env: Env, tenant: Tenant, userId: number) {
+export async function startWhatsAppSignup(
+  env: Env,
+  tenant: Tenant,
+  userId: number,
+  options?: WhatsAppSignupStartInput,
+) {
+  const intent = options?.intent ?? 'add';
+  let targetAccountId: number | null = null;
+  let expectedConnectionVersion: number | null = null;
+  if (intent === 'reconnect') {
+    if (!options?.channelAccountId) {
+      throw new WhatsAppSignupError(
+        'Escolha qual conexão do WhatsApp deseja reconectar.',
+        400,
+        'RECONNECT_TARGET_REQUIRED',
+      );
+    }
+    const target = await loadWhatsAppAccountById(env.DB, tenant.id, options.channelAccountId);
+    if (!target) {
+      throw new WhatsAppSignupError(
+        'Conexão do WhatsApp não encontrada.',
+        404,
+        'CONNECTION_NOT_FOUND',
+      );
+    }
+    if (
+      options.expectedConnectionVersion !== undefined &&
+      target.generation !== options.expectedConnectionVersion
+    ) {
+      throw new WhatsAppSignupError(
+        'Isso mudou em outra tela. Confira antes de continuar.',
+        409,
+        'CONNECTION_CONFLICT',
+      );
+    }
+    targetAccountId = target.account_id;
+    expectedConnectionVersion = target.generation;
+  } else if (options?.channelAccountId !== undefined) {
+    throw new WhatsAppSignupError(
+      'Para reconectar um número existente, informe a ação de reconexão.',
+      400,
+      'INVALID_SIGNUP_INTENT',
+    );
+  }
   const id = crypto.randomUUID();
   const now = Date.now();
   const created = await upsertWhatsAppSignupAttempt(env.DB, {
     id,
     tenantId: tenant.id,
     userId,
+    intent,
+    targetAccountId,
+    expectedConnectionVersion,
     expiresAt: now + 30 * 60_000,
     now,
   });
@@ -175,6 +232,12 @@ export async function finishWhatsAppSignup(
     let token: string | null;
     if (!attempt.token_enc) {
       const payload = signupPayload(body);
+      if (attempt.intent === 'reconnect') {
+        if (!attempt.target_account_id) throw expired();
+        const target = await loadWhatsAppAccountById(env.DB, tenant.id, attempt.target_account_id);
+        if (!target || target.generation !== attempt.expected_connection_version) throw expired();
+        if (target.phone_number_id !== payload.phone) throw identityMismatch();
+      }
       if (payload.coexistence && (!env.WA_IMPORT || !env.MEDIA_BUCKET)) {
         throw retry('A Coexistência está temporariamente indisponível.', 'COEXISTENCE_UNAVAILABLE');
       }
@@ -209,6 +272,12 @@ export async function finishWhatsAppSignup(
 
     const phone = attempt.phone_number_id;
     const coexistence = attempt.is_on_biz_app === 1;
+    if (attempt.intent === 'reconnect') {
+      if (!attempt.target_account_id) throw expired();
+      const target = await loadWhatsAppAccountById(env.DB, tenant.id, attempt.target_account_id);
+      if (!target || target.generation !== attempt.expected_connection_version) throw expired();
+      if (target.phone_number_id !== phone) throw identityMismatch();
+    }
     const checkedAccounts = await inspectMetaWhatsAppToken(apiEnv, appId, secret, token);
     if (!checkedAccounts)
       throw new WhatsAppSignupError(
@@ -265,8 +334,7 @@ export async function finishWhatsAppSignup(
       await markSignupAttemptSubscribed(env.DB, attempt.id, lease);
     }
 
-    const current = tenant.whatsapp;
-    const existingNumber = current?.phone_number_id === phone;
+    const existing = await loadWhatsAppAccountByPhoneForTenant(env.DB, tenant.id, phone);
     const confirmedRegistration = info.platform_type === 'CLOUD_API' && info.status === 'CONNECTED';
     if (coexistence && (info.is_on_biz_app !== true || info.platform_type !== 'CLOUD_API')) {
       throw retry(
@@ -277,7 +345,7 @@ export async function finishWhatsAppSignup(
     const pendingPin = () => findPendingRegistrationPin(env.DB, tenant.id, phone);
     let pinEnc: string | null = null;
     if (!coexistence) {
-      if (existingNumber) pinEnc = current?.registration_pin_enc || null;
+      if (existing?.status === 'connected') pinEnc = existing.registration_pin_enc || null;
       if (!pinEnc) pinEnc = await pendingPin();
     }
     if (!coexistence && !attempt.registered && !confirmedRegistration) {
@@ -308,12 +376,17 @@ export async function finishWhatsAppSignup(
     }
 
     const connectedAt = Date.now();
-    const sameConnection =
-      existingNumber &&
-      current?.waba_id === waba &&
-      current.connection_mode === (coexistence ? 'coexistence' : 'cloud') &&
-      current.health_status !== 'disconnected';
-    const generation = attempt.generation + Number(!sameConnection);
+    const sameConnection = Boolean(
+      existing &&
+        existing.status === 'connected' &&
+        existing.waba_id === waba &&
+        existing.connection_mode === (coexistence ? 'coexistence' : 'cloud') &&
+        existing.health_status !== 'disconnected',
+    );
+    const previousVersion = existing ? existing.generation : null;
+    const generation = existing
+      ? existing.generation + Number(attempt.intent === 'reconnect' || !sameConnection)
+      : 1;
     const committed = await commitWhatsAppSignupConnection(env.DB, {
       tenantId: tenant.id,
       phoneNumberId: phone,
@@ -325,7 +398,8 @@ export async function finishWhatsAppSignup(
       pinEnc,
       generation,
       connectedAtIso: new Date(connectedAt).toISOString(),
-      previousGeneration: attempt.generation,
+      expectedAccountId: existing?.account_id ?? null,
+      expectedPreviousVersion: previousVersion,
       attemptId: attempt.id,
       leaseToken: lease,
       connectedAtMs: connectedAt,
@@ -354,6 +428,7 @@ export async function revealWhatsAppPin(
   tenant: Tenant,
   user: { id: number; password_hash: string },
   password: string | undefined,
+  channelAccountId?: number,
 ) {
   if (tenant.owner_user_id !== user.id)
     throw new WhatsAppSignupError(
@@ -361,8 +436,25 @@ export async function revealWhatsAppPin(
       403,
       'PIN_OWNER_REQUIRED',
     );
-  const whatsapp = tenant.whatsapp;
-  if (!whatsapp?.registration_pin_enc)
+  let targetAccount = channelAccountId
+    ? await loadWhatsAppAccountById(env.DB, tenant.id, channelAccountId)
+    : null;
+  if (channelAccountId && targetAccount?.status !== 'connected') {
+    throw new WhatsAppSignupError('Conexão do WhatsApp não encontrada.', 404, 'PIN_NOT_FOUND');
+  }
+  if (!targetAccount) {
+    const connected = await listConnectedWhatsAppAccounts(env.DB, tenant.id);
+    if (connected.length > 1) {
+      throw new WhatsAppSignupError(
+        'Escolha qual número do WhatsApp deseja consultar o PIN.',
+        400,
+        'CONNECTION_ID_REQUIRED',
+      );
+    }
+    const only = connected[0];
+    if (only) targetAccount = { ...only, status: 'connected' };
+  }
+  if (!targetAccount?.registration_pin_enc)
     throw new WhatsAppSignupError(
       'Este número não tem um PIN gerado pelo Pazo.',
       404,
@@ -386,8 +478,9 @@ export async function revealWhatsAppPin(
     env.DB,
     tenant.id,
     user.id,
-    whatsapp.generation,
-    whatsapp.phone_number_id,
+    targetAccount.account_id,
+    targetAccount.generation,
+    targetAccount.phone_number_id,
   );
   const pin = await decryptEncryptedTenantTokenForEnv(stored, env);
   if (!pin)

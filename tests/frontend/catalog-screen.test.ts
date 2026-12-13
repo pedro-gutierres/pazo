@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import {
   CatalogScreen,
   type CatalogEditorState,
@@ -355,6 +356,42 @@ test('Cardápio tem os campos dele: seção e preço fixo ou pelas opções, sem
     assert.equal(dom.named<HTMLInputElement>('price').disabled, true);
     assert.equal(dom.named<HTMLSelectElement>('price_type').value, 'by_option');
   } finally {
+    dom.cleanup();
+  }
+});
+
+test('T10: prévia do sinal atualiza ao trocar o preço e avisa ao mudar para gratuito', async () => {
+  const dom = screen({
+    form: 'service',
+    vocabulary: services,
+    editor: editor({ values: { currency: 'BRL', pricing: 'paid', price: '100,00' }, deposit: 30 }),
+  });
+  try {
+    assert.match(dom.byId('catalogServiceDepositPreview').textContent!, /R\$ 30,00/);
+    const price = dom.named<HTMLInputElement>('price');
+    await act(() => {
+      price.value = '120,00';
+      price.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    assert.match(dom.byId('catalogServiceDepositPreview').textContent!, /R\$ 36,00/);
+    assert.doesNotMatch(dom.byId('catalogServiceDepositPreview').textContent!, /R\$ 30,00/);
+
+    await act(() => {
+      dom.draw({
+        form: 'service',
+        vocabulary: services,
+        editor: editor({ pricing: 'free', deposit: 30 }),
+      });
+    });
+    assert.equal(dom.byId('catalogServiceDepositPreview'), null);
+    assert.match(
+      dom.byId('catalogServiceDepositClearedNotice').textContent!,
+      /sinal anterior será removido/i,
+    );
+  } finally {
+    await act(() => {
+      render(null, dom.container);
+    });
     dom.cleanup();
   }
 });

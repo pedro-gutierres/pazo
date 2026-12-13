@@ -67,6 +67,9 @@ export {
   type BusinessDataBlocker,
 } from './business-rules-contract';
 export {
+  clearPersonProfileReferences,
+  computeProfileRevision,
+  getTenantProfileRevision,
   patchTenantConfig,
   updateBusinessProfile,
   type BusinessWorkspacePatch,

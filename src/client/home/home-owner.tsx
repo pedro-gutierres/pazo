@@ -14,6 +14,17 @@ export type OwnerAnswerState = {
 
 export type QuickState = {
   action: HomeQuickAction;
+  pause?: {
+    workspaceSlug: string;
+    labels: string[];
+    impactId: string;
+    targets: {
+      channelAccountId: number;
+      label?: string;
+      expectedConnectionVersion: number;
+      expectedAiVersion: number;
+    }[];
+  };
   day: string;
   start: string;
   end: string;
@@ -21,13 +32,30 @@ export type QuickState = {
   error: string;
 };
 
+export type HomePrefillOffer = {
+  suggestionKey: string;
+  name: string;
+  category?: string;
+  duration?: string;
+  returnAfterDays?: number;
+};
+
+export type HomeOpenTarget = {
+  itemId?: string;
+  section?: string;
+  field?: string;
+  createCatalogItem?: boolean;
+  prefillOffer?: HomePrefillOffer;
+};
+
 export type HomeOwnerActions = {
-  onOpen: (tab: string) => void;
+  onOpen: (tab: string, target?: HomeOpenTarget) => void;
   onAnswerInput: (id: string, text: string) => void;
   onAnswer: (id: string) => void;
   onQuick: (action: HomeQuickAction | null) => void;
   onQuickInput: (patch: Partial<Pick<QuickState, 'day' | 'start' | 'end'>>) => void;
   onQuickConfirm: () => void;
+  onQuickPauseOne?: (channelAccountId: number) => void;
 };
 
 const inputClass =
@@ -220,17 +248,55 @@ export function QuickActions({
               </div>
             )}
             {quick.action === 'pause_ai' && (
-              <p class="m-0 text-[13px] text-pz-muted">
-                As conversas ficam com você. Para a IA voltar, é em Atendimento.
-              </p>
+              <div class="flex flex-col gap-3">
+                <p class="m-0 text-[13px] text-pz-muted">
+                  {quick.pause && quick.pause.targets.length === 1 && (
+                    <strong class="block">{quick.pause.labels.join(' · ')}</strong>
+                  )}
+                  As conversas ficam com você. Para a IA voltar, é em Atendimento.
+                </p>
+                {quick.pause && quick.pause.targets.length > 1 && actions.onQuickPauseOne && (
+                  <ul
+                    class="m-0 flex list-none flex-col divide-y divide-pz-line rounded-lg border border-pz-line p-0"
+                    data-home-pause-list
+                  >
+                    {quick.pause.targets.map((target, index) => (
+                      <li
+                        key={target.channelAccountId}
+                        class="flex items-center justify-between gap-2 px-3 py-2"
+                      >
+                        <span class="text-sm font-medium text-pz-ink">
+                          {target.label ||
+                            quick.pause?.labels[index] ||
+                            `Conexão ${target.channelAccountId}`}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          data-home-pause-one={target.channelAccountId}
+                          disabled={quick.busy}
+                          onClick={() => actions.onQuickPauseOne?.(target.channelAccountId)}
+                        >
+                          Pausar esta conexão
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
             <p class="m-0 text-[13px] text-pz-danger empty:hidden" role="alert">
               {quick.error}
             </p>
             <div class="flex flex-wrap justify-end gap-2">
               <Button onClick={() => actions.onQuick(null)}>Cancelar</Button>
-              <Button variant="primary" type="submit" disabled={quick.busy}>
-                {QUICK_CONFIRM[quick.action]}
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={quick.busy || (quick.action === 'pause_ai' && !quick.pause)}
+              >
+                {quick.action === 'pause_ai' && quick.pause && quick.pause.targets.length > 1
+                  ? `Pausar todas (${quick.pause.targets.length})`
+                  : QUICK_CONFIRM[quick.action]}
               </Button>
             </div>
           </form>

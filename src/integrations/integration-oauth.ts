@@ -65,6 +65,9 @@ export async function createOAuthState(
     tenantId: string;
     userId: number;
     personId?: number | null;
+    intent?: 'add' | 'reconnect';
+    targetAccountId?: number | null;
+    expectedConnectionVersion?: number | null;
     codeVerifierEnc?: string | null;
     finishOrigin?: string | null;
     returnTo?: string | null;
@@ -80,6 +83,9 @@ export async function createOAuthState(
       userId: params.userId,
       provider: params.provider,
       personId: params.personId ?? null,
+      intent: params.intent ?? 'add',
+      targetAccountId: params.targetAccountId ?? null,
+      expectedConnectionVersion: params.expectedConnectionVersion ?? null,
       codeVerifierEnc: params.codeVerifierEnc ?? null,
       finishOrigin: params.finishOrigin ?? null,
       returnTo: params.returnTo ?? null,

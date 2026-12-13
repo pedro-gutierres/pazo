@@ -106,6 +106,7 @@ async function clinic() {
 function graph(approved = true) {
   const sent: Array<{ type: string; template?: { name: string }; text?: { body: string } }> = [];
   const created: string[] = [];
+  const senders: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (input, init) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
@@ -119,10 +120,11 @@ function graph(approved = true) {
         data: approved ? [{ name, status: 'APPROVED', language: 'pt_BR' }] : [],
       });
     }
+    senders.push(url.pathname.split('/').at(-2)!);
     sent.push(JSON.parse(String(init?.body ?? '{}')));
     return Response.json({ messages: [{ id: `wamid.${crypto.randomUUID()}` }] });
   }) as typeof fetch;
-  return { sent, created, restore: () => (globalThis.fetch = original) };
+  return { sent, senders, created, restore: () => (globalThis.fetch = original) };
 }
 
 function returnRow(db: MockD1Database, appointmentId: number) {
@@ -412,4 +414,68 @@ test('modelo recusado pela Meta fica registrado no log', async () => {
     console.warn = warn;
   }
   assert.ok(warnings.some((line) => line.includes('PAZO_TEMPLATE_NOT_APPROVED')));
+});
+
+test('T25 · confirmação concorrente usa a origem ou o número manual e ignora reserva ambígua', async (t) => {
+  const { env, db, appointment } = await clinic();
+  const sql = db.sqlite;
+  t.after(() => sql.close());
+  const second = connectWhatsAppFixture(sql, TENANT, {
+    phone: '1102',
+    waba: 'waba-2',
+    token: await encryptTenantTokenForEnv('dev-token-2', env),
+  });
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+    new Date(Date.now() + DAY),
+  );
+  appointment('limpeza', day + ' 10:00', 'scheduled');
+  const manual = appointment('limpeza', day + ' 11:00', 'scheduled');
+  const ambiguous = appointment('limpeza', day + ' 12:00', 'scheduled');
+  sql
+    .prepare(
+      'UPDATE appointments SET origin_conversation_id=NULL,manual_channel_account_id=? WHERE id=?',
+    )
+    .run(second, manual);
+  sql.prepare('UPDATE appointments SET origin_conversation_id=NULL WHERE id=?').run(ambiguous);
+  const network = graph();
+  t.after(network.restore);
+  await Promise.all([
+    runDayBeforeConfirmations(env, always),
+    runDayBeforeConfirmations(env, always, TENANT),
+  ]);
+  assert.deepEqual(network.senders.sort(), ['1102', '551199004455']);
+  assert.equal(
+    sql.prepare('SELECT confirmation_claim FROM appointments WHERE id=?').get(ambiguous)
+      ?.confirmation_claim,
+    null,
+  );
+  sql.prepare("UPDATE channel_accounts SET status='disconnected' WHERE id=?").run(second);
+  sql.prepare('UPDATE appointments SET confirmation_claim=NULL WHERE id=?').run(manual);
+  sql.prepare("UPDATE appointments SET status='canceled' WHERE id=?").run(ambiguous);
+  await runDayBeforeConfirmations(env, always, TENANT);
+  assert.equal(network.sent.length, 2);
+});
+
+test('T25 · retorno concorrente usa a conversa original e aguarda consentimento', async (t) => {
+  const { env, db, appointment, conv } = await clinic();
+  t.after(() => db.sqlite.close());
+  connectWhatsAppFixture(db.sqlite, TENANT, {
+    phone: '1102',
+    waba: 'waba-1',
+    token: await encryptTenantTokenForEnv('other', env),
+  });
+  appointment('limpeza', '2026-12-11 09:00', 'completed');
+  const network = graph();
+  t.after(network.restore);
+  await Promise.all([runReturnCheckins(env, NOW, always), runReturnCheckins(env, NOW, always)]);
+  const due = new Date('2027-06-09T13:30:00Z');
+  await runDueReturns(env, NOW, always);
+  assert.deepEqual(network.senders, ['551199004455']);
+  await recordReturnConsent(env.DB, TENANT, conv.id, true);
+  await Promise.all([runDueReturns(env, due, always), runDueReturns(env, due, always)]);
+  assert.deepEqual(network.senders, ['551199004455', '551199004455']);
+  assert.deepEqual(
+    network.sent.map((row) => row.template?.name),
+    ['pazo_pos_atendimento', 'pazo_retorno'],
+  );
 });

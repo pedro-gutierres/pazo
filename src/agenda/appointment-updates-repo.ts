@@ -156,6 +156,7 @@ export async function confirmUpcomingAppointmentForContact(
       .run();
     return result.meta.changes > 0;
   }
+  if (!phoneNumberId?.trim()) return false;
   const origin = await whatsappConversation(db, tenantId, contactPhone, phoneNumberId);
   const row = await db
     .prepare(

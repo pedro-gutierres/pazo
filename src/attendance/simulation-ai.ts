@@ -4,7 +4,6 @@ import { parseWorkspaceModules } from '../account';
 import { listProfessionals } from '../agenda';
 import { formatBookingTime, professionalOffersService, serviceDepositCents } from '../catalog';
 import type { SupportedChannel } from '../channels';
-import { channelConfig } from '../channels';
 import {
   ruleMeeting,
   qualificationSteps,
@@ -12,6 +11,7 @@ import {
   resolveAttendance,
   type AttendanceDefinition,
   type ResolvedRule,
+  type RuleBehavior,
 } from '../rules';
 import type { ChatTurn, SimulationAttachment } from '../shared/claude';
 import type { BotConfig, CatalogItem, Env, Tenant } from '../shared/types';
@@ -100,10 +100,29 @@ function sanitizeSimulationPrompt(value: unknown): unknown {
   return value;
 }
 
-/** O que `src/app/` entrega ao simulador: ferramentas do tipo de negócio e cobrança de mentira. */
+export interface ResolvedSimulationProfile {
+  profileId: string;
+  profileRevision: number;
+  bindingRevision?: number | null;
+  overrides: Partial<RuleBehavior>;
+  rule: ResolvedRule | null;
+  channelAccountId?: number | null;
+}
+
+/** O que `src/app/` entrega ao simulador: ferramentas do tipo de negócio, perfil e cobrança de mentira. */
 export interface SimulationHooks {
   resolveRegistered?: ResolveRegisteredAttendance;
   resolveOnlinePayment?: ResolveOnlinePayment;
+  resolveProfile?: (
+    db: D1Database,
+    tenant: Tenant,
+    input: {
+      attendanceId?: string;
+      channelAccountId?: number;
+      channel: SupportedChannel;
+    },
+  ) => Promise<ResolvedSimulationProfile>;
+  behaviorOverrides?: Partial<RuleBehavior>;
 }
 
 export async function askContactSimulation(
@@ -127,9 +146,7 @@ export async function askContactSimulation(
 
   const modules = parseWorkspaceModules(tenant);
   const original = tenantConfig(tenant);
-  const allowCatalogActions =
-    selectedRule?.allow_catalog_actions ??
-    channelConfig(tenant.channels, channel).allow_catalog_actions === true;
+  const allowCatalogActions = selectedRule?.allow_catalog_actions === true;
   const canBookCatalog = Boolean(
     modules.agenda &&
       tenant.agenda_ready_at &&
@@ -232,6 +249,7 @@ export async function askContactSimulation(
     rule: selectedRule,
     settings,
     promptSettings: sanitizeSimulationPrompt(settings) as AttendanceSettings | undefined,
+    behaviorOverrides: hooks.behaviorOverrides,
     promptRule: sanitizeSimulationPrompt(selectedRule) as AttendanceDefinition | null,
     modules,
     allowCatalogActions,

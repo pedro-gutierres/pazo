@@ -1,7 +1,10 @@
 import type { PartialInputHTMLAttributes } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   catalogCurrencies,
+  type CatalogCurrency,
+  formatCatalogPrice,
+  parseCatalogPriceToCents,
   productFulfillmentLabel,
   productInstructionsLabel,
   productLinkLabel,
@@ -84,6 +87,7 @@ export function PriceFields({
   hidden,
   required,
   currency: showCurrency = true,
+  onPriceInput,
 }: {
   kind: OfferForm;
   values: Record<string, string>;
@@ -91,6 +95,7 @@ export function PriceFields({
   required?: boolean;
   /** Pedidos são sempre em reais: sem a escolha da moeda. */
   currency?: boolean;
+  onPriceInput?: (value: string) => void;
 }) {
   const price = `catalog-${kind}-price`;
   const currency = `catalog-${kind}-currency`;
@@ -113,6 +118,7 @@ export function PriceFields({
           required={required}
           chars={/^[0-9.,]+$/}
           format={/^(?:[0-9]+(?:[.,][0-9]{0,2})?)?$/}
+          onInput={(event) => onPriceInput?.(event.currentTarget.value)}
         />
       </FieldShell>
       {showCurrency && (
@@ -292,8 +298,118 @@ export function ServiceFields({
   const paid = editor.pricing === 'paid';
   const free = editor.pricing === 'free';
   const details = paid && editor.deposit > 0;
+  const priceKey = `${editor.session}:${editor.values.price ?? ''}`;
+  const lastPriceKey = useRef(priceKey);
+  const [livePrice, setLivePrice] = useState(editor.values.price ?? '');
+  if (lastPriceKey.current !== priceKey) {
+    lastPriceKey.current = priceKey;
+    if (livePrice !== (editor.values.price ?? '')) setLivePrice(editor.values.price ?? '');
+  }
+  const parsedCents = parseCatalogPriceToCents(livePrice);
+  const depositCents =
+    details && parsedCents && parsedCents > 0
+      ? Math.round((parsedCents * editor.deposit) / 100)
+      : null;
   return (
     <>
+      <PanelSection title="Pagamento">
+        <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
+          <PricingField
+            kind="service"
+            editor={editor}
+            actions={actions}
+            help={editor.pricingHelp}
+          />
+          <PriceFields
+            kind="service"
+            values={editor.values}
+            hidden={free}
+            required={paid}
+            onPriceInput={setLivePrice}
+          />
+        </div>
+        {!paid && editor.deposit > 0 && (
+          <p
+            id="catalogServiceDepositClearedNotice"
+            role="status"
+            class="m-0 rounded-lg bg-pz-attention-soft p-3 text-[13px] text-pz-attention"
+          >
+            Serviços gratuitos ou sem preço fixo não cobram sinal; o sinal anterior será removido ao
+            salvar.
+          </p>
+        )}
+        <div
+          class="flex flex-col gap-4 border-t border-pz-line pt-4"
+          data-service-payment
+          hidden={!paid}
+        >
+          <FieldShell
+            id="catalog-service-deposit"
+            label="Cobra antes para reservar o horário?"
+            class="sm:max-w-md"
+          >
+            <SelectControl
+              id="catalog-service-deposit"
+              name="deposit_percent"
+              labelledBy="catalog-service-deposit-label"
+              defaultValue={String(editor.deposit)}
+              disabled={!paid}
+              onChange={(event) => actions.onDeposit(Number(event.currentTarget.value) || 0)}
+              options={depositOptions(editor.deposit)}
+            />
+          </FieldShell>
+          {details && depositCents !== null && (
+            <p id="catalogServiceDepositPreview" class="m-0 text-[13px] text-pz-muted">
+              Prévia do sinal ({editor.deposit}%):{' '}
+              <strong class="font-medium text-pz-ink">
+                {formatCatalogPrice({
+                  price_cents: depositCents,
+                  currency: (editor.values.currency || 'BRL') as CatalogCurrency,
+                })}
+              </strong>
+            </p>
+          )}
+          <div class="flex flex-col gap-4" data-service-payment-details hidden={!details}>
+            <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">
+                Formas de pagamento antecipado
+              </legend>
+              <div class="flex flex-wrap gap-x-5 gap-y-2">
+                {servicePaymentMethods.map((method) => (
+                  <label
+                    key={method}
+                    class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      name="payment_methods"
+                      value={method}
+                      defaultChecked={editor.paymentMethods.includes(method)}
+                      disabled={!details}
+                      class="h-4 w-4 accent-[var(--pz-primary)]"
+                    />
+                    {method}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-sm font-medium text-pz-ink">
+                Detalhe como funciona esse pagamento
+              </span>
+              <textarea
+                name="payment_instructions"
+                maxLength={servicePaymentInstructionsLimit}
+                rows={3}
+                placeholder="Ex.: cobramos 30% por Pix para reservar. O restante é pago no dia do atendimento."
+                defaultValue={editor.values.payment_instructions}
+                disabled={!details}
+                class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
+              />
+            </label>
+          </div>
+        </div>
+      </PanelSection>
       <PanelSection title="Atendimento">
         <div class="grid gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]">
           <FieldShell id="catalog-service-duration" label="Duração em minutos">
@@ -343,77 +459,6 @@ export function ServiceFields({
               format={/^[0-9]{0,3}$/}
             />
           </FieldShell>
-        </div>
-      </PanelSection>
-      <PanelSection title="Pagamento">
-        <div class="grid gap-4 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-start">
-          <PricingField
-            kind="service"
-            editor={editor}
-            actions={actions}
-            help={editor.pricingHelp}
-          />
-          <PriceFields kind="service" values={editor.values} hidden={free} required={paid} />
-        </div>
-        <div
-          class="flex flex-col gap-4 border-t border-pz-line pt-4"
-          data-service-payment
-          hidden={!paid}
-        >
-          <FieldShell
-            id="catalog-service-deposit"
-            label="Cobra antes para reservar o horário?"
-            class="sm:max-w-md"
-          >
-            <SelectControl
-              id="catalog-service-deposit"
-              name="deposit_percent"
-              labelledBy="catalog-service-deposit-label"
-              defaultValue={String(editor.deposit)}
-              disabled={!paid}
-              onChange={(event) => actions.onDeposit(Number(event.currentTarget.value) || 0)}
-              options={depositOptions(editor.deposit)}
-            />
-          </FieldShell>
-          <div class="flex flex-col gap-4" data-service-payment-details hidden={!details}>
-            <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-              <legend class="mb-2 p-0 text-sm font-medium text-pz-ink">
-                Formas de pagamento antecipado
-              </legend>
-              <div class="flex flex-wrap gap-x-5 gap-y-2">
-                {servicePaymentMethods.map((method) => (
-                  <label
-                    key={method}
-                    class="flex cursor-pointer items-center gap-2 text-sm text-pz-ink"
-                  >
-                    <input
-                      type="checkbox"
-                      name="payment_methods"
-                      value={method}
-                      defaultChecked={editor.paymentMethods.includes(method)}
-                      disabled={!details}
-                      class="h-4 w-4 accent-[var(--pz-primary)]"
-                    />
-                    {method}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label class="flex flex-col gap-1.5">
-              <span class="text-sm font-medium text-pz-ink">
-                Detalhe como funciona esse pagamento
-              </span>
-              <textarea
-                name="payment_instructions"
-                maxLength={servicePaymentInstructionsLimit}
-                rows={3}
-                placeholder="Ex.: cobramos 30% por Pix para reservar. O restante é pago no dia do atendimento."
-                defaultValue={editor.values.payment_instructions}
-                disabled={!details}
-                class={cx(controlClass, 'min-h-[4.5rem] py-2.5 leading-relaxed')}
-              />
-            </label>
-          </div>
         </div>
       </PanelSection>
       {editor.professionals && (

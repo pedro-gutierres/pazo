@@ -1,10 +1,13 @@
 import * as v from 'valibot';
+import type { PresetId } from '../shared/business-presets';
 import type {
   AccountTeamRecord,
   TeamInviteSummary,
   TeamMemberSummary,
+  TeamRole,
   WorkspaceSummary,
 } from '../shared/types';
+import type { GrowthAddonId } from '../shared/vertical-contract';
 
 // Corpos das rotas de Equipe. Roda no painel e no Worker: não importe nada que dependa do Worker.
 
@@ -45,13 +48,57 @@ export function slugifyTeamName(name: string): string {
     .replace(/-+$/g, '');
 }
 
+export interface TeamWorkspaceOption
+  extends Pick<WorkspaceSummary, 'id' | 'slug' | 'name' | 'created_at'> {
+  preset_id?: PresetId;
+  addons?: GrowthAddonId[];
+}
+
+export interface TeamInviteAuthorizedWorkspace {
+  id: string;
+  name: string;
+  preset_id?: PresetId;
+  capabilities: string[];
+}
+
+/**
+ * Resume o que o convidado ou membro pode fazer em um negócio a partir do modelo,
+ * ferramentas ligadas e papel. Sem expor roteiros internos nem credenciais.
+ */
+export function buildWorkspaceAccessSummary(
+  workspace: { preset_id?: PresetId | null; addons?: readonly GrowthAddonId[] },
+  role: TeamRole,
+): string[] {
+  const preset = workspace.preset_id;
+  const addons = new Set<GrowthAddonId>(workspace.addons ?? []);
+  const items: string[] = ['Responder conversas'];
+  if (preset === 'orders_menu' || preset === 'orders_retail') {
+    items.push('Atualizar pedidos');
+  } else if (preset === 'quotes_services') {
+    items.push('Responder orçamentos');
+  } else if (
+    preset === 'agenda_services' ||
+    preset === 'agenda_services_products' ||
+    preset === 'consultive_leads'
+  ) {
+    items.push('Gerenciar horários');
+  }
+  if (preset === 'consultive_leads' || addons.has('crm')) {
+    items.push('Acompanhar funil');
+  }
+  if (role === 'admin') {
+    items.push('Configurar ofertas, atendimento, conexões e equipe do negócio');
+  }
+  return items;
+}
+
 export interface TeamDetailsResponse {
   team: AccountTeamRecord | null;
   portalUrl: string | null;
   baseDomain: string;
   members: TeamMemberSummary[];
   invites: Array<TeamInviteSummary & { expired?: boolean }>;
-  workspaces: Array<Pick<WorkspaceSummary, 'id' | 'slug' | 'name' | 'created_at'>>;
+  workspaces: TeamWorkspaceOption[];
 }
 
 export interface TeamSlugAvailabilityResponse {

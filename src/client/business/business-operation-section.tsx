@@ -42,35 +42,70 @@ export function BusinessOperationSection({
         />
       </div>,
     );
-  parts.push(
-    <div
-      key="address"
-      class={cx(
-        'grid grid-cols-1 gap-4 md:grid-cols-2',
-        divided() && 'border-t border-pz-line pt-5',
-      )}
-    >
-      <TextArea
-        id="cfgAddress"
-        label="Endereço para informar aos clientes"
-        value={draft.address}
-        placeholder="Rua, número, bairro, cidade e um ponto de referência."
-        maxLength={businessTextLimits.address}
-        onInput={(address) => set({ address })}
-      />
-      <Question id="businessParking" title="Como chegar" divided={false}>
-        <Checks
-          name="cfgParking"
-          values={draft.parking}
-          options={[
-            ...parkingOptions,
-            ...draft.parking.filter((item) => !parkingOptions.includes(item)),
-          ].map((value) => ({ value, label: value }))}
-          onChange={(parking) => set({ parking })}
+  const digitalOrOnlineOnly =
+    draft.offerings.length > 0 &&
+    !draft.offerings.includes('in_person_services') &&
+    !draft.offerings.includes('physical_products');
+  if (digitalOrOnlineOnly) {
+    parts.push(
+      <div
+        key="receives-in-person"
+        class={cx('flex flex-wrap items-center gap-3', divided() && 'border-t border-pz-line pt-5')}
+      >
+        <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
+          <input
+            id="cfgReceivesInPerson"
+            type="checkbox"
+            checked={draft.receivesInPerson}
+            onChange={(event) => set({ receivesInPerson: event.currentTarget.checked })}
+            class={markClass}
+          />
+          <span>Você recebe clientes neste endereço?</span>
+        </label>
+        {!draft.receivesInPerson && (draft.address.trim() || draft.parking.length > 0) && (
+          <button
+            id="btnClearHiddenAddress"
+            type="button"
+            class="text-[13px] font-medium text-pz-muted underline hover:text-pz-ink"
+            onClick={() => set({ address: '', parking: [] })}
+          >
+            Limpar endereço salvo
+          </button>
+        )}
+      </div>,
+    );
+  }
+  if (!digitalOrOnlineOnly || draft.receivesInPerson) {
+    parts.push(
+      <div
+        key="address"
+        class={cx(
+          'grid grid-cols-1 gap-4 md:grid-cols-2',
+          divided() && 'border-t border-pz-line pt-5',
+        )}
+      >
+        <TextArea
+          id="cfgAddress"
+          label="Endereço para informar aos clientes"
+          value={draft.address}
+          placeholder="Rua, número, bairro, cidade e um ponto de referência."
+          maxLength={businessTextLimits.address}
+          onInput={(address) => set({ address })}
         />
-      </Question>
-    </div>,
-  );
+        <Question id="businessParking" title="Como chegar" divided={false}>
+          <Checks
+            name="cfgParking"
+            values={draft.parking}
+            options={[
+              ...parkingOptions,
+              ...draft.parking.filter((item) => !parkingOptions.includes(item)),
+            ].map((value) => ({ value, label: value }))}
+            onChange={(parking) => set({ parking })}
+          />
+        </Question>
+      </div>,
+    );
+  }
   if (draft.services || draft.serviceLocationDetails) {
     parts.push(
       <div key="service-location" class={cx(divided() && 'border-t border-pz-line pt-5')}>
@@ -130,8 +165,8 @@ export function BusinessOperationSection({
         />
         {draft.hoursMode === 'always' && (
           <p id="wsHoursAlwaysWarning" role="status" class={noticeClass}>
-            <strong>Atenção:</strong> com o atendimento 24 horas, a IA pode marcar atendimentos em
-            qualquer dia e horário, inclusive de madrugada.
+            <strong>Atenção:</strong> a IA responde 24 horas todos os dias, mas os agendamentos
+            seguem somente os horários disponíveis na Agenda (sem criar vagas de madrugada).
           </p>
         )}
         {draft.hoursMode === 'scheduled' && (

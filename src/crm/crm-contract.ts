@@ -76,5 +76,8 @@ const followupStep = v.object({
 export type FollowupStepInput = v.InferOutput<typeof followupStep>;
 
 /** Corpo de PUT /api/workspace/followup/config: a sequência inteira de passos. */
-export const followupConfigBody = v.object({ steps: v.optional(v.array(followupStep)) });
+export const followupConfigBody = v.object({
+  steps: v.optional(v.array(followupStep)),
+  channel_account_id: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+});
 export type FollowupConfigInput = v.InferOutput<typeof followupConfigBody>;

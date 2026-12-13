@@ -68,13 +68,12 @@ export function isCrucialConfigComplete(
   return businessDataBlockers(cfg, modules.agenda, catalog).length === 0;
 }
 
-/** O que falta na página Configurações; alimenta o aviso amarelo do menu. */
+/** O que falta de obrigatório na página Configurações; recomendações opcionais ficam fora. */
 export function workspaceSettingsMissing(cfg: BotConfig | null | undefined): string[] {
   const missing: string[] = [];
   const teamStructure = cfg?.team_structure;
   const hoursMode = cfg?.hours_mode;
 
-  if (!hasText(cfg?.business_description)) missing.push('O que o negócio faz');
   if (teamStructure === 'solo') {
     if (!hoursMode) missing.push('Como funcionam seus horários');
     const identityMode = cfg?.solo_identity_mode === 'brand' ? 'brand' : 'personal';

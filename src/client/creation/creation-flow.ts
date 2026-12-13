@@ -1,5 +1,4 @@
 import { signal } from '@preact/signals';
-import type { ScheduleDay } from '../../account/business-profile-contract';
 import {
   accountOverviewPath,
   businessCreationPath,
@@ -15,8 +14,8 @@ import {
   canContinue,
   closedCreation,
   creationPayload,
-  currentStep,
   isLastStep,
+  newCreationRequestId,
   nextStep,
   previousStep,
   stepQuestion,
@@ -25,9 +24,7 @@ import {
   type CreationState,
 } from './creation-steps';
 
-// Criação do negócio pelo ramo: uma pergunta por tela, montadas pelo pacote do ramo. O painel
-// guarda as respostas e só fala com o servidor no fim, para criar (ou montar de novo um negócio
-// que ainda está vazio).
+// Criação curta do negócio pelo ramo: ramo -> (fechamento se houver >1) -> nome -> #inicio direto.
 
 export type { CreationState };
 
@@ -95,39 +92,52 @@ export function backBusinessCreation() {
   creationState.value = previousStep(creationState.value);
 }
 
+/** Retorna ao passo de ramo conservando o nome já digitado. */
+export function changeCreationNiche() {
+  if (creationState.value.pending) return;
+  patch({ step: 0, error: '' });
+}
+
+export function togglePreparingForClient() {
+  if (creationState.value.pending) return;
+  patch({ preparingForClient: !creationState.value.preparingForClient });
+}
+
 export function chooseCreationNiche(niche: ReadyNicheId) {
   if (creationState.value.pending) return;
   creationState.value = withNiche(creationState.value, niche);
 }
 
-/** Resposta de um toque: sim/não, opção do ramo ou sozinho/equipe. */
 export function answerCreationStep(value: NicheAnswerValue) {
   const state = creationState.value;
   if (state.pending) return;
-  if (currentStep(state) === 'team') {
-    if (value === 'solo' || value === 'team')
-      creationState.value = nextStep({ ...state, team: value });
-    return;
-  }
   const question = stepQuestion(state);
   if (question) creationState.value = withAnswer(state, question.id, value);
 }
 
-export function changeCreationText(field: 'name' | 'address' | 'answer', value: string) {
+export function changeCreationText(field: 'name' | 'answer', value: string) {
   const state = creationState.value;
-  if (field !== 'answer') {
-    patch({ [field]: value, error: '' });
+  if (field === 'name') {
+    const changed = state.name !== value;
+    patch({
+      name: value,
+      error: '',
+      requestId: changed ? newCreationRequestId() : state.requestId,
+    });
     return;
   }
   const question = stepQuestion(state);
-  if (question) patch({ answers: { ...state.answers, [question.id]: value }, error: '' });
+  if (question) {
+    const changed = state.answers[question.id] !== value;
+    patch({
+      answers: { ...state.answers, [question.id]: value },
+      error: '',
+      requestId: changed ? newCreationRequestId() : state.requestId,
+    });
+  }
 }
 
-export function changeCreationSchedule(schedule: ScheduleDay[]) {
-  patch({ schedule, error: '' });
-}
-
-/** Segue para o próximo passo; no último, cria o negócio. */
+/** Segue para o próximo passo; no último, cria o negócio e vai direto para #inicio. */
 export async function continueBusinessCreation() {
   const state = creationState.value;
   if (state.pending || !state.open || !canContinue(state)) return;
@@ -163,11 +173,17 @@ async function finishBusinessCreation() {
         body: JSON.stringify(creationPayload(state)),
       },
     );
-    patch({
-      pending: false,
-      done: { name: created.workspace?.name ?? '', slug: created.workspace?.slug ?? '' },
-    });
+    const slug = created.workspace?.slug || state.slug;
     if (!rebuild) await loadSidebarWorkspaces();
+    creationState.value = closedCreation();
+    if (!slug) return;
+    const hash = '#inicio';
+    if (!rebuild) {
+      navigateToWorkspace(slug, hash);
+      return;
+    }
+    location.assign(workspaceHomeUrl(slug, hash));
+    location.reload();
   } catch (error) {
     let planUrl = '';
     if (error instanceof ApiError && error.code === 'WORKSPACE_LIMIT_REACHED') {
@@ -177,20 +193,4 @@ async function finishBusinessCreation() {
     reportError('[BUSINESS_CREATION_FINISH]', error, 'warn');
     patch({ pending: false, error: stepError(error), planUrl });
   }
-}
-
-/** Depois de pronto: entra no Início do negócio, que mostra o caminho até a IA atender. */
-export function enterCreatedBusiness() {
-  const done = creationState.value.done;
-  if (!done?.slug) return;
-  const hash = '#inicio';
-  const rebuilt = creationState.value.mode === 'rebuild';
-  creationState.value = closedCreation();
-  if (!rebuilt) {
-    navigateToWorkspace(done.slug, hash);
-    return;
-  }
-  // O negócio foi remontado no lugar: a página recarrega para montar o menu do jeito novo.
-  location.assign(workspaceHomeUrl(done.slug, hash));
-  location.reload();
 }

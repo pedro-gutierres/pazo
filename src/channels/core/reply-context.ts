@@ -9,33 +9,49 @@ import { tenantConfig } from '../../account';
 import { effectivePlan, graceUntil } from '../../billing';
 import type { ChatTurn } from '../../shared/claude';
 import { ruleReference } from '../../rules';
-import type { ResolvedRule } from '../../rules';
-import type { ChannelReplyJob, Env, SupportedChannel, Tenant } from '../../shared/types';
+import type { ResolvedRule, RuleBehavior } from '../../rules';
+import type {
+  ChannelReplyJob,
+  Env,
+  SupportedChannel,
+  Tenant,
+  WhatsAppAccount,
+} from '../../shared/types';
 import { instagramWindowMs } from '../instagram/instagram';
 import {
-  connectedInstagramForConversation,
   instagramConnectionMatches,
   type InstagramAccount,
 } from '../instagram/instagram-accounts-repo';
+import { loadConversationConnection } from './connection';
+
+export interface ResolvedPipelineAttendance {
+  profileId: string | null;
+  profileRevision: number | null;
+  overrides: Partial<RuleBehavior>;
+  rule: ResolvedRule | null;
+}
 
 export interface ChannelPipelineRuntime {
   loadTenant: (db: D1Database, tenantId: string) => Promise<Tenant | null>;
+  loadAttendance?: (
+    db: D1Database,
+    tenant: Tenant,
+    channel: SupportedChannel,
+    channelAccountId?: number | null,
+  ) => Promise<ResolvedPipelineAttendance>;
   canOperate: (
     tenant: Tenant,
     now: number,
     channel: SupportedChannel,
     instagram: InstagramAccount | null,
     rule: ResolvedRule | null,
+    whatsapp?: WhatsAppAccount | null,
   ) => boolean;
   resolveRegistered: ResolveRegisteredAttendance;
   resolveOnlinePayment?: ResolveOnlinePayment;
   resolveCalendarBusy?: ResolveCalendarBusy;
 }
-import {
-  channelAccountExternalId,
-  conversationForTenant,
-  lastInstagramInboundMs,
-} from './channel-conversations-repo';
+import { conversationForTenant, lastInstagramInboundMs } from './channel-conversations-repo';
 import { listRecentConversationMessagesBefore } from './reply-context-repo';
 import type { MeetingOffer, ReplyRun } from '../whatsapp/whatsapp-replies-repo';
 
@@ -67,17 +83,20 @@ export class ReplyConfigurationChanged extends Error {
 
 export function replySignature(
   tenant: Tenant,
-  channel: ChannelReplyJob['channel'],
+  _channel: ChannelReplyJob['channel'],
   rule: ResolvedRule | null,
+  profile?: { profileId?: string; profileRevision?: number; overrides?: Partial<RuleBehavior> },
 ) {
   const business = tenantConfig(tenant);
-  const activeChannel = channel ?? 'whatsapp';
   return JSON.stringify([
     business,
     tenant.catalog,
-    tenant.channels[activeChannel],
+    tenant.channels_snapshot,
     tenant.attendance_settings_snapshot ?? null,
     tenant.attendance_selection_snapshot ?? null,
+    profile?.profileId ?? null,
+    profile?.profileRevision ?? null,
+    profile?.overrides ?? null,
     ruleReference(rule),
     tenant.vertical,
     tenant.niche_template ?? null,
@@ -92,33 +111,63 @@ export function replySignature(
 export async function getReplyContext(
   env: Env,
   job: ChannelReplyJob,
-  runtime: Pick<ChannelPipelineRuntime, 'loadTenant'>,
+  runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'loadAttendance'>,
 ) {
   const channel = job.channel ?? 'whatsapp';
-  const [conversation, tenant] = await Promise.all([
+  const [conversation, tenant, connection] = await Promise.all([
     conversationForTenant(env.DB, job.tenantId, channel, job.conversationId),
     runtime.loadTenant(env.DB, job.tenantId),
+    loadConversationConnection(env.DB, {
+      tenantId: job.tenantId,
+      conversationId: job.conversationId,
+      channel,
+      expectedAccountId: job.channelAccountId,
+      expectedVersion: job.connectionVersion,
+    }),
   ]);
   const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
-  if (!conversation || !tenant || conversation.external_contact_id !== contactId) return null;
-  const rule = await loadChannelAttendance(env.DB, tenant, channel);
-  if (job.channel === 'instagram') {
-    const account = await connectedInstagramForConversation(
-      env.DB,
-      job.tenantId,
-      conversation.channel_account_id,
-    );
-    if (!instagramConnectionMatches(account, job, job.externalAccountId)) return null;
-    return { conversation, tenant, account, rule };
-  }
-  const accountId = await channelAccountExternalId(
-    env.DB,
-    job.tenantId,
-    conversation.channel_account_id,
-  );
-  if (accountId !== job.phoneNumberId || tenant.whatsapp?.phone_number_id !== accountId)
+  if (!conversation || !tenant || !connection || conversation.external_contact_id !== contactId) {
     return null;
-  return { conversation, tenant, account: null, rule };
+  }
+  const effective = runtime.loadAttendance
+    ? await runtime.loadAttendance(env.DB, tenant, channel, connection.channelAccountId)
+    : {
+        profileId: 'default',
+        profileRevision: 1,
+        overrides: {},
+        rule: await loadChannelAttendance(env.DB, tenant, channel),
+      };
+  if (job.channel === 'instagram') {
+    if (connection.channel !== 'instagram') return null;
+    if (!instagramConnectionMatches(connection.instagram, job, job.externalAccountId)) return null;
+    return {
+      conversation,
+      tenant,
+      account: connection.instagram,
+      whatsapp: null,
+      rule: effective.rule,
+      profileId: effective.profileId,
+      profileRevision: effective.profileRevision,
+      behaviorOverrides: effective.overrides,
+    };
+  }
+  if (
+    connection.channel !== 'whatsapp' ||
+    connection.externalAccountId !== job.phoneNumberId ||
+    connection.whatsapp.health_status === 'disconnected'
+  ) {
+    return null;
+  }
+  return {
+    conversation,
+    tenant,
+    account: null,
+    whatsapp: connection.whatsapp,
+    rule: effective.rule,
+    profileId: effective.profileId,
+    profileRevision: effective.profileRevision,
+    behaviorOverrides: effective.overrides,
+  };
 }
 
 export async function currentReply(
@@ -126,21 +175,24 @@ export async function currentReply(
   job: ChannelReplyJob,
   run: ReplyRun,
   expected: string,
-  runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'canOperate'>,
+  runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'loadAttendance' | 'canOperate'>,
 ) {
   const context = await getReplyContext(env, job, runtime);
+  const currentAiVersion = context?.account?.ai_version ?? context?.whatsapp?.ai_version;
   if (
     !context ||
     context.conversation.last_inbound_msg_id !== job.triggerMessageId ||
     context.conversation.reply_epoch !== run.reply_epoch ||
     context.conversation.reply_scheduled_for == null ||
     context.conversation.ai_paused ||
+    (job.aiVersion !== undefined && currentAiVersion !== job.aiVersion) ||
     !runtime.canOperate(
       context.tenant,
       Date.now(),
       job.channel ?? 'whatsapp',
       context.account,
       context.rule,
+      context.whatsapp,
     )
   )
     return null;
@@ -150,7 +202,13 @@ export async function currentReply(
       instagramWindowMs
   )
     return null;
-  if (replySignature(context.tenant, job.channel, context.rule) !== expected) {
+  if (
+    replySignature(context.tenant, job.channel, context.rule, {
+      profileId: context.profileId ?? undefined,
+      profileRevision: context.profileRevision ?? undefined,
+      overrides: context.behaviorOverrides,
+    }) !== expected
+  ) {
     throw new ReplyConfigurationChanged();
   }
   return context;

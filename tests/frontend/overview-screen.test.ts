@@ -169,3 +169,63 @@ test('Meus negócios mostra o carregamento antes dos dados e o erro sem os cart�
     dom.cleanup();
   }
 });
+
+test('T04: carteira com 10 negócios usa lista compacta, busca sem acento, filtra estado e diferencia homônimos', () => {
+  const dom = preactDom();
+  try {
+    const ten = Array.from({ length: 10 }, (_, idx) => ({
+      slug: `ws_cli_${String(idx + 1).padStart(2, '0')}`,
+      name:
+        idx < 2
+          ? 'Studio Beleza Premium Unidade'
+          : idx === 2
+            ? 'Açaí do Bairro'
+            : `Negócio ${idx + 1}`,
+      public_name: idx === 0 ? 'Unidade Centro' : idx === 1 ? 'Unidade Sul' : null,
+      preset_id: 'agenda_services',
+      owns: true,
+      whatsapp: idx === 3 ? 'error' : idx < 6 ? 'connected' : 'unconfigured',
+      instagram: 'unconfigured',
+      ai_active: idx === 0 || idx === 4,
+      metrics,
+      quota: { used: 1, limit: 100, state: 'ok' },
+    }));
+    const largeOverview = {
+      pool: { used: 10, limit: 1000, allocated: 1000, available: 990, reset_at: null },
+      workspaces: ten,
+      total: 10,
+      filtered_total: 10,
+      page: 1,
+      page_size: 20,
+    } as unknown as Overview;
+
+    render(screen({ overview: largeOverview }), dom.container);
+    const list = dom.container.querySelector('#businessCards')!;
+    assert.equal(list.getAttribute('data-overview-layout'), 'compact');
+    assert.ok(dom.container.querySelector('#overviewSearch'));
+    // Homônimos exibem nome público e identificador curto estável sem depender de hover
+    const first = card(dom.container, 'ws_cli_01');
+    const second = card(dom.container, 'ws_cli_02');
+    assert.match(first.textContent!, /Unidade Centro/);
+    assert.match(first.textContent!, /#cli01/);
+    assert.match(second.textContent!, /Unidade Sul/);
+    assert.match(second.textContent!, /#cli02/);
+
+    // Sem resultado exibe ação Limpar busca
+    let cleared = false;
+    render(
+      screen(
+        {
+          overview: { ...largeOverview, workspaces: [], filtered_total: 0 },
+          query: 'inexistente',
+        },
+        { onClearSearch: () => (cleared = true) },
+      ),
+      dom.container,
+    );
+    dom.container.querySelector<HTMLButtonElement>('#btnClearOverviewSearch')!.click();
+    assert.equal(cleared, true);
+  } finally {
+    dom.cleanup();
+  }
+});

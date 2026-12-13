@@ -5,6 +5,8 @@ import {
   type VerticalPromptContext,
 } from '../../shared/vertical-contract';
 import {
+  copyStoreSelectionStatement,
+  readStoreSelectionForProfile,
   storeCatalogReferenceSql,
   storeConfiguredSql,
   storeSelectionJsonSql,
@@ -16,6 +18,8 @@ import {
 } from './store-catalog-repo';
 
 export {
+  copyStoreSelectionStatement,
+  readStoreSelectionForProfile,
   upsertStoreProductDetailStatement,
   writeStoreAttendanceSelection,
   type StoreProductDetailInput,
@@ -63,12 +67,14 @@ export const storeVertical: VerticalDefinition = {
     referencingSql: () => storeCatalogReferenceSql,
   },
   attendance: {
+    copySelection: copyStoreSelectionStatement,
     selectionSql: storeSelectionJsonSql,
     configuredSql: storeConfiguredSql,
     writeSelectionStatement: (db, input) => {
       const parsed = v.parse(storeAttendanceSchema, input.selection);
       return writeStoreAttendanceSelection(db, {
         tenantId: input.tenantId,
+        attendanceId: input.attendanceId,
         products: parsed.products,
         allowCatalogActions: parsed.allow_catalog_actions,
         version: input.version,

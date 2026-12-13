@@ -7,6 +7,7 @@ import {
   type PresetId,
 } from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
+import { describeReadinessIssue } from '../../shared/readiness-contract';
 import { Button, cx, Diamond } from '../components';
 import {
   type HomeOwnerActions,
@@ -91,7 +92,23 @@ function stepCopy(step: HomeStep, home: WorkspaceHome): StepCopy {
   switch (step.id) {
     case 'hours':
       return { title: 'Quando você atende?', action: 'Abrir a Agenda' };
-    case 'offers':
+    case 'offers': {
+      const vocab = offerLabel(home, step.tab);
+      const entry = BUSINESS_PRESETS[home.preset_id].offerPages.find(
+        ({ page }) => OFFER_PAGE_TABS[page] === step.tab,
+      );
+      const words = entry
+        ? offerPageVocabulary(home.preset_id, entry.page, home.niche_template)
+        : { label: vocab, singular: 'item', plural: 'itens' };
+      if (step.incompleteCount && step.incompleteCount > 0) {
+        return {
+          title:
+            step.incompleteCount === 1
+              ? `Complete o ${words.singular} para testar`
+              : `Complete um dos ${step.incompleteCount} ${words.plural}`,
+          action: `Completar ${words.singular}`,
+        };
+      }
       return {
         title:
           vertical === 'quotes'
@@ -99,8 +116,9 @@ function stepCopy(step: HomeStep, home: WorkspaceHome): StepCopy {
             : home.preset_id === 'link_sales'
               ? 'Quais produtos você vende pelo link?'
               : 'O que você vende?',
-        action: `Abrir ${offerLabel(home, step.tab)}`,
+        action: `Abrir ${vocab}`,
       };
+    }
     case 'delivery_pix':
       return {
         title: 'Como o pedido chega e como te pagam?',
@@ -126,7 +144,9 @@ function stepCopy(step: HomeStep, home: WorkspaceHome): StepCopy {
     case 'connect':
       return step.tab === 'atendimento'
         ? { title: 'Ligue a IA para atender sozinha', action: 'Ligar a IA' }
-        : { title: 'Conecte seu WhatsApp', action: 'Conectar o WhatsApp' };
+        : step.tab === 'conexoes'
+          ? { title: 'Conecte WhatsApp ou Instagram', action: 'Conectar canal' }
+          : { title: 'Conecte seu WhatsApp', action: 'Conectar o WhatsApp' };
   }
 }
 
@@ -215,7 +235,19 @@ function Journey({ home, actions }: { home: WorkspaceHome; actions: HomeScreenAc
                 <Button
                   variant={current ? 'primary' : 'secondary'}
                   data-home-open={step.tab}
-                  onClick={() => actions.onOpen(step.tab)}
+                  data-home-item-id={step.itemId}
+                  onClick={() =>
+                    actions.onOpen(
+                      step.tab,
+                      step.itemId || step.section || step.field
+                        ? {
+                            itemId: step.itemId,
+                            section: step.section,
+                            field: step.field,
+                          }
+                        : undefined,
+                    )
+                  }
                 >
                   {copy.action}
                 </Button>
@@ -224,6 +256,77 @@ function Journey({ home, actions }: { home: WorkspaceHome; actions: HomeScreenAc
           );
         })}
       </ol>
+      {home.suggested_offers &&
+        home.suggested_offers.length > 0 &&
+        home.journey.some((step) => step.id === 'offers' && !step.done) && (
+          <div
+            id="homeSuggestedOffers"
+            class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4"
+          >
+            <div class="flex flex-col gap-0.5">
+              <h3 class="m-0 text-base font-semibold text-pz-ink">
+                {home.preset_id === 'link_sales'
+                  ? 'Qual produto vamos vender?'
+                  : `Qual ${
+                      offerLabel(
+                        home,
+                        home.journey.find((s) => s.id === 'offers')?.tab ?? 'servicos',
+                      ) === 'Serviços'
+                        ? 'serviço'
+                        : 'oferta'
+                    } vamos testar?`}
+              </h3>
+              <p class="m-0 text-[13px] text-pz-muted">
+                Escolha uma sugestão para preencher o preço, ou cadastre do seu jeito.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              {home.suggested_offers.map((offer, index) => {
+                const offersTab = home.journey.find((s) => s.id === 'offers')?.tab ?? 'servicos';
+                return (
+                  <Button
+                    key={offer.key}
+                    variant={index === 0 ? 'primary' : 'secondary'}
+                    data-home-suggestion={offer.key}
+                    onClick={() =>
+                      actions.onOpen(offersTab, {
+                        prefillOffer: {
+                          suggestionKey: offer.key,
+                          name: offer.name,
+                          category: offer.category,
+                          duration: offer.duration,
+                          returnAfterDays: offer.return_after_days,
+                        },
+                      })
+                    }
+                  >
+                    {offer.name}
+                  </Button>
+                );
+              })}
+              <Button
+                id="homeCreateOtherOffer"
+                variant="ghost"
+                onClick={() =>
+                  actions.onOpen(home.journey.find((s) => s.id === 'offers')?.tab ?? 'servicos', {
+                    createCatalogItem: true,
+                  })
+                }
+              >
+                Cadastrar outro
+              </Button>
+              <Button
+                id="homeImportOfferPhoto"
+                variant="ghost"
+                onClick={() =>
+                  actions.onOpen(home.journey.find((s) => s.id === 'offers')?.tab ?? 'servicos')
+                }
+              >
+                Foto do catálogo
+              </Button>
+            </div>
+          </div>
+        )}
     </section>
   );
 }
@@ -329,6 +432,49 @@ function Growth({ state, actions }: { state: HomeScreenState; actions: HomeScree
   );
 }
 
+function Recommendations({ home, actions }: { home: WorkspaceHome; actions: HomeScreenActions }) {
+  const recs = (home.recommendations ?? []).filter((item) => item.code !== 'first_test');
+  if (recs.length === 0) return null;
+  return (
+    <section
+      aria-label="Recomendações opcionais"
+      data-home-recommendations
+      class="flex flex-col gap-2 rounded-xl border border-pz-line bg-pz-soft/50 p-4"
+    >
+      <h3 class="m-0 text-sm font-semibold text-pz-ink">Quando puder, vale completar</h3>
+      <ul class="m-0 flex list-none flex-col gap-2 p-0">
+        {recs.map((issue) => {
+          const copy = describeReadinessIssue(issue, {
+            presetId: home.preset_id,
+            nicheTemplate: home.niche_template,
+          });
+          return (
+            <li
+              key={issue.code + issue.target.tab}
+              data-home-recommendation={issue.code}
+              class="flex flex-wrap items-center justify-between gap-2 text-sm"
+            >
+              <span class="text-pz-muted">{copy.title}</span>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  actions.onOpen(issue.target.tab, {
+                    itemId: issue.target.itemId,
+                    section: issue.target.section,
+                    field: issue.target.field,
+                  })
+                }
+              >
+                {copy.action}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function HomeScreen({
   state,
   actions,
@@ -349,11 +495,28 @@ export function HomeScreen({
   }
   return (
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 py-2" data-home-live={home.live}>
+      {!home.live && home.paused_ready && (
+        <section
+          data-home-paused-ready
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-ink bg-pz-panel p-4"
+        >
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <h2 class="m-0 text-base font-semibold text-pz-ink">Seu atendimento está pausado</h2>
+            <p class="m-0 text-sm text-pz-muted">
+              Tudo já está pronto para a IA voltar a responder.
+            </p>
+          </div>
+          <Button variant="primary" onClick={() => actions.onOpen('atendimento')}>
+            Retomar atendimento
+          </Button>
+        </section>
+      )}
       {home.live ? (
         <Today home={home} actions={actions} />
       ) : (
         <Journey home={home} actions={actions} />
       )}
+      <Recommendations home={home} actions={actions} />
       <OwnerQuestions home={home} answers={state.answers} actions={actions} />
       {home.live && <QuickActions home={home} quick={state.quick} actions={actions} />}
       {home.live && <Shortcuts shortcuts={state.shortcuts} actions={actions} />}

@@ -12,7 +12,11 @@ test('Regra de outro negócio não pode ser editada, excluída ou vinculada ao I
 
   await rejectForeignId('PATCH', route, { updated_at: rule.updated_at, name: 'Alterada' });
   await rejectForeignId('DELETE', route, { updated_at: rule.updated_at });
-  await rejectForeignId('PATCH', '/api/channels/instagram/config', { rule_id: rule.id });
+  await rejectForeignId('PUT', '/api/attendance/profiles/default/rule', {
+    ruleId: rule.id,
+    allowCatalogActions: false,
+    expectedRevision: 1,
+  });
 });
 
 test('Regra não pode associar serviço, produto ou profissional de outro negócio', async (t) => {

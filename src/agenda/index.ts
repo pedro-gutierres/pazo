@@ -2,6 +2,8 @@ export {
   agendaCatalogReferenceSql,
   agendaConfiguredSql,
   agendaSelectionJsonSql,
+  copyAgendaSelectionStatement,
+  readAgendaSelectionForProfile,
   writeAgendaAttendanceSelection,
 } from './agenda-selection-repo';
 export {

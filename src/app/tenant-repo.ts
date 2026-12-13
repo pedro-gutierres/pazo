@@ -88,7 +88,7 @@ export async function getTenantById(db: D1Database, tenantId: string): Promise<T
     whatsapp: parseWhatsAppAccount(whatsapp),
     catalog: parseCatalogItems(catalogSnapshot),
     catalog_snapshot: catalogSnapshot,
-    channels: parseChannelSettings(channelsSnapshot),
+    account_settings: parseChannelSettings(channelsSnapshot),
     channels_snapshot: channelsSnapshot,
     addons: parseBusinessAddons(addonsSnapshot),
     addons_snapshot: addonsSnapshot,

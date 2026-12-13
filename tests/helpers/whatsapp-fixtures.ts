@@ -16,6 +16,8 @@ export interface WhatsAppFixture {
   pinEnc?: string | null;
   /** 'disconnected' cria um número antigo do negócio (histórico), fora da conexão atual. */
   status?: 'connected' | 'disconnected';
+  /** Perfil de atendimento a vincular (padrão: 'default' quando conectado; passe null para deixar sem vínculo). */
+  bindProfile?: string | null;
 }
 
 /** Conecta um número de WhatsApp ao negócio de teste (linha atual em `channel_accounts`). */
@@ -46,7 +48,22 @@ export function connectWhatsAppFixture(
       fixture.healthError ?? null,
       fixture.aiEnabled ? 1 : 0,
     );
-  return Number(result.lastInsertRowid);
+  const accountId = Number(result.lastInsertRowid);
+  const profileId =
+    fixture.bindProfile === undefined
+      ? (fixture.status ?? 'connected') === 'connected'
+        ? 'default'
+        : null
+      : fixture.bindProfile;
+  if (profileId) {
+    sqlite
+      .prepare(
+        `INSERT OR IGNORE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id)
+         SELECT ?,?,id FROM attendance_profiles WHERE tenant_id=? AND id=?`,
+      )
+      .run(tenantId, accountId, tenantId, profileId);
+  }
+  return accountId;
 }
 
 /** Liga ou desliga a IA do WhatsApp atual do negócio de teste. */

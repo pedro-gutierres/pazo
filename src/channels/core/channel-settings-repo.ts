@@ -1,112 +1,133 @@
-import { pauseChannelAiAfterStatement } from '../../attendance';
-import { upsertConsultiveChannelRuleStatement, type ChannelConfigGuard } from '../../rules';
 import { AppError } from '../../shared/errors';
-import type { ChannelAttendanceConfig, SupportedChannel } from '../../shared/types';
-import { validateChannelPatch } from './config';
+import type { ChannelAccountSettings, SupportedChannel } from '../../shared/types';
 
 interface ChannelSettingsRow {
-  channel: SupportedChannel;
-  rule_id: string | null;
-  allow_catalog_actions: number;
-  typing_indicator_phone_id: string | null;
+  channel_account_id: number;
+  typing_indicator: number;
+  revision: number;
 }
 
 export class ConfigChangedError extends AppError {
   constructor() {
-    super(409, undefined, 'A configuração ou a regra mudou. Revise a seleção antes de salvar.');
+    super(409, 'CHANNEL_CONFIG_CONFLICT', 'Isso mudou em outra tela. Confira antes de continuar.');
   }
 }
 
-/** Coluna JSON com as configurações de canais, para ler junto com o negócio e travas otimistas. */
+/** Coluna JSON com as configurações de transporte por conta, para ler junto com o negócio e travas otimistas. */
 export function channelSettingsJsonSql(tenantExpr: string) {
-  const consultive = `EXISTS (SELECT 1 FROM tenants business WHERE business.id=${tenantExpr} AND business.vertical='consultive')`;
   return `(SELECT json_group_array(json_object(
-    'channel',ch.channel,'rule_id',cr.rule_id,
-    'allow_catalog_actions',coalesce(cr.allow_catalog_actions,0),
-    'typing_indicator_phone_id',cs.typing_indicator_phone_id
-  ) ORDER BY ch.channel)
-    FROM (SELECT channel FROM channel_settings WHERE tenant_id=${tenantExpr}
-          UNION SELECT channel FROM consultive_channel_rules WHERE tenant_id=${tenantExpr} AND ${consultive}) ch
-    LEFT JOIN channel_settings cs ON cs.tenant_id=${tenantExpr} AND cs.channel=ch.channel
-    LEFT JOIN consultive_channel_rules cr ON cr.tenant_id=${tenantExpr} AND cr.channel=ch.channel AND ${consultive})`;
+    'channel_account_id',cs.channel_account_id,
+    'typing_indicator',cs.typing_indicator,
+    'revision',cs.revision
+  ) ORDER BY cs.channel_account_id)
+    FROM channel_settings cs WHERE cs.tenant_id=${tenantExpr})`;
 }
 
-export function parseChannelSettings(
-  json: unknown,
-): Partial<Record<SupportedChannel, ChannelAttendanceConfig>> {
+export function parseChannelSettings(json: unknown): Record<number, ChannelAccountSettings> {
   if (typeof json !== 'string' || !json) return {};
   const rows = JSON.parse(json) as ChannelSettingsRow[];
   if (!Array.isArray(rows)) return {};
-  const out: Partial<Record<SupportedChannel, ChannelAttendanceConfig>> = {};
+  const out: Record<number, ChannelAccountSettings> = {};
   for (const row of rows) {
-    if (row.channel !== 'whatsapp' && row.channel !== 'instagram') continue;
-    out[row.channel] = {
-      ...(typeof row.rule_id === 'string' && row.rule_id ? { rule_id: row.rule_id } : {}),
-      ...(row.allow_catalog_actions === 1 ? { allow_catalog_actions: true } : {}),
-      ...(typeof row.typing_indicator_phone_id === 'string' && row.typing_indicator_phone_id
-        ? { typing_indicator_phone_id: row.typing_indicator_phone_id }
-        : {}),
+    if (!Number.isSafeInteger(row.channel_account_id) || row.channel_account_id < 1) continue;
+    out[row.channel_account_id] = {
+      channelAccountId: row.channel_account_id,
+      typing_indicator: row.typing_indicator === 1,
+      revision: Number.isSafeInteger(row.revision) && row.revision > 0 ? row.revision : 1,
     };
   }
   return out;
 }
 
-export async function getChannelSettings(
-  db: D1Database,
-  tenantId: string,
-): Promise<Partial<Record<SupportedChannel, ChannelAttendanceConfig>>> {
-  const json = await db
-    .prepare(`SELECT ${channelSettingsJsonSql('?1')} AS channels_json`)
-    .bind(tenantId)
-    .first<string>('channels_json');
-  return parseChannelSettings(json);
-}
-
-export async function patchChannelConfig(
+export async function getAccountChannelSettings(
   db: D1Database,
   tenantId: string,
   channel: SupportedChannel,
-  patch: Record<string, unknown>,
-  guard?: ChannelConfigGuard,
-): Promise<ChannelAttendanceConfig> {
-  validateChannelPatch(patch);
-  const statements: D1PreparedStatement[] = [];
-  if (patch.rule_id !== undefined || patch.allow_catalog_actions !== undefined || guard)
-    statements.push(
-      upsertConsultiveChannelRuleStatement(
-        db,
-        tenantId,
-        channel,
-        patch.rule_id as string | null | undefined,
-        patch.allow_catalog_actions as boolean | undefined,
-        guard,
-      ),
-    );
+  channelAccountId: number,
+): Promise<ChannelAccountSettings | null> {
+  const row = await db
+    .prepare(
+      `SELECT a.id AS channel_account_id, cs.typing_indicator, cs.revision
+       FROM channel_accounts a
+       LEFT JOIN channel_settings cs
+         ON cs.tenant_id = a.tenant_id AND cs.channel_account_id = a.id
+       WHERE a.tenant_id = ?1 AND a.id = ?2 AND a.channel = ?3`,
+    )
+    .bind(tenantId, channelAccountId, channel)
+    .first<{
+      channel_account_id: number;
+      typing_indicator: number | null;
+      revision: number | null;
+    }>();
+  if (!row) return null;
+  return {
+    channelAccountId: row.channel_account_id,
+    typing_indicator: row.typing_indicator === 1,
+    revision: row.revision ?? null,
+  };
+}
 
-  if (patch.typing_indicator !== undefined) {
-    statements.push(
-      db
-        .prepare(`INSERT INTO channel_settings(tenant_id,channel,typing_indicator_phone_id,updated_at)
-          SELECT ?1,?2,
-            (SELECT phone_number_id FROM whatsapp_accounts WHERE tenant_id=?1 AND ?3=1),
-            strftime('%Y-%m-%dT%H:%M:%fZ','now')
-          FROM tenants WHERE id=?1 ${statements.length ? 'AND changes()=1' : ''}
-          ON CONFLICT(tenant_id,channel) DO UPDATE SET
-            typing_indicator_phone_id=excluded.typing_indicator_phone_id,updated_at=excluded.updated_at`)
-        .bind(tenantId, channel, Number(channel === 'whatsapp' && patch.typing_indicator === true)),
-    );
+export async function patchAccountChannelSettings(
+  db: D1Database,
+  input: {
+    tenantId: string;
+    channel: SupportedChannel;
+    channelAccountId: number;
+    typingIndicator: boolean;
+    expectedRevision: number | null;
+  },
+): Promise<ChannelAccountSettings> {
+  if (input.channel !== 'whatsapp') {
+    throw new AppError(400, undefined, 'O indicador de digitação está disponível no WhatsApp.');
   }
-
-  if (guard && (guard.pauseWhatsApp || guard.pauseInstagramId !== null))
-    statements.push(
-      pauseChannelAiAfterStatement(db, tenantId, {
-        whatsapp: guard.pauseWhatsApp,
-        instagram: guard.pauseInstagramId,
-      }),
-    );
-  if (statements.length) {
-    const [result] = await db.batch(statements);
-    if (!result?.meta.changes) throw new ConfigChangedError();
+  const existing = await getAccountChannelSettings(
+    db,
+    input.tenantId,
+    input.channel,
+    input.channelAccountId,
+  );
+  if (!existing) {
+    throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conexão não encontrada.');
   }
-  return (await getChannelSettings(db, tenantId))[channel] ?? {};
+  if (existing.revision !== input.expectedRevision) {
+    throw new ConfigChangedError();
+  }
+  const result = await db
+    .prepare(
+      `INSERT INTO channel_settings(tenant_id,channel_account_id,typing_indicator,revision,updated_at)
+       SELECT ?1,?2,?3,1,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       FROM channel_accounts a
+       JOIN tenants t ON t.id=a.tenant_id AND t.active=1
+       WHERE a.tenant_id=?1 AND a.id=?2 AND a.channel='whatsapp'
+         AND (
+           (?4 IS NULL AND NOT EXISTS (
+             SELECT 1 FROM channel_settings cs WHERE cs.tenant_id=?1 AND cs.channel_account_id=?2
+           ))
+           OR
+           (?4 IS NOT NULL AND EXISTS (
+             SELECT 1 FROM channel_settings cs
+             WHERE cs.tenant_id=?1 AND cs.channel_account_id=?2 AND cs.revision=?4
+           ))
+         )
+       ON CONFLICT(tenant_id,channel_account_id) DO UPDATE SET
+         typing_indicator=excluded.typing_indicator,
+         revision=channel_settings.revision+1,
+         updated_at=excluded.updated_at`,
+    )
+    .bind(
+      input.tenantId,
+      input.channelAccountId,
+      Number(input.typingIndicator),
+      input.expectedRevision,
+    )
+    .run();
+  if (!result.meta.changes) throw new ConfigChangedError();
+  const updated = await getAccountChannelSettings(
+    db,
+    input.tenantId,
+    input.channel,
+    input.channelAccountId,
+  );
+  if (!updated) throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conexão não encontrada.');
+  return updated;
 }

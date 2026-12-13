@@ -1,6 +1,6 @@
 import { catalogItemsJsonSql } from '../catalog';
 import { ensureContact } from '../contacts';
-import { channelAllowCatalogSql, channelRuleIdSql, ruleCanScheduleSql } from '../rules';
+import { profileAllowCatalogSql, profileRuleIdSql, ruleCanScheduleSql } from '../rules';
 import { presetHasVerticalSql } from '../shared/business-presets';
 import { businessAttendanceId } from '../shared/vertical-contract';
 import { checkAppointmentConflict } from './availability';
@@ -125,7 +125,8 @@ export const currentAiWindow = (
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0
     AND EXISTS (SELECT 1 FROM tenants t LEFT JOIN agenda_config ac ON ac.tenant_id=t.id
-      LEFT JOIN agenda_attendance aa ON aa.tenant_id=t.id
+      JOIN attendance_bindings ab ON ab.tenant_id=t.id AND ab.channel_account_id=c.channel_account_id
+      LEFT JOIN agenda_attendance aa ON aa.tenant_id=t.id AND aa.attendance_id=ab.attendance_id
       WHERE t.id=?1 AND t.active=1 AND ac.agenda_ready_at IS NOT NULL
       AND EXISTS (SELECT 1 FROM channel_accounts a WHERE a.id=c.channel_account_id AND a.tenant_id=t.id
         AND a.status='connected' AND a.ai_enabled=1)
@@ -134,12 +135,14 @@ export const currentAiWindow = (
       AND ((
         ${ruleId}='${businessAttendanceId}' AND ${version}=CASE t.vertical
           WHEN 'agenda' THEN aa.updated_at
-          WHEN 'store' THEN (SELECT s.updated_at FROM store_attendance s WHERE s.tenant_id=t.id)
+          WHEN 'store' THEN (SELECT s.updated_at FROM store_attendance s WHERE s.tenant_id=t.id
+            AND s.attendance_id=ab.attendance_id)
         END AND (${
           booking
             ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL AND CASE t.vertical
                 WHEN 'agenda' THEN aa.allow_catalog_actions
-                WHEN 'store' THEN (SELECT s.allow_catalog_actions FROM store_attendance s WHERE s.tenant_id=t.id)
+                WHEN 'store' THEN (SELECT s.allow_catalog_actions FROM store_attendance s WHERE s.tenant_id=t.id
+                  AND s.attendance_id=ab.attendance_id)
               END=1)
               OR (?24=0 AND t.vertical='agenda'
                 AND EXISTS (SELECT 1 FROM json_each(aa.service_ids_json) WHERE value=?18))`
@@ -148,13 +151,13 @@ export const currentAiWindow = (
       OR (t.vertical='consultive' AND (${
         booking
           ? `(?24=1 AND ?18 IS NOT NULL AND ?22 IS NOT NULL
-        AND ${channelAllowCatalogSql('c.channel', 't.id')}
+        AND ${profileAllowCatalogSql('ab.attendance_id', 't.id')}
         AND EXISTS (SELECT 1 FROM rules ru WHERE ru.tenant_id=t.id AND ru.id=${ruleId} AND ru.updated_at=${version}
-          AND ru.id=${channelRuleIdSql('c.channel', 't.id')}))
+          AND ru.id=${profileRuleIdSql('ab.attendance_id', 't.id')}))
         OR (?24=0 AND `
           : ''
       }${ruleCanScheduleSql({
-        channel: 'c.channel',
+        attendanceId: 'ab.attendance_id',
         tenant: 't',
         id: ruleId,
         version,
@@ -177,6 +180,7 @@ export async function createAppointment(
   phoneNumberId?: string,
   aiAction?: AiAgendaAction,
   service?: AppointmentService,
+  manualAccountId?: number,
 ): Promise<CreateAppointmentResult> {
   const ruleRevision = aiAction
     ? JSON.stringify(
@@ -235,15 +239,35 @@ export async function createAppointment(
   try {
     const phone =
       contactPhone && /^[+\d(). -]+$/.test(contactPhone) ? contactPhone.replace(/\D/g, '') : '';
+    const accounts = aiAction
+      ? []
+      : (
+          await db
+            .prepare(`SELECT account_id FROM whatsapp_accounts
+      WHERE tenant_id=?1 AND (?2 IS NULL OR phone_number_id=?2) AND (?3 IS NULL OR account_id=?3)`)
+            .bind(tenantId, phoneNumberId ?? null, manualAccountId ?? null)
+            .all<{ account_id: number }>()
+        ).results;
+    if (
+      !aiAction &&
+      ((phone && accounts.length > 1) ||
+        ((manualAccountId !== undefined || phoneNumberId !== undefined) && accounts.length !== 1))
+    )
+      return {
+        success: false,
+        conflict: true,
+        message: 'Escolha o WhatsApp que vai enviar os lembretes.',
+      };
+    const accountId = accounts[0]?.account_id ?? null;
     const origin =
-      !aiAction && phone
+      !aiAction && phone && accountId
         ? await db
             .prepare(`SELECT c.id FROM conversations c
     JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id
     WHERE c.tenant_id=?1 AND c.channel='whatsapp' AND c.external_contact_id=?2
       AND t.active=1 AND a.channel='whatsapp' AND a.status='connected'
-      AND (?3 IS NULL OR a.external_account_id=?3)`)
-            .bind(tenantId, phone, phoneNumberId ?? null)
+      AND a.id=?3`)
+            .bind(tenantId, phone, accountId)
             .first<string>('id')
         : null;
     const manualContactId =
@@ -254,10 +278,10 @@ export async function createAppointment(
     // `crm_booking_stage` move a conversa de origem para Agendado; `tracking_appointment_created` emite eventos.
     const result = await db
       .prepare(
-        `INSERT INTO appointments (tenant_id, contact_id, contact_phone, contact_name, service_name, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision)
+        `INSERT INTO appointments (tenant_id, contact_id, contact_phone, contact_name, service_name, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision,manual_channel_account_id)
        SELECT ?1, COALESCE((SELECT c.contact_id FROM conversations c WHERE c.id=?13 AND c.tenant_id=?1), ?25), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
-         CASE WHEN ?6='confirmed' THEN datetime('now') END,CASE WHEN ?6='confirmed' THEN 'human' END,?18,?21
-       WHERE (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
+         CASE WHEN ?6='confirmed' THEN datetime('now') END,CASE WHEN ?6='confirmed' THEN 'human' END,?18,?21,CASE WHEN ?13 IS NULL THEN ?26 END
+       WHERE (?26 IS NULL OR EXISTS (SELECT 1 FROM whatsapp_accounts WHERE tenant_id=?1 AND account_id=?26)) AND (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
          AND ${matchingServiceSnapshot('?1', '?9', '?22', '?23')}`,
       )
       .bind(
@@ -286,6 +310,7 @@ export async function createAppointment(
         service?.scope ?? null,
         Number(aiAction?.catalog === true),
         manualContactId,
+        accountId,
       )
       .run();
     if (!result.meta.changes)

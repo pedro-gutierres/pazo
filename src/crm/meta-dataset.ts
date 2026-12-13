@@ -1,7 +1,15 @@
 import { getPrimaryMetaAppSecret } from '../account';
 import { log } from '../shared/log';
+import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../account';
+import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
-import type { MetaChannel } from './tracking-contract';
+import type {
+  MetaChannel,
+  MetaChannelState,
+  MetaConnectionTrackingState,
+  WorkspaceTrackingConfig,
+} from './tracking-contract';
+import { saveChannelDataset, type ConnectedTrackingAccountRow } from './tracking-settings-repo';
 import type { IntegrationFetch } from './webhook-destination';
 
 /** Permissão que a chave da conexão precisa ter para mandar avisos de cada canal. */
@@ -143,4 +151,142 @@ export async function readCustomPixel(env: Env, datasetId: string, token: string
     return { ok: true as const, name: typeof body.name === 'string' ? body.name : null };
   }
   return { ok: false as const, status: response.status };
+}
+
+interface ChannelConnection {
+  accountId: number;
+  connectionVersion: number;
+  account: string;
+  token: string;
+}
+
+async function resolveConnectionCredentials(
+  env: Env,
+  row: ConnectedTrackingAccountRow,
+): Promise<ChannelConnection | null> {
+  const account = row.channel === 'whatsapp' ? row.waba_id?.trim() : row.external_account_id;
+  if (!account) return null;
+  const token =
+    row.channel === 'whatsapp'
+      ? await resolveTenantAccessToken({ access_token_enc: row.access_token_enc }, env)
+      : await decryptEncryptedTenantTokenForEnv(row.access_token_enc, env);
+  return token
+    ? {
+        accountId: row.channel_account_id,
+        connectionVersion: row.connection_version,
+        account,
+        token,
+      }
+    : null;
+}
+
+async function ensureChannelDataset(
+  env: Env,
+  tenantId: string,
+  channel: MetaChannel,
+  connection: ChannelConnection,
+): Promise<string | null> {
+  try {
+    const dataset = await requestChannelDataset(
+      env,
+      connection.account,
+      connection.token,
+      fetch,
+      AbortSignal.timeout(8_000),
+    );
+    if (dataset.ok) {
+      await saveChannelDataset(
+        env.DB,
+        tenantId,
+        channel,
+        connection.account,
+        dataset.id,
+        connection.accountId,
+        connection.connectionVersion,
+      );
+      return dataset.id;
+    }
+    logError('META_DATASET_UNAVAILABLE', {
+      tenant_id: tenantId,
+      channel,
+      details: { status: dataset.status, error: dataset.error },
+    });
+    return null;
+  } catch (error) {
+    logError('META_DATASET_UNAVAILABLE', { tenant_id: tenantId, channel, error });
+    return null;
+  }
+}
+
+/** Situação de cada conta conectada na tela (deduplica consulta de dataset por WABA/perfil). */
+export async function evaluateConnectionTracking(
+  env: Env,
+  tenantId: string,
+  rows: ConnectedTrackingAccountRow[],
+  config: WorkspaceTrackingConfig | null,
+): Promise<MetaConnectionTrackingState[]> {
+  const datasetCache = new Map<string, string | null>();
+  const results: MetaConnectionTrackingState[] = [];
+  for (const row of rows) {
+    const push = (enabled: boolean, status: MetaConnectionTrackingState['status']) =>
+      results.push({
+        channel_account_id: row.channel_account_id,
+        channel: row.channel,
+        label: row.label,
+        enabled,
+        status,
+      });
+    if (row.enabled === 0) {
+      push(false, 'off');
+      continue;
+    }
+    const conn = await resolveConnectionCredentials(env, row);
+    if (!conn) {
+      push(true, 'not_connected');
+      continue;
+    }
+    if (config?.meta_custom_dataset_id) {
+      push(true, 'ready');
+      continue;
+    }
+    const permission = await metaEventsPermission(env, row.channel, conn.token);
+    if (permission === 'missing') {
+      push(true, 'needs_reconnect');
+      continue;
+    }
+    if (permission === 'granted' && row.dataset_account !== conn.account) {
+      const key = `${row.channel}:${conn.account}`;
+      if (datasetCache.has(key)) {
+        const cached = datasetCache.get(key);
+        if (cached)
+          await saveChannelDataset(
+            env.DB,
+            tenantId,
+            row.channel,
+            conn.account,
+            cached,
+            conn.accountId,
+            conn.connectionVersion,
+          );
+      } else {
+        datasetCache.set(key, await ensureChannelDataset(env, tenantId, row.channel, conn));
+      }
+    }
+    push(true, 'ready');
+  }
+  return results;
+}
+
+export function summarizeChannelState(
+  connections: MetaConnectionTrackingState[],
+  channel: MetaChannel,
+): MetaChannelState {
+  const items = connections.filter((item) => item.channel === channel);
+  if (!items.length) return { enabled: true, status: 'not_connected' };
+  const enabled = items.some((item) => item.enabled);
+  if (!enabled) return { enabled: false, status: 'off' };
+  if (items.some((item) => item.status === 'ready')) return { enabled: true, status: 'ready' };
+  if (items.some((item) => item.status === 'needs_reconnect'))
+    return { enabled: true, status: 'needs_reconnect' };
+  return { enabled: true, status: 'not_connected' };
 }

@@ -48,6 +48,8 @@ const businessConfigFieldSchemas = {
   hours_mode: clearableText,
   online_service_details: clearableText,
   solo_profile_name: clearableText,
+  presentation_person_id: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+  responsible_person_id: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
   solo_break_enabled: v.nullish(v.boolean()),
   solo_break_start: clearableText,
   solo_break_end: clearableText,
@@ -80,6 +82,7 @@ export type BusinessConfigPatch = v.InferOutput<typeof businessConfigFieldsBody>
 export const businessConfigPatchBody = v.strictObject({
   ...businessConfigFieldSchemas,
   workspace_name: v.optional(v.string()),
+  expectedRevision: v.optional(v.string()),
 });
 
 type Profile = Pick<BotConfig, 'offerings'> | null;
@@ -165,8 +168,6 @@ export function validateBusinessPatch(input: Record<string, unknown>) {
     if (value != null && value.length > limit)
       throw new Error(`Revise o campo "${fieldNames[key] ?? key}": use até ${limit} caracteres.`);
   }
-  if (patch.business_description != null && !patch.business_description.trim())
-    throw new Error('Conte em uma frase o que o negócio faz.');
   if (patch.solo_identity_mode != null && !['personal', 'brand'].includes(patch.solo_identity_mode))
     throw new Error('Informe se você atende com seu próprio nome ou com uma marca.');
   if (patch.hours_mode != null && !['scheduled', 'always'].includes(patch.hours_mode))
@@ -207,9 +208,10 @@ const fieldNames: Record<string, string> = {
  */
 export function splitWorkspaceFields({
   workspace_name: name,
+  expectedRevision,
   ...config
 }: v.InferOutput<typeof businessConfigPatchBody>) {
-  return { config, workspace: name !== undefined ? { name } : {} };
+  return { config, workspace: name !== undefined ? { name } : {}, expectedRevision };
 }
 
 export type ScheduleDay = NonNullable<BotConfig['schedule_days']>[number];
@@ -280,6 +282,8 @@ export const storedBotConfigSchema = v.object({
   hours_mode: v.optional(v.picklist(['scheduled', 'always'])),
   online_service_details: v.optional(v.string()),
   solo_profile_name: v.optional(v.string()),
+  presentation_person_id: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+  responsible_person_id: v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
   solo_break_enabled: v.optional(v.boolean()),
   solo_break_start: v.optional(v.string()),
   solo_break_end: v.optional(v.string()),
@@ -300,16 +304,16 @@ export type BotConfigReadResult =
 export type BusinessConfigResponse = {
   success?: true;
   config: BotConfig;
+  profileRevision?: string;
   solo_professional_id?: number;
 };
 
 export type ChannelConfigResponse = {
   success?: true;
   config: {
-    rule_id?: string;
-    allow_catalog_actions?: boolean;
-    typing_indicator?: boolean;
-    typing_indicator_phone_id?: string;
+    channelAccountId: number;
+    typing_indicator: boolean;
+    revision: number | null;
   };
 };
 

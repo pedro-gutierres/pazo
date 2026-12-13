@@ -15,6 +15,7 @@ const professionalFields = {
   endHour: optionalText,
   breakStart: optionalNullableText,
   breakEnd: optionalNullableText,
+  dailyHoursJson: optionalNullableText,
   catalogScope: v.optional(
     v.object({ mode: v.picklist(['all', 'only']), ids: v.array(v.string()) }),
   ),
@@ -58,6 +59,7 @@ export const createAppointmentBody = v.object({
   notes: optionalText,
   professionalId: optionalProfessionalId,
   conversationId: optionalNullableText,
+  channelAccountId: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 });
 export type CreateAppointmentInput = v.InferOutput<typeof createAppointmentBody>;
 

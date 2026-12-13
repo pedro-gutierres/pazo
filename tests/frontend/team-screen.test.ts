@@ -113,3 +113,64 @@ test('Equipe devolve as ações da lista e abre a edição do membro', () => {
     dom.cleanup();
   }
 });
+
+test('T03: convite novo começa limitado sem acesso global, pré-seleciona negócio de origem e resume permissões por modelo', async () => {
+  const dom = preactDom();
+  try {
+    const workspaces = [
+      { id: 'w-agenda', name: 'Studio Bela', preset_id: 'agenda_services' as const, addons: [] },
+      { id: 'w-pedidos', name: 'Pizzaria Centro', preset_id: 'orders_menu' as const, addons: [] },
+      {
+        id: 'w-orc',
+        name: 'Reforma Certa',
+        preset_id: 'quotes_services' as const,
+        addons: ['crm' as const],
+      },
+    ];
+    // Pelo painel da conta: começa sem acesso global e sem negócios marcados
+    render(h(TeamScreen, props({ workspaces }).props), dom.container);
+    const allCheckbox = dom.document.getElementById('teamInviteAllWorkspaces') as HTMLInputElement;
+    assert.equal(allCheckbox.checked, false);
+    const checkedBoxes = dom.container.querySelectorAll<HTMLInputElement>(
+      'input[name="teamInviteWorkspaceIds"]:checked',
+    );
+    assert.equal(checkedBoxes.length, 0);
+
+    // Abrindo a partir de um negócio: pré-seleciona somente ele e resume capacidades
+    await act(() => {
+      render(
+        h(TeamScreen, props({ workspaces, preselectedWorkspaceId: 'w-pedidos' }).props),
+        dom.container,
+      );
+    });
+    const selectedAfter = dom.container.querySelectorAll<HTMLInputElement>(
+      'input[name="teamInviteWorkspaceIds"]:checked',
+    );
+    assert.equal(selectedAfter.length, 1);
+    assert.equal(selectedAfter[0]!.value, 'w-pedidos');
+    assert.match(
+      dom.document.getElementById('teamInviteCapabilitiesSummary')!.textContent!,
+      /Atualizar pedidos/,
+    );
+
+    // Ao marcar também o negócio de orçamentos e agenda, mostra o resumo de cada modelo
+    const orcBox = dom.container.querySelector<HTMLInputElement>(
+      'input[name="teamInviteWorkspaceIds"][value="w-orc"]',
+    )!;
+    const agendaBox = dom.container.querySelector<HTMLInputElement>(
+      'input[name="teamInviteWorkspaceIds"][value="w-agenda"]',
+    )!;
+    await act(() => {
+      orcBox.click();
+    });
+    await act(() => {
+      agendaBox.click();
+    });
+    const summaryText = dom.document.getElementById('teamInviteCapabilitiesSummary')!.textContent!;
+    assert.match(summaryText, /Responder orçamentos/);
+    assert.match(summaryText, /Acompanhar funil/);
+    assert.match(summaryText, /Gerenciar horários/);
+  } finally {
+    dom.cleanup();
+  }
+});

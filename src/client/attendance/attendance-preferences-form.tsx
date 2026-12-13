@@ -111,18 +111,32 @@ export function AttendancePreferencesForm({
   view,
   onChange,
   onSave,
+  onOpenIdentity,
 }: {
   view: AttendancePreferencesView;
   onChange: (settings: AttendanceSettings) => void;
   onSave: () => void;
+  onOpenIdentity?: () => void;
 }) {
   const { settings, dirty, saving, error } = view;
   const change = (part: Partial<AttendanceSettings>) => onChange({ ...settings, ...part });
   const behavior = (part: Partial<AttendanceSettings['behavior']>) =>
     change({ behavior: { ...settings.behavior, ...part } });
   return (
-    <details class={`${pz.panel} p-5 [&[open]>summary]:mb-4`}>
+    <details open class={`${pz.panel} p-5 [&[open]>summary]:mb-4`}>
       <summary class="cursor-pointer text-base font-semibold">Como a IA responde?</summary>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-pz-soft px-3 py-2 text-[13px] text-pz-muted">
+        <span id="attendancePreferencesScope">Vale para todos os atendimentos</span>
+        {onOpenIdentity && (
+          <button
+            type="button"
+            class="border-0 bg-transparent p-0 text-[13px] font-medium text-pz-ink underline underline-offset-4"
+            onClick={onOpenIdentity}
+          >
+            Editar identidade
+          </button>
+        )}
+      </div>
       <form
         class="flex flex-col gap-4"
         onSubmit={(event) => {

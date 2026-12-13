@@ -1,6 +1,6 @@
 # Homologação do Pazo
 
-Atualizado em 27/11/2026.
+Atualizado em 13/12/2026.
 
 | Etapa | Situação |
 | --- | --- |
@@ -77,3 +77,12 @@ Se houver uma conversa de teste sem clique ou com clique vencido, verificar tamb
 Para cada teste, registrar data, ambiente, versão ou commit, resultado e evidência. Usar IDs de evento, entrega ou job, respostas HTTP e capturas com dados mascarados. Manter tokens, segredos, números de telefone e identificadores de clique fora do registro.
 
 - [ ] Depois de homologar os dois envios reais da Etapa 4, habilitar o follow-up em um workspace piloto autorizado. Acompanhar envios, cancelamentos e erros da Meta pelo histórico. O módulo vem desligado por padrão.
+
+
+## Múltiplas conexões, perfis de atendimento e ramos prontos (Lotes 06 a 11)
+
+Os cenários abaixo estão cobertos em testes automatizados com dados sintéticos e transportes simulados (T17–T38). A homologação externa em ambiente isolado com números e perfis reais da Meta permanece pendente de autorização explícita do titular.
+
+- [ ] **Múltiplas conexões (WhatsApp e Instagram):** adicionar 2+ números WhatsApp (na mesma WABA e em WABAs distintas) e 2+ perfis Instagram sem desconectar anteriores; validar reconexão com identidade diferente bloqueada (`IDENTITY_MISMATCH` / `identity_mismatch`), filtro por conexão em Conversas, Tráfego por conexão e pausa individual vs coletiva no Início.
+- [ ] **Os nove ramos prontos:** validar criação e operação em Dentista, Salão de beleza, Estética, Infoprodutor, Consultor ou mentor, Prestador de serviços, Pizzaria, Fast-food e Loja de produtos (pedido na conversa vs link no site).
+- [ ] **App Review da Meta:** manter intacta a conta `revisor@pazo.dev` e o roteiro de 5 passos documentado em [`docs/meta-app-review.md`](meta-app-review.md).

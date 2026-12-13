@@ -75,12 +75,25 @@ test('salão decide entre Agenda e Agenda + produtos pela resposta', () => {
   assert.equal(salon.presetFor({}), 'agenda_services');
 });
 
-test('só os três ramos da primeira leva estão prontos', () => {
-  assert.deepEqual([...READY_NICHE_IDS], ['dentist', 'salon', 'aesthetics']);
+test('os ramos prontos incluem os nove cartões sem décimo cartão', () => {
+  const expected = [
+    'dentist',
+    'salon',
+    'aesthetics',
+    'infoproduct',
+    'consulting',
+    'service_provider',
+    'pizzeria',
+    'burger_shop',
+    'neighborhood_store',
+  ];
+  assert.deepEqual([...READY_NICHE_IDS], expected);
   assert.deepEqual(
     listReadyNichePacks().map((p) => p.id),
-    ['dentist', 'salon', 'aesthetics'],
+    expected,
   );
+  assert.equal(resolveNichePack('link_sales', 'online_store').id, 'neighborhood_store');
+  assert.equal(resolveNichePack('orders_retail', 'neighborhood_store').id, 'neighborhood_store');
 });
 
 test('todo pacote é coerente', () => {

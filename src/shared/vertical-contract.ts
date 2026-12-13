@@ -148,14 +148,21 @@ export interface VerticalCatalogAdapter {
 
 export interface VerticalAttendanceAdapter {
   /** Expressão SQL que projeta o JSON de seleção desta vertical, ou `'NULL'` se usa regras por canal. */
-  selectionSql: (tenantExpr: string) => string;
+  copySelection?: (
+    db: D1Database,
+    tenantId: string,
+    sourceId: string,
+    targetId: string,
+  ) => D1PreparedStatement;
+  selectionSql: (tenantExpr: string, attendanceIdExpr?: string) => string;
   /** Expressão SQL booleana (`EXISTS (...)`) indicando que o atendimento desta vertical está configurado. */
-  configuredSql: (tenantExpr: string) => string;
+  configuredSql: (tenantExpr: string, attendanceIdExpr?: string) => string;
   /** Peça de gravação da seleção de ofertas da vertical no mesmo lote da pausa de canais. */
   writeSelectionStatement?: (
     db: D1Database,
     input: {
       tenantId: string;
+      attendanceId?: string;
       selection: Record<string, unknown>;
       version: string;
       previous: string | null;

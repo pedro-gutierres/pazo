@@ -9,6 +9,7 @@ export interface ChatSyncParams {
   conversationId?: string | null;
   lastId?: number | string;
   activeMessageId?: number | string;
+  channelAccountId?: number | null;
 }
 
 export const chatApi = {
@@ -16,10 +17,12 @@ export const chatApi = {
     channel: SupportedChannel = 'whatsapp',
     query = '',
     cursor?: string,
+    channelAccountId?: number | null,
   ): Promise<Response> => {
     const params = new URLSearchParams();
     if (query) params.set('q', query);
     if (cursor) params.set('cursor', cursor);
+    if (channelAccountId) params.set('channelAccountId', String(channelAccountId));
     return apiFetch(params.size ? `${base(channel)}?${params}` : base(channel));
   },
   messages: (
@@ -43,7 +46,7 @@ export const chatApi = {
     }),
   conversation: (id: string, channel: SupportedChannel) => apiFetch(conversationPath(channel, id)),
   sync: (
-    { conversationId, lastId = 0, activeMessageId = 0 }: ChatSyncParams,
+    { conversationId, lastId = 0, activeMessageId = 0, channelAccountId }: ChatSyncParams,
     channel: SupportedChannel = 'whatsapp',
   ): Promise<Response> => {
     const query = new URLSearchParams({
@@ -51,6 +54,7 @@ export const chatApi = {
       last_id: String(lastId),
       active_msg_id: String(activeMessageId),
     });
+    if (channelAccountId) query.set('channelAccountId', String(channelAccountId));
     return apiFetch(`${base(channel)}/sync?${query}`);
   },
   send: (

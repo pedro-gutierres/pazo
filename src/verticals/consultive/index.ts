@@ -1,6 +1,10 @@
 import * as v from 'valibot';
 import { upsertAgendaServiceDetailStatement } from '../../agenda';
-import { consultiveCatalogReferenceSql, consultiveConfiguredSql } from '../../rules';
+import {
+  copyConsultiveProfileRuleStatement,
+  consultiveCatalogReferenceSql,
+  consultiveConfiguredSql,
+} from '../../rules';
 import {
   VERTICAL_CLIENT_REGISTRY,
   type VerticalDefinition,
@@ -58,6 +62,7 @@ export const consultiveVertical: VerticalDefinition = {
     referencingSql: () => consultiveCatalogReferenceSql,
   },
   attendance: {
+    copySelection: copyConsultiveProfileRuleStatement,
     selectionSql: () => 'NULL',
     configuredSql: consultiveConfiguredSql,
   },

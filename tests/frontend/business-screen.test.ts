@@ -99,7 +99,7 @@ test('Loja salva endereço e entrega sem pedir classificação das ofertas', () 
 test('O rascunho pede os dados do negócio e verifica intervalos inválidos', () => {
   assert.deepEqual(
     draftMissing(draft()).map(({ field }) => field),
-    ['cfgBusinessName', 'cfgBusinessDescription'],
+    ['cfgBusinessName'],
   );
   const solo = draft({
     team: 'solo',
@@ -268,4 +268,57 @@ test('As ofertas sugerem o tipo do produto e os objetivos de regra', () => {
   assert.deepEqual(recommendedObjectives(services), ['booking']);
   assert.deepEqual(recommendedObjectives(mixed), ['booking', 'sales']);
   assert.deepEqual(recommendedObjectives(undefined), []);
+});
+
+test('T07 e T09: loja digital esconde endereço até confirmar atendimento local e editor aplica dias úteis mantendo sexta editável', () => {
+  const digitalDom = screen(
+    draft({
+      team: 'team',
+      services: false,
+      businessName: 'Bela Cursos',
+      offerings: ['digital_products'],
+      receivesInPerson: false,
+    }),
+  );
+  try {
+    assert.ok(digitalDom.byId('cfgReceivesInPerson'));
+    assert.equal(digitalDom.byId('cfgAddress'), null);
+    assert.equal(digitalDom.byId('businessParking'), null);
+    assert.match(digitalDom.byId('businessIdentityPreview').textContent!, /Bela Cursos/);
+    digitalDom.byId('cfgReceivesInPerson').click();
+    assert.ok(digitalDom.byId('cfgAddress'));
+  } finally {
+    digitalDom.cleanup();
+  }
+
+  const scheduleDom = screen(
+    draft({
+      team: 'solo',
+      soloName: 'Bia',
+      hoursMode: 'scheduled',
+      schedule: [0, 1, 2, 3, 4, 5, 6].map((day) => ({
+        day,
+        enabled: day === 6,
+        startHour: '10',
+        startMinute: '00',
+        endHour: '14',
+        endMinute: '00',
+      })),
+    }),
+  );
+  try {
+    scheduleDom.byId('btnApplyWeekdays').click();
+    const days = scheduleDom.value().schedule;
+    assert.equal(days.find((d) => d.day === 1)?.enabled, true);
+    assert.equal(days.find((d) => d.day === 5)?.endHour, '18');
+    assert.equal(days.find((d) => d.day === 6)?.enabled, false);
+    // Alterar apenas a sexta-feira
+    const fridayEnd = scheduleDom.byId('schedule-5-end-hour') as HTMLSelectElement;
+    fridayEnd.value = '17';
+    fridayEnd.dispatchEvent(new scheduleDom.window.Event('change', { bubbles: true }));
+    assert.equal(scheduleDom.value().schedule.find((d) => d.day === 5)?.endHour, '17');
+    assert.equal(scheduleDom.value().schedule.find((d) => d.day === 1)?.endHour, '18');
+  } finally {
+    scheduleDom.cleanup();
+  }
 });

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import {
+  copyAgendaSelectionStatement,
   agendaCatalogReferenceSql,
   agendaConfiguredSql,
   agendaSelectionJsonSql,
@@ -58,12 +59,14 @@ export const agendaVertical: VerticalDefinition = {
     referencingSql: () => agendaCatalogReferenceSql,
   },
   attendance: {
+    copySelection: copyAgendaSelectionStatement,
     selectionSql: agendaSelectionJsonSql,
     configuredSql: agendaConfiguredSql,
     writeSelectionStatement: (db, input) => {
       const parsed = v.parse(agendaAttendanceSchema, input.selection);
       return writeAgendaAttendanceSelection(db, {
         tenantId: input.tenantId,
+        attendanceId: input.attendanceId,
         serviceIds: parsed.service_ids,
         delayTolerance: parsed.delay_tolerance?.trim() || null,
         allowCatalogActions: parsed.allow_catalog_actions,
