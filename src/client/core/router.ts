@@ -377,13 +377,6 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     closeHeaderMenus();
     closeVerticalMenu();
     closeWorkspaceDropdown();
-    document
-      .querySelectorAll(
-        ':is(main, .pz-view-content, .pz-dashboard) details:not([data-collapsible])',
-      )
-      .forEach((details) => {
-        if (details instanceof HTMLDetailsElement) details.open = true;
-      });
     closeControls(previousView === tabId && tabId === 'chat');
     sidebarPage.value = { title, tab: menuTab, view: visibleView };
     document.title = title + ' | Pazo';

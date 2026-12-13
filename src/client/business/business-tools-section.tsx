@@ -68,7 +68,7 @@ export function BusinessToolsSection({
         </div>
       </PanelSection>
 
-      <details id="businessDangerZone" data-collapsible="" class={`${pz.panel} p-5`}>
+      <details id="businessDangerZone" class={`${pz.panel} p-5`}>
         <summary class="cursor-pointer list-none text-sm font-semibold text-pz-danger">
           Zona de perigo
         </summary>

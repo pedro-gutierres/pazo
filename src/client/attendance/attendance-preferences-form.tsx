@@ -121,7 +121,7 @@ export function AttendancePreferencesForm({
   const behavior = (part: Partial<AttendanceSettings['behavior']>) =>
     change({ behavior: { ...settings.behavior, ...part } });
   return (
-    <details data-collapsible="" class={`${pz.panel} p-5 [&[open]>summary]:mb-4`}>
+    <details class={`${pz.panel} p-5 [&[open]>summary]:mb-4`}>
       <summary class="cursor-pointer text-base font-semibold">Como a IA responde?</summary>
       <form
         class="flex flex-col gap-4"
@@ -175,7 +175,7 @@ export function AttendancePreferencesForm({
             onInput={(event) => behavior({ custom_instructions: event.currentTarget.value })}
           />
           <details
-            data-collapsible=""
+           
             class="rounded-lg border border-pz-line p-4 [&[open]>summary]:mb-4"
           >
             <summary class="cursor-pointer font-semibold">Preços, encaminhamento e voz</summary>

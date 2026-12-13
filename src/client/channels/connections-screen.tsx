@@ -200,7 +200,6 @@ export function ConnectionsScreen(props: ConnectionsScreenProps) {
 
       <details
         id="connectionsAdvancedWebhooks"
-        data-collapsible
         class={`${pz.panel} p-5`}
         open={Boolean(webhooks.editor) || webhooks.webhooks.length > 0}
       >

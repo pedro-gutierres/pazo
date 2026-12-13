@@ -1034,15 +1034,6 @@ textarea {
   border-color: var(--pz-danger)!important;
   box-shadow: none!important;
 }
-.pz-dashboard details:not([data-collapsible])>summary {
-  cursor: default!important;
-  pointer-events: none!important;
-  user-select: text!important;
-}
-.pz-dashboard details:not([data-collapsible])>summary:before,
-.pz-dashboard details:not([data-collapsible])>summary:after {
-  display: none!important;
-}
 .pz-sidebar .pz-nav-item {
   gap: 10px;
   padding: 9px 13px;
