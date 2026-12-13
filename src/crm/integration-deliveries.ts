@@ -1,5 +1,5 @@
 import { createRequestLimiter } from '../shared/limited-fetch';
-import { decryptEncryptedTenantTokenForEnv } from '../account';
+import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../account';
 import type { Env } from '../shared/types';
 import {
   claimIntegrationDelivery,
@@ -215,7 +215,10 @@ async function metaDestination(
       return { failure: failure('CREDENTIAL_UNAVAILABLE', 'A chave do pixel está indisponível.') };
     return { datasetId: cfg.meta_custom_dataset_id, token };
   }
-  const token = await decryptEncryptedTenantTokenForEnv(cfg.account_token_enc, env);
+  const token =
+    channel === 'whatsapp'
+      ? await resolveTenantAccessToken({ access_token_enc: cfg.account_token_enc }, env)
+      : await decryptEncryptedTenantTokenForEnv(cfg.account_token_enc, env);
   if (!token)
     return { failure: failure('CREDENTIAL_UNAVAILABLE', 'A conexão do canal está indisponível.') };
   if (cfg.dataset_id && cfg.dataset_account === cfg.account_id)

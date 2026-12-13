@@ -207,6 +207,12 @@ O Pazo avisa a Meta quando uma conversa que veio de anúncio vira contato, passa
 para a equipe, marca horário ou vira venda. O dono não digita nada: com a ferramenta
 Tráfego, os avisos já começam ligados nos dois canais.
 
+**Número de teste da Meta (gravação do App Review).** O número de teste da Cloud API não
+aparece no cadastro incorporado. Para gravar `whatsapp_business_manage_events` sem chip, ele
+é cadastrado direto no negócio de teste, sem chave própria, e o Pazo usa `WA_LAB_TOKEN` (usuário
+do sistema com `whatsapp_business_manage_events`) nas mensagens e nos avisos. A conta de teste
+precisa ter o app PAZO em `subscribed_apps`. Tirar o segredo e o número depois da aprovação.
+
 - **Conjunto de dados automático.** Na primeira vez, o Pazo chama
   `POST /{waba_id}/dataset` (WhatsApp) ou `POST /{ig_user_id}/dataset` (Instagram)
   com a chave da própria conexão. A Meta cria o conjunto na primeira chamada e

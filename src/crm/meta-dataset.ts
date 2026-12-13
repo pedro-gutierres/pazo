@@ -1,4 +1,4 @@
-import { decryptEncryptedTenantTokenForEnv, getPrimaryMetaAppSecret } from '../account';
+import { getPrimaryMetaAppSecret } from '../account';
 import { log } from '../shared/log';
 import type { Env } from '../shared/types';
 import type { MetaChannel } from './tracking-contract';
@@ -41,11 +41,10 @@ export function graphErrorText(error: GraphError | undefined, fallback: string) 
 export async function metaEventsPermission(
   env: Env,
   channel: MetaChannel,
-  encryptedToken: string | null,
+  token: string | null,
 ): Promise<'granted' | 'missing' | 'unknown'> {
   const appId = env.META_APP_ID?.trim();
   const appSecret = getPrimaryMetaAppSecret(env);
-  const token = await decryptEncryptedTenantTokenForEnv(encryptedToken, env);
   const scope = metaEventsScope[channel];
   const reject = (reason: string, error?: unknown) => {
     log('warn', 'META_EVENTS_PERMISSION_MISSING', {

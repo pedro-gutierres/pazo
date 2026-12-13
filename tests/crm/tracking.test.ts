@@ -784,6 +784,47 @@ test('WhatsApp pede o conjunto de dados da conexão, guarda e pede de novo quand
   );
 });
 
+test('WhatsApp sem chave própria usa a chave de laboratório nos avisos, como nas mensagens', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  env.META_APP_ID = '12345';
+  env.META_APP_SECRETS = 'meta-app-secret-test';
+  env.WA_LAB_TOKEN = 'wa-lab-token';
+  const owner = await login(db, env, 'owner');
+  db.sqlite.exec(
+    "UPDATE channel_accounts SET access_token_enc=NULL WHERE tenant_id='a' AND channel='whatsapp'",
+  );
+  const sent: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/debug_token')) {
+      assert.equal(url.searchParams.get('input_token'), 'wa-lab-token');
+      return Response.json({
+        data: {
+          is_valid: true,
+          app_id: env.META_APP_ID,
+          scopes: ['whatsapp_business_manage_events'],
+        },
+      });
+    }
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer wa-lab-token');
+    if (url.pathname.endsWith('/dataset')) return Response.json({ id: '7055555' });
+    sent.push(url.pathname);
+    return Response.json({ events_received: 1 });
+  });
+  const state = (await (await owner(events)).json()) as {
+    channels: Record<string, { status: string }>;
+  };
+  assert.equal(state.channels.whatsapp.status, 'ready');
+  const id = await inbound(env, 'wa-lab-sale');
+  assert.equal(
+    (await owner(chats + '/' + id + '/conversion', 'POST', { value: 40 }, 'wa-lab-sale')).status,
+    201,
+  );
+  await processIntegrationDeliveries(env);
+  assert.deepEqual(sent, ['/v26.0/7055555/events']);
+});
+
 test('Destino de webhook de outro negócio não pode ser editado, excluído ou testado', async (t) => {
   const { db, env } = setup();
   seedWorkspace(db, 'b');

@@ -2,6 +2,7 @@ import {
   decryptEncryptedTenantTokenForEnv,
   encryptTenantTokenForEnv,
   isEncryptedTenantToken,
+  resolveTenantAccessToken,
 } from '../account';
 import { instagramAccountForWorkspace } from '../channels';
 import { AppError } from '../shared/errors';
@@ -114,25 +115,25 @@ function publicTrackingConfig(config: WorkspaceTrackingConfig | null) {
 
 interface ChannelConnection {
   account: string;
-  tokenEnc: string;
+  token: string;
 }
 
+/** Conta conectada do canal e a chave que fala com a Meta por ela (a mesma das mensagens). */
 async function channelConnection(
-  db: D1Database,
+  env: Env,
   tenant: Tenant,
   channel: MetaChannel,
 ): Promise<ChannelConnection | null> {
   if (channel === 'whatsapp') {
     const account = tenant.whatsapp;
     const waba = account?.waba_id?.trim();
-    return waba && account?.access_token_enc
-      ? { account: waba, tokenEnc: account.access_token_enc }
-      : null;
+    const token = waba ? await resolveTenantAccessToken(account, env) : null;
+    return waba && token ? { account: waba, token } : null;
   }
-  const account = await instagramAccountForWorkspace(db, tenant.id);
-  return account?.status === 'connected' && account.access_token_enc
-    ? { account: account.external_account_id, tokenEnc: account.access_token_enc }
-    : null;
+  const account = await instagramAccountForWorkspace(env.DB, tenant.id);
+  if (account?.status !== 'connected') return null;
+  const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
+  return token ? { account: account.external_account_id, token } : null;
 }
 
 /**
@@ -148,10 +149,10 @@ async function metaChannelState(
   const enabled =
     (channel === 'whatsapp' ? config?.meta_whatsapp_enabled : config?.meta_instagram_enabled) !== 0;
   if (!enabled) return { enabled, status: 'off' };
-  const connection = await channelConnection(env.DB, tenant, channel);
+  const connection = await channelConnection(env, tenant, channel);
   if (!connection) return { enabled, status: 'not_connected' };
   if (config?.meta_custom_dataset_id) return { enabled, status: 'ready' };
-  const permission = await metaEventsPermission(env, channel, connection.tokenEnc);
+  const permission = await metaEventsPermission(env, channel, connection.token);
   if (permission === 'missing') return { enabled, status: 'needs_reconnect' };
   const saved =
     channel === 'whatsapp'
@@ -170,12 +171,10 @@ async function ensureChannelDataset(
   connection: ChannelConnection,
 ) {
   try {
-    const token = await decryptEncryptedTenantTokenForEnv(connection.tokenEnc, env);
-    if (!token) return;
     const dataset = await requestChannelDataset(
       env,
       connection.account,
-      token,
+      connection.token,
       fetch,
       AbortSignal.timeout(8_000),
     );
