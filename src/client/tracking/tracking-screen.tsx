@@ -10,7 +10,10 @@ const h2 = 'm-0 text-base font-semibold text-pz-ink';
 const h3 = 'm-0 text-sm font-semibold text-pz-ink';
 const check = 'inline-flex cursor-pointer items-center gap-2 text-sm text-pz-ink';
 
-const channelNames: Record<MetaChannel, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
+const channelNames: Record<MetaChannel, string> = {
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+};
 
 const capiEvents: [keyof CapiEvents, string][] = [
   ['lead_on_ad_message', 'Quando alguém chama pelo anúncio'],
@@ -34,20 +37,22 @@ function channelLine(
   if (status === 'off') return { text: 'Desligado.', badge: 'Desligado', tone: 'neutral' };
   if (status === 'not_connected')
     return {
-      text: `Conecte o ${name} para eu contar.`,
+      text: `Conecte o ${name} para mandar os eventos.`,
       badge: 'Falta conectar',
       tone: 'neutral',
       action: 'Conectar',
     };
   if (status === 'needs_reconnect')
     return {
-      text: `Reconecte o ${name} para eu poder contar.`,
+      text: `Reconecte o ${name} para voltar a mandar os eventos.`,
       badge: 'Falta reconectar',
       tone: 'attention',
       action: 'Reconectar',
     };
   return {
-    text: customPixel ? 'Contando para o seu pixel.' : 'Contando para a Meta.',
+    text: customPixel
+      ? 'Mandando os eventos para o seu pixel.'
+      : 'Mandando os eventos para a Meta.',
     badge: 'Ligado',
     tone: 'success',
   };
@@ -72,8 +77,8 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
             Seus anúncios na Meta
           </h2>
           <p class={pz.hint}>
-            Quando alguém chega por um anúncio do Facebook ou do Instagram e vira cliente, eu conto
-            para a Meta. Assim seus anúncios aprendem a achar mais gente assim.
+            Quando alguém chega por um anúncio do Facebook ou do Instagram e vira cliente, eu mando
+            os eventos para a Meta. Assim seus anúncios aprendem a achar mais gente assim.
           </p>
           <ul id="trackingChannels" class="m-0 flex list-none flex-col gap-2 p-0">
             {(['whatsapp', 'instagram'] as const).map((channel) => {
@@ -117,7 +122,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                         disabled={loading || state.busy.has('channel-' + channel)}
                         onChange={(e) => void model.setChannel(channel, e.currentTarget.checked)}
                       />
-                      <span class="sr-only">Contar o que vem do {channelNames[channel]}</span>
+                      <span class="sr-only">Mandar eventos do {channelNames[channel]}</span>
                     </label>
                   </div>
                 </li>
@@ -125,7 +130,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
             })}
           </ul>
           <fieldset class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
-            <legend class="mb-3 p-0 text-sm font-semibold text-pz-ink">O que contar</legend>
+            <legend class="mb-3 p-0 text-sm font-semibold text-pz-ink">Quais eventos mandar</legend>
             <div class="grid gap-2 sm:grid-cols-2">
               {capiEvents.map(([value, label]) => (
                 <label key={value} class={check}>
@@ -222,7 +227,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
         <section class={card} aria-labelledby="trackingDeliveriesHeading">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 id="trackingDeliveriesHeading" class={h2}>
-              O que já contei
+              Eventos enviados
             </h2>
             <button
               type="button"
@@ -253,7 +258,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                   <th scope="col">Quando</th>
                   <th scope="col">Para</th>
                   <th scope="col">Canal</th>
-                  <th scope="col">O quê</th>
+                  <th scope="col">Evento</th>
                   <th scope="col">Situação</th>
                   <th scope="col">Detalhes</th>
                 </tr>
@@ -279,7 +284,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
               <h3 class={h3}>Usar meu próprio pixel</h3>
               <p class={pz.hint}>
                 Para quem já tem um pixel, até em outra conta de anúncios. O WhatsApp e o Instagram
-                passam a contar para ele, com a chave de acesso que você colar.
+                passam a mandar os eventos para ele, com a chave de acesso que você colar.
               </p>
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class={pz.field}>
@@ -326,7 +331,7 @@ export function TrackingScreen({ model }: { model: TrackingModel }) {
                     onClick={() => void model.removePixel()}
                     class={pz.secondary}
                   >
-                    Voltar a contar direto para a Meta
+                    Voltar a mandar direto para a Meta
                   </button>
                 )}
               </div>

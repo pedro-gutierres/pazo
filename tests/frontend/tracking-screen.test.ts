@@ -91,7 +91,7 @@ test('Canal sem a permissão de avisos pede para reconectar e leva à conexão d
     model.render();
     const row = (channel: string) =>
       dom.document.querySelector<HTMLElement>(`#trackingChannels [data-channel="${channel}"]`)!;
-    assert.match(row('whatsapp').textContent!, /Contando para a Meta/);
+    assert.match(row('whatsapp').textContent!, /Mandando os eventos para a Meta/);
     assert.equal(row('whatsapp').querySelector('button'), null);
     assert.match(row('instagram').textContent!, /Reconecte o Instagram/);
     row('instagram').querySelector('button')!.click();

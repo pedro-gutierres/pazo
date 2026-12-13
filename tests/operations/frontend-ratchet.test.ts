@@ -168,7 +168,6 @@ const FORBIDDEN_UI_TERMS: [label: string, pattern: RegExp][] = [
   ['regra', /\bregras?\b/i],
   ['fluxo', /\bfluxos?\b/i],
   ['gatilho', /\bgatilhos?\b/i],
-  ['evento', /\beventos?\b/i],
   ['webhook', /\bwebhooks?\b/i],
   ['API', /\bapis?\b/i],
   ['token', /\btokens?\b/i],

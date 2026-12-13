@@ -66,7 +66,7 @@ Todo texto visível na interface (`src/client/` e `src/views/`) segue estas regr
 3. **Frases curtas, uma ideia por vez:** título é pergunta ou ação ("Onde você entrega?"), sem texto de apoio que repete o título.
 4. **Erros humanos:** diga o que aconteceu e o próximo passo, sem códigos HTTP ou jargão técnico.
 5. **Vocabulário do nicho:** use as palavras do contrato do tipo de negócio (cardápio, pedido, horário, serviço).
-6. **Palavras proibidas na tela:** `vertical`, `módulo`, `complemento`, `núcleo`, `registro`, `workspace`, `tenant`, `objetivo`, `regra` (fora do editor do Consultivo), `fluxo`, `gatilho`, `evento`, `webhook` (fora de Conexões → Avançado), `API`, `token`, `sincronizar`, `configuração salva`, `backend`, `prompt`.
+6. **Palavras proibidas na tela:** `vertical`, `módulo`, `complemento`, `núcleo`, `registro`, `workspace`, `tenant`, `objetivo`, `regra` (fora do editor do Consultivo), `fluxo`, `gatilho`, `webhook` (fora de Conexões → Avançado), `API`, `token`, `sincronizar`, `configuração salva`, `backend`, `prompt`.
 
 ## Documentação
 
