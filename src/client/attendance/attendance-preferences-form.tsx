@@ -174,10 +174,7 @@ export function AttendancePreferencesForm({
             value={settings.behavior.custom_instructions ?? ''}
             onInput={(event) => behavior({ custom_instructions: event.currentTarget.value })}
           />
-          <details
-           
-            class="rounded-lg border border-pz-line p-4 [&[open]>summary]:mb-4"
-          >
+          <details class="rounded-lg border border-pz-line p-4 [&[open]>summary]:mb-4">
             <summary class="cursor-pointer font-semibold">Preços, encaminhamento e voz</summary>
             <div class="flex flex-col gap-4">
               <SelectField

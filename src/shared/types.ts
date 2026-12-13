@@ -41,6 +41,7 @@ export interface Env {
   SUPPORT_SIMULATION_MODEL?: string;
   SUPPORT_WHATSAPP?: string; // WhatsApp de atendimento humano indicado pelo suporte da plataforma
   WA_LAB_TOKEN?: string; // token fallback / laboratório da Meta (quando o negócio não tem access_token_enc)
+  WA_LAB_PAGE_ID?: string; // Página mandada nos avisos sem clique do número de laboratório (sem Página ligada)
   WA_REVIEW_DEMO?: string; // JSON com tenantId, phoneNumberId, recipient e token da conta de teste
   AUTH_SECRET?: string; // segredo HMAC para sessões (configure via wrangler secret put AUTH_SECRET)
   TOKEN_ENCRYPTION_KEY?: string; // chave dedicada obrigatória para criptografia AES-GCM de tokens por negócio (separada de AUTH_SECRET)

@@ -91,6 +91,7 @@ export async function buildMetaPayload(
   phoneNumberId: string | null,
   phone: string | null,
   now: number,
+  pageId: string | null = null,
 ) {
   if (!recent(data.eventTime, now)) return { error: 'EVENT_EXPIRED' } as const;
   const userData: Record<string, string | string[]> = {};
@@ -111,6 +112,8 @@ export async function buildMetaPayload(
       const digits = normalizedTrackingPhone(phone);
       if (!digits)
         return { error: data.clickId ? 'CLICK_EXPIRED' : 'META_IDENTITY_MISSING' } as const;
+      // Sem o clique, a Meta exige a Página; sem `page_id`, ela tenta achar pela ligação do número.
+      if (pageId) userData.page_id = pageId;
       if (phoneNumberId) userData.whatsapp_phone_number_id = phoneNumberId;
       userData.ph = [hex(await crypto.subtle.digest('SHA-256', encoder.encode(digits)))];
     }
@@ -201,6 +204,11 @@ type MetaDestination = { datasetId: string; token: string } | { failure: Outcome
  * Para onde vai o aviso: o pixel próprio, se o dono colou um, ou o conjunto de dados da conta
  * conectada. Na primeira vez, pede o conjunto à Meta e guarda para os próximos avisos.
  */
+/** O número de teste da Meta não tem Página ligada: só ele, sem chave própria, usa a de laboratório. */
+function labPageId(env: Env, cfg: MetaDeliveryCredentials) {
+  return !cfg.account_token_enc && env.WA_LAB_TOKEN ? env.WA_LAB_PAGE_ID?.trim() || null : null;
+}
+
 async function metaDestination(
   env: Env,
   delivery: Delivery,
@@ -265,6 +273,7 @@ async function sendMeta(
     cfg.phone_number_id,
     cfg.contact_phone,
     Math.floor(now / 1000),
+    labPageId(env, cfg),
   );
   if (result.error) return failure(result.error, messages[result.error] ?? result.error);
   const destination = await metaDestination(env, delivery, channel, cfg, request, signal);

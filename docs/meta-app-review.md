@@ -211,7 +211,8 @@ Tráfego, os avisos já começam ligados nos dois canais.
 aparece no cadastro incorporado. Para gravar `whatsapp_business_manage_events` sem chip, ele
 é cadastrado direto no negócio de teste, sem chave própria, e o Pazo usa `WA_LAB_TOKEN` (usuário
 do sistema com `whatsapp_business_manage_events`) nas mensagens e nos avisos. A conta de teste
-precisa ter o app PAZO em `subscribed_apps`. Tirar o segredo e o número depois da aprovação.
+precisa ter o app PAZO em `subscribed_apps`. Como a conta de teste não tem Página ligada, os avisos sem
+clique levam `page_id` de `WA_LAB_PAGE_ID` (Página PAZO); sem ele, a Meta recusa com 2804069. Tirar o segredo e o número depois da aprovação.
 
 - **Conjunto de dados automático.** Na primeira vez, o Pazo chama
   `POST /{waba_id}/dataset` (WhatsApp) ou `POST /{ig_user_id}/dataset` (Instagram)
