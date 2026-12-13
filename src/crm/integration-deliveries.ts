@@ -291,6 +291,7 @@ async function sendMeta(
   const text = await responseText(response);
   let metadata: {
     events_received?: number;
+    messages?: unknown;
     error?: Parameters<typeof graphErrorText>[0];
   } = {};
   try {
@@ -298,7 +299,12 @@ async function sendMeta(
   } catch {}
   const { error, events_received: received } = metadata;
   if (response.ok && !error && typeof received === 'number' && received > 0) {
-    return { httpStatus: response.status, excerpt: 'Eventos recebidos pela Meta: ' + received };
+    // A Meta aceita e avisa à parte, por exemplo quando o código de teste não bate com uma sessão aberta.
+    const notes = Array.isArray(metadata.messages)
+      ? metadata.messages.filter((note): note is string => typeof note === 'string')
+      : [];
+    const excerpt = ['Eventos recebidos pela Meta: ' + received, ...notes].join(' — ');
+    return { httpStatus: response.status, excerpt: safeExcerpt(excerpt, [token]) };
   }
   const userData = result.payload?.data[0].user_data;
   const excerpt = safeExcerpt(

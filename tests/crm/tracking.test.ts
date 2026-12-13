@@ -815,7 +815,7 @@ test('WhatsApp sem chave própria usa a chave de laboratório nos avisos, como n
     if (url.pathname.endsWith('/dataset')) return Response.json({ id: '7055555' });
     sent.push(url.pathname);
     pages.push(JSON.parse(String(init?.body)).data[0].user_data.page_id);
-    return Response.json({ events_received: 1 });
+    return Response.json({ events_received: 1, messages: ['Sem sessão de teste aberta.'] });
   });
   const state = (await (await owner(events)).json()) as {
     channels: Record<string, { status: string }>;
@@ -829,6 +829,14 @@ test('WhatsApp sem chave própria usa a chave de laboratório nos avisos, como n
   await processIntegrationDeliveries(env);
   assert.deepEqual(sent, ['/v26.0/7055555/events']);
   assert.deepEqual(pages, ['424242']);
+  assert.equal(
+    (
+      db.sqlite
+        .prepare("SELECT response_excerpt FROM integration_deliveries WHERE kind='meta_capi'")
+        .get() as { response_excerpt: string }
+    ).response_excerpt,
+    'Eventos recebidos pela Meta: 1 — Sem sessão de teste aberta.',
+  );
 });
 
 test('Destino de webhook de outro negócio não pode ser editado, excluído ou testado', async (t) => {
