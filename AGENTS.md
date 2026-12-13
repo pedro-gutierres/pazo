@@ -8,6 +8,21 @@ O Pazo ainda **não tem usuários reais**. O titular publica no ambiente públic
 
 Até esse aviso, priorize código e schema limpos: substitua formatos antigos em vez de manter caminhos de retrocompatibilidade. Isso não autoriza apagar dados de teste ou recriar recursos remotos sem pedido. Quando o lançamento for confirmado, revise esta seção e passe a preservar a compatibilidade com dados e usuários reais.
 
+## Conta do revisor da Meta: intocável
+
+O App Review do app Meta PAZO (2185740141977159) foi enviado em 13/12/2026 com as permissões do Instagram, `whatsapp_business_manage_events` e o Marketing API Access Tier. A Meta testa usando uma conta real do Pazo e pede que ela continue funcionando **por pelo menos um ano**. Qualquer reformulação do Pazo deve preservar:
+
+- **Conta e negócio:** usuário 1, `revisor@pazo.dev` (dono só do negócio "teste", `ws-10994e54-6c69-4cc3-81e7-156d94d1fd22`, slug `ws_ks6zwy0f`). Não apagar, não trocar e-mail nem senha, não encerrar o negócio e não exigir verificação de e-mail, plano pago ou nenhum passo novo antes de chegar ao painel. A senha fica fora do Git, nas notas do revisor (`~/Documents/pazo-meta-review/descricoes-permissoes.md`).
+- **Conexões do "teste":** Instagram @phbgutierres (`17841401104539824`) e o número de teste da Meta (`phone_number_id` 1459702903890342), que depende dos segredos `WA_LAB_TOKEN` e `WA_LAB_PAGE_ID`. Não desconectar nem apagar.
+- **Caminho que o revisor segue** (as instruções enviadas à Meta citam estes nomes, em português):
+  1. `https://pazo.dev/login` com e-mail e senha, entrando direto no negócio.
+  2. **Conexões → Instagram → "Sim · Conectar pelo Facebook"** (login da Meta com Página + Instagram) e **Conexões → WhatsApp** (cadastro incorporado).
+  3. **Atendimento**, com a IA ligada para o Instagram: uma DM recebe resposta automática em até ~30 s ("Oi" é respondido na hora).
+  4. **Conversas**: a conversa aparece, a resposta manual sai pelo botão **Enviar**, e a mensagem que o cliente apaga vira "Mensagem apagada pelo cliente" (`src/channels/instagram/instagram-unsent.ts`).
+  5. **Tráfego → Avançado → "Mandar um teste"**: escolhe o canal e a conversa, cola o código de teste do Gerenciador de Eventos, e o evento chega lá.
+
+Se uma reformulação mudar um desses nomes, telas ou passos, avise o titular antes de publicar, porque as instruções na Meta precisam ser atualizadas junto. Só depois da aprovação, e com pedido do titular, tirar `WA_LAB_TOKEN`, `WA_LAB_PAGE_ID` e o número de teste. Detalhes em [docs/meta-app-review.md](docs/meta-app-review.md).
+
 ## Mapa dos domínios (`src/`)
 
 Nunca adicione arquivos soltos na raiz de `src/` (apenas `index.ts` permanece lá). Cada módulo pertence a um domínio claro:
