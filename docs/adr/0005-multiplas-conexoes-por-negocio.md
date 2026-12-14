@@ -5,7 +5,7 @@
 
 ## Contexto
 
-O modelo anterior do Pazo assumia no máximo uma conta conectada por canal em cada negócio (`idx_connected_workspace_channel`), refletido em leituras singulares como `Tenant.whatsapp`, `getActiveTenantWhatsApp`, `instagramAccountForWorkspace` e unicidade global de `messages.wa_message_id`.
+O modelo anterior do Pazo assumia no máximo uma conta conectada por canal em cada negócio (`idx_connected_workspace_channel`), refletido em leituras singulares como `Tenant.whatsapp`, `getActiveTenantWhatsApp`, `instagramAccountForWorkspace` e unicidade global do identificador externo da mensagem.
 
 Negócios com múltiplas frentes comerciais (por exemplo, infoprodutores com mais de um número de WhatsApp ou perfis de Instagram distintos no mesmo negócio) precisam operar conexões simultâneas sem misturar conversas, mídias, credenciais, revisões de ativação, consentimentos ou eventos de tráfego.
 
@@ -17,7 +17,7 @@ Negócios com múltiplas frentes comerciais (por exemplo, infoprodutores com mai
    - `loadConnection` (negócio, conta, canal e versão esperada opcional) separando saúde de permissão;
    - `loadConversationConnection` (negócio e conversa, com conta e versão esperadas opcionais) sempre respeitando a origem da conversa;
    - `listConnectionSummaries` (negócio autorizado e escopo de visualização) sem credenciais e omitindo campos administrativos para operadores.
-3. **Unicidade de mensagem por conta:** Substituir `wa_message_id TEXT UNIQUE` global em `messages` pelo índice único parcial `idx_messages_wa_account` em `(channel_account_id, wa_message_id) WHERE wa_message_id IS NOT NULL`, preservando `idx_messages_external` e impedindo colisões entre contas distintas sem permitir duplicidade na mesma conta.
+3. **Unicidade de mensagem por conta:** O índice único parcial `idx_messages_account_external` em `(channel_account_id, external_message_id) WHERE external_message_id IS NOT NULL` permite o mesmo identificador externo em contas distintas e várias mensagens sem identificador.
 4. **Exclusividade externa preservada:** Manter `idx_connected_channel_account` (uma conta externa ativa pertence a um único negócio) de forma permanente. `idx_connected_workspace_channel` foi substituído no schema consolidado pelo índice de busca não único `idx_channel_accounts_workspace_channel_status` em `(tenant_id, channel, status)`, liberando múltiplas conexões simultâneas por negócio.
 
 ## Consequências

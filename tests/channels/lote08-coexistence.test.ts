@@ -10,10 +10,10 @@ import {
   markWhatsAppImportExhausted,
 } from '../../src/channels';
 import {
-  listDueWhatsAppHealthAlerts,
-  completeWhatsAppHealthAlert,
-  claimWhatsAppHealthAlert,
-} from '../../src/channels/whatsapp/whatsapp-health-repo';
+  listDueOperationalAlerts,
+  completeOperationalAlert,
+  claimOperationalAlert,
+} from '../../src/channels/core/operational-alerts-repo';
 import type { Env } from '../../src/shared/types';
 
 test('T26 · histórico, mídia, eco, cursor e alerta distinguem duas contas com a mesma geração', async (t) => {
@@ -206,12 +206,12 @@ test('T26 · histórico, mídia, eco, cursor e alerta distinguem duas contas com
   sql.exec(
     "UPDATE channel_accounts SET health_status='disconnected',health_error='test',health_updated_at='2030-01-01'",
   );
-  const alerts = await listDueWhatsAppHealthAlerts(env.DB, Date.now());
+  const alerts = await listDueOperationalAlerts(env.DB, Date.now());
   assert.equal(alerts.length, 2);
   const alert = alerts.find((a) => a.channel_account_id === 1)!;
   assert.equal(alert.account_label, numbers[0]);
-  await claimWhatsAppHealthAlert(env.DB, alert.id, now + 60000, now);
-  await completeWhatsAppHealthAlert(env.DB, alert, now, now + 60000, new Date(now).toISOString());
+  await claimOperationalAlert(env.DB, alert.id, now + 60000, now);
+  await completeOperationalAlert(env.DB, alert, now, now + 60000, new Date(now).toISOString());
   assert.equal(
     sql.prepare('SELECT alert_sent_at FROM channel_accounts WHERE id=2').get()?.alert_sent_at,
     null,

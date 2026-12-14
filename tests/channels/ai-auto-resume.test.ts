@@ -25,8 +25,8 @@ test('A IA volta 12 h depois de uma transferência sem resposta da equipe, e só
   };
   const outbound = (id: string, status: string, origin = 'live') =>
     db.sqlite
-      .prepare(`INSERT INTO messages(tenant_id,conversation_id,direction,body,status,wa_origin,created_at)
-        VALUES('t',?,'out','Oi','${status}','${origin}','2026-12-03 10:00:00')`)
+      .prepare(`INSERT INTO messages(tenant_id,channel,conversation_id,direction,body,status,message_origin,created_at)
+        VALUES('t','whatsapp',?,'out','Oi','${status}','${origin}','2026-12-03 10:00:00')`)
       .run(id);
   const state = (id: string) => ({
     ...(db.sqlite

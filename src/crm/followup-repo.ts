@@ -87,7 +87,7 @@ export function enqueueFollowup(
       WHERE previous.id=?6 AND previous.conversation_id=c.id
         AND previous.channel_account_id=a.id AND previous.connection_version=a.connection_version AND previous.ai_version=a.ai_version
         AND previous.stop_after_send=0 AND (previous.status='sent' OR (previous.status='canceled' AND previous.cancel_reason='outside_24h_window')))
-      ELSE EXISTS (SELECT 1 FROM whatsapp_reply_runs run WHERE run.conversation_id=c.id
+      ELSE EXISTS (SELECT 1 FROM channel_reply_runs run WHERE run.conversation_id=c.id
         AND run.trigger_message_id=?3 AND run.lease_token=?7 AND run.terminal=0 AND run.confirmed_parts>0) END
     AND coalesce(c.followup_consent_at,'')<>''
   ), eligible AS MATERIALIZED (

@@ -4866,7 +4866,7 @@ test('Pausa humana durante a espera cancela a janela mesmo após reativar a conv
     assert.equal(network.calls.length, 0);
     assert.equal(
       await db
-        .prepare("SELECT status FROM messages WHERE wa_message_id='durante-a-espera'")
+        .prepare("SELECT status FROM messages WHERE external_message_id='durante-a-espera'")
         .first('status'),
       'answered',
     );
@@ -6007,7 +6007,7 @@ test('sub-cota da IA encerra a resposta automática e mantém o inbound disponí
       db.sqlite.prepare("SELECT body FROM messages WHERE direction='in'").get()?.body,
       'Preciso de atendimento',
     );
-    assert.equal(db.sqlite.prepare('SELECT terminal FROM whatsapp_reply_runs').get()?.terminal, 1);
+    assert.equal(db.sqlite.prepare('SELECT terminal FROM channel_reply_runs').get()?.terminal, 1);
     assert.equal(
       db.sqlite.prepare("SELECT count(*) AS total FROM plan_usage WHERE metric='responses'").get()
         ?.total,

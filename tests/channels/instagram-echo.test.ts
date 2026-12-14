@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { extractInstagramJobs } from '../../src/channels';
+import {
+  channelMessages,
+  conversationForTenant,
+  extractInstagramJobs,
+  recordInstagramInbound,
+} from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
 import { downloadInstagramMedia } from '../../src/channels/instagram/instagram';
 import { getTenantById } from '../../src/app/tenant-repo';
@@ -25,7 +30,12 @@ test('Echo do Instagram vira job só quando a própria conta envia ao contato', 
       {
         id: account,
         messaging: [
-          event({ mid: 'app', is_echo: true, text: 'Oi, aqui é a Bia' }),
+          event({
+            mid: 'app',
+            is_echo: true,
+            reply_to: { mid: 'incoming' },
+            text: 'Oi, aqui é a Bia',
+          }),
           event({ mid: 'photo', is_echo: true, attachments: [{ type: 'image', payload: {} }] }),
           event({ mid: 'gone', is_echo: true, is_deleted: true, text: 'Oi' }),
           event({ mid: 'fake', is_echo: true, text: 'Oi' }, contact, account),
@@ -33,6 +43,7 @@ test('Echo do Instagram vira job só quando a própria conta envia ao contato', 
       },
     ],
   });
+  assert.equal(jobs[0]?.replyToExternalId, 'incoming');
   assert.deepEqual(
     jobs.map((job) => [job.externalMessageId, job.externalContactId, job.text, job.echo]),
     [
@@ -92,20 +103,35 @@ test('Resposta pelo app do Instagram fica na conversa e segura a volta da IA; o 
       recorded: false,
     },
   );
-  assert.deepEqual(await recordInstagramEcho(env, echo('app'), getTenantById), { recorded: true });
+  assert.deepEqual(
+    await recordInstagramEcho(
+      env,
+      { ...echo('app'), replyToExternalId: 'incoming' },
+      getTenantById,
+    ),
+    { recorded: true },
+  );
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT reply_to_external_id FROM messages WHERE external_message_id='app'")
+      .get()?.reply_to_external_id,
+    'incoming',
+  );
   assert.deepEqual(await recordInstagramEcho(env, echo('app'), getTenantById), { recorded: false });
+  const page = await channelMessages(env.DB, 't', 'instagram', 'c');
+  assert.partialDeepStrictEqual(page?.messages.at(-1), { message_origin: 'business_app' });
   assert.deepEqual(
     {
       ...db.sqlite
         .prepare(
-          "SELECT direction,body,wa_origin,created_at FROM messages WHERE external_message_id='app'",
+          "SELECT direction,body,message_origin,created_at FROM messages WHERE external_message_id='app'",
         )
         .get(),
     },
     {
       direction: 'out',
       body: 'Oi, aqui é a Bia',
-      wa_origin: 'business_app',
+      message_origin: 'business_app',
       created_at: '2026-12-03 10:00:00',
     },
   );
@@ -218,7 +244,7 @@ test('Foto enviada pelo app do Instagram é copiada para a conversa', async () =
     const row = {
       ...db.sqlite
         .prepare(
-          "SELECT body,media_type,media_mime,media_key,media_prepared,wa_origin FROM messages WHERE external_message_id='team-photo'",
+          "SELECT body,media_type,media_mime,media_key,media_prepared,message_origin FROM messages WHERE external_message_id='team-photo'",
         )
         .get(),
     } as Record<string, unknown>;
@@ -226,7 +252,7 @@ test('Foto enviada pelo app do Instagram é copiada para a conversa', async () =
     assert.equal(row.media_type, 'image');
     assert.equal(row.media_mime, 'image/jpeg');
     assert.equal(row.media_prepared, 1);
-    assert.equal(row.wa_origin, 'business_app');
+    assert.equal(row.message_origin, 'business_app');
     assert.ok(stored.has(String(row.media_key)));
   } finally {
     net.restore();
@@ -325,4 +351,46 @@ test('Download do Instagram se identifica e manda o token só ao servidor de mí
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('DM atrasada não agenda resposta quando a equipe já respondeu pelo Instagram', async () => {
+  const db = new MockD1Database();
+  db.applyMigrations(path.resolve('migrations'));
+  db.sqlite.exec(`
+    INSERT INTO tenants(id,name) VALUES ('t','Studio');
+    INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id,access_token_enc,ai_enabled)
+      VALUES(1,'t','instagram','1001','enc',1),(2,'t','instagram','1002','enc',1);
+    INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id)
+      SELECT 'c'||id,tenant_id,channel,id,'2002' FROM channel_accounts;
+    INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,direction,external_message_id,message_origin,reply_to_external_id,created_at)
+      VALUES('t','instagram',1,'c1','out','app','business_app','dm','2026-01-01 11:00:00');
+  `);
+  const d1 = db as unknown as D1Database;
+  async function receive(channelAccountId: number, externalMessageId: string) {
+    const conversation = await conversationForTenant(d1, 't', 'instagram', 'c' + channelAccountId);
+    assert.ok(conversation);
+    const job: InstagramInboundJob = {
+      channel: 'instagram',
+      tenantId: 't',
+      channelAccountId,
+      connectionVersion: 0,
+      externalAccountId: String(1000 + channelAccountId),
+      externalContactId: contact,
+      externalMessageId,
+      text: 'Oi',
+      timestampMs: Date.parse('2026-01-01T10:00:00Z'),
+      attachments: [],
+    };
+    return (await recordInstagramInbound(d1, conversation, job, job.text, Date.now(), true, 0))
+      ?.status;
+  }
+  assert.equal(await receive(1, 'dm'), 'answered');
+  assert.equal(await receive(1, 'dm'), 'answered');
+  assert.equal(
+    db.sqlite.prepare("SELECT reply_scheduled_for FROM conversations WHERE id='c1'").get()
+      ?.reply_scheduled_for,
+    null,
+  );
+  assert.equal(await receive(1, 'other'), 'received');
+  assert.equal(await receive(2, 'dm'), 'received');
 });

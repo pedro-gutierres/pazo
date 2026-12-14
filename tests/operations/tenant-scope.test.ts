@@ -665,7 +665,8 @@ const EXCEPTIONS: TenantScopeException[] = [
     file: 'src/channels/core/channel-conversations-repo.ts',
     snippet: 'SELECT status FROM messages WHERE channel_account_id=?1 AND external_message_id=?2',
     category: 'chave globalmente única no schema',
-    reason: 'idx_messages_external garante unicidade de (channel_account_id, external_message_id).',
+    reason:
+      'idx_messages_account_external garante unicidade de (channel_account_id, external_message_id).',
   },
   {
     file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
@@ -685,9 +686,10 @@ const EXCEPTIONS: TenantScopeException[] = [
   {
     file: 'src/channels/instagram/instagram-echo-repo.ts',
     snippet:
-      "SELECT id FROM messages WHERE channel_account_id=?1 AND external_message_id=?2 AND wa_origin='business_app'",
+      "SELECT id FROM messages WHERE channel_account_id=?1 AND external_message_id=?2 AND message_origin='business_app'",
     category: 'chave globalmente única no schema',
-    reason: 'idx_messages_external garante unicidade de (channel_account_id, external_message_id).',
+    reason:
+      'idx_messages_account_external garante unicidade de (channel_account_id, external_message_id).',
   },
   {
     file: 'src/channels/whatsapp/whatsapp-coexistence-repo.ts',
@@ -753,31 +755,31 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'purgeWhatsAppSignupData apaga lote expirado por object_key PRIMARY KEY.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
+    file: 'src/channels/core/operational-alerts-repo.ts',
     snippet:
-      'UPDATE whatsapp_health_alerts SET finished_at=?1 WHERE finished_at IS NULL AND created_at<=?2',
+      'UPDATE operational_alerts SET finished_at=?1 WHERE finished_at IS NULL AND created_at<=?2',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
-    reason: 'flushWhatsAppAlerts encerra alertas antigos pendentes em todos os negócios.',
+    reason: 'flushOperationalAlerts encerra alertas antigos pendentes em todos os negócios.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
-    snippet: 'UPDATE whatsapp_health_alerts SET lease_until=?2,attempts=attempts+1 WHERE id=?1',
+    file: 'src/channels/core/operational-alerts-repo.ts',
+    snippet: 'UPDATE operational_alerts SET lease_until=?2,attempts=attempts+1 WHERE id=?1',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
-    reason: 'flushWhatsAppAlerts adquire lease de envio por id PRIMARY KEY.',
+    reason: 'flushOperationalAlerts adquire lease de envio por id PRIMARY KEY.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
+    file: 'src/channels/core/operational-alerts-repo.ts',
     snippet:
-      'UPDATE whatsapp_health_alerts SET finished_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
+      'UPDATE operational_alerts SET finished_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
-    reason: 'flushWhatsAppAlerts conclui alerta enviado conferindo id e lease_until.',
+    reason: 'flushOperationalAlerts conclui alerta enviado conferindo id e lease_until.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-health-repo.ts',
+    file: 'src/channels/core/operational-alerts-repo.ts',
     snippet:
-      'UPDATE whatsapp_health_alerts SET next_attempt_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
+      'UPDATE operational_alerts SET next_attempt_at=?2,lease_until=0 WHERE id=?1 AND lease_until=?3',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
-    reason: 'flushWhatsAppAlerts reagenda tentativa conferindo id e lease_until.',
+    reason: 'flushOperationalAlerts reagenda tentativa conferindo id e lease_until.',
   },
   {
     file: 'src/channels/whatsapp/whatsapp-inbound-repo.ts',
@@ -807,14 +809,14 @@ const EXCEPTIONS: TenantScopeException[] = [
     reason: 'completeMedia grava mídia conferindo messages.id e media_lease_token.',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/core/channel-reply-runs-repo.ts',
     snippet:
       'UPDATE conversations SET handoff_reason=?7,handoff_at=?6,ai_paused=1,reply_scheduled_for=NULL',
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'pauseGuard exige id=?1 AND tenant_id=?4 e ownsRun().',
   },
   {
-    file: 'src/channels/whatsapp/whatsapp-replies-repo.ts',
+    file: 'src/channels/core/channel-reply-runs-repo.ts',
     snippet: `UPDATE conversations SET reply_scheduled_for=NULL WHERE id=?1 AND last_inbound_msg_id=?2 AND ${EXPR}`,
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',
     reason: 'Limpa agendamento da conversa validada exigindo ownsRun() com lease_token ativo.',

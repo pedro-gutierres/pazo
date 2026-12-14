@@ -39,7 +39,7 @@ import {
   recordInstagramInbound,
   recordWhatsAppInbound,
   releaseMedia,
-} from '../whatsapp/whatsapp-replies-repo';
+} from './channel-reply-runs-repo';
 import { logInfo, logWarn } from '../../shared/log';
 
 async function transcribeAudio(

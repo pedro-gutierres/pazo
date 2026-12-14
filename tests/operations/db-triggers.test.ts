@@ -106,7 +106,7 @@ test('Gatilho crm_record_outbound atualiza last_outbound_at para IA e ignora env
   assert.equal(afterAi.last_outbound_at, '2026-05-01 10:05:00');
 });
 
-test('Gatilho whatsapp_health_alert enfileira alerta ao dono na transição para disconnected com erro', () => {
+test('Gatilho channel_health_alert enfileira alerta ao dono na transição para disconnected com erro', () => {
   const db = createDb();
   db.sqlite
     .prepare(
@@ -115,9 +115,7 @@ test('Gatilho whatsapp_health_alert enfileira alerta ao dono na transição para
     )
     .run();
   const alerts = db.sqlite
-    .prepare(
-      "SELECT recipient, workspace_name, kind FROM whatsapp_health_alerts WHERE tenant_id='t1'",
-    )
+    .prepare("SELECT recipient, workspace_name, kind FROM operational_alerts WHERE tenant_id='t1'")
     .all() as Array<{ recipient: string; workspace_name: string; kind: string }>;
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0]?.recipient, 'dono@negocio.test');
@@ -163,5 +161,100 @@ test('Excluir webhook falha entregas pendentes daquele destino com DESTINATION_R
   assert.deepEqual(
     { ...(delB as Record<string, unknown>) },
     { status: 'pending', error_code: null },
+  );
+});
+
+function channelFixture() {
+  const { sqlite } = createDb();
+  sqlite.exec(`
+    INSERT INTO channel_accounts (id,tenant_id,channel,external_account_id,status,health_status)
+    VALUES (2,'t1','instagram','ig-1','connected','connected');
+    INSERT INTO conversations (id,tenant_id,channel,channel_account_id,external_contact_id)
+    SELECT 'c'||id,tenant_id,channel,id,'contact' FROM channel_accounts;
+  `);
+  return sqlite;
+}
+
+test('Queda do Instagram conectado gera um único alerta mesmo sem descrição de erro', () => {
+  const db = channelFixture();
+  db.exec(`UPDATE channel_accounts SET health_status='disconnected' WHERE id=2;
+    UPDATE channel_accounts SET health_status='disconnected' WHERE id=2;
+    UPDATE channel_accounts SET status='disconnected',health_status='disconnected' WHERE id=1;`);
+  assert.deepEqual(
+    db
+      .prepare('SELECT kind,channel FROM operational_alerts')
+      .all()
+      .map((row) => ({ ...row })),
+    [{ kind: 'channel_health', channel: 'instagram' }],
+  );
+});
+
+for (const account of [1, 2]) {
+  test(`Eco na conta ${account} cancela só a resposta correspondente`, () => {
+    const db = channelFixture();
+    db.exec(`INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,direction,external_message_id)
+      SELECT tenant_id,channel,channel_account_id,id,'in','same' FROM conversations;
+      INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,direction,external_message_id)
+      SELECT tenant_id,channel,channel_account_id,id,'in','other' FROM conversations;
+      INSERT INTO channel_reply_runs(conversation_id,trigger_message_id,reply_epoch,updated_at)
+      SELECT conversation_id,id,0,0 FROM messages;
+      UPDATE channel_reply_runs SET confirmed_parts=1,delivery_json='{"meetingOffer":{"ruleId":"r"},"text":"oi"}';
+      INSERT INTO plan_usage(tenant_id,month,metric,request_id,amount)
+      SELECT tenant_id,'2026-12',metric,'reply:'||conversation_id||':'||id||suffix,1
+      FROM messages CROSS JOIN (SELECT 'responses' AS metric,'' AS suffix UNION ALL SELECT 'voice','' UNION ALL SELECT 'images',':image:1');
+      INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,direction,message_origin,reply_to_external_id)
+      SELECT tenant_id,channel,channel_account_id,id,'out','business_app','same' FROM conversations WHERE channel_account_id=${account};`);
+    const released = db.prepare("SELECT request_id FROM plan_usage WHERE status='released'").all();
+    assert.equal(released.length, 3);
+    const run = db
+      .prepare('SELECT delivery_json,trigger_message_id FROM channel_reply_runs WHERE terminal=1')
+      .get();
+    assert.equal(run?.delivery_json, '{"meetingOffer":{"ruleId":"r"}}');
+    assert.ok(
+      released.every((row) =>
+        String(row.request_id).startsWith('reply:c' + account + ':' + run?.trigger_message_id),
+      ),
+    );
+    assert.deepEqual(
+      db
+        .prepare(
+          `SELECT r.conversation_id,external_message_id FROM channel_reply_runs r JOIN messages m ON m.id=r.trigger_message_id WHERE terminal=1`,
+        )
+        .all()
+        .map((row) => ({ ...row })),
+      [{ conversation_id: 'c' + account, external_message_id: 'same' }],
+    );
+  });
+}
+
+test('ID externo é único por conta e pode faltar em várias mensagens', () => {
+  const db = channelFixture();
+  const insert =
+    db.prepare(`INSERT INTO messages (tenant_id,channel,channel_account_id,direction,external_message_id)
+    SELECT tenant_id,channel,id,'in',? FROM channel_accounts WHERE id=?`);
+  insert.run('same', 1);
+  insert.run('same', 2);
+  insert.run(null, 1);
+  insert.run(null, 1);
+  assert.throws(
+    () => insert.run('same', 1),
+    /UNIQUE constraint failed: messages.channel_account_id, messages.external_message_id/,
+  );
+});
+
+test('Mensagens exigem canal explícito e índice único por conta', () => {
+  const db = channelFixture();
+  const columns = db.prepare('PRAGMA table_info(messages)').all();
+  assert.equal(columns.find((column) => column.name === 'channel')?.dflt_value, null);
+  assert.ok(
+    db
+      .prepare('PRAGMA index_list(messages)')
+      .all()
+      .some(
+        (index) =>
+          index.name === 'idx_messages_account_external' &&
+          index.unique === 1 &&
+          index.partial === 1,
+      ),
   );
 });

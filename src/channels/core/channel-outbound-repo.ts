@@ -9,15 +9,14 @@ export async function saveHumanChannelOutbound(
 ): Promise<void> {
   await db
     .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,
-    wa_message_id,external_message_id,body,status,media_key,media_mime,media_type,media_prepared)
-    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,?8,'human',?9,?10,?11,1)`)
+    external_message_id,body,status,media_key,media_mime,media_type,media_prepared)
+    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,'human',?8,?9,?10,1)`)
     .bind(
       conversation.tenant_id,
       conversation.channel,
       conversation.channel_account_id,
       conversation.id,
       conversation.external_contact_id,
-      conversation.channel === 'whatsapp' ? externalMessageId : null,
       externalMessageId,
       text,
       media?.key ?? null,
@@ -36,15 +35,14 @@ export async function saveBusinessNoticeOutbound(
 ): Promise<void> {
   await db
     .prepare(`INSERT INTO messages(tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,
-    wa_message_id,external_message_id,body,status)
-    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,?8,'sent')`)
+    external_message_id,body,status)
+    VALUES(?1,?2,?3,?4,?5,'out',?6,?7,'sent')`)
     .bind(
       conversation.tenant_id,
       conversation.channel,
       conversation.channel_account_id,
       conversation.id,
       conversation.external_contact_id,
-      conversation.channel === 'whatsapp' ? externalMessageId : null,
       externalMessageId,
       text,
     )

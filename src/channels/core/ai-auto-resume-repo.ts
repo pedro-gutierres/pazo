@@ -1,6 +1,6 @@
 const teamReplied = `EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=conversations.id
   AND m.tenant_id=conversations.tenant_id AND m.direction='out'
-  AND (m.status='human' OR m.wa_origin='business_app')
+  AND (m.status='human' OR m.message_origin='business_app')
   AND julianday(m.created_at)>=julianday(coalesce(conversations.handoff_at,'')))`;
 
 export async function resumeUnansweredHandoffsAt(db: D1Database, at: string) {

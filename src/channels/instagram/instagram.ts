@@ -216,6 +216,7 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
           timestampMs > 0 &&
           (echoText || hasMedia)
         ) {
+          const replyId = object(message?.reply_to)?.mid;
           const echoAttachments = instagramAttachments(message?.attachments);
           jobs.push({
             channel: 'instagram',
@@ -228,6 +229,9 @@ export function extractInstagramJobs(payload: unknown): InstagramMessage[] {
               echoText ?? (echoAttachments.length ? null : 'Mídia enviada pelo app do Instagram'),
             attachments: echoAttachments,
             echo: true,
+            ...(typeof replyId === 'string' && replyId.trim() && replyId.length <= 512
+              ? { replyToExternalId: replyId }
+              : {}),
           });
         }
         continue;

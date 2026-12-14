@@ -66,8 +66,8 @@ export async function saveOutbound(
   const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
   await db
     .prepare(
-      `INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,wa_message_id,external_message_id,body,status)
-       VALUES (?1,'whatsapp',?2,?3,?4,'out',?5,?5,?6,'sent')`,
+      `INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,body,status)
+       VALUES (?1,'whatsapp',?2,?3,?4,'out',?5,?6,'sent')`,
     )
     .bind(tenantId, identity.accountId, identity.conversationId, contact, waMessageId, body)
     .run();
@@ -92,8 +92,8 @@ export function outboundMessageStatement(
   const at = paramAfter(guard);
   return db
     .prepare(`INSERT OR IGNORE INTO messages
-      (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,wa_message_id,body,status)
-      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,'out',${at(3)},${at(3)},${at(4)},${at(5)}
+      (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,body,status)
+      SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,'out',${at(3)},${at(4)},${at(5)}
       FROM conversations c WHERE c.id=${at(1)} AND c.tenant_id=${at(2)} AND (${guard.sql})`)
     .bind(
       ...guard.binds,

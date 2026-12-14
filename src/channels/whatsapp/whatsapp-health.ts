@@ -1,14 +1,7 @@
-import { connectionTab } from '../../shared/dashboard-navigation';
+import { flushOperationalAlerts } from '../core/operational-alerts';
 import type { Env } from '../../shared/types';
-import { sendTransactionalEmail } from '../../shared/email';
-import { escapeHtml } from '../../shared/http';
 import { isWhatsAppAccountError } from './whatsapp';
 import {
-  claimWhatsAppHealthAlert,
-  completeWhatsAppHealthAlert,
-  expireStaleWhatsAppHealthAlerts,
-  listDueWhatsAppHealthAlerts,
-  rescheduleWhatsAppHealthAlert,
   updateTenantWhatsAppHealth,
   type WhatsAppHealthConnection,
   type WhatsAppHealthSignal,
@@ -29,7 +22,8 @@ export async function recordWhatsAppHealth(
       new Date().toISOString(),
       reason,
     );
-    if (signal === 'disconnected' && changed) await flushWhatsAppAlerts(env, connection.tenant_id);
+    if (signal === 'disconnected' && changed)
+      await flushOperationalAlerts(env, connection.tenant_id);
   } catch (error) {
     logError('WHATSAPP_HEALTH_RECORD_FAILED', {
       tenant_id: connection.tenant_id,
@@ -82,43 +76,4 @@ export async function observeWhatsAppSend<T extends string | null>(
   }
   if (id) await recordWhatsAppHealth(env, connection, 'connected');
   return id;
-}
-
-export async function flushWhatsAppAlerts(env: Env, tenantId?: string) {
-  const now = Date.now();
-  const cutoff = now - 23 * 60 * 60 * 1000;
-  await expireStaleWhatsAppHealthAlerts(env.DB, now, cutoff);
-  const alerts = await listDueWhatsAppHealthAlerts(env.DB, now, tenantId);
-  for (const alert of alerts) {
-    const lease = Date.now() + 30_000;
-    const claimed = await claimWhatsAppHealthAlert(env.DB, alert.id, lease, now);
-    if (!claimed) continue;
-    const path = alert.owner_slug
-      ? '/' +
-        encodeURIComponent(alert.owner_slug) +
-        '/' +
-        encodeURIComponent(alert.workspace_slug) +
-        '#' +
-        connectionTab('whatsapp')
-      : '/home';
-    const claude = alert.kind === 'attendance_claude';
-    const subject = claude
-      ? 'Atendimento automático pausado no Pazo'
-      : 'WhatsApp desconectado no Pazo';
-    const result = await sendTransactionalEmail(env, {
-      to: alert.recipient,
-      subject,
-      idempotencyKey: (claude ? 'attendance-claude/' : 'whatsapp-health/') + alert.id,
-      html: claude
-        ? `<p>O atendimento automático de <strong>${escapeHtml(alert.workspace_name)}</strong> está enviando uma resposta temporária após falhas consecutivas. Uma nova tentativa será feita após 15 minutos, quando chegar uma mensagem.</p>`
-        : `<p>O WhatsApp${alert.account_label ? ' ' + escapeHtml(alert.account_label) : ''} do negócio <strong>${escapeHtml(alert.workspace_name)}</strong> foi desconectado.</p>
-        <p><a href="https://pazo.dev${path}">Abrir configurações do WhatsApp</a></p>`,
-    });
-    if (result.success) {
-      await completeWhatsAppHealthAlert(env.DB, alert, Date.now(), lease, new Date().toISOString());
-    } else {
-      const next = Date.now() + Math.min(60, 2 ** Math.min(alert.attempts, 6)) * 60_000;
-      await rescheduleWhatsAppHealthAlert(env.DB, alert.id, next, lease);
-    }
-  }
 }

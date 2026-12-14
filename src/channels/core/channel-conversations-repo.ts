@@ -289,8 +289,8 @@ export async function claimChannelInbound(
     ).run();
   const r = await db
     .prepare(`INSERT OR IGNORE INTO messages
-    (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,external_message_id,wa_message_id,body)
-    VALUES(?1,?2,?3,?4,?5,?6,'in',?7,?8,?9)`)
+    (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,external_message_id,body)
+    VALUES(?1,?2,?3,?4,?5,?6,'in',?7,?8)`)
     .bind(
       conversation.tenant_id,
       conversation.channel,
@@ -299,7 +299,6 @@ export async function claimChannelInbound(
       conversation.external_contact_id,
       contactName ?? null,
       externalMessageId,
-      conversation.channel === 'whatsapp' ? externalMessageId : null,
       body,
     )
     .run();
@@ -343,7 +342,7 @@ export async function channelMessages(
     const [page, latest] = await Promise.all([
       db
         .prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,
-        media_key,media_mime,media_type,created_at,wa_origin FROM messages m
+        media_key,media_mime,media_type,created_at,message_origin FROM messages m
         WHERE m.tenant_id=?1 AND m.channel='whatsapp' AND m.conversation_id=?2 AND (?3 IS NULL OR
           (julianday(m.created_at),m.id)<(SELECT julianday(created_at),id FROM messages
             WHERE id=?3 AND tenant_id=?1 AND conversation_id=?2))
@@ -366,7 +365,7 @@ export async function channelMessages(
     };
   }
   const { results } = await db
-    .prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at
+    .prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at,message_origin
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
     .bind(tenantId, channel, conversationId)
     .all<{ id: number }>();
@@ -480,7 +479,7 @@ export async function channelSyncState(
   const row = await db
     .prepare(`SELECT COALESCE(MAX(id),0) AS latest_id,
     COALESCE(MAX(CASE WHEN conversation_id=?3 THEN id ELSE 0 END),0) AS active_latest_id,
-    COUNT(CASE WHEN conversation_id=?3 AND (direction='in' OR wa_origin='business_app' OR wa_origin='history') AND media_type IS NOT NULL AND media_prepared=1 THEN 1 END) AS active_media_ready
+    COUNT(CASE WHEN conversation_id=?3 AND (direction='in' OR message_origin='business_app' OR message_origin='history') AND media_type IS NOT NULL AND media_prepared=1 THEN 1 END) AS active_media_ready
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND (?4 IS NULL OR channel_account_id=?4)`)
     .bind(tenantId, channel, conversationId ?? '', channelAccountId ?? null)
     .first<{ latest_id: number; active_latest_id: number; active_media_ready: number }>();

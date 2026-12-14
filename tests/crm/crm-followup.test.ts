@@ -175,7 +175,7 @@ async function inbound(env: Env, id: string, fields: Partial<InboundJob> = {}, e
 function seedRun(db: MockD1Database, conversationId: string, messageId: number): ReplyRun {
   const now = Date.now();
   db.sqlite
-    .prepare(`INSERT INTO whatsapp_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
+    .prepare(`INSERT INTO channel_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
     VALUES(?,?,0,'reply-lease',?,?)`)
     .run(conversationId, messageId, now + 120_000, now);
   return {

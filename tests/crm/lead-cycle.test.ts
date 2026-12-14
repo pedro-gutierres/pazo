@@ -43,8 +43,8 @@ async function setup() {
   };
   const inbound = (id: string, origin = 'live', at?: string) =>
     sql(
-      `INSERT INTO messages(tenant_id,conversation_id,direction,body,wa_origin,created_at,provider_received_at)
-      VALUES('t',?,'in','Oi',?,coalesce(?,datetime('now')),coalesce(?,datetime('now')))`,
+      `INSERT INTO messages(tenant_id,channel,conversation_id,direction,body,message_origin,created_at,provider_received_at)
+      VALUES('t','whatsapp',?,'in','Oi',?,coalesce(?,datetime('now')),coalesce(?,datetime('now')))`,
       id,
       origin,
       at ?? null,

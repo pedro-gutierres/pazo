@@ -1,3 +1,4 @@
+import { connectionTab } from '../shared/dashboard-navigation';
 import {
   loadPublishedPageOffers,
   makeLogoutCookie,
@@ -187,6 +188,19 @@ export async function handlePageRoutes(
     return result.kind === 'render'
       ? renderInboxPage(result.context)
       : toPageResponse(result, isSecure);
+  }
+
+  const connections = url.pathname.match(/^\/([a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)\/conexoes$/);
+  const channel = url.searchParams.get('canal');
+  if (
+    request.method === 'GET' &&
+    connections &&
+    (channel === 'whatsapp' || channel === 'instagram')
+  ) {
+    return Response.redirect(
+      new URL(`/${connections[1]}#${connectionTab(channel)}`, url).href,
+      302,
+    );
   }
 
   const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);

@@ -120,7 +120,7 @@ export const currentAiWindow = (
   ruleId: string,
   version: string,
   booking = false,
-) => `EXISTS (SELECT 1 FROM conversations c JOIN whatsapp_reply_runs r ON r.conversation_id=c.id
+) => `EXISTS (SELECT 1 FROM conversations c JOIN channel_reply_runs r ON r.conversation_id=c.id
   WHERE c.id=${conversation} AND c.tenant_id=?1 AND c.ai_paused=0 AND c.reply_scheduled_for IS NOT NULL
     AND c.last_inbound_msg_id=${trigger} AND c.reply_epoch=r.reply_epoch
     AND r.trigger_message_id=${trigger} AND r.lease_token=${token} AND r.terminal=0

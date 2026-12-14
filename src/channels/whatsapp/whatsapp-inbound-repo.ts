@@ -23,6 +23,15 @@ export type InboundRow = {
 const inboundColumns =
   'id,body,status,media_key,media_mime,media_type,audio_unavailable,inbound_image_count,media_prepared,created_at,provider_received_at,ingested_at';
 
+// O eco pode chegar antes do evento original. Só usamos a hora se não há referência explícita.
+function unansweredByBusinessApp(messageId: number, providerAt: number) {
+  return `NOT EXISTS(SELECT 1 FROM messages echo WHERE echo.conversation_id=c.id
+    AND echo.tenant_id=c.tenant_id AND echo.channel=c.channel AND echo.channel_account_id=c.channel_account_id
+    AND echo.message_origin='business_app' AND echo.direction='out'
+    AND (echo.reply_to_external_id=?${messageId} OR (echo.reply_to_external_id IS NULL
+      AND julianday(echo.created_at)>julianday(?${providerAt}))))`;
+}
+
 export async function recordWhatsAppInbound(
   db: D1Database,
   conversation: ChannelConversation,
@@ -49,12 +58,10 @@ export async function recordWhatsAppInbound(
     db
       .prepare(`INSERT OR IGNORE INTO messages
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,
-        direction,external_message_id,wa_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at,inbound_image_count,ingested_at)
+        direction,external_message_id,body,status,media_prepared,provider_received_at,followup_stop_requested,created_at,inbound_image_count,ingested_at)
       SELECT c.tenant_id,'whatsapp',c.channel_account_id,c.id,c.external_contact_id,?2,
-        'in',?3,?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10
-          AND NOT EXISTS(SELECT 1 FROM messages echo WHERE echo.conversation_id=c.id AND echo.wa_origin='business_app'
-            AND echo.direction='out' AND (echo.wa_reply_to_id=?3 OR (echo.wa_reply_to_id IS NULL
-              AND julianday(echo.created_at)>julianday(?8))))
+        'in',?3,?4,CASE WHEN ?5=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10
+          AND ${unansweredByBusinessApp(3, 8)}
           THEN 'received' ELSE 'answered' END,?6,?8,?9,?11,?12,?13
       FROM conversations c JOIN tenants t ON t.id=c.tenant_id
         JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
@@ -141,7 +148,9 @@ export async function recordInstagramInbound(
       (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,contact_name,direction,
         external_message_id,body,status,media_prepared,provider_received_at,inbound_image_count,ingested_at)
       SELECT c.tenant_id,c.channel,c.channel_account_id,c.id,c.external_contact_id,ct.name,'in',?2,?3,
-        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10 THEN 'received' ELSE 'answered' END,?5,?6,?11,?12
+        CASE WHEN ?4=1 AND c.ai_paused=0 AND a.ai_enabled=1 AND a.ai_version=?10
+          AND ${unansweredByBusinessApp(2, 6)}
+          THEN 'received' ELSE 'answered' END,?5,?6,?11,?12
         FROM conversations c JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id
         LEFT JOIN contacts ct ON ct.id=c.contact_id
         WHERE c.id=?1 AND t.active=1 AND a.id=?7 AND a.tenant_id=?8 AND a.channel='instagram'

@@ -20,7 +20,7 @@ async function setup(modules = { crm: true }) {
   const answer = (conversationId: string) => {
     const message = db.sqlite
       .prepare(
-        `INSERT INTO messages(tenant_id,conversation_id,direction,body) VALUES('t',?,'in','Quero para este mês')`,
+        `INSERT INTO messages(tenant_id,channel,conversation_id,direction,body) VALUES('t','whatsapp',?,'in','Quero para este mês')`,
       )
       .run(conversationId).lastInsertRowid;
     db.sqlite

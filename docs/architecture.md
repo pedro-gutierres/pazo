@@ -87,7 +87,13 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   de qualquer reenvio. Uma resposta incerta do provedor não dispara nova tentativa automática.
 - No WhatsApp em coexistência, `whatsapp_sync`, `whatsapp_import_batches` e
   `whatsapp_history_media` distinguem a conexão e sua geração. Objetos novos incluem a
-  conta na chave. Alertas do número guardam a origem em `whatsapp_health_alerts`.
+  conta na chave.
+- `operational_alerts` guarda a conta e o canal ao perder a conexão (`channel_health`) e
+  também os alertas de falha da IA (`attendance_claude`). O link `/<usuário>/<negócio>/conexoes?canal=<canal>`
+  abre a aba do canal no painel.
+- Em `messages`, o canal é obrigatório e o identificador externo é único por conta quando informado.
+  O eco do celular (`message_origin='business_app'`) cancela a resposta pendente em `channel_reply_runs`
+  pelo `reply_to_external_id` ou, na falta dele, pela ordem de envio.
 - Em Tráfego, `workspace_tracking_configs` concentra pixel próprio, eventos e regras de texto.
   `connection_tracking_configs` guarda a ativação (ligada por padrão), o conjunto de dados,
   a identidade da WABA ou perfil e a revisão por conexão. Uma entrega Meta em
@@ -298,7 +304,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   (falha de envio) não voltam sozinhas.
 - O Instagram avisa (echo, campo `messages`) tudo o que a conta envia. O webhook põe o echo na
   fila com 60 s de atraso e `src/channels/instagram/instagram-echo.ts` grava como mensagem
-  "Enviada pelo celular" (`wa_origin='business_app'`) só o que não tem o identificador de uma
+  "Enviada pelo celular" (`message_origin='business_app'`) só o que não tem o identificador de uma
   mensagem que o Pazo já gravou, e só em conversa que já existe. Foto e áudio desse envio são
   copiados como os do contato, e o áudio é transcrito (conta na cota de áudio do plano).
 - A mídia do Instagram (do contato ou da equipe) é baixada com o token da conta enviado só ao

@@ -467,10 +467,11 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Falha entregas de rastreamento pendentes ao remover tracking em business_addons.',
   },
-  whatsapp_health_alert: {
+  channel_health_alert: {
     domain: 'channels',
     category: 'atomic_behavior',
-    reason: 'Enfileira alerta ao dono na transição atômica para disconnected com erro.',
+    reason:
+      'Enfileira alerta ao dono na transição atômica para disconnected de um canal conectado.',
   },
   crm_record_inbound: {
     domain: 'crm',
@@ -488,10 +489,10 @@ const DB_TRIGGER_REGISTRY: Record<
     category: 'atomic_behavior',
     reason: 'Atualiza last_outbound_at em toda mensagem enviada exceto envio manual human_*.',
   },
-  whatsapp_cancel_reply_on_business_app_echo: {
+  channel_cancel_reply_on_business_app_echo: {
     domain: 'channels',
     category: 'atomic_behavior',
-    reason: 'Cancela resposta pendente da IA quando o app WhatsApp Business responde ao contato.',
+    reason: 'Cancela resposta pendente da IA quando a equipe responde pelo celular.',
   },
   followup_conversation_guard: {
     domain: 'crm',

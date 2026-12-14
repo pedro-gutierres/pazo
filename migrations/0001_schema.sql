@@ -279,7 +279,7 @@ CREATE TABLE channel_settings (
   FOREIGN KEY (tenant_id, channel_account_id) REFERENCES channel_accounts(tenant_id, id) ON DELETE CASCADE
 );
 -- [3. Channels & Conversations]
-CREATE TABLE whatsapp_health_alerts (
+CREATE TABLE operational_alerts (
   id TEXT PRIMARY KEY,
   channel_account_id INTEGER,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -293,7 +293,8 @@ CREATE TABLE whatsapp_health_alerts (
   lease_until INTEGER NOT NULL DEFAULT 0,
   attempts INTEGER NOT NULL DEFAULT 0,
   finished_at INTEGER,
-  kind TEXT NOT NULL DEFAULT 'whatsapp' CHECK(kind IN ('whatsapp','attendance_claude')),
+  channel TEXT,
+  kind TEXT NOT NULL CHECK(kind IN ('channel_health','attendance_claude')),
   FOREIGN KEY(tenant_id,channel_account_id) REFERENCES channel_accounts(tenant_id,id)
 );
 -- [4. Attendance & Vertical Config]
@@ -594,13 +595,12 @@ CREATE TABLE conversations (
 CREATE TABLE messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
-  channel TEXT NOT NULL DEFAULT 'whatsapp',
+  channel TEXT NOT NULL,
   channel_account_id INTEGER REFERENCES channel_accounts(id),
   conversation_id TEXT REFERENCES conversations(id),
   external_contact_id TEXT,
   contact_name TEXT,
   direction TEXT NOT NULL CHECK(direction IN ('in','out')),
-  wa_message_id TEXT,
   external_message_id TEXT,
   body TEXT,
   status TEXT NOT NULL DEFAULT 'received',
@@ -608,7 +608,7 @@ CREATE TABLE messages (
   media_key TEXT,
   media_mime TEXT,
   media_type TEXT
-, media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0, wa_origin TEXT NOT NULL DEFAULT 'live' CHECK (wa_origin IN ('live','history','business_app')), wa_reply_to_id TEXT,
+, media_prepared INTEGER NOT NULL DEFAULT 1, media_lease_until INTEGER, media_lease_token TEXT, provider_received_at TEXT, followup_stop_requested INTEGER NOT NULL DEFAULT 0, message_origin TEXT NOT NULL DEFAULT 'live' CHECK (message_origin IN ('live','history','business_app')), reply_to_external_id TEXT,
   audio_unavailable INTEGER NOT NULL DEFAULT 0 CHECK (audio_unavailable IN (0,1)),
   inbound_image_count INTEGER NOT NULL DEFAULT 0 CHECK (inbound_image_count >= 0),
   ingested_at INTEGER NOT NULL DEFAULT 0,
@@ -623,7 +623,7 @@ CREATE TABLE message_attachments (
   PRIMARY KEY (message_id,position)
 );
 -- [3. Channels & Conversations]
-CREATE TABLE whatsapp_reply_runs (
+CREATE TABLE channel_reply_runs (
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
   trigger_message_id INTEGER NOT NULL,
   lease_token TEXT,
@@ -1213,19 +1213,18 @@ CREATE INDEX idx_instagram_recent_inbound ON messages(tenant_id, conversation_id
   WHERE channel='instagram' AND direction='in' AND provider_received_at IS NOT NULL;
 CREATE INDEX conversations_ai_resume ON conversations(ai_resume_at) WHERE ai_resume_at IS NOT NULL;
 CREATE INDEX idx_messages_channel_conversation ON messages(tenant_id,channel,conversation_id,id);
-CREATE UNIQUE INDEX idx_messages_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;
-CREATE UNIQUE INDEX idx_messages_wa_account ON messages(channel_account_id,wa_message_id) WHERE wa_message_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_messages_account_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;
 CREATE INDEX idx_messages_tenant_id ON messages(tenant_id,id);
-CREATE INDEX whatsapp_health_alerts_due ON whatsapp_health_alerts(next_attempt_at,lease_until) WHERE finished_at IS NULL;
+CREATE INDEX operational_alerts_due ON operational_alerts(next_attempt_at,lease_until) WHERE finished_at IS NULL;
 CREATE UNIQUE INDEX whatsapp_signup_claim_phone ON whatsapp_signup_attempts(phone_number_id) WHERE waba_id IS NOT NULL;
 CREATE INDEX whatsapp_signup_expiry ON whatsapp_signup_attempts(expires_at);
 CREATE INDEX whatsapp_sync_pending ON whatsapp_sync(status,deadline);
 CREATE INDEX whatsapp_import_batch_expiry ON whatsapp_import_batches(expires_at);
-CREATE INDEX whatsapp_message_order ON messages(conversation_id,julianday(created_at),id);
+CREATE INDEX idx_messages_conversation_order ON messages(conversation_id,julianday(created_at),id);
 CREATE INDEX conversations_contact ON conversations(tenant_id,contact_id) WHERE contact_id IS NOT NULL;
 CREATE INDEX whatsapp_contact_bsuid ON whatsapp_contacts(tenant_id,phone_number_id,bsuid) WHERE bsuid IS NOT NULL;
-CREATE INDEX whatsapp_business_app_echoes ON messages(conversation_id,created_at)
-  WHERE wa_origin='business_app' AND direction='out';
+CREATE INDEX idx_messages_business_app_echoes ON messages(conversation_id,created_at)
+  WHERE message_origin='business_app' AND direction='out';
 
 -- --- 4. Rules & Attendance Simulation ---
 CREATE INDEX attendance_simulation_attempts_tenant ON attendance_simulation_attempts(tenant_id,at,user_id);
@@ -1414,7 +1413,7 @@ END;
 
 -- --- 3. Channels & Conversations ---
 CREATE TRIGGER crm_record_inbound AFTER INSERT ON messages
-WHEN NEW.wa_origin<>'history' AND NEW.direction='in' AND NEW.conversation_id IS NOT NULL
+WHEN NEW.message_origin<>'history' AND NEW.direction='in' AND NEW.conversation_id IS NOT NULL
 BEGIN
   UPDATE conversations SET crm_entered_at=coalesce(crm_entered_at,NEW.provider_received_at,NEW.created_at),
     crm_stage_id=coalesce(crm_stage_id,(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1
@@ -1436,7 +1435,7 @@ BEGIN
     AND status IN ('pending','processing');
 END;
 CREATE TRIGGER crm_reopen_lost_on_inbound AFTER INSERT ON messages
-WHEN NEW.wa_origin<>'history' AND NEW.direction='in' AND NEW.conversation_id IS NOT NULL
+WHEN NEW.message_origin<>'history' AND NEW.direction='in' AND NEW.conversation_id IS NOT NULL
 BEGIN
   UPDATE conversations SET crm_cycle_started_at=datetime('now'),deal_value_cents=NULL,lost_reason=NULL,lost_notes=NULL,
     crm_stage_id=(SELECT id FROM crm_stages WHERE tenant_id=NEW.tenant_id AND is_default_initial=1),
@@ -1447,23 +1446,44 @@ BEGIN
     AND julianday(coalesce(NEW.provider_received_at,NEW.created_at))>=julianday(coalesce(stage_updated_at,''));
 END;
 CREATE TRIGGER crm_record_outbound AFTER INSERT ON messages
-WHEN NEW.wa_origin<>'history' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL AND NEW.external_message_id IS NOT NULL
+WHEN NEW.message_origin<>'history' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL AND NEW.external_message_id IS NOT NULL
   AND NEW.external_message_id NOT GLOB 'human_*'
 BEGIN
   UPDATE conversations SET last_outbound_at=NEW.created_at WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id
     AND (last_outbound_at IS NULL OR julianday(NEW.created_at)>=julianday(last_outbound_at));
 END;
-CREATE TRIGGER whatsapp_cancel_reply_on_business_app_echo AFTER INSERT ON messages
-WHEN NEW.wa_origin='business_app' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL
+CREATE TRIGGER channel_cancel_reply_on_business_app_echo AFTER INSERT ON messages
+WHEN NEW.message_origin='business_app' AND NEW.direction='out' AND NEW.conversation_id IS NOT NULL
 BEGIN
+  UPDATE plan_usage SET status='released'
+  WHERE tenant_id=NEW.tenant_id AND status='reserved' AND EXISTS (
+    SELECT 1 FROM channel_reply_runs r JOIN messages m ON m.id=r.trigger_message_id
+    WHERE r.conversation_id=NEW.conversation_id AND r.terminal=0 AND r.sending_part IS NULL
+      AND m.conversation_id=NEW.conversation_id AND m.tenant_id=NEW.tenant_id
+      AND m.channel_account_id=NEW.channel_account_id AND m.channel=NEW.channel AND m.direction='in' AND m.status='received'
+      AND (m.external_message_id=NEW.reply_to_external_id OR (NEW.reply_to_external_id IS NULL
+        AND julianday(m.provider_received_at)<julianday(NEW.created_at)))
+      AND (request_id='reply:'||r.conversation_id||':'||r.trigger_message_id
+        OR (metric='images' AND instr(request_id,'reply:'||r.conversation_id||':'||r.trigger_message_id||':image:')=1))
+  );
+  UPDATE channel_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,
+    delivery_json=CASE WHEN confirmed_parts>0 AND json_type(delivery_json,'$.meetingOffer')='object'
+      THEN json_object('meetingOffer',json_extract(delivery_json,'$.meetingOffer')) END,
+    updated_at=unixepoch()*1000
+  WHERE conversation_id=NEW.conversation_id AND terminal=0 AND sending_part IS NULL
+    AND trigger_message_id IN (
+      SELECT id FROM messages WHERE conversation_id=NEW.conversation_id AND tenant_id=NEW.tenant_id
+        AND channel_account_id=NEW.channel_account_id AND channel=NEW.channel AND direction='in' AND status='received'
+        AND (external_message_id=NEW.reply_to_external_id OR (NEW.reply_to_external_id IS NULL
+          AND julianday(provider_received_at)<julianday(NEW.created_at))));
   UPDATE conversations SET reply_scheduled_for=NULL,reply_epoch=reply_epoch+1
-  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND reply_scheduled_for IS NOT NULL
+  WHERE id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND channel_account_id=NEW.channel_account_id AND channel=NEW.channel AND reply_scheduled_for IS NOT NULL
     AND EXISTS (SELECT 1 FROM messages m WHERE m.id=last_inbound_msg_id AND m.status='received'
-      AND (m.external_message_id=NEW.wa_reply_to_id OR (NEW.wa_reply_to_id IS NULL
+      AND (m.external_message_id=NEW.reply_to_external_id OR (NEW.reply_to_external_id IS NULL
         AND julianday(m.provider_received_at)<julianday(NEW.created_at))));
   UPDATE messages SET status='answered'
-  WHERE conversation_id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND direction='in' AND status='received'
-    AND (external_message_id=NEW.wa_reply_to_id OR (NEW.wa_reply_to_id IS NULL
+  WHERE conversation_id=NEW.conversation_id AND tenant_id=NEW.tenant_id AND channel_account_id=NEW.channel_account_id AND channel=NEW.channel AND direction='in' AND status='received'
+    AND (external_message_id=NEW.reply_to_external_id OR (NEW.reply_to_external_id IS NULL
       AND julianday(provider_received_at)<julianday(NEW.created_at)));
 END;
 CREATE TRIGGER crm_stage_workspace_insert BEFORE INSERT ON conversations
@@ -1502,12 +1522,12 @@ WHEN (OLD.ai_enabled=1 AND NEW.ai_enabled=0)
   UPDATE plan_usage SET status='released'
     WHERE tenant_id=OLD.tenant_id AND status='reserved' AND EXISTS (
       SELECT 1
-      FROM whatsapp_reply_runs r JOIN conversations c ON c.id=r.conversation_id
+      FROM channel_reply_runs r JOIN conversations c ON c.id=r.conversation_id
       WHERE c.channel_account_id=OLD.id AND r.terminal=0 AND r.sending_part IS NULL
         AND (request_id='reply:'||r.conversation_id||':'||r.trigger_message_id
           OR (metric='images' AND instr(request_id,'reply:'||r.conversation_id||':'||r.trigger_message_id||':image:')=1))
     );
-  UPDATE whatsapp_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,delivery_json=NULL
+  UPDATE channel_reply_runs SET terminal=1,lease_token=NULL,lease_until=0,delivery_json=NULL
     WHERE terminal=0 AND sending_part IS NULL AND conversation_id IN (
       SELECT id FROM conversations WHERE channel_account_id=OLD.id);
 END;
@@ -1527,12 +1547,12 @@ BEGIN
     stop_after_send=1,updated_at=unixepoch('now')*1000
   WHERE tenant_id=NEW.tenant_id AND channel_account_id=NEW.id AND status IN ('pending','processing');
 END;
-CREATE TRIGGER whatsapp_health_alert AFTER UPDATE OF health_status ON channel_accounts
-WHEN NEW.channel='whatsapp' AND NEW.health_status='disconnected'
-  AND (OLD.health_status<>'disconnected' OR OLD.health_error IS NULL) AND NEW.health_error IS NOT NULL
+CREATE TRIGGER channel_health_alert AFTER UPDATE OF health_status ON channel_accounts
+WHEN OLD.health_status<>'disconnected' AND NEW.health_status='disconnected' AND NEW.status='connected'
 BEGIN
-  INSERT INTO whatsapp_health_alerts(id,tenant_id,channel_account_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at)
-  SELECT lower(hex(randomblob(16))),t.id,NEW.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),NEW.health_updated_at
+  INSERT INTO operational_alerts(id,tenant_id,channel_account_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,channel,kind)
+  SELECT lower(hex(randomblob(16))),t.id,NEW.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),
+    coalesce(NEW.health_updated_at,datetime('now')),NEW.channel,'channel_health'
   FROM tenants t JOIN users u ON u.id=t.owner_user_id AND u.active=1 WHERE t.id=NEW.tenant_id AND t.active=1;
 END;
 
@@ -1916,7 +1936,7 @@ CREATE TABLE attendance_claude_circuits (
 CREATE TRIGGER attendance_claude_alert AFTER UPDATE OF incident_id ON attendance_claude_circuits
 WHEN NEW.incident_id IS NOT NULL AND OLD.incident_id IS NULL
 BEGIN
-  INSERT INTO whatsapp_health_alerts(id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,kind)
+  INSERT INTO operational_alerts(id,tenant_id,recipient,workspace_name,workspace_slug,owner_slug,incident_at,kind)
   SELECT NEW.incident_id,t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),datetime('now'),'attendance_claude'
   FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=NEW.tenant_id AND t.active=1 AND u.active=1;
 END;

@@ -122,6 +122,7 @@ export function saveInstagramConnection(
     ON CONFLICT(tenant_id,channel,external_account_id) DO UPDATE SET access_token_enc=excluded.access_token_enc,
       business_portfolio_id=excluded.business_portfolio_id,username=excluded.username,display_name=excluded.display_name,
       status='connected',last_error=NULL,metadata_json=excluded.metadata_json,
+      health_status='connected',health_updated_at=excluded.updated_at,health_error=NULL,alert_sent_at=NULL,
       connected_at=CASE WHEN channel_accounts.status='connected' THEN channel_accounts.connected_at ELSE excluded.connected_at END,
       updated_at=excluded.updated_at,
       connection_version=connection_version+CASE WHEN channel_accounts.status='connected' THEN 0 ELSE 1 END`)
@@ -144,20 +145,28 @@ export function saveInstagramConnection(
     .run();
 }
 
-export function invalidateInstagramCredential(db: D1Database, account: InstagramAccount) {
-  return db
-    .prepare(`UPDATE channel_accounts SET status='error',last_error='reconnect_required',access_token_enc=NULL,
-    updated_at=?1,connection_version=connection_version+1
-    WHERE id=?2 AND tenant_id=?3 AND channel='instagram' AND connection_version=?4
-      AND status='connected' AND access_token_enc=?5`)
-    .bind(
-      new Date().toISOString(),
-      account.id,
-      account.tenant_id,
-      account.connection_version,
-      account.access_token_enc,
-    )
-    .run();
+export async function invalidateInstagramCredential(db: D1Database, account: InstagramAccount) {
+  const current = `channel='instagram' AND connection_version=?4
+    AND status='connected' AND access_token_enc=?5`;
+  const args = [
+    new Date().toISOString(),
+    account.id,
+    account.tenant_id,
+    account.connection_version,
+    account.access_token_enc,
+  ];
+  // A queda de saúde é observada enquanto a conta ainda está conectada, na mesma transação.
+  const [, result] = await db.batch([
+    db
+      .prepare(`UPDATE channel_accounts SET health_status='disconnected',health_error='reconnect_required',
+      health_updated_at=?1,alert_sent_at=NULL WHERE id=?2 AND tenant_id=?3 AND ${current}`)
+      .bind(...args),
+    db
+      .prepare(`UPDATE channel_accounts SET status='error',last_error='reconnect_required',access_token_enc=NULL,
+      updated_at=?1,connection_version=connection_version+1 WHERE id=?2 AND tenant_id=?3 AND ${current}`)
+      .bind(...args),
+  ]);
+  return result;
 }
 
 export async function disconnectWorkspaceInstagram(

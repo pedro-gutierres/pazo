@@ -44,7 +44,7 @@ export async function conversationVoice(
     .prepare(`UPDATE conversations SET attendance_voice=?3
       WHERE tenant_id=?1 AND id=?2 AND attendance_voice IS NULL AND last_inbound_msg_id=?4
         AND reply_epoch=?5 AND ai_paused=0 AND reply_scheduled_for IS NOT NULL
-        AND EXISTS(SELECT 1 FROM whatsapp_reply_runs WHERE conversation_id=?2 AND trigger_message_id=?4
+        AND EXISTS(SELECT 1 FROM channel_reply_runs WHERE conversation_id=?2 AND trigger_message_id=?4
           AND lease_token=?6 AND terminal=0)`)
     .bind(
       job.tenantId,

@@ -1,10 +1,5 @@
 import type { Env, Tenant } from '../shared/types';
-import {
-  disconnectWhatsApp,
-  flushWhatsAppAlerts,
-  sendWhatsAppReviewDemo,
-  whatsAppReviewDemo,
-} from '../channels';
+import { disconnectWhatsApp, sendWhatsAppReviewDemo, whatsAppReviewDemo } from '../channels';
 import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
 import {
@@ -171,15 +166,7 @@ export async function handleWhatsAppConnectRoutes(
       whatsappDisconnectBody,
       bodyLimit,
     );
-    if (await disconnectWhatsApp(env.DB, tenant.id, disconnectOptions)) {
-      await flushWhatsAppAlerts(env, tenant.id).catch((error) =>
-        logError('WHATSAPP_HEALTH_ALERT_FAILED', {
-          tenant_id: tenant.id,
-          channel: 'whatsapp',
-          error,
-        }),
-      );
-    }
+    await disconnectWhatsApp(env.DB, tenant.id, disconnectOptions);
     const updated = await getTenantById(env.DB, tenant.id);
     return jsonResponse(
       { success: true, whatsapp: updated ? await status(updated) : null },

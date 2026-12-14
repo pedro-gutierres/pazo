@@ -23,7 +23,7 @@ import {
   saveReplyDelivery,
   saveReplyFailureNotice,
   type ReplyRun,
-} from '../whatsapp/whatsapp-replies-repo';
+} from './channel-reply-runs-repo';
 import {
   currentReply,
   DeferredWhatsAppReply,

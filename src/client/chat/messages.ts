@@ -21,7 +21,7 @@ export type ChatMessage = MessagePageItem & {
   media_key?: string | boolean | null;
   channel?: string;
   caption?: string;
-  wa_origin?: string;
+  message_origin?: string;
   attachments?: { position: number | string; media_type: string }[];
 };
 
@@ -107,8 +107,8 @@ function contentOf(m: ChatMessage): MessageContent {
 
 function deliveryOf(m: ChatMessage) {
   if (m.direction === 'in') return undefined;
-  if (m.wa_origin === 'business_app') return 'Enviada pelo celular';
-  if (m.wa_origin === 'history') return 'Histórico importado';
+  if (m.message_origin === 'business_app') return 'Enviada pelo celular';
+  if (m.message_origin === 'history') return 'Histórico importado';
   return m.channel === 'instagram' ? 'Envio confirmado pela Meta' : 'Entregue';
 }
 

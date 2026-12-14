@@ -432,7 +432,7 @@ test('T31 · Schema consolidado remove idx_connected_workspace_channel, preserva
   assert.equal(names.has('idx_connected_workspace_channel'), false);
   assert.equal(names.has('idx_connected_channel_account'), true);
   assert.equal(names.has('idx_channel_accounts_workspace_channel_status'), true);
-  assert.equal(names.has('idx_messages_wa_account'), true);
+  assert.equal(names.has('idx_messages_account_external'), true);
 
   // Exclusividade externa entre negócios continua bloqueando duplicação em outro negócio.
   assert.throws(() => {

@@ -483,13 +483,12 @@ test('T17: lote com 2 WhatsApps e 2 Instagrams, mesmo contato e mesmo ID externo
   // Conferir exatamente 4 mensagens (sem colisão entre contas e sem duplicidade na mesma conta)
   const msgsA = db.sqlite
     .prepare(
-      'SELECT channel, channel_account_id, external_message_id, wa_message_id, body FROM messages WHERE tenant_id=? ORDER BY channel, channel_account_id',
+      'SELECT channel, channel_account_id, external_message_id, body FROM messages WHERE tenant_id=? ORDER BY channel, channel_account_id',
     )
     .all('bela-a') as Array<{
     channel: string;
     channel_account_id: number;
     external_message_id: string;
-    wa_message_id: string | null;
     body: string;
   }>;
   assert.equal(msgsA.length, 4);
@@ -807,8 +806,8 @@ test('T19: mistura de IDs entre contas/negócios falha fechado sem revelar dados
   const waMsgId = Number(
     db.sqlite
       .prepare(
-        `INSERT INTO messages (tenant_id, channel, channel_account_id, conversation_id, external_contact_id, direction, external_message_id, wa_message_id, body, media_key, media_mime, media_type, media_prepared)
-         VALUES ('bela-19a', 'whatsapp', ?, ?, '5511966660002', 'in', 'wamid.media-1', 'wamid.media-1', 'Foto', 'tenants/bela-19a/2026-07/secret.jpg', 'image/jpeg', 'image', 1)`,
+        `INSERT INTO messages (tenant_id, channel, channel_account_id, conversation_id, external_contact_id, direction, external_message_id, body, media_key, media_mime, media_type, media_prepared)
+         VALUES ('bela-19a', 'whatsapp', ?, ?, '5511966660002', 'in', 'wamid.media-1', 'Foto', 'tenants/bela-19a/2026-07/secret.jpg', 'image/jpeg', 'image', 1)`,
       )
       .run(tenantA.wa2Id, convWa2).lastInsertRowid,
   );

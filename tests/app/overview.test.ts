@@ -13,7 +13,11 @@ import { periodRange } from '../../src/app/overview';
 import { aggregateMetrics } from '../../src/app/overview-repo';
 import { disconnectWhatsApp } from '../../src/channels';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { flushWhatsAppAlerts, observeWhatsAppSend, recordWhatsAppHealth } from '../../src/channels';
+import {
+  flushOperationalAlerts,
+  observeWhatsAppSend,
+  recordWhatsAppHealth,
+} from '../../src/channels';
 import { sendText } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
@@ -243,8 +247,8 @@ test('WhatsApp health handles credential revocation, retries email once per inci
   assert.equal(await health(), 'disconnected');
   await recordWhatsAppHealth(env, connection, 'inbound');
   assert.equal(await health(), 'disconnected');
-  db.sqlite.exec('UPDATE whatsapp_health_alerts SET next_attempt_at=0');
-  await Promise.all([flushWhatsAppAlerts(env), flushWhatsAppAlerts(env)]);
+  db.sqlite.exec('UPDATE operational_alerts SET next_attempt_at=0');
+  await Promise.all([flushOperationalAlerts(env), flushOperationalAlerts(env)]);
   assert.equal(emailKeys.length, 2);
   assert.equal(emailKeys[0], emailKeys[1]);
   await observeWhatsAppSend(env, connection, async () => 'accepted-message');
@@ -253,9 +257,8 @@ test('WhatsApp health handles credential revocation, retries email once per inci
   await assert.rejects(attempt());
   assert.equal(await health(), 'connected');
   await disconnectWhatsApp(env.DB, 'clienta');
-  await flushWhatsAppAlerts(env);
-  assert.equal(emailKeys.length, 3);
-  assert.notEqual(emailKeys[0], emailKeys[2]);
+  await flushOperationalAlerts(env);
+  assert.equal(emailKeys.length, 2, 'Desconexão manual não gera alerta');
   assert.equal((await getTenantById(env.DB, 'clienta'))?.whatsapp, null);
   const owner = { cookie: await cookie(env, 1), 'X-Workspace-Slug': 'clienta' };
   const overview = (await (await api(env, '/api/overview?period=30d', owner)).json()) as any;

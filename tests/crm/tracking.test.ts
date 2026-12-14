@@ -969,7 +969,7 @@ test('records only a successful handoff and the first appointment confirmation',
     triggerMessageId,
   };
   db.sqlite
-    .prepare(`INSERT INTO whatsapp_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
+    .prepare(`INSERT INTO channel_reply_runs(conversation_id,trigger_message_id,reply_epoch,lease_token,lease_until,updated_at)
     VALUES(?,?,0,'one',?,?)`)
     .run(id, triggerMessageId, Date.now() + 60_000, Date.now());
   const run = {

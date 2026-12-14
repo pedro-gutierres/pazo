@@ -189,8 +189,8 @@ export async function insertArchivedWhatsAppMessage(
 ) {
   await db
     .prepare(`INSERT OR IGNORE INTO messages(tenant_id,channel,channel_account_id,conversation_id,
-    external_contact_id,direction,external_message_id,wa_message_id,body,status,created_at,wa_origin,wa_reply_to_id)
-    SELECT ?1,'whatsapp',?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?13 FROM ${coexistenceFrom}
+    external_contact_id,direction,external_message_id,body,status,created_at,message_origin,reply_to_external_id)
+    SELECT ?1,'whatsapp',?2,?3,?4,?5,?6,?7,?8,?9,?10,?13 FROM ${coexistenceFrom}
     WHERE w.tenant_id=?1 AND w.account_id=?2 AND w.phone_number_id=?11 AND w.generation=?12 AND ${activeConnection}`)
     .bind(
       params.tenantId,
@@ -243,7 +243,7 @@ export function findPendingWhatsAppHistoryMedia(
     .prepare(`SELECT p.media_id,p.media_type,p.caption,m.id FROM whatsapp_history_media p
     JOIN messages m ON m.tenant_id=p.tenant_id AND m.channel_account_id=p.channel_account_id AND m.external_message_id=p.message_id AND m.channel='whatsapp'
     JOIN channel_accounts a ON a.id=m.channel_account_id AND a.external_account_id=?4
-    WHERE p.tenant_id=?1 AND p.generation=?2 AND p.message_id=?3 AND p.channel_account_id=?5 AND m.wa_origin IN ('history','business_app') AND m.media_key IS NULL`)
+    WHERE p.tenant_id=?1 AND p.generation=?2 AND p.message_id=?3 AND p.channel_account_id=?5 AND m.message_origin IN ('history','business_app') AND m.media_key IS NULL`)
     .bind(
       connection.tenant_id,
       connection.generation,

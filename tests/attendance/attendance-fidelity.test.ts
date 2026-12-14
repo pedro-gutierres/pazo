@@ -12,7 +12,7 @@ import { chatFormatting } from '../../src/attendance/text';
 import { returningCustomerProfile } from '../../src/attendance/conversation-context-repo';
 import { adaptiveReplyDelay } from '../../src/channels/core/debounce';
 import { replyHistory } from '../../src/channels/core/reply-context';
-import { flushWhatsAppAlerts } from '../../src/channels';
+import { flushOperationalAlerts } from '../../src/channels';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import { executeCatalogLookup } from '../../src/attendance/tools';
 import { splitReplyText } from '../../src/attendance/reply-parts';
@@ -2406,7 +2406,7 @@ test('Circuito isola tenants, reserva uma sonda e notifica uma vez por incidente
   env.RESEND_API_KEY = 'test-mail';
   const incident = db.sqlite
     .prepare(
-      "SELECT id,recipient FROM whatsapp_health_alerts WHERE tenant_id=? AND kind='attendance_claude'",
+      "SELECT id,recipient FROM operational_alerts WHERE tenant_id=? AND kind='attendance_claude'",
     )
     .get(one.id)!;
   const mail = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -2420,7 +2420,7 @@ test('Circuito isola tenants, reserva uma sonda e notifica uma vez por incidente
     assert.match(body.subject, /Atendimento automático pausado/);
     return Response.json({ id: 'alert-sent' });
   });
-  await Promise.all([flushWhatsAppAlerts(env), flushWhatsAppAlerts(env)]);
+  await Promise.all([flushOperationalAlerts(env), flushOperationalAlerts(env)]);
   assert.equal(mail.mock.callCount(), 1);
   now += 15 * 60_000;
   const claims = await Promise.all(
@@ -2430,12 +2430,12 @@ test('Circuito isola tenants, reserva uma sonda e notifica uma vez por incidente
   assert.equal(probes.length, 1);
   await finishClaudeExecution(env.DB, one.id, probes[0], 'failure');
   assert.equal(await reserveClaudeExecution(env.DB, one.id), null);
-  await flushWhatsAppAlerts(env);
+  await flushOperationalAlerts(env);
   assert.equal(mail.mock.callCount(), 1);
   assert.equal(
     db.sqlite
       .prepare(
-        "SELECT count(*) AS n FROM whatsapp_health_alerts WHERE kind='attendance_claude' AND tenant_id=?",
+        "SELECT count(*) AS n FROM operational_alerts WHERE kind='attendance_claude' AND tenant_id=?",
       )
       .get(one.id)?.n,
     1,
@@ -2464,7 +2464,7 @@ test('Debounce limita rajadas e o histórico preserva falantes, orçamento e men
   db.sqlite.prepare('UPDATE conversations SET returning_customer=1 WHERE id=?').run(contact.id);
   db.sqlite.prepare("UPDATE contacts SET name='Marina' WHERE id=?").run(contact.contact_id);
   const statement = db.sqlite.prepare(
-    'INSERT INTO messages(tenant_id,conversation_id,direction,body) VALUES(?,?,?,?)',
+    "INSERT INTO messages(tenant_id,channel,conversation_id,direction,body) VALUES(?,'whatsapp',?,?,?)",
   );
   for (let index = 0; index < 20; index++)
     statement.run(

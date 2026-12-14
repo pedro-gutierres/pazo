@@ -151,8 +151,8 @@ export {
   recordWhatsAppHealth,
   recordWhatsAppFailure,
   observeWhatsAppSend,
-  flushWhatsAppAlerts,
 } from './whatsapp/whatsapp-health';
+export { flushOperationalAlerts } from './core/operational-alerts';
 
 export {
   processWhatsAppSyncRequests,
@@ -185,7 +185,7 @@ export type {
   InboundRow,
   MeetingOffer,
   ReplyRun,
-} from './whatsapp/whatsapp-replies-repo';
+} from './core/channel-reply-runs-repo';
 export {
   lastMeetingOffer,
   claimReply,
@@ -204,7 +204,7 @@ export {
   recordWhatsAppInbound,
   recordInstagramInbound,
   recordReplyOptOut,
-} from './whatsapp/whatsapp-replies-repo';
+} from './core/channel-reply-runs-repo';
 
 // Instagram
 export {

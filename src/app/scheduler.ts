@@ -11,7 +11,7 @@ import {
 import { purgeExpiredSimulationData } from '../attendance';
 import { processStripeInbox } from '../billing';
 import {
-  flushWhatsAppAlerts,
+  flushOperationalAlerts,
   processWhatsAppSyncRequests,
   purgeDeadLetters,
   purgeWhatsAppSignupData,
@@ -187,7 +187,7 @@ export async function runMinuteTasks(env: Env, scheduledTime: number): Promise<v
       critical: true,
       run: () => processFollowups(env, followupRuntime, limiter),
     },
-    { name: 'flush_whatsapp_alerts', run: () => flushWhatsAppAlerts(env) },
+    { name: 'flush_operational_alerts', run: () => flushOperationalAlerts(env) },
     { name: 'process_whatsapp_sync_requests', run: () => processWhatsAppSyncRequests(env) },
     {
       name: 'resume_unanswered_handoffs',

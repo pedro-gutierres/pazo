@@ -810,13 +810,13 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
     const status = ((await (await api('/api/channels/whatsapp/status')).json()) as any).whatsapp;
     assert.equal(status.sync.find((s: any) => s.kind === 'history').status, 'complete');
     const after = await db
-      .prepare('SELECT count(*) AS count FROM messages WHERE wa_origin=?1')
+      .prepare('SELECT count(*) AS count FROM messages WHERE message_origin=?1')
       .bind('history')
       .first<number>('count');
     assert.equal(after, 105);
     assert.equal(
       await db
-        .prepare("SELECT count(*) AS count FROM messages WHERE wa_origin='business_app'")
+        .prepare("SELECT count(*) AS count FROM messages WHERE message_origin='business_app'")
         .first<number>('count'),
       2,
     );

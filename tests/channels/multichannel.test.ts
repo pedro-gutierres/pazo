@@ -15,6 +15,9 @@ import { getTenantById } from '../../src/app/tenant-repo';
 import { createAppointmentFromConversation } from '../../src/agenda';
 import {
   getAccountChannelSettings,
+  connectedInstagramByExternalId,
+  invalidateInstagramCredential,
+  flushOperationalAlerts,
   instagramLinkedPage,
   patchAccountChannelSettings,
 } from '../../src/channels';
@@ -1224,7 +1227,7 @@ test('Instagram webhook feeds the shared queue, agenda, manual media and disconn
     assert.equal(
       db.sqlite
         .prepare(
-          "SELECT count(*) AS n FROM messages WHERE channel='instagram' AND wa_message_id IS NULL",
+          "SELECT count(*) AS n FROM messages WHERE channel='instagram' AND external_message_id IS NOT NULL",
         )
         .get()!.n,
       2,
@@ -1459,4 +1462,60 @@ test('3-screen independent configuration generates accurate prompt', async () =>
     fullPrompt.includes('Falta de informação nunca é motivo para chamar transferir_para_equipe'),
   );
   assert.ok(fullPrompt.includes('Sempre mencione o café na recepção.'));
+});
+
+test('Alerta de queda identifica a conta e abre a aba correta de cada canal', async (t) => {
+  const db = setup();
+  const env = { DB: db, RESEND_API_KEY: 'local' } as unknown as Env;
+  db.sqlite.exec(`
+    INSERT INTO users(id,tenant_id,email,password_hash,name,slug) VALUES (1,'a','ana@example.test','hash','Ana','ana');
+    INSERT INTO tenants(id,name,slug,owner_user_id) VALUES('a','Loja','loja',1),('b','Outro','outro',1);
+    INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id,username,status,access_token_enc)
+    VALUES (1,'a','whatsapp','123','Wa <loja>','connected','a'),
+      (2,'a','instagram','123','Ig <loja>','connected','b'),
+      (3,'b','whatsapp','456','Outro','connected','c');
+    UPDATE channel_accounts SET health_status='disconnected',health_updated_at=datetime('now') WHERE channel='whatsapp';
+  `);
+  const instagram = await connectedInstagramByExternalId(env.DB, '123');
+  assert.ok(instagram);
+  await invalidateInstagramCredential(env.DB, { ...instagram, connection_version: -1 });
+  assert.equal(
+    db.sqlite.prepare("SELECT id FROM operational_alerts WHERE channel='instagram'").get(),
+    undefined,
+  );
+  await invalidateInstagramCredential(env.DB, instagram);
+  const sent: Array<{ subject: string; html: string; to: string[]; key: string }> = [];
+  t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => {
+    sent.push({
+      ...JSON.parse(String(init.body)),
+      key: new Headers(init.headers).get('idempotency-key'),
+    });
+    return Response.json({ id: 'accepted' });
+  });
+  await flushOperationalAlerts(env, 'a');
+  await flushOperationalAlerts(env, 'a');
+  await flushOperationalAlerts(env, 'a');
+  assert.equal(sent.length, 2);
+  for (const [channel, name, label] of [
+    ['whatsapp', 'WhatsApp', 'Wa'],
+    ['instagram', 'Instagram', 'Ig'],
+  ] as const) {
+    const mail = sent.find((item) => item.subject === name + ' desconectado no Pazo');
+    assert.ok(mail);
+    assert.deepEqual(mail.to, ['ana@example.test']);
+    assert.ok(mail.key.startsWith(channel + '-health/'));
+    assert.ok(mail.html.includes(name + ' ' + label + ' &lt;loja&gt;'));
+    const link = 'https://pazo.dev/ana/loja/conexoes?canal=' + channel;
+    assert.ok(mail.html.includes('href="' + link + '"'));
+    const res = await worker.fetch(new Request(link), env);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), 'https://pazo.dev/ana/loja#conexoes/' + channel);
+  }
+  assert.deepEqual(
+    db.sqlite
+      .prepare('SELECT id FROM channel_accounts WHERE alert_sent_at IS NOT NULL ORDER BY id')
+      .all()
+      .map((row) => row.id),
+    [1, 2],
+  );
 });

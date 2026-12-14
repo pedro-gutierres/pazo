@@ -53,7 +53,7 @@ export interface ChannelPipelineRuntime {
 }
 import { conversationForTenant, lastInstagramInboundMs } from './channel-conversations-repo';
 import { listRecentConversationMessagesBefore } from './reply-context-repo';
-import type { MeetingOffer, ReplyRun } from '../whatsapp/whatsapp-replies-repo';
+import type { MeetingOffer, ReplyRun } from './channel-reply-runs-repo';
 
 export type Delivery = {
   signature: string;

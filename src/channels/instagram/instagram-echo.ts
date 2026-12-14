@@ -5,7 +5,7 @@
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import type { Env, InstagramInboundJob, Tenant } from '../../shared/types';
 import { prepareInstagramMedia } from '../core/inbound';
-import { claimMedia, completeMedia, releaseMedia } from '../whatsapp/whatsapp-replies-repo';
+import { claimMedia, completeMedia, releaseMedia } from '../core/channel-reply-runs-repo';
 import {
   connectedInstagramForConversation,
   instagramConnectionMatches,
@@ -40,6 +40,7 @@ export async function recordInstagramEcho(
     channelAccountId: job.channelAccountId,
     externalContactId: job.externalContactId,
     externalMessageId: job.externalMessageId,
+    replyToExternalId: job.replyToExternalId,
     body: fallbackBody(job),
     sentAt,
     hasMedia,
