@@ -85,6 +85,7 @@ export function ChatComposer({
         <button
           type="submit"
           id="sendBtn"
+          aria-label="Enviar"
           disabled={!composerAvailable || sending}
           class="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-pz-primary px-4 text-sm font-semibold text-pz-on-primary hover:bg-pz-primary-hover disabled:opacity-40"
         >

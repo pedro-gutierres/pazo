@@ -3,12 +3,7 @@ import type { FollowupConfigInput, FollowupStepInput } from './crm-contract';
 import { crmStages, CrmInputError, requiredText, type StageKind } from './crm-repo';
 import type { FollowupRule, TemplateVariable } from './followup-contract';
 import { followupAudit, followupRules, replaceFollowupRules } from './followup-repo';
-import {
-  connectedFollowupToken,
-  FollowupProviderError,
-  listMetaTemplates,
-  templateMatches,
-} from './followup-whatsapp';
+import { connectedFollowupToken, listMetaTemplates, templateMatches } from './followup-whatsapp';
 import type { Env, Tenant, WhatsAppAccount } from '../shared/types';
 
 function timeOfDay(value: unknown, label: string) {
@@ -138,10 +133,29 @@ function canonicalRuleLayout(items: FollowupRule[]) {
 }
 
 export async function getFollowupConfig(db: D1Database, tenantId: string) {
-  const [rules, stages] = await Promise.all([followupRules(db, tenantId), crmStages(db, tenantId)]);
+  const [rules, stages, accounts] = await Promise.all([
+    followupRules(db, tenantId),
+    crmStages(db, tenantId),
+    listConnectedWhatsAppAccounts(db, tenantId),
+  ]);
+  const byWaba = new Map<string, { id: number; labels: string[] }>();
+  for (const account of accounts) {
+    if (!account.waba_id) continue;
+    const destination = byWaba.get(account.waba_id) ?? { id: account.account_id, labels: [] };
+    destination.labels.push(account.display_phone || account.phone_number_id);
+    byWaba.set(account.waba_id, destination);
+  }
+  const saved = new Set(
+    rules
+      .filter((rule) => rule.message_mode === 'meta_template')
+      .map((rule) => rule.template_waba_id),
+  );
+  const [savedWaba] = saved;
   return {
     steps: rules.map(publicFollowupRule),
     stages: stages.filter((stage) => stage.kind === 'open'),
+    destinations: [...byWaba.values()].map(({ id, labels }) => ({ id, label: labels.join(', ') })),
+    channelAccountId: saved.size === 1 && savedWaba ? (byWaba.get(savedWaba)?.id ?? null) : null,
   };
 }
 
@@ -208,35 +222,9 @@ export async function saveFollowupConfig(env: Env, tenant: Tenant, input: Follow
 }
 
 export async function listFollowupTemplates(env: Env, tenant: Tenant, channelAccountId?: number) {
-  const accounts = await listConnectedWhatsAppAccounts(env.DB, tenant.id);
-  if (channelAccountId !== undefined) {
-    const selected = accounts.find((item) => item.account_id === channelAccountId) ?? null;
-    const token = await connectedFollowupToken(selected, env);
-    return { templates: await listMetaTemplates(env, selected?.waba_id ?? '', token) };
-  }
-  const byWaba = new Map<string, WhatsAppAccount>();
-  for (const item of accounts) {
-    if (item.waba_id && !byWaba.has(item.waba_id)) byWaba.set(item.waba_id, item);
-  }
-  if (!byWaba.size) {
-    throw new FollowupProviderError(
-      'whatsapp_not_connected',
-      'terminal',
-      'Conecte uma conta do WhatsApp com acesso aos modelos aprovados.',
-    );
-  }
-  const seen = new Set<string>();
-  const templates: Awaited<ReturnType<typeof listMetaTemplates>> = [];
-  for (const [wabaId, item] of byWaba) {
-    const token = await connectedFollowupToken(item, env);
-    for (const template of await listMetaTemplates(env, wabaId, token)) {
-      const key = `${template.name}:${template.language}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      templates.push(template);
-    }
-  }
-  return { templates };
+  const account = await resolveFollowupWhatsAppAccount(env.DB, tenant.id, channelAccountId);
+  const token = await connectedFollowupToken(account, env);
+  return { templates: await listMetaTemplates(env, account?.waba_id ?? '', token) };
 }
 
 export function getFollowupJobs(db: D1Database, tenantId: string) {

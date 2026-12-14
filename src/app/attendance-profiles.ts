@@ -20,7 +20,7 @@ import {
   type PutProfileRuleInput,
 } from '../attendance';
 import { catalogSelection } from '../catalog';
-import { listConnectionSummaries } from '../channels';
+import { listConnectionSummaries, type ManagedConnectionBinding } from '../channels';
 import {
   deleteConsultiveProfileRuleStatement,
   findRule,
@@ -127,7 +127,7 @@ export async function listConnectionsWithBindings(
       attendanceId,
       profileName: attendanceId ? (profileNames.get(attendanceId) ?? null) : null,
       bindingRevision: bound?.binding_revision ?? null,
-    };
+    } satisfies typeof conn & ManagedConnectionBinding;
   });
 }
 

@@ -12,6 +12,7 @@ import {
 } from './state';
 import { chatHooks } from './chat-hooks';
 import { syncServerTime } from './clock';
+import { handleRevokedResponse } from './fetch';
 
 let polledMedia: { conversationId: string | null; ready: number } = {
   conversationId: null,
@@ -57,7 +58,13 @@ export async function checkSync() {
       },
       channel,
     );
-    if (!res.ok) return;
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        const body = (await res.json().catch(() => null)) as { code?: string } | null;
+        if (revision === channelRevision.value) handleRevokedResponse(res.status, body?.code, true);
+      }
+      return;
+    }
     const data = await res.json();
     if (revision !== channelRevision.value || document.body.dataset.view !== 'chat') return;
     if (data.server_time) syncServerTime(data.server_time);

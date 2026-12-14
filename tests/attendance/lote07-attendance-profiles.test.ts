@@ -336,3 +336,30 @@ test('T20 · conexão sem vínculo não herda o padrão implicitamente e exige e
   assert.equal(bound.binding.attendanceId, 'default');
   assert.equal(bound.binding.revision, 1);
 });
+
+test('T30 · revisão ativa somente a conta selecionada mesmo com nome vindo dos metadados do WhatsApp', async (t) => {
+  const { call, sql, active } = await pilot(t);
+  sql
+    .prepare(
+      'UPDATE tenants SET business_profile=? WHERE id=(SELECT tenant_id FROM channel_accounts WHERE id=1101)',
+    )
+    .run(JSON.stringify({ business_name: 'Cursos', business_description: 'Treinamento online' }));
+  sql.exec(`UPDATE channel_accounts
+    SET ai_enabled=0, access_token_enc='synthetic', diagnosed_at='2026-12-13',
+      username=NULL, display_name='Cursos', metadata_json='{"display_phone":"Final 1101","verified_name":"Nome Meta"}'
+    WHERE id=1101`);
+  const endpoint = '/api/workspace/operational';
+  const review = await json(await call('GET', endpoint + '?channelAccountId=1101'));
+  assert.equal(review.label, 'Final 1101');
+  const intent = {
+    channelAccountId: 1101,
+    enabled: true,
+    expectedConnectionVersion: review.connectionVersion,
+    expectedAiVersion: review.aiVersion,
+    reviewId: review.review.id,
+  };
+  await json(await call('POST', endpoint, intent));
+  assert.deepEqual(active(), [1101, 1103]);
+  await json(await call('POST', endpoint, { ...intent, channelAccountId: 1102 }), 409);
+  assert.deepEqual(active(), [1101, 1103]);
+});

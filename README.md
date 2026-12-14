@@ -65,13 +65,13 @@ Em produção, configure segredos via `npx wrangler secret put <NOME>` (nunca em
 
 Os limites de autenticação são armazenados no D1.
 
-## Dados do Negócio, Regras e Canais
+## Dados do negócio, atendimentos e conexões
 
-- `tenants.bot_config` guarda apenas o perfil e as políticas do negócio; o catálogo vive em `catalog_items` (dono: `catalog`) e as preferências por canal (`rule_id`, `allow_catalog_actions`, `typing_indicator_phone_id`) em `channel_settings` (dono: `channels`).
+- `tenants.business_profile` guarda o perfil e as políticas do negócio. O catálogo vive em `catalog_items`, as seleções de regras do Consultivo em `consultive_attendance_rules`, os vínculos em `attendance_bindings` e a opção de digitação por conta em `channel_settings`.
 - `GET`/`PATCH /api/business/config` gerenciam os dados compartilhados; `GET`/`PATCH /api/channels/<canal>/config` gerenciam WhatsApp e Instagram.
 - `/api/rules` gerencia as regras de atendimento nos **4 objetivos oficiais** (`schedule_service`, `qualify_handoff`, `sell_link`, `support_triage`), sempre integradas ao catálogo (`/api/catalog`).
 - Conversas são isoladas por negócio, canal, conta conectada e contato: `GET /api/channels/<canal>/conversations`, `GET .../<id>/messages`, `.../sync`, `.../<id>/pause`, `.../<id>/send` e `.../<id>/conversion` (com envio externo implementado para **WhatsApp** e **Instagram Direct**).
-- Cada evento Meta de Tráfego guarda a conexão de origem e a versão usada. As preferências de envio e os conjuntos nativos ficam em `connection_tracking_configs`. O pixel próprio continua por negócio. O schema ainda permite uma conexão ativa por canal. As provas com dois números usam exclusivamente bancos descartáveis em memória.
+- Cada evento Meta de Tráfego guarda a conexão de origem e a versão usada. As preferências de envio e os conjuntos nativos ficam em `connection_tracking_configs`. O pixel próprio continua por negócio. O schema permite várias conexões ativas por canal no mesmo negócio. Cada identidade externa pode estar ativa em um único negócio.
 
 ## Filas e Monitoramento
 

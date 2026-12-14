@@ -132,6 +132,13 @@ export function ConnectionsScreen(props: ConnectionsScreenProps) {
                 id="btnOpenWhatsappConnection"
                 class={activeChannel === 'whatsapp' ? pz.primary : pz.secondary}
                 aria-expanded={activeChannel === 'whatsapp'}
+                aria-label={
+                  activeChannel === 'whatsapp'
+                    ? 'Fechar detalhes do WhatsApp'
+                    : whatsapp.connected
+                      ? 'Gerenciar WhatsApp'
+                      : 'Conectar WhatsApp'
+                }
                 onClick={() =>
                   props.onSelectChannel(activeChannel === 'whatsapp' ? null : 'whatsapp')
                 }
@@ -176,6 +183,13 @@ export function ConnectionsScreen(props: ConnectionsScreenProps) {
                 id="btnOpenInstagramConnection"
                 class={activeChannel === 'instagram' ? pz.primary : pz.secondary}
                 aria-expanded={activeChannel === 'instagram'}
+                aria-label={
+                  activeChannel === 'instagram'
+                    ? 'Fechar detalhes do Instagram'
+                    : instagram.connected
+                      ? 'Gerenciar Instagram'
+                      : 'Conectar Instagram'
+                }
                 onClick={() =>
                   props.onSelectChannel(activeChannel === 'instagram' ? null : 'instagram')
                 }

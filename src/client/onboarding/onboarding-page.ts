@@ -8,7 +8,7 @@ import {
   sidebarOnboardingNotice,
   teamStructure,
 } from '../core/state';
-import { apiFetch } from '../core/fetch';
+import { apiFetch, handleRevokedResponse } from '../core/fetch';
 import { chatHooks } from '../core/chat-hooks';
 import { showToast } from '../core/feedback';
 import { startPolling } from '../core/polling';
@@ -89,6 +89,9 @@ export async function loadOnboarding({ background = false } = {}) {
     }
     status = response.status;
     if (status === 401 || status === 403) {
+      const data = (await response.json().catch(() => null)) as { code?: string } | null;
+      if (requestId !== onboardingRequestId) return false;
+      if (handleRevokedResponse(status, data?.code, true)) return false;
       const error = new Error(
         status === 401
           ? 'Sua sessão expirou. Entre novamente para continuar.'

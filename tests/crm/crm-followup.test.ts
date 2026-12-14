@@ -1004,3 +1004,69 @@ for (const action of ['pause', 'waba', 'optout', 'deactivate', 'reconnect'] as c
     assert.deepEqual(pending(), []);
   });
 }
+
+test('T24 · Mesmo nome de modelo em duas WABAs carrega e salva o destino escolhido', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  await tenant(db, env);
+  const secondWaba = '90909';
+  connectWhatsAppFixture(db.sqlite, 'a', {
+    phone: '1103',
+    waba: secondWaba,
+    token: await encryptTenantTokenForEnv('second-test-token', env),
+  });
+  const id = Number(
+    db.sqlite.prepare("SELECT id FROM channel_accounts WHERE external_account_id='1103'").get()?.id,
+  );
+  const api = await login(db, env, 'owner');
+  const queried: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const [, destination, endpoint] = new URL(url).pathname.split('/').slice(1);
+    assert.equal(endpoint, 'message_templates');
+    queried.push(destination!);
+    return Response.json({
+      data: [
+        {
+          name: 'retomar',
+          language: 'pt_BR',
+          status: 'APPROVED',
+          category: 'MARKETING',
+          components: [
+            {
+              type: 'BODY',
+              text: destination === secondWaba ? 'Segunda conta' : 'Primeira conta {{1}}',
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  assert.ok(!(await api(follow + '/templates')).ok);
+  const templates = await api(follow + '/templates?channelAccountId=' + id);
+  assert.equal(templates.status, 200);
+  assert.match(JSON.stringify(await templates.json()), /Segunda conta/);
+  const steps = [
+    {
+      ...textStep,
+      window_mode: 'template_after_24h',
+      message_mode: 'meta_template',
+      template_name: 'retomar',
+      template_language: 'pt_BR',
+      template_params: [],
+    },
+  ];
+  const saved = await api(follow + '/config', 'PUT', { channel_account_id: id, steps });
+  assert.equal(saved.status, 200);
+  assert.equal(
+    db.sqlite.prepare('SELECT template_waba_id FROM followup_rules').get()?.template_waba_id,
+    secondWaba,
+  );
+  const config = (await (await api(follow + '/config')).json()) as {
+    channelAccountId: number;
+    destinations: unknown[];
+  };
+  assert.equal(config.channelAccountId, id);
+  assert.equal(config.destinations.length, 2);
+  assert.deepEqual(queried, [secondWaba, secondWaba]);
+});

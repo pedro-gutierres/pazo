@@ -22,6 +22,11 @@ export type ResolvedChannelConnection =
       aiEnabled: boolean;
       aiVersion: number;
       whatsapp: WhatsAppAccount;
+      storedLabel: {
+        username: string | null;
+        displayName: string | null;
+        metadataJson: string | null;
+      };
       instagram: null;
       ref: ChannelConnectionRef;
     }
@@ -88,6 +93,11 @@ function toResolvedConnection(row: RawChannelAccountRow): ResolvedChannelConnect
     ...base,
     channel: 'whatsapp',
     whatsapp: rowToWhatsAppAccount(row),
+    storedLabel: {
+      username: row.username,
+      displayName: row.display_name,
+      metadataJson: row.metadata_json,
+    },
     instagram: null,
   };
 }

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { h, render } from 'preact';
 import { CreationScreen } from '../../src/client/creation/creation-screen';
 import { closedCreation } from '../../src/client/creation/creation-steps';
+import { ChatComposer } from '../../src/client/chat/chat-composer';
 import { OverviewScreen } from '../../src/client/overview/overview-screen';
 import { preactDom } from '../helpers/preact-dom';
 
@@ -169,5 +170,41 @@ test('T37 · Telas críticas preservam acessibilidade (sem tabindex > 0, rótulo
         cleanup();
       }
     }
+  }
+});
+
+test('T37 · Botão Enviar de Conversas mantém nome acessível no mobile e texto visível a partir de sm', () => {
+  const panelCss = fs.readFileSync(path.resolve('src/styles/panel.css'), 'utf8');
+  assert.ok(
+    !panelCss.includes('\n[class~="hidden"] {'),
+    'panel.css não pode sobrescrever hidden sm:inline fora da faixa mobile',
+  );
+  assert.ok(
+    panelCss.includes('[class~="hidden"]:not([class~="sm:inline"])'),
+    'panel.css deve preservar sm:inline em larguras maiores',
+  );
+
+  const { container, document, cleanup } = preactDom();
+  try {
+    render(
+      h(ChatComposer, {
+        hasActive: true,
+        instagram: false,
+        composerAvailable: true,
+        sending: false,
+        draft: '',
+        attachmentName: null,
+        onDraft: () => {},
+        onAttachment: () => {},
+        onSend: () => {},
+      }),
+      container,
+    );
+    const sendBtn = document.getElementById('sendBtn');
+    assert.ok(sendBtn);
+    assert.equal(sendBtn.getAttribute('aria-label'), 'Enviar');
+    assert.equal(sendBtn.textContent?.trim(), 'Enviar');
+  } finally {
+    cleanup();
   }
 });

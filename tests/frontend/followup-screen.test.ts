@@ -244,6 +244,7 @@ test('FollowupScreen controla ativação, adição, modelos, salvamento e histó
   const actions: FollowupScreenActions = {
     onToggleModule: (enabled) => events.push(['toggle', enabled]),
     onAddStep: () => events.push(['add']),
+    onDestination: (id) => events.push(['destination', id]),
     onLoadTemplates: () => events.push(['templates']),
     onSave: () => events.push(['save']),
     onRefreshAudit: () => events.push(['refresh']),
@@ -282,7 +283,15 @@ test('FollowupScreen controla ativação, adição, modelos, salvamento e histó
         state: {
           enabled: true,
           toggling: false,
-          config: { steps: [step()], stages },
+          config: {
+            steps: [step()],
+            stages,
+            channelAccountId: 11,
+            destinations: [
+              { id: 11, label: '1101, 1102' },
+              { id: 13, label: '1103' },
+            ],
+          },
           loadingTemplates: false,
           saving: false,
           status: 'Sequência de follow-up salva.',
@@ -300,6 +309,14 @@ test('FollowupScreen controla ativação, adição, modelos, salvamento e histó
       dom.container.querySelector('#followupStatus')!.textContent,
       'Sequência de follow-up salva.',
     );
+    const destination = dom.container.querySelector<HTMLSelectElement>('#followupDestination')!;
+    assert.deepEqual(
+      [...destination.options].map(({ text }) => text),
+      ['Escolher WhatsApp', '1101, 1102', '1103'],
+    );
+    assert.equal(destination.value, '11');
+    destination.value = '13';
+    destination.dispatchEvent(new (globalThis as any).window.Event('change'));
     dom.container.querySelector<HTMLButtonElement>('#followupAddStep')!.click();
     dom.container.querySelector<HTMLButtonElement>('#followupLoadTemplates')!.click();
     dom.container.querySelector<HTMLButtonElement>('#followupRefresh')!.click();
@@ -307,7 +324,14 @@ test('FollowupScreen controla ativação, adição, modelos, salvamento e histó
       .querySelector<HTMLFormElement>('#followupConfigForm')!
       .dispatchEvent(new (globalThis as any).window.Event('submit', { cancelable: true }));
 
-    assert.deepEqual(events, [['toggle', true], ['add'], ['templates'], ['refresh'], ['save']]);
+    assert.deepEqual(events, [
+      ['toggle', true],
+      ['destination', 13],
+      ['add'],
+      ['templates'],
+      ['refresh'],
+      ['save'],
+    ]);
 
     render(
       h(FollowupScreen, {

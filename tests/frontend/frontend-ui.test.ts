@@ -1382,12 +1382,18 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/channels/instagram/config': {
       config: { channelAccountId: 2, typing_indicator: false, revision: null },
     },
+    '/api/connections': { connections: [] },
     '/api/attendance/profiles': {
       profiles: [
         {
           id: 'default',
           name: 'Principal',
           isDefault: true,
+          overrides: {},
+          validOfferIds: [],
+          ready: false,
+          boundAccounts: [],
+          reach: { connectedCount: 0, enabledCount: 0 },
           revision: 1,
           allowCatalogActions: false,
           ruleId: null,
@@ -1492,6 +1498,9 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       'atendimento',
     );
     const doc = window.document;
+    assert.ok(requests.includes('/api/attendance/profiles'));
+    assert.ok(requests.includes('/api/connections'));
+    assert.ok(doc.getElementById('attendanceProfilesBar'));
     const home = doc.getElementById('viewAttendance')!;
     const simulator = doc.getElementById('attendanceSimulation')!;
     const form = doc.getElementById('simulationForm')!;
@@ -3461,6 +3470,31 @@ test('Automatic status refresh handles transport failures without false save err
   }
 });
 
+test('T35 · Atualização automática remove os dados da aba quando o portal revoga acesso', async () => {
+  const window = await dom(INBOX_HTML, [
+    'public/js/inbox/core.js',
+    'public/js/inbox/onboarding.js',
+  ]);
+  try {
+    const state = panelModule(window, 'core/state');
+    state.currentAccess.value = workspaceAccess();
+    state.currentCatalog.value = [{ id: 'ficticio', name: 'Oferta anterior' }];
+    window.fetch = (async (input: string) =>
+      String(input) === '/api/onboarding'
+        ? window.Response.json({ code: 'TEAM_ACCESS_REVOKED' }, { status: 401 })
+        : new window.Response('', { status: 200 })) as any;
+    const refreshed = await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({
+      background: true,
+    });
+    assert.equal(refreshed, false);
+    assert.equal(state.currentAccess.value, null);
+    assert.equal(state.currentCatalog.value.length, 0);
+    assert.equal(window.location.pathname, '/login');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Returning to email requires a new code before setting a password', async () => {
   const window = await dom(REGISTER_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {
@@ -3913,6 +3947,11 @@ test('Cartão vincula qualquer funil sem alterar seleção da simulação', asyn
       id: 'default',
       name: 'Principal',
       isDefault: true,
+      overrides: {},
+      validOfferIds: [],
+      ready: false,
+      boundAccounts: [],
+      reach: { connectedCount: 0, enabledCount: 0 },
       revision: 1,
       ruleId: null as string | null,
       allowCatalogActions: false,
@@ -4086,6 +4125,11 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
               id: 'default',
               name: 'Principal',
               isDefault: true,
+              overrides: {},
+              validOfferIds: [],
+              ready: false,
+              boundAccounts: [],
+              reach: { connectedCount: 0, enabledCount: 0 },
               revision: 1,
               allowCatalogActions: false,
               ruleId: 'f1',
@@ -5717,6 +5761,11 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
             id: 'default',
             name: 'Principal',
             isDefault: true,
+            overrides: {},
+            validOfferIds: [],
+            ready: false,
+            boundAccounts: [],
+            reach: { connectedCount: 0, enabledCount: 0 },
             revision: 2,
             allowCatalogActions: false,
             ruleId: 'ig',
@@ -5730,6 +5779,11 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
               id: 'default',
               name: 'Principal',
               isDefault: true,
+              overrides: {},
+              validOfferIds: [],
+              ready: false,
+              boundAccounts: [],
+              reach: { connectedCount: 0, enabledCount: 0 },
               revision: 1,
               allowCatalogActions: false,
               ruleId: null,

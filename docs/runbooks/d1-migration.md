@@ -177,3 +177,46 @@ antes de usar o banco convertido.
 
 Confira `PRAGMA foreign_key_check` depois da carga. Compare o schema convertido com
 `migrations/0001_schema.sql` e ensaie a ativação e o simulador na cópia.
+
+### Diagnóstico de uma transição possivelmente já executada
+
+Verifique a procedência, a data e a revisão de cada cópia antes de comparar. A presença
+de `attendance_profiles` ou a ausência de `idx_connected_workspace_channel` só identifica
+o estado do schema. Procure registro da execução e uma cópia anterior à transformação.
+Abra a cópia atual em modo somente leitura, anexe a anterior em `anterior` também em modo
+somente leitura e execute [a comparação de atendimentos](d1-updates/multiconnection-02-audit.sql).
+Ela usa negócio e conexão como chaves, compara regra, permissão e tolerância e devolve
+apenas contagens de divergências. Uma divergência pode ser uma edição feita depois da
+conversão, e uma conta sem equivalente anterior exige investigação de origem.
+
+O script de conversão prepara perfis, vínculos, seleção e digitação para um destino que
+já recebeu os dados correspondentes. Ele não importa histórico, mídia, sessões, cobranças
+ou trabalhos pendentes. Antes de aprovar a carga completa, compare IDs, referências,
+estados, versões e contagens por negócio e conta nessas tabelas. Rode a conversão com
+interrupção no primeiro erro e descarte a cópia de ensaio se houver falha. A repetição
+verifica as projeções de regra, permissão, vínculo e Agenda. Um destino editado depois
+da conversão pode divergir e precisa do diagnóstico.
+
+Para conferir o histórico de duas cópias SQLite já preparadas, execute:
+
+```sh
+node scripts/audit-multiconnection-history.mjs anterior.sqlite atual.sqlite
+```
+
+O comando abre os arquivos em modo somente leitura, compara os valores do schema anterior
+em cada tabela comum e indica divergências por tabela, sem imprimir conteúdo. Ele também
+confere a origem de importações, mídias, sincronizações e entregas. Use cópias do mesmo
+momento operacional quando quiser distinguir perda da migração de atividade posterior.
+As preferências transformadas são listadas à parte e continuam sujeitas às conferências
+de Atendimento e Tráfego. Trabalhos legados pendentes sem versão gravada são sinalizados
+para análise. O resultado destes ensaios não autoriza retomá-los com a versão atual.
+
+Para propor reparo, use cópias comprovadas de antes e de logo após a execução. Prepare
+uma lista apenas de linhas com perda demonstrada e compare também com o estado atual.
+Para tolerância, restaure só a coluna que ainda corresponde ao resultado incorreto.
+Para Consultivo, preserve o perfil compartilhado e corrija apenas o vínculo da conta
+afetada, usando um perfil próprio quando o par anterior divergia. Registre os valores e
+revisões esperados e anteriores, inclusive os vínculos, e ensaie atualização condicional,
+segunda execução sem efeito e reversão em cópia isolada. Preserve alterações legítimas
+posteriores. Sem prova do valor anterior e da ausência de edição posterior, mantenha a
+linha em investigação.

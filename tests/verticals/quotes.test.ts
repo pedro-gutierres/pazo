@@ -31,7 +31,7 @@ import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 const HOUR = 60 * 60 * 1000;
 const TENANT = 'tattoo-1';
 
-async function createStudio() {
+async function createStudio(niche: 'tattoo' | 'service_provider' = 'tattoo') {
   const db = new MockD1Database();
   db.applyMigrations(path.resolve('migrations'));
   const env = {
@@ -50,9 +50,9 @@ async function createStudio() {
   db.sqlite
     .prepare(
       `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile,owner_user_id)
-       VALUES(?,'Tattoo Ink','quotes_services','tattoo',?,?)`,
+       VALUES(?,'Tattoo Ink','quotes_services',?,?,?)`,
     )
-    .run(TENANT, JSON.stringify({ business_name: 'Tattoo Ink' }), userId);
+    .run(TENANT, niche, JSON.stringify({ business_name: 'Tattoo Ink' }), userId);
   connectWhatsAppFixture(db.sqlite, TENANT, {
     phone: '551199004455',
     diagnosedAt: new Date().toISOString(),
@@ -321,6 +321,49 @@ test('Orçamentos (produção): a IA coleta, o dono manda o valor, o cliente apr
   assert.equal(done.quote.status, 'done');
   assert.equal(done.quote.payment_status, 'paid');
   assert.equal(done.quote.agreed_date, '2026-12-20 14:00');
+});
+
+test('T33 · Prestador registra o orçamento com foto e só oferece valor depois da análise', async (t) => {
+  const { db, env } = await createStudio('service_provider');
+  t.after(() => db.sqlite.close());
+  db.sqlite.exec(`UPDATE catalog_items SET name='Instalação de luminária' WHERE id='tattoo';
+    UPDATE quote_service_details SET questions_json='["Qual é o local da instalação?"]' WHERE item_id='tattoo';`);
+  const { tenant, execute } = await toolsFor(env);
+  const conversation = await customerConversation(env, db);
+  const ctx = {
+    db: env.DB,
+    tenantId: TENANT,
+    channel: 'whatsapp',
+    mode: 'production' as const,
+    conversationId: conversation.id,
+    contactId: conversation.contact_id,
+    catalog: tenant.catalog,
+    allowCatalogActions: false,
+  };
+  db.sqlite
+    .prepare(`INSERT INTO messages(tenant_id,channel,conversation_id,external_contact_id,direction,body,media_key,media_type)
+    VALUES(?,'whatsapp',?,'5511988887777','in','','media/luminaria.jpg','image')`)
+    .run(TENANT, conversation.id);
+  const opened = await execute(
+    'registrar_pedido_orcamento',
+    {
+      service_id: 'tattoo',
+      summary: 'Instalar luminária na cozinha.',
+      answers: [{ question: 'Qual é o local da instalação?', answer: 'Cozinha' }],
+    },
+    ctx,
+  );
+  assert.equal(opened?.isError, undefined);
+  assert.equal(opened?.payload.attached_media, 1);
+  const { quotes } = await listWorkspaceQuotes(env.DB, TENANT);
+  assert.equal(quotes[0]?.status, 'waiting');
+  assert.equal(quotes[0]?.media.length, 1);
+  const premature = await execute('responder_orcamento', { decision: 'accept' }, ctx);
+  assert.equal(premature?.payload.error, 'no_sent_quote');
+  assert.equal(
+    db.sqlite.prepare('SELECT COUNT(*) AS n FROM charges WHERE tenant_id=?').get(TENANT)?.n,
+    0,
+  );
 });
 
 test('Orçamentos: sem envio possível, o dono recebe o texto para mandar do celular', async () => {

@@ -1,5 +1,9 @@
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
+import { confirmPendingEdits } from '../core/pending-edits';
+import { confirmAction } from '../ui/confirmation-ui';
+import { refreshAttendanceSimulation } from '../simulation/simulation-hooks';
+import type { ManagedConnectionItem } from '../channels/connections-list-panel';
 import { activeAttendanceContext, currentAccess } from '../core/state';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
@@ -40,18 +44,7 @@ export interface AttendanceProfileView {
   };
 }
 
-export interface AttendanceConnectionItem {
-  id: number;
-  channel: 'whatsapp' | 'instagram';
-  label: string;
-  status: 'connected' | 'disconnected' | 'error';
-  healthStatus: string;
-  connectionVersion: number;
-  aiEnabled: boolean;
-  aiVersion: number;
-  attendanceId: string | null;
-  bindingRevision?: number | null;
-}
+export type AttendanceConnectionItem = ManagedConnectionItem;
 
 export interface AttendanceProfilesState {
   loaded: boolean;
@@ -81,10 +74,18 @@ export function currentAttendanceProfileId(): string {
 function syncAttendanceContext() {
   const active = cachedProfiles.find((p) => p.id === activeProfileId);
   activeAttendanceContext.value =
-    isLoaded && loadedWorkspace
+    isLoaded && loadedWorkspace && active
       ? {
           workspace: loadedWorkspace,
           profileId: activeProfileId,
+          profileRevision: active.revision,
+          profileName: active.name,
+          ready: active.ready,
+          selectionRevision:
+            activeAttendanceContext.value?.profileId === active.id &&
+            activeAttendanceContext.value.workspace === loadedWorkspace
+              ? activeAttendanceContext.value.selectionRevision
+              : undefined,
           boundAccounts: (active?.boundAccounts ?? []).map((b) => ({
             channel: b.channel,
             channelAccountId: b.channelAccountId,
@@ -111,6 +112,7 @@ export function attendanceProfilesView(): AttendanceProfilesState {
 export async function loadAttendanceProfiles(preferredId?: string) {
   const workspace = ruleWorkspace();
   const seq = ++loadSeq;
+  const previousWorkspace = loadedWorkspace;
   lastError = '';
   try {
     const [data, connData] = await Promise.all([
@@ -121,35 +123,55 @@ export async function loadAttendanceProfiles(preferredId?: string) {
       ),
       apiJson<{ connections?: AttendanceConnectionItem[] }>('/api/connections', {
         headers: { 'X-Workspace-Slug': workspace },
-      }).catch(() => ({ connections: [] as AttendanceConnectionItem[] })),
+      }),
     ]);
     if (seq !== loadSeq || workspace !== ruleWorkspace()) return;
     loadedWorkspace = workspace;
     cachedProfiles = data.profiles ?? [];
     cachedConnections = connData.connections ?? [];
     isLoaded = true;
-    const requested = preferredId ?? activeProfileId;
+    const previousProfile = activeProfileId;
+    const requested =
+      preferredId ?? (previousWorkspace === workspace ? previousProfile : 'default');
     if (cachedProfiles.some((p) => p.id === requested)) {
       activeProfileId = requested;
     } else {
       activeProfileId = cachedProfiles.find((p) => p.isDefault)?.id ?? 'default';
     }
     syncAttendanceContext();
+    refreshAttendanceSimulation();
+    if (previousWorkspace !== workspace || previousProfile !== activeProfileId || !preferredId) {
+      await loadAttendanceOffers(activeProfileId);
+    }
   } catch (err) {
     if (seq !== loadSeq || workspace !== ruleWorkspace()) return;
+    if (loadedWorkspace !== workspace) {
+      cachedProfiles = [];
+      cachedConnections = [];
+      isLoaded = false;
+    }
     loadedWorkspace = workspace;
+    syncAttendanceContext();
     lastError = err instanceof Error ? err.message : 'Não foi possível carregar os atendimentos.';
   }
+  refreshAttendanceSimulation();
   refreshAttendanceControls();
 }
 
 export async function selectAttendanceProfile(profileId: string) {
-  if (profileId === activeProfileId) return;
+  const workspace = ruleWorkspace();
+  if (isBusy || profileId === activeProfileId) return;
+  if (!(await confirmPendingEdits({ leavingTab: 'atendimento' }))) {
+    refreshAttendanceControls();
+    return;
+  }
+  if (isBusy || workspace !== ruleWorkspace() || loadedWorkspace !== workspace) return;
   if (!cachedProfiles.some((p) => p.id === profileId)) return;
   activeProfileId = profileId;
   syncAttendanceContext();
-  refreshAttendanceControls();
+  refreshAttendanceSimulation();
   await loadAttendanceOffers(profileId);
+  refreshAttendanceControls();
 }
 
 export async function createAttendanceProfileAction(input: {
@@ -157,7 +179,8 @@ export async function createAttendanceProfileAction(input: {
   copyFromId?: string;
 }): Promise<boolean> {
   const workspace = ruleWorkspace();
-  if (isBusy) return false;
+  if (isBusy || !(await confirmPendingEdits({ leavingTab: 'atendimento' }))) return false;
+  if (isBusy || workspace !== ruleWorkspace()) return false;
   isBusy = true;
   lastError = '';
   refreshAttendanceControls();
@@ -176,7 +199,6 @@ export async function createAttendanceProfileAction(input: {
       'Não foi possível criar o atendimento.',
     );
     await loadAttendanceProfiles(data.profile.id);
-    await loadAttendanceOffers(data.profile.id);
     showToast('Novo atendimento criado.', 'emerald');
     return true;
   } catch (err) {
@@ -229,6 +251,8 @@ export async function archiveAttendanceProfileAction(profileId: string): Promise
   const workspace = ruleWorkspace();
   const profile = cachedProfiles.find((p) => p.id === profileId);
   if (!profile || profile.isDefault || isBusy) return false;
+  if (!(await confirmPendingEdits({ leavingTab: 'atendimento' }))) return false;
+  if (isBusy || workspace !== ruleWorkspace()) return false;
   isBusy = true;
   lastError = '';
   refreshAttendanceControls();
@@ -246,7 +270,6 @@ export async function archiveAttendanceProfileAction(profileId: string): Promise
       'Não foi possível arquivar o atendimento.',
     );
     await loadAttendanceProfiles('default');
-    await loadAttendanceOffers('default');
     showToast('Atendimento arquivado.', 'emerald');
     return true;
   } catch (err) {
@@ -326,7 +349,7 @@ export async function switchAccountBindingAction(input: {
         ),
     );
     if (!result) return false;
-    await Promise.all([loadAttendanceProfiles(input.attendanceId), loadOnboarding()]);
+    await Promise.all([loadAttendanceProfiles(), loadOnboarding()]);
     showToast('Atendimento da conexão atualizado.', 'emerald');
     return true;
   } catch (err) {
@@ -350,15 +373,39 @@ export async function toggleConnectionAiAction(item: AttendanceConnectionItem): 
     const nextEnabled = !item.aiEnabled;
     let reviewId: string | undefined;
     if (nextEnabled) {
-      const review = await apiJson<{ reviewId?: string; canEnable?: boolean; blockers?: string[] }>(
+      const profile = cachedProfiles.find((entry) => entry.id === item.attendanceId);
+      const snapshot = await apiJson<{
+        channelAccountId: number;
+        connectionVersion: number;
+        aiVersion: number;
+        label: string;
+        profile?: { id: string; revision: number };
+        review?: { id: string; channel: string; channelAccountId: number };
+      }>(
         `/api/workspace/operational?channelAccountId=${item.id}`,
         { headers: { 'X-Workspace-Slug': workspace } },
         'Não foi possível revisar esta conexão.',
       );
-      if (!review.reviewId) {
-        throw new Error(review.blockers?.[0] || 'Revise as pendências antes de ligar a IA.');
-      }
-      reviewId = review.reviewId;
+      if (
+        !profile ||
+        !snapshot.review?.id ||
+        snapshot.review.channel !== item.channel ||
+        snapshot.review.channelAccountId !== item.id ||
+        snapshot.channelAccountId !== item.id ||
+        snapshot.connectionVersion !== item.connectionVersion ||
+        snapshot.aiVersion !== item.aiVersion ||
+        snapshot.profile?.id !== profile.id ||
+        snapshot.profile.revision !== profile.revision
+      )
+        throw new Error('A conexão mudou. Atualize a página antes de ativar.');
+      if (ruleWorkspace() !== workspace) return false;
+      const confirmed = await confirmAction({
+        title: 'Ativar IA nesta conexão?',
+        message: 'A IA começará a responder às próximas mensagens reais de ' + snapshot.label + '.',
+        action: 'Ativar IA',
+      });
+      if (!confirmed || ruleWorkspace() !== workspace) return false;
+      reviewId = snapshot.review.id;
     }
     await apiJson(
       '/api/workspace/operational',

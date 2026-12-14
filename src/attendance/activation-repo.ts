@@ -26,6 +26,7 @@ export const activationConnectionFields = [
   'diagnosed_at',
   'health_status',
   'waba_id',
+  'metadata_json',
 ] as const;
 
 export async function pauseAccountAttendance(

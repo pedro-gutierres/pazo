@@ -1,4 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { registerPendingEdit } from '../core/pending-edits';
+import { ruleWorkspace } from '../rules/rules-api';
 import type { BehaviorOverridesPatch } from '../../attendance/attendance-profile-contract';
 import { pz } from '../../shared/pz-classes';
 import type { AttendanceProfilesState, AttendanceProfileView } from './attendance-profiles-state';
@@ -228,6 +230,57 @@ export function ProfileOverridesEditor({ profile, busy, onSave }: ProfileOverrid
   );
   const [instructions, setInstructions] = useState(profile.overrides.custom_instructions ?? '');
 
+  const patch: BehaviorOverridesPatch = {
+    tone: toneActive ? (tone as BehaviorOverridesPatch['tone']) : null,
+    response_delay_seconds: delayActive ? Number(delay) : null,
+    custom_instructions: instructionsActive ? instructions.trim() || null : null,
+  };
+  const valid = !delayActive || (/^\d+$/.test(delay) && Number(delay) <= 90);
+  const draft = useRef({ dirty: false, valid, busy, patch, onSave });
+  draft.current = {
+    dirty:
+      patch.tone !== (profile.overrides.tone ?? null) ||
+      patch.response_delay_seconds !== (profile.overrides.response_delay_seconds ?? null) ||
+      patch.custom_instructions !== (profile.overrides.custom_instructions ?? null),
+    valid,
+    busy,
+    patch,
+    onSave,
+  };
+  const workspace = ruleWorkspace();
+  useEffect(
+    () =>
+      registerPendingEdit({
+        id: 'attendance-profile-overrides',
+        screenKey: 'atendimento',
+        sectionLabel: 'Personalização do atendimento',
+        workspaceSlug: workspace,
+        guardTabChange: true,
+        isDirty: () => draft.current.dirty,
+        isSaving: () => draft.current.dirty && draft.current.busy,
+        canSave: () => draft.current.valid,
+        save: async () => {
+          if (
+            !draft.current.valid ||
+            !(await draft.current.onSave(profile.id, draft.current.patch))
+          )
+            return false;
+          draft.current.dirty = false;
+          return true;
+        },
+        discard: () => {
+          setToneActive(profile.overrides.tone !== undefined);
+          setTone(profile.overrides.tone ?? 'amigavel');
+          setDelayActive(profile.overrides.response_delay_seconds !== undefined);
+          setDelay(String(profile.overrides.response_delay_seconds ?? 0));
+          setInstructionsActive(Boolean(profile.overrides.custom_instructions));
+          setInstructions(profile.overrides.custom_instructions ?? '');
+          draft.current.dirty = false;
+        },
+      }),
+    [workspace, profile.id, profile.revision],
+  );
+
   return (
     <section
       id="profileOverridesCard"
@@ -392,17 +445,8 @@ export function ProfileOverridesEditor({ profile, busy, onSave }: ProfileOverrid
           type="button"
           id="saveProfileOverrides"
           class={pz.primary}
-          disabled={busy}
-          onClick={() => {
-            const parsedDelay = Number.parseInt(delay, 10);
-            const patch: BehaviorOverridesPatch = {
-              tone: toneActive ? (tone as BehaviorOverridesPatch['tone']) : null,
-              response_delay_seconds:
-                delayActive && Number.isInteger(parsedDelay) ? parsedDelay : null,
-              custom_instructions: instructionsActive ? instructions.trim() || null : null,
-            };
-            void onSave(profile.id, patch);
-          }}
+          disabled={busy || !valid}
+          onClick={() => void onSave(profile.id, patch)}
         >
           Salvar personalização
         </button>

@@ -39,6 +39,10 @@ export const activeChannelAccountId: ReadonlySignal<number | null> = channelAcco
 export interface ActiveAttendanceContext {
   workspace: string;
   profileId: string;
+  profileRevision: number;
+  profileName: string;
+  ready: boolean;
+  selectionRevision?: string | null;
   boundAccounts: Array<{ channel: ChatChannel; channelAccountId: number }>;
 }
 /** Atendimento selecionado em Atendimento, lido pelo Simulador sem acoplar os dois módulos. */

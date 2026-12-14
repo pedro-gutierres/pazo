@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
+import { tenantConfig } from '../../src/account';
+import { registeredAttendance } from '../../src/app/attendance-registration';
+import {
+  saveMenuOptionGroup,
+  saveOrdersAttendanceConfig,
+  saveOrdersDeliveryZone,
+} from '../../src/app/orders';
+import { loadBusinessAttendance } from '../../src/attendance';
+import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
 import { createBusinessFromNiche, createBusinessForPreset } from '../../src/app/business-creation';
 import { accountOverview } from '../../src/app/overview-repo';
 import { loadWorkspaceHome } from '../../src/app/workspace-home';
@@ -90,7 +99,10 @@ test('T32 · Os nove cartões produzem modelos permitidos, termos corretos, resp
     );
     const home = await loadWorkspaceHome(env, tenant);
     assert.ok(home.journey.length >= 3);
-    assert.ok(home.numbers.length >= 0);
+    assert.deepEqual(
+      home.numbers,
+      pack.homeNumbers.map((id) => ({ id, value: 0 })),
+    );
   }
 
   // Modelo anterior sem pacote pronto (ex.: barbershop) permanece acessível.
@@ -204,6 +216,98 @@ test('T34 · Pizzaria, Fast-food e Loja de produtos nas duas modalidades (conver
   assert.ok(
     getReadyNichePack('burger_shop').aiInstructions.some((l) => l.includes('mínimos e máximos')),
   );
+});
+
+test('T34 · Fast-food e Loja executam o cálculo do atendimento e barram pedidos inválidos na simulação', async (t) => {
+  const { db, env } = setupPortfolioDb();
+  t.after(() => db.sqlite.close());
+
+  for (const niche of ['burger_shop', 'neighborhood_store'] as const) {
+    const burger = niche === 'burger_shop';
+    const { workspace } = await createBusinessFromNiche(env, 1, {
+      niche,
+      name: burger ? 'Brasa Combo' : 'Loja Central',
+      answers: burger ? {} : { checkout_mode: 'conversation' },
+      requestId: crypto.randomUUID(),
+    });
+    const itemName = burger ? 'Combo da casa' : 'Cafeteira';
+    db.sqlite
+      .prepare(`INSERT INTO catalog_items(id,tenant_id,vertical,kind,name,available,price_cents,currency,price_type)
+      VALUES('item',?,'orders','physical',?,1,2800,'BRL','fixed'),
+      ('inativo',?,'orders','physical','Item indisponível',0,9500,'BRL','fixed')`)
+      .run(workspace.id, itemName, workspace.id);
+    await saveOrdersAttendanceConfig(env.DB, workspace.id, {
+      ...defaultOrdersAttendance(niche),
+      min_order_cents: 3000,
+      pix_key: 'pix@example.test',
+      pix_recipient_name: 'Negócio de homologação',
+    });
+    await saveOrdersDeliveryZone(env.DB, workspace.id, {
+      name: 'Centro',
+      fee_cents: 900,
+      estimated_minutes: 30,
+      active: true,
+    });
+    if (burger) {
+      await saveMenuOptionGroup(env.DB, workspace.id, {
+        catalog_item_id: 'item',
+        name: 'Adicionais',
+        min_select: 0,
+        max_select: 1,
+        allow_half_and_half: false,
+        pricing_rule: 'sum',
+        options: [
+          { name: 'Queijo', price_cents: 550, available: true },
+          { name: 'Molho', price_cents: 300, available: true },
+        ],
+      });
+    }
+    const tenant = (await getTenantById(env.DB, workspace.id))!;
+    const rule = await loadBusinessAttendance(env.DB, tenant);
+    const reg = registeredAttendance(tenant, rule, tenantConfig(tenant), true);
+    assert.ok(reg?.executeTool);
+    const run = (args: Record<string, unknown>) =>
+      reg.executeTool!('fechar_pedido', args, {
+        db: env.DB,
+        tenantId: tenant.id,
+        channel: 'whatsapp',
+        mode: 'simulation',
+        catalog: tenant.catalog,
+        allowCatalogActions: true,
+      });
+    const item = { item_name: itemName, quantity: 1 };
+    const pickup = { fulfillment_type: 'pickup', payment_method: 'pix' };
+    const below = await run({ ...pickup, items: [item] });
+    assert.equal(below?.payload.error, 'below_minimum_order');
+    const inactive = await run({ ...pickup, items: [{ ...item, item_name: 'Item indisponível' }] });
+    assert.equal(inactive?.isError, true);
+    const cheese = { group_name: 'Adicionais', option_name: 'Queijo' };
+    if (burger) {
+      const extra = await run({
+        ...pickup,
+        items: [{ ...item, selected_options: [cheese, { ...cheese, option_name: 'Molho' }] }],
+      });
+      assert.equal(extra?.isError, true);
+    }
+    const items = [burger ? { ...item, selected_options: [cheese] } : { ...item, quantity: 2 }];
+    const subtotal = burger ? 3350 : 5600;
+    const pickupResult = await run({ ...pickup, items });
+    assert.equal(pickupResult?.payload.total_cents, subtotal);
+    const delivery = {
+      fulfillment_type: 'delivery',
+      payment_method: 'card_on_delivery',
+      delivery_address_text: 'Rua de teste 100',
+      items,
+    };
+    const outside = await run({ ...delivery, delivery_zone: 'Sem cobertura' });
+    assert.equal(outside?.payload.error, 'delivery_zone_required');
+    const delivered = await run({ ...delivery, delivery_zone: 'Centro' });
+    assert.equal(delivered?.payload.total_cents, subtotal + 900);
+    assert.equal(
+      db.sqlite.prepare('SELECT COUNT(*) AS n FROM orders WHERE tenant_id=?').get(tenant.id)?.n,
+      0,
+    );
+  }
 });
 
 test('T35 · Carteira operacional com dez clientes, homônimos, estado parcial/falha e operador restrito', async (t) => {

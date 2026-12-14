@@ -9,16 +9,16 @@ import type { FollowupTemplate } from '../../crm/followup-contract';
 import { mountScreen } from '../components';
 import { showToast } from '../core/feedback';
 import { registerScreen } from '../core/screens';
-import { type Stage, workspaceApi } from './crm-shared';
+import { workspaceApi } from './crm-shared';
 import {
   type AuditEntry,
+  type FollowupConfig as Config,
   FollowupScreen,
   type FollowupScreenActions,
   type FollowupScreenState,
   type FollowupStep as Step,
 } from './followup-screen';
 
-type Config = { steps: Step[]; stages: Stage[] };
 const base = '/api/workspace/followup';
 
 const state: FollowupScreenState = {
@@ -98,11 +98,23 @@ export async function loadFollowupView() {
     update({ enabled: false, status: '' });
     return;
   }
-  update({ enabled: true, status: 'Carregando follow-up…' });
+  update({
+    enabled: true,
+    config: null,
+    templates: undefined,
+    loadingTemplates: false,
+    status: 'Carregando follow-up…',
+  });
   try {
     const value = await workspaceApi<Config>(base + '/config');
     if (current !== generation) return;
-    update({ config: value, status: '' });
+    const channelAccountId =
+      value.channelAccountId ??
+      (value.destinations?.length === 1 &&
+      !value.steps.some((step) => step.message_mode === 'meta_template')
+        ? value.destinations[0]?.id
+        : null);
+    update({ config: { ...value, channelAccountId }, status: '' });
   } catch (error) {
     if (current === generation)
       update({ status: error instanceof Error ? error.message : 'Falha ao carregar.' });
@@ -149,10 +161,16 @@ async function toggleModule(enabled: boolean) {
 }
 
 async function loadTemplates() {
-  if (state.loadingTemplates) return;
+  const destination = state.config?.channelAccountId;
+  if (!destination || state.loadingTemplates) return;
+  const current = generation;
+  const isCurrent = () => current === generation && state.config?.channelAccountId === destination;
   update({ loadingTemplates: true, status: 'Carregando modelos aprovados…' });
   try {
-    const data = await workspaceApi<{ templates: FollowupTemplate[] }>(base + '/templates');
+    const data = await workspaceApi<{ templates: FollowupTemplate[] }>(
+      base + '/templates?channelAccountId=' + destination,
+    );
+    if (!isCurrent()) return;
     update({
       templates: data.templates,
       status: data.templates.length
@@ -160,26 +178,37 @@ async function loadTemplates() {
         : 'Nenhum modelo aprovado encontrado nesta conta do WhatsApp.',
     });
   } catch (error) {
+    if (!isCurrent()) return;
     update({
       status:
         error instanceof Error ? error.message : 'Não foi possível consultar os modelos aprovados.',
     });
   } finally {
-    update({ loadingTemplates: false });
+    if (isCurrent()) update({ loadingTemplates: false });
   }
 }
 
 async function saveConfig() {
-  if (!state.config || state.saving) return;
+  const config = state.config;
+  if (!config || state.saving) return;
+  if (
+    !config.channelAccountId &&
+    config.steps.some((step) => step.message_mode === 'meta_template')
+  )
+    return;
   update({ saving: true });
   try {
     const saved = await workspaceApi<Config>(base + '/config', 'PUT', {
-      steps: state.config.steps.map((step) => ({
+      ...(config.channelAccountId ? { channel_account_id: config.channelAccountId } : {}),
+      steps: config.steps.map((step) => ({
         ...step,
         window_mode: step.message_mode === 'meta_template' ? 'template_after_24h' : 'within_24h',
       })),
     });
-    update({ config: saved, status: 'Sequência de follow-up salva.' });
+    update({
+      config: { ...saved, channelAccountId: saved.channelAccountId ?? config.channelAccountId },
+      status: 'Sequência de follow-up salva.',
+    });
     await loadAudit();
   } catch (error) {
     update({ status: error instanceof Error ? error.message : 'Falha ao salvar.' });
@@ -195,6 +224,20 @@ const actions: FollowupScreenActions = {
       state.config.steps.push(emptyStep());
       draw();
     }
+  },
+  onDestination: (channelAccountId) => {
+    if (!state.config || state.saving || state.config.channelAccountId === channelAccountId) return;
+    const steps = state.config.steps.map((step) =>
+      step.message_mode === 'meta_template'
+        ? { ...step, template_name: null, template_language: null, template_params: [] }
+        : step,
+    );
+    update({
+      config: { ...state.config, steps, channelAccountId },
+      templates: undefined,
+      loadingTemplates: false,
+      status: '',
+    });
   },
   onLoadTemplates: () => void loadTemplates(),
   onSave: () => void saveConfig(),

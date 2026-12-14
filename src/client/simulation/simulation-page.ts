@@ -237,20 +237,14 @@ if (root) {
     state.retry = false;
     state.error = '';
     render();
-    const connection = currentAccess.value?.channels[origin].connection;
-    const attendanceCtx = activeAttendanceContext.value;
-    const activeProfileId = attendanceCtx?.profileId ?? connection?.attendanceId ?? 'default';
-    const matchingBound = attendanceCtx?.boundAccounts.find((b) => b.channel === origin);
+    const context = activeAttendanceContext.value;
+    const profile =
+      context?.workspace === (dashboardContext.workspaceSlug || currentUser.value?.tenantId)
+        ? context
+        : null;
     const data = {
-      ...(!draftRule && ruleId === businessAttendanceId
-        ? {
-            attendanceId: activeProfileId,
-            ...(matchingBound
-              ? { channelAccountId: matchingBound.channelAccountId }
-              : !attendanceCtx && connection?.channelAccountId
-                ? { channelAccountId: connection.channelAccountId }
-                : {}),
-          }
+      ...(!draftRule && ruleId === businessAttendanceId && profile
+        ? { attendanceId: profile.profileId }
         : {}),
       ...(draftRule ? { draftRule } : { ruleId }),
       ...(returning ? { returningCustomer: true } : {}),
@@ -400,9 +394,13 @@ if (root) {
       ruleId = '';
     }
     workspace = scope;
+    const context = activeAttendanceContext.value;
+    const workspaceSlug = dashboardContext.workspaceSlug || user?.tenantId;
+    const profile =
+      hostSlot === 'activation' && context?.workspace === workspaceSlug ? context : null;
     const businessAttendance = currentAccess.value?.channels[selectedChannel].rule;
-    if (!draftRule && businessAttendance?.id === businessAttendanceId)
-      ruleId = businessAttendance.id;
+    if (!draftRule && (profile || businessAttendance?.id === businessAttendanceId))
+      ruleId = businessAttendanceId;
     else if (ruleId === businessAttendanceId) ruleId = '';
     const selected =
       businessAttendance?.id === ruleId && ruleId === businessAttendanceId
@@ -410,8 +408,15 @@ if (root) {
         : rules.find((rule) => rule.id === ruleId);
     const version = JSON.stringify([
       returning,
-      currentAccess.value?.channels[selectedChannel].connection,
-      draftRule ?? (selected ? selected.id + ':' + selected.updated_at : ''),
+      context?.workspace === workspaceSlug
+        ? context
+        : currentAccess.value?.channels[selectedChannel].connection,
+      draftRule ??
+        (profile
+          ? profile.selectionRevision
+          : selected
+            ? selected.id + ':' + selected.updated_at
+            : ''),
     ]);
     const changed =
       workspaceChanged || selectedChannel !== channel || sessions[channel].ruleVersion !== version;
@@ -424,8 +429,13 @@ if (root) {
       }
     }
     channel = selectedChannel;
-    blocker = selected || draftRule ? '' : 'Selecione uma regra para simular.';
-    ruleName = draftRule ? 'Rascunho · ' + draftRule.name : selected?.name || '';
+    blocker =
+      draftRule || (profile ? profile.ready : selected)
+        ? ''
+        : 'Escolha o que a IA deve oferecer antes de testar.';
+    ruleName = draftRule
+      ? 'Rascunho · ' + draftRule.name
+      : (profile?.profileName ?? selected?.name ?? '');
     render();
   }
 

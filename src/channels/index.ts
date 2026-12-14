@@ -54,7 +54,11 @@ export {
   type ResolvedChannelConnection,
   type ConnectionSummary,
 } from './core/connection';
-export { channelAccountIdParam, connectionChannelQuery } from './core/connection-contract';
+export {
+  channelAccountIdParam,
+  connectionChannelQuery,
+  type ManagedConnectionBinding,
+} from './core/connection-contract';
 
 export {
   whatsappConversation,

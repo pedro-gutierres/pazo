@@ -7,19 +7,16 @@ contatos (`contacts`), cobranças (`charges`), agenda compartilhada (`agenda_con
 `agenda_schedules`) quando usa Agenda, e conversas independentes por canal, conta e contato.
 Cada negócio nasce com o atendimento principal (`attendance_profiles.id = default`).
 Na Agenda e na Loja a seleção de ofertas pertence ao atendimento. O vínculo de uma
-conexão fica em `attendance_bindings`, com chaves compostas pelo negócio. Durante a
-transição as conexões sem vínculo explícito usam o principal. No Consultivo o vínculo
-de perfil fica em `consultive_attendance_rules`. O principal ainda lê a escolha por
-canal quando não há vínculo de regra no perfil.
+conexão fica em `attendance_bindings`, com chaves compostas pelo negócio.
+No Consultivo, a escolha da regra e a permissão de agir fora dela pertencem ao perfil.
 
-Os dois canais guardam a conexão em `channel_accounts`, dono `channels`: no máximo uma conta
-`connected` por negócio e canal (`idx_connected_workspace_channel`) e um número ou perfil
+Os dois canais guardam as conexões em `channel_accounts`, dono `channels`. Um negócio pode
+ter várias contas por canal. Cada número ou perfil externo pode estar
 conectado a um único negócio (`idx_connected_channel_account`). A conta conectada carrega a
 credencial criptografada, a saúde (`health_*`), a ativação da IA (`ai_enabled`, `ai_version`,
 gravadas pelo domínio `attendance`) e a versão da conexão (`connection_version`). No WhatsApp,
-a vista `whatsapp_accounts` expõe a conta atual (número, WABA, modo de coexistência e PIN) e
-`Tenant.whatsapp` a carrega junto com o negócio; a geração da conexão é o maior
-`connection_version` das contas de WhatsApp do negócio. Trocar ou desconectar o número marca
+a vista `whatsapp_accounts` expõe número, WABA, modo de coexistência e PIN por conta.
+Envios e trabalhos assíncronos resolvem a conta e a versão exatas. Desconectar marca
 a conta anterior como `disconnected` em vez de apagá-la. Reconectar o mesmo número ou perfil
 recupera suas conversas. Conversas de uma conta que não está `connected` ficam guardadas, mas
 saem do painel: a lista de conversas, abrir uma conversa, os cartões do Funil e a contagem do
@@ -37,10 +34,12 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   `price_cents` inteiro e `price_type`), carregado em `Tenant.catalog` junto com o negócio;
   os detalhes específicos de cada tipo de negócio vivem na tabela da vertical dona
   (`agenda_service_details`, `store_product_details`), operados via `VerticalDefinition.catalog`
-  no registro único (`src/app/verticals-registry.ts`). As preferências de atendimento por canal
-  do Consultivo (`rule_id`, `allow_catalog_actions`) vivem em `consultive_channel_rules` (dono:
-  `rules`). O indicador de digitação vive em `channel_settings` (dono: `channels`).
-  `Tenant.channels` reúne os dois para leitura e para a revisão de ativação.
+  no registro único (`src/app/verticals-registry.ts`). O Consultivo guarda `rule_id` e
+  `allow_catalog_actions` por perfil em `consultive_attendance_rules` (dono: `rules`).
+  A opção de digitação vive em `channel_settings` por conta (dono: `channels`).
+- O portal de equipe revalida o acesso quando a aba volta ao primeiro plano. A consulta
+  periódica do painel e a atualização de Conversas também tratam a revogação, descartam
+  os dados do negócio na aba e retornam ao login ou à carteira permitida.
 - A assinatura, o plano, o ciclo, os bloqueios de cobrança e o estado da Stripe vivem apenas
   em `users` (colunas de dono `billing`, com índice único `idx_stripe_subscription`), sem
   espelho em `tenants`. `tenants.monthly_responses_limit` (dono: `account`) guarda apenas a
@@ -74,10 +73,11 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   compara o estado e a permissão dentro do lote D1. Divergência cancela a gravação.
   Para pausa coletiva, o Início consulta `POST /api/attendance/impact` com `pause_all`
   e envia a lista revisada de contas e versões a `POST /api/attendance/pause-all`.
-  O índice de uma conexão ativa por canal permanece até a validação das automações.
 - Cada tarefa em `followup_jobs` guarda a conexão da conversa e as versões da conexão e da IA.
   O agendador confere a origem, o consentimento e as versões antes de enviar. Uma pausa
   individual interrompe somente os trabalhos daquele número, inclusive em WABA compartilhada.
+  A sequência pós-24h guarda a WABA do modelo aprovado. A tela usa uma conta daquele
+  grupo para consultar e validar os modelos, e só alcança conversas originadas nessa WABA.
 - A Agenda usa a conversa de origem para confirmações e retornos. Em reserva manual sem
   conversa, `channelAccountId` escolhe o número quando há mais de um. A Agenda guarda
   `manual_channel_account_id` com chave composta pelo negócio. Um agendamento antigo sem

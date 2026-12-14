@@ -86,3 +86,17 @@ Os cenários abaixo estão cobertos em testes automatizados com dados sintético
 - [ ] **Múltiplas conexões (WhatsApp e Instagram):** adicionar 2+ números WhatsApp (na mesma WABA e em WABAs distintas) e 2+ perfis Instagram sem desconectar anteriores; validar reconexão com identidade diferente bloqueada (`IDENTITY_MISMATCH` / `identity_mismatch`), filtro por conexão em Conversas, Tráfego por conexão e pausa individual vs coletiva no Início.
 - [ ] **Os nove ramos prontos:** validar criação e operação em Dentista, Salão de beleza, Estética, Infoprodutor, Consultor ou mentor, Prestador de serviços, Pizzaria, Fast-food e Loja de produtos (pedido na conversa vs link no site).
 - [ ] **App Review da Meta:** manter intacta a conta `revisor@pazo.dev` e o roteiro de 5 passos documentado em [`docs/meta-app-review.md`](meta-app-review.md).
+
+### Pilotos no Worker e D1 locais
+
+Use um D1 descartável e as referências de [provas do plano](produto/execucao/05-provas.md).
+No infoprodutor, entre pelo menu Atendimento e confira a seleção antes de interagir com a lista.
+Troque de atendimento com uma edição pendente, confira o nome do perfil em Conexões e
+revise o número exato antes de ativar. Em Follow-up, use duas contas empresariais com
+um modelo aprovado de mesmo nome e idioma. Confirme que o número escolhido determina a
+consulta de modelos e que a sequência volta a abrir com o alcance gravado.
+
+Separe no resultado as ações verificadas no navegador com o Worker local, as exercitadas
+com provedores simulados e as que ainda dependem de uma conta externa. Para converter
+dados antigos, use a [auditoria de transição](runbooks/d1-migration.md#diagnóstico-de-uma-transição-possivelmente-já-executada)
+em cópias verificadas.

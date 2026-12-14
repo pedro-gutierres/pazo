@@ -27,10 +27,17 @@ export {
   type FollowupStep,
 };
 
+export type FollowupConfig = {
+  steps: FollowupStep[];
+  stages: Stage[];
+  destinations?: Array<{ id: number; label: string }>;
+  channelAccountId?: number | null;
+};
+
 export type FollowupScreenState = {
   enabled: boolean;
   toggling: boolean;
-  config: { steps: FollowupStep[]; stages: Stage[] } | null;
+  config: FollowupConfig | null;
   templates?: FollowupTemplate[];
   loadingTemplates: boolean;
   saving: boolean;
@@ -41,6 +48,7 @@ export type FollowupScreenState = {
 export type FollowupScreenActions = {
   onToggleModule: (enabled: boolean) => void;
   onAddStep: () => void;
+  onDestination?: (id: number | null) => void;
   onLoadTemplates: () => void;
   onSave: () => void;
   onRefreshAudit: () => void;
@@ -60,6 +68,9 @@ export function FollowupScreen({
   state: FollowupScreenState;
   actions: FollowupScreenActions;
 }) {
+  const needsDestination = state.config?.steps.some(
+    (step) => step.message_mode === 'meta_template',
+  );
   return (
     <>
       <section id="followupModuleCard" class={panel} aria-labelledby="followupModuleHeading">
@@ -104,12 +115,36 @@ export function FollowupScreen({
             <Button
               id="followupLoadTemplates"
               class={secondaryButton}
-              disabled={state.loadingTemplates}
+              disabled={state.loadingTemplates || !state.config?.channelAccountId}
               onClick={actions.onLoadTemplates}
             >
               Carregar modelos aprovados pela Meta
             </Button>
           </div>
+          {Boolean(state.config?.destinations?.length || needsDestination) && (
+            <label class="grid gap-2 text-sm">
+              WhatsApp para modelos aprovados
+              <select
+                id="followupDestination"
+                class="pz-control"
+                value={String(state.config?.channelAccountId ?? '')}
+                disabled={state.saving}
+                onChange={(event) =>
+                  actions.onDestination?.(Number(event.currentTarget.value) || null)
+                }
+              >
+                <option value="">Escolher WhatsApp</option>
+                {state.config?.destinations?.map(({ id, label }) => (
+                  <option key={id} value={String(id)}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <span class={hint}>
+                Após 24h, a sequência usa apenas os números da conta empresarial escolhida.
+              </span>
+            </label>
+          )}
           <form
             id="followupConfigForm"
             class="flex flex-col gap-3"
@@ -138,7 +173,13 @@ export function FollowupScreen({
               >
                 Adicionar passo
               </Button>
-              <Button type="submit" variant="primary" disabled={state.saving}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  state.saving || Boolean(needsDestination && !state.config?.channelAccountId)
+                }
+              >
                 Salvar sequência
               </Button>
             </div>

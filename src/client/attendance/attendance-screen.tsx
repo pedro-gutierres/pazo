@@ -540,6 +540,7 @@ export function AttendanceScreen({
           {state.quotesAttendance && <QuotesAttendanceSection onSaved={actions.onOrdersSaved} />}
           {state.offers?.view && actions.onOffersChange && actions.onOffersSave && (
             <AttendanceOffersForm
+              key={state.profiles?.activeId}
               view={state.offers.view}
               active={state.offers.active}
               onChange={actions.onOffersChange}

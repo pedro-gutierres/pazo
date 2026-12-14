@@ -11,3 +11,9 @@ export const channelAccountIdParam = v.pipe(
   v.integer('Conexão inválida.'),
   v.minValue(1, 'Conexão inválida.'),
 );
+
+export interface ManagedConnectionBinding {
+  attendanceId: string | null;
+  profileName: string | null;
+  bindingRevision: number | null;
+}

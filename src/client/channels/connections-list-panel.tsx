@@ -1,3 +1,4 @@
+import type { ManagedConnectionBinding } from '../../channels/core/connection-contract';
 import { pz } from '../../shared/pz-classes';
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
@@ -13,8 +14,9 @@ export type ManagedConnectionItem = {
   connectionVersion: number;
   aiEnabled: boolean;
   aiVersion: number;
-  attendanceId: string | null;
-  attendanceName?: string | null;
+  attendanceId: ManagedConnectionBinding['attendanceId'];
+  profileName?: ManagedConnectionBinding['profileName'];
+  bindingRevision?: ManagedConnectionBinding['bindingRevision'];
 };
 
 export type ConnectionsListActions = {
@@ -124,7 +126,7 @@ function ChannelGroup({
                 </div>
                 <span class="text-[13px] text-pz-muted">
                   Atendimento:{' '}
-                  {item.attendanceName ||
+                  {item.profileName ||
                     (item.attendanceId ? 'Personalizado' : 'Ainda sem atendimento')}
                 </span>
               </div>

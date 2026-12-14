@@ -117,12 +117,19 @@ test('Conexões mostra cartões de WhatsApp e Instagram, oculta integrações in
     assert.equal(dom.document.getElementById('connectionsIntegrationsHeading'), null);
     assert.equal(dom.document.getElementById('whatsappConnectionDetail'), null);
 
-    dom.document.getElementById('btnOpenWhatsappConnection')!.click();
+    const waBtn = dom.document.getElementById('btnOpenWhatsappConnection')!;
+    const igBtn = dom.document.getElementById('btnOpenInstagramConnection')!;
+    assert.equal(waBtn.getAttribute('aria-label'), 'Conectar WhatsApp');
+    assert.equal(igBtn.getAttribute('aria-label'), 'Gerenciar Instagram');
+
+    waBtn.click();
     assert.equal(selected, 'whatsapp');
+    assert.equal(waBtn.getAttribute('aria-label'), 'Fechar detalhes do WhatsApp');
     assert.ok(dom.document.getElementById('whatsappConnectionDetail'));
 
-    dom.document.getElementById('btnOpenInstagramConnection')!.click();
+    igBtn.click();
     assert.equal(selected, 'instagram');
+    assert.equal(igBtn.getAttribute('aria-label'), 'Fechar detalhes do Instagram');
     assert.ok(dom.document.getElementById('instagramConnectionDetail'));
     assert.equal(dom.document.getElementById('whatsappConnectionDetail'), null);
   } finally {

@@ -28,11 +28,12 @@ function resolvedConnectionSnapshot(conn: ResolvedChannelConnection): unknown[] 
       wa.generation,
       wa.access_token_enc,
       wa.ai_version,
-      wa.display_phone,
-      wa.verified_name,
+      conn.storedLabel.username,
+      conn.storedLabel.displayName,
       wa.diagnosed_at,
       wa.health_status,
       wa.waba_id,
+      conn.storedLabel.metadataJson,
     ];
   }
   const ig = conn.instagram;
@@ -46,6 +47,7 @@ function resolvedConnectionSnapshot(conn: ResolvedChannelConnection): unknown[] 
     null,
     'unknown',
     null,
+    ig.metadata_json,
   ];
 }
 

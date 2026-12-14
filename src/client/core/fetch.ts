@@ -1,7 +1,7 @@
 import { accountOverviewPath } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
 import { clearAllPendingEdits } from './pending-edits';
-import { clearWorkspaceMemory } from './state';
+import { clearWorkspaceMemory, currentAccess } from './state';
 
 export type ApiFetchInit = RequestInit & {
   /** Slug do negócio capturado pela tela ao abrir (evita confiar na última seleção mutável). */
@@ -52,21 +52,20 @@ export class ApiError extends Error {
  * Trata revogação de acesso em aba aberta: limpa memória e volta ao portal permitido,
  * sem confundir com indisponibilidade transitória (5xx ou erro de rede).
  */
-export function handleRevokedResponse(status: number, code?: string) {
-  if (revocationRedirecting) return;
-  if (status === 401 && code === 'TEAM_ACCESS_REVOKED') {
-    revocationRedirecting = true;
-    clearAllPendingEdits();
-    clearWorkspaceMemory();
-    location.href = '/login';
-    return;
-  }
-  if (status === 403 && code === 'WORKSPACE_ACCESS_REVOKED') {
-    revocationRedirecting = true;
-    clearAllPendingEdits();
-    clearWorkspaceMemory();
-    location.href = accountOverviewPath(dashboardContext.userSlug);
-  }
+export function handleRevokedResponse(status: number, code?: string, workspaceCheck = false) {
+  if (revocationRedirecting) return true;
+  const teamRevoked = status === 401 && code === 'TEAM_ACCESS_REVOKED';
+  const workspaceRevoked =
+    status === 403 &&
+    (code === 'WORKSPACE_ACCESS_REVOKED' ||
+      (workspaceCheck && dashboardContext.portal?.kind === 'team' && code === 'ACCESS_DENIED'));
+  if (!teamRevoked && !workspaceRevoked) return false;
+  revocationRedirecting = true;
+  clearAllPendingEdits();
+  clearWorkspaceMemory();
+  currentAccess.value = null;
+  location.href = teamRevoked ? '/login' : accountOverviewPath(dashboardContext.userSlug);
+  return true;
 }
 
 /** Chama a API do painel e devolve o JSON tipado pelo contrato de resposta do domínio. */

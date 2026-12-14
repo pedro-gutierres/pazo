@@ -25,7 +25,7 @@ test('T29/T30 UI · Conexões, Onde atende e Início exibem controles individuai
             aiEnabled: true,
             aiVersion: 1,
             attendanceId: 'default',
-            attendanceName: 'Formação',
+            profileName: 'Formação',
           },
           {
             id: 2,
@@ -38,7 +38,7 @@ test('T29/T30 UI · Conexões, Onde atende e Início exibem controles individuai
             aiEnabled: false,
             aiVersion: 1,
             attendanceId: 'avancado',
-            attendanceName: 'Avançado',
+            profileName: 'Avançado',
           },
           {
             id: 3,

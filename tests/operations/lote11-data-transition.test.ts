@@ -32,6 +32,7 @@ function buildLegacySnapshot(legacyPath: string) {
     CREATE TABLE agenda_attendance (
       tenant_id TEXT PRIMARY KEY,
       service_ids_json TEXT NOT NULL,
+      delay_tolerance TEXT,
       allow_catalog_actions INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL DEFAULT '2026-12-01T10:00:00.000Z'
     );
@@ -69,8 +70,8 @@ test('T36 · Transição local preserva vínculos, divide Consultivo divergente,
       (20, 't-consult', 'whatsapp', '5511000020', 'connected'),
       (21, 't-consult', 'instagram', '17841400021', 'connected'),
       (30, 't-store', 'whatsapp', '5511000030', 'connected');
-    INSERT INTO agenda_attendance (tenant_id, service_ids_json, allow_catalog_actions)
-      VALUES ('t-agenda', '["srv-corte"]', 0);
+    INSERT INTO agenda_attendance (tenant_id, service_ids_json, delay_tolerance, allow_catalog_actions)
+      VALUES ('t-agenda', '["srv-corte"]', '10 minutos', 0);
     INSERT INTO store_attendance (tenant_id, featured_products_json, allow_catalog_actions)
       VALUES ('t-store', '[{"id":"prod-a"}]', 1);
     INSERT INTO consultive_channel_rules (tenant_id, channel, rule_id, allow_catalog_actions) VALUES
@@ -108,6 +109,24 @@ test('T36 · Transição local preserva vínculos, divide Consultivo divergente,
 
   // Idempotência: rodar de novo não falha nem duplica linhas.
   target.sqlite.exec(transitionSql);
+  // Uma edição fora da projeção impede reutilizar o recorte de conversão como reparo.
+  target.sqlite.exec(
+    "UPDATE agenda_attendance SET delay_tolerance='20 minutos' WHERE tenant_id='t-agenda'",
+  );
+  assert.throws(() => target.sqlite.exec(transitionSql), /CHECK constraint failed/);
+  assert.equal(target.sqlite.isTransaction, false);
+  assert.equal(
+    target.sqlite
+      .prepare("SELECT delay_tolerance FROM agenda_attendance WHERE tenant_id='t-agenda'")
+      .get()?.delay_tolerance,
+    '20 minutos',
+  );
+  target.sqlite.exec(
+    "UPDATE agenda_attendance SET delay_tolerance='10 minutos' WHERE tenant_id='t-agenda'",
+  );
+  target.sqlite.exec(
+    'DROP VIEW temp.transition_issues; DROP VIEW temp.transition_consultive; DROP TABLE temp.transition_guard',
+  );
   target.sqlite.exec('DETACH DATABASE anterior;');
 
   // Perfis criados: 3 padrões + 1 instagram-migrated no Consultivo divergente.
@@ -152,6 +171,13 @@ test('T36 · Transição local preserva vínculos, divide Consultivo divergente,
       ['default', 'rule-wa', 0],
       ['instagram-migrated', 'rule-ig', 1],
     ],
+  );
+
+  assert.equal(
+    target.sqlite
+      .prepare("SELECT delay_tolerance FROM agenda_attendance WHERE tenant_id='t-agenda'")
+      .get()?.delay_tolerance,
+    '10 minutos',
   );
 
   // Digitação migrada apenas para o número exato (10).
@@ -216,3 +242,53 @@ test('T36 · Dados históricos ambíguos abortam a transição com segurança se
   );
   assert.deepEqual(target.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });
+
+for (const channel of ['whatsapp', 'instagram'] as const) {
+  for (const other of ['missing', 'null', 'same-rule'] as const) {
+    test(`T36 · Consultivo preserva a seleção de ${channel} com configuração vizinha ${other}`, (t) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pazo-t36-pair-'));
+      const legacyPath = path.join(dir, 'anterior.sqlite');
+      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+      const legacy = buildLegacySnapshot(legacyPath);
+      const opposite = channel === 'whatsapp' ? 'instagram' : 'whatsapp';
+      legacy.exec(`
+        INSERT INTO channel_accounts (id, tenant_id, channel, external_account_id) VALUES
+          (11, 'consult', 'whatsapp', '111'), (12, 'consult', 'instagram', '222');
+      `);
+      const insert = legacy.prepare(
+        "INSERT INTO consultive_channel_rules(tenant_id, channel, rule_id, allow_catalog_actions) VALUES ('consult', ?, ?, ?)",
+      );
+      insert.run(channel, 'rule', 1);
+      if (other !== 'missing') insert.run(opposite, other === 'same-rule' ? 'rule' : null, 0);
+      legacy.close();
+      const target = new MockD1Database();
+      t.after(() => target.sqlite.close());
+      target.applyMigrations(path.resolve('migrations'));
+      target.sqlite.exec(`
+        INSERT INTO tenants (id, slug, name, preset_id) VALUES ('consult', 'consult', 'Consultivo', 'consultive_leads');
+        INSERT INTO channel_accounts (id, tenant_id, channel, external_account_id) VALUES
+          (11, 'consult', 'whatsapp', '111'), (12, 'consult', 'instagram', '222');
+        INSERT INTO rules (id, tenant_id, name, steps_json)
+          VALUES ('rule', 'consult', 'Regra', '{"qualification_questions":[],"attendance_mode":"chat"}');
+      `);
+      target.sqlite.prepare('ATTACH DATABASE ? AS anterior').run(legacyPath);
+      target.sqlite.exec(transitionSql);
+      target.sqlite.exec(transitionSql);
+      const actual = target.sqlite
+        .prepare(`
+        SELECT a.channel, r.rule_id, COALESCE(r.allow_catalog_actions,0) AS allowed
+        FROM channel_accounts a
+        JOIN attendance_bindings b ON b.channel_account_id = a.id AND b.tenant_id = a.tenant_id
+        LEFT JOIN consultive_attendance_rules r USING (tenant_id, attendance_id)
+      `)
+        .all();
+      assert.deepEqual(
+        Object.fromEntries(
+          actual.map(({ channel, rule_id, allowed }) => [String(channel), [rule_id, allowed]]),
+        ),
+        { [channel]: ['rule', 1], [opposite]: [other === 'same-rule' ? 'rule' : null, 0] },
+      );
+      assert.deepEqual(target.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+    });
+  }
+}

@@ -8,15 +8,20 @@ import { catalogApi } from '../catalog/catalog-api';
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { registerPendingEdit } from '../core/pending-edits';
-import { currentAccess } from '../core/state';
+import { activeAttendanceContext, currentAccess } from '../core/state';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
+import { refreshAttendanceSimulation } from '../simulation/simulation-hooks';
 import { ruleWorkspace } from '../rules/rules-api';
 import { loadAttendancePreferences } from './attendance-preferences';
 import type { AttendanceOffersView } from './attendance-offers-form';
 
 const endpoint = '/api/attendance/selection';
-let loaded: { workspace: string; vertical: 'agenda' | 'store'; view: AttendanceOffersView } | null =
-  null;
+let loaded: {
+  workspace: string;
+  attendanceId: string;
+  vertical: 'agenda' | 'store';
+  view: AttendanceOffersView;
+} | null = null;
 let loadError: { workspace: string; message: string } | null = null;
 let sequence = 0;
 
@@ -26,13 +31,32 @@ export function attendanceOffersVertical() {
 }
 
 export function attendanceOffersView() {
-  return loaded?.workspace === ruleWorkspace() && loaded.vertical === attendanceOffersVertical()
+  return loaded?.workspace === ruleWorkspace() &&
+    loaded.vertical === attendanceOffersVertical() &&
+    loaded.attendanceId === activeAttendanceContext.value?.profileId
     ? loaded.view
     : null;
 }
 
 export function attendanceOffersError() {
   return loadError?.workspace === ruleWorkspace() ? loadError.message : '';
+}
+
+function syncSimulationSelection(attendanceId: string, selection: AttendanceSelection) {
+  const context = activeAttendanceContext.value;
+  if (context?.workspace !== ruleWorkspace() || context.profileId !== attendanceId) return;
+  const selected = selection.vertical === 'agenda' ? selection.service_ids : selection.products;
+  activeAttendanceContext.value = {
+    ...context,
+    selectionRevision: selection.updated_at,
+    ready:
+      selected.length > 0 &&
+      selected.every((item) => {
+        const id = typeof item === 'string' ? item : item.id;
+        return loaded?.view.offers.some((offer) => offer.id === id);
+      }),
+  };
+  refreshAttendanceSimulation();
 }
 
 function fetchSelection(
@@ -54,10 +78,9 @@ function fetchSelection(
   );
 }
 
-let activeOffersAttendanceId = 'default';
-
-export async function loadAttendanceOffers(attendanceId = activeOffersAttendanceId) {
-  activeOffersAttendanceId = attendanceId || 'default';
+export async function loadAttendanceOffers(
+  attendanceId = activeAttendanceContext.value?.profileId ?? 'default',
+) {
   const vertical = attendanceOffersVertical();
   if (!vertical) {
     if (currentAccess.value?.vertical === 'orders' || currentAccess.value?.vertical === 'quotes') {
@@ -71,14 +94,17 @@ export async function loadAttendanceOffers(attendanceId = activeOffersAttendance
     sequence === revision &&
     ruleWorkspace() === workspace &&
     attendanceOffersVertical() === vertical;
+  if (attendanceOffersView()?.dirty || attendanceOffersView()?.saving) return;
+  loaded = null;
   loadError = null;
+  refreshAttendanceControls();
   try {
     const [{ selection }, { items }] = await Promise.all([
-      fetchSelection(workspace, activeOffersAttendanceId),
+      fetchSelection(workspace, attendanceId),
       catalogApi.list(workspace),
     ]);
     if (!current()) return;
-    if (selection && selection.vertical !== vertical) return;
+    if (selection && selection.vertical !== vertical) throw new Error('Seleção incompatível.');
     const matchesVertical = (item: (typeof items)[number]) =>
       vertical === 'agenda'
         ? !item.kind || item.kind === 'service'
@@ -91,6 +117,7 @@ export async function loadAttendanceOffers(attendanceId = activeOffersAttendance
     const common = { updated_at: null, allow_catalog_actions: false };
     loaded = {
       workspace,
+      attendanceId,
       vertical,
       view: {
         selection:
@@ -107,6 +134,7 @@ export async function loadAttendanceOffers(attendanceId = activeOffersAttendance
         dirty: false,
       },
     };
+    syncSimulationSelection(attendanceId, loaded.view.selection);
   } catch {
     if (current())
       loadError = {
@@ -131,14 +159,14 @@ export function changeAttendanceOffers(selection: AttendanceSelection) {
 export async function saveAttendanceOffers(): Promise<boolean> {
   const view = attendanceOffersView();
   if (!view || view.saving || !view.dirty) return false;
-  const workspace = ruleWorkspace();
+  const { workspace, attendanceId } = loaded!;
   view.saving = true;
   refreshAttendanceControls();
   try {
     const draft = view.selection;
     const result = await saveWithImpact(
       () => attendanceOffersView() === view && view.selection === draft,
-      (impactId) => fetchSelection(workspace, activeOffersAttendanceId, { ...draft, impactId }),
+      (impactId) => fetchSelection(workspace, attendanceId, { ...draft, impactId }),
     );
     const selection = result?.selection;
     if (attendanceOffersView() !== view || !selection) return false;
@@ -147,6 +175,7 @@ export async function saveAttendanceOffers(): Promise<boolean> {
       dirty: false,
       error: '',
     });
+    syncSimulationSelection(attendanceId, selection);
     await loadOnboarding();
     if (attendanceOffersView() === view) await loadAttendancePreferences();
     if (attendanceOffersView() === view)
@@ -167,6 +196,7 @@ registerPendingEdit({
   screenKey: 'atendimento',
   sectionLabel: 'Ofertas do atendimento',
   workspaceSlug: ruleWorkspace(),
+  guardTabChange: true,
   isDirty: () => Boolean(attendanceOffersView()?.dirty),
   isSaving: () => Boolean(attendanceOffersView()?.saving),
   save: () => saveAttendanceOffers(),

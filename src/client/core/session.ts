@@ -34,10 +34,8 @@ export async function loadCurrentUser() {
       stopPolling();
       clearAllPendingEdits();
       clearWorkspaceMemory();
-      if (res.status === 403 && errData?.code) {
-        handleRevokedResponse(res.status, errData.code);
-        return false;
-      }
+      if (handleRevokedResponse(res.status, errData?.code, Boolean(workspaceSlug))) return false;
+      if (res.status === 403 && errData?.code) return false;
       window.location.href = '/login';
       return false;
     }
@@ -91,6 +89,13 @@ export async function init() {
     void loadOnboarding({ background: true });
     if (document.body.dataset.view === 'agenda') void agendaHooks.loadAppointments();
   }, 30000);
+  if (dashboardContext.portal?.kind === 'team') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || !currentUser.value) return;
+      if (isWorkspaceSelected()) void loadOnboarding({ background: true });
+      else void loadCurrentUser();
+    });
+  }
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) void loadCurrentUser();
   });

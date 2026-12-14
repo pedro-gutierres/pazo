@@ -4,7 +4,8 @@ import {
   pauseAttendanceSimulation,
 } from '../simulation/simulation-hooks';
 import { loadBusinessConfig } from '../business/business-page';
-import { attendanceOffersVertical, loadAttendanceOffers } from '../attendance/attendance-offers';
+import { loadAttendanceProfiles } from '../attendance/attendance-profiles-state';
+import { attendanceOffersVertical } from '../attendance/attendance-offers';
 import { loadRuleChannels } from '../attendance/attendance-channel-form';
 import {
   loadOnboarding,
@@ -241,7 +242,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
           .then(() =>
             Promise.all([
               loadRuleChannels(Boolean(attendanceOffersVertical())),
-              loadAttendanceOffers(),
+              loadAttendanceProfiles(),
               simulation,
             ]),
           )
@@ -255,6 +256,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
         .then(() =>
           Promise.all([
             rulesLoaded,
+            loadAttendanceProfiles(),
             previousView !== 'atendimento' ? loadRuleChannels(false) : undefined,
           ]),
         )

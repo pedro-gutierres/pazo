@@ -991,7 +991,7 @@ textarea {
     display: inline-grid;
   }
   .pz-dashboard-content>[data-dashboard-view]:not(#viewChat) {
-    padding: 22px 20px 32px!important;
+    padding: 22px 20px calc(82px + env(safe-area-inset-bottom, 0px))!important;
   }
   .pz-card {
     padding: 20px;
@@ -1002,7 +1002,7 @@ textarea {
     font-size: 14px;
   }
   .pz-dashboard-content>[data-dashboard-view]:not(#viewChat) {
-    padding: 20px 14px 28px!important;
+    padding: 20px 14px calc(82px + env(safe-area-inset-bottom, 0px))!important;
   }
   .pz-card {
     padding: 20px;
@@ -1020,7 +1020,12 @@ textarea {
     transition: none!important;
   }
 }
-[class~="hidden"] {
+@media (max-width: 639.98px) {
+  [class~="hidden"][class~="sm:inline"] {
+    display: none!important;
+  }
+}
+[class~="hidden"]:not([class~="sm:inline"]) {
   display: none!important;
 }
 .pz-password-field {
