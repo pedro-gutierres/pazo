@@ -1,3 +1,5 @@
+import type { DispatchContext } from './dispatcher';
+import { requireWorkspaceAuth } from './route-auth';
 import {
   visibleConversationForTenant,
   customerStatusBody,
@@ -41,6 +43,26 @@ function parseAccountIdParam(raw: string | null): number | undefined {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+export const conversationPath = /^\/api\/channels\/([a-z][a-z0-9_-]*)\/conversations(?:\/(.*))?$/;
+export async function handleConversationRoutes({
+  request,
+  env,
+  url,
+  portal,
+  ctx,
+}: DispatchContext) {
+  const match = url.pathname.match(conversationPath);
+  if (!match?.[1]) return null;
+  const { tenant, access, user } = await requireWorkspaceAuth(request, env, portal);
+  return handleChannelConversationApi(
+    request,
+    env,
+    tenant.id,
+    match[1],
+    match[2]?.split('/').filter(Boolean) ?? [],
+    { actor: user, ...access.modules, ctx },
+  );
+}
 export async function handleChannelConversationApi(
   request: Request,
   env: Env,

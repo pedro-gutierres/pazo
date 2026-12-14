@@ -1,3 +1,5 @@
+import { encryptSecret } from '../../src/integrations/integration-crypto';
+import { fakeIntegrationFetch, integrationFixture } from '../helpers/integration-fetch';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -241,6 +243,13 @@ test('Contrato do dispatcher: isola rotas main-only do portal de equipe e rejeit
   const names = ROUTE_TABLE.map((r) => r.name);
   for (const expected of [
     'admin_main_only',
+    'support',
+    'billing',
+    'simulation',
+    'onboarding',
+    'conversations',
+    'crm',
+    'tracking',
     'register_main_only',
     'agenda',
     'catalog',
@@ -427,4 +436,159 @@ test('Respostas HTML das páginas críticas enviam CSP estrita (sem unsafe-inlin
       `${pagePath}: Permissions-Policy ausente`,
     );
   }
+});
+
+test('Portal de equipe separa operação, administração e titular por endpoint', async (t) => {
+  const db = new MockD1Database();
+  t.after(() => db.sqlite.close());
+  db.applyMigrations(MIGRATIONS_DIR);
+  const env = createEnv(db, {
+    MP_CLIENT_ID: 'app',
+    MP_CLIENT_SECRET: 'teste',
+    MP_WEBHOOK_SECRET: 'teste',
+    MP_PLATFORM_ID: 'pazo',
+  });
+  await seedOwnerAndTeam(db);
+  db.sqlite.exec(`
+ INSERT INTO users(tenant_id,id,slug,email,password_hash,name,role) VALUES('ws-main',2,'u-member','member@pazo.test','hash','Ana','user');
+ INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm','team-alpha',2,'member',1);
+ INSERT INTO business_addons(tenant_id,addon) VALUES('ws-main','crm');
+ INSERT INTO orders(id,tenant_id,order_number,status,total_cents,subtotal_cents,payment_method) VALUES('o1','ws-main',1,'awaiting_payment',4590,4590,'link');
+ INSERT INTO quotes(id,tenant_id,quote_number,service_name,status) VALUES('q1','ws-main',1,'Arte','waiting');
+ INSERT INTO charges(id,tenant_id,subject_type,subject_id,subject_name,status) VALUES('c1','ws-main','order','o1','Pedido','informed');
+ INSERT INTO business_people(id,tenant_id,name,active) VALUES(1,'ws-main','Bia',1);
+ INSERT INTO appointments(professional_id,id,tenant_id,contact_name,service_name,scheduled_at,ends_at,status) VALUES(1,1,'ws-main','Ana','Corte',datetime('now','-8 hours'),datetime('now','-7 hours'),'scheduled');
+ `);
+  const now = Date.now();
+  db.sqlite
+    .prepare(`INSERT INTO integration_connections(tenant_id,provider,external_account_id,status,access_token_enc,refresh_token_enc,token_expires_at,created_at,updated_at)
+ VALUES('ws-main','mercadopago','3916312280','connected',?,?,?,?,?)`)
+    .run(
+      await encryptSecret('teste', env),
+      await encryptSecret('teste', env),
+      now + 3600000,
+      now,
+      now,
+    );
+  const fake = fakeIntegrationFetch([
+    {
+      method: 'POST',
+      url: 'https://api.mercadopago.com/v1/orders',
+      respond: integrationFixture('mercadopago', 'order-created'),
+    },
+  ]);
+  t.mock.method(globalThis, 'fetch', fake.fetch);
+  const token = await createSessionToken(
+    {
+      userId: 2,
+      teamId: 'team-alpha',
+      tenantId: 'ws-main',
+      email: 'member@pazo.test',
+      name: 'Ana',
+      role: 'user',
+      sessionVersion: 1,
+    },
+    env.AUTH_SECRET,
+  );
+  const preset = (id: string) =>
+    db.sqlite.prepare("UPDATE tenants SET preset_id=? WHERE id='ws-main'").run(id);
+  async function check(method: string, route: string, status = 200, body?: object) {
+    const response = await worker.fetch(
+      new Request('https://alpha.pazo.dev/api/' + route, {
+        method,
+        headers: {
+          Cookie: 'auth_session=' + token,
+          'X-Requested-With': 'Pazo',
+          'Content-Type': 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+      env,
+    );
+    const result = await response.json();
+    assert.equal(response.status, status, method + ' ' + route + ' ' + JSON.stringify(result));
+    return result;
+  }
+  await t.test('Pedidos', async () => {
+    preset('orders_menu');
+    await check('GET', 'orders');
+    await check('GET', 'orders/zones');
+    const created = (await check('POST', 'orders', 201, {
+      fulfillment_type: 'pickup',
+      payment_method: 'cash',
+      items: [{ name: 'Pizza', quantity: 1, unit_price_cents: 4590 }],
+    })) as { order: { id: string } };
+    await check('PATCH', 'orders/' + created.order.id + '/status', 200, { status: 'preparing' });
+  });
+  await t.test('Cobranças', async () => {
+    preset('orders_menu');
+    await check('GET', 'payments/charges');
+    await check('POST', 'payments/charges', 200, { id: 'c1', confirm: false });
+    await check('POST', 'payments/link', 200, { subject_type: 'order', subject_id: 'o1' });
+    fake.assertDone();
+  });
+  await t.test('Orçamentos', async () => {
+    preset('quotes_services');
+    await check('GET', 'quotes');
+    await check('PATCH', 'quotes/q1', 200, { action: 'decline', reason: 'Indisponível' });
+  });
+  await t.test('Agenda', async () => {
+    preset('agenda_services');
+    await check('GET', 'appointments/attendance');
+    await check('GET', 'agenda/blocks');
+    await check('DELETE', 'agenda/blocks', 403);
+    await check('POST', 'appointments/attendance', 200, { id: 1, outcome: 'no_show' });
+    await check('GET', 'workspace/crm/pipeline');
+    await check('GET', 'onboarding');
+  });
+  await t.test('Gestão', async () => {
+    preset('orders_menu');
+    await check('PUT', 'orders/attendance', 403);
+    for (const collection of ['orders/options', 'orders/zones']) {
+      await check('POST', collection, 403);
+      await check('PATCH', collection + '/z1', 403);
+      await check('PATCH', collection + '/status', 403);
+      await check('DELETE', collection + '/z1', 403);
+    }
+    preset('quotes_services');
+    await check('PUT', 'quotes/attendance', 403);
+    preset('agenda_services');
+    for (const path of [
+      'appointments/run-confirmations',
+      'onboarding/agenda',
+      'catalog',
+      'owner-questions/q1/answer',
+      'agenda/blocks',
+      'attendance/simulation',
+      'workspaces',
+    ])
+      await check('POST', path, 403);
+    for (const path of [
+      'workspace/home',
+      'workspace/settings',
+      'billing/summary',
+      'catalog',
+      'rules',
+      'business/config',
+      'workspace/followup/config',
+      'workspace/tracking',
+      'workspace/webhooks',
+      'business/profile',
+      'channels/whatsapp/status',
+      'billing',
+    ])
+      await check('GET', path, 403);
+    for (const path of ['workspace/crm/stages', 'workspace/crm/lost-reasons'])
+      await check('PUT', path, 403);
+    db.sqlite.exec("UPDATE team_members SET role='admin' WHERE id='tm'");
+    await check('GET', 'workspace/settings');
+    for (const path of ['workspace/rebuild', 'workspace/grow', 'workspaces'])
+      await check('POST', path, 403);
+    await check('GET', 'billing/summary', 403);
+    preset('orders_menu');
+    assert.equal(
+      ((await check('GET', 'appointments/attendance', 403)) as { code: string }).code,
+      'MODULE_DISABLED',
+    );
+  });
 });

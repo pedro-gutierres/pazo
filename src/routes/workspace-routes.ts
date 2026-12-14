@@ -1,8 +1,6 @@
 import {
-  authenticateAccount,
   getWorkspaceDetails,
   growWorkspace,
-  isSuperAdminAuthorized,
   listUserWorkspaces,
   updateWorkspace,
   workspaceGrowBody,
@@ -14,13 +12,10 @@ import { reviewAccountActivation, toggleAccountActivation } from '../app/attenda
 import { createBusinessFromNiche, rebuildBusinessFromNiche } from '../app/business-creation';
 import { creationBody } from '../app/business-creation-contract';
 import { loadWorkspaceHome } from '../app/workspace-home';
-import { requireSession } from '../app/workspace-session';
+import { requireAccountAuth, requireWorkspaceManager, requireBillingOwner } from './route-auth';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
-import { workspaceCrmRoutes } from './crm-routes';
-import { handleTrackingRoutes } from './tracking-routes';
-
 const WORKSPACE_BODY_LIMIT = 32 * 1024;
 const noStore = { 'cache-control': 'no-store' };
 
@@ -29,18 +24,14 @@ export async function handleWorkspaceRoutes(
   env: Env,
   url: URL,
   portal?: RequestPortalContext,
-  ctx?: ExecutionContext,
 ): Promise<Response | null> {
   const path = url.pathname;
   if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
   const method = request.method;
   try {
     if (path === '/api/workspaces') {
-      const account = await authenticateAccount(request, env, portal);
+      const account = await requireAccountAuth(request, env, portal);
       const { user } = account;
-      if (isSuperAdminAuthorized(user.email, user.role, env)) {
-        return jsonResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
-      }
       if (method === 'GET') {
         const workspaces = await listUserWorkspaces(env.DB, user.id, account.portal);
         return jsonResponse({ workspaces, userSlug: user.slug });
@@ -58,20 +49,10 @@ export async function handleWorkspaceRoutes(
       return jsonResponse({ error: 'Método não permitido.' }, 405);
     }
 
-    const context = await requireSession(request, env, portal);
-    const crm = await workspaceCrmRoutes(
-      request,
-      env,
-      url,
-      context.tenant,
-      context.canManageWorkspace,
-      { id: context.user.id, name: context.user.name || 'Equipe' },
-      ctx,
-    );
-    if (crm) return crm;
-    if (!context.canManageWorkspace) {
-      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
-    }
+    const context =
+      path === '/api/workspace/rebuild' || path === '/api/workspace/grow'
+        ? await requireBillingOwner(request, env, portal)
+        : await requireWorkspaceManager(request, env, portal);
     const { tenant, user } = context;
     if (path === '/api/workspace/rebuild') {
       if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
@@ -95,8 +76,6 @@ export async function handleWorkspaceRoutes(
         noStore,
       );
     }
-    const tracking = await handleTrackingRoutes(request, env, path, tenant);
-    if (tracking) return tracking;
     if (path === '/api/workspace/settings') {
       if (method === 'GET')
         return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));

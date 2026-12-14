@@ -6,7 +6,13 @@ import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account-routes';
-import { preflightApi } from './api-preflight';
+import { handleBillingRoutes } from './billing-routes';
+import { conversationPath, handleConversationRoutes } from './conversations-routes';
+import { workspaceCrmRoutes } from './crm-routes';
+import { handleOnboardingRoutes } from './onboarding-routes';
+import { handleAttendanceSimulationRoute } from './simulation-routes';
+import { handleSupportRoutes } from './support-routes';
+import { handleTrackingRoutes } from './tracking-routes';
 import { handleAttendanceProfilesRoutes } from './attendance-profiles-routes';
 import { handleAttendanceSelectionRoutes } from './attendance-selection-routes';
 import { handleAgendaRoutes } from './agenda-routes';
@@ -94,19 +100,51 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   route('overview', 'main_and_team', prefix('/api/overview'), (c) =>
     handleOverviewRoutes(c.request, c.env, c.url, c.portal),
   ),
+  route('support', 'main_and_team', prefix('/api/support'), (c) =>
+    handleSupportRoutes(c.request, c.env, c.url, c.ctx, c.portal),
+  ),
+  route('billing', 'main_and_team', prefix('/api/billing'), handleBillingRoutes),
+  route(
+    'simulation',
+    'main_and_team',
+    exact('/api/attendance/simulation'),
+    handleAttendanceSimulationRoute,
+  ),
+  route('onboarding', 'main_and_team', prefix('/api/onboarding'), handleOnboardingRoutes),
+  route(
+    'conversations',
+    'main_and_team',
+    (url) => conversationPath.test(url.pathname),
+    handleConversationRoutes,
+  ),
+  route(
+    'crm',
+    'main_and_team',
+    (url) =>
+      isPathOrPrefix(url.pathname, '/api/workspace/crm') ||
+      isPathOrPrefix(url.pathname, '/api/workspace/followup'),
+    workspaceCrmRoutes,
+  ),
+  route(
+    'tracking',
+    'main_and_team',
+    (url) =>
+      isPathOrPrefix(url.pathname, '/api/workspace/tracking') ||
+      isPathOrPrefix(url.pathname, '/api/workspace/webhooks'),
+    handleTrackingRoutes,
+  ),
   route(
     'workspaces',
     'main_and_team',
-    (url) =>
-      isPathOrPrefix(url.pathname, '/api/workspaces') ||
-      isPathOrPrefix(url.pathname, '/api/workspace'),
-    (c) => handleWorkspaceRoutes(c.request, c.env, c.url, c.portal, c.ctx),
-  ),
-  route(
-    'preflight_api',
-    'main_and_team',
-    (url) => url.pathname.startsWith('/api/'),
-    (c) => preflightApi(c.request, c.env, c.url, c.ctx, c.portal),
+    exact(
+      '/api/workspaces',
+      '/api/workspace/rebuild',
+      '/api/workspace/grow',
+      '/api/workspace/home',
+      '/api/workspace/settings',
+      '/api/workspace/operational',
+    ),
+    (c) => handleWorkspaceRoutes(c.request, c.env, c.url, c.portal),
   ),
   route(
     'pages',

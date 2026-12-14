@@ -244,8 +244,7 @@ export async function loadAppointments() {
       showToast('Este período tem agendamentos demais para mostrar todos de uma vez.', 'amber');
     drawAll();
     void refreshAttendance(true);
-    if (currentUser.value?.canManageWorkspace && document.body.dataset.view === 'agenda')
-      await loadAgendaBlocks();
+    if (document.body.dataset.view === 'agenda') await loadAgendaBlocks();
     if (typeof applyCommercialLocks === 'function') applyCommercialLocks();
   } catch (error) {
     reportError('Erro ao carregar agenda:', error);

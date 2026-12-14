@@ -1,4 +1,5 @@
-import { parseWorkspaceModules } from '../account';
+import { requireWorkspaceAuth, requireWorkspaceManager, assertModuleEnabled } from './route-auth';
+import type { DispatchContext } from './dispatcher';
 import {
   conversationCrmBody,
   conversionKey,
@@ -19,7 +20,7 @@ import {
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { logError } from '../shared/log';
-import type { Env, Tenant } from '../shared/types';
+import type { Env } from '../shared/types';
 
 const crmBodyLimit = 32 * 1024;
 const followupBodyLimit = 64 * 1024;
@@ -49,15 +50,7 @@ function disabled() {
   return jsonResponse({ error: 'Módulo desativado.', code: 'MODULE_DISABLED' }, 403);
 }
 
-export async function workspaceCrmRoutes(
-  request: Request,
-  env: Env,
-  url: URL,
-  tenant: Tenant,
-  canManage: boolean,
-  _actor: Actor,
-  _ctx?: ExecutionContext,
-) {
+export async function workspaceCrmRoutes({ request, env, url, portal }: DispatchContext) {
   const path = url.pathname;
   const crm = [
     '/api/workspace/crm/pipeline',
@@ -71,12 +64,14 @@ export async function workspaceCrmRoutes(
   ];
   const isCrm = crm.includes(path);
   if (!isCrm && !followup.includes(path)) return null;
-  if (path !== crm[0] && !canManage) {
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
-  }
-  const modules = parseWorkspaceModules(tenant);
-  if (isCrm ? !modules.crm : !modules.followup) return disabled();
-
+  const {
+    tenant,
+    access: { modules },
+  } =
+    path === crm[0] && request.method === 'GET'
+      ? await requireWorkspaceAuth(request, env, portal)
+      : await requireWorkspaceManager(request, env, portal);
+  assertModuleEnabled(isCrm ? modules.crm : modules.followup, 'Módulo desativado.');
   try {
     if (path === crm[0] && request.method === 'GET') {
       return jsonResponse(

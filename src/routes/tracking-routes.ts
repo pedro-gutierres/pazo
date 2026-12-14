@@ -1,4 +1,5 @@
-import { parseWorkspaceModules } from '../account';
+import { requireWorkspaceManager, assertModuleEnabled } from './route-auth';
+import type { DispatchContext } from './dispatcher';
 import {
   capiTestBody,
   getTrackingState,
@@ -15,29 +16,22 @@ import {
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { logError } from '../shared/log';
-import type { Env, Tenant } from '../shared/types';
-
 const trackingBodyLimit = 64 * 1024;
 
-function disabled() {
-  return jsonResponse(
-    { error: 'O módulo de tráfego está desativado.', code: 'MODULE_DISABLED' },
-    403,
-  );
-}
-
-export async function handleTrackingRoutes(
-  request: Request,
-  env: Env,
-  pathname: string,
-  tenant: Tenant,
-) {
+export async function handleTrackingRoutes({
+  request,
+  env,
+  url: { pathname },
+  portal,
+}: DispatchContext) {
+  const { tenant, access } = await requireWorkspaceManager(request, env, portal);
   const method = request.method;
   const webhookRoute = pathname.match(/^\/api\/workspace\/webhooks(?:\/([\w-]+)(\/test)?)?$/);
   const configRoute = pathname === '/api/workspace/tracking';
   const capiTest = pathname === '/api/workspace/tracking/capi-test';
   if (!configRoute && !capiTest && !webhookRoute) return null;
-  if (!webhookRoute && !parseWorkspaceModules(tenant).tracking) return disabled();
+  if (!webhookRoute)
+    assertModuleEnabled(access.modules.tracking, 'O módulo de tráfego está desativado.');
 
   try {
     if (configRoute && method === 'GET') {

@@ -1,29 +1,24 @@
-import {
-  readSimulationInput,
-  runAttendanceSimulation,
-  type SimulationBusiness,
-  type SimulationHooks,
-} from '../attendance';
+import { requireWorkspaceManager } from './route-auth';
+import { readSimulationInput, runAttendanceSimulation } from '../attendance';
 import { assistantResponse } from '../shared/assistant-http';
 import { AppError } from '../shared/errors';
 import { logError } from '../shared/log';
-import type { Env } from '../shared/types';
-
-export async function handleAttendanceSimulationRoute(
-  request: Request,
-  env: Env,
-  business: SimulationBusiness,
-  hooks: SimulationHooks = {},
-): Promise<Response> {
-  if (!business.canManageWorkspace) {
-    return assistantResponse({ error: 'Acesso permitido apenas ao administrador.' }, 403);
-  }
+import type { DispatchContext } from './dispatcher';
+import { registeredAttendance } from '../app/attendance-registration';
+import { resolveSimulationProfile } from '../app/connection-impact';
+import { simulatedOnlinePayment } from '../app/online-payments';
+export async function handleAttendanceSimulationRoute({ request, env, portal }: DispatchContext) {
+  const business = await requireWorkspaceManager(request, env, portal);
   if (request.method !== 'POST') {
     return assistantResponse({ error: 'Método não permitido.' }, 405);
   }
   try {
     const input = await readSimulationInput(request);
-    const result = await runAttendanceSimulation(env, business, input, hooks);
+    const result = await runAttendanceSimulation(env, business, input, {
+      resolveRegistered: registeredAttendance,
+      resolveOnlinePayment: simulatedOnlinePayment,
+      resolveProfile: resolveSimulationProfile,
+    });
     return assistantResponse(result);
   } catch (error) {
     if (error instanceof AppError) throw error;

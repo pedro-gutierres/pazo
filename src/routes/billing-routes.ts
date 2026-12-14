@@ -1,20 +1,17 @@
+import { requireBillingOwner } from './route-auth';
 import { billingActionBody, getBillingSummary, runBillingAction } from '../billing';
 import { jsonResponse, readJsonBody } from '../shared/http';
-import type { Env, Tenant } from '../shared/types';
-
+import type { DispatchContext } from './dispatcher';
 const noStore = { 'Cache-Control': 'no-store' };
 
-export async function handleBillingRoutes(
-  request: Request,
-  env: Env,
-  tenant: Tenant,
-  canManageBilling: boolean,
-  userId?: number,
-): Promise<Response> {
-  if (!canManageBilling) {
-    return jsonResponse({ error: 'Apenas o titular pode acessar o Plano.' }, 403);
-  }
-  const url = new URL(request.url);
+export async function handleBillingRoutes({
+  request,
+  env,
+  url,
+  portal,
+}: DispatchContext): Promise<Response> {
+  const { tenant, user } = await requireBillingOwner(request, env, portal);
+  const userId = tenant.owner_user_id ?? user.id;
   const path = url.pathname;
 
   if (path === '/api/billing' && request.method === 'GET') {

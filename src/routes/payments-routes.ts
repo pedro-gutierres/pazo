@@ -1,7 +1,7 @@
 import type { RequestPortalContext } from '../account';
 import { sendPaymentLink } from '../app/online-payments';
 import { settleChargeSubject } from '../app/payments-settlement';
-import { requireSession } from '../app/workspace-session';
+import { requireWorkspaceAuth } from './route-auth';
 import {
   chargeResolutionBody,
   listPendingCharges,
@@ -22,12 +22,12 @@ export async function handlePaymentsRoutes(
 ) {
   if (url.pathname === '/api/payments/link') {
     if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    const { tenant } = await requireSession(request, env, portal);
+    const { tenant } = await requireWorkspaceAuth(request, env, portal);
     const body = await readJsonBody(request, paymentLinkBody, chargeBodyLimit);
     return jsonResponse(await sendPaymentLink(env, tenant.id, body));
   }
   if (url.pathname !== '/api/payments/charges') return null;
-  const auth = await requireSession(request, env, portal);
+  const auth = await requireWorkspaceAuth(request, env, portal);
   const { tenant, user } = auth;
   if (request.method === 'GET') {
     return jsonResponse(await listPendingCharges(env.DB, tenant.id));

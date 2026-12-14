@@ -98,6 +98,8 @@ export function BlocksSection({ state, actions }: { state: BlocksState; actions:
         </div>
         <button
           id="btnOpenBlockEditor"
+          data-manage-workspace
+          hidden={locked}
           type="button"
           class={`${pz.secondary} shrink-0`}
           onClick={actions.onOpen}
@@ -108,6 +110,8 @@ export function BlocksSection({ state, actions }: { state: BlocksState; actions:
       </div>
       <details
         id="blockEditor"
+        data-manage-workspace
+        hidden={locked}
         class="group rounded-lg border border-pz-line"
         open={state.open}
         onToggle={(event) => {

@@ -1,4 +1,4 @@
-import { authenticateAccount, isSuperAdminAuthorized } from '../account';
+import { requireAccountAuth } from './route-auth';
 import { authorizeWorkspace } from '../app/workspace-session';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
@@ -29,12 +29,8 @@ export async function handleOverviewRoutes(
   const path = url.pathname;
   if (path !== '/api/overview' && !path.startsWith('/api/overview/')) return null;
   try {
-    const auth = await authenticateAccount(request, env, portal);
+    const auth = await requireAccountAuth(request, env, portal);
     const { user } = auth;
-    if (isSuperAdminAuthorized(user.email, user.role, env)) return denied();
-    if (auth.portal.kind === 'team' && auth.teamRole === 'member') {
-      return jsonResponse({ error: 'Meus negócios está disponível apenas para gestores.' }, 403);
-    }
     if (path === '/api/overview') {
       if (request.method !== 'GET') return wrongMethod();
       const now = Date.now();

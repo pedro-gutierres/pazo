@@ -1,7 +1,7 @@
 import type { RequestPortalContext } from '../account';
 import { refreshCalendarBusyForDay } from '../app/integrations-calendar';
-import { requireSession } from '../app/workspace-session';
-import { canStillOperate } from '../app/workspace-readiness';
+import { requireWorkspaceAuth, requireWorkspaceManager, assertModuleEnabled } from './route-auth';
+import { canStillOperate, loadCommercialAccess } from '../app/workspace-readiness';
 import {
   agendaBlockBody,
   agendaDeleteBody,
@@ -75,8 +75,16 @@ export async function handleAgendaRoutes(
   ctx?: ExecutionContext,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
+  const manage =
+    url.pathname === '/api/appointments/run-confirmations' ||
+    (request.method !== 'GET' &&
+      ['/api/professionals', '/api/agenda/blocks'].includes(url.pathname));
+  const auth = manage
+    ? await requireWorkspaceManager(request, env, portal)
+    : await requireWorkspaceAuth(request, env, portal);
+  if (url.pathname !== '/api/professionals')
+    assertModuleEnabled(auth.access.modules.agenda, 'A Agenda está desativada.');
   if (url.pathname === '/api/professionals') {
-    const auth = await requireSession(request, env, portal);
     const { tenantId } = auth.session;
 
     if (request.method === 'GET') {
@@ -89,8 +97,6 @@ export async function handleAgendaRoutes(
         )) satisfies ProfessionalsListResponse,
       );
     }
-    if (!auth.canManageWorkspace)
-      return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
     if (request.method === 'POST') {
       const body = await readJsonBody(request, createProfessionalBody, agendaBodyLimit);
       return guardRoute(tenantId, request, url, 'Erro ao cadastrar profissional.', async () =>
@@ -113,7 +119,6 @@ export async function handleAgendaRoutes(
   }
 
   if (url.pathname === '/api/appointments') {
-    const auth = await requireSession(request, env, portal);
     const { tenantId } = auth.session;
 
     if (request.method === 'GET') {
@@ -161,7 +166,6 @@ export async function handleAgendaRoutes(
   }
 
   if (url.pathname === '/api/appointments/conflict') {
-    const auth = await requireSession(request, env, portal);
     if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido' }, 405);
     const query = parseAppointmentConflictQuery(url.searchParams);
     await refreshCalendarBusyForDay(env, auth.session.tenantId, query.date, false);
@@ -171,7 +175,6 @@ export async function handleAgendaRoutes(
   }
 
   if (url.pathname === '/api/appointments/attendance') {
-    const auth = await requireSession(request, env, portal);
     if (request.method === 'GET') {
       return jsonResponse(await listPendingAgendaAttendance(env.DB, auth.tenant));
     }
@@ -188,7 +191,13 @@ export async function handleAgendaRoutes(
   }
 
   if (url.pathname === '/api/appointments/run-confirmations' && request.method === 'POST') {
-    const auth = await requireSession(request, env, portal);
+    if (!(await loadCommercialAccess(env.DB, auth.tenant)).can_operate)
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Ative o atendimento automático para enviar confirmações.',
+      );
+
     const { tenantId } = auth.session;
     return guardRoute(tenantId, request, url, 'Erro ao disparar confirmações.', async () =>
       jsonResponse({
@@ -199,29 +208,16 @@ export async function handleAgendaRoutes(
   }
 
   if (url.pathname === '/api/agenda/blocks') {
-    const auth = await requireSession(request, env, portal);
     if (request.method === 'GET') {
       return jsonResponse(await listAgendaBlocks(env.DB, auth.tenant.id));
     }
     if (request.method === 'DELETE') {
-      if (!auth.canManageWorkspace || auth.tenant.active !== 1) {
-        return jsonResponse(
-          { error: 'Inicie a preparação da agenda com o acesso do responsável.' },
-          403,
-        );
-      }
       const body = await readJsonBody(request, agendaDeleteBody, agendaBodyLimit);
       return jsonResponse(
         await removeAgendaBlock(env.DB, auth.tenant, auth.canManageWorkspace, body.id),
       );
     }
     if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    if (!auth.canManageWorkspace || auth.tenant.active !== 1) {
-      return jsonResponse(
-        { error: 'Inicie a preparação da agenda com o acesso do responsável.' },
-        403,
-      );
-    }
     const body = await readJsonBody(request, agendaBlockBody, agendaBodyLimit);
     return jsonResponse(
       await createAgendaBlock(env.DB, auth.tenant, auth.canManageWorkspace, body),

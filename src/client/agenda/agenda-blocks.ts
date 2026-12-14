@@ -38,9 +38,7 @@ function pickProfessional(list: { id: number }[]) {
 
 function locked() {
   const access = currentAccess.value;
-  return (
-    access !== null && (!access.modules?.agenda || currentUser.value?.canManageWorkspace !== true)
-  );
+  return !access?.modules?.agenda || currentUser.value?.canManageWorkspace !== true;
 }
 
 const actions: BlocksActions = {

@@ -703,8 +703,31 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     200,
   );
 
+  const memberOverview = await worker.fetch(
+    new Request('https://grupo-alpha.pazo.dev/api/overview', {
+      headers: { cookie: atendenteCookie },
+    }),
+    env,
+  );
+  assert.equal(memberOverview.status, 200);
+  const scoped = (await memberOverview.json()) as {
+    workspaces: unknown[];
+    pool: unknown;
+    can_manage_billing: boolean;
+  };
+  assert.deepEqual(scoped.workspaces, []);
+  assert.equal(scoped.pool, null);
+  assert.equal(scoped.can_manage_billing, false);
+  const quota = await worker.fetch(
+    new Request('https://grupo-alpha.pazo.dev/api/overview/workspaces/' + wsA1.slug + '/quota', {
+      method: 'PATCH',
+      headers: { cookie: atendenteCookie, 'X-Requested-With': 'Pazo' },
+    }),
+    env,
+  );
+  assert.equal(quota.status, 403);
+
   for (const blockedPath of [
-    '/api/overview',
     '/api/workspace/followup/config',
     '/api/rules',
     '/api/catalog',

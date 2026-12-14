@@ -756,6 +756,8 @@ test('Seção de bloqueios troca o término de um dia para vários, trava sem pe
     draw({ solo: true, locked: true });
     assert.equal(field('blockProfessionalField').hidden, true);
     assert.equal(field('blockDate').disabled, true);
+    assert.equal(field('btnOpenBlockEditor').hidden, true);
+    assert.equal(field('blockEditor').hidden, true);
     assert.match(container.querySelector('#agendaBlocksList')!.textContent!, /2030/);
   } finally {
     cleanup();

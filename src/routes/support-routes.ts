@@ -1,4 +1,5 @@
-import { authenticateAccount, isSuperAdminAuthorized, type RequestPortalContext } from '../account';
+import { requireAccountAuth } from './route-auth';
+import type { RequestPortalContext } from '../account';
 import { assistantResponse, readAssistantBody } from '../shared/assistant-http';
 import { AppError } from '../shared/errors';
 import { logError } from '../shared/log';
@@ -17,11 +18,7 @@ export async function handleSupportRoutes(
   portal?: RequestPortalContext,
 ): Promise<Response> {
   try {
-    const account = await authenticateAccount(request, env, portal);
-    if (isSuperAdminAuthorized(account.user.email, account.user.role, env)) {
-      return assistantResponse({ error: 'Acesso exclusivo à administração da plataforma.' }, 403);
-    }
-
+    const account = await requireAccountAuth(request, env, portal);
     const userId = account.user.id;
     if (request.method === 'GET') {
       const cursor = url.searchParams.get('before');

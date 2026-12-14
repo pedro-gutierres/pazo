@@ -133,12 +133,7 @@ function DashboardShell({
               <section
                 id="agendaBlocksSection"
                 ref={dashboardRefs.agendaBlocksSection}
-                data-manage-workspace
-                class={cx(
-                  'pz-root font-pz text-pz-ink flex flex-col gap-4 p-4 sm:p-5',
-                  pz.panel,
-                  !canManage && 'hidden',
-                )}
+                class={cx('pz-root font-pz text-pz-ink flex flex-col gap-4 p-4 sm:p-5', pz.panel)}
                 aria-labelledby="agendaBlocksHeading"
               ></section>
 

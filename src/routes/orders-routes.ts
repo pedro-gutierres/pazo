@@ -12,8 +12,6 @@ import {
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
 } from '../app/orders';
-import { requireSession } from '../app/workspace-session';
-import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import {
   deliveryZoneBody,
@@ -25,21 +23,10 @@ import {
   type OrderStatus,
 } from '../shared/orders-contract';
 import { businessVerticals } from '../shared/business-presets';
-import type { Env, Tenant } from '../shared/types';
+import type { Env } from '../shared/types';
+import { assertModuleEnabled, requireWorkspaceAuth, requireWorkspaceManager } from './route-auth';
 
 const BODY_LIMIT = 64 * 1024;
-
-function ensureOrdersEnabled(tenant: Tenant) {
-  if (!businessVerticals(tenant).includes('orders')) {
-    throw new AppError(403, undefined, 'Pedidos não está ativo neste negócio.');
-  }
-}
-
-function ensureManager(canManage: boolean) {
-  if (!canManage) {
-    throw new AppError(403, undefined, 'Acesso exclusivo à administração do negócio.');
-  }
-}
 
 export async function handleOrdersRoutes(
   request: Request,
@@ -50,16 +37,28 @@ export async function handleOrdersRoutes(
   const path = url.pathname;
   if (path !== '/api/orders' && !path.startsWith('/api/orders/')) return null;
 
-  const { tenant, user, canManageWorkspace } = await requireSession(request, env, portal);
-  ensureOrdersEnabled(tenant);
   const method = request.method;
-
+  const zoneMatch = path.match(/^\/api\/orders\/zones\/([a-zA-Z0-9_-]{1,80})$/);
+  const optMatch = path.match(/^\/api\/orders\/options\/([a-zA-Z0-9_-]{1,80})$/);
+  // Uma região ou opção com ID "status" continua sendo configuração.
+  const statusMatch =
+    zoneMatch || optMatch ? null : path.match(/^\/api\/orders\/([a-zA-Z0-9_-]{1,80})\/status$/);
+  const operational =
+    (path === '/api/orders' && (method === 'GET' || method === 'POST')) ||
+    (statusMatch && method === 'PATCH') ||
+    (path === '/api/orders/zones' && method === 'GET');
+  const { tenant, user } = operational
+    ? await requireWorkspaceAuth(request, env, portal)
+    : await requireWorkspaceManager(request, env, portal);
+  assertModuleEnabled(
+    businessVerticals(tenant).includes('orders'),
+    'Pedidos não está ativo neste negócio.',
+  );
   if (path === '/api/orders/attendance') {
     if (method === 'GET') {
       return jsonResponse(await getOrdersAttendanceState(env.DB, tenant.id, tenant.niche_template));
     }
     if (method === 'PUT') {
-      ensureManager(canManageWorkspace);
       const body = await readJsonBody(request, ordersAttendanceBody, BODY_LIMIT);
       const attendance = await saveOrdersAttendanceConfig(env.DB, tenant.id, body);
       return jsonResponse({ attendance });
@@ -72,16 +71,13 @@ export async function handleOrdersRoutes(
       return jsonResponse({ zones: await listOrdersDeliveryZones(env.DB, tenant.id) });
     }
     if (method === 'POST') {
-      ensureManager(canManageWorkspace);
       const body = await readJsonBody(request, deliveryZoneBody, BODY_LIMIT);
       return jsonResponse({ zone: await saveOrdersDeliveryZone(env.DB, tenant.id, body) }, 201);
     }
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
 
-  const zoneMatch = path.match(/^\/api\/orders\/zones\/([a-zA-Z0-9_-]{1,80})$/);
   if (zoneMatch) {
-    ensureManager(canManageWorkspace);
     const zoneId = zoneMatch[1]!;
     if (method === 'PATCH') {
       const body = await readJsonBody(request, deliveryZoneBody, BODY_LIMIT);
@@ -99,16 +95,13 @@ export async function handleOrdersRoutes(
       return jsonResponse({ groups: await listMenuOptionGroups(env.DB, tenant.id, itemId) });
     }
     if (method === 'POST') {
-      ensureManager(canManageWorkspace);
       const body = await readJsonBody(request, optionGroupBody, BODY_LIMIT);
       return jsonResponse({ group: await saveMenuOptionGroup(env.DB, tenant.id, body) }, 201);
     }
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
 
-  const optMatch = path.match(/^\/api\/orders\/options\/([a-zA-Z0-9_-]{1,80})$/);
   if (optMatch) {
-    ensureManager(canManageWorkspace);
     const groupId = optMatch[1]!;
     if (method === 'PATCH') {
       const body = await readJsonBody(request, optionGroupBody, BODY_LIMIT);
@@ -120,7 +113,6 @@ export async function handleOrdersRoutes(
     return jsonResponse({ error: 'Método não permitido.' }, 405);
   }
 
-  const statusMatch = path.match(/^\/api\/orders\/([a-zA-Z0-9_-]{1,80})\/status$/);
   if (statusMatch) {
     if (method !== 'PATCH') return jsonResponse({ error: 'Método não permitido.' }, 405);
     const body = await readJsonBody(request, orderStatusBody, BODY_LIMIT);

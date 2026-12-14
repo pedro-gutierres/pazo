@@ -5,12 +5,11 @@ import {
   listWorkspaceQuotes,
   saveQuotesAttendanceConfig,
 } from '../app/quotes';
-import { requireSession } from '../app/workspace-session';
 import { businessVerticals } from '../shared/business-presets';
-import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { quoteActionBody, quotesAttendanceBody } from '../shared/quotes-contract';
 import type { Env } from '../shared/types';
+import { assertModuleEnabled, requireWorkspaceAuth, requireWorkspaceManager } from './route-auth';
 
 const BODY_LIMIT = 32 * 1024;
 
@@ -23,10 +22,14 @@ export async function handleQuotesRoutes(
   const path = url.pathname;
   if (path !== '/api/quotes' && !path.startsWith('/api/quotes/')) return null;
 
-  const { tenant, canManageWorkspace } = await requireSession(request, env, portal);
-  if (!businessVerticals(tenant).includes('quotes')) {
-    throw new AppError(403, undefined, 'Este negócio não trabalha com orçamentos.');
-  }
+  const { tenant } =
+    path === '/api/quotes/attendance'
+      ? await requireWorkspaceManager(request, env, portal)
+      : await requireWorkspaceAuth(request, env, portal);
+  assertModuleEnabled(
+    businessVerticals(tenant).includes('quotes'),
+    'Este negócio não trabalha com orçamentos.',
+  );
   const method = request.method;
 
   if (path === '/api/quotes') {
@@ -37,9 +40,6 @@ export async function handleQuotesRoutes(
   if (path === '/api/quotes/attendance') {
     if (method === 'GET') return jsonResponse(await getQuotesAttendanceState(env.DB, tenant.id));
     if (method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    if (!canManageWorkspace) {
-      throw new AppError(403, undefined, 'Acesso exclusivo à administração do negócio.');
-    }
     const body = await readJsonBody(request, quotesAttendanceBody, BODY_LIMIT);
     return jsonResponse({ attendance: await saveQuotesAttendanceConfig(env.DB, tenant.id, body) });
   }
