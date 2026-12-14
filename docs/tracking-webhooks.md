@@ -1,6 +1,6 @@
 # Webhooks de saída
 
-O Pazo envia um `POST` JSON ao destino HTTPS configurado no workspace. Cadastre os eventos na tela **Tráfego & Integrações**.
+O Pazo envia um `POST` JSON ao destino HTTPS configurado no negócio. Cadastre os eventos na tela **Conexões → Avançado**.
 
 ```json
 {

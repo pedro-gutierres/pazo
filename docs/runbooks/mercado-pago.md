@@ -88,11 +88,6 @@ API de Orders direto, com nova tentativa e chave de idempotência.
    "Novos", "Pago pelo Mercado Pago" e o aviso na conversa.
 5. Link (Orçamentos/Agenda): pagar logado como comprador de teste, com saldo ou cartão de teste.
 
-## Testes pendentes
+## Observação sobre Pix em sandbox
 
-- [x] Pix **vencido**: pedido cancelado e "O Pix venceu" na conversa (Pedido #9, Forneria, 09/12/2026).
-- [x] Pix **real** de R$ 1,00 confirmado de ponta a ponta em 09/12/2026 (Pedido #17, Forneria,
-      conta real conectada): Pix gerado, pago pelo banco, aviso recebido, pedido em "Novos" e
-      confirmação ao cliente em menos de 1 minuto.
-- Com vendedor de teste, o Pix direto volta 402 `failed` ("The following transactions failed"),
-  mesmo com `first_name` APRO e e-mail de comprador de teste. Teste com conta real e valor baixo.
+- Com vendedor de teste, o Pix direto retorna 402 `failed` ("The following transactions failed"), mesmo com `first_name` `APRO` e e-mail de comprador de teste. Para validar Pix direto de ponta a ponta, use conta real com valor baixo; para validar Checkout Pro em sandbox, use link de pagamento (Orçamentos ou sinal da Agenda).

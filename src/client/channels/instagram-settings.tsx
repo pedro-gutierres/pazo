@@ -43,7 +43,9 @@ export function InstagramSettings({ state, onConnect, onDisconnect }: Props) {
           {state.notice}
         </p>
       </div>
-      <p class={pz.hint}>Após conectar uma conta, veja os requisitos e ative a IA em Ativação.</p>
+      <p class={pz.hint}>
+        Após conectar uma conta, veja os requisitos e ative a IA em Atendimento.
+      </p>
       <div
         id="settingsInstagramChoice"
         class="flex flex-col gap-3 border-t border-pz-line pt-4"

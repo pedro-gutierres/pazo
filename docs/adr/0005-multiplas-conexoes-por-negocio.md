@@ -18,7 +18,7 @@ Negócios com múltiplas frentes comerciais (por exemplo, infoprodutores com mai
    - `loadConversationConnection` (negócio e conversa, com conta e versão esperadas opcionais) sempre respeitando a origem da conversa;
    - `listConnectionSummaries` (negócio autorizado e escopo de visualização) sem credenciais e omitindo campos administrativos para operadores.
 3. **Unicidade de mensagem por conta:** Substituir `wa_message_id TEXT UNIQUE` global em `messages` pelo índice único parcial `idx_messages_wa_account` em `(channel_account_id, wa_message_id) WHERE wa_message_id IS NOT NULL`, preservando `idx_messages_external` e impedindo colisões entre contas distintas sem permitir duplicidade na mesma conta.
-4. **Exclusividade externa preservada e liberação concluída (Lote 09):** Manter `idx_connected_channel_account` (uma conta externa ativa pertence a um único negócio) de forma permanente. Após a conclusão e validação dos lotes 06 a 08 (T17–T27), `idx_connected_workspace_channel` foi removido do schema consolidado no lote 09 e substituído pelo índice de busca não único `idx_channel_accounts_workspace_channel_status` em `(tenant_id, channel, status)`, liberando múltiplas conexões simultâneas por negócio com transição local ensaiada em [`docs/runbooks/d1-updates/multiconnection-01-schema-transition.sql`](../runbooks/d1-updates/multiconnection-01-schema-transition.sql).
+4. **Exclusividade externa preservada:** Manter `idx_connected_channel_account` (uma conta externa ativa pertence a um único negócio) de forma permanente. `idx_connected_workspace_channel` foi substituído no schema consolidado pelo índice de busca não único `idx_channel_accounts_workspace_channel_status` em `(tenant_id, channel, status)`, liberando múltiplas conexões simultâneas por negócio.
 
 ## Consequências
 
@@ -29,7 +29,6 @@ Negócios com múltiplas frentes comerciais (por exemplo, infoprodutores com mai
 
 ### Negativas / Trade-offs
 - Todo consumidor que grava ou consulta mensagens, conversas ou automações precisa carregar explicitamente a conta ou a conversa de origem.
-- Durante os lotes 06 a 08, testes de cardinalidade multi-conta usam cópia descartável do schema sem `idx_connected_workspace_channel` até a liberação do lote 09.
 
 ## Alternativas Consideradas
 - **Remover `idx_connected_workspace_channel` imediatamente:** descartada porque consumidores de perfis de atendimento, follow-up, agenda, coexistência e tráfego ainda seriam migrados nos lotes 07 e 08, gerando risco de envio ambíguo.

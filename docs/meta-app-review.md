@@ -1,6 +1,6 @@
 # Homologação e App Review da Meta
 
-Configuração, homologação e App Review do WhatsApp e do Instagram na Meta. O checklist funcional de homologação fica em [homologacao.md](homologacao.md).
+Configuração e App Review do WhatsApp e do Instagram na Meta. Itens externos ainda não testados ficam em [homologacao.md](homologacao.md).
 
 ## WhatsApp: homologação e liberação
 
@@ -186,20 +186,11 @@ Se a Página já tinha sido compartilhada numa conexão anterior, a tela da Meta
 mostra como "já compartilhada" e não deixa marcá-la de novo; ela continua
 atribuída ao app até o cliente remover a integração nas configurações do negócio.
 
-**Pendências antes do lançamento:**
+**Observações operacionais:**
 
-- **Configuração compatível com o Instagram.** Criar no caso de uso de Login
-  Unificado uma configuração nova compatível com o Login do Instagram e gravar o ID
-  em `META_IG_CONFIG_ID`. O ID `4819205925068128` (com Página) vai para
-  `META_IG_PAGE_CONFIG_ID`.
-- **App Review.** Para clientes sem papel no app, incluir acesso avançado a
-  `public_profile`, `pages_show_list` e `pages_read_engagement` no envio do
-  Instagram, junto com `instagram_basic`, `instagram_manage_messages` e
-  `instagram_manage_events`. A `pages_read_engagement` também precisa estar na
-  configuração com Página (`META_IG_PAGE_CONFIG_ID`).
-- **Mensagens perdidas.** DMs que chegaram durante a falha podem ser consultadas
-  em `GET /{ig-user-id}/conversations?fields=messages{id,created_time,from,to,message}`
-  com o token do usuário do sistema, mas a API pode não devolver as mais antigas.
+- **Configuração separada de login:** manter `META_IG_CONFIG_ID` (login do Instagram, sem Página) e `META_IG_PAGE_CONFIG_ID` (`4819205925068128`, login pelo Facebook com Página e `pages_read_engagement`).
+- **Acesso avançado para clientes sem papel no app:** requer `public_profile`, `pages_show_list`, `pages_read_engagement`, `instagram_basic`, `instagram_manage_messages` e `instagram_manage_events`.
+- **Mensagens perdidas durante indisponibilidade:** podem ser consultadas em `GET /{ig-user-id}/conversations?fields=messages{id,created_time,from,to,message}` com o token do usuário do sistema (a API pode não devolver as mais antigas).
 
 ## Avisos de conversão (CAPI de mensagens)
 
@@ -231,18 +222,11 @@ clique levam `page_id` de `WA_LAB_PAGE_ID` (Página PAZO); sem ele, a Meta recus
   `whatsapp_business_manage_events` ou `instagram_manage_events`; sem ela, mostra
   "Reconecte".
 
-**Pendências na Meta antes do App Review:**
+**Requisitos de acesso na Meta (App Review enviado em 13/12/2026):**
 
-1. Incluir `whatsapp_business_manage_events` na configuração do Embedded Signup
-   (`META_EMBEDDED_CONFIG_ID`) e reconectar o WhatsApp de teste.
-2. Pedir acesso avançado a `whatsapp_business_manage_events` (no caso de uso do
-   WhatsApp). Segundo a Meta, quem já tem acesso avançado a
-   `whatsapp_business_messaging` é aprovado automaticamente; o mesmo vale para
-   `instagram_manage_events` com `instagram_manage_messages`.
-3. Pedir o **Marketing API Access Tier** com **Full Access**, exigido para a CAPI de
-   mensagens nos dois canais. Requisito: 500 chamadas com sucesso à Marketing API
-   nos últimos 15 dias, com menos de 10% de erro (chamadas feitas por quem tem papel
-   no app contam). Acompanhar a contagem no painel do app antes de pedir.
+1. `whatsapp_business_manage_events` incluída na configuração do Embedded Signup (`META_EMBEDDED_CONFIG_ID`) com acesso avançado.
+2. `instagram_manage_events` com acesso avançado.
+3. **Marketing API Access Tier** com **Full Access** (exige 500 chamadas bem-sucedidas à Marketing API nos últimos 15 dias com menos de 10% de erro).
 
 [Guia da Meta: Conversions API for Business Messaging](https://developers.facebook.com/docs/marketing-api/conversions-api/business-messaging)
 
@@ -265,19 +249,10 @@ clique levam `page_id` de `WA_LAB_PAGE_ID` (Página PAZO); sem ele, a Meta recus
 
 **Passo 2 — Receber e responder mensagem (`instagram_manage_messages`)**
 
-> **Registro histórico (01/12/2026):** o vídeo do Instagram já foi gravado com este roteiro e aguarda envio, depois da análise das permissões de WhatsApp. A rota `/api/channels/instagram/inject-test` foi usada só num deploy temporário e nunca entrou no Git; ela não existe no código nem em produção. Para regravar, será preciso recriá-la ou usar uma DM real.
->
-> Nota: com o app em Standard Access, webhooks reais não chegam durante o desenvolvimento.
-> A gravação demonstra o fluxo completo usando a rota de teste `/inject-test`.
-
-1. Abrir uma segunda janela/aba com @palice.z logado no Instagram (mostrar a DM enviada)
-2. No console do navegador em `pazo.dev`, injetar a mensagem:
-   ```
-   fetch('/api/channels/instagram/inject-test', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sender_username:'palice.z',text:'Olá, gostaria de agendar uma consulta'})}).then(r=>r.json()).then(console.log)
-   ```
-3. Mostrar a conversa aparecer automaticamente em **Conversas → Instagram** no Pazo
-4. Clicar na conversa, digitar uma resposta e clicar **Enviar**
-5. Mostrar a resposta chegando no Instagram de @palice.z
+1. Abrir uma segunda janela/aba com @palice.z logado no Instagram e enviar uma DM para a conta conectada
+2. Mostrar a conversa aparecer automaticamente em **Conversas → Instagram** no Pazo e a resposta automática da IA (em até ~30 s)
+3. Clicar na conversa, digitar uma resposta manual e clicar **Enviar**, mostrando a resposta chegando no Instagram de @palice.z
+4. Apagar uma mensagem no Instagram e mostrar ela virar `"Mensagem apagada pelo cliente"` em **Conversas**
 
 **Passo 3 — Evento de rastreamento (`instagram_manage_events`)**
 
