@@ -13,7 +13,7 @@ import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
 import { createBusinessFromNiche, createBusinessForPreset } from '../../src/app/business-creation';
 import { accountOverview } from '../../src/app/overview-repo';
 import { loadWorkspaceHome } from '../../src/app/workspace-home';
-import { getTenantById } from '../../src/app/tenant';
+import { getTenantById } from '../../src/app/tenant-repo';
 import {
   cleanNicheAnswers,
   creationNicheQuestions,

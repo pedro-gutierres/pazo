@@ -91,6 +91,7 @@ export {
   type SimulationBusiness,
 } from './simulation';
 export type { SimulationHooks } from './simulation-ai';
+export type { SimulationAction } from './simulation-contract';
 export { attendanceTestedSql, productRequestsSql } from './simulation-repo';
 export { readSimulationInput } from './simulation-upload';
 export {

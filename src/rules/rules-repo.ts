@@ -14,7 +14,11 @@ import {
   unlinkRuleFromProfilesStatement,
 } from './consultive-channel-repo';
 import { attendanceFormKind, type RuleSummary, type ResolvedRule } from './contract';
-import { RuleInputError, validateRuleBehavior, validateRuleDefinition } from './validation';
+import {
+  RuleInputError,
+  validateRuleBehavior,
+  validateRuleDefinition,
+} from './rule-validation-contract';
 
 type RuleRow = Omit<RuleSummary, 'kind'> & {
   steps_json: string;

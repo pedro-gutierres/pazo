@@ -1,9 +1,8 @@
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
 import { resolvePortalHost, type RequestPortalContext } from '../account';
-import { portalNotFoundResponse } from './portal-errors';
 import { AppError } from '../shared/errors';
-import { htmlResponse, jsonResponse } from '../shared/http';
+import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account-routes';
@@ -206,6 +205,19 @@ export async function dispatchRequest(
     }
     throw error;
   }
+}
+
+function portalNotFoundResponse(url: URL, portalKind: 'main' | 'team'): Response {
+  if (url.pathname.startsWith('/api/')) {
+    return jsonResponse({ error: 'Rota indisponível neste portal.' }, 404);
+  }
+  if (portalKind === 'team') {
+    return htmlResponse(
+      '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
+      404,
+    );
+  }
+  return new Response('not found', { status: 404, headers: SECURITY_HEADERS });
 }
 
 async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {

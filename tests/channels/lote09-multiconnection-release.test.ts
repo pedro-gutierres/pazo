@@ -5,7 +5,7 @@ import worker from '../../src/index';
 import { hashPassword } from '../../src/account/auth';
 import { claimChannelInbound, ensureConversation } from '../../src/channels';
 import { loadEffectiveAccountAttendance } from '../../src/app/connection-impact';
-import { getTenantById } from '../../src/app/tenant';
+import { getTenantById } from '../../src/app/tenant-repo';
 import { businessAttendanceId } from '../../src/shared/vertical-contract';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';

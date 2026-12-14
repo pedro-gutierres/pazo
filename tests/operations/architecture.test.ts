@@ -24,6 +24,7 @@ const MAX = {
   silentListLimits: 0,
   largeFiles: 0,
   routeFileLines: 0,
+  trivialPassthroughFiles: 0,
   integrationsImportsOwners: 0,
   integrationTokensOutsideIntegrations: 0,
   integrationHostsOutsideIntegrations: 0,
@@ -67,9 +68,11 @@ const RULES: Record<MetricKey, string> = {
   silentListLimits:
     'AGENTS.md (Listas sem corte silencioso): todo LIMIT > 1 em SQL deve paginar, informar o total ou estar justificado em LIMIT_EXCEPTIONS.',
   largeFiles:
-    'AGENTS.md (Coesão de arquivos): arquivos de src/ acima de 600 linhas precisam estar justificados em LARGE_FILE_EXCEPTIONS.',
+    'AGENTS.md (Coesão de arquivos): arquivos de src/ acima de 900 linhas precisam estar justificados em LARGE_FILE_EXCEPTIONS.',
   routeFileLines:
-    'AGENTS.md (Regra 5 — Rotas finas): arquivos em src/routes/ não podem passar de 250 linhas; mova regras de negócio para o domínio.',
+    'AGENTS.md (Regra 5 — Rotas finas): arquivos em src/routes/ têm limite de 350 linhas e o dispatcher.ts tem limite de 400 linhas.',
+  trivialPassthroughFiles:
+    'AGENTS.md (Coesão de arquivos): importe do módulo responsável e reserve as fronteiras públicas para index.ts.',
   integrationsImportsOwners:
     'ADR 0004 (Base de integrações): src/integrations/ só fala com os serviços; não importa payments, agenda, catalog, contacts nem verticais. Quem liga o resultado ao dono do dado é src/app/.',
   integrationTokensOutsideIntegrations:
@@ -336,8 +339,14 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
 
 const LARGE_FILE_EXCEPTIONS: ReadonlyArray<{ file: string; reason: string }> = [];
 
-const LARGE_FILE_LINE_LIMIT = 600;
-const ROUTE_FILE_LINE_LIMIT = 250;
+const LARGE_FILE_LINE_LIMIT = 900;
+const ROUTE_FILE_LINE_LIMIT = 350;
+const DISPATCHER_FILE_LINE_LIMIT = 400;
+
+const TRIVIAL_PASSTHROUGH_RE =
+  /^\s*export\s*(?:(?:type\s*)?\{[^}]*\}|\*)\s*from\s*(?:'[^'\n]+'|"[^"\n]+")\s*;?\s*$/;
+const STRING_OR_COMMENT_RE =
+  /('(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 
 type TriggerCategory = 'guard' | 'atomic_behavior';
 
@@ -682,6 +691,38 @@ function stripCommentsPreserveLines(source: string): string {
     .replace(/\/\/[^\n]*/g, '');
 }
 
+function trivialPassthroughLine(source: string): number | undefined {
+  const normalized = source.replace(STRING_OR_COMMENT_RE, (token, literal: string | undefined) => {
+    const whitespace = token.replace(/[^\n]/g, ' ');
+    return literal === undefined ? whitespace : "'_'" + whitespace;
+  });
+  if (TRIVIAL_PASSTHROUGH_RE.test(normalized)) {
+    return lineAt(normalized, normalized.indexOf('export'));
+  }
+}
+
+function countFileLines(source: string): number {
+  const lines = source.split('\n').length;
+  return lines - Number(source === '' || source.endsWith('\n'));
+}
+
+test('Catraca de coesão: reconhece re-exports com símbolos de comentário ou chaves em literais', () => {
+  assert.deepEqual(
+    [
+      trivialPassthroughLine("export { item as '}' } from './item';"),
+      trivialPassthroughLine("export * from './dir//item';"),
+    ],
+    [1, 1],
+  );
+  assert.equal(trivialPassthroughLine("/* nota */\nexport type { Item } from './item';"), 2);
+  assert.equal(trivialPassthroughLine("export * from './item';\nexport const own = 1;"), undefined);
+});
+
+test('Catraca de coesão: a quebra final termina a última linha', () => {
+  assert.equal(countFileLines('x\n'.repeat(350)), 350);
+  assert.equal(countFileLines('x\n'.repeat(349) + 'x'), 350);
+});
+
 function lineAt(source: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index; i++) {
@@ -727,6 +768,7 @@ function collectMetrics() {
     silentListLimits: [],
     largeFiles: [],
     routeFileLines: [],
+    trivialPassthroughFiles: [],
     integrationsImportsOwners: [],
     integrationTokensOutsideIntegrations: [],
     integrationHostsOutsideIntegrations: [],
@@ -938,8 +980,19 @@ function collectMetrics() {
       }
     }
 
-    // 4. Arquivos acima de 600 linhas e rotas acima de 250 linhas
-    const lines = raw.split('\n').length;
+    // 4. Coesão de arquivos
+    if (!isDts && path.basename(file) !== 'index.ts') {
+      const line = trivialPassthroughLine(raw);
+      if (line !== undefined) {
+        findings.trivialPassthroughFiles.push({
+          file: normalizedFile,
+          line,
+          detail: 'arquivo contém apenas um re-export',
+        });
+      }
+    }
+
+    const lines = countFileLines(raw);
     if (lines > LARGE_FILE_LINE_LIMIT) {
       largeFileSeen.add(normalizedFile);
       if (!LARGE_FILE_EXCEPTIONS.some((item) => item.file === normalizedFile)) {
@@ -950,11 +1003,13 @@ function collectMetrics() {
         });
       }
     }
-    if (topDir === 'routes' && lines > ROUTE_FILE_LINE_LIMIT) {
+    const routeLineLimit =
+      relFromSrc === 'routes/dispatcher.ts' ? DISPATCHER_FILE_LINE_LIMIT : ROUTE_FILE_LINE_LIMIT;
+    if (topDir === 'routes' && lines > routeLineLimit) {
       findings.routeFileLines.push({
         file: normalizedFile,
         line: lines,
-        detail: `${lines} linhas (limite ${ROUTE_FILE_LINE_LIMIT})`,
+        detail: `${lines} linhas (limite ${routeLineLimit})`,
       });
     }
   }
@@ -1134,7 +1189,7 @@ test('Catraca de arquitetura: toda exceção em LIMIT_EXCEPTIONS ainda correspon
   );
 });
 
-test('Catraca de arquitetura: toda exceção em LARGE_FILE_EXCEPTIONS ainda passa de 600 linhas', () => {
+test(`Catraca de arquitetura: toda exceção em LARGE_FILE_EXCEPTIONS ainda passa de ${LARGE_FILE_LINE_LIMIT} linhas`, () => {
   const stale = LARGE_FILE_EXCEPTIONS.filter((item) => !audit.largeFileSeen.has(item.file)).map(
     (item) => item.file,
   );

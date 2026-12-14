@@ -1,7 +1,0 @@
-export {
-  SIMULATION_ATTACHMENT_ACCEPT,
-  SIMULATION_AUDIO_SECONDS,
-  SIMULATION_MEDIA_HINT,
-  SIMULATION_MEDIA_LIMIT,
-  simulationFileType,
-} from './simulation-contract';

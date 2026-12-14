@@ -13,7 +13,7 @@ import {
   whatsappSignupBody,
   whatsappSignupStartBody,
 } from '../channels';
-import { getTenantById } from '../app/tenant';
+import { getTenantById } from '../app';
 import {
   finishWhatsAppSignup,
   pendingWhatsAppSignup,

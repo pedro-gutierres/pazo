@@ -99,7 +99,7 @@ export {
   refreshAgendaAfterProfessionalChange,
   setScheduleModeIfAvailable,
   validAgendaAvailability,
-} from './readiness';
+} from './readiness-repo';
 export {
   upsertAgendaServiceDetailStatement,
   type AgendaServiceDetailInput,

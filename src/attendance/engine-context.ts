@@ -25,7 +25,7 @@ import type { BotConfig, CatalogItem, Env, ProfessionalRecord } from '../shared/
 import type { NichePack } from '../shared/niche-pack-contract';
 import type { RegisteredAttendance } from '../shared/vertical-contract';
 import type { AttendanceSettings } from './attendance-settings-contract';
-import type { SimulationAction } from './actions';
+import type { SimulationAction } from './simulation-contract';
 import { buildSystemPromptParts } from './prompt';
 import type { QualificationEvidence } from './qualification-repo';
 import { approvedFallback } from './reply-guards';

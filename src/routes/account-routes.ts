@@ -17,7 +17,7 @@ import {
   type RequestPortalContext,
 } from '../account';
 import { loadWorkspaceAccess } from '../app/onboarding';
-import { listAdminOverview } from '../app/tenant';
+import { listAdminOverview } from '../app';
 import { authorizeWorkspace } from '../app/workspace-session';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { logError } from '../shared/log';

@@ -3,7 +3,7 @@ import { catalogReady, catalogSelection, professionalOffersService, serviceIds }
 import { listProfessionals } from '../agenda';
 import type { Tenant } from '../shared/types';
 import { ruleMeeting, type ResolvedRule } from './contract';
-import { RuleInputError } from './validation';
+import { RuleInputError } from './rule-validation-contract';
 
 export async function validateEffectiveRule(
   db: D1Database,

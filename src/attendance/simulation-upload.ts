@@ -7,7 +7,7 @@ import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,
   simulationFileType,
-} from './simulation-media';
+} from './simulation-contract';
 import { redactAssistantText } from './text';
 import {
   ASSISTANT_RESPONSE_HEADERS,
