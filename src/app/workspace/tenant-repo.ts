@@ -1,11 +1,4 @@
-import {
-  activePeopleCountSql,
-  businessAddonsJsonSql,
-  isCrucialConfigComplete,
-  parseBusinessAddons,
-  parseTenantConfig,
-  parseWorkspaceModules,
-} from '../../account';
+import { activePeopleCountSql, businessAddonsJsonSql, parseBusinessAddons } from '../../account';
 import { attendanceSettingsJsonSql } from '../../attendance';
 import { tenantOfferFrom, tenantOfferSelect } from '../../billing';
 import { catalogItemsJsonSql, parseCatalogItems } from '../../catalog';
@@ -13,7 +6,6 @@ import {
   channelSettingsJsonSql,
   parseChannelSettings,
   parseWhatsAppAccount,
-  summarizeDeadLetters,
   whatsappAccountJsonSql,
 } from '../../channels';
 import type { Tenant, TenantRow } from '../../shared/types';
@@ -117,10 +109,9 @@ interface AdminOverviewRow {
   appointments_count: number;
 }
 
-export async function listAdminOverview(db: D1Database) {
-  const [{ results }, { recent, dlq_24h, dlq_7d }] = await Promise.all([
-    db
-      .prepare(`SELECT t.id,t.name,t.preset_id,t.vertical,t.niche_template,
+export async function listAdminTenantRows(db: D1Database) {
+  const { results } = await db
+    .prepare(`SELECT t.id,t.name,t.preset_id,t.vertical,t.niche_template,
     ${businessAddonsJsonSql('t.id')} AS addons_json,ac.schedule_mode,
     t.is_test,t.test_label,t.created_at,t.business_profile,
     ${catalogItemsJsonSql('t.id')} AS catalog_json,
@@ -132,36 +123,6 @@ export async function listAdminOverview(db: D1Database) {
     FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id
     LEFT JOIN agenda_config ac ON ac.tenant_id=t.id
     WHERE t.id!='pazo-owner' ORDER BY t.created_at DESC,t.id`)
-      .all<AdminOverviewRow>(),
-    summarizeDeadLetters(db),
-  ]);
-  const tenants = results.map(
-    ({ business_profile, catalog_json, whatsapp_configured, addons_json, ...row }) => {
-      const config = parseTenantConfig(business_profile, row.id);
-      const modules = parseWorkspaceModules({
-        preset_id: row.preset_id,
-        niche_template: row.niche_template,
-        addons_json,
-      });
-      const catalog = parseCatalogItems(catalog_json);
-      return {
-        ...row,
-        modules,
-        whatsapp_configured: whatsapp_configured === 1,
-        training_complete: isCrucialConfigComplete(config, modules, catalog),
-      };
-    },
-  );
-  return {
-    tenants,
-    dead_letters: recent,
-    stats: {
-      dlq_24h,
-      dlq_7d,
-      tenants_total: tenants.length,
-      preparing: tenants.filter((t) => !t.ai_enabled).length,
-      active: tenants.filter((t) => t.commercial_status === 'active').length,
-      tenants_whatsapp_connected: tenants.filter((t) => t.whatsapp_configured).length,
-    },
-  };
+    .all<AdminOverviewRow>();
+  return results;
 }

@@ -25,6 +25,7 @@ const MAX = {
   largeFiles: 0,
   routeFileLines: 0,
   trivialPassthroughFiles: 0,
+  reexportsOutsideIndex: 22,
   integrationsImportsOwners: 0,
   integrationTokensOutsideIntegrations: 0,
   integrationHostsOutsideIntegrations: 0,
@@ -72,7 +73,9 @@ const RULES: Record<MetricKey, string> = {
   routeFileLines:
     'AGENTS.md (Regra 5 — Rotas finas): arquivos em src/routes/ têm limite de 350 linhas e o dispatcher.ts tem limite de 400 linhas.',
   trivialPassthroughFiles:
-    'AGENTS.md (Coesão de arquivos): importe do módulo responsável e reserve as fronteiras públicas para index.ts.',
+    'AGENTS.md (Coesão de arquivos): importe do módulo responsável e reserve as fronteiras públicas para index.ts. Um index.ts que só repassa um único arquivo também é ponte.',
+  reexportsOutsideIndex:
+    'AGENTS.md (Coesão de arquivos): só index.ts repassa símbolos de outro arquivo; os demais exportam o que declaram e quem usa importa do módulo responsável.',
   integrationsImportsOwners:
     'ADR 0004 (Base de integrações): src/integrations/ só fala com os serviços; não importa payments, agenda, catalog, contacts nem verticais. Quem liga o resultado ao dono do dado é src/app/.',
   integrationTokensOutsideIntegrations:
@@ -702,6 +705,29 @@ function trivialPassthroughLine(source: string): number | undefined {
   }
 }
 
+const REEXPORT_RE =
+  /export\s*(?:(?:type\s*)?\{[^}]*\}|\*(?:\s*as\s+\w+)?)\s*from\s*('[^'\n]+'|"[^"\n]+")\s*;?/g;
+
+function withoutComments(source: string): string {
+  return source.replace(STRING_OR_COMMENT_RE, (token, literal: string | undefined) =>
+    literal === undefined ? token.replace(/[^\n]/g, ' ') : token,
+  );
+}
+
+function reexportLines(source: string): number[] {
+  const code = withoutComments(source);
+  return [...code.matchAll(REEXPORT_RE)].map((match) => lineAt(code, match.index));
+}
+
+// index.ts sem nada próprio que repassa um único arquivo é só outro nome para ele.
+function singleSourceBarrelLine(source: string): number | undefined {
+  const code = withoutComments(source);
+  const matches = [...code.matchAll(REEXPORT_RE)];
+  if (!matches.length || code.replace(REEXPORT_RE, '').trim() !== '') return undefined;
+  const sources = new Set(matches.map((match) => match[1]!.slice(1, -1)));
+  return sources.size === 1 ? lineAt(code, matches[0]!.index) : undefined;
+}
+
 function countFileLines(source: string): number {
   const lines = source.split('\n').length;
   return lines - Number(source === '' || source.endsWith('\n'));
@@ -717,6 +743,33 @@ test('Catraca de coesão: reconhece re-exports com símbolos de comentário ou c
   );
   assert.equal(trivialPassthroughLine("/* nota */\nexport type { Item } from './item';"), 2);
   assert.equal(trivialPassthroughLine("export * from './item';\nexport const own = 1;"), undefined);
+});
+
+test('Catraca de coesão: index.ts que repassa um único arquivo é ponte', () => {
+  assert.equal(singleSourceBarrelLine("export { a, b } from './repo';\n"), 1);
+  assert.equal(
+    singleSourceBarrelLine(
+      "// nota\nexport { a } from './repo';\nexport type { B } from './repo';",
+    ),
+    2,
+  );
+  assert.equal(
+    singleSourceBarrelLine("export { a } from './repo';\nexport { c } from './other';"),
+    undefined,
+  );
+  assert.equal(
+    singleSourceBarrelLine("export { a } from './repo';\nexport const own = 1;"),
+    undefined,
+  );
+});
+
+test('Catraca de coesão: conta repasses fora de index.ts', () => {
+  assert.deepEqual(
+    reexportLines(
+      "import x from './x';\nexport { a } from './a';\n// export { b } from './b';\nexport * as c from './c';",
+    ),
+    [2, 4],
+  );
 });
 
 test('Catraca de coesão: a quebra final termina a última linha', () => {
@@ -770,6 +823,7 @@ function collectMetrics() {
     largeFiles: [],
     routeFileLines: [],
     trivialPassthroughFiles: [],
+    reexportsOutsideIndex: [],
     integrationsImportsOwners: [],
     integrationTokensOutsideIntegrations: [],
     integrationHostsOutsideIntegrations: [],
@@ -989,6 +1043,23 @@ function collectMetrics() {
           file: normalizedFile,
           line,
           detail: 'arquivo contém apenas um re-export',
+        });
+      } else {
+        for (const reexport of reexportLines(raw)) {
+          findings.reexportsOutsideIndex.push({
+            file: normalizedFile,
+            line: reexport,
+            detail: 'repassa símbolos de outro arquivo fora de index.ts',
+          });
+        }
+      }
+    } else if (!isDts && normalizedFile !== 'src/index.ts') {
+      const line = singleSourceBarrelLine(raw);
+      if (line !== undefined) {
+        findings.trivialPassthroughFiles.push({
+          file: normalizedFile,
+          line,
+          detail: 'index.ts só repassa um único arquivo',
         });
       }
     }

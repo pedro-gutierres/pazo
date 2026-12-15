@@ -12,7 +12,7 @@ import {
   tooManyRequestsError,
 } from '../account';
 import type { RequestPortalContext } from '../account';
-import { getTenantById } from '../app';
+import { requireBusiness } from '../app/workspace/workspace-session';
 import {
   updateBusinessProfile,
   resetUserPassword,
@@ -41,10 +41,7 @@ export async function handleProfileRoutes(
       if ('response' in check) return check.response;
       const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
 
-      const tenant = await getTenantById(env.DB, dbUser.tenant_id);
-      if (!tenant) {
-        return jsonResponse({ error: 'Negócio não encontrado.' }, 404);
-      }
+      const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
 
       const { canManageBilling: isOwner } = await workspacePermissions(
         env.DB,
@@ -101,11 +98,8 @@ export async function handleProfileRoutes(
           return jsonResponse({ error: 'Negócio não encontrado ou sem alterações.' }, 404);
         }
 
-        const tenant = await getTenantById(env.DB, dbUser.tenant_id);
-        return jsonResponse({
-          success: true,
-          business: tenant ? serializeWorkspaceSummary(tenant) : null,
-        });
+        const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
+        return jsonResponse({ success: true, business: serializeWorkspaceSummary(tenant) });
       } catch (err) {
         if (err instanceof AppError) throw err;
         logError('API_ROUTE_FAILED', {

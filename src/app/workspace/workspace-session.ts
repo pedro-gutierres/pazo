@@ -41,6 +41,13 @@ export async function authorizeWorkspace(
   return { tenant, ...permissions, workspaceRole: permissions.workspaceRole };
 }
 
+/** Carrega o negócio já autorizado pela sessão; some no meio do caminho vira "não encontrado". */
+export async function requireBusiness(db: D1Database, tenantId: string): Promise<Tenant> {
+  const tenant = await getTenantById(db, tenantId);
+  if (!tenant) throw new AppError(404, 'WORKSPACE_NOT_FOUND', 'Negócio não encontrado.');
+  return tenant;
+}
+
 export async function requireSession(
   request: Request,
   env: Env,

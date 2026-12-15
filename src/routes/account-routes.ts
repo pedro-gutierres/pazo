@@ -17,7 +17,7 @@ import {
   type RequestPortalContext,
 } from '../account';
 import { loadWorkspaceAccess } from '../app/workspace/onboarding';
-import { listAdminOverview } from '../app';
+import { adminOverview } from '../app/workspace/admin-overview';
 import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { logError } from '../shared/log';
@@ -124,7 +124,7 @@ export async function handleAdminRoutes(
   if (url.pathname === '/api/admin/overview' && request.method === 'GET') {
     await requireSuperAdmin(request, env, portal);
     try {
-      return jsonResponse(await listAdminOverview(env.DB), 200, noStore);
+      return jsonResponse(await adminOverview(env.DB), 200, noStore);
     } catch (err) {
       logError('API_ROUTE_FAILED', {
         error: err,

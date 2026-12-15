@@ -8,7 +8,7 @@ import {
   whatsappSignupBody,
   whatsappSignupStartBody,
 } from '../channels';
-import { getTenantById } from '../app';
+import { requireBusiness } from '../app/workspace/workspace-session';
 import {
   finishWhatsAppSignup,
   pendingWhatsAppSignup,
@@ -63,8 +63,7 @@ export async function handleWhatsAppConnectRoutes(
       noStore,
     );
   }
-  const tenant = await getTenantById(env.DB, dbUser.tenant_id);
-  if (!tenant) return jsonResponse({ error: 'Negócio não encontrado.' }, 404);
+  const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
   const reviewDemo =
     activePortal.kind === 'main' && tenant.owner_user_id === dbUser.id
       ? whatsAppReviewDemo(env, tenant.id)
@@ -146,19 +145,15 @@ export async function handleWhatsAppConnectRoutes(
       }
       const body = await readJsonBody(request, whatsappSignupBody, bodyLimit);
       await finishWhatsAppSignup(env, tenant, dbUser.id, body);
-      const updated = await getTenantById(env.DB, tenant.id);
-      if (updated?.whatsapp?.connection_mode === 'coexistence' && ctx) {
+      const updated = await requireBusiness(env.DB, tenant.id);
+      if (updated.whatsapp?.connection_mode === 'coexistence' && ctx) {
         ctx.waitUntil(
           processWhatsAppSyncRequests(env, tenant.id).catch((error) =>
             logError('WA_SYNC_START_FAILED', { tenant_id: tenant.id, channel: 'whatsapp', error }),
           ),
         );
       }
-      return jsonResponse(
-        { success: true, whatsapp: updated ? await status(updated) : null },
-        200,
-        noStore,
-      );
+      return jsonResponse({ success: true, whatsapp: await status(updated) }, 200, noStore);
     }
 
     const disconnectOptions = await readOptionalJsonBody(
@@ -167,12 +162,8 @@ export async function handleWhatsAppConnectRoutes(
       bodyLimit,
     );
     await disconnectWhatsApp(env.DB, tenant.id, disconnectOptions);
-    const updated = await getTenantById(env.DB, tenant.id);
-    return jsonResponse(
-      { success: true, whatsapp: updated ? await status(updated) : null },
-      200,
-      noStore,
-    );
+    const updated = await requireBusiness(env.DB, tenant.id);
+    return jsonResponse({ success: true, whatsapp: await status(updated) }, 200, noStore);
   } catch (error) {
     if (error instanceof WhatsAppSignupError) {
       return jsonResponse(
