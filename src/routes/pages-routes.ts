@@ -15,7 +15,7 @@ import {
   type PageAction,
   type RequestPortalContext,
 } from '../account';
-import { authorizeWorkspace } from '../app/workspace-session';
+import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import { AppError } from '../shared/errors';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
 import type { Env } from '../shared/types';

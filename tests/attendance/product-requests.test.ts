@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runAttendanceEngine } from '../../src/attendance/engine';
-import { buildAttendanceTools } from '../../src/attendance/tools';
+import { runAttendanceEngine } from '../../src/attendance/engine/engine';
+import { buildAttendanceTools } from '../../src/attendance/engine/tools';
 import type { Env } from '../../src/shared/types';
 
 const modules = { agenda: true, crm: false, followup: false, tracking: false, health: false };

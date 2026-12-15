@@ -1,5 +1,5 @@
 import { agendaModeBody } from '../agenda';
-import { loadWorkspaceAccess, saveOnboardingAgendaMode } from '../app/onboarding';
+import { loadWorkspaceAccess, saveOnboardingAgendaMode } from '../app/workspace/onboarding';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { DispatchContext } from './dispatcher';
 import { assertModuleEnabled, requireWorkspaceAuth, requireWorkspaceManager } from './route-auth';

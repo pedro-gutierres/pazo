@@ -8,10 +8,16 @@ import {
   type RequestPortalContext,
 } from '../account';
 import { attendanceActivationBody } from '../attendance';
-import { reviewAccountActivation, toggleAccountActivation } from '../app/attendance-activation';
-import { createBusinessFromNiche, rebuildBusinessFromNiche } from '../app/business-creation';
-import { creationBody } from '../app/business-creation-contract';
-import { loadWorkspaceHome } from '../app/workspace-home';
+import {
+  reviewAccountActivation,
+  toggleAccountActivation,
+} from '../app/attendance/attendance-activation';
+import {
+  createBusinessFromNiche,
+  rebuildBusinessFromNiche,
+} from '../app/workspace/business-creation';
+import { creationBody } from '../app/workspace/business-creation-contract';
+import { loadWorkspaceHome } from '../app/workspace/workspace-home';
 import { requireAccountAuth, requireWorkspaceManager, requireBillingOwner } from './route-auth';
 import { AppError } from '../shared/errors';
 import { jsonResponse, readJsonBody } from '../shared/http';

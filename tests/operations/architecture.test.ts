@@ -44,7 +44,7 @@ const RULES: Record<MetricKey, string> = {
   sharedImportsDomain:
     'AGENTS.md (Mapa dos domínios): src/shared/ é infraestrutura transversal e não pode importar domínios, app, routes, views ou client.',
   coreImportsVertical:
-    'AGENTS.md (Regra 1): só src/app/verticals-registry.ts pode importar src/verticals/; o núcleo, rotas, views e o restante de src/app/ acessam verticais pelo registro único.',
+    'AGENTS.md (Regra 1): só src/app/runtime/verticals-registry.ts pode importar src/verticals/; o núcleo, rotas, views e o restante de src/app/ acessam verticais pelo registro único.',
   verticalImportsVertical:
     'AGENTS.md (Mapa dos domínios): uma vertical em src/verticals/<id>/ nunca importa outra vertical.',
   domainImportsRoutes:
@@ -227,7 +227,7 @@ const LIMIT_EXCEPTIONS: ReadonlyArray<{
     reason: 'Busca incremental de contatos (autocomplete com filtro digitado).',
   },
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     limit: 1000,
     occurrences: 2,
     reason: 'Lote de rotina de purga de tentativas e requisições antigas de simulação.',
@@ -823,11 +823,11 @@ function collectMetrics() {
               detail: `vertical '${sourceVertical}' importa vertical '${targetVertical}'`,
             });
           }
-        } else if (topDir !== 'client' && relFromSrc !== 'app/verticals-registry.ts') {
+        } else if (topDir !== 'client' && relFromSrc !== 'app/runtime/verticals-registry.ts') {
           findings.coreImportsVertical.push({
             file: normalizedFile,
             line: imp.line,
-            detail: `'${relFromSrc}' importa '${target}' fora de app/verticals-registry.ts`,
+            detail: `'${relFromSrc}' importa '${target}' fora de app/runtime/verticals-registry.ts`,
           });
         } else if (topDir !== 'client' && targetVertical && !isVerticalIndex) {
           findings.domainDeepImports.push({

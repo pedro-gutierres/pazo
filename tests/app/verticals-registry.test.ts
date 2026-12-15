@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as v from 'valibot';
-import { registeredAttendance } from '../../src/app/attendance-registration';
+import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
 import {
   getGrowthAddon,
   getVertical,
   listRegisteredGrowthAddons,
   listVerticals,
   VERTICALS_REGISTRY,
-} from '../../src/app/verticals-registry';
-import { runAttendanceEngine } from '../../src/attendance/engine';
+} from '../../src/app/runtime/verticals-registry';
+import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import type { Env, Tenant } from '../../src/shared/types';
 import {
   businessAttendanceId,

@@ -1,7 +1,7 @@
 import type { RequestPortalContext } from '../account';
-import { refreshCalendarBusyForDay } from '../app/integrations-calendar';
+import { refreshCalendarBusyForDay } from '../app/integrations/integrations-calendar';
 import { requireWorkspaceAuth, requireWorkspaceManager, assertModuleEnabled } from './route-auth';
-import { canStillOperate, loadCommercialAccess } from '../app/workspace-readiness';
+import { canStillOperate, loadCommercialAccess } from '../app/workspace/workspace-readiness';
 import {
   agendaBlockBody,
   agendaDeleteBody,

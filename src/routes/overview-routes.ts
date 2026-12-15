@@ -1,5 +1,5 @@
 import { requireAccountAuth } from './route-auth';
-import { authorizeWorkspace } from '../app/workspace-session';
+import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
 import { workspaceQuotaBody, type WorkspaceQuotaResponse } from '../account';
@@ -9,7 +9,7 @@ import {
   periodRange,
   type Overview,
   type OverviewStatusFilter,
-} from '../app/overview';
+} from '../app/workspace/overview';
 import type { RequestPortalContext } from '../account';
 import type { Env } from '../shared/types';
 import { logError, resolveRequestId } from '../shared/log';

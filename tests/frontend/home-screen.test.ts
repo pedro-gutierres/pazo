@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { h, render } from 'preact';
-import type { WorkspaceHome } from '../../src/app/workspace-home-contract';
+import type { WorkspaceHome } from '../../src/app/workspace/workspace-home-contract';
 import {
   HomeScreen,
   type HomeScreenActions,

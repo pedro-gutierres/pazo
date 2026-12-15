@@ -6,16 +6,19 @@ import path from 'node:path';
 import test from 'node:test';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
-import { finishClaudeExecution, reserveClaudeExecution } from '../../src/attendance/circuit-repo';
-import { containsPrice } from '../../src/attendance/reply-guards';
-import { chatFormatting } from '../../src/attendance/text';
-import { returningCustomerProfile } from '../../src/attendance/conversation-context-repo';
+import {
+  finishClaudeExecution,
+  reserveClaudeExecution,
+} from '../../src/attendance/engine/circuit-repo';
+import { containsPrice } from '../../src/attendance/reply/reply-guards';
+import { chatFormatting } from '../../src/attendance/engine/text';
+import { returningCustomerProfile } from '../../src/attendance/engine/conversation-context-repo';
 import { adaptiveReplyDelay } from '../../src/channels/core/debounce';
 import { replyHistory } from '../../src/channels/core/reply-context';
 import { flushOperationalAlerts } from '../../src/channels';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
-import { executeCatalogLookup } from '../../src/attendance/tools';
-import { splitReplyText } from '../../src/attendance/reply-parts';
+import { executeCatalogLookup } from '../../src/attendance/engine/tools';
+import { splitReplyText } from '../../src/attendance/reply/reply-parts';
 import type { RuleDefinition } from '../../src/rules/contract';
 import worker from '../../src/index';
 import type { BotConfig, CatalogItem, Env, QueueJob } from '../../src/shared/types';

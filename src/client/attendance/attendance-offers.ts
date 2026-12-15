@@ -3,7 +3,7 @@ import type {
   AttendanceSelection,
   AttendanceSelectionInput,
   AttendanceSelectionResponse,
-} from '../../attendance/attendance-selection-contract';
+} from '../../attendance/profiles/attendance-selection-contract';
 import { catalogApi } from '../catalog/catalog-api';
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';

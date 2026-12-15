@@ -7,9 +7,9 @@ import {
   pauseAllAccountAttendance,
   putAttendanceBinding,
   putProfileConsultiveRule,
-} from '../app/attendance-profiles';
-import { computeAttendanceImpact } from '../app/connection-impact';
-import { requireSession } from '../app/workspace-session';
+} from '../app/attendance/attendance-profiles';
+import { computeAttendanceImpact } from '../app/attendance/connection-impact';
+import { requireSession } from '../app/workspace/workspace-session';
 import {
   attendanceImpactBody,
   createAttendanceProfileBody,

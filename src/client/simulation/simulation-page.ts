@@ -1,19 +1,19 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { registerSimulationHooks } from './simulation-hooks';
 import { activeAttendanceContext, currentAccess, currentUser } from '../core/state';
-import { businessAttendanceId } from '../../attendance/attendance-selection-contract';
+import { businessAttendanceId } from '../../attendance/profiles/attendance-selection-contract';
 import { dashboardContext } from '../core/context';
 import { loadScreen } from '../core/screens';
 import { apiFetch } from '../core/fetch';
 import { createRef, h } from 'preact';
-import type { SimulationAction } from '../../attendance/simulation-contract';
+import type { SimulationAction } from '../../attendance/simulation/simulation-contract';
 import type { ListedRule, RuleDefinition } from '../../rules/contract';
 import type { SupportedChannel } from '../../shared/types';
 import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,
   simulationFileType,
-} from '../../attendance/simulation-contract';
+} from '../../attendance/simulation/simulation-contract';
 import { mountScreen } from '../components';
 import { startSimulationRecording } from './simulation-recording';
 import { simulationClientExample } from './simulation-personas';

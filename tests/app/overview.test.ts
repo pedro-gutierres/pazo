@@ -7,10 +7,10 @@ import {
   listTeamMemberWorkspaceRows,
 } from '../../src/account/workspaces-repo';
 import { createSessionToken } from '../../src/account/auth';
-import { getTenantById } from '../../src/app/tenant-repo';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { finishPlanUsage, reservePlanUsage } from '../../src/billing/plans';
-import { periodRange } from '../../src/app/overview';
-import { aggregateMetrics } from '../../src/app/overview-repo';
+import { periodRange } from '../../src/app/workspace/overview';
+import { aggregateMetrics } from '../../src/app/workspace/overview-repo';
 import { disconnectWhatsApp } from '../../src/channels';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import {

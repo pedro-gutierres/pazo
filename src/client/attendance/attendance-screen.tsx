@@ -3,18 +3,18 @@ import type { SupportedChannel } from '../../shared/types';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { pz } from '../../shared/pz-classes';
 import { cx, InstagramIcon, WhatsAppIcon } from '../components';
-import type { AttendanceSettings } from '../../attendance/attendance-settings-contract';
+import type { AttendanceSettings } from '../../attendance/profiles/attendance-settings-contract';
 import {
   AttendancePreferencesForm,
   type AttendancePreferencesView,
 } from './attendance-preferences-form';
 import { AttendanceOffersForm, type AttendanceOffersView } from './attendance-offers-form';
-import type { AttendanceSelection } from '../../attendance/attendance-selection-contract';
+import type { AttendanceSelection } from '../../attendance/profiles/attendance-selection-contract';
 import type { SecondaryVerticalReadiness } from '../../account/workspace-contract';
 import { OrdersAttendanceSection } from '../verticals/orders/orders-attendance-section';
 import { QuotesAttendanceSection } from '../verticals/quotes/quotes-attendance-section';
 import { type AttendanceReadinessRow, AttendanceReadinessRows } from './attendance-readiness-rows';
-import type { BehaviorOverridesPatch } from '../../attendance/attendance-profile-contract';
+import type { BehaviorOverridesPatch } from '../../attendance/profiles/attendance-profile-contract';
 import type {
   AttendanceConnectionItem,
   AttendanceProfilesState,

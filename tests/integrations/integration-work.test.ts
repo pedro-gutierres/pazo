@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { integrationEventHandler, runIntegrationWork } from '../../src/app/integrations-processing';
+import {
+  integrationEventHandler,
+  runIntegrationWork,
+} from '../../src/app/integrations/integrations-processing';
 import type { Env } from '../../src/shared/types';
 import {
   INTEGRATION_MAX_ATTEMPTS,

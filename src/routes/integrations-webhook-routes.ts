@@ -4,7 +4,7 @@ import {
   MP_WEBHOOK_PATH,
   receiveMercadoPagoNotice,
   verifyMercadoPagoNotice,
-} from '../app/mercadopago-notices';
+} from '../app/integrations/mercadopago-notices';
 import { mercadoPagoNoticeBody } from '../integrations';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';

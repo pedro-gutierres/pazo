@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { replyGroups } from '../../src/attendance/reply-parts';
+import { replyGroups } from '../../src/attendance/reply/reply-parts';
 
 test('Resposta: mensagem separada sai sozinha no fim, mesmo sem dividir parágrafos', () => {
   const text = 'Pronto!\n\nVale 30 minutos.';

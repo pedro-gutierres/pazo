@@ -3,14 +3,14 @@ import test from 'node:test';
 import {
   completeSimulationRequest,
   recordProductRequest,
-} from '../../src/attendance/simulation-repo';
-import type { WorkspaceHome } from '../../src/app/workspace-home-contract';
+} from '../../src/attendance/simulation/simulation-repo';
+import type { WorkspaceHome } from '../../src/app/workspace/workspace-home-contract';
 import { BUSINESS_PRESETS, canGrowPreset, PRESET_IDS } from '../../src/shared/business-presets';
 import { buildWorkspaceSidebarZones } from '../../src/client/core/sidebar-items';
 import { closeDayBlock } from '../../src/client/home/home-actions';
-import { homeQuickActions, loadWorkspaceHome } from '../../src/app/workspace-home';
-import { getTenantById } from '../../src/app/tenant-repo';
-import { recordOwnerQuestion } from '../../src/attendance/owner-questions';
+import { homeQuickActions, loadWorkspaceHome } from '../../src/app/workspace/workspace-home';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
+import { recordOwnerQuestion } from '../../src/attendance/owner/owner-questions';
 import { resolveNichePack } from '../../src/shared/niche-packs';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';

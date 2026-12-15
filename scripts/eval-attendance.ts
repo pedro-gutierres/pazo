@@ -5,7 +5,7 @@
 // Custa crédito de API: cada fala do cliente é uma chamada (≈ 20 chamadas no total).
 import fs from 'node:fs';
 import path from 'node:path';
-import { runAttendanceEngine, type AttendanceRuntime } from '../src/attendance/engine';
+import { runAttendanceEngine, type AttendanceRuntime } from '../src/attendance/engine/engine';
 import { defaultWorkspaceModules } from '../src/account/workspace-modules';
 import type { RuleDefinition } from '../src/rules/contract';
 import type { BotConfig, Env, ProfessionalRecord } from '../src/shared/types';

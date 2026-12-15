@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { getTenantById } from '../../src/app/tenant-repo';
-import { pauseAllAccountAttendance } from '../../src/app/attendance-profiles';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
+import { pauseAllAccountAttendance } from '../../src/app/attendance/attendance-profiles';
 import {
   guardedAttendanceImpact,
   resolveSimulationProfile,
   loadEffectiveAccountAttendance,
-} from '../../src/app/connection-impact';
+} from '../../src/app/attendance/connection-impact';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 

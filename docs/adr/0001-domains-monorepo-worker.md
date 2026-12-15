@@ -14,7 +14,7 @@ Dividir o sistema cedo demais em múltiplos microserviços adicionaria latência
 Manter um **único Cloudflare Worker** organizado em **domínios explícitos sob `src/`** (`account/`, `agenda/`, `attendance/`, `billing/`, `catalog/`, `channels/`, `crm/`, `rules/`, `shared/`, `support/`, `routes/`, `views/`, `client/`), com:
 
 1. Rotas HTTP finas em `src/routes/` delegando regra de negócio aos módulos de domínio;
-2. Um único motor de atendimento por IA (`src/attendance/engine.ts`) compartilhado entre produção e simulador;
+2. Um único motor de atendimento por IA (`src/attendance/engine/engine.ts`) compartilhado entre produção e simulador;
 3. Um único banco D1 transacional (`DB`), armazenamento de mídia em R2 (`MEDIA_BUCKET`) e filas assíncronas (`INBOX`, `WA_IMPORT`) processadas pelo mesmo Worker.
 
 ## Consequências

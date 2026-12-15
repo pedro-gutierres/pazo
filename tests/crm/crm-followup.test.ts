@@ -15,7 +15,7 @@ import {
   renderTemplate,
   templateMatches,
 } from '../../src/crm/followup-whatsapp';
-import { runFollowups as processFollowups } from '../../src/app/scheduler';
+import { runFollowups as processFollowups } from '../../src/app/runtime/scheduler';
 import { ensureConversation, setChannelAiPaused } from '../../src/channels';
 import {
   confirmReplyPart,

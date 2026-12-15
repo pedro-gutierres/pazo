@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
-import { simulationConfig } from '../../src/attendance/simulation-ai';
-import { buildAttendanceTools } from '../../src/attendance/tools';
+import { simulationConfig } from '../../src/attendance/simulation/simulation-ai';
+import { buildAttendanceTools } from '../../src/attendance/engine/tools';
 import { resolveNichePack } from '../../src/shared/niche-packs';
 import type { BotConfig } from '../../src/shared/types';
 

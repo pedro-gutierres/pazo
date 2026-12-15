@@ -13,11 +13,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { askClaude, ClaudeRequestError, type ChatTurn } from '../../src/shared/claude';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
-import { askContactSimulation } from '../../src/attendance/simulation-ai';
-import { executeCatalogLookup, executeGetCheckoutLink } from '../../src/attendance/tools';
+import { askContactSimulation } from '../../src/attendance/simulation/simulation-ai';
+import { executeCatalogLookup, executeGetCheckoutLink } from '../../src/attendance/engine/tools';
 import { answerSupportWithTitle, askSupportAssistant } from '../../src/support/ai';
 import { platformGuide, screenForTab } from '../../src/support/platform-map';
-import { redactAssistantText } from '../../src/attendance/text';
+import { redactAssistantText } from '../../src/attendance/engine/text';
 import type { Env, Tenant } from '../../src/shared/types';
 
 const tenant: Tenant = {

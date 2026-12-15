@@ -1,5 +1,5 @@
 import { getSessionFromRequest } from '../../src/account/auth';
-import { createBusinessForPreset } from '../../src/app/business-creation';
+import { createBusinessForPreset } from '../../src/app/workspace/business-creation';
 import type { PresetId } from '../../src/shared/business-presets';
 import type { Env } from '../../src/shared/types';
 import type { GrowthAddonId, VerticalId } from '../../src/shared/vertical-contract';

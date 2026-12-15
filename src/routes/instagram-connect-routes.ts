@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { authenticateAccount, isSuperAdminAuthorized, type RequestPortalContext } from '../account';
-import { authorizeWorkspace, requireSession } from '../app/workspace-session';
+import { authorizeWorkspace, requireSession } from '../app/workspace/workspace-session';
 import {
   completeInstagramOAuthCallback,
   consumeInstagramCallbackOAuthState,

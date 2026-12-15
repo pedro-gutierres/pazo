@@ -1,6 +1,6 @@
 import type { Env } from '../shared/types';
 import { authenticateAccount, type RequestPortalContext } from '../account';
-import { requireSession } from '../app/workspace-session';
+import { requireSession } from '../app/workspace/workspace-session';
 import { getInstagramAttachmentForTenant, getMessageMediaForTenant } from '../channels';
 import { mimeToExtension } from '../shared/media';
 import { jsonResponse } from '../shared/http';

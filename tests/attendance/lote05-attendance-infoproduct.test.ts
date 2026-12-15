@@ -5,11 +5,11 @@ import {
   buildAttendanceTools,
   executeCatalogLookup,
   executeGetCheckoutLink,
-} from '../../src/attendance/tools';
+} from '../../src/attendance/engine/tools';
 import { buildCatalogSection } from '../../src/attendance/prompt/prompt-catalog';
-import type { AttendanceSettings } from '../../src/attendance/attendance-settings-contract';
-import { getTenantById } from '../../src/app/tenant-repo';
-import { runAttendanceEngine } from '../../src/attendance/engine';
+import type { AttendanceSettings } from '../../src/attendance/profiles/attendance-settings-contract';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
+import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import { tenantNichePack } from '../../src/attendance/prompt';
 import { listCatalogItems } from '../../src/catalog/catalog-repo';
 import { parseWorkspaceModules, tenantConfig } from '../../src/account';

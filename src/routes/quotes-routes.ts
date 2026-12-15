@@ -4,7 +4,7 @@ import {
   getQuotesAttendanceState,
   listWorkspaceQuotes,
   saveQuotesAttendanceConfig,
-} from '../app/quotes';
+} from '../app/workspace/quotes';
 import { businessVerticals } from '../shared/business-presets';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { quoteActionBody, quotesAttendanceBody } from '../shared/quotes-contract';

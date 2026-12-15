@@ -3,8 +3,8 @@ import { createHash, createHmac } from 'node:crypto';
 import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
-import { periodRange } from '../../src/app/overview';
-import { aggregateMetrics } from '../../src/app/overview-repo';
+import { periodRange } from '../../src/app/workspace/overview';
+import { aggregateMetrics } from '../../src/app/workspace/overview-repo';
 import worker from '../../src/index';
 import {
   buildMetaPayload,

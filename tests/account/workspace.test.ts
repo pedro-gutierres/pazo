@@ -11,7 +11,7 @@ import {
 } from '../../src/shared/slug';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
-import { getTenantById } from '../../src/app/tenant-repo';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { reservePlanUsage, planUsage } from '../../src/billing/plans';
 

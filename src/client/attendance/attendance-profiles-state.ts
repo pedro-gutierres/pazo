@@ -9,7 +9,7 @@ import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboard
 import { ruleWorkspace } from '../rules/rules-api';
 import { loadAttendanceOffers } from './attendance-offers';
 import { saveWithImpact } from './attendance-confirmation';
-import type { BehaviorOverridesPatch } from '../../attendance/attendance-profile-contract';
+import type { BehaviorOverridesPatch } from '../../attendance/profiles/attendance-profile-contract';
 
 export interface AttendanceProfileView {
   id: string;

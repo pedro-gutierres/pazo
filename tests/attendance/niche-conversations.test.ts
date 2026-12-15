@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseWorkspaceModules, tenantConfig } from '../../src/account';
-import { getTenantById } from '../../src/app/tenant-repo';
-import { runAttendanceEngine } from '../../src/attendance/engine';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
+import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import { tenantNichePack } from '../../src/attendance/prompt';
 import { listCatalogItems } from '../../src/catalog/catalog-repo';
 import { presetVerticals } from '../../src/shared/business-presets';

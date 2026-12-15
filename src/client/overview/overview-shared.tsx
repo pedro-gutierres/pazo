@@ -2,7 +2,7 @@ import type {
   Overview,
   OverviewStatusFilter,
   OverviewWorkspace,
-} from '../../app/overview-contract';
+} from '../../app/workspace/overview-contract';
 import { connectionTab } from '../../shared/dashboard-navigation';
 import type { SupportedChannel } from '../../shared/types';
 import { cx } from '../components';

@@ -4,7 +4,7 @@ import {
   type AuthenticatedAccount,
   type RequestPortalContext,
 } from '../account';
-import { authenticatedBusiness } from '../app/workspace-session';
+import { authenticatedBusiness } from '../app/workspace/workspace-session';
 import { AppError } from '../shared/errors';
 import type { Env } from '../shared/types';
 

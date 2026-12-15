@@ -11,7 +11,7 @@ import {
   isSupportedChannel,
   patchAccountChannelSettings,
 } from '../channels';
-import { requireSession } from '../app/workspace-session';
+import { requireSession } from '../app/workspace/workspace-session';
 import type { Env } from '../shared/types';
 import {
   businessConfigPatchBody,

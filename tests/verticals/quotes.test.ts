@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
-import { registeredAttendance } from '../../src/app/attendance-registration';
+import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
 import {
   applyQuoteAction,
   listWorkspaceQuotes,
@@ -11,8 +11,8 @@ import {
   saveQuotesAttendanceConfig,
   seedQuotesAttendanceStatement,
   settleQuoteCharge,
-} from '../../src/app/quotes';
-import { getTenantById } from '../../src/app/tenant-repo';
+} from '../../src/app/workspace/quotes';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { ensureConversation } from '../../src/channels';
 import { resolveInformedCharge } from '../../src/payments';

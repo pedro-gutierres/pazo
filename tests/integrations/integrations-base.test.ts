@@ -5,7 +5,7 @@ import {
   disconnectIntegration,
   finishIntegrationConnect,
   startIntegrationConnect,
-} from '../../src/app/integrations-connect';
+} from '../../src/app/integrations/integrations-connect';
 import {
   disconnectIntegrationConnection,
   findIntegrationConnection,

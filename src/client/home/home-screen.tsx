@@ -1,4 +1,8 @@
-import type { HomePending, HomeStep, WorkspaceHome } from '../../app/workspace-home-contract';
+import type {
+  HomePending,
+  HomeStep,
+  WorkspaceHome,
+} from '../../app/workspace/workspace-home-contract';
 import {
   BUSINESS_PRESETS,
   OFFER_PAGE_TABS,

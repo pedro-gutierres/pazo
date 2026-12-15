@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { HomeQuickAction, WorkspaceHome } from '../../app/workspace-home-contract';
+import type { HomeQuickAction, WorkspaceHome } from '../../app/workspace/workspace-home-contract';
 import { Button } from '../components';
 
 // Início de quem não quer trabalhar: o que a IA pergunta ao dono e os ajustes rápidos do dia.

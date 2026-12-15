@@ -2,18 +2,21 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
-import { registeredAttendance } from '../../src/app/attendance-registration';
+import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
 import {
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
-} from '../../src/app/orders';
+} from '../../src/app/workspace/orders';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
-import { createBusinessFromNiche, createBusinessForPreset } from '../../src/app/business-creation';
-import { accountOverview } from '../../src/app/overview-repo';
-import { loadWorkspaceHome } from '../../src/app/workspace-home';
-import { getTenantById } from '../../src/app/tenant-repo';
+import {
+  createBusinessFromNiche,
+  createBusinessForPreset,
+} from '../../src/app/workspace/business-creation';
+import { accountOverview } from '../../src/app/workspace/overview-repo';
+import { loadWorkspaceHome } from '../../src/app/workspace/workspace-home';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import {
   cleanNicheAnswers,
   creationNicheQuestions,

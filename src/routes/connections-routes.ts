@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import type { RequestPortalContext } from '../account';
-import { listConnectionsWithBindings } from '../app/attendance-profiles';
-import { requireSession } from '../app/workspace-session';
+import { listConnectionsWithBindings } from '../app/attendance/attendance-profiles';
+import { requireSession } from '../app/workspace/workspace-session';
 import { connectionChannelQuery } from '../channels';
 import { jsonResponse } from '../shared/http';
 import type { Env } from '../shared/types';

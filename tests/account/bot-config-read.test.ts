@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseTenantConfig, tenantConfig } from '../../src/account/tenant-config';
 import { validateStoredBotConfig } from '../../src/account/business-profile-contract';
-import { getTenantById } from '../../src/app/tenant-repo';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { MockD1Database } from '../helpers/d1-mock';
 
 function captureConsoleErrors(run: () => void): string[] {

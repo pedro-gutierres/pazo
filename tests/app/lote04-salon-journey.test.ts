@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAppointment } from '../../src/agenda';
-import type { WorkspaceHome } from '../../src/app/workspace-home-contract';
+import type { WorkspaceHome } from '../../src/app/workspace/workspace-home-contract';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';

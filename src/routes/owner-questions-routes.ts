@@ -1,5 +1,5 @@
 import type { RequestPortalContext } from '../account';
-import { answerOwnerQuestion } from '../app/owner-answers';
+import { answerOwnerQuestion } from '../app/workspace/owner-answers';
 import { requireWorkspaceManager } from './route-auth';
 import { ownerQuestionAnswerBody } from '../attendance';
 import { jsonResponse, readJsonBody } from '../shared/http';

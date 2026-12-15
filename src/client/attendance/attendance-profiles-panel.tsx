@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { registerPendingEdit } from '../core/pending-edits';
 import { ruleWorkspace } from '../rules/rules-api';
-import type { BehaviorOverridesPatch } from '../../attendance/attendance-profile-contract';
+import type { BehaviorOverridesPatch } from '../../attendance/profiles/attendance-profile-contract';
 import { pz } from '../../shared/pz-classes';
 import type { AttendanceProfilesState, AttendanceProfileView } from './attendance-profiles-state';
 

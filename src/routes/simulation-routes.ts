@@ -4,9 +4,9 @@ import { assistantResponse } from '../shared/assistant-http';
 import { AppError } from '../shared/errors';
 import { logError } from '../shared/log';
 import type { DispatchContext } from './dispatcher';
-import { registeredAttendance } from '../app/attendance-registration';
-import { resolveSimulationProfile } from '../app/connection-impact';
-import { simulatedOnlinePayment } from '../app/online-payments';
+import { registeredAttendance } from '../app/attendance/attendance-registration';
+import { resolveSimulationProfile } from '../app/attendance/connection-impact';
+import { simulatedOnlinePayment } from '../app/integrations/online-payments';
 export async function handleAttendanceSimulationRoute({ request, env, portal }: DispatchContext) {
   const business = await requireWorkspaceManager(request, env, portal);
   if (request.method !== 'POST') {

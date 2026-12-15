@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
-import { registeredAttendance } from '../../src/app/attendance-registration';
+import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
 import {
   advanceOrderStatus,
   getOrdersAttendanceState,
@@ -12,8 +12,8 @@ import {
   saveOrdersDeliveryZone,
   seedOrdersAttendanceStatement,
   settleOrderCharge,
-} from '../../src/app/orders';
-import { getTenantById } from '../../src/app/tenant-repo';
+} from '../../src/app/workspace/orders';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { parsePhotoImportDrafts } from '../../src/catalog/catalog-photo-import';
 import { ensureConversation } from '../../src/channels';

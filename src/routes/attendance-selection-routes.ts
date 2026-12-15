@@ -1,6 +1,9 @@
 import type { RequestPortalContext } from '../account';
-import { getAttendanceSelection, saveAttendanceSelection } from '../app/attendance-selection';
-import { requireSession } from '../app/workspace-session';
+import {
+  getAttendanceSelection,
+  saveAttendanceSelection,
+} from '../app/attendance/attendance-selection';
+import { requireSession } from '../app/workspace/workspace-session';
 import { attendanceSelectionBody, DEFAULT_ATTENDANCE_PROFILE_ID } from '../attendance';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';

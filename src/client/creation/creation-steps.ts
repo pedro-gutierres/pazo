@@ -1,4 +1,4 @@
-import type { CreationBody } from '../../app/business-creation-contract';
+import type { CreationBody } from '../../app/workspace/business-creation-contract';
 import {
   creationNicheQuestions,
   getReadyNichePack,

@@ -11,8 +11,8 @@ import {
   listWorkspaceIntegrations,
   saveMercadoPagoSettings,
   startIntegrationConnect,
-} from '../app/integrations-connect';
-import { requireSession } from '../app/workspace-session';
+} from '../app/integrations/integrations-connect';
+import { requireSession } from '../app/workspace/workspace-session';
 import {
   configuredOAuthAdapter,
   integrationConnectBody,

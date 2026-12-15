@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { effect } from '@preact/signals';
-import type { HomeQuickAction, WorkspaceHome } from '../../app/workspace-home-contract';
+import type { HomeQuickAction, WorkspaceHome } from '../../app/workspace/workspace-home-contract';
 import type { PresetId } from '../../shared/business-presets';
 import { mountScreen } from '../components';
 import { dashboardContext } from '../core/context';

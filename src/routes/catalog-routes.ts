@@ -1,7 +1,10 @@
-import { reviewCatalogChange } from '../app/catalog-impact';
+import { reviewCatalogChange } from '../app/attendance/catalog-impact';
 import type { RequestPortalContext } from '../account';
-import { buildCatalogDetailStatements, catalogReferencingSql } from '../app/catalog-details';
-import { requireSession } from '../app/workspace-session';
+import {
+  buildCatalogDetailStatements,
+  catalogReferencingSql,
+} from '../app/attendance/catalog-details';
+import { requireSession } from '../app/workspace/workspace-session';
 import {
   CATALOG_PHOTO_MAX_BYTES,
   catalogDeleteBody,

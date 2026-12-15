@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { queueUpcomingForCalendar } from '../../src/app/integrations-calendar';
-import { listWorkspaceIntegrations } from '../../src/app/integrations-connect';
-import { runIntegrationWork } from '../../src/app/integrations-processing';
+import { queueUpcomingForCalendar } from '../../src/app/integrations/integrations-calendar';
+import { listWorkspaceIntegrations } from '../../src/app/integrations/integrations-connect';
+import { runIntegrationWork } from '../../src/app/integrations/integrations-processing';
 import { encryptSecret } from '../../src/integrations/integration-crypto';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';

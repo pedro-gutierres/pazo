@@ -1,6 +1,6 @@
 import type { RequestPortalContext } from '../account';
-import { sendPaymentLink } from '../app/online-payments';
-import { settleChargeSubject } from '../app/payments-settlement';
+import { sendPaymentLink } from '../app/integrations/online-payments';
+import { settleChargeSubject } from '../app/integrations/payments-settlement';
 import { requireWorkspaceAuth } from './route-auth';
 import {
   chargeResolutionBody,

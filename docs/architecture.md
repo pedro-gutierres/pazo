@@ -34,7 +34,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   `price_cents` inteiro e `price_type`), carregado em `Tenant.catalog` junto com o negócio;
   os detalhes específicos de cada tipo de negócio vivem na tabela da vertical dona
   (`agenda_service_details`, `store_product_details`), operados via `VerticalDefinition.catalog`
-  no registro único (`src/app/verticals-registry.ts`). O Consultivo guarda `rule_id` e
+  no registro único (`src/app/runtime/verticals-registry.ts`). O Consultivo guarda `rule_id` e
   `allow_catalog_actions` por perfil em `consultive_attendance_rules` (dono: `rules`).
   A opção de digitação vive em `channel_settings` por conta (dono: `channels`).
 - O portal de equipe revalida o acesso quando a aba volta ao primeiro plano. A consulta
@@ -161,7 +161,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   link (`link_sales`, `requiresCheckoutLink`), todo produto precisa do link. A importação por
   foto também recebe `page` e lê a imagem conforme a página.
   `Tenant.addon_attendance_snapshots` carrega as preferências dos motores secundários para o
-  motor (`src/app/attendance-registration.ts`), e a prontidão deles aparece em
+  motor (`src/app/attendance/attendance-registration.ts`), e a prontidão deles aparece em
   `WorkspaceAccess.secondary_readiness` sem bloquear o principal. `business_addons` guarda só as
   ferramentas de crescimento (`crm`, `followup`, `tracking`), ligadas em Configurações → Mais
   ferramentas.
@@ -179,8 +179,8 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   (`src/account/workspace.ts`). Uma resposta que pede um modelo de `growsTo` (salão que passa a
   vender produtos) faz o negócio crescer; outra troca de modelo é ignorada. A saúde vem do ramo
   (`NichePack.health`), sem pergunta na tela.
-- Negócio novo nasce da criação pelo ramo (`src/app/business-creation.ts`, contrato em
-  `src/app/business-creation-contract.ts`). O painel mostra só os ramos prontos; o dono escolhe um
+- Negócio novo nasce da criação pelo ramo (`src/app/workspace/business-creation.ts`, contrato em
+  `src/app/workspace/business-creation-contract.ts`). O painel mostra só os ramos prontos; o dono escolhe um
   e responde as perguntas dele, o nome, se trabalha sozinho ou com equipe, o endereço e os
   horários. Tudo vai de uma vez: `POST /api/workspaces` recebe
   `{ niche, name, answers, address?, schedule_days?, team_structure }`. Sem IA: o pacote decide o
@@ -191,8 +191,8 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   mesmo endereço. `createBusinessForPreset` cria negócios dos modelos sem ramo pronto (usado pelos
   testes e, depois, pelos próximos ramos).
   Depois de criado, o dono cai no Início (`#inicio`).
-- O Início (`GET /api/workspace/home`, `src/app/workspace-home.ts`, contrato em
-  `src/app/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada
+- O Início (`GET /api/workspace/home`, `src/app/workspace/workspace-home.ts`, contrato em
+  `src/app/workspace/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada
   do modelo (`homeJourney` na receita de `src/shared/business-presets.ts`: horários, ofertas,
   entrega e pagamento, perguntas de qualificação, sinal, teste como cliente e conectar), cada
   passo com a aba que o resolve; o teste como cliente fica guardado em `attendance_milestones`
@@ -208,7 +208,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   (dono: `attendance`). Trocar o jeito de fechar continua sendo outro negócio.
 - Quando a IA não sabe algo, ela chama `perguntar_ao_dono` e a conversa segue sem pausar: a dúvida
   fica em `attendance_owner_questions` (dono: `attendance`) e o dono responde no Início
-  (`POST /api/owner-questions/:id/answer`, em `src/app/owner-answers.ts`). Com a janela de 24h
+  (`POST /api/owner-questions/:id/answer`, em `src/app/workspace/owner-answers.ts`). Com a janela de 24h
   aberta, a resposta vai ao cliente como aviso do negócio e entra no histórico da IA; fechada, a
   pergunta expira e o Início pede para abrir a conversa. Só o pedido de uma pessoa e os casos
   graves do ramo usam `transferir_para_equipe`, que pausa; com `grave=true`, o dono também
@@ -233,13 +233,13 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   O cron percorre tudo em páginas; "como foi?" sem resposta em 3 dias e retorno aceito que não saiu
   em 14 dias do prazo deixam de valer. O Início conta em `returns_booked` quem marcou até 14 dias
   depois do aviso; "Pede você" aparece só para quem cuida do negócio.
-- A prontidão (`src/app/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
+- A prontidão (`src/app/workspace/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio
   (tela Conexões → Avançado), sem exigir o complemento de Tráfego (`tracking`) ligado.
 - O motor combina `attendance_settings` (dono: `attendance`) com a vertical principal e os
-  motores secundários do modelo do negócio, resolvidos por `src/app/attendance-registration.ts`
-  a partir de `src/app/verticals-registry.ts`. As regras em `rules` pertencem exclusivamente à
+  motores secundários do modelo do negócio, resolvidos por `src/app/attendance/attendance-registration.ts`
+  a partir de `src/app/runtime/verticals-registry.ts`. As regras em `rules` pertencem exclusivamente à
   qualificação do Consultivo (`rules.steps_json` validado pelo D1). Ferramentas extras,
   ferramentas silenciosas, executores e instruções de cada vertical entram pelo registro único,
   sem alterar `src/attendance/`. As permissões para agir fora das ofertas continuam validadas
@@ -298,7 +298,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   inicial quando o contato escreve de novo; um lead Fechado abre novo ciclo com um novo
   agendamento, uma resposta de qualificação ou um pagamento informado. O valor do lead e as
   vendas do cartão contam só o ciclo atual; as anteriores aparecem como "Já comprou".
-- A manutenção de hora em hora (`src/app/scheduler.ts`) move para Perdido, com o motivo
+- A manutenção de hora em hora (`src/app/runtime/scheduler.ts`) move para Perdido, com o motivo
   "Sem resposta", o lead aberto fora do estágio de agendamento sem mensagem do contato há 15
   dias, sem agendamento aberto e sem pagamento informado (`src/crm/stale-leads.ts`), e conclui
   sem venda o atendimento não confirmado 14 dias depois do término, com uma nota.
@@ -338,7 +338,10 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
 O webhook da Meta valida a assinatura e envia o trabalho para a fila. O consumidor
 identifica negócio e conversa, deduplica a mensagem, grava ou recupera mídia,
 consulta pausa e permissão de operação, monta o prompt com negócio, canal e agenda,
-chama a IA e verifica a versão da regra antes de gravar ações ou enviar a resposta. Falhas transitórias retornam à fila. O mesmo
+chama a IA e verifica a versão da regra antes de gravar ações ou enviar a resposta.
+A produção (`src/attendance/reply/reply-engine.ts`) e o simulador
+(`src/attendance/simulation/simulation-ai.ts`) usam o mesmo motor
+(`src/attendance/engine/engine.ts`). Falhas transitórias retornam à fila. O mesmo
 histórico aparece no painel e pode ser pausado para atendimento humano.
 
 A IA não recebe a lista de agendamentos no prompt. Antes de oferecer horário, ela chama
@@ -379,7 +382,7 @@ Exceção documentada: termos do módulo opcional de saúde (`health: true`, "fo
 
 O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](../AGENTS.md). Detalhes que não estão lá:
 
-- `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/routes/csrf.ts`), filas a `src/app/queue.ts` e crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/app/scheduler.ts`. Cada domínio expõe sua fronteira pública pelo próprio `index.ts`.
+- `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/routes/csrf.ts`), filas a `src/app/runtime/queue.ts` e crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/app/runtime/scheduler.ts`. Cada domínio expõe sua fronteira pública pelo próprio `index.ts`.
 - As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `workspace-routes.ts`, `route-auth.ts`, `onboarding-routes.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `stripe-webhook-routes.ts`, `integrations-webhook-routes.ts`, `billing-routes.ts`, `admin-billing-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `simulation-routes.ts`, `support-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`, `integrations-routes.ts`), sempre delegando à camada `src/app/` e aos domínios (pirâmide estrita `routes → app → domínios/verticais → shared`, com `domainImportsRoutes = 0`, `domainImportsApp = 0`, `symbolCycles = 0` e `httpResponseInDomains = 0`). `dispatcher.ts`, `csrf.ts` e `workspace-common.ts` são a tabela de rotas, o middleware CSRF e os auxiliares comuns. Só `src/routes/` constrói respostas HTTP; domínios e `src/app/` devolvem dados ou lançam `AppError`.
 - Cada grupo da API entra diretamente em `ROUTE_TABLE`. Os handlers usam `route-auth.ts` para exigir acesso à conta, ao negócio, à gestão ou à cobrança conforme a operação. Atendentes podem operar conversas, Agenda, Funil, Pedidos, Orçamentos e Cobranças. Consultam regiões de entrega e bloqueios da Agenda. Só gestores alteram essas listas, configuram o atendimento ou disparam confirmações. Criar, ampliar ou reconstruir um negócio e gerenciar o plano exige o titular no portal principal. Em `GET /api/overview`, a sessão da equipe vê apenas negócios administrados pela pessoa. Para o atendente, a lista vem vazia e `pool` vale `null`.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
@@ -411,8 +414,8 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   o painel recebe `?integration=<serviço>&integration_result=connected|canceled|failed|missing_permission`.
   `POST /api/integrations/<serviço>/disconnect` revoga quando o serviço oferece e apaga os tokens.
   A ligação do negócio exige quem cuida dele; a de uma pessoa aceita também a própria pessoa.
-- **Orquestração:** `src/app/integrations-connect.ts` (quem pode ligar) e
-  `src/app/integrations-processing.ts` (quem trata cada tipo de aviso e de chamada; tipo
+- **Orquestração:** `src/app/integrations/integrations-connect.ts` (quem pode ligar) e
+  `src/app/integrations/integrations-processing.ts` (quem trata cada tipo de aviso e de chamada; tipo
   desconhecido encerra como `ignored`). O cron de minuto roda `process_integration_work` e o de
   hora, `purge_integration_work`. Avisos e chamadas que esgotam as tentativas aparecem no
   [runbook de integrações](runbooks/integrations.md).
@@ -432,7 +435,7 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   `busyIntervals` e `checkAppointmentConflict` somam aos horários do Pazo.
 - **Horários para o Google:** três gatilhos em `appointments` anotam a mudança em
   `agenda_calendar_changes` (dono `agenda`) quando o negócio tem Google ligado. O cron de minuto
-  (`drainCalendarChanges`, em `src/app/integrations-calendar.ts`) vira cada anotação em chamada
+  (`drainCalendarChanges`, em `src/app/integrations/integrations-calendar.ts`) vira cada anotação em chamada
   `google_calendar.sync_appointment` por ligação; o evento tem id fixo
   `pa<ligação>a<horário>` e o par fica em `integration_calendar_events` (dono `integrations`).
   Ao conectar, os próximos 60 dias entram na fila. Detalhes no
@@ -448,14 +451,14 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   e-mail (`customer_email`, conferido por `normalizeContactEmail` e guardado em
   `contacts.email`) antes de registrar, e o copia e cola sai sozinho numa mensagem depois da
   resposta (`VerticalToolOutcome.separateMessage` → `replyGroups` em
-  `src/attendance/reply-parts.ts`), sem passar pela IA. Sem Pix (falha ou `email_declined`) ou
+  `src/attendance/reply/reply-parts.ts`), sem passar pela IA. Sem Pix (falha ou `email_declined`) ou
   sem serviço, o pedido volta à chave Pix conferida à mão. No simulador o link e o Pix são de
   mentira e nada é gravado.
 - **Validade:** Pix do pedido 30 minutos fixos (o mínimo do Mercado Pago); sinal de orçamento e de
   horário, 24 horas. O cron de minuto (`expire_online_payments`) vence a cobrança
   com 2 minutos de folga, cancela o pedido (`cancel_reason = payment_expired`), libera o horário
   e avisa o cliente na conversa.
-- **Cobrança:** `src/app/online-payments.ts` cria ou reaproveita a cobrança pendente
+- **Cobrança:** `src/app/integrations/online-payments.ts` cria ou reaproveita a cobrança pendente
   (`charges.provider = 'mercadopago'`, `provider_url`, `provider_ref` = id da order, `expires_at`)
   e cria a order. Link: `POST /v1/orders`, `type: online`, `processing_mode: manual`, com
   `external_reference` = id da cobrança, `expiration_time` igual à validade e `X-Idempotency-Key`
@@ -475,7 +478,7 @@ Serviços de fora (Mercado Pago, Google Agenda, Shopify) entram pela base `src/i
   sem passar por `integration_events`), e o repetido é descartado por `integration_events`. O tratamento relê a order
   (`GET /v1/orders/<id>`) com o token do vendedor e só confirma com a order `processed`
   (`accredited`) e conta, valor pago (`total_paid_amount`) e moeda (`BRL`) iguais.
-  Confirmado, `settleChargeSubject` (`src/app/payments-settlement.ts`) passa o assunto adiante e
+  Confirmado, `settleChargeSubject` (`src/app/integrations/payments-settlement.ts`) passa o assunto adiante e
   o cliente recebe o aviso na conversa.
 - **Painel:** cartão em Conexões (`GET /api/integrations`, `POST /api/integrations/mercadopago/settings`
   com `{ max_installments }`), botão "Mandar link" em Pedidos e Orçamentos
@@ -548,9 +551,9 @@ Contratos existentes:
 | `src/agenda/agenda-contract.ts` | Profissionais, agendamentos, confirmação de atendimento, bloqueios e modo da agenda no cadastro inicial. Na exclusão, o ID pode vir no JSON ou na URL sem corpo. |
 | `src/account/team-contract.ts` | Portal da equipe, convites, membros e aceite de convite. O aceite só grava se o convite ainda existir no momento da gravação: um convite revogado durante o aceite, ou aceito em outra aba, responde 404. |
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos) e teto mensal de respostas em Meus negócios. |
-| `src/attendance/activation-contract.ts` | Ativação da IA por canal. |
-| `src/attendance/attendance-settings-contract.ts` | Configuração comum de atendimento (`/api/attendance/settings`). |
-| `src/attendance/attendance-selection-contract.ts` | Seleção compartilhada de ofertas de Agenda e Loja (`/api/attendance/selection`). |
+| `src/attendance/profiles/activation-contract.ts` | Ativação da IA por canal. |
+| `src/attendance/profiles/attendance-settings-contract.ts` | Configuração comum de atendimento (`/api/attendance/settings`). |
+| `src/attendance/profiles/attendance-selection-contract.ts` | Seleção compartilhada de ofertas de Agenda e Loja (`/api/attendance/selection`). |
 | `src/payments/charges-contract.ts` | Confirmação e descarte de pagamentos informados (`/api/payments/charges`). |
 | `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
 | `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/rule-validation-contract.ts`, que o painel também usa. |

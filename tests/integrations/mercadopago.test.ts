@@ -13,7 +13,7 @@ import {
   SIMULATED_PAYMENT_URL,
   SIMULATED_PIX_CODE,
   simulatedOnlinePayment,
-} from '../../src/app/online-payments';
+} from '../../src/app/integrations/online-payments';
 import {
   createMercadoPagoPix,
   findIntegrationConnection,

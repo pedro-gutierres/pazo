@@ -255,37 +255,37 @@ const EXCEPTIONS: TenantScopeException[] = [
 
   // src/attendance/
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     snippet: `SELECT payload_hash,status,lease_until,reply FROM attendance_simulation_requests WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 AND user_id=?2 AND request_id=?3.',
   },
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     snippet: `UPDATE attendance_simulation_requests SET status='pending',lease=?4,lease_until=?5,updated_at=?6 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 na retomada de simulação.',
   },
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     snippet: `UPDATE attendance_simulation_requests SET status='completed',updated_at=?5,reply=?6 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 ao concluir simulação.',
   },
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     snippet: `UPDATE attendance_simulation_requests SET status='failed',updated_at=?5 WHERE ${EXPR}`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'REQUEST_KEY exige tenant_id=?1 ao marcar falha na simulação.',
   },
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     snippet: 'DELETE FROM attendance_simulation_attempts WHERE rowid IN',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeExpiredSimulationData limpa tentativas antigas de simulação em lote.',
   },
   {
-    file: 'src/attendance/simulation-repo.ts',
+    file: 'src/attendance/simulation/simulation-repo.ts',
     snippet: 'DELETE FROM attendance_simulation_requests WHERE rowid IN',
     category: 'rotina de manutenção ou fila sobre todos os negócios',
     reason: 'purgeExpiredSimulationData limpa requisições antigas de simulação em lote.',
@@ -389,7 +389,7 @@ const EXCEPTIONS: TenantScopeException[] = [
       'expireReturns encerra, uma vez por dia, "como foi?" sem resposta e retornos vencidos de todos os negócios.',
   },
   {
-    file: 'src/attendance/owner-questions-repo.ts',
+    file: 'src/attendance/owner/owner-questions-repo.ts',
     snippet:
       'SELECT u.email, u.slug AS owner_slug, t.slug AS workspace_slug, t.name AS workspace_name FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=?1',
     category: 'linha localizada antes por negócio e atualizada por ID interno ou lease_token',

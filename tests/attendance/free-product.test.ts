@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildCatalogSection } from '../../src/attendance/prompt/prompt-catalog';
 import { buildAttendanceTaskSection } from '../../src/attendance/prompt/attendance-task-prompt';
-import { buildAttendanceTools } from '../../src/attendance/tools';
+import { buildAttendanceTools } from '../../src/attendance/engine/tools';
 import { resolveAttendance } from '../../src/rules/contract';
 import type { CatalogItem } from '../../src/shared/types';
 

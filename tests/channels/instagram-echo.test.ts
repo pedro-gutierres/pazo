@@ -9,7 +9,7 @@ import {
 } from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
 import { downloadInstagramMedia } from '../../src/channels/instagram/instagram';
-import { getTenantById } from '../../src/app/tenant-repo';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { recordInstagramEcho } from '../../src/channels/instagram/instagram-echo';
 import type { Env, InstagramInboundJob } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';

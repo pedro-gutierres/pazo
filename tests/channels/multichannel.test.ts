@@ -11,7 +11,7 @@ import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { patchTenantConfig, isCrucialConfigComplete } from '../../src/account';
-import { getTenantById } from '../../src/app/tenant-repo';
+import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { createAppointmentFromConversation } from '../../src/agenda';
 import {
   getAccountChannelSettings,

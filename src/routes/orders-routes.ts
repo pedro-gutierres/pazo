@@ -11,7 +11,7 @@ import {
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
-} from '../app/orders';
+} from '../app/workspace/orders';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import {
   deliveryZoneBody,

@@ -1,4 +1,4 @@
-import type { AttendanceSettings } from '../../attendance/attendance-settings-contract';
+import type { AttendanceSettings } from '../../attendance/profiles/attendance-settings-contract';
 import { playbookLimits, ruleBehaviorTextLimits, ruleTextLimits } from '../../rules/contract';
 import { pz } from '../../shared/pz-classes';
 import { InputField, SelectField, TextAreaField } from '../components';

@@ -1,8 +1,8 @@
 import { catalogItems } from '../../catalog';
 import { qualificationSteps, type AttendanceDefinition } from '../../rules';
 import type { CatalogItem } from '../../shared/types';
-import { redactSecrets, withoutActionTags } from '../text';
-import type { AttendanceSettings } from '../attendance-settings-contract';
+import { redactSecrets, withoutActionTags } from '../engine/text';
+import type { AttendanceSettings } from '../profiles/attendance-settings-contract';
 
 export function buildPlaybookSection(
   catalog: readonly CatalogItem[],

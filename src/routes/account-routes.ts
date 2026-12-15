@@ -16,15 +16,15 @@ import {
   requireSuperAdmin,
   type RequestPortalContext,
 } from '../account';
-import { loadWorkspaceAccess } from '../app/onboarding';
+import { loadWorkspaceAccess } from '../app/workspace/onboarding';
 import { listAdminOverview } from '../app';
-import { authorizeWorkspace } from '../app/workspace-session';
+import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import { jsonResponse, readJsonBody } from '../shared/http';
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
 import { handleAdminBillingRoutes } from './admin-billing-routes';
 
-export { runDayBeforeConfirmations } from '../app/scheduler';
+export { runDayBeforeConfirmations } from '../app/runtime/scheduler';
 
 const AUTH_BODY_LIMIT = 32 * 1024;
 const noStore = { 'Cache-Control': 'no-store' };

@@ -1,1 +1,1 @@
-export { getTenantById, listAdminOverview } from './tenant-repo';
+export { getTenantById, listAdminOverview } from './workspace/tenant-repo';

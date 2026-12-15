@@ -1,7 +1,7 @@
 import type { Ref } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { SupportedChannel } from '../../shared/types';
-import { SIMULATION_ATTACHMENT_ACCEPT } from '../../attendance/simulation-contract';
+import { SIMULATION_ATTACHMENT_ACCEPT } from '../../attendance/simulation/simulation-contract';
 import { channelNames } from '../../shared/dashboard-navigation';
 import {
   Badge,

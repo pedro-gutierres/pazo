@@ -1,4 +1,4 @@
-import type { AttendanceSettings } from '../../attendance/attendance-settings-contract';
+import type { AttendanceSettings } from '../../attendance/profiles/attendance-settings-contract';
 import { showToast } from '../core/feedback';
 import { apiJson } from '../core/fetch';
 import { refreshAttendanceControls } from '../onboarding/onboarding-page';

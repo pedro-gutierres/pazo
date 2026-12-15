@@ -4,7 +4,7 @@ import type { SystemPromptParts } from '../../shared/claude';
 import type { NichePack } from '../../shared/niche-pack-contract';
 import type { CatalogItem, ProfessionalRecord } from '../../shared/types';
 
-import type { AttendanceSettings } from '../attendance-settings-contract';
+import type { AttendanceSettings } from '../profiles/attendance-settings-contract';
 
 export type { SystemPromptParts };
 

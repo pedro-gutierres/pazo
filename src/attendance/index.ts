@@ -1,11 +1,11 @@
-export { attendanceConflict, attendanceWriteGuard } from './attendance-guard-repo';
+export { attendanceConflict, attendanceWriteGuard } from './profiles/attendance-guard-repo';
 export {
   asAttendanceRule,
   loadBusinessAttendance,
   loadChannelAttendance,
   loadWorkspaceAttendance,
   readAttendanceSelection,
-} from './attendance-loader';
+} from './profiles/attendance-loader';
 export {
   attendanceImpactBody,
   behaviorOverridesPatchSchema,
@@ -24,7 +24,7 @@ export {
   type PauseAllAttendanceInput,
   type PutAttendanceBindingInput,
   type PutProfileRuleInput,
-} from './attendance-profile-contract';
+} from './profiles/attendance-profile-contract';
 export {
   archiveAttendanceProfileStatement,
   ensureDefaultAttendanceProfileStatement,
@@ -44,64 +44,64 @@ export {
   type AttendanceBindingRow,
   type AttendanceProfileRow,
   type BoundAccountRow,
-} from './attendance-profiles-repo';
+} from './profiles/attendance-profiles-repo';
 export {
   attendanceSelectionBody,
   businessAttendanceId,
   type AttendanceSelection,
   type AttendanceSelectionInput,
   type AttendanceSelectionResponse,
-} from './attendance-selection-contract';
+} from './profiles/attendance-selection-contract';
 export {
   attendanceSettingsBody,
   emptyAttendanceSettings,
   validateAttendanceSettings,
   type AttendanceSettings,
-} from './attendance-settings-contract';
+} from './profiles/attendance-settings-contract';
 export {
   attendanceActivationBody,
   type AttendanceActivationInput,
-} from './activation-contract';
+} from './profiles/activation-contract';
 export {
   activationConnectionFields,
   enableAccountAttendance,
   pauseAccountAttendance,
-} from './activation-repo';
+} from './profiles/activation-repo';
 export {
   assertAttendanceConditionStatement,
   pauseChannelAiAfterStatement,
-} from './channel-ai-repo';
+} from './profiles/channel-ai-repo';
 export {
   attendanceBehavior,
   attendanceSettingsJsonSql,
   readAttendanceSettings,
   upsertAttendanceSettings,
   writeAttendanceSettings,
-} from './attendance-settings-repo';
-export { conversationQualification } from './qualification-repo';
+} from './profiles/attendance-settings-repo';
+export { conversationQualification } from './engine/qualification-repo';
 export {
   generateReplyDelivery,
   type ResolveCalendarBusy,
   type ResolveOnlinePayment,
   type ResolveRegisteredAttendance,
-} from './reply-engine';
+} from './reply/reply-engine';
 export {
   purgeExpiredSimulationData,
   runAttendanceSimulation,
   type SimulationBusiness,
-} from './simulation';
-export type { SimulationHooks } from './simulation-ai';
-export type { SimulationAction } from './simulation-contract';
-export { attendanceTestedSql, productRequestsSql } from './simulation-repo';
-export { readSimulationInput } from './simulation-upload';
+} from './simulation/simulation';
+export type { SimulationHooks } from './simulation/simulation-ai';
+export type { SimulationAction } from './simulation/simulation-contract';
+export { attendanceTestedSql, productRequestsSql } from './simulation/simulation-repo';
+export { readSimulationInput } from './simulation/simulation-upload';
 export {
   chatFormatting,
   cleanAssistantHistory,
   redactAssistantText,
   redactSecrets,
   withoutActionTags,
-} from './text';
-export { prepareVoice } from './reply-voice';
+} from './engine/text';
+export { prepareVoice } from './reply/reply-voice';
 export {
   closeOwnerQuestion,
   countOpenOwnerQuestions,
@@ -109,6 +109,6 @@ export {
   graveCasesSql,
   listOpenOwnerQuestions,
   openOwnerQuestionsSql,
-} from './owner-questions-repo';
-export { notifyGraveCase, recordOwnerQuestion } from './owner-questions';
-export { ownerQuestionAnswerBody } from './owner-questions-contract';
+} from './owner/owner-questions-repo';
+export { notifyGraveCase, recordOwnerQuestion } from './owner/owner-questions';
+export { ownerQuestionAnswerBody } from './owner/owner-questions-contract';

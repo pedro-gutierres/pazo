@@ -5,8 +5,8 @@ import {
   liveRuleAccountImpact,
   ruleChannelUses,
   sameAttendanceSnapshot,
-} from '../app/attendance-snapshot';
-import { requireSession } from '../app/workspace-session';
+} from '../app/attendance/attendance-snapshot';
+import { requireSession } from '../app/workspace/workspace-session';
 import { listBoundAccountsForTenant } from '../attendance';
 import {
   createRule,

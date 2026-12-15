@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { freeSlotsOnDay } from '../../src/agenda';
-import { refreshCalendarBusy, resolveCalendarBusy } from '../../src/app/integrations-calendar';
-import { runAttendanceEngine } from '../../src/attendance/engine';
+import {
+  refreshCalendarBusy,
+  resolveCalendarBusy,
+} from '../../src/app/integrations/integrations-calendar';
+import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import { findIntegrationConnection, type IntegrationRuntime } from '../../src/integrations';
 import { encryptSecret } from '../../src/integrations/integration-crypto';
 import type { CalendarBusyPort } from '../../src/shared/calendar-busy-contract';
