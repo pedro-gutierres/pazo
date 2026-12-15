@@ -186,11 +186,7 @@ export {
   whatsappSignupStartBody,
 } from './whatsapp/whatsapp-signup-contract';
 
-export type {
-  InboundRow,
-  MeetingOffer,
-  ReplyRun,
-} from './core/channel-reply-runs-repo';
+export type { MeetingOffer, ReplyRun } from './core/channel-reply-runs-repo';
 export {
   lastMeetingOffer,
   claimReply,
@@ -198,18 +194,21 @@ export {
   confirmReplyPart,
   finishReply,
   retryReply,
-  pendingReplyMessages,
-  pendingReplyImages,
   releaseCanceledReplyUsage,
   replyKey,
   saveReplyDelivery,
-  claimMedia,
-  completeMedia,
-  releaseMedia,
-  recordWhatsAppInbound,
-  recordInstagramInbound,
   recordReplyOptOut,
 } from './core/channel-reply-runs-repo';
+export {
+  claimMedia,
+  completeMedia,
+  pendingReplyImages,
+  pendingReplyMessages,
+  releaseMedia,
+  type InboundRow,
+} from './core/inbound-messages-repo';
+export { recordWhatsAppInbound } from './whatsapp/whatsapp-inbound-repo';
+export { recordInstagramInbound } from './instagram/instagram-inbound-repo';
 
 // Instagram
 export {

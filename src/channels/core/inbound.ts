@@ -34,13 +34,9 @@ import { instagramTransport, whatsappTransport } from './transport';
 import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
 import { arrayBufferToBase64, sendTypingIndicator } from '../whatsapp/whatsapp';
 import { recordWhatsAppHealth } from '../whatsapp/whatsapp-health';
-import {
-  claimMedia,
-  completeMedia,
-  recordInstagramInbound,
-  recordWhatsAppInbound,
-  releaseMedia,
-} from './channel-reply-runs-repo';
+import { claimMedia, completeMedia, releaseMedia } from './inbound-messages-repo';
+import { recordInstagramInbound } from '../instagram/instagram-inbound-repo';
+import { recordWhatsAppInbound } from '../whatsapp/whatsapp-inbound-repo';
 import { logInfo, logWarn } from '../../shared/log';
 
 async function transcribeAudio(

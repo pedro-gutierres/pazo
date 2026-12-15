@@ -11,12 +11,12 @@ import { invalidateInstagramCredential } from '../instagram/instagram-accounts-r
 import { instagramTransport, whatsappTransport } from './transport';
 import { isWhatsAppAccountError, WhatsAppSendError } from '../whatsapp/whatsapp';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
+import { pendingReplyMessages } from './inbound-messages-repo';
 import {
   beginReplyPart,
   claimReply,
   confirmReplyPart,
   finishReply,
-  pendingReplyMessages,
   releaseCanceledReplyUsage,
   replyKey,
   retryReply,

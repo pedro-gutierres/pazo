@@ -13,17 +13,6 @@ import {
 import type { ChannelReplyJob } from '../../shared/types';
 import { aiResumeAt } from './ai-auto-resume';
 
-export {
-  claimMedia,
-  completeMedia,
-  pendingReplyImages,
-  pendingReplyMessages,
-  recordInstagramInbound,
-  recordWhatsAppInbound,
-  releaseMedia,
-  type InboundRow,
-} from '../whatsapp/whatsapp-inbound-repo';
-
 const LEASE_MS = 120_000;
 
 export type MeetingOffer = {
