@@ -81,7 +81,15 @@ const snapshot = () => children.map((table) => copy.prepare(`SELECT * FROM ${tab
 const sequences = () => copy.prepare('SELECT name,seq FROM sqlite_sequence ORDER BY name').all();
 const before = snapshot();
 const beforeSequences = sequences();
-copy.exec(readFileSync('scripts/migrations/prelaunch-channel-neutrality.sql', 'utf8'));
+// Como o D1: uma transação para o arquivo inteiro, desfeita no primeiro erro.
+copy.exec('BEGIN');
+try {
+  copy.exec(readFileSync('scripts/migrations/prelaunch-channel-neutrality.sql', 'utf8'));
+  copy.exec('COMMIT');
+} catch (error) {
+  copy.exec('ROLLBACK');
+  throw error;
+}
 assert.deepEqual(compareD1Schemas(expectedD1Schema(), schema()), identical);
 assert.equal(copy.prepare('PRAGMA foreign_key_check').all().length, 0);
 assert.ok(JSON.stringify(snapshot()) === JSON.stringify(before), 'As linhas filhas divergiram');
@@ -90,13 +98,13 @@ console.log('Schema, chaves estrangeiras, linhas filhas e contadores conferidos.
 EOF
 ```
 
-Se a base de origem divergir ou houver colisões no `COALESCE`, interrompa a troca e investigue as linhas na cópia. A migração reverte a transação se a restrição única rejeitar um ID. A análise precisa resolver a identidade das mensagens preservando os dados e seus vínculos.
+Se a base de origem divergir ou houver colisões no `COALESCE`, interrompa a troca e investigue as linhas na cópia. Se a restrição única rejeitar um ID, o erro desfaz a migração inteira. A análise precisa resolver a identidade das mensagens preservando os dados e seus vínculos.
 
 Na troca de versão, confirme que a fila `pazo-inbox` escoou os jobs antigos sem campo `channel`. Revise também as mensagens retidas na fila de erro antes de reenviar. O backup SQL permite auditar as entregas Meta, e a fila precisa ser conferida separadamente. Para uma entrega Meta pendente sem canal válido, só complete o campo quando a conta, o negócio, a conversa e o destino confirmarem o mesmo canal. Quando o vínculo não puder ser comprovado, o consumidor encerra a entrega como inválida. A migração preserva os dados de `agenda_returns`, inclusive retornos antigos sem conversa persistida.
 
 Nos agendamentos já vinculados, a conversa ou a conta selecionada define o canal, inclusive com a conta desconectada. Para um agendamento antigo marcado como WhatsApp sem vínculo, a migração grava o canal e a conta juntos apenas se o telefone for válido e houver um único WhatsApp conectado no negócio. Isso preserva o envio que a rotina antiga já encaminharia para essa conta. As demais reservas sem vínculo ficam com origem nula.
 
-A aplicação futura precisa rodar o arquivo inteiro em uma única transação. No caminho local que usa `D1.batch`, o Wrangler retira os delimitadores de transação do arquivo e o D1 abre a transação do batch. No caminho remoto com arquivo, a CLI envia o SQL bruto ao serviço de importação. Antes de usar esse caminho, confirme em ambiente isolado como o serviço trata os delimitadores. Mantenha `foreign_keys` ligado durante a migração.
+O arquivo não tem `BEGIN` nem `COMMIT`, porque o D1 recusa transações escritas no SQL: ele mesmo roda o arquivo numa transação e a desfaz no primeiro erro ([importação no D1](https://developers.cloudflare.com/d1/best-practices/import-export-data/)). Por isso a colisão usa `INSERT` simples, sem `OR ROLLBACK`. O ensaio acima e `tests/operations/d1-schema.test.ts` repetem esse comportamento em volta do arquivo. Mantenha `foreign_keys` ligado durante a migração; o `PRAGMA defer_foreign_keys` do início adia a conferência das chaves para o fim da transação.
 
 ---
 

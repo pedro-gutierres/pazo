@@ -106,6 +106,24 @@ function migrationSql() {
   return readFileSync('scripts/migrations/prelaunch-channel-neutrality.sql', 'utf8');
 }
 
+// O D1 roda o arquivo inteiro numa transação própria e a desfaz no primeiro erro.
+function applyMigrationLikeD1(database: DatabaseSync) {
+  database.exec('BEGIN');
+  try {
+    database.exec(migrationSql());
+    database.exec('COMMIT');
+  } catch (error) {
+    database.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+test('Migração de canais deixa a transação para o D1', () => {
+  const sql = migrationSql().replace(/--[^\n]*/g, '');
+  assert.doesNotMatch(sql, /^\s*(BEGIN(\s+TRANSACTION)?|COMMIT|END\s+TRANSACTION)\s*;/im);
+  assert.doesNotMatch(sql, /\bOR\s+ROLLBACK\b|\bSAVEPOINT\b|\bRELEASE\b/i);
+});
+
 test('Migração de canais preserva as linhas em cascata, a operação e os contadores', () => {
   using database = legacyChannelDatabase();
   const before = (table: string) => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
@@ -139,7 +157,7 @@ test('Migração de canais preserva as linhas em cascata, a operação e os cont
     }),
   );
 
-  database.exec(migrationSql());
+  applyMigrationLikeD1(database);
 
   assert.deepEqual(compareD1Schemas(expectedD1Schema(), database.prepare(D1_SCHEMA_QUERY).all()), {
     missing: [],
@@ -189,7 +207,7 @@ test('Migração só vincula uma reserva histórica com telefone válido e Whats
       (29,'t','5511999990000','Lia','2031-01-02 13:00','2031-01-02 13:30',1,'instagram');
   `);
 
-  database.exec(migrationSql());
+  applyMigrationLikeD1(database);
 
   const links = database
     .prepare(`SELECT id, origin_channel, manual_channel_account_id
@@ -216,7 +234,7 @@ test('Migração de canais aborta quando o COALESCE colide na mesma conta', () =
   const originalMessages = database.prepare('SELECT * FROM messages ORDER BY id').all();
   const originalAttachments = database.prepare('SELECT * FROM message_attachments').all();
 
-  assert.throws(() => database.exec(migrationSql()), /UNIQUE constraint failed/);
+  assert.throws(() => applyMigrationLikeD1(database), /UNIQUE constraint failed/);
   assert.equal(database.isTransaction, false);
   assert.deepEqual(database.prepare(D1_SCHEMA_QUERY).all(), originalSchema);
   assert.deepEqual(database.prepare('SELECT * FROM messages ORDER BY id').all(), originalMessages);
@@ -234,11 +252,7 @@ test('Migração de canais preserva a ausência dos contadores sem IDs anteriore
     database.prepare('SELECT name,seq FROM sqlite_sequence ORDER BY name').all();
   const originalSequences = sequences();
 
-  // Wrangler retira os delimitadores e o D1 abre a transação do batch.
-  const batch = migrationSql().replace('BEGIN TRANSACTION;', '').replace('COMMIT;', '');
-  database.exec(`BEGIN;
-${batch}
-COMMIT;`);
+  applyMigrationLikeD1(database);
 
   assert.deepEqual(sequences(), originalSequences);
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);

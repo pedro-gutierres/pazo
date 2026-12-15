@@ -1,9 +1,8 @@
 -- Neutralidade de canais para o schema anterior à Etapa 1.
--- Os delimitadores abaixo abrem a transação do ensaio em SQLite. O Wrangler local os retira para usar D1.batch.
-BEGIN TRANSACTION;
+-- Sem BEGIN/COMMIT: o D1 roda o arquivo numa transação própria e a desfaz no primeiro erro.
 PRAGMA defer_foreign_keys = ON;
 
--- As cópias auxiliares existem somente durante esta transação.
+-- As cópias auxiliares existem somente durante a transação do D1.
 -- Adiar a verificação das chaves estrangeiras ainda executa as cascatas ao remover a tabela pai.
 
 CREATE TABLE _channel_migration_messages AS SELECT * FROM messages;
@@ -144,9 +143,9 @@ CREATE TABLE messages (
 
 CREATE UNIQUE INDEX idx_messages_account_external ON messages(channel_account_id,external_message_id) WHERE external_message_id IS NOT NULL;
 
--- Se IDs antigos e externos colidirem na mesma conta, a transação inteira é revertida.
+-- Se IDs antigos e externos colidirem na mesma conta, o erro desfaz a transação inteira.
 
-INSERT OR ROLLBACK INTO messages (
+INSERT INTO messages (
   id, tenant_id, channel, channel_account_id, conversation_id, external_contact_id, contact_name,
   direction, external_message_id, body, status, created_at, media_key, media_mime, media_type,
   media_prepared, media_lease_until, media_lease_token, provider_received_at,
@@ -519,5 +518,3 @@ BEGIN
   SELECT NEW.incident_id,t.id,u.email,t.name,coalesce(t.slug,t.id),coalesce(u.slug,''),datetime('now'),'attendance_claude'
   FROM tenants t JOIN users u ON u.id=t.owner_user_id WHERE t.id=NEW.tenant_id AND t.active=1 AND u.active=1;
 END;
-
-COMMIT;
