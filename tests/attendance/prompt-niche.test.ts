@@ -28,7 +28,11 @@ const section = (prompt: string) => {
 };
 
 test('prompt do dentista contém os casos graves e o convênio informado', () => {
-  const { staticPrompt } = buildSystemPromptParts(dentistConfig, { nichePack: dentist });
+  const { staticPrompt } = buildSystemPromptParts(
+    dentistConfig,
+    { nichePack: dentist },
+    'whatsapp',
+  );
   assert.match(staticPrompt, /JEITO DESTE NEGÓCIO/);
   assert.match(staticPrompt, /Convênios aceitos: Amil, Bradesco Dental\./);
   assert.match(staticPrompt, /CRO do responsável: CRO-SP 12345\./);
@@ -41,6 +45,7 @@ test('prompt do salão não contém nada de saúde', () => {
   const { staticPrompt } = buildSystemPromptParts(
     { business_name: 'Studio Bela', niche_answers: { sells_products: true } },
     { nichePack: salon },
+    'whatsapp',
   );
   assert.match(staticPrompt, /salão de beleza/);
   assert.doesNotMatch(staticPrompt, /convênio|CRO|diagnóstico|dentista/i);
@@ -48,16 +53,28 @@ test('prompt do salão não contém nada de saúde', () => {
 
 test('negócio sem ramo pronto não ganha a seção do ramo', () => {
   const base = resolveNichePack('agenda_services', null);
-  const { staticPrompt } = buildSystemPromptParts({ business_name: 'X' }, { nichePack: base });
+  const { staticPrompt } = buildSystemPromptParts(
+    { business_name: 'X' },
+    { nichePack: base },
+    'whatsapp',
+  );
   assert.doesNotMatch(staticPrompt, /JEITO DESTE NEGÓCIO/);
 });
 
 test('simulador e produção montam a mesma seção do ramo', () => {
-  const production = buildSystemPromptParts(dentistConfig, { nichePack: dentist }).staticPrompt;
-  const simulation = buildSystemPromptParts(simulationConfig(dentistConfig), {
-    nichePack: dentist,
-    simulation: true,
-  }).staticPrompt;
+  const production = buildSystemPromptParts(
+    dentistConfig,
+    { nichePack: dentist },
+    'whatsapp',
+  ).staticPrompt;
+  const simulation = buildSystemPromptParts(
+    simulationConfig(dentistConfig),
+    {
+      nichePack: dentist,
+      simulation: true,
+    },
+    'whatsapp',
+  ).staticPrompt;
   assert.match(simulation, /Convênios aceitos: Amil, Bradesco Dental\./);
   assert.equal(section(simulation), section(production));
 });

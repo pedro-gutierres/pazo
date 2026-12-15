@@ -1,3 +1,4 @@
+import { whatsappContactPhone } from '../channels';
 import { catalogItemsJsonSql } from '../catalog';
 import { ensureContact } from '../contacts';
 import { profileAllowCatalogSql, profileRuleIdSql, ruleCanScheduleSql } from '../rules';
@@ -21,7 +22,7 @@ export interface AppointmentRecord {
   contact_id?: string | null;
   contact_phone: string | null;
   origin_conversation_id?: string | null;
-  origin_channel?: string;
+  origin_channel?: string | null;
   contact_name: string;
   service_name: string | null;
   scheduled_at: string;
@@ -89,7 +90,7 @@ export interface AiAgendaAction {
   conversationId: string;
   triggerMessageId: number;
   lease: string;
-  channel?: 'whatsapp' | 'instagram';
+  channel: 'whatsapp' | 'instagram';
   ruleId: string;
   ruleVersion: string;
   catalog?: true;
@@ -164,6 +165,10 @@ export const currentAiWindow = (
         ...(booking ? { service: '?18', professional: '?9' } : {}),
       })}${booking ? ')' : ''})))))`;
 
+export function appointmentContactPhone(phone: string | null) {
+  return whatsappContactPhone(phone?.replace(/[(). -]/g, ''));
+}
+
 export async function createAppointment(
   db: D1Database,
   tenantId: string,
@@ -237,37 +242,37 @@ export async function createAppointment(
   }
 
   try {
-    const phone =
-      contactPhone && /^[+\d(). -]+$/.test(contactPhone) ? contactPhone.replace(/\D/g, '') : '';
-    const accounts = aiAction
-      ? []
-      : (
-          await db
-            .prepare(`SELECT account_id FROM whatsapp_accounts
-      WHERE tenant_id=?1 AND (?2 IS NULL OR phone_number_id=?2) AND (?3 IS NULL OR account_id=?3)`)
-            .bind(tenantId, phoneNumberId ?? null, manualAccountId ?? null)
-            .all<{ account_id: number }>()
-        ).results;
-    if (
-      !aiAction &&
-      ((phone && accounts.length > 1) ||
-        ((manualAccountId !== undefined || phoneNumberId !== undefined) && accounts.length !== 1))
-    )
+    const phone = appointmentContactPhone(contactPhone);
+    const explicit = manualAccountId !== undefined || phoneNumberId !== undefined;
+    const accounts =
+      aiAction || (!phone && !explicit)
+        ? []
+        : (
+            await db
+              .prepare(`SELECT id,channel FROM channel_accounts
+      WHERE tenant_id=?1 AND status='connected'
+        AND (?2 IS NULL OR (channel='whatsapp' AND external_account_id=?2))
+        AND ((?3 IS NULL AND channel='whatsapp') OR id=?3)`)
+              .bind(tenantId, phoneNumberId ?? null, manualAccountId ?? null)
+              .all<{ id: number; channel: string }>()
+          ).results;
+    if (!aiAction && explicit && accounts.length !== 1)
       return {
         success: false,
         conflict: true,
-        message: 'Escolha o WhatsApp que vai enviar os lembretes.',
+        message: 'Escolha uma conta conectada.',
       };
-    const accountId = accounts[0]?.account_id ?? null;
+    const account = accounts.length === 1 ? accounts[0] : undefined;
+    const accountId = account?.id ?? null;
     const origin =
-      !aiAction && phone && accountId
+      phone && account?.channel === 'whatsapp'
         ? await db
             .prepare(`SELECT c.id FROM conversations c
     JOIN tenants t ON t.id=c.tenant_id JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=t.id
     WHERE c.tenant_id=?1 AND c.channel='whatsapp' AND c.external_contact_id=?2
       AND t.active=1 AND a.channel='whatsapp' AND a.status='connected'
       AND a.id=?3`)
-            .bind(tenantId, phone, accountId)
+            .bind(tenantId, phone, account.id)
             .first<string>('id')
         : null;
     const manualContactId =
@@ -279,9 +284,13 @@ export async function createAppointment(
     const result = await db
       .prepare(
         `INSERT INTO appointments (tenant_id, contact_id, contact_phone, contact_name, service_name, scheduled_at, status, notes, duration, professional_id, professional_name, ends_at, created_by_name, origin_conversation_id, origin_channel, ai_reply_key,confirmed_at,confirmed_by,service_id,ai_rule_revision,manual_channel_account_id)
-       SELECT ?1, COALESCE((SELECT c.contact_id FROM conversations c WHERE c.id=?13 AND c.tenant_id=?1), ?25), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?17, ?14,
+       SELECT ?1, COALESCE((SELECT c.contact_id FROM conversations c WHERE c.id=?13 AND c.tenant_id=?1), ?25), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+         CASE WHEN ?13 IS NOT NULL THEN (SELECT channel FROM conversations WHERE tenant_id=?1 AND id=?13)
+           ELSE (SELECT channel FROM channel_accounts WHERE tenant_id=?1 AND id=?26) END, ?14,
          CASE WHEN ?6='confirmed' THEN datetime('now') END,CASE WHEN ?6='confirmed' THEN 'human' END,?18,?21,CASE WHEN ?13 IS NULL THEN ?26 END
-       WHERE (?26 IS NULL OR EXISTS (SELECT 1 FROM whatsapp_accounts WHERE tenant_id=?1 AND account_id=?26)) AND (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
+       WHERE (?17 IS NULL OR EXISTS (SELECT 1 FROM conversations WHERE tenant_id=?1 AND id=?13 AND channel=?17))
+         AND (?26 IS NULL OR EXISTS (SELECT 1 FROM channel_accounts WHERE tenant_id=?1 AND id=?26 AND status='connected'))
+         AND (?15 IS NULL OR ${currentAiWindow('?13', '?15', '?16', '?19', '?20', true)})
          AND ${matchingServiceSnapshot('?1', '?9', '?22', '?23')}`,
       )
       .bind(
@@ -301,7 +310,7 @@ export async function createAppointment(
         aiAction?.key ?? null,
         aiAction?.triggerMessageId ?? null,
         aiAction?.lease ?? null,
-        aiAction?.channel ?? 'whatsapp',
+        aiAction?.channel ?? null,
         service?.id ?? null,
         aiAction?.ruleId ?? null,
         aiAction?.ruleVersion ?? null,

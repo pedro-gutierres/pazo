@@ -1,3 +1,4 @@
+import { channelCapabilities } from '../channels';
 // Dispatcher declarativo de rotas HTTP: isola portais (main vs team), aplica CSRF
 // centralmente nas mutações /api/* e repassa o contexto de portal já resolvido a todos os handlers.
 import { resolvePortalHost, type RequestPortalContext } from '../account';
@@ -280,7 +281,7 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
     }
     return htmlResponse(teamNotFoundHtml(portal.slug, portal.baseDomain), 404);
   }
-  if (url.pathname.replace(/\/+$/, '') === '/webhook') {
+  if (channelCapabilities('whatsapp').webhookPaths.includes(url.pathname.replace(/\/+$/, ''))) {
     if (portal.kind !== 'main') return portalNotFoundResponse(url, portal.kind);
     return handleWhatsAppWebhook(request, env, url);
   }

@@ -248,6 +248,7 @@ async function runInbound(
   waMessageId = crypto.randomUUID(),
 ) {
   const job: QueueJob = {
+    channel: 'whatsapp',
     phoneNumberId: 'phone-' + tenantId,
     from,
     waMessageId,
@@ -1168,11 +1169,15 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { service_ids: ['limpeza', 'cortesia'] },
     behavior: { price_strategy: 'nunca' },
   };
-  const neverPrompt = buildSystemPromptParts(cfg, {
-    catalog,
-    rule: neverFunnel,
-    agendaEnabled: true,
-  }).staticPrompt;
+  const neverPrompt = buildSystemPromptParts(
+    cfg,
+    {
+      catalog,
+      rule: neverFunnel,
+      agendaEnabled: true,
+    },
+    'whatsapp',
+  ).staticPrompt;
   assert.match(neverPrompt, /NUNCA fale sobre preços ou valores no chat/);
   // O exemplo fixo de tom cita um preço; o catálogo não pode citar nenhum.
   assert.doesNotMatch(neverPrompt, /Preço: R\$|R\$ 100,00|R\$ 50,00/);
@@ -1202,11 +1207,15 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { service_ids: ['limpeza'] },
     behavior: { price_strategy: 'direto' },
   };
-  const directPrompt = buildSystemPromptParts(cfg, {
-    catalog,
-    rule: directFunnel,
-    agendaEnabled: true,
-  }).staticPrompt;
+  const directPrompt = buildSystemPromptParts(
+    cfg,
+    {
+      catalog,
+      rule: directFunnel,
+      agendaEnabled: true,
+    },
+    'whatsapp',
+  ).staticPrompt;
   assert.match(
     directPrompt,
     /Fale abertamente sobre os preços e valores cadastrados de forma direta/,
@@ -1222,11 +1231,15 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { service_ids: ['avaliacao'] },
     behavior: { price_strategy: 'avaliacao' },
   };
-  const evalPrompt = buildSystemPromptParts(cfg, {
-    catalog,
-    rule: evalFunnel,
-    agendaEnabled: true,
-  }).staticPrompt;
+  const evalPrompt = buildSystemPromptParts(
+    cfg,
+    {
+      catalog,
+      rule: evalFunnel,
+      agendaEnabled: true,
+    },
+    'whatsapp',
+  ).staticPrompt;
   assert.match(evalPrompt, /o preço depende de uma avaliação presencial/);
 
   // D) valor_produto (sell_link): instrui destacar benefícios do catálogo sem inventar promessas
@@ -1234,11 +1247,15 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
     steps: { products: [{ id: 'kit' }] },
     behavior: { price_strategy: 'valor_produto' },
   };
-  const valuePrompt = buildSystemPromptParts(cfg, {
-    catalog,
-    rule: valueFunnel,
-    agendaEnabled: false,
-  }).staticPrompt;
+  const valuePrompt = buildSystemPromptParts(
+    cfg,
+    {
+      catalog,
+      rule: valueFunnel,
+      agendaEnabled: false,
+    },
+    'whatsapp',
+  ).staticPrompt;
   assert.match(valuePrompt, /destacando benefícios ou características descritas no catálogo/);
   const valueLookup = executeCatalogLookup(catalog, valueFunnel, false, { query: 'Kit Cuidados' });
   assert.equal(valueLookup.items[0]?.price, 'R$ 50,00');
@@ -1956,31 +1973,35 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
   );
 
   // 2. Prompt da IA: só serviços online + solo + sem saúde omite endereço, estacionamento e dados clínicos, e usa bloco de responsável único
-  const promptParts = buildSystemPromptParts(onlineSoloCfg, {
-    catalog: onlineSoloCatalog,
-    modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-    professionals: [
-      {
-        id: 1,
-        tenant_id: 't1',
-        name: 'Ana Mentora',
-        cro_crm: null,
-        working_days: '[0,1,2,3,4,5,6]',
-        start_hour: '00:00',
-        end_hour: '23:59',
-        break_start: null,
-        break_end: null,
-        catalog_scope_json: '{"mode":"all","ids":[]}',
-        color: '#10b981',
-        active: 1,
-        created_at: '2026-01-01',
+  const promptParts = buildSystemPromptParts(
+    onlineSoloCfg,
+    {
+      catalog: onlineSoloCatalog,
+      modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+      professionals: [
+        {
+          id: 1,
+          tenant_id: 't1',
+          name: 'Ana Mentora',
+          cro_crm: null,
+          working_days: '[0,1,2,3,4,5,6]',
+          start_hour: '00:00',
+          end_hour: '23:59',
+          break_start: null,
+          break_end: null,
+          catalog_scope_json: '{"mode":"all","ids":[]}',
+          color: '#10b981',
+          active: 1,
+          created_at: '2026-01-01',
+        },
+      ],
+      rule: {
+        steps: { service_ids: ['srv-1'] },
+        behavior: { unfilled_fallback: 'aguardar_especialista', price_strategy: 'a_partir_de' },
       },
-    ],
-    rule: {
-      steps: { service_ids: ['srv-1'] },
-      behavior: { unfilled_fallback: 'aguardar_especialista', price_strategy: 'a_partir_de' },
     },
-  });
+    'whatsapp',
+  );
   const prompt = `${promptParts.staticPrompt}\n${promptParts.dynamicContext}`;
 
   assert.match(prompt, /Atendimento individual/);
@@ -1998,10 +2019,14 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
   assert.doesNotMatch(prompt, /uma pessoa da equipe entrará em contato/);
 
   const promptFor = (cfg: BotConfig) =>
-    buildSystemPromptParts(cfg, {
-      catalog: onlineSoloCatalog,
-      modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
-    }).staticPrompt;
+    buildSystemPromptParts(
+      cfg,
+      {
+        catalog: onlineSoloCatalog,
+        modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
+      },
+      'whatsapp',
+    ).staticPrompt;
 
   // 2b. Produtos físicos com retirada: mostra endereço e como chegar, sem prometer envio
   const pickupPrompt = promptFor({
@@ -2048,6 +2073,7 @@ test('Perfil, catálogo e pessoas alimentam o prompt e os horários da Agenda', 
       catalog: onlineSoloCatalog,
       modules: { agenda: true, crm: true, tracking: true, followup: false, health: false },
     },
+    'whatsapp',
   ).staticPrompt;
   assert.match(soloBrandPrompt, /Nome da marca \/ negócio: Estúdio Zen/);
   assert.match(soloBrandPrompt, /responsável pelo atendimento: Carla Souza/);
@@ -2475,6 +2501,7 @@ test('Debounce limita rajadas e o histórico preserva falantes, orçamento e men
     );
   const current = 'Mensagem corrente sem cortes: ' + 'atual '.repeat(400);
   const job = {
+    channel: 'whatsapp' as const,
     kind: 'reply' as const,
     tenantId: one.id,
     conversationId: String(contact.id),
@@ -2511,6 +2538,7 @@ test('Rascunho é validado no simulador e seu preço e esforço prevalecem sobre
   });
   const request = {
     ruleId: rule.id,
+    channel: 'whatsapp',
     returningCustomer: true,
     message: 'Qual é o valor?',
     draftRule: {
@@ -2600,6 +2628,7 @@ test('Preço é filtrado antes da síntese e a conversa mantém a voz após falh
           body: {
             phoneNumberId: 'phone-' + ws.id,
             from,
+            channel: 'whatsapp' as const,
             waMessageId: 'entrada-voz',
             type: 'audio',
             mediaId: 'incoming-audio',
@@ -2713,7 +2742,11 @@ test('Simulador continua a qualificação somente a partir de sessão da mesma p
     return claudeText('Vou passar ao time.');
   });
   const simulate = async (cookie: string, data: object) => {
-    const response = await api(env, '/api/attendance/simulation', cookie, { draftRule, ...data });
+    const response = await api(env, '/api/attendance/simulation', cookie, {
+      channel: 'whatsapp',
+      draftRule,
+      ...data,
+    });
     assert.equal(response.status, 200);
     return response.json() as Promise<{ reply: string; action?: string }>;
   };

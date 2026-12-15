@@ -89,8 +89,8 @@ async function setup() {
     const id = Number(
       db.sqlite
         .prepare(
-          `INSERT INTO appointments(tenant_id,contact_name,service_name,service_id,scheduled_at,ends_at,status,origin_conversation_id,professional_id,professional_name)
-          VALUES('t','Ana',?,?,?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'scheduled',?,?,'Bia')`,
+          `INSERT INTO appointments(tenant_id,contact_name,service_name,service_id,scheduled_at,ends_at,status,origin_conversation_id,origin_channel,professional_id,professional_name)
+          VALUES('t','Ana',?,?,?,strftime('%Y-%m-%d %H:%M',?,'+30 minutes'),'scheduled',?,?,?,'Bia')`,
         )
         .run(
           service === 'corte' ? 'Corte' : 'Avaliação',
@@ -98,6 +98,7 @@ async function setup() {
           scheduledAt,
           scheduledAt,
           conversation?.id ?? null,
+          conversation?.channel ?? null,
           professional,
         ).lastInsertRowid,
     );

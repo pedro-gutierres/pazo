@@ -71,7 +71,7 @@ export async function sendChannelText(
   return {
     success: true,
     ai_paused: true,
-    whatsapp_sent: Boolean(sentId),
+    channel_sent: Boolean(sentId),
     ...(warning ? { warning } : {}),
   };
 }

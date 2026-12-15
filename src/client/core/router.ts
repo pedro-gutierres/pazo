@@ -481,7 +481,7 @@ window.addEventListener('hashchange', () => {
   else normalizeDashboardHash();
 });
 
-export function openConversation(id: string, channel: ChatChannel = 'whatsapp') {
+export function openConversation(id: string, channel: ChatChannel) {
   return selectNavigationTab(conversationTab(channel), { conversationId: id });
 }
 

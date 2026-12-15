@@ -1,4 +1,6 @@
+import { isSupportedChannel, channelCapabilities } from '../channels';
 import { claimAgendaDelivery } from './agenda-delivery-repo';
+import { appointmentContactPhone } from './appointments-repo';
 import type { Env } from '../shared/types';
 import { resolveTenantAccessToken } from '../account';
 import {
@@ -43,10 +45,11 @@ export async function runDayBeforeConfirmations(
   const templateReady = new Map<string, boolean>();
 
   for (const app of list) {
-    const contact = app.origin_contact_id ?? app.contact_phone?.trim();
+    const contact = app.origin_contact_id ?? appointmentContactPhone(app.contact_phone);
     const sendingAccount = app.origin_account_id || app.phone_number_id;
     if (
-      app.origin_channel !== 'whatsapp' ||
+      !isSupportedChannel(app.origin_channel) ||
+      !channelCapabilities(app.origin_channel).supportsTemplatesOutside24h ||
       !sendingAccount ||
       sendingAccount !== app.phone_number_id ||
       !contact ||

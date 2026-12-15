@@ -62,7 +62,7 @@ export async function saveOutbound(
   body: string,
   waMessageId: string | null,
   phoneNumberId: string,
-): Promise<void> {
+): Promise<string> {
   const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
   await db
     .prepare(
@@ -71,6 +71,7 @@ export async function saveOutbound(
     )
     .bind(tenantId, identity.accountId, identity.conversationId, contact, waMessageId, body)
     .run();
+  return identity.conversationId;
 }
 
 /**

@@ -2,8 +2,13 @@
 // Arquivos dentro de src/channels/{core,whatsapp,instagram}/ usam caminhos relativos diretos.
 export { whatsAppReviewDemo, sendWhatsAppReviewDemo } from './whatsapp/whatsapp-review-demo';
 
-export type { SupportedChannel } from './core/channels';
-export { isSupportedChannel } from './core/channels';
+export type { SupportedChannel } from '../shared/types';
+export {
+  isSupportedChannel,
+  channelCapabilities,
+  parseRequiredChannel,
+  type ChannelCapabilities,
+} from './core/channel-registry';
 
 export { accountChannelConfig, validateChannelPatch, validateConfigPatch } from './core/config';
 export {

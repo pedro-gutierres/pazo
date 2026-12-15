@@ -101,6 +101,7 @@ async function contextualText(
       ],
       null,
       limiter.request,
+      'whatsapp',
     );
     text =
       response

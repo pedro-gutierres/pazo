@@ -325,7 +325,7 @@ test('WhatsApp e Instagram: webhook assinado, fila de entrada, fila de resposta,
   }
 
   const waReply = await inboundThenTakeReply(
-    '/webhook',
+    '/webhook/whatsapp',
     whatsappPayload('wamid.in-e2e', whatsappText),
     'whatsapp',
   );
@@ -623,7 +623,7 @@ test('DLQ deduplica, retenta gravação por mensagem, omite payload do admin e a
   await deliver(
     env,
     inboxDlq,
-    message('within-retention', { phoneNumberId: secret, text: secret }),
+    message('within-retention', { channel: 'whatsapp', phoneNumberId: secret, text: secret }),
   );
   now = scheduledTime - 31 * day;
   await deliver(env, inboxDlq, message('expired', { channel: 'instagram', text: secret }));
@@ -828,5 +828,47 @@ test('Rastreio ponta a ponta propaga o mesmo trace_id do webhook até a entrega 
       'number',
       `duration_ms ausente em ${String(stage.event)}`,
     );
+  }
+});
+
+for (const route of ['/webhook', '/webhook/whatsapp']) {
+  test('WhatsApp valida desafio e assinatura em ' + route, async (t) => {
+    const { db, env } = setup();
+    t.after(() => db.sqlite.close());
+    const url =
+      'https://pazo.test' +
+      route +
+      '?hub.mode=subscribe&hub.verify_token=' +
+      env.WA_VERIFY_TOKEN +
+      '&hub.challenge=123';
+    assert.equal(await (await worker.fetch(new Request(url), env)).text(), '123');
+    const payload = { object: 'whatsapp_business_account', entry: [] };
+    assert.equal((await signedWebhook(env, route, payload, 'wrong-secret')).status, 401);
+    assert.equal((await signedWebhook(env, route, payload)).status, 200);
+  });
+}
+
+test('capacidades e canal obrigatório na fila', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  const { parseRequiredChannel, channelCapabilities } = await import(
+    '../../src/channels/core/channel-registry'
+  );
+  for (const value of [undefined, null, '', 'sms']) {
+    assert.throws(() => parseRequiredChannel(value));
+    const result = await deliver(
+      env,
+      inbox,
+      message('invalid', { channel: value, phoneNumberId: '123' }),
+    );
+    assert.equal(result.retried.length, 1);
+  }
+  for (const channel of ['whatsapp', 'instagram'] as const) {
+    const caps = channelCapabilities(parseRequiredChannel(channel));
+    assert.equal(caps.channel, channel);
+    assert.equal(caps.supportsTemplatesOutside24h, channel === 'whatsapp');
+    assert.equal(caps.supportsContactDirectory, channel === 'whatsapp');
+    assert.equal(caps.supportsFollowupCadence, channel === 'whatsapp');
+    assert.equal(caps.supportsVoiceOutbound, channel === 'whatsapp');
   }
 });

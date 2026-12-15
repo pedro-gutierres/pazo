@@ -771,10 +771,10 @@ CREATE TABLE appointments (
   confirmation_claim TEXT,
   checkin_claim TEXT,
   reminder_claim TEXT,
-  origin_channel TEXT NOT NULL DEFAULT 'whatsapp'
+  origin_channel TEXT
 , ai_reply_key TEXT, ai_confirmation_key TEXT, ai_rule_revision TEXT, service_id TEXT, payment_status TEXT CHECK(payment_status IN ('pending','deposit_paid','paid')),
   FOREIGN KEY(tenant_id,manual_channel_account_id) REFERENCES channel_accounts(tenant_id,id),
-  CHECK(manual_channel_account_id IS NULL OR (origin_conversation_id IS NULL AND origin_channel='whatsapp')));
+  CHECK(manual_channel_account_id IS NULL OR (origin_conversation_id IS NULL AND origin_channel IS NOT NULL)));
 CREATE INDEX idx_appointments_contact_id ON appointments(tenant_id, contact_id) WHERE contact_id IS NOT NULL;
 -- Retorno por serviço: "como foi?" no dia seguinte, consentimento e o aviso no prazo.
 CREATE TABLE agenda_returns (

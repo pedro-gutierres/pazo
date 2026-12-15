@@ -1,17 +1,25 @@
-/** Uma conversa sempre define a origem. Uma reserva manual antiga só pode usar um número inequívoco. */
+/** Uma conversa sempre define a origem. Sem conversa, só o número vinculado à reserva pode enviar. */
 export const deliveryJoins = `JOIN tenants t ON t.id=a.tenant_id
  LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id AND c.channel=a.origin_channel
  LEFT JOIN contacts ct_appt ON ct_appt.id=a.contact_id AND ct_appt.tenant_id=a.tenant_id
  LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=a.tenant_id
  LEFT JOIN whatsapp_accounts w ON w.tenant_id=a.tenant_id AND a.origin_channel='whatsapp'
  AND w.account_id=CASE WHEN a.origin_conversation_id IS NOT NULL THEN c.channel_account_id
- ELSE COALESCE(a.manual_channel_account_id,(SELECT min(wa.account_id) FROM whatsapp_accounts wa
- WHERE wa.tenant_id=a.tenant_id HAVING count(*)=1)) END`;
+ ELSE a.manual_channel_account_id END`;
 
 export const deliveryFields = `a.id AS appointment_key,a.scheduled_at AS appointment_time,
  w.account_id,w.generation,w.ai_version,w.phone_number_id,w.waba_id,w.access_token_enc,
  w.phone_number_id AS origin_account_id,c.external_contact_id AS origin_contact_id,
  COALESCE(ct.whatsapp_bsuid,ct.phone,ct_appt.whatsapp_bsuid,ct_appt.phone) AS origin_recipient`;
+
+export const returnConversationMatch = `rc.id=r.conversation_id AND rc.tenant_id=r.tenant_id
+ AND rc.channel=a.origin_channel AND rc.channel_account_id=w.account_id`;
+
+export const checkinOptedOut = `(COALESCE(c.followup_opt_out,0)=1 OR (
+ a.origin_conversation_id IS NULL AND EXISTS(SELECT 1 FROM conversations mc
+ WHERE mc.tenant_id=a.tenant_id AND mc.channel=a.origin_channel AND mc.channel_account_id=w.account_id
+ AND (mc.contact_id=a.contact_id OR mc.external_contact_id=COALESCE(ct_appt.phone,a.contact_phone))
+ AND mc.followup_opt_out=1)))`;
 
 export interface AgendaDestination {
   appointment_key: number;
@@ -31,10 +39,11 @@ export async function claimAgendaDelivery(
   const valid =
     kind === 'confirmation'
       ? `a.status='scheduled' AND coalesce((SELECT confirm_eve FROM agenda_config WHERE tenant_id=a.tenant_id),1)=1`
-      : `a.status='completed' AND coalesce(c.followup_opt_out,0)=0 AND ${
+      : `a.status='completed' AND ${
           kind === 'checkin'
-            ? 'NOT EXISTS(SELECT 1 FROM agenda_returns r WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id)'
-            : `EXISTS(SELECT 1 FROM agenda_returns r WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id AND r.status='consented'
+            ? `NOT ${checkinOptedOut} AND NOT EXISTS(SELECT 1 FROM agenda_returns r WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id)`
+            : `EXISTS(SELECT 1 FROM agenda_returns r JOIN conversations rc ON ${returnConversationMatch}
+ WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id AND r.status='consented' AND rc.followup_opt_out=0
  AND NOT EXISTS(SELECT 1 FROM appointments f WHERE f.tenant_id=r.tenant_id AND f.service_id=r.service_id
  AND f.status IN ('scheduled','confirmed','awaiting_payment') AND substr(f.scheduled_at,1,10)>=r.due_on
  AND (f.contact_id=r.contact_id OR f.origin_conversation_id=r.conversation_id OR f.contact_phone=a.contact_phone)))`

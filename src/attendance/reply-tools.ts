@@ -1,3 +1,4 @@
+import { channelCapabilities } from '../channels';
 import {
   confirmUpcomingAppointmentForContact,
   createAppointment,
@@ -273,8 +274,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
         offer.name,
         finalScheduledAt,
         depositCents ? 'awaiting_payment' : 'scheduled',
-        notes ||
-          (channel === 'instagram' ? 'Agendado via IA Instagram' : 'Agendado via IA WhatsApp'),
+        notes || 'Agendado via IA ' + channelCapabilities(channel).label,
         offer.duration!,
         professional.id,
         professional.name,
@@ -370,7 +370,7 @@ export function createProductionRuntime(params: ProductionRuntimeParams): Attend
     },
 
     recordCrm: async ({ optOut }) => {
-      if (channel !== 'instagram' && optOut === true) {
+      if (channelCapabilities(channel).supportsFollowupCadence && optOut === true) {
         await recordReplyOptOut(env.DB, job, run);
       }
     },

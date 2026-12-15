@@ -11,7 +11,7 @@ import {
 import { AppError } from '../shared/errors';
 import type { Env, Tenant, WorkspaceRole } from '../shared/types';
 import { getTenantById } from './tenant-repo';
-import { commercialAccess } from './workspace-readiness';
+import { parseWorkspaceModules } from '../account';
 
 export type AuthorizedWorkspace = {
   tenant: Tenant;
@@ -66,5 +66,5 @@ export async function authenticatedBusiness(
   portal?: RequestPortalContext,
 ) {
   const context = await requireSession(request, env, portal);
-  return { ...context, access: commercialAccess(context.tenant) };
+  return { ...context, access: { modules: parseWorkspaceModules(context.tenant) } };
 }

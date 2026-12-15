@@ -347,9 +347,9 @@ export async function askClaude(
   env: Env,
   system: string | SystemPromptParts,
   history: ChatTurn[],
-  latestImage?: ImageAttachment | null,
-  request?: ClaudeOptions['request'],
-  channel: SupportedChannel = 'whatsapp',
+  latestImage: ImageAttachment | null | undefined,
+  request: ClaudeOptions['request'] | undefined,
+  channel: SupportedChannel,
 ): Promise<string | null> {
   const messages = buildClaudeMessages(history, latestImage ? [latestImage] : []);
   const result = await createMessage(

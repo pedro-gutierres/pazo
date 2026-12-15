@@ -1,3 +1,4 @@
+import { channelCapabilities } from '../channels';
 import {
   instagramEchoDelaySeconds,
   instagramTransport,
@@ -14,7 +15,8 @@ export async function handleInstagramWebhook(
   env: Env,
   url: URL,
 ): Promise<Response | null> {
-  if (url.pathname.replace(/\/+$/, '') !== '/webhook/instagram') return null;
+  if (!channelCapabilities('instagram').webhookPaths.includes(url.pathname.replace(/\/+$/, '')))
+    return null;
   const reply = (body: string, status = 200) =>
     new Response(body, {
       status,

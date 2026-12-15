@@ -137,6 +137,7 @@ export function extractJobs(rawPayload: unknown): InboundJob[] {
         const referral = readReferral(m.referral);
         const timestamp = Number(m.timestamp);
         jobs.push({
+          channel: 'whatsapp',
           phoneNumberId,
           ...(typeof entry.id === 'string' && /^\d{1,32}$/.test(entry.id)
             ? { wabaId: entry.id }

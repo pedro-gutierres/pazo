@@ -1,4 +1,6 @@
+import { isSupportedChannel, channelCapabilities } from '../channels';
 import { claimAgendaDelivery } from './agenda-delivery-repo';
+import { appointmentContactPhone } from './appointments-repo';
 import { resolveTenantAccessToken } from '../account';
 import {
   observeWhatsAppSend,
@@ -53,10 +55,11 @@ export function addDays(day: string, days: number) {
 
 /** Endereço do cliente no número atual do negócio, ou `null` se não dá para mandar. */
 function whatsappTarget(row: ReturnDelivery) {
-  const contact = row.origin_contact_id ?? row.contact_phone?.trim();
+  const contact = row.origin_contact_id ?? appointmentContactPhone(row.contact_phone);
   const account = row.origin_account_id || row.phone_number_id;
   if (
-    row.origin_channel !== 'whatsapp' ||
+    !isSupportedChannel(row.origin_channel) ||
+    !channelCapabilities(row.origin_channel).supportsTemplatesOutside24h ||
     !account ||
     account !== row.phone_number_id ||
     !contact ||
@@ -94,7 +97,7 @@ async function templateSender(
       },
       () => sendPazoTemplate(env, target.account, token, target.recipient, name, params),
     );
-    await saveOutbound(
+    return saveOutbound(
       env.DB,
       row.tenant_id,
       target.contact,
@@ -102,7 +105,6 @@ async function templateSender(
       id,
       target.account,
     );
-    return id;
   };
 }
 
@@ -164,9 +166,10 @@ async function checkinOne(
   if (!send) return 'skipped';
   try {
     if (!(await claimAgendaDelivery(env.DB, row, 'checkin'))) return 'skipped';
-    await send([row.contact_name, row.service_name || 'seu atendimento']);
+    const conversationId = await send([row.contact_name, row.service_name || 'seu atendimento']);
     await insertReturn(env.DB, {
       ...base,
+      conversationId,
       status: 'checkin_sent',
       checkinSentAt: now.toISOString(),
     });
@@ -213,7 +216,7 @@ async function remindOne(
   canOperate: CanOperate,
   ready: Map<string, boolean>,
 ): Promise<'sent' | 'canceled' | 'waiting'> {
-  if (Number(row.has_future) === 1 || !whatsappTarget(row)) {
+  if (Number(row.opted_out) === 1 || Number(row.has_future) === 1 || !whatsappTarget(row)) {
     await markReturn(env.DB, row.tenant_id, row.id, 'canceled');
     return 'canceled';
   }

@@ -155,6 +155,7 @@ async function inbound(env: Env, id: string, fields: Partial<InboundJob> = {}, e
     phoneNumberId: phone,
     from: patient,
     contactName: 'Marina',
+    channel: 'whatsapp' as const,
     waMessageId: id,
     type: 'text',
     text: 'Tenho interesse',
@@ -224,6 +225,7 @@ async function scheduleForNumber(
   );
   const run = seedRun(db, incoming.conversationId, incoming.messageId);
   const reply = {
+    channel: 'whatsapp' as const,
     kind: 'reply' as const,
     tenantId: 'a',
     conversationId: incoming.conversationId,

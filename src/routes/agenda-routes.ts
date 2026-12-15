@@ -191,7 +191,7 @@ export async function handleAgendaRoutes(
   }
 
   if (url.pathname === '/api/appointments/run-confirmations' && request.method === 'POST') {
-    if (!(await loadCommercialAccess(env.DB, auth.tenant)).can_operate)
+    if (!(await loadCommercialAccess(env.DB, auth.tenant, 'whatsapp')).can_operate)
       throw new AppError(
         403,
         'FORBIDDEN',

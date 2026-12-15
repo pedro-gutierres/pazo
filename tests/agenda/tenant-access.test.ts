@@ -5,10 +5,12 @@ import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
 test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirmação de atendimento', async (t) => {
-  const { owner, rejectForeignId } = await tenantAccessFixture(t);
+  const { db, owner, rejectForeignId } = await tenantAccessFixture(t);
+  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '100200300' });
   const route = '/api/appointments';
   const created = await owner.call('POST', route, {
     contactName: 'Pessoa',
+    contactPhone: '',
     serviceId: owner.serviceId,
     scheduledAt: '2030-01-07 09:00',
     professionalId: owner.professionalId,
@@ -16,6 +18,14 @@ test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirm
   assert.equal(created.status, 200);
   const { id } = (await created.json()) as { id: number };
   assert.ok(id > 0);
+  assert.deepEqual(
+    {
+      ...db.sqlite
+        .prepare('SELECT origin_channel,manual_channel_account_id FROM appointments WHERE id=?')
+        .get(id),
+    },
+    { origin_channel: null, manual_channel_account_id: null },
+  );
 
   await rejectForeignId('PATCH', route, { id, notes: 'Alterado' });
   await rejectForeignId('POST', route + '/attendance', { id, outcome: 'paid' });

@@ -18,7 +18,7 @@ export interface TrackingConfigChange {
 }
 
 const deliveryFields = `id,kind,target_id,event_name,event_id,conversation_id,is_test,status,attempts,http_status,error_code,response_excerpt,created_at,completed_at,
-  CASE WHEN kind='meta_capi' THEN coalesce(json_extract(payload_json,'$.channel'),'whatsapp')
+  CASE WHEN kind='meta_capi' THEN json_extract(payload_json,'$.channel')
     ELSE (SELECT c.channel FROM conversations c WHERE c.tenant_id=integration_deliveries.tenant_id
       AND c.id=integration_deliveries.conversation_id) END AS channel`;
 

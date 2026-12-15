@@ -70,7 +70,7 @@ export const workspaceWebhookBody = v.object({
 
 /** Corpo do teste de evento da CAPI com uma conversa real e o código da aba "Eventos de teste". */
 export const capiTestBody = v.object({
-  channel: v.optional(v.string()),
+  channel: v.string(),
   channel_account_id: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
   conversation_id: v.optional(v.string()),
   test_code: v.optional(v.string()),

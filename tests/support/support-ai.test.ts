@@ -115,7 +115,7 @@ test('support and simulation fail closed without the API key', async () => {
   const notConfigured = (error: Error) =>
     error instanceof ClaudeRequestError && error.code === 'CLAUDE_SUPPORT_NOT_CONFIGURED';
   await assert.rejects(askSupportAssistant(noKey, history), notConfigured);
-  await assert.rejects(askContactSimulation(noKey, tenant, history), notConfigured);
+  await assert.rejects(askContactSimulation(noKey, tenant, history, 'whatsapp'), notConfigured);
 });
 
 test('simulation shares unified engine with tools, fictional booking markers, and privacy redaction', async () => {
@@ -438,11 +438,15 @@ test('Simulador respeita allow_catalog_actions por canal via ferramenta obter_li
 
 test('real WhatsApp retains vision and booking protocol without patient procedure context', async () => {
   const config = JSON.parse(tenant.business_profile);
-  const prompt = buildSystemPromptParts(config, {
-    nowBrasiliaStr: 'terça-feira, 2026-11-24 09:00',
-    catalog: tenant.catalog,
-    rule: serviceRule,
-  });
+  const prompt = buildSystemPromptParts(
+    config,
+    {
+      nowBrasiliaStr: 'terça-feira, 2026-11-24 09:00',
+      catalog: tenant.catalog,
+      rule: serviceRule,
+    },
+    'whatsapp',
+  );
   const network = mockClaude((body, headers) => {
     assert.equal(headers.get('x-api-key'), 'whatsapp-test-key');
     assert.equal(headers.get('anthropic-version'), '2023-06-01');
@@ -456,10 +460,17 @@ test('real WhatsApp retains vision and booking protocol without patient procedur
   });
   try {
     assert.equal(
-      await askClaude(env, prompt, [{ role: 'user', content: 'Foto' }], {
-        mimeType: 'image/jpg',
-        base64Data: 'AA==',
-      }),
+      await askClaude(
+        env,
+        prompt,
+        [{ role: 'user', content: 'Foto' }],
+        {
+          mimeType: 'image/jpg',
+          base64Data: 'AA==',
+        },
+        undefined,
+        'whatsapp',
+      ),
       'Recebido.',
     );
   } finally {
@@ -589,14 +600,18 @@ test('Prompt modular aplica as regras da regra, prioridade do catálogo e compor
     simulation = false,
     allowCatalogActions = false,
   ) =>
-    buildSystemPromptParts(config, {
-      catalog,
-      rule: { ...rule, behavior: { ...behavior, ...rule.behavior } },
-      agendaEnabled,
-      simulation,
-      allowCatalogActions,
-      canBookCatalog: agendaEnabled,
-    });
+    buildSystemPromptParts(
+      config,
+      {
+        catalog,
+        rule: { ...rule, behavior: { ...behavior, ...rule.behavior } },
+        agendaEnabled,
+        simulation,
+        allowCatalogActions,
+        canBookCatalog: agendaEnabled,
+      },
+      'whatsapp',
+    );
 
   const scheduling = build(serviceRule).staticPrompt;
   assert.match(scheduling, /Agendar horário/);

@@ -342,6 +342,7 @@ function inbound(env: Env, id: string, messageId = crypto.randomUUID(), text = '
   return queueJob(env, {
     phoneNumberId: 'phone-' + id,
     from: '5511999999999',
+    channel: 'whatsapp' as const,
     waMessageId: messageId,
     type: 'text',
     text,
@@ -495,7 +496,7 @@ test('WhatsApp receives and replies to BSUIDs and reuses conversations when Meta
       { text: 'Resposta manual' },
     );
     assert.equal(manual.status, 200);
-    assert.equal(((await manual.json()) as any).whatsapp_sent, true);
+    assert.equal(((await manual.json()) as any).channel_sent, true);
     const sent = network.calls.filter(
       (call) => call.url.endsWith('/messages') && call.url.includes('graph.facebook.com'),
     );
@@ -689,6 +690,7 @@ test('Catálogo fora da regra consulta itens, respeita a opção e confirma rese
     const job = {
       phoneNumberId: 'phone-' + owner.id,
       from: '5511999999999',
+      channel: 'whatsapp' as const,
       waMessageId: 'flex-revoked',
       type: 'text',
       text: 'Quero comprar o kit de novo.',
@@ -915,7 +917,7 @@ test('Negócio genérico ativa sem Agenda e mantém conversas e envio manual dur
       { text: 'Atendimento manual' },
     );
     assert.equal(sent.status, 200);
-    assert.equal(((await sent.json()) as any).whatsapp_sent, true);
+    assert.equal(((await sent.json()) as any).channel_sent, true);
   } finally {
     network.restore();
   }
@@ -954,6 +956,7 @@ test('Cadastro libera Suporte e simulação imediatamente', async () => {
     assert.equal(
       (
         await api(env, '/api/attendance/simulation', user.cookie, {
+          channel: 'whatsapp',
           message: 'oi',
           ruleId: user.rule,
           requestId: crypto.randomUUID(),
@@ -1330,7 +1333,7 @@ test('Ambos os modos são incapazes de marcar, confirmar, ler agenda ou enviar W
     for (const path of ['/api/support/chat', '/api/attendance/simulation']) {
       const res = await api(env, path, user.cookie, {
         message: 'Agende',
-        ...(path.includes('simulation') ? { ruleId: user.rule } : {}),
+        ...(path.includes('simulation') ? { channel: 'whatsapp', ruleId: user.rule } : {}),
         requestId: crypto.randomUUID(),
       });
       assert.equal(res.status, 200);
@@ -1364,6 +1367,7 @@ test('Suporte é idempotente e simulação usa uma conversa independente', async
     assert.equal(
       (
         await api(env, '/api/attendance/simulation', user.cookie, {
+          channel: 'whatsapp',
           message: 'mais',
           ruleId: user.rule,
           requestId: crypto.randomUUID(),
@@ -1600,7 +1604,12 @@ test('Rajada e concorrência são limitadas sem dificultar o reenvio idempotente
   const user = await account(env);
   const network = mockNetwork();
   try {
-    const attempt = { message: 'oi', ruleId: user.rule, requestId: crypto.randomUUID() };
+    const attempt = {
+      channel: 'whatsapp',
+      message: 'oi',
+      ruleId: user.rule,
+      requestId: crypto.randomUUID(),
+    };
     const racing = await Promise.all(
       Array.from({ length: 4 }, () => api(env, '/api/attendance/simulation', user.cookie, attempt)),
     );
@@ -1798,7 +1807,8 @@ test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia op
     200,
   );
   assert.equal(
-    (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!)).can_operate,
+    (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!, 'whatsapp'))
+      .can_operate,
     true,
   );
   assert.equal(
@@ -1807,12 +1817,13 @@ test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia op
     200,
   );
   assert.equal(
-    (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!)).can_operate,
+    (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!, 'whatsapp'))
+      .can_operate,
     false,
   );
   assert.equal(
-    (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!)).readiness
-      .training,
+    (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!, 'whatsapp'))
+      .readiness.training,
     false,
   );
 });
@@ -2314,7 +2325,7 @@ test('Webhook reconhecido ativa vigência sem ligar atendimento despreparado; du
     let tenant = (await getTenantById(env.DB, user.id))!;
     assert.equal(tenant.commercial_status, 'active');
     assert.equal(tenant.whatsapp?.ai_enabled ?? 0, 0);
-    assert.equal((await loadCommercialAccess(env.DB, tenant)).can_operate, false);
+    assert.equal((await loadCommercialAccess(env.DB, tenant, 'whatsapp')).can_operate, false);
     const stale = {
       ...subscriptionEvent(user.id, intent, { status: 'canceled' }),
       created: Math.floor((Date.now() - 3600000) / 1000),
@@ -2436,7 +2447,7 @@ test('Renovação pendente não estende a vigência sem captura, e falha da API 
     const tenant = (await getTenantById(env.DB, user.id))!;
     assert.notEqual(tenant.commercial_status, 'active');
     assert.equal(tenant.subscription_ends_at, new Date(expiredSec * 1000).toISOString());
-    assert.equal((await loadCommercialAccess(env.DB, tenant)).can_operate, false);
+    assert.equal((await loadCommercialAccess(env.DB, tenant, 'whatsapp')).can_operate, false);
     const count = (await db.prepare('SELECT count(*) AS n FROM billing_events').first<any>()).n;
     proof.state.fail = true;
     assert.equal((await signedEvent(env, subscriptionEvent(user.id, intent))).status, 200);
@@ -3354,11 +3365,11 @@ test('Free funciona sem Stripe e exige preparação antes do atendimento real', 
   assert.equal((await api(env, '/api/billing/free', user.cookie, {})).status, 200);
   let tenant = (await getTenantById(env.DB, user.id))!;
   assert.equal(tenant.plan_tier, 'free');
-  assert.equal((await loadCommercialAccess(env.DB, tenant)).can_operate, false);
+  assert.equal((await loadCommercialAccess(env.DB, tenant, 'whatsapp')).can_operate, false);
   await ready(db, user.id, false);
   assert.equal((await operate(env, user.cookie)).status, 200);
   tenant = (await getTenantById(env.DB, user.id))!;
-  assert.equal((await loadCommercialAccess(env.DB, tenant)).can_operate, true);
+  assert.equal((await loadCommercialAccess(env.DB, tenant, 'whatsapp')).can_operate, true);
   assert.equal(
     ((await api(env, '/api/billing', user.cookie).then((r) => r.json())) as any).auto_renew,
     false,
@@ -5021,6 +5032,7 @@ test('Reentrega de texto dividido retoma a parte pendente e completa a transfer�
     const job = {
       phoneNumberId: 'phone-' + user.id,
       from: '5511999999999',
+      channel: 'whatsapp' as const,
       waMessageId: 'dividido',
       type: 'text',
       text: 'Quero organizar o fluxo de vendas',
@@ -5625,7 +5637,11 @@ test('Fila usa os closers e a duração da reunião, envia sala só após reserv
     200,
   );
   assert.equal((await operate(env, user.cookie)).status, 200);
-  const access = await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!);
+  const access = await loadCommercialAccess(
+    env.DB,
+    (await getTenantById(env.DB, user.id))!,
+    'whatsapp',
+  );
   assert.equal(access.rule?.id, multiId);
   assert.deepEqual(access.blockers, []);
   assert.equal(access.can_operate, true);
@@ -5742,6 +5758,7 @@ test('Reunião oferece o próximo horário dos closers selecionados e respeita t
           await queueJob(env, {
             phoneNumberId: 'phone-' + user.id,
             from: '5511999999999',
+            channel: 'whatsapp' as const,
             waMessageId: messageId,
             timestamp: timestamp / 1000,
             type: 'text',
@@ -5859,6 +5876,7 @@ test('Áudio recebido com IA pausada fica transcrito e disponível para o atende
     const job = {
       phoneNumberId: 'phone-' + user.id,
       from: '5511999999999',
+      channel: 'whatsapp' as const,
       waMessageId: 'audio-pausado',
       type: 'audio',
       mediaId: 'audio-pausado',

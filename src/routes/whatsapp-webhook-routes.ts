@@ -1,3 +1,4 @@
+import { channelCapabilities } from '../channels';
 import type { Env, InboundJob } from '../shared/types';
 import {
   receiveWhatsAppCoexistence,
@@ -13,7 +14,7 @@ export async function handleWhatsAppWebhook(
   url: URL,
 ): Promise<Response> {
   const webhookPath = url.pathname.replace(/\/+$/, '');
-  if (webhookPath !== '/webhook') {
+  if (!channelCapabilities('whatsapp').webhookPaths.includes(webhookPath)) {
     return new Response('not found', { status: 404, headers: SECURITY_HEADERS });
   }
 

@@ -1,3 +1,4 @@
+import { channelCapabilities } from '../channels';
 import type { DispatchContext } from './dispatcher';
 import { requireWorkspaceAuth } from './route-auth';
 import {
@@ -88,7 +89,11 @@ export async function handleChannelConversationApi(
       : jsonResponse({ error: 'Conversa não encontrada.' }, 404);
   }
 
-  if (channel === 'whatsapp' && id === 'contacts' && path.length === 1) {
+  if (
+    channelCapabilities(channel).supportsContactDirectory &&
+    id === 'contacts' &&
+    path.length === 1
+  ) {
     if (method === 'GET') {
       const query = new URL(request.url).searchParams.get('q') ?? '';
       return jsonResponse(await searchChannelWhatsAppContacts(env.DB, tenantId, query));

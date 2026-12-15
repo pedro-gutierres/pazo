@@ -1,4 +1,4 @@
-import type { SupportedChannel } from './channels';
+import type { SupportedChannel } from '../../shared/types';
 import type { Env, InboundJob, InstagramMessage } from '../../shared/types';
 import {
   downloadWhatsAppMedia,

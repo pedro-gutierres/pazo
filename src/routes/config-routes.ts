@@ -75,9 +75,6 @@ export async function handleConfigRoutes(
       return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403, noStore);
     const tenantId = auth.session.tenantId;
     const area = url.pathname === '/api/business/config' ? 'business' : 'channel';
-    const channel = channelConfigMatch?.[1] || 'whatsapp';
-    if (!isSupportedChannel(channel))
-      return jsonResponse({ error: 'Canal indisponível.' }, 404, noStore);
 
     if (area === 'business') {
       if (request.method === 'GET') {
@@ -135,6 +132,9 @@ export async function handleConfigRoutes(
       }
     }
 
+    const channel = channelConfigMatch?.[1];
+    if (!isSupportedChannel(channel))
+      return jsonResponse({ error: 'Canal indisponível.' }, 404, noStore);
     if (request.method === 'GET') {
       const rawAccountId = url.searchParams.get('channelAccountId');
       const channelAccountId = rawAccountId !== null ? Number(rawAccountId) : NaN;

@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from '../../channels';
 import {
   findChargeByProofReference,
   normalizeProofReference,
@@ -291,7 +292,7 @@ export async function executeQuotesTool(
         tenantId: ctx.tenantId,
         conversationId: ctx.conversationId!,
         contactId: ctx.contactId ?? null,
-        channel: ctx.channel === 'instagram' ? 'instagram' : 'whatsapp',
+        channel: parseRequiredChannel(ctx.channel),
       });
     }
     const media = await attachRecentConversationMedia(

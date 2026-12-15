@@ -1,3 +1,4 @@
+import { channelCapabilities } from './channel-registry';
 import { conversationQualification } from '../../attendance';
 import { conversationCrm, conversationTracking } from '../../crm';
 import { AppError } from '../../shared/errors';
@@ -23,7 +24,7 @@ import {
   setReturningCustomer,
   type ChannelConversation,
 } from './channel-conversations-repo';
-import type { SupportedChannel } from './channels';
+import type { SupportedChannel } from '../../shared/types';
 import { sendChannelText } from './conversations';
 
 export interface ChannelConversationAccess {
@@ -208,7 +209,7 @@ export async function getConversationMessagesPayload(
     access && (access.crm || access.followup)
       ? conversationCrm(db, tenantId, conversationId, {
           ...access,
-          followup: channel === 'whatsapp' && access.followup,
+          followup: channelCapabilities(channel).supportsFollowupCadence && access.followup,
         })
       : null,
     conversationQualification(db, tenantId, conversationId, channel),
@@ -279,7 +280,7 @@ async function runInstagramConversationSend(
     const result = await sendInstagramFromChat(env, conversation, parsed.data);
     return {
       ok: true,
-      data: result,
+      data: { ...result, channel_sent: result.success },
       status: result.success || result.sent_parts || result.uncertain ? 200 : 409,
     };
   } catch (error) {

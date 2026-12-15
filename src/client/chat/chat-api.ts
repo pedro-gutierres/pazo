@@ -14,7 +14,7 @@ export interface ChatSyncParams {
 
 export const chatApi = {
   list: (
-    channel: SupportedChannel = 'whatsapp',
+    channel: SupportedChannel,
     query = '',
     cursor?: string,
     channelAccountId?: number | null,
@@ -25,11 +25,7 @@ export const chatApi = {
     if (channelAccountId) params.set('channelAccountId', String(channelAccountId));
     return apiFetch(params.size ? `${base(channel)}?${params}` : base(channel));
   },
-  messages: (
-    id: string,
-    channel: SupportedChannel = 'whatsapp',
-    before?: number,
-  ): Promise<Response> =>
+  messages: (id: string, channel: SupportedChannel, before?: number): Promise<Response> =>
     apiFetch(`${conversationPath(channel, id)}/messages${before ? '?before=' + before : ''}`),
   contacts: (q: string) => apiFetch(`${base('whatsapp')}/contacts?${new URLSearchParams({ q })}`),
   openContact: (contactId: string) =>
@@ -47,7 +43,7 @@ export const chatApi = {
   conversation: (id: string, channel: SupportedChannel) => apiFetch(conversationPath(channel, id)),
   sync: (
     { conversationId, lastId = 0, activeMessageId = 0, channelAccountId }: ChatSyncParams,
-    channel: SupportedChannel = 'whatsapp',
+    channel: SupportedChannel,
   ): Promise<Response> => {
     const query = new URLSearchParams({
       active_conversation_id: conversationId || '',
@@ -57,11 +53,7 @@ export const chatApi = {
     if (channelAccountId) query.set('channelAccountId', String(channelAccountId));
     return apiFetch(`${base(channel)}/sync?${query}`);
   },
-  send: (
-    id: string,
-    input: string | File,
-    channel: SupportedChannel = 'whatsapp',
-  ): Promise<Response> => {
+  send: (id: string, input: string | File, channel: SupportedChannel): Promise<Response> => {
     if (typeof input !== 'string') {
       const body = new FormData();
       body.set('file', input);
@@ -73,7 +65,7 @@ export const chatApi = {
       body: JSON.stringify({ text: input }),
     });
   },
-  pause: (id: string, paused: boolean, channel: SupportedChannel = 'whatsapp'): Promise<Response> =>
+  pause: (id: string, paused: boolean, channel: SupportedChannel): Promise<Response> =>
     apiFetch(`${conversationPath(channel, id)}/pause`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

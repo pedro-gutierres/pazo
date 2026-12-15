@@ -78,10 +78,15 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   individual interrompe somente os trabalhos daquele número, inclusive em WABA compartilhada.
   A sequência pós-24h guarda a WABA do modelo aprovado. A tela usa uma conta daquele
   grupo para consultar e validar os modelos, e só alcança conversas originadas nessa WABA.
-- A Agenda usa a conversa de origem para confirmações e retornos. Em reserva manual sem
-  conversa, `channelAccountId` escolhe o número quando há mais de um. A Agenda guarda
-  `manual_channel_account_id` com chave composta pelo negócio. Um agendamento antigo sem
-  origem só admite escolha automática quando existe um único número conectado.
+- A Agenda usa a conversa de origem para confirmações e retornos. Em reserva manual,
+  o telefone e a escolha de conta são opcionais. `channelAccountId` seleciona uma
+  conta conectada do negócio. Com telefone e sem conta
+  escolhida, a Agenda usa o WhatsApp apenas quando há um único número conectado.
+  Sem conversa, ela guarda a conta em `manual_channel_account_id` e seu canal em
+  `origin_channel`. Uma reserva sem vínculo guarda `origin_channel` nulo.
+  A conversa usada para enviar a pergunta pós-atendimento fica vinculada ao retorno
+  para receber o consentimento e enviar o lembrete. Se o contato recusar novas
+  mensagens, a Agenda confere essa escolha na mesma conta antes de enviar.
   Antes do envio, a Agenda reserva a tarefa para aquele horário em `confirmation_claim`,
   `checkin_claim` ou `reminder_claim`. Em falha após a reserva, conferir a entrega antes
   de qualquer reenvio. Uma resposta incerta do provedor não dispara nova tentativa automática.
@@ -250,6 +255,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
 - `/api/channels/<canal>/conversations` lista conversas. A identidade persistida
   combina negócio, canal, conta conectada e contato externo. Mensagens, polling,
   pausa, envio e venda usam o ID da conversa, sempre no escopo do negócio e canal.
+  A resposta de envio manual informa a entrega com `channel_sent`.
 - A agenda pertence ao negócio. Um agendamento criado a partir de conversa guarda
   o canal e o ID da conversa de origem. A confirmação automática só é enviada pelo
   WhatsApp quando a origem e a conta conectada correspondem.
@@ -340,10 +346,12 @@ A IA não recebe a lista de agendamentos no prompt. Antes de oferecer horário, 
 `agenda/availability.ts`) os horários livres do dia pedido: expediente, intervalo,
 bloqueios, agendamentos não cancelados e duração do serviço, sem corte fixo. A ferramenta
 aceita os mesmos serviços e permissões de `agendar_horario`. O simulador usa a mesma
-consulta na agenda real; só a reserva dele é fictícia e não grava nada.
+consulta na agenda real; só a reserva dele é fictícia e não grava nada. O corpo de
+`POST /api/attendance/simulation` informa `channel` como `whatsapp` ou `instagram`.
 
-As rotas `/webhook` e `/webhook/instagram` usam a mesma fila. O consumidor aceita jobs
-legados de WhatsApp e vincula os jobs do Instagram à versão da conexão. A IA responde
+As rotas `/webhook/whatsapp` e `/webhook/instagram` usam a mesma fila. O endereço
+`/webhook` continua ativo como alias do WhatsApp. Os jobs carregam o canal explicitamente
+e os do Instagram ficam vinculados à versão da conexão. A IA responde
 em texto no Instagram. O painel envia texto, foto e áudio dentro da janela de 24 horas.
 Os anexos ficam no R2 privado. O envio manual de mídia concede à Meta acesso temporário
 ao arquivo assinado e o histórico serve mídia com sessão e autorização por workspace.

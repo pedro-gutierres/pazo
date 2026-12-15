@@ -58,7 +58,8 @@ export async function sendChatMessage(ctx: ChatActionContext) {
       updateConversation(conversationId, { ai_paused: 1 });
     }
     if (data.warning) showToast(data.warning, 'amber');
-    else if (!res.ok || !data.success) throw new Error(data.error || 'Erro ao enviar mensagem');
+    else if (!res.ok || !data.success || data.channel_sent === false)
+      throw new Error(data.error || 'Erro ao enviar mensagem');
     if (data.success || data.sent_parts) await loadActiveMessages();
     if (isCurrent()) await loadConversations(true);
   } catch (err) {

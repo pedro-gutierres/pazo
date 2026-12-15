@@ -1,3 +1,4 @@
+import { channelCapabilities, parseRequiredChannel } from '../channels';
 import { normalizedTag } from './followup-contract';
 import { startIntegrationDeliveries } from './integration-deliveries';
 import { findSale, insertSale } from './tracking-repo';
@@ -394,7 +395,12 @@ export async function editCrmConversation(
   const cadenceFields = ['followup_paused', 'followup_opt_out', 'followup_consent_source'];
   const hasCrm = crmFields.some((key) => key in data);
   const hasCadence = cadenceFields.some((key) => key in data);
-  if ((hasCrm && !modules.crm) || (hasCadence && (!modules.followup || channel !== 'whatsapp')))
+  if (
+    (hasCrm && !modules.crm) ||
+    (hasCadence &&
+      (!modules.followup ||
+        !channelCapabilities(parseRequiredChannel(channel)).supportsFollowupCadence))
+  )
     throw new CrmInputError('Módulo desativado.', 403);
   const db = env.DB;
   const [current, stages, settings] = await Promise.all([

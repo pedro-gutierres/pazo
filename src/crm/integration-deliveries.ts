@@ -1,3 +1,4 @@
+import { isSupportedChannel, parseRequiredChannel } from '../channels';
 import { createRequestLimiter } from '../shared/limited-fetch';
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../account';
 import type { Env } from '../shared/types';
@@ -36,7 +37,7 @@ type MetaDeliveryData = {
   testCode?: string;
 } & (
   | {
-      channel?: 'whatsapp';
+      channel: 'whatsapp';
       clickId: string | null;
       clickTime: number | null;
       wabaId: string | null;
@@ -93,6 +94,7 @@ export async function buildMetaPayload(
   now: number,
   pageId: string | null = null,
 ) {
+  const channel = parseRequiredChannel(data.channel);
   if (!recent(data.eventTime, now)) return { error: 'EVENT_EXPIRED' } as const;
   const userData: Record<string, string | string[]> = {};
   if (data.channel === 'instagram') {
@@ -130,7 +132,7 @@ export async function buildMetaPayload(
           event_time: data.eventTime,
           event_id: delivery.event_id,
           action_source: 'business_messaging',
-          messaging_channel: data.channel ?? 'whatsapp',
+          messaging_channel: channel,
           user_data: userData,
           ...(purchase ? { custom_data: { currency: 'BRL', value: data.valueCents! / 100 } } : {}),
         },
@@ -261,8 +263,15 @@ async function sendMeta(
   now: number,
   lease: string,
 ) {
-  const data = JSON.parse(delivery.payload_json) as MetaDeliveryData;
-  const channel = data.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  let data: MetaDeliveryData | null;
+  try {
+    data = JSON.parse(delivery.payload_json) as MetaDeliveryData | null;
+  } catch {
+    return failure('INVALID_PAYLOAD', 'Dados do evento inválidos.');
+  }
+  if (!data || !isSupportedChannel(data.channel))
+    return failure('INVALID_CHANNEL', 'Canal inválido.');
+  const { channel } = data;
   const cfg =
     data.channel === 'instagram'
       ? await findInstagramMetaDeliveryCredentials(

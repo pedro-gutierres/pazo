@@ -3,6 +3,7 @@ import {
   encryptTenantTokenForEnv,
   isEncryptedTenantToken,
 } from '../account';
+import { parseRequiredChannel } from '../channels';
 import { AppError } from '../shared/errors';
 import type { Env, Tenant } from '../shared/types';
 import {
@@ -318,10 +319,7 @@ export async function sendCapiTest(
   tenant: Tenant,
   body: CapiTestInput,
 ): Promise<TrackingActionResult> {
-  const channel = body.channel ?? 'whatsapp';
-  if (channel !== 'whatsapp' && channel !== 'instagram') {
-    throw new TrackingInputError('Canal inválido.');
-  }
+  const channel = parseRequiredChannel(body.channel);
   const id = text(body.conversation_id, 'Conversa', 100);
   const testCode = body.test_code?.trim();
   if (!testCode) throw new TrackingInputError('Cole o código de teste da Meta.');

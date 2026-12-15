@@ -1,3 +1,4 @@
+import { isSupportedChannel } from './channel-registry';
 import type { DeadLetterOccurrence, DeadLetterQueue } from './dead-letter-contract';
 import {
   deleteDeadLettersBefore,
@@ -29,12 +30,7 @@ function deadLetterMetadata(
     return { channel: null, job_kind: 'unknown' };
   }
   const job = body as Record<string, unknown>;
-  const channel =
-    job.channel === 'instagram'
-      ? 'instagram'
-      : job.channel === 'whatsapp' || (job.channel === undefined && 'phoneNumberId' in job)
-        ? 'whatsapp'
-        : null;
+  const channel = isSupportedChannel(job.channel) ? job.channel : null;
   return {
     channel,
     job_kind: !channel

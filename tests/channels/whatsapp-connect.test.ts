@@ -935,6 +935,7 @@ test('mobile replies preserve an unreferenced new turn with the same timestamp r
       {
         phoneNumberId: phone,
         from: contact,
+        channel: 'whatsapp' as const,
         waMessageId: id,
         type: 'text',
         text: id,

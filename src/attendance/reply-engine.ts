@@ -1,3 +1,4 @@
+import { channelCapabilities } from '../channels';
 import { parseWorkspaceModules, tenantConfig } from '../account';
 import { listProfessionals, openReturnCheckin } from '../agenda';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../billing';
@@ -97,7 +98,7 @@ async function prepareReplyImages(
       logWarn('REPLY_IMAGE_UNAVAILABLE', {
         tenant_id: tenant.id,
         conversation_id: job.conversationId,
-        channel: job.channel ?? 'whatsapp',
+        channel: job.channel,
         error,
         details: { message_id: candidate.message_id },
       });
@@ -132,7 +133,7 @@ export async function generateReplyDelivery(
     behaviorOverrides?: Partial<RuleBehavior>;
   },
 ): Promise<Delivery | null> {
-  const channel = job.channel ?? 'whatsapp';
+  const channel = job.channel;
   const config = tenantConfig(tenant);
   const modules = parseWorkspaceModules(tenant);
   const allowCatalogActions = rule?.allow_catalog_actions === true;
@@ -286,7 +287,7 @@ function voiceFallbackLog(
   logInfo('ATTENDANCE_VOICE_TEXT_FALLBACK', {
     tenant_id: tenantId,
     conversation_id: job.conversationId,
-    channel: job.channel ?? 'whatsapp',
+    channel: job.channel,
     error,
     details: { reason },
   });
@@ -324,7 +325,8 @@ async function formatDelivery(
   const instagram = job.channel === 'instagram';
 
   let voiceKey: string | undefined;
-  const preference = instagram
+  const { supportsVoiceOutbound } = channelCapabilities(job.channel);
+  const preference = !supportsVoiceOutbound
     ? null
     : await conversationVoice(env.DB, job, run, async () => {
         const voice = format.voice_id || env.ELEVENLABS_VOICE_ID;
@@ -338,7 +340,7 @@ async function formatDelivery(
         return 'text';
       });
   if (
-    !instagram &&
+    supportsVoiceOutbound &&
     !result.forceText &&
     !followUpLink &&
     !result.separateMessages?.length &&
@@ -369,7 +371,7 @@ async function formatDelivery(
     trace_id: job.traceId,
     tenant_id: tenant.id,
     conversation_id: job.conversationId,
-    channel: instagram ? 'instagram' : 'whatsapp',
+    channel: job.channel,
     duration_ms: Date.now() - (rows[0]?.ingested_at ?? Date.now()),
     details: { parts: parts.length, format: voiceKey ? 'audio' : 'text' },
   });

@@ -1,7 +1,9 @@
+import { createAppointment } from '../../src/agenda/appointments-repo';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
+import { confirmUpcomingAppointmentForContact } from '../../src/agenda/appointment-updates-repo';
 import { runDayBeforeConfirmations } from '../../src/agenda/confirmations';
 import { recordReturnConsent, runDueReturns, runReturnCheckins } from '../../src/agenda/returns';
 import { isReturnsHour } from '../../src/app/scheduler';
@@ -12,6 +14,7 @@ import { buildAttendanceTools } from '../../src/attendance/tools';
 import { ensureConversation, PAZO_TEMPLATES } from '../../src/channels';
 import { openReturnCheckin } from '../../src/agenda/returns-repo';
 import type { Env } from '../../src/shared/types';
+import { businessAttendanceId } from '../../src/shared/vertical-contract';
 import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
@@ -99,7 +102,7 @@ async function clinic() {
           channel,
         ).lastInsertRowid,
     );
-  return { db, env, conv, appointment };
+  return { db, env, conv, appointment, professional };
 }
 
 /** Graph da Meta: modelos aprovados e mensagens enviadas. */
@@ -289,6 +292,7 @@ test('reclamação na resposta não registra retorno', () => {
   const { staticPrompt } = buildSystemPromptParts(
     { business_name: 'Sorriso Claro' },
     { returnCheckin: { serviceName: 'Limpeza', days: 180 } },
+    'whatsapp',
   );
   assert.match(staticPrompt, /Perguntamos ao cliente como foi Limpeza/);
   assert.doesNotMatch(staticPrompt, /Ontem/);
@@ -357,6 +361,59 @@ test('quem pediu para não receber mensagens não ganha o como foi', async () =>
   }
   assert.equal(network.sent.length, 0);
   assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('check-in manual respeita a conversa do mesmo contato e número', async (t) => {
+  const { db, env, conv, appointment } = await clinic();
+  const sql = db.sqlite;
+  t.after(() => sql.close());
+  const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+  sql
+    .prepare(`UPDATE appointments SET origin_conversation_id=NULL,manual_channel_account_id=
+    (SELECT channel_account_id FROM conversations WHERE id=?) WHERE id=?`)
+    .run(conv.id, id);
+  sql.prepare('UPDATE conversations SET followup_opt_out=1 WHERE id=?').run(conv.id);
+  const network = graph();
+  t.after(network.restore);
+  assert.equal((await runReturnCheckins(env, NOW, always)).sent, 0);
+  assert.equal(network.sent.length, 0);
+  assert.equal(returnRow(db, id)?.status, 'canceled');
+});
+
+test('revogação do consentimento do retorno manual bloqueia o lembrete mesmo após a listagem', async (t) => {
+  for (const timing of ['antes da listagem', 'durante o envio']) {
+    await t.test(timing, async (scenario) => {
+      const { db, env, conv, appointment } = await clinic();
+      const sql = db.sqlite;
+      scenario.after(() => sql.close());
+      const id = appointment('limpeza', '2026-12-11 09:00', 'completed');
+      sql
+        .prepare(`UPDATE appointments SET origin_conversation_id=NULL,contact_phone='+55 (11) 98888-7777',
+        (manual_channel_account_id,contact_id)=(SELECT channel_account_id,contact_id FROM conversations WHERE id=?)
+        WHERE id=?`)
+        .run(conv.id, id);
+      const network = graph();
+      scenario.after(network.restore);
+      assert.equal((await runReturnCheckins(env, NOW, always)).sent, 1);
+      await recordReturnConsent(env.DB, TENANT, conv.id, true);
+      assert.equal(returnRow(db, id)?.status, 'consented');
+
+      const revokeConsent = () => {
+        sql.prepare('UPDATE conversations SET followup_opt_out=1 WHERE id=?').run(conv.id);
+      };
+      if (timing === 'antes da listagem') revokeConsent();
+      const due = new Date('2027-06-09T13:30:00Z');
+      const result = await runDueReturns(env, due, async () => {
+        revokeConsent();
+        return true;
+      });
+      assert.equal(result.sent, 0);
+      if (timing === 'antes da listagem') assert.equal(result.canceled, 1);
+      else assert.equal((await runDueReturns(env, due, always)).canceled, 1);
+      assert.equal(network.sent.length, 1);
+      assert.equal(returnRow(db, id)?.status, 'canceled');
+    });
+  }
 });
 
 test('como foi sem resposta em 3 dias expira e sai do atendimento', async () => {
@@ -477,5 +534,185 @@ test('T25 · retorno concorrente usa a conversa original e aguarda consentimento
   assert.deepEqual(
     network.sent.map((row) => row.template?.name),
     ['pazo_pos_atendimento', 'pazo_retorno'],
+  );
+});
+
+test('agenda manual só vincula o número escolhido ou o único conectado com telefone', async (t) => {
+  const { db, env, conv, professional } = await clinic();
+  const sql = db.sqlite;
+  t.after(() => sql.close());
+  sql
+    .prepare(
+      "INSERT INTO agenda_schedules(person_id,tenant_id,working_days) VALUES(?,?,'[0,1,2,3,4,5,6]')",
+    )
+    .run(professional, TENANT);
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+    new Date(Date.now() + DAY),
+  );
+  const book = async (hour: string, phone: string | null, account?: number) => {
+    const result = await createAppointment(
+      env.DB,
+      TENANT,
+      phone,
+      'Ana',
+      'Limpeza',
+      day + ' ' + hour + ':00',
+      'scheduled',
+      '',
+      '30 min',
+      professional,
+      null,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      account,
+    );
+    assert.ok(result.id, result.message);
+    return sql
+      .prepare(
+        'SELECT id,origin_channel,manual_channel_account_id,origin_conversation_id FROM appointments WHERE id=?',
+      )
+      .get(result.id)!;
+  };
+  const linked = await book('08', '5511988887777');
+  assert.equal(linked.origin_channel, 'whatsapp');
+  assert.equal(linked.origin_conversation_id, conv.id);
+  const automatic = await book('09', '5511988887778');
+  assert.equal(automatic.origin_channel, 'whatsapp');
+  assert.ok(automatic.manual_channel_account_id);
+  const second = connectWhatsAppFixture(sql, TENANT, {
+    phone: '1102',
+    waba: 'waba-2',
+    token: await encryptTenantTokenForEnv('dev-token-2', env),
+  });
+  assert.equal((await book('11', '5511988887780')).origin_channel, null);
+  const explicit = await book('10', '+55 (11) 98888-7779', second);
+  assert.equal(explicit.origin_channel, 'whatsapp');
+  assert.equal(explicit.manual_channel_account_id, second);
+  const instagram = Number(
+    sql
+      .prepare(
+        "INSERT INTO channel_accounts(tenant_id,channel,external_account_id) VALUES(?,'instagram','ig-appointment')",
+      )
+      .run(TENANT).lastInsertRowid,
+  );
+  const fromInstagram = await book('13', '5511988887777', instagram);
+  assert.equal(fromInstagram.origin_channel, 'instagram');
+  assert.equal(fromInstagram.manual_channel_account_id, instagram);
+  assert.equal(fromInstagram.origin_conversation_id, null);
+  const network = graph();
+  t.after(network.restore);
+  await runDayBeforeConfirmations(env, always, TENANT);
+  assert.deepEqual(network.senders.sort(), ['1102', '551199004455', '551199004455']);
+  sql.exec(
+    "UPDATE appointments SET service_id='limpeza',status='completed',ends_at='2026-12-11 '||substr(ends_at,12),scheduled_at='2026-12-11 '||substr(scheduled_at,12)",
+  );
+  assert.equal((await runReturnCheckins(env, NOW, always)).sent, 3);
+  const returnConversation = sql
+    .prepare(`SELECT c.id FROM agenda_returns r JOIN conversations c ON c.id=r.conversation_id
+      WHERE r.appointment_id=? AND c.channel_account_id=? AND c.external_contact_id='5511988887779'`)
+    .get(Number(explicit.id), second)?.id;
+  assert.equal(typeof returnConversation, 'string');
+  await recordReturnConsent(env.DB, TENANT, String(returnConversation), true);
+  const reminded = await runDueReturns(env, new Date('2027-06-09T13:30:00Z'), always);
+  assert.equal(reminded.sent, 1);
+  assert.equal(network.senders.at(-1), '1102');
+  assert.equal(network.sent.at(-1)?.template?.name, 'pazo_retorno');
+  assert.deepEqual(
+    sql
+      .prepare(
+        "SELECT conversation_id FROM messages WHERE channel_account_id=? AND direction='out'",
+      )
+      .all(second)
+      .map((row) => row.conversation_id),
+    [returnConversation, returnConversation, returnConversation],
+  );
+  sql.exec("UPDATE channel_accounts SET status='disconnected'");
+  assert.equal((await book('14', '5511988887776')).origin_channel, null);
+  sql.prepare("UPDATE channel_accounts SET status='connected' WHERE id=?").run(second);
+  const noPhone = await book('15', null);
+  assert.equal(noPhone.origin_channel, null);
+  assert.equal(noPhone.manual_channel_account_id, null);
+  assert.throws(
+    () =>
+      sql
+        .prepare('UPDATE appointments SET manual_channel_account_id=? WHERE id=?')
+        .run(second, noPhone.id),
+    /CHECK/,
+  );
+});
+
+test('confirmação da IA só aceita a reserva manual vinculada à conta da conversa', async (t) => {
+  const { db, env, conv, professional } = await clinic();
+  const sql = db.sqlite;
+  t.after(() => sql.close());
+  const sender = Number(
+    sql.prepare('SELECT channel_account_id FROM conversations WHERE id=?').get(conv.id)
+      ?.channel_account_id,
+  );
+  const other = connectWhatsAppFixture(sql, TENANT, { phone: '1102', waba: 'waba-2' });
+  sql.prepare('UPDATE channel_accounts SET ai_enabled=1 WHERE id=?').run(sender);
+  sql
+    .prepare("INSERT INTO agenda_config(tenant_id,agenda_ready_at) VALUES(?,datetime('now'))")
+    .run(TENANT);
+  sql
+    .prepare(
+      "INSERT OR IGNORE INTO attendance_profiles(tenant_id,id,name) VALUES(?,'default','Agenda')",
+    )
+    .run(TENANT);
+  sql
+    .prepare(
+      "INSERT OR REPLACE INTO attendance_bindings(tenant_id,channel_account_id,attendance_id) VALUES(?,?,'default')",
+    )
+    .run(TENANT, sender);
+  sql
+    .prepare("INSERT OR REPLACE INTO agenda_attendance(tenant_id,updated_at) VALUES(?,'revision')")
+    .run(TENANT);
+  sql
+    .prepare(
+      'UPDATE conversations SET ai_paused=0,last_inbound_msg_id=123,reply_scheduled_for=1 WHERE id=?',
+    )
+    .run(conv.id);
+  sql
+    .prepare(`INSERT INTO channel_reply_runs(conversation_id,trigger_message_id,lease_token,reply_epoch,updated_at)
+    SELECT id,123,'active',reply_epoch,0 FROM conversations WHERE id=?`)
+    .run(conv.id);
+  const add =
+    sql.prepare(`INSERT INTO appointments(tenant_id,contact_phone,contact_name,professional_id,
+    scheduled_at,ends_at,origin_channel,manual_channel_account_id)
+    VALUES(?, '5511988887777','Marina',?,date('now','-3 hours','+1 day')||?,date('now','-3 hours','+1 day')||?, ?,?)`);
+  add.run(TENANT, professional, ' 08:00', ' 08:30', null, null);
+  add.run(TENANT, professional, ' 09:00', ' 09:30', 'whatsapp', other);
+  const matching = add.run(
+    TENANT,
+    professional,
+    ' 10:00',
+    ' 10:30',
+    'whatsapp',
+    sender,
+  ).lastInsertRowid;
+  assert.equal(
+    await confirmUpcomingAppointmentForContact(env.DB, TENANT, '5511988887777', '551199004455', {
+      key: 'confirm-manual',
+      conversationId: conv.id,
+      triggerMessageId: 123,
+      lease: 'active',
+      channel: 'whatsapp',
+      ruleId: businessAttendanceId,
+      ruleVersion: 'revision',
+    }),
+    true,
+  );
+  assert.deepEqual(
+    sql
+      .prepare("SELECT id FROM appointments WHERE status='confirmed'")
+      .all()
+      .map((row) => Number(row.id)),
+    [Number(matching)],
+  );
+  assert.equal(
+    await confirmUpcomingAppointmentForContact(env.DB, TENANT, '5511988887777', '551199004455'),
+    false,
   );
 });

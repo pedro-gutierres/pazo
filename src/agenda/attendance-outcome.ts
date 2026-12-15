@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from '../channels';
 // Confirmação de atendimento: depois do horário, o negócio diz se o atendimento aconteceu e se foi
 // pago. O Pazo registra a venda com o preço do catálogo, conclui o agendamento e move o lead.
 import { catalogItems, catalogPriceCents } from '../catalog';
@@ -142,7 +143,7 @@ export async function recordAttendanceOutcome(db: D1Database, input: OutcomeInpu
         id: crypto.randomUUID(),
         tenantId: input.tenantId,
         conversationId: saleConversationId,
-        channel: row.origin_channel,
+        channel: parseRequiredChannel(row.origin_channel),
         actor: input.actor,
         cents: cents as number,
         notes: `${row.service_name || 'Atendimento'} em ${row.scheduled_at.slice(8, 10)}/${row.scheduled_at.slice(5, 7)}`,

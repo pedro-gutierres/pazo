@@ -16,7 +16,7 @@ export type PendingAttendanceRow = {
 
 export type AttendanceOutcomeRow = PendingAttendanceRow & {
   ends: string;
-  origin_channel: string;
+  origin_channel: string | null;
 };
 
 /** Quantos itens cada lista de pendências traz; o total vem junto para a tela avisar o corte. */

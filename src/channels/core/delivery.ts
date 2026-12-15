@@ -136,7 +136,7 @@ async function finishFailedReply(
         trace_id: job.traceId,
         tenant_id: job.tenantId,
         conversation_id: job.conversationId,
-        channel: job.channel ?? 'whatsapp',
+        channel: job.channel,
         error,
         details: { message_id: job.triggerMessageId },
       });
@@ -166,7 +166,7 @@ async function finishUncertainReply(
     trace_id: job.traceId,
     tenant_id: job.tenantId,
     conversation_id: job.conversationId,
-    channel: job.channel ?? 'whatsapp',
+    channel: job.channel,
     details: {
       message_id: job.triggerMessageId,
       part,
@@ -336,7 +336,7 @@ export async function processReply(
           trace_id: job.traceId,
           tenant_id: job.tenantId,
           conversation_id: job.conversationId,
-          channel: job.channel ?? 'whatsapp',
+          channel: job.channel,
           duration_ms: Date.now() - firstIngestedAt,
           details: { format: voiceBytes ? 'audio' : 'text' },
         });
@@ -356,7 +356,7 @@ export async function processReply(
       trace_id: job.traceId,
       tenant_id: job.tenantId,
       conversation_id: job.conversationId,
-      channel: job.channel ?? 'whatsapp',
+      channel: job.channel,
       duration_ms: Date.now() - (rows[0]?.ingested_at ?? Date.now()),
       details: { parts: confirmed },
     });
@@ -381,7 +381,7 @@ export async function processReply(
         trace_id: job.traceId,
         tenant_id: job.tenantId,
         conversation_id: job.conversationId,
-        channel: job.channel ?? 'whatsapp',
+        channel: job.channel,
         error,
         details: {
           message_id: job.triggerMessageId,

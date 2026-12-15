@@ -1,6 +1,8 @@
 import {
+  checkinOptedOut,
   deliveryJoins,
   deliveryFields as destinationFields,
+  returnConversationMatch,
   type AgendaDestination,
 } from './agenda-delivery-repo';
 // Retorno por serviço (dono: agenda). Uma linha por horário concluído de um serviço com prazo de
@@ -19,7 +21,7 @@ export interface ReturnDelivery extends AgendaDestination {
   tenant_id: string;
   contact_name: string;
   contact_phone: string | null;
-  origin_channel: string;
+  origin_channel: string | null;
   phone_number_id: string | null;
   waba_id: string | null;
   access_token_enc: string | null;
@@ -44,6 +46,7 @@ export interface DueReturn extends ReturnDelivery {
   id: number;
   service_name: string | null;
   has_future: number;
+  opted_out: number;
 }
 
 const deliveryFields = `a.tenant_id,a.contact_name,a.contact_phone,a.origin_channel,${destinationFields}`;
@@ -70,7 +73,7 @@ export async function listReturnCandidates(
     .prepare(
       `SELECT a.id, a.status, a.scheduled_at, a.service_id, a.service_name, a.contact_id,
          a.origin_conversation_id, d.return_after_days,
-         COALESCE(c.followup_opt_out, 0) AS opted_out, ${deliveryFields}
+         ${checkinOptedOut} AS opted_out, ${deliveryFields}
        FROM appointments a
        INNER JOIN agenda_service_details d ON d.tenant_id = a.tenant_id AND d.item_id = a.service_id
        ${deliveryJoins}
@@ -166,7 +169,7 @@ export async function listDueReturns(
   // LIMIT: página do cron; quem chama pede a próxima a partir do último id.
   const { results } = await db
     .prepare(
-      `SELECT r.id, r.service_name, ${deliveryFields},
+      `SELECT r.id, r.service_name, COALESCE(rc.followup_opt_out,0) AS opted_out, ${deliveryFields},
          EXISTS (SELECT 1 FROM appointments f
            WHERE f.tenant_id = r.tenant_id AND f.service_id = r.service_id
              AND f.status IN ('awaiting_payment','scheduled','confirmed')
@@ -176,6 +179,7 @@ export async function listDueReturns(
        FROM agenda_returns r
        INNER JOIN appointments a ON a.id = r.appointment_id AND a.tenant_id=r.tenant_id
        ${deliveryJoins}
+       LEFT JOIN conversations rc ON ${returnConversationMatch}
        WHERE t.active = 1 AND r.status = 'consented' AND r.due_on <= ?1 AND r.id > ?2
        ORDER BY r.id LIMIT ?3`,
     )

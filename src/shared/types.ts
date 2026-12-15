@@ -88,7 +88,7 @@ export interface Env {
 
 // Payload externo normalizado de uma mensagem recebida do WhatsApp antes de resolver a conta interna.
 export interface WhatsAppInboundMessage {
-  channel?: 'whatsapp';
+  channel: 'whatsapp';
   wabaId?: string;
   phoneNumberId: string; // número do negócio que recebeu (chave de roteamento)
   from: string; // telefone ou BSUID do contato
@@ -131,7 +131,7 @@ export interface WhatsAppReferral {
 }
 
 export interface WhatsAppReplyJob {
-  channel?: 'whatsapp';
+  channel: 'whatsapp';
   kind: 'reply';
   tenantId: string;
   channelAccountId?: number;
@@ -167,7 +167,7 @@ export interface InstagramMessage {
 }
 
 export type InstagramConnectionRef = Omit<ChannelConnectionRef, 'channel'> & {
-  channel?: 'instagram';
+  channel: 'instagram';
 };
 
 export type InstagramInboundJob = InstagramMessage & InstagramConnectionRef & { traceId?: string };

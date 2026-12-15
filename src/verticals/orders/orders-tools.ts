@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from '../../channels';
 import {
   formatBrlCents,
   type OrderFulfillmentType,
@@ -469,7 +470,7 @@ export async function executeOrdersTool(
       tenantId: ctx.tenantId,
       contactId: ctx.contactId ?? null,
       conversationId: ctx.conversationId ?? null,
-      channel: ctx.channel === 'instagram' ? 'instagram' : 'whatsapp',
+      channel: parseRequiredChannel(ctx.channel),
       customerName: cleanOrderStr(args.customer_name, 120) || null,
       customerPhone: cleanOrderStr(args.customer_phone, 40) || null,
       fulfillmentType: fulfillment,

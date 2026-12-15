@@ -68,6 +68,45 @@ function setup() {
   return { db, env };
 }
 
+test('entregas CAPI sem canal válido falham sem nova tentativa nem alteração da conexão', async (t) => {
+  const { db, env } = setup();
+  t.after(() => db.sqlite.close());
+  db.sqlite.exec(`INSERT OR REPLACE INTO connection_tracking_configs
+    (tenant_id,channel_account_id,dataset_id,dataset_account,revision)
+    SELECT tenant_id,id,'33333',waba_id,3 FROM channel_accounts WHERE tenant_id='a' AND channel='whatsapp'`);
+  const config = () => db.sqlite.prepare('SELECT * FROM connection_tracking_configs').all();
+  const before = config();
+  const insert = db.sqlite.prepare(`INSERT INTO integration_deliveries
+    (id,tenant_id,kind,target_id,event_name,event_id,payload_json,channel_account_id,connection_version)
+    SELECT ?,tenant_id,'meta_capi','whatsapp','Purchase',?,?,id,connection_version
+    FROM channel_accounts WHERE tenant_id='a' AND channel='whatsapp'`);
+  insert.run('missing-channel', 'test-missing', '{}');
+  insert.run('invalid-channel', 'test-invalid', '{"channel":"sms"}');
+  insert.run('malformed-payload', 'test-malformed', '{');
+  let requests = 0;
+  await processIntegrationDeliveries(env, {
+    request: async () => {
+      requests++;
+      return new Response(null, { status: 500 });
+    },
+  });
+  const deliveries = db.sqlite
+    .prepare(
+      'SELECT status,error_code,attempts,next_attempt_at FROM integration_deliveries ORDER BY id',
+    )
+    .all()
+    .map((row) => ({ ...row }));
+  const failed = {
+    status: 'failed',
+    error_code: 'INVALID_CHANNEL',
+    attempts: 1,
+    next_attempt_at: 0,
+  };
+  assert.deepEqual(deliveries, [failed, { ...failed, error_code: 'INVALID_PAYLOAD' }, failed]);
+  assert.deepEqual(config(), before);
+  assert.equal(requests, 0);
+});
+
 async function login(
   db: MockD1Database,
   env: Env,
@@ -159,6 +198,7 @@ async function inbound(env: Env, messageId: string, fields: Partial<InboundJob> 
   const job = {
     phoneNumberId: phoneId,
     from: phone,
+    channel: 'whatsapp' as const,
     waMessageId: messageId,
     type: 'text',
     text: 'olá',
@@ -537,6 +577,7 @@ test('builds Meta business messaging payloads and falls back when the click is e
   const event = { event_name: 'Purchase', event_id: 'pazo_evt_purchase' };
   const now = second();
   const input = {
+    channel: 'whatsapp' as const,
     wabaId: '12',
     eventTime: now,
     clickId: 'CLID_-',
@@ -690,7 +731,11 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
     3,
   );
   const testResult = (await (
-    await owner(events + '/capi-test', 'POST', { conversation_id: id, test_code: 'TEST_ONLY' })
+    await owner(events + '/capi-test', 'POST', {
+      channel: 'whatsapp',
+      conversation_id: id,
+      test_code: 'TEST_ONLY',
+    })
   ).json()) as any;
   assert.equal(testResult.success, true);
   assert.equal(JSON.parse(String(requests.at(-1)?.init.body)).test_event_code, 'TEST_ONLY');
@@ -704,7 +749,12 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
   );
   await assertNotFoundWithoutChanges(
     db,
-    () => outsider(events + '/capi-test', 'POST', { conversation_id: id, test_code: 'OTHER_TEST' }),
+    () =>
+      outsider(events + '/capi-test', 'POST', {
+        channel: 'whatsapp',
+        conversation_id: id,
+        test_code: 'OTHER_TEST',
+      }),
     'Teste da CAPI do WhatsApp com conversa de outro negócio',
   );
   assert.equal(
@@ -961,6 +1011,7 @@ test('records only a successful handoff and the first appointment confirmation',
   const id = await inbound(env, 'handoff');
   const triggerMessageId = Number(db.sqlite.prepare('SELECT id FROM messages').get()?.id);
   const job = {
+    channel: 'whatsapp' as const,
     kind: 'reply' as const,
     conversationId: id,
     tenantId: 'a',
@@ -1233,6 +1284,7 @@ test('T27 • cada conversão e teste usa o número, a chave e o conjunto da con
   assert.equal((await sell(other, 'other-sale')).status, 201);
   await processIntegrationDeliveries(env);
   const result = await owner(events + '/capi-test', 'POST', {
+    channel: 'whatsapp',
     conversation_id: first,
     test_code: 'TEST_ONLY',
   });

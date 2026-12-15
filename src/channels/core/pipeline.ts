@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from './channel-registry';
 import type { Env, QueueJob } from '../../shared/types';
 import { recordInstagramEcho } from '../instagram/instagram-echo';
 import { eraseInstagramUnsent } from '../instagram/instagram-unsent';
@@ -13,6 +14,7 @@ export async function processJob(
   attempt: number,
   runtime: ChannelPipelineRuntime,
 ): Promise<void> {
+  parseRequiredChannel(job.channel);
   if ('kind' in job) return processReply(env, job, attempt, runtime);
   if (job.channel === 'instagram' && job.unsent) {
     await eraseInstagramUnsent(env, job);

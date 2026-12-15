@@ -131,13 +131,14 @@ export async function confirmUpcomingAppointmentForContact(
     const result = await db
       .prepare(`UPDATE appointments SET status='confirmed',confirmed_at=coalesce(confirmed_at,datetime('now')),
         confirmed_by=CASE WHEN confirmed_at IS NULL THEN 'ai' ELSE confirmed_by END,ai_confirmation_key=?4
-      WHERE tenant_id=?1 AND id=(SELECT id FROM appointments
-        WHERE tenant_id=?1 AND origin_channel=?7
-        AND ((?7='instagram' AND origin_conversation_id=?3)
-          OR (?7='whatsapp' AND (
-            contact_phone=?2
-            OR (contact_id IS NOT NULL AND contact_id=(SELECT c.contact_id FROM conversations c WHERE c.id=?3 AND c.tenant_id=?1))
-          ) AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL)))
+      WHERE tenant_id=?1 AND id=(SELECT a.id FROM appointments a
+        WHERE a.tenant_id=?1 AND a.origin_channel=?7
+        AND EXISTS (SELECT 1 FROM conversations c
+          WHERE c.id=?3 AND c.tenant_id=a.tenant_id AND c.channel=a.origin_channel
+          AND ((c.channel='instagram' AND a.origin_conversation_id=c.id)
+            OR (c.channel='whatsapp' AND (a.contact_phone=?2 OR a.contact_id=c.contact_id)
+              AND (a.origin_conversation_id=c.id
+                OR (a.origin_conversation_id IS NULL AND a.manual_channel_account_id=c.channel_account_id)))))
         AND status='scheduled' AND (?7='instagram' OR date(scheduled_at)=date('now','-3 hours','+1 day'))
         AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
         ORDER BY scheduled_at,id LIMIT 1)
@@ -149,7 +150,7 @@ export async function confirmUpcomingAppointmentForContact(
         aiAction.key,
         aiAction.triggerMessageId,
         aiAction.lease,
-        aiAction.channel ?? 'whatsapp',
+        aiAction.channel,
         aiAction.ruleId,
         aiAction.ruleVersion,
       )
@@ -161,10 +162,11 @@ export async function confirmUpcomingAppointmentForContact(
   const row = await db
     .prepare(
       `SELECT id FROM appointments
-       WHERE tenant_id = ?1 AND contact_phone = ?2 AND (origin_conversation_id=?3 OR origin_conversation_id IS NULL) AND status = 'scheduled'
+       WHERE tenant_id=?1 AND contact_phone=?2 AND origin_channel='whatsapp' AND status='scheduled'
+         AND (origin_conversation_id=?3 OR (origin_conversation_id IS NULL AND manual_channel_account_id=?4))
        ORDER BY scheduled_at ASC LIMIT 1`,
     )
-    .bind(tenantId, contactPhone, origin.conversationId)
+    .bind(tenantId, contactPhone, origin.conversationId, origin.accountId)
     .first<{ id: number }>();
   if (row) {
     await updateAppointmentStatus(db, tenantId, row.id, 'confirmed', 'ai');

@@ -61,7 +61,6 @@ export type NewAppointmentModalState = {
 export type NewAppointmentSubmitPayload = {
   form: HTMLFormElement;
   nameInput: HTMLInputElement;
-  phoneInput: HTMLInputElement;
   serviceSelect: HTMLSelectElement;
   professionalSelect: HTMLSelectElement;
   dateInput: HTMLInputElement;
@@ -92,7 +91,6 @@ export function AppointmentModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const phoneRef = useRef<HTMLInputElement>(null);
   const serviceRef = useRef<HTMLSelectElement>(null);
   const profRef = useRef<HTMLSelectElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -248,7 +246,6 @@ export function AppointmentModal({
             if (
               !formRef.current ||
               !nameRef.current ||
-              !phoneRef.current ||
               !serviceRef.current ||
               !profRef.current ||
               !dateRef.current
@@ -257,7 +254,6 @@ export function AppointmentModal({
             actions.onSubmit({
               form: formRef.current,
               nameInput: nameRef.current,
-              phoneInput: phoneRef.current,
               serviceSelect: serviceRef.current,
               professionalSelect: profRef.current,
               dateInput: dateRef.current,
@@ -280,10 +276,8 @@ export function AppointmentModal({
           <div class={fieldCls} hidden={state.fromInstagram}>
             <label for="appContactPhone">WhatsApp</label>
             <input
-              ref={phoneRef}
               type="text"
               id="appContactPhone"
-              required={!state.fromInstagram}
               value={state.contactPhone}
               onInput={(event) => actions.onChange({ contactPhone: event.currentTarget.value })}
               placeholder="Ex: 5511988881234"
@@ -291,19 +285,22 @@ export function AppointmentModal({
               class={`${control} max-w-[16rem]`}
             />
           </div>
-          {state.senders && state.senders.length > 1 && (
+          {state.senders && state.senders.length > 0 && (
             <div class={fieldCls}>
               <label for="appSender">Qual WhatsApp vai enviar os lembretes?</label>
               <select
                 id="appSender"
                 class={control}
-                required
                 value={String(state.channelAccountId ?? '')}
                 onChange={(e) =>
                   actions.onChange({ channelAccountId: Number(e.currentTarget.value) || undefined })
                 }
               >
-                <option value="">Escolha um número</option>
+                <option value="">
+                  {state.senders.length === 1
+                    ? 'Usar se houver telefone'
+                    : 'Sem WhatsApp vinculado'}
+                </option>
                 {state.senders.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.label}

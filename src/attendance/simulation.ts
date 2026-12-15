@@ -67,7 +67,7 @@ export async function runAttendanceSimulation(
   ) {
     throw assistantError(400, 'Envie uma mensagem válida com até 2.000 caracteres.');
   }
-  const channel = body.channel ?? 'whatsapp';
+  const channel = body.channel;
   if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
     throw assistantError(400, 'Canal indisponível para simulação.');
   }

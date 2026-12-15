@@ -108,11 +108,15 @@ test('business and channel saves preserve each other and the prompt uses funnel 
   );
   assert.equal(isCrucialConfigComplete(afterBusiness, undefined, loadedTenant.catalog), true);
   const rule = await loadConsultiveRuleForProfile(db as any, 'a', 'default');
-  const prompt = buildSystemPromptParts(afterBusiness, {
-    nowBrasiliaStr: 'agora',
-    catalog: loadedTenant.catalog,
-    rule,
-  }).staticPrompt;
+  const prompt = buildSystemPromptParts(
+    afterBusiness,
+    {
+      nowBrasiliaStr: 'agora',
+      catalog: loadedTenant.catalog,
+      rule,
+    },
+    'whatsapp',
+  ).staticPrompt;
   assert.ok(
     prompt.indexOf('INFORMAÇÕES E POLÍTICAS DO NEGÓCIO') <
       prompt.indexOf('O QUE FAZER NESTA CONVERSA'),
@@ -537,7 +541,7 @@ test('WhatsApp conversation API sends, pauses and clears only the selected accou
   try {
     const sent = await call(current.id, 'send', { text: 'Olá' });
     assert.equal(sent.status, 200);
-    assert.equal(((await sent.json()) as any).whatsapp_sent, true);
+    assert.equal(((await sent.json()) as any).channel_sent, true);
     assert.equal(calls.length, 1);
     assert.ok(calls[0].includes('/phone-current/messages'));
     assert.equal(
@@ -1441,11 +1445,15 @@ test('3-screen independent configuration generates accurate prompt', async () =>
       faq_items: [{ question: 'Tem estacionamento?', answer: 'Sim, no subsolo com manobrista.' }],
     },
   };
-  const promptParts = buildSystemPromptParts(afterTela1, {
-    nowBrasiliaStr: '2026-11-20 10:00',
-    catalog: loaded.catalog,
-    rule: funnel,
-  });
+  const promptParts = buildSystemPromptParts(
+    afterTela1,
+    {
+      nowBrasiliaStr: '2026-11-20 10:00',
+      catalog: loaded.catalog,
+      rule: funnel,
+    },
+    'whatsapp',
+  );
   const fullPrompt = promptParts.staticPrompt;
   assert.ok(fullPrompt.includes('Av. Paulista, 1000'));
   assert.ok(fullPrompt.includes('Consultoria Premium'));

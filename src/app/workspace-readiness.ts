@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from '../channels';
 import {
   businessSetup,
   parseWorkspaceModules,
@@ -245,11 +246,12 @@ function buildReadinessIssues(input: {
 export function commercialAccess(
   tenant: Tenant,
   now = Date.now(),
-  channel: SupportedChannel = 'whatsapp',
+  channel: SupportedChannel,
   instagram?: InstagramAccount | null,
   rule?: ResolvedRule | null,
   whatsapp?: WhatsAppAccount | null,
 ) {
+  parseRequiredChannel(channel);
   const modules = parseWorkspaceModules(tenant);
   const config = tenantConfig(tenant);
   const attendance = resolveAttendance(rule, modules.agenda);
@@ -374,7 +376,7 @@ export async function canStillOperate(
       (!requiresAgenda || (access.modules.agenda && hasPreparedAgenda(tenant)))
     );
   }
-  const access = await loadCommercialAccess(env.DB, tenant);
+  const access = await loadCommercialAccess(env.DB, tenant, 'whatsapp');
   return (
     access.can_operate && (!requiresAgenda || (access.modules.agenda && hasPreparedAgenda(tenant)))
   );
@@ -383,7 +385,7 @@ export async function canStillOperate(
 export async function loadCommercialAccess(
   db: D1Database,
   tenant: Tenant,
-  channel: SupportedChannel = 'whatsapp',
+  channel: SupportedChannel,
   instagram?: InstagramAccount | null,
 ) {
   const rule = await loadChannelAttendance(db, tenant, channel);

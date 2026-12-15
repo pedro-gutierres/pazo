@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from './channel-registry';
 import {
   attendanceBehavior,
   loadChannelAttendance,
@@ -227,7 +228,7 @@ export async function ingestInbound(
 ) {
   const startedAt = Date.now();
   const instagram = job.channel === 'instagram';
-  const channel = job.channel ?? 'whatsapp';
+  const channel = parseRequiredChannel(job.channel);
   const connection = instagram
     ? await loadConnection(env.DB, {
         tenantId: job.tenantId,

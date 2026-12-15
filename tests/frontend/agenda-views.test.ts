@@ -515,7 +515,11 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
             canManage: true,
             solo: false,
             contactName: 'Joana',
-            contactPhone: '5511999990000',
+            contactPhone: '',
+            senders: [
+              { id: 1, label: 'Primeiro número' },
+              { id: 2, label: 'Segundo número' },
+            ],
             serviceId: 's1',
             professionalId: '1',
             date: '2030-01-02',
@@ -534,7 +538,7 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
           },
           actions: {
             onClose: () => {},
-            onChange: () => {},
+            onChange: (patch) => events.push(['newAppointment', patch]),
             onServiceChange: () => {},
             onSubmit: () => {},
           },
@@ -570,6 +574,15 @@ test('AgendaCalendarSection, AgendaTableSection e modais de agendamento operam p
       ]),
       dom.container,
     );
+    const phone = dom.container.querySelector<HTMLInputElement>('#appContactPhone')!;
+    const sender = dom.container.querySelector<HTMLSelectElement>('#appSender')!;
+    assert.equal(phone.required, false);
+    assert.equal(sender.required, false);
+    assert.equal(sender.value, '');
+    assert.equal(sender.options[0]?.textContent, 'Sem WhatsApp vinculado');
+    sender.value = '2';
+    sender.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    assert.deepEqual(events.pop(), ['newAppointment', { channelAccountId: 2 }]);
     assert.ok(dom.container.querySelector('#appDate'));
     assert.match(
       dom.container.querySelector('#appTimeSlotFeedback')!.textContent!,

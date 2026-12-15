@@ -72,8 +72,8 @@ function buildDynamicContext(context: PromptContext | undefined): string {
 
 export function buildSystemPromptParts(
   cfg: BotConfig,
-  context?: PromptContext,
-  channel = 'whatsapp',
+  context: PromptContext | undefined,
+  channel: string,
 ): SystemPromptParts {
   const health = context?.modules?.health === true;
   const rule = context?.rule;

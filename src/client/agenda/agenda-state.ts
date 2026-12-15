@@ -142,10 +142,8 @@ export function buildAgendaItem(
     createdBy: a.created_by_name || 'Não informado',
     professional: professionalOf(a, professionalList, solo),
     channel:
-      a.origin_conversation_id || a.contact_phone
-        ? a.origin_channel === 'instagram'
-          ? 'instagram'
-          : 'whatsapp'
+      a.origin_channel === 'instagram' || a.origin_channel === 'whatsapp'
+        ? a.origin_channel
         : undefined,
   };
 }

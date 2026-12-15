@@ -1,3 +1,4 @@
+import { channelCapabilities } from './channel-registry';
 import { settlePlanUsageStatement } from '../../billing';
 import { catalogItemsJsonSql } from '../../catalog';
 import {
@@ -201,7 +202,7 @@ export async function beginReplyPart(
       part,
       Date.now() + LEASE_MS,
       job.channel === 'instagram' ? job.externalAccountId : job.phoneNumberId,
-      job.channel ?? 'whatsapp',
+      job.channel,
       job.connectionVersion ?? null,
       job.channelAccountId ?? null,
       catalogConfig ?? null,
@@ -289,7 +290,10 @@ export async function finishReply(
   const now = Date.now();
   const statements = [];
   const confirmedAt =
-    job.channel !== 'instagram' && options.confirmed && options.followup && !options.handoff
+    channelCapabilities(job.channel).supportsFollowupCadence &&
+    options.confirmed &&
+    options.followup &&
+    !options.handoff
       ? await db
           .prepare(
             `SELECT last_confirmed_at FROM channel_reply_runs WHERE conversation_id=?1 AND trigger_message_id=?2 AND lease_token=?3`,

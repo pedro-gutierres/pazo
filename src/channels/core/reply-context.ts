@@ -1,3 +1,4 @@
+import { parseRequiredChannel } from './channel-registry';
 import {
   loadChannelAttendance,
   type ResolveCalendarBusy,
@@ -113,7 +114,7 @@ export async function getReplyContext(
   job: ChannelReplyJob,
   runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'loadAttendance'>,
 ) {
-  const channel = job.channel ?? 'whatsapp';
+  const channel = parseRequiredChannel(job.channel);
   const [conversation, tenant, connection] = await Promise.all([
     conversationForTenant(env.DB, job.tenantId, channel, job.conversationId),
     runtime.loadTenant(env.DB, job.tenantId),
@@ -189,7 +190,7 @@ export async function currentReply(
     !runtime.canOperate(
       context.tenant,
       Date.now(),
-      job.channel ?? 'whatsapp',
+      job.channel,
       context.account,
       context.rule,
       context.whatsapp,

@@ -129,7 +129,7 @@ export async function askContactSimulation(
   env: Env,
   tenant: Tenant,
   history: ChatTurn[],
-  channel: SupportedChannel = 'whatsapp',
+  channel: SupportedChannel,
   attachment?: SimulationAttachment,
   selectedRule: ResolvedRule | null = null,
   returningCustomer = false,

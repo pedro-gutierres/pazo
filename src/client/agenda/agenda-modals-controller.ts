@@ -265,7 +265,6 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
         .then(({ connections }) => {
           if (!newModal.open || newModal.seq !== seq) return;
           newModal.senders = connections.filter((c) => c.status === 'connected');
-          if (newModal.senders.length === 1) newModal.channelAccountId = newModal.senders[0]?.id;
           drawModals();
         })
         .catch(() => {
@@ -305,11 +304,6 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
 
     const issues = [
       { field: payload.nameInput, missing: !contactName, message: 'Informe o nome do contato.' },
-      {
-        field: payload.phoneInput,
-        missing: !newModal.fromInstagram && !contactPhone,
-        message: 'Informe o telefone do contato.',
-      },
       { field: payload.serviceSelect, missing: !serviceId, message: 'Selecione o serviço.' },
       {
         field: payload.professionalSelect,
