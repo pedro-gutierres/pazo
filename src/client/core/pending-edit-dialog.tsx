@@ -55,7 +55,7 @@ export function PendingEditDialog({ prompt }: { prompt: PendingEditPrompt | null
             </p>
           )}
         </div>
-        <div class={cx(pz.dialogFoot, 'flex-wrap justify-end gap-2')}>
+        <div class={cx(pz.dialogFoot, 'px-5 pb-4')}>
           <Button
             id="btnPendingEditStay"
             ref={stayButton}
