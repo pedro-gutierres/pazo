@@ -2,6 +2,7 @@
 import { metaMediaUserAgent } from '../../shared/media';
 import type { Env, InboundJob, WhatsAppReferral } from '../../shared/types';
 import { readBounded } from '../../shared/http';
+import { ChannelSendError } from '../core/send-error';
 import { whatsappBsuid, whatsappContactPhone, whatsappRecipient } from './whatsapp-address';
 
 // Transforma o JSON da Meta numa lista simples de mensagens (texto, áudio ou imagem).
@@ -211,7 +212,9 @@ export async function downloadWhatsAppMedia(
   }
 }
 
-export class WhatsAppSendError extends Error {
+export class WhatsAppSendError extends ChannelSendError {
+  readonly accountError: boolean;
+
   constructor(
     readonly definitelyUnsent: boolean,
     readonly retryable: boolean,
@@ -220,6 +223,7 @@ export class WhatsAppSendError extends Error {
     readonly metaStatus?: number,
   ) {
     super(message);
+    this.accountError = isWhatsAppAccountError(metaCode, metaStatus);
   }
 }
 

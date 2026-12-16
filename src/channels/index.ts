@@ -83,25 +83,21 @@ export {
 export { channelConfigRoutes } from './core/channel-config-contract';
 
 export { resumeUnansweredHandoffs } from './core/ai-auto-resume';
-export { processJob, DeferredWhatsAppReply } from './core/pipeline';
 export {
   consumeDeadLetters,
   isDeadLetterQueue,
   purgeDeadLetters,
   summarizeDeadLetters,
 } from './core/dead-letters';
-export { processReply } from './core/delivery';
-export { ingestInbound } from './core/inbound';
 
 export {
-  currentReply,
   replyHistory,
-  replySignature,
-  getReplyContext,
+  type ChannelPipelineRuntime,
+  DeferredReply,
   type Delivery,
 } from './core/reply-context';
 
-export { sendBusinessNotice, sendFromChat } from './channel-adapters';
+export { processJob, sendBusinessNotice, sendFromChat } from './channel-adapters';
 
 // WhatsApp
 export {

@@ -4,15 +4,13 @@ import { recordInstagramEcho } from '../instagram/instagram-echo';
 import { eraseInstagramUnsent } from '../instagram/instagram-unsent';
 import { processReply } from './delivery';
 import { ingestInbound } from './inbound';
-import type { ChannelPipelineRuntime } from './reply-context';
-
-export { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
+import type { ChannelPipeline } from './reply-context';
 
 export async function processJob(
   job: QueueJob,
   env: Env,
   attempt: number,
-  runtime: ChannelPipelineRuntime,
+  runtime: ChannelPipeline,
 ): Promise<void> {
   parseRequiredChannel(job.channel);
   if ('kind' in job) return processReply(env, job, attempt, runtime);

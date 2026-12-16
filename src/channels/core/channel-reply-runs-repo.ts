@@ -168,6 +168,7 @@ export async function beginReplyPart(
   job: ChannelReplyJob,
   run: ReplyRun,
   part: number,
+  externalAccountId: string,
   catalogConfig?: string,
 ) {
   const result = await db
@@ -190,7 +191,7 @@ export async function beginReplyPart(
       run.lease_token,
       part,
       Date.now() + LEASE_MS,
-      job.channel === 'instagram' ? job.externalAccountId : job.phoneNumberId,
+      externalAccountId,
       job.channel,
       job.connectionVersion ?? null,
       job.channelAccountId ?? null,

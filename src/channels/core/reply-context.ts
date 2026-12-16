@@ -11,21 +11,9 @@ import { effectivePlan, graceUntil } from '../../billing';
 import type { ChatTurn } from '../../shared/claude';
 import { ruleReference } from '../../rules';
 import type { ResolvedRule, RuleBehavior } from '../../rules';
-import type {
-  ChannelReplyJob,
-  Env,
-  SupportedChannel,
-  Tenant,
-  WhatsAppAccount,
-} from '../../shared/types';
-import { instagramWindowMs } from '../instagram/instagram';
-import {
-  instagramAccountFrom,
-  instagramConnectionMatches,
-  type InstagramAccount,
-} from '../instagram/instagram-accounts-repo';
-import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
-import { loadConversationConnection } from './connection';
+import type { ChannelReplyJob, Env, SupportedChannel, Tenant } from '../../shared/types';
+import type { ChannelAdapters } from './channel-adapter';
+import { loadConversationConnection, type ResolvedChannelConnection } from './connection';
 
 export interface ResolvedPipelineAttendance {
   profileId: string | null;
@@ -45,16 +33,18 @@ export interface ChannelPipelineRuntime {
   canOperate: (
     tenant: Tenant,
     now: number,
-    channel: SupportedChannel,
-    instagram: InstagramAccount | null,
+    connection: ResolvedChannelConnection,
     rule: ResolvedRule | null,
-    whatsapp?: WhatsAppAccount | null,
   ) => boolean;
   resolveRegistered: ResolveRegisteredAttendance;
   resolveOnlinePayment?: ResolveOnlinePayment;
   resolveCalendarBusy?: ResolveCalendarBusy;
 }
-import { lastInstagramInboundMs } from '../instagram/instagram-conversations-repo';
+
+/** O que o caminho da mensagem usa por dentro: o ambiente de quem chama e os canais ligados. */
+export interface ChannelPipeline extends ChannelPipelineRuntime {
+  adapters: ChannelAdapters;
+}
 import { conversationForTenant } from './channel-conversations-repo';
 import { listRecentConversationMessagesBefore } from './reply-context-repo';
 import type { MeetingOffer, ReplyRun } from './channel-reply-runs-repo';
@@ -73,7 +63,7 @@ export type Delivery = {
   staticFallback?: true;
 };
 
-export class DeferredWhatsAppReply extends Error {
+export class DeferredReply extends Error {
   constructor(readonly delaySeconds: number) {
     super('Processamento da mensagem adiado.');
   }
@@ -115,7 +105,7 @@ export function replySignature(
 export async function getReplyContext(
   env: Env,
   job: ChannelReplyJob,
-  runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'loadAttendance'>,
+  runtime: Pick<ChannelPipeline, 'loadTenant' | 'loadAttendance' | 'adapters'>,
 ) {
   const channel = parseRequiredChannel(job.channel);
   const [conversation, tenant, connection] = await Promise.all([
@@ -129,10 +119,8 @@ export async function getReplyContext(
       expectedVersion: job.connectionVersion,
     }),
   ]);
-  const contactId = job.channel === 'instagram' ? job.externalContactId : job.from;
-  if (!conversation || !tenant || !connection || conversation.external_contact_id !== contactId) {
-    return null;
-  }
+  if (!conversation || !tenant || !connection) return null;
+  if (!runtime.adapters[channel].replyMatches(connection, conversation, job)) return null;
   const effective = runtime.loadAttendance
     ? await runtime.loadAttendance(env.DB, tenant, channel, connection.channelAccountId)
     : {
@@ -141,33 +129,10 @@ export async function getReplyContext(
         overrides: {},
         rule: await loadChannelAttendance(env.DB, tenant, channel),
       };
-  if (job.channel === 'instagram') {
-    const account = instagramAccountFrom(connection);
-    if (!account || !instagramConnectionMatches(account, job, job.externalAccountId)) return null;
-    return {
-      conversation,
-      tenant,
-      account,
-      whatsapp: null,
-      rule: effective.rule,
-      profileId: effective.profileId,
-      profileRevision: effective.profileRevision,
-      behaviorOverrides: effective.overrides,
-    };
-  }
-  const whatsapp = whatsappAccountFrom(connection);
-  if (
-    !whatsapp ||
-    connection.externalAccountId !== job.phoneNumberId ||
-    whatsapp.health_status === 'disconnected'
-  ) {
-    return null;
-  }
   return {
     conversation,
     tenant,
-    account: null,
-    whatsapp,
+    connection,
     rule: effective.rule,
     profileId: effective.profileId,
     profileRevision: effective.profileRevision,
@@ -180,33 +145,21 @@ export async function currentReply(
   job: ChannelReplyJob,
   run: ReplyRun,
   expected: string,
-  runtime: Pick<ChannelPipelineRuntime, 'loadTenant' | 'loadAttendance' | 'canOperate'>,
+  runtime: Pick<ChannelPipeline, 'loadTenant' | 'loadAttendance' | 'canOperate' | 'adapters'>,
 ) {
   const context = await getReplyContext(env, job, runtime);
-  const currentAiVersion = context?.account?.ai_version ?? context?.whatsapp?.ai_version;
   if (
     !context ||
     context.conversation.last_inbound_msg_id !== job.triggerMessageId ||
     context.conversation.reply_epoch !== run.reply_epoch ||
     context.conversation.reply_scheduled_for == null ||
     context.conversation.ai_paused ||
-    (job.aiVersion !== undefined && currentAiVersion !== job.aiVersion) ||
-    !runtime.canOperate(
-      context.tenant,
-      Date.now(),
-      job.channel,
-      context.account,
-      context.rule,
-      context.whatsapp,
-    )
+    (job.aiVersion !== undefined && context.connection.aiVersion !== job.aiVersion) ||
+    !runtime.canOperate(context.tenant, Date.now(), context.connection, context.rule)
   )
     return null;
-  if (
-    job.channel === 'instagram' &&
-    Date.now() - (await lastInstagramInboundMs(env.DB, job.conversationId, job.tenantId)) >=
-      instagramWindowMs
-  )
-    return null;
+  const { replyWindowOpen } = runtime.adapters[job.channel];
+  if (replyWindowOpen && !(await replyWindowOpen(env.DB, job))) return null;
   if (
     replySignature(context.tenant, job.channel, context.rule, {
       profileId: context.profileId ?? undefined,

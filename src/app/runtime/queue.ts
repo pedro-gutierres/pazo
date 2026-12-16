@@ -1,11 +1,14 @@
 // Consumidor de filas (Cloudflare Queues) na camada de composição.
 import {
+  type ChannelPipelineRuntime,
   consumeDeadLetters,
-  DeferredWhatsAppReply,
+  DeferredReply,
+  instagramAccountFrom,
   isDeadLetterQueue,
   markWhatsAppImportExhausted,
   processJob,
   processWhatsAppImport,
+  whatsappAccountFrom,
 } from '../../channels';
 import { startIntegrationDeliveries } from '../../crm';
 import { logError } from '../../shared/log';
@@ -17,17 +20,18 @@ import { resolveCalendarBusy } from '../integrations/integrations-calendar';
 import { resolveOnlinePayment } from '../integrations/online-payments';
 import { commercialAccess } from '../workspace/workspace-readiness';
 
-const pipelineRuntime = {
+const pipelineRuntime: ChannelPipelineRuntime = {
   loadTenant: getTenantById,
   loadAttendance: loadEffectiveAccountAttendance,
-  canOperate: (
-    tenant: Parameters<typeof commercialAccess>[0],
-    now: number,
-    channel: Parameters<typeof commercialAccess>[2],
-    instagram: Parameters<typeof commercialAccess>[3],
-    rule: Parameters<typeof commercialAccess>[4],
-    whatsapp?: Parameters<typeof commercialAccess>[5],
-  ) => commercialAccess(tenant, now, channel, instagram, rule, whatsapp).can_operate,
+  canOperate: (tenant, now, connection, rule) =>
+    commercialAccess(
+      tenant,
+      now,
+      connection.channel,
+      instagramAccountFrom(connection),
+      rule,
+      whatsappAccountFrom(connection),
+    ).can_operate,
   resolveRegistered: registeredAttendance,
   resolveOnlinePayment: resolveOnlinePayment,
   resolveCalendarBusy: resolveCalendarBusy,
@@ -65,7 +69,7 @@ export async function handleQueue(
       await processJob(msg.body, env, msg.attempts, pipelineRuntime);
       msg.ack();
     } catch (err) {
-      if (err instanceof DeferredWhatsAppReply) {
+      if (err instanceof DeferredReply) {
         msg.retry({ delaySeconds: err.delaySeconds });
         continue;
       }

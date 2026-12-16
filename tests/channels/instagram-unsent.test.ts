@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractInstagramJobs } from '../../src/channels';
-import { processJob } from '../../src/channels/core/pipeline';
-import type { ChannelPipelineRuntime } from '../../src/channels/core/pipeline';
+import { type ChannelPipelineRuntime, extractInstagramJobs, processJob } from '../../src/channels';
 import type { Env, InstagramInboundJob } from '../../src/shared/types';
 import { testDb } from '../helpers/fixtures';
 

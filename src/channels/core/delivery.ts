@@ -1,15 +1,7 @@
-import {
-  decryptEncryptedTenantTokenForEnv,
-  parseWorkspaceModules,
-  resolveTenantAccessToken,
-} from '../../account';
+import { parseWorkspaceModules } from '../../account';
 import { generateReplyDelivery } from '../../attendance';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import type { ChannelReplyJob, Env } from '../../shared/types';
-import { InstagramSendError, instagramTransport } from '../instagram/instagram';
-import { invalidateInstagramCredential } from '../instagram/instagram-accounts-repo';
-import { isWhatsAppAccountError, WhatsAppSendError, whatsappTransport } from '../whatsapp/whatsapp';
-import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { pendingReplyMessages } from './inbound-messages-repo';
 import {
   beginReplyPart,
@@ -25,13 +17,14 @@ import {
 } from './channel-reply-runs-repo';
 import {
   currentReply,
-  DeferredWhatsAppReply,
+  DeferredReply,
   getReplyContext,
   ReplyConfigurationChanged,
   replySignature,
-  type ChannelPipelineRuntime,
+  type ChannelPipeline,
   type Delivery,
 } from './reply-context';
+import { ChannelSendError } from './send-error';
 import { logInfo, logWarn } from '../../shared/log';
 
 const MAX_REPLY_ATTEMPTS = 5;
@@ -40,48 +33,21 @@ const FAILURE_PAUSE_REASON = 'Falha técnica no atendimento automático';
 
 type ReplyContext = NonNullable<Awaited<ReturnType<typeof currentReply>>>;
 
-async function replyAccessToken(env: Env, context: ReplyContext) {
-  if (!context.account) return resolveTenantAccessToken(context.whatsapp, env);
-  const token = await decryptEncryptedTenantTokenForEnv(context.account.access_token_enc, env);
-  if (!token) await invalidateInstagramCredential(env.DB, context.account);
-  return token;
-}
-
 async function sendReplyPart(
   env: Env,
-  job: ChannelReplyJob,
-  context: ReplyContext,
+  { adapters }: ChannelPipeline,
+  { connection, conversation }: ReplyContext,
   token: string,
   text: string,
-  voiceBytes?: Uint8Array<ArrayBuffer> | null,
+  voice?: Uint8Array<ArrayBuffer> | null,
 ) {
-  let sent: string | null;
-  if (job.channel === 'instagram') {
-    try {
-      sent = await instagramTransport.sendText(
-        env,
-        job.externalAccountId,
-        token,
-        job.externalContactId,
-        text,
-      );
-    } catch (error) {
-      if (error instanceof InstagramSendError && error.accountError && context.account) {
-        await invalidateInstagramCredential(env.DB, context.account);
-      }
-      throw error;
-    }
-  } else {
-    const { wa_contact_bsuid, wa_contact_phone, external_contact_id } = context.conversation;
-    const recipient = wa_contact_bsuid ?? wa_contact_phone ?? external_contact_id;
-    const whatsapp = context.whatsapp;
-    if (!whatsapp) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');
-    sent = await observeWhatsAppSend(env, whatsapp, () =>
-      voiceBytes
-        ? whatsappTransport.sendAudio(env, job.phoneNumberId, token, recipient, voiceBytes)
-        : whatsappTransport.sendText(env, job.phoneNumberId, token, recipient, text),
-    );
-  }
+  const sent = await adapters[connection.channel].sendReply(env, {
+    connection,
+    conversation,
+    token,
+    text,
+    voice,
+  });
   if (!sent) throw new Error('CHANNEL_SEND_NOT_CONFIRMED');
   return sent;
 }
@@ -91,7 +57,7 @@ async function finishFailedReply(
   job: ChannelReplyJob,
   run: ReplyRun,
   expected: string,
-  runtime: ChannelPipelineRuntime,
+  runtime: ChannelPipeline,
   notice?: { saved?: true; rejectedPart?: number },
 ) {
   if (notice) {
@@ -104,7 +70,8 @@ async function finishFailedReply(
     let sending = false;
     try {
       const active = await currentReply(env, job, run, expected, runtime);
-      const token = active && (await replyAccessToken(env, active));
+      const token =
+        active && (await runtime.adapters[job.channel].replyToken(env, active.connection));
       if (
         active &&
         token &&
@@ -116,10 +83,10 @@ async function finishFailedReply(
             JSON.stringify(delivery),
             notice.rejectedPart ?? null,
           ))) &&
-        (await beginReplyPart(env.DB, job, run, 0))
+        (await beginReplyPart(env.DB, job, run, 0, active.connection.externalAccountId))
       ) {
         sending = true;
-        const sent = await sendReplyPart(env, job, active, token, FAILURE_NOTICE);
+        const sent = await sendReplyPart(env, runtime, active, token, FAILURE_NOTICE);
         await confirmReplyPart(env.DB, job, run, 0, sent, FAILURE_NOTICE, { chargeUsage: false });
       }
     } catch (error) {
@@ -147,11 +114,8 @@ async function finishFailedReply(
   });
 }
 
-function isDefinitelyUnsent(error: unknown): error is WhatsAppSendError | InstagramSendError {
-  return (
-    (error instanceof WhatsAppSendError || error instanceof InstagramSendError) &&
-    error.definitelyUnsent
-  );
+function isDefinitelyUnsent(error: unknown): error is ChannelSendError {
+  return error instanceof ChannelSendError && error.definitelyUnsent;
 }
 
 async function finishUncertainReply(
@@ -184,7 +148,7 @@ export async function processReply(
   env: Env,
   job: ChannelReplyJob,
   attempt: number,
-  runtime: ChannelPipelineRuntime,
+  runtime: ChannelPipeline,
 ) {
   const initial = await getReplyContext(env, job, runtime);
   if (!initial) return;
@@ -193,14 +157,14 @@ export async function processReply(
     conversation.last_inbound_msg_id === job.triggerMessageId &&
     conversation.reply_scheduled_for != null;
   if (scheduled && conversation.reply_scheduled_for! > Date.now()) {
-    throw new DeferredWhatsAppReply(
+    throw new DeferredReply(
       Math.max(1, Math.ceil((conversation.reply_scheduled_for! - Date.now()) / 1000)),
     );
   }
   const run = await claimReply(env.DB, job);
   if (run === 'done') return;
   if (!run) {
-    if (scheduled) throw new DeferredWhatsAppReply(15);
+    if (scheduled) throw new DeferredReply(15);
     return;
   }
   const expected = replySignature(initial.tenant, job.channel, initial.rule, {
@@ -249,12 +213,12 @@ export async function processReply(
       await finishReply(env.DB, job, run, { throughTrigger: true });
       return;
     }
-    const token = await replyAccessToken(env, context);
+    const token = await runtime.adapters[job.channel].replyToken(env, context.connection);
     if (!token) {
       await finishFailedReply(env, job, run, expected, runtime);
       return;
     }
-    if (rows.some((row) => !row.media_prepared)) throw new DeferredWhatsAppReply(10);
+    if (rows.some((row) => !row.media_prepared)) throw new DeferredReply(10);
 
     if (delivery?.signature !== expected) {
       if (confirmed) {
@@ -314,6 +278,7 @@ export async function processReply(
           job,
           run,
           index,
+          active.connection.externalAccountId,
           delivery.catalogReply ? context.tenant.catalog_snapshot : undefined,
         ))
       ) {
@@ -321,7 +286,7 @@ export async function processReply(
         return;
       }
       sendingPart = index;
-      const sent = await sendReplyPart(env, job, active, token, part, voiceBytes);
+      const sent = await sendReplyPart(env, runtime, active, token, part, voiceBytes);
       if (
         !(await confirmReplyPart(env.DB, job, run, index, sent, part, {
           voiceKey: voiceBytes ? delivery.voiceKey : undefined,
@@ -371,11 +336,7 @@ export async function processReply(
         await finishUncertainReply(env, job, run, sendingPart, delivery);
         return;
       }
-      const accountError =
-        error instanceof InstagramSendError
-          ? error.accountError
-          : error instanceof WhatsAppSendError &&
-            isWhatsAppAccountError(error.metaCode, error.metaStatus);
+      const { accountError } = error;
       logWarn('CHANNEL_SEND_REJECTED', {
         trace_id: job.traceId,
         tenant_id: job.tenantId,
@@ -399,7 +360,7 @@ export async function processReply(
       if (!exhausted) return;
     } else if (
       exhausted &&
-      !(error instanceof DeferredWhatsAppReply || error instanceof ReplyConfigurationChanged)
+      !(error instanceof DeferredReply || error instanceof ReplyConfigurationChanged)
     ) {
       await finishFailedReply(env, job, run, expected, runtime, confirmed === 0 ? {} : undefined);
     } else {

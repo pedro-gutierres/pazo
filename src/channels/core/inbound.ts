@@ -35,7 +35,7 @@ import {
   instagramAccountFrom,
   instagramConnectionMatches,
 } from '../instagram/instagram-accounts-repo';
-import { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
+import { DeferredReply, type ChannelPipeline } from './reply-context';
 import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
 import { sendTypingIndicator, whatsappTransport } from '../whatsapp/whatsapp';
 import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
@@ -225,7 +225,7 @@ export async function ingestInbound(
   env: Env,
   job: ChannelInboundJob,
   attempt: number,
-  runtime: ChannelPipelineRuntime,
+  runtime: ChannelPipeline,
   { skipReply = false }: { skipReply?: boolean } = {},
 ) {
   const startedAt = Date.now();
@@ -308,7 +308,7 @@ export async function ingestInbound(
         rule: await loadChannelAttendance(env.DB, tenant, channel),
       };
   const rule = effective.rule;
-  const canOperate = runtime.canOperate(tenant, Date.now(), channel, account, rule, whatsapp);
+  const canOperate = runtime.canOperate(tenant, Date.now(), connection, rule);
   const settings = readAttendanceSettings(tenant.attendance_settings_snapshot, tenant.id);
   const { response_delay_seconds: configuredDelay } = attendanceBehavior(
     settings,
@@ -379,7 +379,7 @@ export async function ingestInbound(
 
     if (!message.media_prepared) {
       const lease = await claimMedia(env.DB, message.id);
-      if (!lease) throw new DeferredWhatsAppReply(15);
+      if (!lease) throw new DeferredReply(15);
       try {
         await completeMedia(
           env.DB,

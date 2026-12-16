@@ -2,6 +2,7 @@ import type { InstagramLinkedPage } from './instagram-connect-contract';
 import { channelMediaLimit, metaMediaUserAgent } from '../../shared/media';
 import type { Env, InstagramAttachment, InstagramMessage } from '../../shared/types';
 import { readBounded } from '../../shared/http';
+import { ChannelSendError } from '../core/send-error';
 import { logInfo, logWarn } from '../../shared/log';
 
 export const instagramGraph = 'https://graph.facebook.com/v27.0';
@@ -321,7 +322,7 @@ export function splitInstagramText(text: string): string[] {
   return parts;
 }
 
-export class InstagramSendError extends Error {
+export class InstagramSendError extends ChannelSendError {
   constructor(
     readonly definitelyUnsent: boolean,
     readonly retryable: boolean,

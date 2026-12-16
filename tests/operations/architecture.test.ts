@@ -27,7 +27,7 @@ const MAX = {
   largeFiles: 0,
   routeFileLines: 0,
   trivialPassthroughFiles: 0,
-  reexportsOutsideIndex: 18,
+  reexportsOutsideIndex: 17,
   integrationsImportsOwners: 0,
   integrationTokensOutsideIntegrations: 0,
   integrationHostsOutsideIntegrations: 0,
