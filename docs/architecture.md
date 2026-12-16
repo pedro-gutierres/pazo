@@ -360,6 +360,33 @@ As rotas `/webhook/whatsapp` e `/webhook/instagram` usam a mesma fila. O endere�
 `/webhook` continua ativo como alias do WhatsApp. Os jobs carregam o canal explicitamente
 e os do Instagram ficam vinculados à versão da conexão. A IA responde
 em texto no Instagram. O painel envia texto, foto e áudio dentro da janela de 24 horas.
+
+### A peça de cada canal
+
+A parte comum (`src/channels/core/`) cuida do que é igual para todos: gravar a mensagem uma vez
+só, esperar o cliente terminar de escrever, pausar, tentar de novo sem repetir envio e registrar
+o histórico. Ela não conhece o WhatsApp nem o Instagram. Cada canal entrega uma peça com o mesmo
+contrato, `ChannelAdapter` (`core/channel-adapter.ts`):
+
+| Momento | Operações do canal |
+|---|---|
+| Chegada | `handleEvent` (mensagem apagada e resposta pelo celular, no Instagram), `inboundConnection`, `openConversation`, `inboundMediaType`, `recordInbound`, `inboundRecorded`, `showTyping`, `prepareMedia` |
+| Resposta da IA | `replyJob`, `replyMatches`, `replyWindowOpen`, `replyToken`, `sendReply` |
+| Fora da IA | `sendNotice` (aviso do negócio) e `sendFromChat` (envio pelo painel) |
+
+- As peças são `whatsapp/whatsapp-channel.ts` e `instagram/instagram-channel.ts`. Só
+  `src/channels/channel-adapters.ts` as liga; as funções de `core/` as recebem por parâmetro.
+- A conexão é igual para todos (`ResolvedChannelConnection`); cada canal lê os dados próprios com
+  `whatsappAccountFrom` ou `instagramAccountFrom`. Diferenças simples, sem código, são
+  capacidades em `core/channel-registry.ts`.
+- Falha de envio herda de `ChannelSendError` (`core/send-error.ts`) e diz três coisas: se a
+  mensagem com certeza não saiu, se vale tentar de novo e se o problema é a conta.
+- O formato dos jobs na fila é do canal (`replyJob`) e não muda sem tratar os que já estão nela.
+- `channelCoreReachesChannel = 0` em `tests/operations/architecture.test.ts` impede `core/` de
+  chegar a um canal, mesmo passando por outro domínio. A busca para na Agenda, que manda
+  confirmações e retornos pelos modelos de mensagem do WhatsApp por decisão de produto.
+- `tests/channels/channel-recovery.test.ts` e `channel-outbound.test.ts` rodam o mesmo roteiro
+  nos dois canais.
 Os anexos ficam no R2 privado. O envio manual de mídia concede à Meta acesso temporário
 ao arquivo assinado e o histórico serve mídia com sessão e autorização por workspace.
 

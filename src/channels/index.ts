@@ -39,9 +39,7 @@ export {
   channelReplyStates,
   setChannelAiPaused,
   setReturningCustomer,
-  saveHumanChannelOutbound,
   type ChannelConversation,
-  type StoredMedia,
 } from './core/channel-conversations-repo';
 
 export {
@@ -103,12 +101,9 @@ export { processJob, sendBusinessNotice, sendFromChat } from './channel-adapters
 export {
   extractJobs,
   sendText,
-  sendAudio,
   whatsappTransport,
-  downloadWhatsAppMedia,
   fetchWhatsAppMedia,
   whatsappGraphPost,
-  WhatsAppSendError,
   isWhatsAppAccountError,
   exchangeMetaOAuthCode,
   fetchMetaPhoneNumberInfo,
@@ -125,7 +120,6 @@ export {
 } from './whatsapp/whatsapp-address';
 
 export {
-  ensureWhatsAppConversation,
   saveOutbound,
   whatsappConversation,
 } from './whatsapp/whatsapp-conversations-repo';
@@ -147,9 +141,6 @@ export {
   processWhatsAppImport,
   markWhatsAppImportExhausted,
   purgeWhatsAppSignupData,
-  openWhatsAppContact,
-  openWhatsAppPhone,
-  searchWhatsAppContacts,
 } from './whatsapp/whatsapp-coexistence';
 
 export {
@@ -168,21 +159,15 @@ export {
 export type { MeetingOffer, ReplyRun } from './core/channel-reply-runs-repo';
 export {
   lastMeetingOffer,
-  claimReply,
-  beginReplyPart,
   confirmReplyPart,
   finishReply,
-  retryReply,
-  releaseCanceledReplyUsage,
   replyKey,
-  saveReplyDelivery,
   recordReplyOptOut,
 } from './core/channel-reply-runs-repo';
 export {
   claimMedia,
   completeMedia,
   pendingReplyImages,
-  pendingReplyMessages,
   releaseMedia,
   type InboundRow,
 } from './core/inbound-messages-repo';
@@ -201,13 +186,10 @@ export {
   instagramMediaUrl,
   splitInstagramText,
   extractInstagramJobs,
-  sendInstagramText,
-  sendInstagramMedia,
   instagramTransport,
   downloadInstagramMedia,
   loadSignedInstagramMedia,
   hexBytes,
-  InstagramSendError,
 } from './instagram/instagram';
 
 export type { InstagramAccount } from './instagram/instagram-accounts-repo';
@@ -216,10 +198,7 @@ export {
   instagramAccountForWorkspace,
   instagramAccountFrom,
   listInstagramAccountsForWorkspace,
-  connectedInstagramForConversation,
   connectedInstagramByExternalId,
-  instagramConnectionMatches,
-  saveInstagramConnection,
   invalidateInstagramCredential,
   disconnectWorkspaceInstagram,
 } from './instagram/instagram-accounts-repo';
@@ -228,8 +207,6 @@ export {
   ensureInstagramConversation,
   getInstagramAttachmentForTenant,
 } from './instagram/instagram-conversations-repo';
-
-export { InstagramManualError } from './instagram/instagram-outbound';
 
 export { instagramEchoDelaySeconds } from './instagram/instagram-echo';
 export { instagramUnsentDelaySeconds } from './instagram/instagram-unsent';

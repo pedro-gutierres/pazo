@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { BUSINESS_DOMAINS } from './business-domains';
+import { channelBoundaryLeaks } from './channel-boundary';
 import { LIMIT_EXCEPTIONS } from './limit-exceptions';
 
 // Catraca de arquitetura: transforma as regras do AGENTS.md em verificações automáticas.
@@ -17,6 +18,7 @@ const MAX = {
   domainImportsRoutes: 0,
   domainImportsApp: 0,
   symbolCycles: 0,
+  channelCoreReachesChannel: 0,
   httpResponseInDomains: 0,
   sqlOutsideRepos: 0,
   clientImportsWorker: 0,
@@ -27,7 +29,7 @@ const MAX = {
   largeFiles: 0,
   routeFileLines: 0,
   trivialPassthroughFiles: 0,
-  reexportsOutsideIndex: 17,
+  reexportsOutsideIndex: 16,
   integrationsImportsOwners: 0,
   integrationTokensOutsideIntegrations: 0,
   integrationHostsOutsideIntegrations: 0,
@@ -56,6 +58,8 @@ const RULES: Record<MetricKey, string> = {
     'AGENTS.md (Mapa dos domínios — Pirâmide de camadas): domínios, verticais e shared nunca importam src/app/; src/app/ é a camada de composição no topo.',
   symbolCycles:
     'AGENTS.md (Arquitetura limpa): o backend não pode ter ciclos reais de dependência entre arquivos em nível de símbolo.',
+  channelCoreReachesChannel:
+    'AGENTS.md (Mapa dos domínios): src/channels/core/ não chega a whatsapp/ nem instagram/, nem por caminho indireto; o que é de um canal entra pelo contrato em channel-adapter.ts.',
   httpResponseInDomains:
     'AGENTS.md (Regra 5 — HTTP vs Domínio): só src/routes/ (além de src/shared/, src/views/ e src/index.ts) constrói respostas HTTP (jsonResponse, htmlResponse, assistantResponse, new Response, Response.redirect/json/error); domínios e src/app/ devolvem dados ou lançam AppError.',
   sqlOutsideRepos:
@@ -245,6 +249,7 @@ function collectMetrics() {
     domainImportsRoutes: [],
     domainImportsApp: [],
     symbolCycles: [],
+    channelCoreReachesChannel: [],
     httpResponseInDomains: [],
     sqlOutsideRepos: [],
     clientImportsWorker: [],
@@ -651,6 +656,13 @@ function collectMetrics() {
   };
   for (const v of symAdj.keys()) if (!sccIndex.has(v)) visitScc(v);
 
+  for (const trail of channelBoundaryLeaks(backendFiles))
+    findings.channelCoreReachesChannel.push({
+      file: trail.split(' > ')[0]!,
+      line: 1,
+      detail: trail,
+    });
+
   return { findings, limitCounts, largeFileSeen };
 }
 
@@ -675,6 +687,30 @@ for (const key of Object.keys(MAX) as MetricKey[]) {
     );
   });
 }
+
+test('Catraca de arquitetura: o caminho de core até um canal é achado em qualquer forma de import', () => {
+  const core = 'src/channels/core/channel-registry.ts';
+  const leaksWith = (file: string, line: string) =>
+    channelBoundaryLeaks([core], (name) => (name === file ? line : fs.readFileSync(name, 'utf8')));
+  assert.deepEqual(leaksWith(core, ''), []);
+  const direct = [
+    "import { sendText } from '../whatsapp/whatsapp';",
+    "import type { InstagramAccount } from '../instagram/instagram-accounts-repo';",
+    "import * as whatsapp from '../whatsapp/whatsapp';",
+    "export { sendText } from '../whatsapp/whatsapp';",
+    "export * from '../whatsapp/whatsapp';",
+    "const load = () => import('../whatsapp/whatsapp');",
+    "import '../whatsapp/whatsapp';",
+    "import { sendText } from '..';",
+    "import { processJob } from '../channel-adapters';",
+  ];
+  for (const line of direct) assert.notDeepEqual(leaksWith(core, line), [], line);
+  // Por outro domínio: core → shared → index de channels → canal.
+  assert.deepEqual(
+    leaksWith('src/shared/errors.ts', "import { sendText as send } from '../channels';"),
+    [`${core} > src/shared/errors.ts > src/channels/whatsapp/whatsapp.ts`],
+  );
+});
 
 test('Catraca de arquitetura: toda exceção em LIMIT_EXCEPTIONS ainda corresponde ao código', () => {
   const stale: string[] = [];

@@ -14,6 +14,9 @@ import type { ResolvedRule, RuleBehavior } from '../../rules';
 import type { ChannelReplyJob, Env, SupportedChannel, Tenant } from '../../shared/types';
 import type { ChannelAdapters } from './channel-adapter';
 import { loadConversationConnection, type ResolvedChannelConnection } from './connection';
+import { conversationForTenant } from './channel-conversations-repo';
+import { listRecentConversationMessagesBefore } from './reply-context-repo';
+import type { MeetingOffer, ReplyRun } from './channel-reply-runs-repo';
 
 export interface ResolvedPipelineAttendance {
   profileId: string | null;
@@ -45,9 +48,6 @@ export interface ChannelPipelineRuntime {
 export interface ChannelPipeline extends ChannelPipelineRuntime {
   adapters: ChannelAdapters;
 }
-import { conversationForTenant } from './channel-conversations-repo';
-import { listRecentConversationMessagesBefore } from './reply-context-repo';
-import type { MeetingOffer, ReplyRun } from './channel-reply-runs-repo';
 
 export type Delivery = {
   signature: string;

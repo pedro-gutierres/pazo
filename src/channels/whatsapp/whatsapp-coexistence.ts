@@ -566,9 +566,3 @@ export async function purgeWhatsAppSignupData(env: Env) {
     await deleteWhatsAppImportBatchesByKeys(env.DB, keys);
   }
 }
-
-export {
-  openWhatsAppContact,
-  openWhatsAppPhone,
-  searchWhatsAppContacts,
-} from './whatsapp-contacts-open';
