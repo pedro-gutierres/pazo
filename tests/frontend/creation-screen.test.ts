@@ -23,6 +23,7 @@ const noop: CreationScreenActions = {
   chooseNiche: () => {},
   answer: () => {},
   changeText: () => {},
+  openPlan: () => {},
   next: () => {},
 };
 

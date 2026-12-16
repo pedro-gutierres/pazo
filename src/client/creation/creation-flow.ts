@@ -6,6 +6,7 @@ import {
 } from '../../shared/dashboard-navigation';
 import type { NicheAnswerValue, ReadyNicheId } from '../../shared/niche-packs';
 import { dashboardContext } from '../core/context';
+import { shownAddress } from '../core/dashboard-location';
 import { businessCreationRoutes } from '../../app/workspace/business-creation-contract';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
@@ -63,17 +64,25 @@ function leaveCreationUrl() {
     history.back();
     return;
   }
-  history.replaceState(null, '', accountPath(creationUserSlug()));
+  history.replaceState(null, '', shownAddress() || accountPath(creationUserSlug()));
 }
 
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
-    if (!isBusinessCreationPath(location.pathname)) pushedCreationUrl = false;
     const state = creationState.value;
-    if (state.open && state.mode === 'create' && !isBusinessCreationPath(location.pathname)) {
-      creationState.value = closedCreation();
+    if (isBusinessCreationPath(location.pathname)) {
+      if (!state.open) creationState.value = { ...closedCreation(), open: true };
+      return;
     }
+    pushedCreationUrl = false;
+    if (state.open && state.mode === 'create') creationState.value = closedCreation();
   });
+}
+
+/** "Ver meu plano": sai das perguntas e deixa o link abrir o Plano. */
+export function leaveCreationForPlan() {
+  pushedCreationUrl = false;
+  creationState.value = closedCreation();
 }
 
 /** "Não era bem isso? Conte de novo": só para negócio ainda vazio, do próprio titular. */

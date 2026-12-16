@@ -102,6 +102,11 @@ export function addressChanged() {
   return currentAddress() !== shown;
 }
 
+/** Endereço da tela que está aberta por baixo, mesmo com as perguntas de criação na barra. */
+export function shownAddress() {
+  return shown;
+}
+
 /** Devolve à barra o endereço da tela aberta, quando a pessoa desiste de sair dela. */
 export function restoreAddress() {
   if (shown && addressChanged()) history.pushState(null, '', shown);

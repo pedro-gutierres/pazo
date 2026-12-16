@@ -24,6 +24,7 @@ export type CreationScreenActions = {
   chooseNiche: (id: ReadyNicheId) => void;
   answer: (value: NicheAnswerValue) => void;
   changeText: (field: 'name' | 'answer', value: string) => void;
+  openPlan: () => void;
   /** Segue para o próximo passo; no último, cria o negócio e entra no Início. */
   next: () => void;
 };
@@ -266,7 +267,13 @@ function Step({ state, actions }: CreationScreenProps) {
         >
           {state.error}{' '}
           {state.planUrl && (
-            <a href={state.planUrl} class="font-semibold underline">
+            <a
+              href={state.planUrl}
+              class="font-semibold underline"
+              onClick={(event) => {
+                if (!event.ctrlKey && !event.metaKey && !event.shiftKey) actions.openPlan();
+              }}
+            >
               Ver meu plano
             </a>
           )}
