@@ -108,12 +108,10 @@ export {
   CONNECTION_STATUSES,
   INTEGRATION_CONNECT_RESULTS,
   INTEGRATION_PROVIDERS,
-  integrationConnectBody,
-  integrationDisconnectBody,
+  integrationRoutes,
   isIntegrationProvider,
   isOAuthIntegrationProvider,
   mercadoPagoNoticeBody,
-  mercadoPagoSettingsBody,
   OAUTH_INTEGRATION_PROVIDERS,
   providerAllowsPerson,
 } from './integrations-contract';

@@ -1,27 +1,15 @@
 // Cobranças (`charges`): pagamento ligado a produto, pedido, agendamento, orçamento ou reserva.
 // A IA registra o pagamento informado (`status='informed'`); a venda entra quando alguém confirma.
 import { insertSale } from '../crm';
+import type {
+  ChargeMethod,
+  ChargeResolution,
+  ChargeStatus,
+  ChargeSubjectType,
+  InformedCharge,
+} from './charges-contract';
 import { AppError } from '../shared/errors';
 import { splitTotal, totalColumn } from '../shared/list-total';
-
-export type ChargeSubjectType = 'order' | 'appointment' | 'quote' | 'reservation' | 'product';
-export type ChargeMethod = 'pix' | 'card_on_delivery' | 'cash' | 'link' | 'provider';
-export type ChargeStatus = 'pending' | 'informed' | 'confirmed' | 'discarded' | 'expired';
-
-export type InformedCharge = {
-  id: string;
-  conversation_id: string | null;
-  channel: string | null;
-  contact_name: string | null;
-  external_contact_id: string | null;
-  subject_type: ChargeSubjectType;
-  subject_id: string;
-  product_name: string;
-  value_cents: number | null;
-  proof_reference: string | null;
-  proof_data_json: string | null;
-  created_at: string;
-};
 
 export class ChargeError extends AppError {
   constructor(message: string, status = 400) {
@@ -248,7 +236,7 @@ export async function resolveInformedCharge(
     actor: { id: number; name: string };
     valueCents?: number | null;
   },
-) {
+): Promise<Omit<ChargeResolution, 'ok'>> {
   const charge = await db
     .prepare(`SELECT ${chargeColumns},ch.status ${chargeTables} WHERE ch.tenant_id=?1 AND ch.id=?2`)
     .bind(input.tenantId, input.id)

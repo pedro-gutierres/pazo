@@ -1,3 +1,4 @@
+import { resolveCharge } from '../../payments/payment-charges';
 import { h } from 'preact';
 import type {
   ManualOrderInput,
@@ -146,7 +147,7 @@ async function handlePayment(chargeId: string, confirm: boolean) {
   state = { ...state, busyOrderId: order?.id ?? chargeId, error: '' };
   paint();
   try {
-    await ordersApi.resolvePayment(chargeId, confirm);
+    await resolveCharge(chargeId, confirm);
     showToast(
       confirm ? 'Pagamento confirmado.' : 'Pagamento marcado como não recebido.',
       'emerald',

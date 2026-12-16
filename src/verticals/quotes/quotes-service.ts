@@ -1,12 +1,9 @@
-import {
-  conversationLastInboundMs,
-  sendBusinessNotice,
-  type BusinessNoticeResult,
-} from '../../channels';
+import { conversationLastInboundMs, sendBusinessNotice } from '../../channels';
 import { AppError } from '../../shared/errors';
 import { logError } from '../../shared/log';
 import type { PaymentSubjectInfo } from '../../shared/online-payment-contract';
 import {
+  type QuoteActionResult,
   quoteDepositCents,
   quoteFollowUpDueMs,
   quoteFollowUpText,
@@ -67,19 +64,6 @@ export async function saveQuotesAttendanceConfig(
 
 export function listWorkspaceQuotes(db: D1Database, tenantId: string) {
   return listQuotes(db, tenantId);
-}
-
-/** Como o orçamento chegou ao cliente, para o painel dizer o que fazer quando não chegou. */
-export type QuoteDelivery =
-  | 'sent'
-  | Extract<BusinessNoticeResult, { sent: false }>['reason']
-  | 'no_conversation';
-
-export interface QuoteActionResult {
-  quote: StoredQuote;
-  delivery?: QuoteDelivery;
-  /** Texto do orçamento, para o dono mandar do celular quando não deu para enviar daqui. */
-  message?: string;
 }
 
 async function requireQuote(db: D1Database, tenantId: string, quoteId: string) {

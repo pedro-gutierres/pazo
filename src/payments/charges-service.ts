@@ -1,6 +1,6 @@
 import { startIntegrationDeliveries, type Actor } from '../crm';
 import type { Env } from '../shared/types';
-import type { ChargeResolutionInput } from './charges-contract';
+import type { ChargeResolution, ChargeResolutionInput } from './charges-contract';
 import { ChargeError, pendingInformedCharges, resolveInformedCharge } from './charges-repo';
 
 function validReaisCents(value: unknown): number | null {
@@ -19,7 +19,7 @@ export async function submitChargeResolution(
   actor: Actor,
   body: ChargeResolutionInput,
   ctx?: ExecutionContext,
-) {
+): Promise<ChargeResolution> {
   const id = typeof body.id === 'string' ? body.id.trim() : '';
   if (!id || id.length > 100) throw new ChargeError('Pagamento inválido.');
   if (body.confirm === undefined) throw new ChargeError('Confirmação inválida.');

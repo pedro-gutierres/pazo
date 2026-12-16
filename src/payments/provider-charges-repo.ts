@@ -2,7 +2,7 @@
 // assunto ganha um link com validade; o aviso do serviço, já relido e conferido, confirma sozinho;
 // o que passa da validade vence (`expired`), diferente de descartada pelo dono.
 import { insertSale } from '../crm';
-import type { ChargeSubjectType } from './charges-repo';
+import type { ChargeSubjectType } from './charges-contract';
 
 export type ProviderName = 'mercadopago';
 

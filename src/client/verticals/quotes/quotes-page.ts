@@ -1,3 +1,4 @@
+import { resolveCharge } from '../../payments/payment-charges';
 import { h } from 'preact';
 import { firstOfferTab } from '../../../shared/business-presets';
 import type { QuoteActionInput, QuoteRecord } from '../../../shared/quotes-contract';
@@ -153,7 +154,7 @@ async function resolvePayment(chargeId: string, confirm: boolean) {
   const quote = state.quotes.find((item) => item.proof?.charge_id === chargeId);
   set({ busyQuoteId: quote?.id ?? chargeId, error: '' });
   try {
-    await quotesApi.resolvePayment(chargeId, confirm);
+    await resolveCharge(chargeId, confirm);
     showToast(confirm ? 'Sinal confirmado.' : 'Anotei que o sinal não chegou.', 'emerald');
     await fetchQuotes(true);
   } catch (err) {

@@ -1,7 +1,10 @@
 export {
-  chargeResolutionBody,
-  paymentLinkBody,
+  paymentRoutes,
+  type ChargeMethod,
+  type ChargeStatus,
   type ChargeResolutionInput,
+  type ChargeSubjectType,
+  type InformedCharge,
   type PaymentLinkInput,
 } from './charges-contract';
 export {
@@ -13,10 +16,6 @@ export {
   recordInformedCharge,
   recordVerifiedProofCharge,
   resolveInformedCharge,
-  type ChargeMethod,
-  type ChargeStatus,
-  type ChargeSubjectType,
-  type InformedCharge,
 } from './charges-repo';
 export { listPendingCharges, submitChargeResolution } from './charges-service';
 export {

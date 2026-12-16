@@ -1,13 +1,14 @@
-import type { WorkspaceIntegration } from '../../integrations/integrations-contract';
+import { integrationRoutes } from '../../integrations/integrations-contract';
 import { showToast } from '../core/feedback';
-import { apiJson } from '../core/fetch';
+import { paymentRoutes } from '../../payments/charges-contract';
+import { callApi } from '../core/api-client';
 
 // Link de pagamento mandado pelo painel (pedidos e orçamentos), com o Mercado Pago ligado.
 
 /** O botão "Mandar link" só aparece com o Mercado Pago conectado. */
 export async function paymentLinksAvailable(): Promise<boolean> {
   try {
-    const data = await apiJson<{ integrations: WorkspaceIntegration[] }>('/api/integrations');
+    const data = await callApi(integrationRoutes.list);
     return data.integrations.some(
       (item) => item.provider === 'mercadopago' && item.status === 'connected',
     );
@@ -17,18 +18,10 @@ export async function paymentLinksAvailable(): Promise<boolean> {
 }
 
 export function sendPaymentLink(subjectType: 'order' | 'quote', subjectId: string) {
-  return apiJson<{ url: string; sent: boolean }>(
-    '/api/payments/link',
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        subject_type: subjectType,
-        subject_id: subjectId,
-      }),
-    },
-    'Não deu para mandar o link agora.',
-  );
+  return callApi(paymentRoutes.sendLink, {
+    body: { subject_type: subjectType, subject_id: subjectId },
+    fallbackError: 'Não deu para mandar o link agora.',
+  });
 }
 
 /** A conversa está fechada há mais de 24 h: o link vai para a área de transferência. */

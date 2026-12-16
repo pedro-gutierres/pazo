@@ -1,23 +1,16 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { sidebarPendingPayments } from '../core/state';
-import { apiFetch } from '../core/fetch';
+import { paymentRoutes, type InformedCharge } from '../../payments/charges-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
+import { resolveCharge } from '../payments/payment-charges';
 import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, PartialListNote } from '../components';
 import { hasScreen, loadScreen } from '../core/screens';
 
-export type PaymentClaim = {
-  id: string;
-  conversation_id: string;
-  channel: string;
-  contact_name: string | null;
-  external_contact_id: string;
-  product_name: string;
-  value_cents: number | null;
-  created_at: string;
-};
-type Resolve = (claim: PaymentClaim, confirm: boolean, value?: number) => void;
+type Resolve = (claim: InformedCharge, confirm: boolean, value?: number) => void;
 
 const reais = (cents: number | null) =>
   cents === null ? '' : (cents / 100).toFixed(2).replace('.', ',');
@@ -32,14 +25,14 @@ function Row({
   busy,
   onResolve,
 }: {
-  claim: PaymentClaim;
+  claim: InformedCharge;
   busy: boolean;
   onResolve: Resolve;
 }) {
   const [value, setValue] = useState(reais(claim.value_cents));
   const [invalid, setInvalid] = useState(false);
   const fieldId = `paymentClaimValue${claim.id}`;
-  const name = claim.contact_name || claim.external_contact_id;
+  const name = claim.contact_name || claim.external_contact_id || 'Contato';
   const confirm = () => {
     const parsed = parseReais(value);
     setInvalid(parsed === null);
@@ -94,7 +87,7 @@ export function PaymentClaimsPanel({
   error = '',
   onResolve,
 }: {
-  claims: PaymentClaim[];
+  claims: InformedCharge[];
   /** Total pendente; a lista traz só os mais antigos. */
   total?: number;
   busy?: string | null;
@@ -135,7 +128,7 @@ export function PaymentClaimsPanel({
   );
 }
 
-let claims: PaymentClaim[] = [];
+let claims: InformedCharge[] = [];
 let total = 0;
 let loadedTenant: string | undefined;
 let request = 0;
@@ -146,24 +139,16 @@ function paint(busy: string | null = null, error = '') {
   if (root) render(h(PaymentClaimsPanel, { claims, total, busy, error, onResolve: resolve }), root);
 }
 
-async function resolve(claim: PaymentClaim, confirm: boolean, value?: number) {
+async function resolve(claim: InformedCharge, confirm: boolean, value?: number) {
   paint(claim.id);
   try {
-    const response = await apiFetch('/api/payments/charges', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: claim.id, confirm, value }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      paint(null, data.error || 'Não foi possível salvar. Tente de novo.');
-      if (response.status === 409) void refreshPaymentClaims(true);
-      return;
-    }
+    await resolveCharge(claim.id, confirm, value);
     if (hasScreen('crm')) await loadScreen('crm');
     else await refreshPaymentClaims(true);
-  } catch {
-    paint(null, 'Sem conexão. Tente de novo.');
+  } catch (error) {
+    if (!(error instanceof ApiError)) return paint(null, 'Sem conexão. Tente de novo.');
+    paint(null, error.message);
+    if (error.status === 409) void refreshPaymentClaims(true);
   }
 }
 
@@ -181,11 +166,10 @@ export async function refreshPaymentClaims(force = false) {
   loadedTenant = tenantId;
   const current = ++request;
   try {
-    const response = await apiFetch('/api/payments/charges');
-    if (!response.ok || current !== request || tenantId !== currentUser.value?.tenantId) return;
-    const data = (await response.json()) as { claims?: PaymentClaim[]; total?: number };
-    claims = data.claims ?? [];
-    total = data.total ?? claims.length;
+    const data = await callApi(paymentRoutes.listCharges);
+    if (current !== request || tenantId !== currentUser.value?.tenantId) return;
+    claims = data.claims;
+    total = data.total;
     paint();
   } catch {
     // A faixa e o número voltam na próxima abertura do Funil.

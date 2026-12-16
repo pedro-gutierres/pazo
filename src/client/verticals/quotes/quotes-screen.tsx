@@ -1,6 +1,6 @@
 import type { QuoteRecord } from '../../../shared/quotes-contract';
 import { Button, cx, EmptyState, PartialListNote } from '../../components';
-import type { QuoteDelivery } from './quotes-api';
+import type { QuoteDelivery } from '../../../shared/quotes-contract';
 import { QuoteCard, type QuoteCardActions } from './quotes-card';
 
 export type QuotesFilter = 'active' | 'done' | 'declined';

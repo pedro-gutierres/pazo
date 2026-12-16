@@ -6,12 +6,10 @@ import {
   saveQuotesAttendanceConfig,
 } from '../app/workspace/quotes';
 import { businessVerticals } from '../shared/business-presets';
-import { jsonResponse, readJsonBody } from '../shared/http';
-import { quoteActionBody, quotesAttendanceBody } from '../shared/quotes-contract';
+import { quoteRoutes } from '../shared/quotes-contract';
 import type { Env } from '../shared/types';
 import { assertModuleEnabled, requireWorkspaceAuth, requireWorkspaceManager } from './route-auth';
-
-const BODY_LIMIT = 32 * 1024;
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
 export async function handleQuotesRoutes(
   request: Request,
@@ -19,37 +17,30 @@ export async function handleQuotesRoutes(
   url: URL,
   portal: RequestPortalContext,
 ): Promise<Response | null> {
-  const path = url.pathname;
-  if (path !== '/api/quotes' && !path.startsWith('/api/quotes/')) return null;
-
+  const unmatched = unmatchedRoute(quoteRoutes, request, url);
+  if (unmatched) return unmatched;
+  const reading = matchRoute(quoteRoutes.attendance, request, url);
+  const saving = matchRoute(quoteRoutes.saveAttendance, request, url);
   const { tenant } =
-    path === '/api/quotes/attendance'
+    reading || saving
       ? await requireWorkspaceManager(request, env, portal)
       : await requireWorkspaceAuth(request, env, portal);
   assertModuleEnabled(
     businessVerticals(tenant).includes('quotes'),
     'Este negócio não trabalha com orçamentos.',
   );
-  const method = request.method;
 
-  if (path === '/api/quotes') {
-    if (method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    return jsonResponse(await listWorkspaceQuotes(env.DB, tenant.id));
+  if (reading)
+    return routeResponse(quoteRoutes.attendance, await getQuotesAttendanceState(env.DB, tenant.id));
+  if (saving) {
+    const body = await readRouteBody(quoteRoutes.saveAttendance, request);
+    const attendance = await saveQuotesAttendanceConfig(env.DB, tenant.id, body);
+    return routeResponse(quoteRoutes.saveAttendance, { attendance });
   }
-
-  if (path === '/api/quotes/attendance') {
-    if (method === 'GET') return jsonResponse(await getQuotesAttendanceState(env.DB, tenant.id));
-    if (method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    const body = await readJsonBody(request, quotesAttendanceBody, BODY_LIMIT);
-    return jsonResponse({ attendance: await saveQuotesAttendanceConfig(env.DB, tenant.id, body) });
+  const acted = matchRoute(quoteRoutes.act, request, url);
+  if (acted) {
+    const body = await readRouteBody(quoteRoutes.act, request);
+    return routeResponse(quoteRoutes.act, await applyQuoteAction(env, tenant.id, acted.id, body));
   }
-
-  const match = path.match(/^\/api\/quotes\/([a-zA-Z0-9_-]{1,80})$/);
-  if (match) {
-    if (method !== 'PATCH') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    const body = await readJsonBody(request, quoteActionBody, BODY_LIMIT);
-    return jsonResponse(await applyQuoteAction(env, tenant.id, match[1]!, body));
-  }
-
-  return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+  return routeResponse(quoteRoutes.list, await listWorkspaceQuotes(env.DB, tenant.id));
 }

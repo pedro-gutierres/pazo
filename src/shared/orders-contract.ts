@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from './api-contract';
 
 // Contratos, tipos e cálculos puros de Pedidos (vertical `orders`).
 // Roda no Worker e no painel: não importe nada do backend.
@@ -356,3 +357,99 @@ export const manualOrderBody = v.strictObject({
   items: v.pipe(v.array(manualOrderItemSchema), v.minLength(1), v.maxLength(50)),
 });
 export type ManualOrderInput = v.InferOutput<typeof manualOrderBody>;
+
+export interface OrdersAttendanceState {
+  attendance: OrdersAttendanceConfig;
+  configured: boolean;
+  zones: OrderDeliveryZone[];
+}
+
+const bodyLimit = 64 * 1024;
+
+export const orderRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/orders',
+    query: v.object({ status: v.optional(v.picklist(ORDER_STATUSES)) }),
+    response: responseOf<{ orders: OrderRecord[]; total: number }>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/orders',
+    body: manualOrderBody,
+    bodyLimit,
+    response: responseOf<{ order: OrderRecord }>(),
+  }),
+  setStatus: defineRoute({
+    method: 'PATCH',
+    path: '/api/orders/:id/status',
+    body: orderStatusBody,
+    bodyLimit,
+    response: responseOf<{ order: OrderRecord }>(),
+  }),
+};
+
+/** Ajustes de Pedidos: atendimento, regiões de entrega e opções do cardápio. */
+export const orderSettingsRoutes = {
+  attendance: defineRoute({
+    method: 'GET',
+    path: '/api/orders/attendance',
+    response: responseOf<OrdersAttendanceState>(),
+  }),
+  saveAttendance: defineRoute({
+    method: 'PUT',
+    path: '/api/orders/attendance',
+    body: ordersAttendanceBody,
+    bodyLimit,
+    response: responseOf<{ attendance: OrdersAttendanceConfig }>(),
+  }),
+  listZones: defineRoute({
+    method: 'GET',
+    path: '/api/orders/zones',
+    response: responseOf<{ zones: OrderDeliveryZone[] }>(),
+  }),
+  createZone: defineRoute({
+    method: 'POST',
+    path: '/api/orders/zones',
+    body: deliveryZoneBody,
+    bodyLimit,
+    response: responseOf<{ zone: OrderDeliveryZone }>(),
+  }),
+  updateZone: defineRoute({
+    method: 'PATCH',
+    path: '/api/orders/zones/:id',
+    body: deliveryZoneBody,
+    bodyLimit,
+    response: responseOf<{ zone: OrderDeliveryZone }>(),
+  }),
+  removeZone: defineRoute({
+    method: 'DELETE',
+    path: '/api/orders/zones/:id',
+    response: responseOf<{ ok: true }>(),
+  }),
+  listOptions: defineRoute({
+    method: 'GET',
+    path: '/api/orders/options',
+    query: v.object({ catalog_item_id: v.optional(v.string()) }),
+    response: responseOf<{ groups: OrderOptionGroup[] }>(),
+  }),
+  createOptions: defineRoute({
+    method: 'POST',
+    path: '/api/orders/options',
+    body: optionGroupBody,
+    bodyLimit,
+    response: responseOf<{ group: OrderOptionGroup }>(),
+  }),
+  updateOptions: defineRoute({
+    method: 'PATCH',
+    path: '/api/orders/options/:id',
+    body: optionGroupBody,
+    bodyLimit,
+    response: responseOf<{ group: OrderOptionGroup }>(),
+  }),
+  removeOptions: defineRoute({
+    method: 'DELETE',
+    path: '/api/orders/options/:id',
+    response: responseOf<{ ok: true }>(),
+  }),
+};

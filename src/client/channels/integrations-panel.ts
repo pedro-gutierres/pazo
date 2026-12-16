@@ -1,13 +1,12 @@
 import { signal } from '@preact/signals';
-import type {
-  MercadoPagoSettingsInput,
-  OAuthIntegrationProvider,
-  WorkspaceIntegration,
+import {
+  integrationRoutes,
+  type MercadoPagoSettingsInput,
+  type OAuthIntegrationProvider,
+  type WorkspaceIntegration,
 } from '../../integrations/integrations-contract';
-import { apiJson } from '../core/fetch';
+import { callApi } from '../core/api-client';
 import { runConfirmedAction } from '../ui/confirmation-ui';
-
-const jsonHeaders = { 'content-type': 'application/json' };
 
 export interface IntegrationsState {
   loaded: boolean;
@@ -72,7 +71,7 @@ export function takeLoginResult(): string {
 export async function loadIntegrations() {
   const notice = takeLoginResult();
   try {
-    const data = await apiJson<{ integrations: WorkspaceIntegration[] }>('/api/integrations');
+    const data = await callApi(integrationRoutes.list);
     patch({
       loaded: true,
       integrations: data.integrations,
@@ -96,18 +95,11 @@ export async function connectIntegration(
   patch({ busy: provider, notice: '' });
   try {
     const returnTo = window.location.pathname + window.location.search + returnHash;
-    const data = await apiJson<{ url: string }>(
-      `/api/integrations/${provider}/connect`,
-      {
-        method: 'POST',
-        headers: jsonHeaders,
-        body: JSON.stringify({
-          return_to: returnTo,
-          ...(personId === undefined ? {} : { person_id: personId }),
-        }),
-      },
-      providerTexts[provider].open,
-    );
+    const data = await callApi(integrationRoutes.connect, {
+      params: { provider },
+      body: { return_to: returnTo, person_id: personId },
+      fallbackError: providerTexts[provider].open,
+    });
     window.location.assign(data.url);
   } catch (error) {
     patch({ busy: null, notice: error instanceof Error ? error.message : '' });
@@ -132,15 +124,11 @@ export async function disconnectIntegration(
     async () => {
       patch({ busy: provider });
       try {
-        await apiJson(
-          `/api/integrations/${provider}/disconnect`,
-          {
-            method: 'POST',
-            headers: jsonHeaders,
-            body: JSON.stringify(personId === undefined ? {} : { person_id: personId }),
-          },
-          'Não deu para desconectar agora. Tente de novo.',
-        );
+        await callApi(integrationRoutes.disconnect, {
+          params: { provider },
+          body: { person_id: personId },
+          fallbackError: 'Não deu para desconectar agora. Tente de novo.',
+        });
         patch({ notice: texts.disconnected });
         await loadIntegrations();
         await after?.();
@@ -161,11 +149,11 @@ async function saveSettings(settings: MercadoPagoSettingsInput) {
     ),
   });
   try {
-    await apiJson(
-      '/api/integrations/mercadopago/settings',
-      { method: 'POST', headers: jsonHeaders, body: JSON.stringify(settings) },
-      'Não deu para guardar agora. Tente de novo.',
-    );
+    await callApi(integrationRoutes.saveSettings, {
+      params: { provider: 'mercadopago' },
+      body: settings,
+      fallbackError: 'Não deu para guardar agora. Tente de novo.',
+    });
   } catch (error) {
     patch({
       integrations: before,

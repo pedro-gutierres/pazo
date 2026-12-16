@@ -1,134 +1,78 @@
-import type {
-  DeliveryZoneInput,
-  ManualOrderInput,
-  OptionGroupInput,
-  OrderDeliveryZone,
-  OrderOptionGroup,
-  OrderRecord,
-  OrdersAttendanceConfig,
-  OrdersAttendanceInput,
-  OrderStatus,
+import {
+  orderRoutes,
+  orderSettingsRoutes,
+  type OrderStatus,
 } from '../../../shared/orders-contract';
-import { apiJson } from '../../core/fetch';
+import type { RouteRequest } from '../../../shared/api-contract';
+import { callApi } from '../../core/api-client';
 
-const jsonHeaders = { 'content-type': 'application/json' };
+type Body<Route extends keyof typeof orderSettingsRoutes> =
+  RouteRequest<(typeof orderSettingsRoutes)[Route]> extends { body: infer Input } ? Input : never;
 
 export const ordersApi = {
-  listOrders(status?: OrderStatus) {
-    const query = status ? `?status=${encodeURIComponent(status)}` : '';
-    return apiJson<{ orders: OrderRecord[]; total: number }>(
-      `/api/orders${query}`,
-      undefined,
-      'Não consegui carregar os pedidos agora.',
-    );
-  },
+  listOrders: () =>
+    callApi(orderRoutes.list, { fallbackError: 'Não consegui carregar os pedidos agora.' }),
 
-  createOrder(input: ManualOrderInput) {
-    return apiJson<{ order: OrderRecord }>(
-      '/api/orders',
-      { method: 'POST', headers: jsonHeaders, body: JSON.stringify(input) },
-      'Não consegui anotar o pedido.',
-    );
-  },
+  createOrder: (body: RouteRequest<typeof orderRoutes.create>['body']) =>
+    callApi(orderRoutes.create, { body, fallbackError: 'Não consegui anotar o pedido.' }),
 
-  advanceStatus(orderId: string, status: OrderStatus) {
-    return apiJson<{ order: OrderRecord }>(
-      `/api/orders/${encodeURIComponent(orderId)}/status`,
-      { method: 'PATCH', headers: jsonHeaders, body: JSON.stringify({ status }) },
-      'Não consegui atualizar o status do pedido.',
-    );
-  },
+  advanceStatus: (id: string, status: OrderStatus) =>
+    callApi(orderRoutes.setStatus, {
+      params: { id },
+      body: { status },
+      fallbackError: 'Não consegui atualizar o status do pedido.',
+    }),
 
-  resolvePayment(chargeId: string, confirm: boolean, value?: number) {
-    return apiJson<{ ok: boolean }>(
-      '/api/payments/charges',
-      {
-        method: 'POST',
-        headers: jsonHeaders,
-        body: JSON.stringify({ id: chargeId, confirm, ...(value != null ? { value } : {}) }),
-      },
-      'Não consegui atualizar o pagamento agora.',
-    );
-  },
+  getAttendance: () =>
+    callApi(orderSettingsRoutes.attendance, {
+      fallbackError: 'Não consegui carregar os ajustes de pedidos.',
+    }),
 
-  getAttendance() {
-    return apiJson<{
-      attendance: OrdersAttendanceConfig;
-      configured: boolean;
-      zones: OrderDeliveryZone[];
-    }>('/api/orders/attendance', undefined, 'Não consegui carregar os ajustes de pedidos.');
-  },
+  saveAttendance: (body: Body<'saveAttendance'>) =>
+    callApi(orderSettingsRoutes.saveAttendance, {
+      body,
+      fallbackError: 'Não consegui salvar os ajustes de pedidos.',
+    }),
 
-  saveAttendance(input: OrdersAttendanceInput) {
-    return apiJson<{ attendance: OrdersAttendanceConfig }>(
-      '/api/orders/attendance',
-      { method: 'PUT', headers: jsonHeaders, body: JSON.stringify(input) },
-      'Não consegui salvar os ajustes de pedidos.',
-    );
-  },
+  listZones: () =>
+    callApi(orderSettingsRoutes.listZones, {
+      fallbackError: 'Não consegui carregar os bairros de entrega.',
+    }),
 
-  listZones() {
-    return apiJson<{ zones: OrderDeliveryZone[] }>(
-      '/api/orders/zones',
-      undefined,
-      'Não consegui carregar os bairros de entrega.',
-    );
-  },
+  createZone: (body: Body<'createZone'>) =>
+    callApi(orderSettingsRoutes.createZone, {
+      body,
+      fallbackError: 'Não consegui adicionar o bairro de entrega.',
+    }),
 
-  createZone(input: DeliveryZoneInput) {
-    return apiJson<{ zone: OrderDeliveryZone }>(
-      '/api/orders/zones',
-      { method: 'POST', headers: jsonHeaders, body: JSON.stringify(input) },
-      'Não consegui adicionar o bairro de entrega.',
-    );
-  },
+  deleteZone: (id: string) =>
+    callApi(orderSettingsRoutes.removeZone, {
+      params: { id },
+      fallbackError: 'Não consegui remover o bairro de entrega.',
+    }),
 
-  updateZone(zoneId: string, input: DeliveryZoneInput) {
-    return apiJson<{ zone: OrderDeliveryZone }>(
-      `/api/orders/zones/${encodeURIComponent(zoneId)}`,
-      { method: 'PATCH', headers: jsonHeaders, body: JSON.stringify(input) },
-      'Não consegui atualizar o bairro de entrega.',
-    );
-  },
+  listOptionGroups: (catalogItemId: string) =>
+    callApi(orderSettingsRoutes.listOptions, {
+      query: { catalog_item_id: catalogItemId },
+      fallbackError: 'Não consegui carregar as opções do cardápio.',
+    }),
 
-  deleteZone(zoneId: string) {
-    return apiJson<{ ok: true }>(
-      `/api/orders/zones/${encodeURIComponent(zoneId)}`,
-      { method: 'DELETE' },
-      'Não consegui remover o bairro de entrega.',
-    );
-  },
+  createOptionGroup: (body: Body<'createOptions'>) =>
+    callApi(orderSettingsRoutes.createOptions, {
+      body,
+      fallbackError: 'Não consegui salvar o grupo de opções.',
+    }),
 
-  listOptionGroups(catalogItemId?: string) {
-    const query = catalogItemId ? `?catalog_item_id=${encodeURIComponent(catalogItemId)}` : '';
-    return apiJson<{ groups: OrderOptionGroup[] }>(
-      `/api/orders/options${query}`,
-      undefined,
-      'Não consegui carregar as opções do cardápio.',
-    );
-  },
+  updateOptionGroup: (id: string, body: Body<'updateOptions'>) =>
+    callApi(orderSettingsRoutes.updateOptions, {
+      params: { id },
+      body,
+      fallbackError: 'Não consegui atualizar o grupo de opções.',
+    }),
 
-  createOptionGroup(input: OptionGroupInput) {
-    return apiJson<{ group: OrderOptionGroup }>(
-      '/api/orders/options',
-      { method: 'POST', headers: jsonHeaders, body: JSON.stringify(input) },
-      'Não consegui salvar o grupo de opções.',
-    );
-  },
-
-  updateOptionGroup(groupId: string, input: OptionGroupInput) {
-    return apiJson<{ group: OrderOptionGroup }>(
-      `/api/orders/options/${encodeURIComponent(groupId)}`,
-      { method: 'PATCH', headers: jsonHeaders, body: JSON.stringify(input) },
-      'Não consegui atualizar o grupo de opções.',
-    );
-  },
-
-  deleteOptionGroup(groupId: string) {
-    return apiJson<{ ok: true }>(
-      `/api/orders/options/${encodeURIComponent(groupId)}`,
-      { method: 'DELETE' },
-      'Não consegui remover o grupo de opções.',
-    );
-  },
+  deleteOptionGroup: (id: string) =>
+    callApi(orderSettingsRoutes.removeOptions, {
+      params: { id },
+      fallbackError: 'Não consegui remover o grupo de opções.',
+    }),
 };

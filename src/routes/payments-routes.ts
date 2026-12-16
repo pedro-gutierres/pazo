@@ -1,17 +1,10 @@
 import type { RequestPortalContext } from '../account';
 import { sendPaymentLink } from '../app/integrations/online-payments';
 import { settleChargeSubject } from '../app/integrations/payments-settlement';
-import { requireWorkspaceAuth } from './route-auth';
-import {
-  chargeResolutionBody,
-  listPendingCharges,
-  paymentLinkBody,
-  submitChargeResolution,
-} from '../payments';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { listPendingCharges, paymentRoutes, submitChargeResolution } from '../payments';
 import type { Env } from '../shared/types';
-
-const chargeBodyLimit = 32 * 1024;
+import { requireWorkspaceAuth } from './route-auth';
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
 export async function handlePaymentsRoutes(
   request: Request,
@@ -20,20 +13,16 @@ export async function handlePaymentsRoutes(
   portal: RequestPortalContext,
   ctx?: ExecutionContext,
 ) {
-  if (url.pathname === '/api/payments/link') {
-    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    const { tenant } = await requireWorkspaceAuth(request, env, portal);
-    const body = await readJsonBody(request, paymentLinkBody, chargeBodyLimit);
-    return jsonResponse(await sendPaymentLink(env, tenant.id, body));
+  const unmatched = unmatchedRoute(paymentRoutes, request, url);
+  if (unmatched) return unmatched;
+  const { tenant, user } = await requireWorkspaceAuth(request, env, portal);
+  if (matchRoute(paymentRoutes.listCharges, request, url))
+    return routeResponse(paymentRoutes.listCharges, await listPendingCharges(env.DB, tenant.id));
+  if (matchRoute(paymentRoutes.sendLink, request, url)) {
+    const body = await readRouteBody(paymentRoutes.sendLink, request);
+    return routeResponse(paymentRoutes.sendLink, await sendPaymentLink(env, tenant.id, body));
   }
-  if (url.pathname !== '/api/payments/charges') return null;
-  const auth = await requireWorkspaceAuth(request, env, portal);
-  const { tenant, user } = auth;
-  if (request.method === 'GET') {
-    return jsonResponse(await listPendingCharges(env.DB, tenant.id));
-  }
-  if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-  const body = await readJsonBody(request, chargeResolutionBody, chargeBodyLimit);
+  const body = await readRouteBody(paymentRoutes.resolveCharge, request);
   const actor = { id: user.id, name: user.name || user.email };
   const result = await submitChargeResolution(env, tenant.id, actor, body, ctx);
   await settleChargeSubject(
@@ -43,5 +32,5 @@ export async function handlePaymentsRoutes(
     result.subject_id,
     result.confirmed ? 'paid' : 'pending',
   );
-  return jsonResponse(result);
+  return routeResponse(paymentRoutes.resolveCharge, result);
 }

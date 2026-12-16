@@ -21,8 +21,6 @@ import {
   seedQuotesAttendanceStatement,
   settleQuoteCharge,
   quotePaymentSubject,
-  type QuoteActionResult,
-  type QuoteDelivery,
 } from './quotes-service';
 import { executeQuotesTool, QUOTES_AI_TOOLS } from './quotes-tools';
 
@@ -36,8 +34,6 @@ export {
   seedQuotesAttendanceStatement,
   settleQuoteCharge,
   quotePaymentSubject,
-  type QuoteActionResult,
-  type QuoteDelivery,
 };
 
 function buildQuotesPromptInstructions(ctx: VerticalPromptContext): string {

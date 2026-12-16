@@ -15,24 +15,25 @@ import {
 import { requireSession } from '../app/workspace/workspace-session';
 import {
   configuredOAuthAdapter,
-  integrationConnectBody,
-  integrationDisconnectBody,
+  integrationRoutes,
   integrationRuntime,
   isOAuthIntegrationProvider,
-  mercadoPagoSettingsBody,
   receiveIntegrationOAuthCallback,
 } from '../integrations';
-import { htmlResponse, jsonResponse, readJsonBody, SECURITY_HEADERS } from '../shared/http';
+import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
 import { integrationConnectErrorHtml } from '../views/integration-result';
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
-const LIST_PATH = '/api/integrations';
-const API_PATH = /^\/api\/integrations\/([a-z_]+)\/(connect|disconnect|settings)$/;
+const noStore = { 'cache-control': 'no-store' };
 const PAGE_PATH = /^\/integrations\/([a-z_]+)\/(callback|finish)$/;
-const MAX_BODY_BYTES = 4096;
+
+const isApiUrl = ({ pathname }: URL) =>
+  pathname === integrationRoutes.list.path ||
+  pathname.startsWith(integrationRoutes.list.path + '/');
 
 export function isIntegrationsUrl(url: URL): boolean {
-  return url.pathname === LIST_PATH || API_PATH.test(url.pathname) || PAGE_PATH.test(url.pathname);
+  return isApiUrl(url) || PAGE_PATH.test(url.pathname);
 }
 
 function redirect(location: string): Response {
@@ -58,32 +59,40 @@ async function handleApi(
   request: Request,
   env: Env,
   url: URL,
-  portal: RequestPortalContext | undefined,
-  provider: string,
-  action: string,
+  portal?: RequestPortalContext,
 ): Promise<Response> {
-  if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
+  const unmatched = unmatchedRoute(integrationRoutes, request, url);
+  if (unmatched) return unmatched;
+  const runtime = integrationRuntime(env);
+  if (matchRoute(integrationRoutes.list, request, url)) {
+    const { tenant } = await requireSession(request, env, portal);
+    const integrations = await listWorkspaceIntegrations(env.DB, env, tenant.id);
+    return routeResponse(integrationRoutes.list, { integrations }, 200, noStore);
+  }
+  const settings = matchRoute(integrationRoutes.saveSettings, request, url);
+  const disconnect = matchRoute(integrationRoutes.disconnect, request, url);
+  const provider = (settings ?? disconnect ?? matchRoute(integrationRoutes.connect, request, url))
+    ?.provider;
   if (!isOAuthIntegrationProvider(provider)) return unavailable();
   const workspace = await requireSession(request, env, portal);
   const adapter = configuredOAuthAdapter(env, provider);
-  const runtime = integrationRuntime(env);
-  if (action === 'settings') {
+  if (settings) {
     if (provider !== 'mercadopago' || !adapter) return unavailable();
-    const body = await readJsonBody(request, mercadoPagoSettingsBody, MAX_BODY_BYTES);
+    const body = await readRouteBody(integrationRoutes.saveSettings, request);
     await saveMercadoPagoSettings(env.DB, workspace, body, runtime.now());
-    return jsonResponse({ ok: true }, 200, { 'cache-control': 'no-store' });
+    return routeResponse(integrationRoutes.saveSettings, { ok: true }, 200, noStore);
   }
-  if (action === 'disconnect') {
-    const body = await readJsonBody(request, integrationDisconnectBody, MAX_BODY_BYTES);
+  if (disconnect) {
+    const body = await readRouteBody(integrationRoutes.disconnect, request);
     await disconnectIntegration(runtime, adapter, provider, {
       workspace,
       userId: workspace.user.id,
       personId: body.person_id ?? null,
     });
-    return jsonResponse({ ok: true }, 200, { 'cache-control': 'no-store' });
+    return routeResponse(integrationRoutes.disconnect, { ok: true }, 200, noStore);
   }
   if (!adapter) return unavailable();
-  const body = await readJsonBody(request, integrationConnectBody, MAX_BODY_BYTES);
+  const body = await readRouteBody(integrationRoutes.connect, request);
   const loginUrl = await startIntegrationConnect(runtime, adapter, {
     workspace,
     userId: workspace.user.id,
@@ -92,7 +101,7 @@ async function handleApi(
     finishOrigin: url.origin,
     returnTo: body.return_to ?? '/',
   });
-  return jsonResponse({ url: loginUrl }, 200, { 'cache-control': 'no-store' });
+  return routeResponse(integrationRoutes.connect, { url: loginUrl }, 200, noStore);
 }
 
 async function handlePage(
@@ -135,19 +144,7 @@ export async function handleIntegrationsRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  if (url.pathname === LIST_PATH) {
-    if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    const workspace = await requireSession(request, env, portal);
-    return jsonResponse(
-      {
-        integrations: await listWorkspaceIntegrations(env.DB, env, workspace.tenant.id),
-      },
-      200,
-      { 'cache-control': 'no-store' },
-    );
-  }
-  const api = url.pathname.match(API_PATH);
-  if (api) return handleApi(request, env, url, portal, api[1]!, api[2]!);
+  if (isApiUrl(url)) return handleApi(request, env, url, portal);
   const page = url.pathname.match(PAGE_PATH);
   if (page) return handlePage(request, env, url, portal, page[1]!, page[2]!);
   return null;

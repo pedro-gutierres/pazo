@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from './api-contract';
 import { formatBrlCents } from './orders-contract';
 
 // Contratos, tipos e textos puros de Orçamentos (vertical `quotes`).
@@ -277,3 +278,43 @@ export const quoteQuestionsInput = v.pipe(
   v.array(trimmed(QUOTE_QUESTION_LIMIT)),
   v.maxLength(QUOTE_MAX_QUESTIONS),
 );
+
+/** Como o orçamento chegou ao cliente, para o painel dizer o que fazer quando não chegou. */
+export type QuoteDelivery =
+  | 'sent'
+  | 'window_closed'
+  | 'not_connected'
+  | 'failed'
+  | 'no_conversation';
+
+export interface QuoteActionResult {
+  quote: QuoteRecord;
+  delivery?: QuoteDelivery;
+  /** Texto do orçamento, para o dono mandar do celular quando não deu para enviar daqui. */
+  message?: string;
+}
+
+export const quoteRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/quotes',
+    response: responseOf<{ quotes: QuoteRecord[]; total: number }>(),
+  }),
+  attendance: defineRoute({
+    method: 'GET',
+    path: '/api/quotes/attendance',
+    response: responseOf<{ attendance: QuotesAttendanceConfig; configured: boolean }>(),
+  }),
+  saveAttendance: defineRoute({
+    method: 'PUT',
+    path: '/api/quotes/attendance',
+    body: quotesAttendanceBody,
+    response: responseOf<{ attendance: QuotesAttendanceConfig }>(),
+  }),
+  act: defineRoute({
+    method: 'PATCH',
+    path: '/api/quotes/:id',
+    body: quoteActionBody,
+    response: responseOf<QuoteActionResult>(),
+  }),
+};

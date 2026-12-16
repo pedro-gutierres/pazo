@@ -1,3 +1,4 @@
+import { mediaUrl } from '../../chat/messages';
 import { useState } from 'preact/hooks';
 import { parseCatalogPriceToCents } from '../../../catalog/catalog-contract';
 import { formatBrlCents } from '../../../shared/orders-contract';
@@ -196,12 +197,12 @@ function Media({ quote }: { quote: QuoteRecord }) {
         item.media_type === 'image' ? (
           <a
             key={item.message_id}
-            href={`/api/media?msg_id=${item.message_id}`}
+            href={mediaUrl(item.message_id)}
             target="_blank"
             rel="noreferrer"
           >
             <img
-              src={`/api/media?msg_id=${item.message_id}`}
+              src={mediaUrl(item.message_id)}
               alt="Foto enviada pelo cliente"
               loading="lazy"
               class="h-20 w-20 rounded-lg border border-pz-line object-cover"
@@ -213,7 +214,7 @@ function Media({ quote }: { quote: QuoteRecord }) {
             key={item.message_id}
             controls
             preload="none"
-            src={`/api/media?msg_id=${item.message_id}`}
+            src={mediaUrl(item.message_id)}
             class="h-10 max-w-full"
           />
         ),

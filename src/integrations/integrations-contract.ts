@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../shared/api-contract';
 
 // Contrato das integrações com serviços de fora. Roda no painel e no Worker: não importe nada
 // que dependa do Worker.
@@ -88,3 +89,35 @@ export interface IntegrationPerson {
   status: ConnectionStatus;
   account: string | null;
 }
+
+const bodyLimit = 4096;
+
+export const integrationRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/integrations',
+    response: responseOf<{ integrations: WorkspaceIntegration[] }>(),
+  }),
+  /** Devolve o endereço do login do serviço. */
+  connect: defineRoute({
+    method: 'POST',
+    path: '/api/integrations/:provider/connect',
+    body: integrationConnectBody,
+    bodyLimit,
+    response: responseOf<{ url: string }>(),
+  }),
+  disconnect: defineRoute({
+    method: 'POST',
+    path: '/api/integrations/:provider/disconnect',
+    body: integrationDisconnectBody,
+    bodyLimit,
+    response: responseOf<{ ok: true }>(),
+  }),
+  saveSettings: defineRoute({
+    method: 'POST',
+    path: '/api/integrations/:provider/settings',
+    body: mercadoPagoSettingsBody,
+    bodyLimit,
+    response: responseOf<{ ok: true }>(),
+  }),
+};
