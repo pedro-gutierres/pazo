@@ -147,7 +147,9 @@ export async function roleSession(
     sqlite
       .prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?,?,?,?)')
       .run(`team-${ownerId}`, ownerId, `Equipe ${workspaceId}`, `equipe-${workspaceId}`);
-    team = sqlite.prepare('SELECT id,slug FROM account_teams WHERE owner_user_id=?').get(ownerId) as {
+    team = sqlite
+      .prepare('SELECT id,slug FROM account_teams WHERE owner_user_id=?')
+      .get(ownerId) as {
       id: string;
       slug: string;
     };
