@@ -18,7 +18,8 @@ import { agendaHooks } from '../core/agenda-hooks';
 import { registerScreen } from '../core/screens';
 import { h } from 'preact';
 import { defaultProductKind } from '../../account/business-profile-contract';
-import { catalogApi, type CatalogData } from './catalog-api';
+import type { CatalogResponse } from '../../catalog/catalog-contract';
+import { catalogApi } from './catalog-api';
 import { registerPendingEdit } from '../core/pending-edits';
 import { runCatalogPhotoImport, runConfirmCatalogPhotoImport } from './catalog-photo-flow';
 import {
@@ -62,7 +63,7 @@ const refs: CatalogScreenRefs = {
 };
 
 let page: OfferPage = 'products';
-let data: CatalogData | undefined;
+let data: CatalogResponse | undefined;
 let current: CatalogEntry | undefined;
 let scope = '';
 let revision = 0;
@@ -131,7 +132,7 @@ function showError(message = '') {
   if (message) refs.error?.focus();
 }
 
-function storeCatalog(result: CatalogData) {
+function storeCatalog(result: CatalogResponse) {
   data = result;
   const items = result.items.map(({ eligible, pending, professional_ids, ...item }) => item);
   currentCatalog.value = items;

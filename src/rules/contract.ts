@@ -332,11 +332,3 @@ export function resolveAttendance(
       hasEscalation,
   };
 }
-
-export interface RulesListResponse {
-  rules: ListedRule[];
-}
-
-export interface RuleDetailResponse {
-  rule: RuleDetail;
-}

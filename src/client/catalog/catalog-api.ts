@@ -1,60 +1,30 @@
-import { apiFetch, apiJson } from '../core/fetch';
-import type { CatalogItemInput, CatalogResponse } from '../../catalog/catalog-contract';
+import { catalogRoutes, type CatalogItemInput } from '../../catalog/catalog-contract';
 import type { OfferPage } from '../../shared/business-presets';
+import { callApi } from '../core/api-client';
 
-export type CatalogData = CatalogResponse;
-
-import type { ImportedOptionGroup } from './catalog-types';
-
-export interface ImportedCatalogDraft {
-  name: string;
-  description: string;
-  category: string;
-  price_cents: number | null;
-  duration_minutes: number | null;
-  option_groups?: ImportedOptionGroup[];
-}
-
-function request(workspace: string, path: string, init?: RequestInit): Promise<CatalogResponse> {
-  return apiJson<CatalogResponse>(
-    '/api/catalog' + path,
-    {
-      ...init,
-      headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-    },
-    'Não foi possível acessar o catálogo.',
-  );
-}
+const fallbackError = 'Não foi possível acessar o catálogo.';
 
 export const catalogApi = {
-  list: (workspace: string) => request(workspace, ''),
-  save: (workspace: string, id: string | undefined, data: CatalogItemInput) =>
-    request(workspace, id ? '/' + encodeURIComponent(id) : '', {
-      method: id ? 'PATCH' : 'POST',
-      body: JSON.stringify(data),
+  list: (workspaceSlug: string) => callApi(catalogRoutes.list, { workspaceSlug, fallbackError }),
+  save: (workspaceSlug: string, id: string | undefined, body: CatalogItemInput) =>
+    id
+      ? callApi(catalogRoutes.update, { params: { id }, body, workspaceSlug, fallbackError })
+      : callApi(catalogRoutes.create, { body, workspaceSlug, fallbackError }),
+  remove: (workspaceSlug: string, id: string, revision: string) =>
+    callApi(catalogRoutes.remove, {
+      params: { id },
+      body: { revision },
+      workspaceSlug,
+      fallbackError,
     }),
-  remove: (workspace: string, id: string, revision: string) =>
-    request(workspace, '/' + encodeURIComponent(id), {
-      method: 'DELETE',
-      body: JSON.stringify({ revision }),
-    }),
-  importPhoto: async (
-    workspace: string,
-    page: OfferPage,
-    file: File,
-  ): Promise<{ items: ImportedCatalogDraft[] }> => {
+  importPhoto: (workspaceSlug: string, page: OfferPage, file: File) => {
     const body = new FormData();
     body.set('photo', file);
     body.set('page', page);
-    const response = await apiFetch('/api/catalog/import-photo', {
-      method: 'POST',
-      headers: { 'X-Workspace-Slug': workspace },
+    return callApi(catalogRoutes.importPhoto, {
       body,
+      workspaceSlug,
+      fallbackError: 'Não consegui ler esta foto agora. Tente novamente.',
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(data.error || 'Não consegui ler esta foto agora. Tente novamente.');
-    }
-    return data as { items: ImportedCatalogDraft[] };
   },
 };

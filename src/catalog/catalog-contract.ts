@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../shared/api-contract';
 import { OFFER_PAGES } from '../shared/business-presets';
 import { CATALOG_PRICE_TYPES } from '../shared/vertical-contract';
 import type {
@@ -259,3 +260,55 @@ export function catalogProductPending(item: Partial<CatalogItem>): string[] {
     missing.push(productFulfillmentLabel(item.kind));
   return missing;
 }
+
+/** O que a IA leu na foto, para o dono revisar antes de salvar. */
+export interface ImportedOptionGroupDraft {
+  name: string;
+  min_select: number;
+  max_select: number;
+  allow_half_and_half: boolean;
+  pricing_rule: 'sum' | 'max' | 'average';
+  options: Array<{ name: string; price_cents: number }>;
+}
+
+export interface ImportedCatalogDraft {
+  name: string;
+  description: string;
+  category: string;
+  price_cents: number | null;
+  duration_minutes: number | null;
+  option_groups?: ImportedOptionGroupDraft[];
+}
+
+export const catalogRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/catalog',
+    response: responseOf<CatalogResponse>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/catalog',
+    body: catalogItemBody,
+    response: responseOf<CatalogResponse>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/catalog/:id',
+    body: catalogItemBody,
+    response: responseOf<CatalogResponse>(),
+  }),
+  remove: defineRoute({
+    method: 'DELETE',
+    path: '/api/catalog/:id',
+    body: catalogDeleteBody,
+    response: responseOf<CatalogResponse>(),
+  }),
+  /** Formulário com `photo` (arquivo) e `page` (página que recebe os itens). */
+  importPhoto: defineRoute({
+    method: 'POST',
+    path: '/api/catalog/import-photo',
+    multipart: true,
+    response: responseOf<{ items: ImportedCatalogDraft[] }>(),
+  }),
+};

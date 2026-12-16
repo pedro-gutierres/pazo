@@ -42,7 +42,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
             },
           ],
         });
-      if (init?.method) {
+      if (init?.method !== 'GET') {
         const body = JSON.parse(String(init.body));
         writes.push({ path, method: init.method, body });
         const rule = { ...body, id: 'novo', kind: 'booking', channels: [] };

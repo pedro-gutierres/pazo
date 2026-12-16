@@ -1,51 +1,49 @@
 import { confirmAction } from '../ui/confirmation-ui';
-import { apiFetch, apiJson } from '../core/fetch';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import { dashboardContext } from '../core/context';
 import { currentUser } from '../core/state';
-import type {
-  ListedRule,
-  RuleConfirmation,
-  RuleDetail,
-  RuleDetailResponse,
-  RulesListResponse,
-} from '../../rules/contract';
+import type { RuleConfirmation } from '../../rules/contract';
+import { ruleRoutes } from '../../rules/rule-input-contract';
+import type { RouteRequest } from '../../shared/api-contract';
 import { channelNames } from '../../shared/dashboard-navigation';
 
 export function ruleWorkspace() {
   return dashboardContext?.workspaceSlug || currentUser.value?.tenantId || '';
 }
 
-const path = '/api/rules';
-const headers = (workspace: string) => ({
-  'content-type': 'application/json',
-  'X-Workspace-Slug': workspace,
-});
+type SaveRoute = typeof ruleRoutes.create;
+type RemoveRoute = typeof ruleRoutes.remove;
 
 export const rulesApi = {
-  async list(workspace: string): Promise<ListedRule[]> {
-    const result = await apiJson<RulesListResponse>(
-      path,
-      { headers: headers(workspace) },
-      'Não foi possível carregar as regras.',
-    );
-    return result.rules;
+  async list(workspaceSlug: string) {
+    const fallbackError = 'Não foi possível carregar as regras.';
+    return (await callApi(ruleRoutes.list, { workspaceSlug, fallbackError })).rules;
   },
-  async get(workspace: string, id: string): Promise<RuleDetail> {
-    const result = await apiJson<RuleDetailResponse>(
-      path + '/' + encodeURIComponent(id),
-      { headers: headers(workspace) },
-      'Não foi possível carregar a regra.',
-    );
-    return result.rule;
+  async get(workspaceSlug: string, id: string) {
+    const fallbackError = 'Não foi possível carregar a regra.';
+    return (await callApi(ruleRoutes.read, { params: { id }, workspaceSlug, fallbackError })).rule;
   },
-  write(workspace: string, id: string | undefined, method: string, body: unknown) {
-    return apiFetch(id ? path + '/' + encodeURIComponent(id) : path, {
-      method,
-      headers: headers(workspace),
-      body: JSON.stringify(body),
-    });
+  save(workspaceSlug: string, id: string | undefined, body: RouteRequest<SaveRoute>['body']) {
+    const fallbackError = 'Não foi possível salvar a regra.';
+    return id
+      ? callApi(ruleRoutes.update, { params: { id }, body, workspaceSlug, fallbackError })
+      : callApi(ruleRoutes.create, { body, workspaceSlug, fallbackError });
+  },
+  remove(workspaceSlug: string, id: string, body: RouteRequest<RemoveRoute>['body']) {
+    const fallbackError = 'Não foi possível excluir a regra.';
+    return callApi(ruleRoutes.remove, { params: { id }, body, workspaceSlug, fallbackError });
   },
 };
+
+/** O que o servidor pede para o dono conferir antes de gravar; outro erro segue adiante. */
+export function ruleReview<Review extends { code: string }>(
+  error: unknown,
+  code: Review['code'],
+): Review {
+  if (error instanceof ApiError && error.code === code) return error.payload as Review;
+  throw error;
+}
 
 export function confirmRuleAction(
   title: string,

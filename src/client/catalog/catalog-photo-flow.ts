@@ -8,7 +8,8 @@ import { showToast } from '../core/feedback';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
 import { ordersApi } from '../verticals/orders/orders-api';
-import { catalogApi, type CatalogData } from './catalog-api';
+import type { CatalogResponse } from '../../catalog/catalog-contract';
+import { catalogApi } from './catalog-api';
 import type { CatalogScreenState, OfferForm } from './catalog-types';
 
 export interface CatalogPhotoFlowContext {
@@ -17,10 +18,10 @@ export interface CatalogPhotoFlowContext {
   /** Vocabulário do negócio, para as perguntas padrão do serviço sob orçamento. */
   getNiche: () => string | null | undefined;
   getScope: () => string;
-  getData: () => CatalogData | undefined;
+  getData: () => CatalogResponse | undefined;
   isWriting: () => boolean;
   view: CatalogScreenState;
-  storeCatalog: (result: CatalogData) => void;
+  storeCatalog: (result: CatalogResponse) => void;
   renderDirectory: () => void;
   draw: () => void;
 }

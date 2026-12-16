@@ -28,7 +28,14 @@ import {
 import { channelNames } from '../../shared/dashboard-navigation';
 import { registerScreen } from '../core/screens';
 import type { FormField } from '../ui/form-ui';
-import { confirmRuleAction, confirmRuleImpact, rulesApi, ruleWorkspace } from './rules-api';
+import type { RuleDeleteReview, RuleSaveReview } from '../../rules/rule-input-contract';
+import {
+  confirmRuleAction,
+  confirmRuleImpact,
+  ruleReview,
+  rulesApi,
+  ruleWorkspace,
+} from './rules-api';
 import { behaviorActions, loadBehavior, onBehaviorInput, readBehavior } from './behavior-form';
 import {
   catalogFieldsState,
@@ -417,18 +424,17 @@ if (overview) {
         name: nameInput().value.trim(),
         ...(previous ? { updated_at: previous.updated_at } : {}),
       };
-      const send = (body: unknown) =>
-        rulesApi.write(activeWorkspace, previous?.id, previous ? 'PATCH' : 'POST', body);
-      let response = await send(payload);
-      let result = await response.json();
-      if (!current()) return;
-      if (result.code === 'RULE_CONFIRMATION') {
-        if (!(await confirmRuleImpact(result)) || !current()) return;
-        response = await send({ ...payload, confirmation: result.confirmation });
-        result = await response.json();
+      const send = (confirmation?: string) =>
+        rulesApi.save(activeWorkspace, previous?.id, { ...payload, confirmation });
+      try {
+        await send();
+      } catch (error) {
+        if (!current()) return;
+        const review = ruleReview<RuleSaveReview>(error, 'RULE_CONFIRMATION');
+        if (!(await confirmRuleImpact(review)) || !current()) return;
+        await send(review.confirmation);
       }
       if (!current()) return;
-      if (!response.ok) throw new Error(result.error || 'Não foi possível salvar a regra.');
       dirtyRef.value = false;
       void loadOnboarding();
       const leaving = leaveEditor();
@@ -452,26 +458,22 @@ if (overview) {
       if (!(await confirmDeletion(rule, rule.channels)) || !current()) return;
       setWriting(true);
       showError('');
-      const payload = { updated_at: rule.updated_at };
-      let response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', payload);
-      let result = await response.json();
-      if (!current()) return;
-      if (result.code === 'RULE_DELETE_CONFIRMATION') {
-        const serverChannels: RuleChannel[] = result.channels;
+      const send = (confirmation?: string) =>
+        rulesApi.remove(activeWorkspace, rule.id, { updated_at: rule.updated_at, confirmation });
+      try {
+        await send();
+      } catch (error) {
+        if (!current()) return;
+        const review = ruleReview<RuleDeleteReview>(error, 'RULE_DELETE_CONFIRMATION');
         const changed =
-          serverChannels.length !== rule.channels.length ||
-          serverChannels.some(
+          review.channels.length !== rule.channels.length ||
+          review.channels.some(
             (item) => !rule.channels.some((saved) => saved.channel === item.channel),
           );
-        if (changed && (!(await confirmDeletion(rule, serverChannels)) || !current())) return;
-        response = await rulesApi.write(activeWorkspace, rule.id, 'DELETE', {
-          ...payload,
-          confirmation: result.confirmation,
-        });
-        result = await response.json();
+        if (changed && (!(await confirmDeletion(rule, review.channels)) || !current())) return;
+        await send(review.confirmation);
       }
       if (!current()) return;
-      if (!response.ok) throw new Error(result.error || 'Não foi possível excluir a regra.');
       void loadOnboarding();
       await leaveEditor();
     } catch (error) {

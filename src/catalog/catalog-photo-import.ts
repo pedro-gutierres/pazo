@@ -1,25 +1,8 @@
+import type { ImportedCatalogDraft, ImportedOptionGroupDraft } from './catalog-contract';
 import { askAssistantClaude, ClaudeRequestError } from '../shared/claude';
 import { AppError } from '../shared/errors';
 import type { Env } from '../shared/types';
 import { offerPageForm, type PresetOfferPage } from '../shared/business-presets';
-
-export interface ImportedOptionGroupDraft {
-  name: string;
-  min_select: number;
-  max_select: number;
-  allow_half_and_half: boolean;
-  pricing_rule: 'sum' | 'max' | 'average';
-  options: Array<{ name: string; price_cents: number }>;
-}
-
-export interface ImportedCatalogDraft {
-  name: string;
-  description: string;
-  category: string;
-  price_cents: number | null;
-  duration_minutes: number | null;
-  option_groups?: ImportedOptionGroupDraft[];
-}
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export const CATALOG_PHOTO_MAX_BYTES = 5 * 1024 * 1024;

@@ -6,7 +6,6 @@ import {
   ruleChannelUses,
   sameAttendanceSnapshot,
 } from '../app/attendance/attendance-snapshot';
-import { requireSession } from '../app/workspace/workspace-session';
 import { listBoundAccountsForTenant } from '../attendance';
 import {
   createRule,
@@ -16,9 +15,8 @@ import {
   listRules,
   qualificationSteps,
   ruleConfirmation,
-  ruleDeleteBody,
   RuleInputError,
-  ruleSaveBody,
+  ruleRoutes,
   ruleVersion,
   updateRuleAndPause,
   validateEffectiveRule,
@@ -26,15 +24,14 @@ import {
   validateRuleDefinition,
   validRuleName,
   type ResolvedRule,
-  type RuleDetailResponse,
-  type RulesListResponse,
+  type RuleDeleteReview,
+  type RuleSaveReview,
 } from '../rules';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import type { Env } from '../shared/types';
 import { verticalUsesChannelRules } from '../shared/vertical-contract';
-
-// Regras com muitas perguntas frequentes e objeções passam de 32 KiB.
-const ruleBodyLimit = 600_000;
+import { requireWorkspaceManager } from './route-auth';
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
 export async function handleRuleRoutes(
   request: Request,
@@ -42,24 +39,19 @@ export async function handleRuleRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ) {
-  const match = url.pathname.match(/^\/api\/rules(?:\/([a-zA-Z0-9_-]{1,80}))?$/);
-  if (!match) return null;
-  const auth = await requireSession(request, env, portal);
-  if (!auth.canManageWorkspace)
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
-
-  const { tenant } = auth;
+  const unmatched = unmatchedRoute(ruleRoutes, request, url);
+  if (unmatched) return unmatched;
+  const { tenant } = await requireWorkspaceManager(request, env, portal);
   const db = env.DB;
-  const id = match[1];
-  const method = request.method;
+  const removing = matchRoute(ruleRoutes.remove, request, url);
+  const updating = matchRoute(ruleRoutes.update, request, url);
+  const reading = matchRoute(ruleRoutes.read, request, url);
+  const id = (removing ?? updating ?? reading)?.id;
   if (!verticalUsesChannelRules(tenant.vertical))
     return jsonResponse(
       { error: 'Edite as preferências do atendimento na página Atendimento.' },
       409,
     );
-  if (!(id ? ['GET', 'PATCH', 'DELETE'] : ['GET', 'POST']).includes(method)) {
-    return jsonResponse({ error: 'Método não permitido.' }, 405);
-  }
   const previous = id ? await findRule(db, tenant.id, id) : null;
   if (id && !previous) return jsonResponse({ error: 'Regra não encontrada.' }, 404);
 
@@ -80,12 +72,12 @@ export async function handleRuleRoutes(
     ...(rule.catalog_ready === undefined ? {} : { catalog_ready: rule.catalog_ready }),
     channels: uses(rule.id, pausedIds),
   });
-  if (method === 'GET') {
-    if (previous) return jsonResponse({ rule: detail(previous) } satisfies RuleDetailResponse);
+  if (reading && previous) return routeResponse(ruleRoutes.read, { rule: detail(previous) });
+  if (matchRoute(ruleRoutes.list, request, url)) {
     const rules = await listRules(db, tenant.id);
-    return jsonResponse({
+    return routeResponse(ruleRoutes.list, {
       rules: rules.map((rule) => ({ ...rule, channels: uses(rule.id) })),
-    } satisfies RulesListResponse);
+    });
   }
 
   const conflict = () =>
@@ -94,8 +86,8 @@ export async function handleRuleRoutes(
       409,
     );
 
-  if (method === 'DELETE' && previous) {
-    const input = await readJsonBody(request, ruleDeleteBody, ruleBodyLimit);
+  if (removing && previous) {
+    const input = await readRouteBody(ruleRoutes.remove, request);
     if (input.updated_at !== previous.updated_at) return conflict();
     const affectedProfiles = new Set(profilesUsing(previous.id).map((e) => e.attendance_id));
     const affectedAccounts = boundAccounts.filter(
@@ -124,7 +116,7 @@ export async function handleRuleRoutes(
           code: 'RULE_DELETE_CONFIRMATION',
           confirmation,
           channels,
-        },
+        } satisfies RuleDeleteReview,
         409,
       );
     if (!confirmation && input.confirmation) return conflict();
@@ -139,10 +131,10 @@ export async function handleRuleRoutes(
       sameAttendanceSnapshot(4),
       pauseIds,
     );
-    return deleted ? jsonResponse({ success: true }) : conflict();
+    return deleted ? routeResponse(ruleRoutes.remove, { success: true }) : conflict();
   }
 
-  const input = await readJsonBody(request, ruleSaveBody, ruleBodyLimit);
+  const input = await readRouteBody(updating ? ruleRoutes.update : ruleRoutes.create, request);
   if (previous && input.updated_at !== previous.updated_at) return conflict();
   const definition = validateRuleDefinition(input.steps ?? previous?.steps);
   if (!qualificationSteps(definition)) {
@@ -165,7 +157,7 @@ export async function handleRuleRoutes(
       rule,
       catalogSelection(rule) ? tenant.catalog_snapshot : undefined,
     );
-    return jsonResponse({ rule: detail(rule) }, 201);
+    return routeResponse(ruleRoutes.create, { rule: detail(rule) }, 201);
   }
 
   const affectedProfiles = new Set(profilesUsing(previous.id).map((e) => e.attendance_id));
@@ -174,7 +166,7 @@ export async function handleRuleRoutes(
     JSON.stringify(rule.steps) === JSON.stringify(previous.steps) &&
     JSON.stringify(rule.behavior ?? {}) === JSON.stringify(previous.behavior ?? {})
   ) {
-    return jsonResponse({ rule: detail(previous) });
+    return routeResponse(ruleRoutes.update, { rule: detail(previous) });
   }
   const impact = await liveRuleAccountImpact(db, tenant, affectedProfiles, rule);
   const snapshot = await attendanceSnapshot(db, tenant);
@@ -197,7 +189,7 @@ export async function handleRuleRoutes(
         code: 'RULE_CONFIRMATION',
         confirmation,
         impact,
-      },
+      } satisfies RuleSaveReview,
       409,
     );
 
@@ -212,5 +204,5 @@ export async function handleRuleRoutes(
     { stepsChanged: input.steps !== undefined, pauseAccountIds },
   );
   if (!saved) return conflict();
-  return jsonResponse({ rule: detail(rule, new Set(pauseAccountIds)) });
+  return routeResponse(ruleRoutes.update, { rule: detail(rule, new Set(pauseAccountIds)) });
 }

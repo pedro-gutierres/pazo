@@ -18,9 +18,7 @@ export {
   type RuleChannel,
   type RuleDefinition,
   type RuleDetail,
-  type RuleDetailResponse,
   type RuleImpact,
-  type RulesListResponse,
   type RuleSummary,
 } from './contract';
 export {
@@ -51,7 +49,11 @@ export {
   ruleVersion,
   updateRuleAndPause,
 } from './rules-repo';
-export { ruleDeleteBody, ruleSaveBody } from './rule-input-contract';
+export {
+  ruleRoutes,
+  type RuleDeleteReview,
+  type RuleSaveReview,
+} from './rule-input-contract';
 export {
   catalogId,
   expectFields,

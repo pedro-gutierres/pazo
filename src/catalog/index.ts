@@ -30,8 +30,8 @@ export {
   type StoredCatalogItem,
 } from './catalog';
 export {
-  catalogDeleteBody,
-  catalogItemBody,
+  catalogRoutes,
+  type ImportedCatalogDraft,
   catalogPriceAmount,
   catalogPriceCents,
   formatCatalogPrice,
@@ -57,7 +57,6 @@ export {
   CATALOG_PHOTO_MAX_BYTES,
   extractCatalogFromPhoto,
   parsePhotoImportDrafts,
-  type ImportedCatalogDraft,
 } from './catalog-photo-import';
 export {
   catalogRevision,

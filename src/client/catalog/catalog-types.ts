@@ -1,3 +1,4 @@
+import type { ImportedOptionGroupDraft } from '../../catalog/catalog-contract';
 import {
   catalogItemPage,
   type OfferForm,
@@ -130,22 +131,13 @@ export type CatalogRow = {
   usage: CatalogUsage;
 };
 
-export type ImportedOptionGroup = {
-  name: string;
-  min_select: number;
-  max_select: number;
-  allow_half_and_half: boolean;
-  pricing_rule: 'sum' | 'max' | 'average';
-  options: Array<{ name: string; price_cents: number }>;
-};
-
 export type CatalogPhotoDraft = {
   name: string;
   description: string;
   category: string;
   price_cents: number | null;
   duration_minutes: number | null;
-  option_groups?: ImportedOptionGroup[];
+  option_groups?: ImportedOptionGroupDraft[];
   selected: boolean;
 };
 
