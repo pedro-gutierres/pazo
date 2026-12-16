@@ -107,6 +107,43 @@ test('Edição pendente protege troca de negócio com Continuar, Descartar, Salv
   }
 });
 
+test('Sair enquanto a ficha ainda salva espera terminar em vez de abrir um aviso travado', async () => {
+  clearAllPendingEdits();
+  let dirty = true;
+  let saving = true;
+  registerPendingEdit({
+    id: 'ficha',
+    screenKey: 'servicos',
+    sectionLabel: 'Ficha da oferta',
+    workspaceSlug: 'salao',
+    isDirty: () => dirty,
+    isSaving: () => saving,
+    save: async () => false,
+    discard: () => {
+      dirty = false;
+    },
+  });
+  try {
+    const saved = confirmPendingEdits({ leavingWorkspace: true });
+    assert.equal(pendingEditPrompt.value, null);
+    saving = false;
+    dirty = false;
+    assert.equal(await saved, true);
+
+    // Se não salvou, a pergunta aparece com os botões livres.
+    dirty = true;
+    saving = true;
+    const failed = confirmPendingEdits({ leavingWorkspace: true });
+    saving = false;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(pendingEditPrompt.value?.saving, false);
+    pendingEditPrompt.value!.resolve('stay');
+    assert.equal(await failed, false);
+  } finally {
+    clearAllPendingEdits();
+  }
+});
+
 test('Seletor de negócios busca a partir de 4, diferencia homônimos e fecha com Escape devolvendo o foco', async () => {
   const dom = preactDom();
   try {

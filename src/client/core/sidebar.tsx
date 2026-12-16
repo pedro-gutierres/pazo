@@ -13,7 +13,7 @@ import {
   toggleSidebarCollapse,
   toggleVerticalMenu,
 } from './navigation';
-import { isTeamMember, selectNavigationTab } from './router';
+import { isTeamMember, openMenuTab } from './router';
 import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
 import { stopPolling } from './polling';
 import { dashboardContext } from './context';
@@ -318,9 +318,7 @@ export function mountSidebar() {
         pendingAttendance={sidebarPendingAttendance.value}
         notice={sidebarOnboardingNotice.value}
         settingsWarning={sidebarSettingsWarning.value}
-        onTab={(tab) => {
-          void selectNavigationTab(tab);
-        }}
+        onTab={openMenuTab}
         onLeaveWorkspace={(href) => {
           void confirmPendingEdits({ leavingWorkspace: true }).then((ok) => {
             if (!ok) return;

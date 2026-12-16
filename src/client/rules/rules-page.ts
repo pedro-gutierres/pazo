@@ -521,6 +521,7 @@ if (overview) {
     screenKey: 'atendimento',
     sectionLabel: 'Editor de atendimento',
     workspaceSlug: ruleWorkspace(),
+    guardTabChange: true,
     isDirty: () => dirtyRef.value,
     isSaving: () => writing,
     canSave: () => false,

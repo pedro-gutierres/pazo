@@ -276,13 +276,13 @@ function openEditor(
 }
 
 function leaveEditor() {
+  const id = current?.id;
+  view.editor = undefined;
+  dirty = false;
   if (returnToRule && scope === ruleWorkspace()) {
     selectNavigationTab('atendimento', { resumeCatalog: true });
     return;
   }
-  const id = current?.id;
-  view.editor = undefined;
-  dirty = false;
   renderDirectory();
   ((id ? refs.rowButtons.get(id) : undefined) ?? refs.create)?.focus();
 }
@@ -423,6 +423,7 @@ async function submit() {
     if (onPage()) {
       const targetReturn = returnTarget;
       returnTarget = undefined;
+      writing = false;
       if (targetReturn && !current?.pending.length) {
         leaveEditor();
         selectNavigationTab(targetReturn);
@@ -590,6 +591,7 @@ registerPendingEdit({
   },
   sectionLabel: 'Ficha da oferta',
   workspaceSlug: ruleWorkspace(),
+  guardTabChange: true,
   isDirty: () => dirty && Boolean(view.editor),
   isSaving: () => writing,
   canSave: () => false,

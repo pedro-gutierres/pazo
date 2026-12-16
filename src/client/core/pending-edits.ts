@@ -75,7 +75,7 @@ export function registerPendingEdit(entry: PendingEditEntry): () => void {
 type LeavingScope = {
   leavingWorkspace?: boolean;
   /** Troca de aba pelo painel: só as edições que pedem confirmação (`guardTabChange`). */
-  leavingTab?: string;
+  leavingTab?: string | string[];
   /** Voltar do navegador: recarrega estas telas e perderia qualquer edição aberta nelas. */
   reloadingTabs?: string[];
 };
@@ -87,7 +87,7 @@ export function dirtyPendingEdits(scope?: LeavingScope): PendingEditEntry[] {
     if (scope?.leavingWorkspace) return true;
     if (scope?.reloadingTabs) return scope.reloadingTabs.includes(entry.screenKey);
     if (scope?.leavingTab) {
-      return entry.guardTabChange === true && entry.screenKey === scope.leavingTab;
+      return entry.guardTabChange === true && [scope.leavingTab].flat().includes(entry.screenKey);
     }
     return true;
   });
@@ -104,6 +104,12 @@ export function clearAllPendingEdits() {
   syncBeforeUnload();
 }
 
+/** Quem sai no meio de uma gravação espera ela terminar: só então se sabe se ainda há o que perder. */
+async function savingFinished(entry: PendingEditEntry) {
+  while (entry.isSaving?.() && entries.includes(entry))
+    await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
 function askUserForEntry(entry: PendingEditEntry): Promise<'stay' | 'discard' | 'save'> {
   return new Promise((resolve) => {
     const businessName = entry.workspaceName?.()?.trim();
@@ -114,7 +120,7 @@ function askUserForEntry(entry: PendingEditEntry): Promise<'stay' | 'discard' | 
       title,
       sectionLabel: entry.sectionLabel,
       canSave: entry.canSave ? entry.canSave() : true,
-      saving: Boolean(entry.isSaving?.()),
+      saving: false,
       error: '',
       resolve,
     };
@@ -135,7 +141,8 @@ export async function confirmPendingEdits(scope?: LeavingScope): Promise<boolean
     try {
       for (const entry of dirtyList) {
         // Reconfere pois uma ação anterior pode já ter limpo esta entrada.
-        if (!entry.isDirty() && !entry.isSaving?.()) continue;
+        if (entry.isSaving?.()) await savingFinished(entry);
+        if (!entry.isDirty()) continue;
         const choice = await askUserForEntry(entry);
         if (choice === 'stay') {
           pendingEditPrompt.value = null;

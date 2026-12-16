@@ -348,10 +348,13 @@ export function selectNavigationTab(requestedTab: string, options: NavigationOpt
     if (!Object.hasOwn(dashboardScreens, tabId)) return;
     const requested = dashboardScreens[tabId];
     if (!requested) return;
-    if (previousView && previousView !== tabId && hasPendingEdits({ leavingTab: previousView })) {
+    // Cadastrar um item a partir da regra, e voltar a ela, continua o mesmo rascunho.
+    const keepsDraft = options.returnToRule || options.resumeCatalog;
+    const leaving = { leavingTab: [previousView ?? '', tabId] };
+    if (previousView && previousView !== tabId && !keepsDraft && hasPendingEdits(leaving)) {
       // No Voltar do navegador a barra já mudou: volta ao que está aberto até a pessoa decidir.
       restoreAddress();
-      void confirmPendingEdits({ leavingTab: previousView }).then((ok) => {
+      void confirmPendingEdits(leaving).then((ok) => {
         if (ok) selectNavigationTab(requestedTab, { ...options, replace: false });
       });
       return;
@@ -430,6 +433,15 @@ export function selectNavigationTab(requestedTab: string, options: NavigationOpt
   } finally {
     isNavigating = false;
   }
+}
+
+/** Clique no menu: o item da tela já aberta a recarrega, então também pergunta antes. */
+export function openMenuTab(tab: string) {
+  const { page } = splitTab(tab);
+  if (document.body.dataset.view !== page) return void selectNavigationTab(tab);
+  void confirmPendingEdits({ leavingTab: page }).then((ok) => {
+    if (ok) selectNavigationTab(tab);
+  });
 }
 
 document.addEventListener('visibilitychange', () => {

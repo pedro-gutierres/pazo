@@ -210,6 +210,13 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(serviceCurrency.disabled, true);
     panelModule(window, 'core/router').selectNavigationTab('produtos');
     await window.happyDOM.whenAsyncComplete();
+    assert.equal(
+      window.document.body.dataset.view,
+      'servicos',
+      'A ficha alterada pede confirmação.',
+    );
+    click('btnPendingEditDiscard');
+    await window.happyDOM.whenAsyncComplete();
     assert.equal(window.document.body.dataset.view, 'produtos');
     assert.equal(
       field('catalogStatus').textContent,

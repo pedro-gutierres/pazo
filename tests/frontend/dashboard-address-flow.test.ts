@@ -329,3 +329,91 @@ test('Ver meu plano fecha as perguntas de criação, e Voltar e Avançar as reab
     await window.happyDOM.close();
   }
 });
+
+/** Clica no item do menu lateral, como a pessoa faz. */
+async function clickMenu(window: Panel, label: string) {
+  const item = [...window.document.querySelectorAll('#dashboardSidebar button, aside button')].find(
+    (button) => button.textContent?.trim() === label,
+  ) as unknown as HTMLButtonElement | undefined;
+  assert.ok(item, `O menu não tem ${label}.`);
+  item.click();
+  await window.happyDOM.whenAsyncComplete();
+}
+
+test('Clicar no menu com a ficha de uma oferta alterada pergunta antes de descartar', async () => {
+  const { window } = await panel('/ana/salao/inicio');
+  try {
+    const offline = window.fetch;
+    window.fetch = (async (input: string) =>
+      input === '/api/catalog'
+        ? window.Response.json({ items: [], professionals: [], revision: 'r1' })
+        : offline(input)) as any;
+    const access = panelModule(window, 'core/state').currentAccess;
+    access.value = { ...access.value, preset_id: 'agenda_services_products' };
+    open(window, 'servicos');
+    await window.happyDOM.whenAsyncComplete();
+    const { document } = window;
+    const prompt = panelModule(window, 'core/pending-edits').pendingEditPrompt;
+    (document.getElementById('catalogCreateManual') as unknown as HTMLButtonElement).click();
+    await clickMenu(window, 'Início');
+    assert.equal(view(window), 'inicio', 'Sem mudança na ficha, o menu troca direto.');
+
+    open(window, 'servicos');
+    await window.happyDOM.whenAsyncComplete();
+    (document.getElementById('catalogCreateManual') as unknown as HTMLButtonElement).click();
+    const name = document.querySelector(
+      '#catalogForm [name="name"]',
+    ) as unknown as HTMLInputElement;
+    name.value = 'Corte';
+    name.dispatchEvent(new window.Event('input', { bubbles: true }) as any);
+    for (const label of ['Início', 'Serviços']) {
+      await clickMenu(window, label);
+      assert.ok(prompt.value, `${label} descartou a ficha sem perguntar.`);
+      prompt.value.resolve('stay');
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(view(window), 'servicos');
+      assert.equal(name.isConnected && name.value, 'Corte');
+    }
+    await clickMenu(window, 'Início');
+    prompt.value.resolve('discard');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(view(window), 'inicio');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Cadastrar um item a partir da regra mantém o rascunho dela sem perguntar, e o menu pergunta', async () => {
+  const { window } = await panel('/ana/salao/atendimento');
+  try {
+    const access = panelModule(window, 'core/state').currentAccess;
+    access.value = { ...access.value, preset_id: 'agenda_services_products' };
+    const { dirtyRef } = panelModule(window, 'rules/rules-page');
+    const prompt = panelModule(window, 'core/pending-edits').pendingEditPrompt;
+    dirtyRef.value = true;
+    open(window, 'servicos', { createCatalogItem: true, returnToRule: true });
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(prompt.value, null);
+    assert.equal(view(window), 'servicos');
+
+    await clickMenu(window, 'Atendimento');
+    assert.equal(prompt.value?.sectionLabel, 'Editor de atendimento');
+    prompt.value.resolve('stay');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(view(window), 'servicos');
+    assert.equal(dirtyRef.value, true);
+
+    open(window, 'atendimento', { resumeCatalog: true });
+    assert.equal(prompt.value, null, 'Voltar à regra pelo cadastro continua o rascunho.');
+    assert.equal(view(window), 'atendimento');
+    await window.happyDOM.whenAsyncComplete();
+    dirtyRef.value = true;
+    await clickMenu(window, 'Início');
+    assert.equal(prompt.value?.sectionLabel, 'Editor de atendimento');
+    prompt.value.resolve('discard');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(view(window), 'inicio');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
