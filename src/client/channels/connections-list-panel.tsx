@@ -2,7 +2,7 @@ import type { ManagedConnection } from '../../channels/core/connection-contract'
 import { pz } from '../../shared/pz-classes';
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
-import type { InstagramLogin } from './instagram-settings';
+import type { InstagramLogin } from '../../channels/instagram/instagram-connect-contract';
 
 export type ConnectionsListActions = {
   onAddWhatsApp: () => void;

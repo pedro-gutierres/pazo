@@ -7,12 +7,15 @@ import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,
   simulationFileType,
+  type SimulationInput,
+  simulationRoute,
 } from './simulation-contract';
 import { redactAssistantText } from '../engine/text';
 import {
   ASSISTANT_RESPONSE_HEADERS,
   assistantError,
   sameOriginRequest,
+  parseAssistantBody,
   readAssistantBody,
 } from '../../shared/assistant-http';
 import type { Env } from '../../shared/types';
@@ -28,13 +31,13 @@ export class SimulationMediaError extends AppError {
 }
 
 export async function readSimulationInput(request: Request): Promise<{
-  body: Record<string, unknown>;
+  body: SimulationInput;
   file: SimulationFile | null;
 }> {
-  const maxMetadata = 96 * 1024;
+  const maxMetadata = simulationRoute.bodyLimit;
   const contentType = request.headers.get('content-type') ?? '';
   if (!/^multipart\/form-data\s*(;|$)/i.test(contentType)) {
-    const body = await readAssistantBody(request, maxMetadata);
+    const body = await readAssistantBody(request, simulationRoute.body, maxMetadata);
     return { body, file: null };
   }
   if (!sameOriginRequest(request)) {
@@ -61,7 +64,7 @@ export async function readSimulationInput(request: Request): Promise<{
       throw assistantError(400, 'Mensagem inválida.');
     }
     return {
-      body: body as Record<string, unknown>,
+      body: parseAssistantBody(simulationRoute.body, body),
       file: attachment ? await validateFile(attachment) : null,
     };
   } catch (error) {

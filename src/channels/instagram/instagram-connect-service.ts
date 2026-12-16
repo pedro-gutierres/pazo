@@ -1,12 +1,19 @@
 import { encryptTenantTokenForEnv, getPrimaryMetaAppSecret } from '../../account';
+import { AppError } from '../../shared/errors';
 import type { Env } from '../../shared/types';
+import {
+  INSTAGRAM_LOGINS,
+  type InstagramConnectionState,
+  type InstagramConnectionStatus,
+  type InstagramLinkedPage,
+  type InstagramLogin,
+} from './instagram-connect-contract';
 import {
   instagramGraph,
   instagramGraphFailure,
   instagramGraphGet,
   instagramId,
   instagramLinkedPage,
-  type InstagramLinkedPage,
 } from './instagram';
 import { consumeOAuthState, createOAuthState } from '../../integrations';
 import {
@@ -20,15 +27,6 @@ import {
 import { instagramConversationStatus, instagramWebhookStatus } from './instagram-inbox';
 
 const callbackPath = '/api/channels/instagram/callback';
-
-/**
- * Dois logins da Meta para a mesma conexão:
- * - `instagram`: configuração compatível com o Login do Instagram, para contas sem Página.
- * - `facebook`: configuração que pede a Página vinculada e `pages_show_list`. Sem a Página,
- *   a Meta pode não entregar as DMs de contas que têm Página (ver docs/meta-app-review.md).
- */
-const instagramLogins = ['instagram', 'facebook'] as const;
-type InstagramLogin = (typeof instagramLogins)[number];
 
 function instagramSettings(env: Env) {
   const appId = env.META_APP_ID?.trim();
@@ -81,10 +79,10 @@ function linkedPage(account: InstagramAccount | null): InstagramLinkedPage | nul
 function formatInstagramStatus(
   account: InstagramAccount | null,
   settings: ReturnType<typeof instagramSettings>,
-) {
+): InstagramConnectionStatus {
   return {
     configured: Boolean(settings),
-    logins: instagramLogins.filter((login) => settings?.configs[login]),
+    logins: INSTAGRAM_LOGINS.filter((login) => settings?.configs[login]),
     linked_page: linkedPage(account),
     status: account?.status ?? 'disconnected',
     username: account?.username ?? null,
@@ -259,81 +257,64 @@ export async function completeInstagramOAuthCallback(
   }
 }
 
-export type StartInstagramOAuthResult =
-  | { ok: true; url: string }
-  | { ok: false; status: number; error: string; code?: string };
-
 export async function startInstagramOAuthConnection(
   env: Env,
   params: {
     origin: string;
-    login: string | null;
+    login?: string;
     tenantId: string;
     userId: number;
     intent?: 'add' | 'reconnect';
     channelAccountId?: number;
     expectedConnectionVersion?: number;
   },
-): Promise<StartInstagramOAuthResult> {
+): Promise<{ url: string }> {
   const settings = instagramSettings(env);
   if (!settings || new URL(settings.redirect).origin !== params.origin) {
-    return {
-      ok: false,
-      status: 503,
-      error: 'Conexão com Instagram indisponível neste ambiente.',
-    };
+    throw new AppError(503, undefined, 'Conexão com Instagram indisponível neste ambiente.');
   }
-  const chosen = instagramLogins.find((item) => item === params.login);
+  const chosen = INSTAGRAM_LOGINS.find((item) => item === params.login);
   const configId = chosen ? settings.configs[chosen] : undefined;
   if (!configId) {
-    return {
-      ok: false,
-      status: 400,
-      error: 'Escolha como conectar: pelo Instagram ou pelo Facebook.',
-      code: 'INVALID_LOGIN',
-    };
+    throw new AppError(
+      400,
+      'INVALID_LOGIN',
+      'Escolha como conectar: pelo Instagram ou pelo Facebook.',
+    );
   }
   const intent = params.intent ?? 'add';
   let targetAccountId: number | null = null;
   let expectedConnectionVersion: number | null = null;
   if (intent === 'reconnect') {
     if (!params.channelAccountId) {
-      return {
-        ok: false,
-        status: 400,
-        error: 'Escolha qual conta do Instagram deseja reconectar.',
-        code: 'RECONNECT_TARGET_REQUIRED',
-      };
+      throw new AppError(
+        400,
+        'RECONNECT_TARGET_REQUIRED',
+        'Escolha qual conta do Instagram deseja reconectar.',
+      );
     }
     const target = await instagramAccountById(env.DB, params.tenantId, params.channelAccountId);
     if (!target) {
-      return {
-        ok: false,
-        status: 404,
-        error: 'Conta do Instagram não encontrada.',
-        code: 'CONNECTION_NOT_FOUND',
-      };
+      throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conta do Instagram não encontrada.');
     }
     if (
       params.expectedConnectionVersion !== undefined &&
       target.connection_version !== params.expectedConnectionVersion
     ) {
-      return {
-        ok: false,
-        status: 409,
-        error: 'Isso mudou em outra tela. Confira antes de continuar.',
-        code: 'CONNECTION_CONFLICT',
-      };
+      throw new AppError(
+        409,
+        'CONNECTION_CONFLICT',
+        'Isso mudou em outra tela. Confira antes de continuar.',
+      );
     }
     targetAccountId = target.id;
     expectedConnectionVersion = target.connection_version;
   } else if (params.channelAccountId !== undefined) {
-    return {
-      ok: false,
-      status: 400,
-      error: 'Para reconectar uma conta existente, informe a ação de reconexão.',
-      code: 'INVALID_SIGNUP_INTENT',
-    };
+    throw new AppError(
+      400,
+      'INVALID_SIGNUP_INTENT',
+      'Para reconectar uma conta existente, informe a ação de reconexão.',
+    );
   }
 
   const state = await createOAuthState(
@@ -357,7 +338,7 @@ export async function startInstagramOAuthConnection(
     prompt: 'login',
     state,
   }).toString();
-  return { ok: true, url: login.toString() };
+  return { url: login.toString() };
 }
 
 export async function getInstagramConnectionState(
@@ -367,9 +348,9 @@ export async function getInstagramConnectionState(
     canConnectOAuth: boolean;
     channelAccountId?: number;
     verifyWebhook?: boolean;
-    verifyContact?: string | null;
+    verifyContact?: string;
   },
-) {
+): Promise<InstagramConnectionState> {
   const settings = instagramSettings(env);
   const account = params.channelAccountId
     ? await instagramAccountById(env.DB, params.tenantId, params.channelAccountId)

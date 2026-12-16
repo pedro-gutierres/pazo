@@ -1,11 +1,8 @@
+import { safeParse, type InferOutput } from 'valibot';
+import type { RouteSchema } from './api-contract';
 import { AppError } from './errors';
-import { jsonResponse } from './http';
 
 export const ASSISTANT_RESPONSE_HEADERS = { 'Cache-Control': 'no-store' };
-
-export function assistantResponse(data: unknown, status = 200) {
-  return jsonResponse(data, status, ASSISTANT_RESPONSE_HEADERS);
-}
 
 export function assistantError(
   status: number,
@@ -24,10 +21,21 @@ export function sameOriginRequest(request: Request) {
   );
 }
 
-export async function readAssistantBody(
+/** Confere o formato do envio; a primeira recusa vira a mensagem da resposta. */
+export function parseAssistantBody<Schema extends RouteSchema>(
+  schema: Schema,
+  data: unknown,
+): InferOutput<Schema> {
+  const result = safeParse(schema, data, { abortEarly: true });
+  if (result.success) return result.output;
+  throw assistantError(400, result.issues[0].message);
+}
+
+export async function readAssistantBody<Schema extends RouteSchema>(
   request: Request,
-  maxBytes = 8192,
-): Promise<Record<string, unknown>> {
+  schema: Schema,
+  maxBytes: number,
+): Promise<InferOutput<Schema>> {
   if (!sameOriginRequest(request)) {
     throw assistantError(403, 'Origem da solicitação inválida.');
   }
@@ -57,7 +65,7 @@ export async function readAssistantBody(
     }
     const data: unknown = JSON.parse(text + decoder.decode());
     if (data && typeof data === 'object' && !Array.isArray(data))
-      return data as Record<string, unknown>;
+      return parseAssistantBody(schema, data);
   } catch (error) {
     await reader.cancel().catch(() => undefined);
     if (error instanceof AppError) throw error;
@@ -67,12 +75,7 @@ export async function readAssistantBody(
   throw assistantError(400, 'JSON inválido.');
 }
 
-export const MAX_ASSISTANT_MESSAGE_LENGTH = 2_000;
 export const ASSISTANT_REQUEST_LEASE_MS = 45_000;
-
-export function isAssistantRequestId(id: unknown): id is string {
-  return typeof id === 'string' && /^[a-zA-Z0-9_-]{8,100}$/.test(id);
-}
 
 export async function assistantDigest(bytes: BufferSource) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

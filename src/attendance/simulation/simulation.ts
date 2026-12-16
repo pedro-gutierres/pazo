@@ -1,15 +1,16 @@
 import {
-  ASSISTANT_REQUEST_LEASE_MS,
+  invalidAssistantMessage,
   MAX_ASSISTANT_MESSAGE_LENGTH,
+} from '../../shared/assistant-contract';
+import {
+  ASSISTANT_REQUEST_LEASE_MS,
   assistantDigest,
   assistantError,
   assistantRequestMismatch,
   assistantRequestPending,
   assistantTemporarilyLimited,
   assistantUnavailable,
-  isAssistantRequestId,
 } from '../../shared/assistant-http';
-import { isSupportedChannel } from '../../channels';
 import { ClaudeRequestError, type ChatTurn } from '../../shared/claude';
 import { AppError } from '../../shared/errors';
 import { validateEffectiveRule } from '../../rules';
@@ -27,6 +28,7 @@ import { loadBusinessAttendance } from '../profiles/attendance-loader';
 import { businessAttendanceId, verticalUsesChannelRules } from '../../shared/vertical-contract';
 import { askContactSimulation, type SimulationHooks } from './simulation-ai';
 import { redactAssistantText } from '../engine/text';
+import type { SimulationInput, SimulationReply } from './simulation-contract';
 import { prepareSimulationMedia, type SimulationFile } from './simulation-upload';
 import {
   completeSimulationRequest,
@@ -49,46 +51,14 @@ export type SimulationBusiness = {
 export async function runAttendanceSimulation(
   env: Env,
   { tenant, user }: SimulationBusiness,
-  input: { body: Record<string, unknown>; file: SimulationFile | null },
+  input: { body: SimulationInput; file: SimulationFile | null },
   hooks: SimulationHooks = {},
-): Promise<unknown> {
+): Promise<SimulationReply> {
   const { body, file } = input;
-  const requestId = body.requestId;
-  const message = typeof body.message === 'string' ? body.message.trim() : '';
+  const { requestId, message, channel, attendanceId, channelAccountId } = body;
   const requestedThread = body.threadId ?? null;
   const previousRequestId = body.previousRequestId ?? null;
-  if (
-    !isAssistantRequestId(requestId) ||
-    (previousRequestId !== null && !isAssistantRequestId(previousRequestId)) ||
-    (!message && !file) ||
-    message.length > MAX_ASSISTANT_MESSAGE_LENGTH ||
-    (requestedThread !== null &&
-      (typeof requestedThread !== 'string' || requestedThread.length > 100))
-  ) {
-    throw assistantError(400, 'Envie uma mensagem válida com até 2.000 caracteres.');
-  }
-  const channel = body.channel;
-  if (typeof channel !== 'string' || !isSupportedChannel(channel)) {
-    throw assistantError(400, 'Canal indisponível para simulação.');
-  }
-  const rawAttendanceId = body.attendanceId;
-  const rawChannelAccountId = body.channelAccountId;
-  if (
-    rawAttendanceId !== undefined &&
-    (typeof rawAttendanceId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(rawAttendanceId))
-  ) {
-    throw assistantError(400, 'Selecione um atendimento válido.');
-  }
-  if (
-    rawChannelAccountId !== undefined &&
-    (typeof rawChannelAccountId !== 'number' ||
-      !Number.isSafeInteger(rawChannelAccountId) ||
-      rawChannelAccountId < 1)
-  ) {
-    throw assistantError(400, 'Selecione uma conexão válida.');
-  }
-  const attendanceId = rawAttendanceId as string | undefined;
-  const channelAccountId = rawChannelAccountId as number | undefined;
+  if (!message && !file) throw assistantError(400, invalidAssistantMessage);
   if (
     !verticalUsesChannelRules(tenant.vertical) &&
     (body.draftRule !== undefined ||
@@ -149,9 +119,6 @@ export async function runAttendanceSimulation(
     rule = await loadBusinessAttendance(env.DB, tenant);
     if (!rule) throw assistantError(409, 'Escolha as ofertas antes de testar.');
   } else {
-    if (typeof body.ruleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.ruleId)) {
-      throw assistantError(400, 'Selecione uma regra existente.');
-    }
     rule = await findRule(env.DB, tenant.id, body.ruleId);
     if (!rule) throw assistantError(404, 'Regra não encontrada.');
   }
@@ -161,23 +128,16 @@ export async function runAttendanceSimulation(
 
   const db = env.DB;
   const safeMessage = redactAssistantText(message);
-  const history: ChatTurn[] = Array.isArray(body.history)
-    ? body.history.slice(-12).flatMap((turn) =>
-        turn &&
-        (turn.role === 'user' || turn.role === 'assistant') &&
-        typeof turn.content === 'string' &&
-        turn.content.trim()
-          ? [
-              {
-                role: turn.role,
-                content: redactAssistantText(
-                  turn.content.trim().slice(0, MAX_ASSISTANT_MESSAGE_LENGTH),
-                ),
-              },
-            ]
-          : [],
-      )
-    : [];
+  const history: ChatTurn[] = body.history.slice(-12).flatMap(({ role, content }) =>
+    content.trim()
+      ? [
+          {
+            role,
+            content: redactAssistantText(content.trim().slice(0, MAX_ASSISTANT_MESSAGE_LENGTH)),
+          },
+        ]
+      : [],
+  );
   const returningCustomer = body.returningCustomer === true;
   const scope = await assistantDigest(
     new TextEncoder().encode(
@@ -259,7 +219,7 @@ export async function runAttendanceSimulation(
 
   try {
     const previous =
-      typeof previousRequestId === 'string'
+      previousRequestId !== null
         ? await findSimulationRequest(db, tenant.id, user.id, previousRequestId)
         : null;
     const state =

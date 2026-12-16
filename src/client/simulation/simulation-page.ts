@@ -4,15 +4,18 @@ import { activeAttendanceContext, currentAccess, currentUser } from '../core/sta
 import { businessAttendanceId } from '../../attendance/profiles/attendance-selection-contract';
 import { dashboardContext } from '../core/context';
 import { loadScreen } from '../core/screens';
-import { apiFetch } from '../core/fetch';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
+import type { AssistantFailure } from '../../shared/assistant-contract';
 import { createRef, h } from 'preact';
-import type { SimulationAction } from '../../attendance/simulation/simulation-contract';
 import type { ListedRule, RuleDefinition } from '../../rules/contract';
 import type { SupportedChannel } from '../../shared/types';
 import {
   SIMULATION_MEDIA_HINT,
   SIMULATION_MEDIA_LIMIT,
+  type SimulationAction,
   simulationFileType,
+  simulationRoute,
 } from '../../attendance/simulation/simulation-contract';
 import { mountScreen } from '../components';
 import { startSimulationRecording } from './simulation-recording';
@@ -256,7 +259,7 @@ if (root) {
         .slice(-12)
         .map((turn) => ({ role: turn.role, content: turn.context.slice(0, 2000) })),
     };
-    const body = attempt.attachment ? new FormData() : JSON.stringify(data);
+    const body = attempt.attachment ? new FormData() : data;
     if (body instanceof FormData && attempt.attachment) {
       body.set('data', JSON.stringify(data));
       body.set('file', attempt.attachment.file);
@@ -268,30 +271,17 @@ if (root) {
       controller.abort();
     };
     try {
-      const response = await apiFetch('/api/attendance/simulation', {
-        method: 'POST',
+      const result = await callApi(simulationRoute, {
         body,
-        cache: 'no-store',
         signal: controller.signal,
-        headers: typeof body === 'string' ? { 'content-type': 'application/json' } : undefined,
+        fallbackError: 'Não foi possível responder. Tente novamente.',
       });
-      const result = await response.json();
       if (sessions[origin] !== state) return;
-      if (!response.ok) {
-        if (draftRule && result.fieldErrors) draftError?.(result.fieldErrors);
-        state.error = result.error || 'Não foi possível responder. Tente novamente.';
-        state.retry =
-          [409, 429, 500, 502, 503, 504].includes(response.status) &&
-          result.code !== 'TRAINING_REQUIRED';
-        if (result.code === 'TRAINING_REQUIRED') void loadScreen('atendimento');
-        return;
-      }
-      if (typeof result.reply !== 'string' || !result.reply.trim())
-        throw new Error('Resposta inválida.');
+      if (!result.reply?.trim()) throw new Error('Resposta inválida.');
       state.previousRequestId = attempt.id;
       const action =
-        typeof result.action === 'string' && Object.hasOwn(simulationActionLabels, result.action)
-          ? (result.action as SimulationAction)
+        result.action && Object.hasOwn(simulationActionLabels, result.action)
+          ? result.action
           : undefined;
       const sentAt = time();
       state.turns = [
@@ -317,11 +307,19 @@ if (root) {
       state.draft = '';
       state.attachment = undefined;
       state.attempt = undefined;
-    } catch {
-      if (sessions[origin] === state) {
-        state.error = 'Não foi possível concluir o envio. Tente novamente.';
-        state.retry = true;
+    } catch (error) {
+      if (sessions[origin] !== state) return;
+      if (error instanceof ApiError) {
+        const fieldErrors = (error.payload as AssistantFailure | null)?.fieldErrors;
+        if (draftRule && fieldErrors) draftError?.(fieldErrors);
+        const untrained = error.code === 'TRAINING_REQUIRED';
+        state.error = error.message;
+        state.retry = !untrained && [409, 429, 500, 502, 503, 504].includes(error.status);
+        if (untrained) void loadScreen('atendimento');
+        return;
       }
+      state.error = 'Não foi possível concluir o envio. Tente novamente.';
+      state.retry = true;
     } finally {
       window.clearTimeout(timeout);
       state.cancelPending = undefined;

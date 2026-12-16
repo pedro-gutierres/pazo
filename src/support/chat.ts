@@ -1,13 +1,19 @@
+import type { RouteReply } from '../shared/api-contract';
+import { invalidAssistantMessage } from '../shared/assistant-contract';
+import type {
+  SupportChatInput,
+  SupportConversation,
+  SupportHistory,
+  supportRoutes,
+} from './support-contract';
 import {
   ASSISTANT_REQUEST_LEASE_MS,
-  MAX_ASSISTANT_MESSAGE_LENGTH,
   assistantDigest,
   assistantError,
   assistantRequestMismatch,
   assistantRequestPending,
   assistantTemporarilyLimited,
   assistantUnavailable,
-  isAssistantRequestId,
 } from '../shared/assistant-http';
 import { AppError } from '../shared/errors';
 import { answerSupportWithTitle, askSupportAssistant } from './ai';
@@ -62,49 +68,47 @@ async function requireConversationState(
 export async function listSupportConversationsPage(
   db: D1Database,
   userId: number,
-  cursor: string | null,
-) {
-  const before = cursor === null ? null : parseSupportCursor(cursor);
-  if (cursor !== null && !before) throw assistantError(400, 'Página inválida.');
+  cursor?: string,
+): Promise<SupportHistory> {
+  const before = cursor === undefined ? null : parseSupportCursor(cursor);
+  if (cursor !== undefined && !before) throw assistantError(400, 'Página inválida.');
   return listSupportThreads(db, userId, before);
 }
 
 export async function getSupportConversationState(
   db: D1Database,
   userId: number,
-  threadId: string | null,
-  cursor: string | null,
-) {
-  const before = cursor === null ? undefined : Number(cursor);
+  threadId?: string,
+  cursor?: string,
+): Promise<RouteReply<typeof supportRoutes.conversation>> {
+  const before = cursor === undefined ? undefined : Number(cursor);
   if (before !== undefined && (!Number.isSafeInteger(before) || before < 1)) {
     throw assistantError(400, 'Página inválida.');
   }
-  if (threadId === null && before === undefined) {
+  if (threadId === undefined && before === undefined) {
     return { threadId: null, messages: [], before: null };
   }
   if (!validThreadId(threadId)) throw unavailableThread();
   return requireConversationState(db, userId, threadId, before);
 }
 
-export async function sendSupportMessage(env: Env, userId: number, body: Record<string, unknown>) {
-  const { requestId } = body;
+export async function sendSupportMessage(
+  env: Env,
+  userId: number,
+  body: SupportChatInput,
+): Promise<SupportConversation> {
+  const { requestId, screen } = body;
   const requestedThread = body.threadId ?? null;
   const retrySaved = body.message === undefined && validThreadId(requestedThread);
-  const message = typeof body.message === 'string' ? body.message.trim() : '';
-  if (
-    !isAssistantRequestId(requestId) ||
-    (!retrySaved && !message) ||
-    message.length > MAX_ASSISTANT_MESSAGE_LENGTH ||
-    (requestedThread !== null && !validThreadId(requestedThread))
-  ) {
-    throw assistantError(400, 'Envie uma mensagem válida com até 2.000 caracteres.');
+  const message = body.message ?? '';
+  if ((!retrySaved && !message) || (requestedThread !== null && !validThreadId(requestedThread))) {
+    throw assistantError(400, invalidAssistantMessage);
   }
 
   const db = env.DB;
   const existing = await findSupportRequest(db, userId, requestId);
   if (retrySaved && !existing) throw unavailableThread();
   const safeMessage = redactAssistantText(message);
-  const screen = typeof body.screen === 'string' ? body.screen : undefined;
   const hash =
     retrySaved && existing
       ? existing.payload_hash

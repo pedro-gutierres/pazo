@@ -171,7 +171,7 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     'whatsapp_connect',
     'main_and_team',
     (url) => isWhatsAppConnectPath(url.pathname),
-    (c) => handleWhatsAppConnectRoutes(c.request, c.env, c.url, c.isSecure, c.portal, c.ctx),
+    (c) => handleWhatsAppConnectRoutes(c.request, c.env, c.url, c.portal, c.ctx),
   ),
   route(
     'agenda',

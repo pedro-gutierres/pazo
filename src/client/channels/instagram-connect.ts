@@ -1,10 +1,15 @@
 import { signal } from '@preact/signals';
-import type { InstagramLogin, InstagramSettingsState } from './instagram-settings';
+import {
+  type InstagramConnectionStatus,
+  instagramConnectRoutes,
+  type InstagramLinkedPage,
+  type InstagramLogin,
+} from '../../channels/instagram/instagram-connect-contract';
+import type { InstagramSettingsState } from './instagram-settings';
 import { runConfirmedAction } from '../ui/confirmation-ui';
-import { apiFetch } from '../core/fetch';
+import { callApi } from '../core/api-client';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 
-const instagramBase = '/api/channels/instagram';
 const unavailableMessage = 'A conexão com Instagram está indisponível neste ambiente.';
 const failedMessage = 'Não foi possível conectar a conta. Tente novamente.';
 const connectionMessages: Record<string, string> = {
@@ -18,17 +23,6 @@ const connectionMessages: Record<string, string> = {
   webhook_failed: 'A Meta não confirmou o recebimento de mensagens. Tente conectar novamente.',
   failed: failedMessage,
 };
-
-type InstagramLinkedPage = 'shared' | 'not_shared' | 'not_requested' | 'unknown';
-
-interface InstagramStatus {
-  configured: boolean;
-  status: 'connected' | 'disconnected' | 'error';
-  username: string | null;
-  display_name: string | null;
-  logins?: InstagramLogin[];
-  linked_page?: InstagramLinkedPage | null;
-}
 
 const linkedPageWarnings: Partial<Record<InstagramLinkedPage, string>> = {
   not_shared:
@@ -51,7 +45,7 @@ function patchState(next: Partial<InstagramSettingsState>) {
   instagramState.value = { ...instagramState.value, ...next };
 }
 
-function showStatus(account: InstagramStatus) {
+function showStatus(account: InstagramConnectionStatus) {
   const profile = account.username
     ? '@' + account.username.replace(/^@/, '')
     : account.display_name;
@@ -67,7 +61,7 @@ function showStatus(account: InstagramStatus) {
     status,
     connected: account.status === 'connected',
     showChoice: account.status !== 'connected',
-    logins: account.logins ?? [],
+    logins: account.logins,
     connectDisabled: !canConnectOAuth || !account.configured,
   });
 }
@@ -75,19 +69,18 @@ function showStatus(account: InstagramStatus) {
 export async function loadInstagramStatus() {
   if (instagramState.value.busy) return;
   try {
-    const response = await apiFetch(instagramBase + '/status');
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    canConnectOAuth = data.canConnectOAuth !== false;
+    const data = await callApi(instagramConnectRoutes.status);
+    canConnectOAuth = data.canConnectOAuth;
     showStatus(data.instagram);
+    const page = data.instagram.linked_page;
+    const pageWarning = page ? linkedPageWarnings[page] : undefined;
     const url = new URL(window.location.href);
     const result = url.searchParams.get('instagram_connection');
     if (result) {
       let notice =
         (Object.hasOwn(connectionMessages, result) ? connectionMessages[result] : undefined) ??
         failedMessage;
-      const warning = linkedPageWarnings[data.instagram.linked_page as InstagramLinkedPage];
-      if (result === 'connected' && warning) notice += ' ' + warning;
+      if (result === 'connected' && pageWarning) notice += ' ' + pageWarning;
       patchState({ notice });
       url.searchParams.delete('instagram_connection');
       window.history.replaceState(null, '', url.pathname + url.search + url.hash);
@@ -102,7 +95,7 @@ export async function loadInstagramStatus() {
       patchState({ notice: 'Reconecte a conta para voltar a receber e enviar mensagens.' });
     } else if (data.instagram.status === 'connected') {
       patchState({
-        notice: linkedPageWarnings[data.instagram.linked_page as InstagramLinkedPage] ?? '',
+        notice: pageWarning ?? '',
       });
     } else {
       patchState({ notice: '' });
@@ -131,15 +124,15 @@ async function startConnection(login: InstagramLogin, options?: InstagramConnect
   if (instagramState.value.busy) return;
   patchState({ busy: true, notice: '' });
   try {
-    const query = new URLSearchParams({ login });
-    if (options?.intent) query.set('intent', options.intent);
-    if (options?.channelAccountId) query.set('channelAccountId', String(options.channelAccountId));
-    if (options?.expectedConnectionVersion !== undefined) {
-      query.set('expectedConnectionVersion', String(options.expectedConnectionVersion));
-    }
-    const response = await apiFetch(`${instagramBase}/connect/start?${query}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || failedMessage);
+    const data = await callApi(instagramConnectRoutes.start, {
+      query: {
+        login,
+        intent: options?.intent,
+        channelAccountId: options?.channelAccountId,
+        expectedConnectionVersion: options?.expectedConnectionVersion,
+      },
+      fallbackError: failedMessage,
+    });
     window.location.assign(data.url);
   } catch (error) {
     patchState({
@@ -165,21 +158,13 @@ async function disconnectInstagram(opener: HTMLButtonElement, target?: Instagram
     async () => {
       patchState({ busy: true });
       try {
-        const response = await apiFetch(instagramBase + '/disconnect', {
-          method: 'POST',
-          ...(target
-            ? {
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                  channelAccountId: target.channelAccountId,
-                  expectedConnectionVersion: target.expectedConnectionVersion,
-                }),
-              }
-            : {}),
+        const data = await callApi(instagramConnectRoutes.disconnect, {
+          body: target && {
+            channelAccountId: target.channelAccountId,
+            expectedConnectionVersion: target.expectedConnectionVersion,
+          },
+          fallbackError: 'Não foi possível desconectar o Instagram.',
         });
-        const data = await response.json();
-        if (!response.ok)
-          throw new Error(data.error || 'Não foi possível desconectar o Instagram.');
         patchState({ busy: false, notice: 'Instagram desconectado.' });
         showStatus(data.instagram);
         await loadOnboarding();

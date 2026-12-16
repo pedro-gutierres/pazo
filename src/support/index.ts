@@ -4,10 +4,11 @@ export {
   sendSupportMessage,
 } from './chat';
 export { purgeExpiredSupportData } from './store';
-export type {
-  SupportConversation,
-  SupportHistory,
-  SupportMessage,
-  SupportSummary,
-  SupportTurn,
+export {
+  type SupportConversation,
+  type SupportHistory,
+  type SupportMessage,
+  supportRoutes,
+  type SupportSummary,
+  type SupportTurn,
 } from './support-contract';

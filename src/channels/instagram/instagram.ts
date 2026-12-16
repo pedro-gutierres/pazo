@@ -1,3 +1,4 @@
+import type { InstagramLinkedPage } from './instagram-connect-contract';
 import { metaMediaUserAgent } from '../../shared/media';
 import type { Env, InstagramAttachment, InstagramMessage } from '../../shared/types';
 import { readBounded } from '../../shared/http';
@@ -57,7 +58,6 @@ export function instagramId(value: unknown): string | null {
  * Páginas escolhidas aparecem em `/me/assigned_pages`, como as contas do Instagram em
  * `/me/assigned_instagram_accounts`.
  */
-export type InstagramLinkedPage = 'shared' | 'not_shared' | 'not_requested' | 'unknown';
 
 async function instagramGrantedScopes(token: string, appId: string, appSecret: string) {
   const url = new URL(instagramGraph + '/debug_token');

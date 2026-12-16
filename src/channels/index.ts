@@ -179,10 +179,8 @@ export {
   revealWhatsAppPin,
 } from './whatsapp/whatsapp-signup';
 export {
-  registrationPinBody,
-  whatsappDisconnectBody,
-  whatsappSignupBody,
-  whatsappSignupStartBody,
+  type WhatsAppSignupFailure,
+  whatsappConnectRoutes,
 } from './whatsapp/whatsapp-signup-contract';
 
 export type { MeetingOffer, ReplyRun } from './core/channel-reply-runs-repo';
@@ -229,7 +227,6 @@ export {
   hexBytes,
   InstagramSendError,
 } from './instagram/instagram';
-export type { InstagramLinkedPage } from './instagram/instagram';
 
 export type { InstagramAccount } from './instagram/instagram-accounts-repo';
 export {
@@ -262,8 +259,8 @@ export {
   startInstagramOAuthConnection,
   getInstagramConnectionState,
   disconnectInstagramConnection,
-  type StartInstagramOAuthResult,
 } from './instagram/instagram-connect-service';
+export { instagramConnectRoutes } from './instagram/instagram-connect-contract';
 
 export {
   BUSINESS_NOTICE_WINDOW_MS,

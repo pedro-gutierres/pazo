@@ -1,59 +1,59 @@
-import type { Env, Tenant } from '../shared/types';
-import { disconnectWhatsApp, sendWhatsAppReviewDemo, whatsAppReviewDemo } from '../channels';
-import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
-import { AppError } from '../shared/errors';
+import type { RequestPortalContext } from '../account';
 import {
-  registrationPinBody,
-  whatsappDisconnectBody,
-  whatsappSignupBody,
-  whatsappSignupStartBody,
-} from '../channels';
-import { requireBusiness } from '../app/workspace/workspace-session';
-import {
+  disconnectWhatsApp,
   finishWhatsAppSignup,
   pendingWhatsAppSignup,
+  processWhatsAppSyncRequests,
   revealWhatsAppPin,
+  sendWhatsAppReviewDemo,
   startWhatsAppSignup,
+  whatsappConnectRoutes,
+  whatsAppReviewDemo,
+  whatsappSyncStatus,
   WhatsAppSignupError,
+  type WhatsAppSignupFailure,
 } from '../channels';
-import { processWhatsAppSyncRequests, whatsappSyncStatus } from '../channels';
-import { requireActiveWorkspaceUser, buildWhatsAppConnectionStatus } from './workspace-common';
-import type { RequestPortalContext } from '../account';
+import { requireBusiness } from '../app/workspace/workspace-session';
+import { matchRoutePath } from '../shared/api-contract';
+import { AppError } from '../shared/errors';
+import { jsonResponse } from '../shared/http';
 import { logError } from '../shared/log';
+import type { Env, Tenant } from '../shared/types';
+import { requireWorkspaceManager } from './route-auth';
+import {
+  matchRoute,
+  readOptionalRouteBody,
+  readRouteBody,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
+import { buildWhatsAppConnectionStatus } from './workspace-common';
 
-const base = '/api/channels/whatsapp/';
-export const whatsappConnectActions = [
-  'status',
-  'embedded-signup/start',
-  'embedded-signup',
-  'registration-pin',
-  'disconnect',
-  'review-demo',
-] as const;
+const routes = whatsappConnectRoutes;
 
 export const isWhatsAppConnectPath = (pathname: string) =>
-  pathname.startsWith(base) &&
-  (whatsappConnectActions as readonly string[]).includes(pathname.slice(base.length));
+  Object.values(routes).some((route) => matchRoutePath(route.path, pathname));
+
 const noStore = { 'cache-control': 'no-store' };
-const bodyLimit = 16 * 1024;
 
 export async function handleWhatsAppConnectRoutes(
   request: Request,
   env: Env,
   url: URL,
-  isSecure: boolean,
   portal?: RequestPortalContext,
   ctx?: ExecutionContext,
 ): Promise<Response | null> {
-  if (!isWhatsAppConnectPath(url.pathname)) return null;
-  const action = url.pathname.slice(base.length);
-  if (request.method !== (action === 'status' ? 'GET' : 'POST')) {
-    return jsonResponse({ error: 'Método não permitido.' }, 405);
-  }
-  const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
-  if ('response' in check) return check.response;
-  const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
-  if (activePortal.kind !== 'main' && action !== 'status' && action !== 'disconnect') {
+  const unmatched = unmatchedRoute(routes, request, url);
+  if (unmatched) return unmatched;
+  const {
+    tenant,
+    user,
+    canManageWorkspace,
+    portal: activePortal,
+  } = await requireWorkspaceManager(request, env, portal);
+  const reading = matchRoute(routes.status, request, url);
+  const finishing = matchRoute(routes.finishSignup, request, url);
+  if (activePortal.kind !== 'main' && !reading && !matchRoute(routes.disconnect, request, url)) {
     return jsonResponse(
       {
         error: 'A conexão com a Meta e a consulta do PIN ficam no painel principal (pazo.dev).',
@@ -63,9 +63,8 @@ export async function handleWhatsAppConnectRoutes(
       noStore,
     );
   }
-  const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
   const reviewDemo =
-    activePortal.kind === 'main' && tenant.owner_user_id === dbUser.id
+    activePortal.kind === 'main' && tenant.owner_user_id === user.id
       ? whatsAppReviewDemo(env, tenant.id)
       : null;
 
@@ -76,11 +75,11 @@ export async function handleWhatsAppConnectRoutes(
       can_reveal_pin: Boolean(
         value.has_registration_pin &&
           activePortal.kind === 'main' &&
-          current.owner_user_id === dbUser.id,
+          current.owner_user_id === user.id,
       ),
       pending_signup_id:
         activePortal.kind === 'main' && value.embedded_signup.enabled
-          ? await pendingWhatsAppSignup(env, current.id, dbUser.id)
+          ? await pendingWhatsAppSignup(env, current.id, user.id)
           : null,
       sync:
         current.whatsapp?.connection_mode === 'coexistence'
@@ -90,8 +89,9 @@ export async function handleWhatsAppConnectRoutes(
   }
 
   try {
-    if (action === 'status') {
-      return jsonResponse(
+    if (reading) {
+      return routeResponse(
+        routes.status,
         {
           whatsapp: await status(tenant),
           canManageWorkspace,
@@ -102,17 +102,18 @@ export async function handleWhatsAppConnectRoutes(
         noStore,
       );
     }
-    if (action === 'review-demo') {
+    if (matchRoute(routes.reviewDemo, request, url)) {
       if (!reviewDemo) return jsonResponse({ error: 'Envio de teste indisponível.' }, 404, noStore);
       const result = await sendWhatsAppReviewDemo(env, reviewDemo);
-      if ('messageId' in result) return jsonResponse(result, 200, noStore);
+      if (result.messageId !== undefined)
+        return routeResponse(routes.reviewDemo, { messageId: result.messageId }, 200, noStore);
       return jsonResponse(
         { error: 'A Meta não confirmou o envio de teste.', code: result.code },
         502,
         noStore,
       );
     }
-    if (action === 'embedded-signup/start') {
+    if (matchRoute(routes.startSignup, request, url)) {
       if (!buildWhatsAppConnectionStatus(tenant, env, url.origin).embedded_signup.enabled) {
         return jsonResponse(
           { error: 'A conexão com a Meta está indisponível neste ambiente.' },
@@ -120,31 +121,33 @@ export async function handleWhatsAppConnectRoutes(
           noStore,
         );
       }
-      const startOptions = await readOptionalJsonBody(request, whatsappSignupStartBody, bodyLimit);
-      return jsonResponse(
-        { attempt_id: await startWhatsAppSignup(env, tenant, dbUser.id, startOptions) },
+      const startOptions = await readOptionalRouteBody(routes.startSignup, request);
+      return routeResponse(
+        routes.startSignup,
+        { attempt_id: await startWhatsAppSignup(env, tenant, user.id, startOptions) },
         201,
         noStore,
       );
     }
-    if (action === 'embedded-signup' || action === 'registration-pin') {
+    const revealing = matchRoute(routes.revealPin, request, url);
+    if (finishing || revealing) {
       if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) {
         return jsonResponse({ error: 'Envie os dados em JSON.' }, 415, noStore);
       }
-      if (action === 'registration-pin') {
-        const { currentPassword, channelAccountId } = await readJsonBody(
+      if (revealing) {
+        const { currentPassword, channelAccountId } = await readRouteBody(
+          routes.revealPin,
           request,
-          registrationPinBody,
-          bodyLimit,
         );
-        return jsonResponse(
-          { pin: await revealWhatsAppPin(env, tenant, dbUser, currentPassword, channelAccountId) },
+        return routeResponse(
+          routes.revealPin,
+          { pin: await revealWhatsAppPin(env, tenant, user, currentPassword, channelAccountId) },
           200,
           noStore,
         );
       }
-      const body = await readJsonBody(request, whatsappSignupBody, bodyLimit);
-      await finishWhatsAppSignup(env, tenant, dbUser.id, body);
+      const body = await readRouteBody(routes.finishSignup, request);
+      await finishWhatsAppSignup(env, tenant, user.id, body);
       const updated = await requireBusiness(env.DB, tenant.id);
       if (updated.whatsapp?.connection_mode === 'coexistence' && ctx) {
         ctx.waitUntil(
@@ -153,31 +156,33 @@ export async function handleWhatsAppConnectRoutes(
           ),
         );
       }
-      return jsonResponse({ success: true, whatsapp: await status(updated) }, 200, noStore);
-    }
-
-    const disconnectOptions = await readOptionalJsonBody(
-      request,
-      whatsappDisconnectBody,
-      bodyLimit,
-    );
-    await disconnectWhatsApp(env.DB, tenant.id, disconnectOptions);
-    const updated = await requireBusiness(env.DB, tenant.id);
-    return jsonResponse({ success: true, whatsapp: await status(updated) }, 200, noStore);
-  } catch (error) {
-    if (error instanceof WhatsAppSignupError) {
-      return jsonResponse(
-        {
-          error: error.message,
-          code: error.code,
-          pending_signup_id:
-            action === 'embedded-signup'
-              ? await pendingWhatsAppSignup(env, tenant.id, dbUser.id)
-              : undefined,
-        },
-        error.status,
+      return routeResponse(
+        routes.finishSignup,
+        { success: true, whatsapp: await status(updated) },
+        200,
         noStore,
       );
+    }
+
+    const disconnectOptions = await readOptionalRouteBody(routes.disconnect, request);
+    await disconnectWhatsApp(env.DB, tenant.id, disconnectOptions);
+    const updated = await requireBusiness(env.DB, tenant.id);
+    return routeResponse(
+      routes.disconnect,
+      { success: true, whatsapp: await status(updated) },
+      200,
+      noStore,
+    );
+  } catch (error) {
+    const pendingId = async () =>
+      finishing ? { pending_signup_id: await pendingWhatsAppSignup(env, tenant.id, user.id) } : {};
+    if (error instanceof WhatsAppSignupError) {
+      const failure: WhatsAppSignupFailure = {
+        error: error.message,
+        code: error.code,
+        ...(await pendingId()),
+      };
+      return jsonResponse(failure, error.status, noStore);
     }
     // Corpo malformado ou fora do formato: responde como as outras falhas, sem cache.
     if (error instanceof AppError)
@@ -190,18 +195,12 @@ export async function handleWhatsAppConnectRoutes(
       tenant_id: tenant.id,
       channel: 'whatsapp',
       error,
-      details: { action },
+      details: { path: url.pathname },
     });
-    return jsonResponse(
-      {
-        error: 'Não foi possível concluir a operação. Tente novamente.',
-        pending_signup_id:
-          action === 'embedded-signup'
-            ? await pendingWhatsAppSignup(env, tenant.id, dbUser.id)
-            : undefined,
-      },
-      503,
-      noStore,
-    );
+    const failure: WhatsAppSignupFailure = {
+      error: 'Não foi possível concluir a operação. Tente novamente.',
+      ...(await pendingId()),
+    };
+    return jsonResponse(failure, 503, noStore);
   }
 }

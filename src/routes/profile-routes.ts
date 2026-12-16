@@ -18,12 +18,9 @@ import {
   resetUserPassword,
   updateUserEmailAndBumpSession,
 } from '../account';
-import {
-  requireActiveWorkspaceUser,
-  serializeWorkspaceSummary,
-  buildWhatsAppConnectionStatus,
-} from './workspace-common';
+import { serializeWorkspaceSummary, buildWhatsAppConnectionStatus } from './workspace-common';
 import { logError } from '../shared/log';
+import { requireWorkspaceManager } from './route-auth';
 import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
 export async function handleProfileRoutes(
@@ -39,16 +36,17 @@ export async function handleProfileRoutes(
   // 1) DADOS CADASTRAIS E PERFIL DO NEGÓCIO
   if (url.pathname === profileRoutes.business.path) {
     if (matchRoute(profileRoutes.business, request, url)) {
-      const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
-      if ('response' in check) return check.response;
-      const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
-
-      const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
+      const {
+        tenant,
+        user,
+        canManageWorkspace,
+        portal: activePortal,
+      } = await requireWorkspaceManager(request, env, portal);
 
       const { canManageBilling: isOwner } = await workspacePermissions(
         env.DB,
         tenant,
-        dbUser.id,
+        user.id,
         activePortal,
       );
 
@@ -58,14 +56,12 @@ export async function handleProfileRoutes(
         canManageWorkspace,
         isOwner,
         workspaceSlug: tenant.slug || tenant.id,
-        userSlug: dbUser.slug || undefined,
+        userSlug: user.slug || undefined,
       });
     }
 
     if (matchRoute(profileRoutes.updateBusiness, request, url)) {
-      const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
-      if ('response' in check) return check.response;
-      const { dbUser } = check.auth;
+      const { tenant: current } = await requireWorkspaceManager(request, env, portal);
 
       const body = await readRouteBody(profileRoutes.updateBusiness, request);
       try {
@@ -87,7 +83,7 @@ export async function handleProfileRoutes(
           return jsonResponse({ error: 'E-mail administrativo inválido.' }, 400);
         }
 
-        const updated = await updateBusinessProfile(env.DB, dbUser.tenant_id, {
+        const updated = await updateBusinessProfile(env.DB, current.id, {
           name: body.name,
           legalName: body.legal_name,
           cnpj: body.cnpj,
@@ -100,7 +96,7 @@ export async function handleProfileRoutes(
           return jsonResponse({ error: 'Negócio não encontrado ou sem alterações.' }, 404);
         }
 
-        const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
+        const tenant = await requireBusiness(env.DB, current.id);
         return routeResponse(profileRoutes.updateBusiness, {
           success: true,
           business: serializeWorkspaceSummary(tenant),
@@ -108,7 +104,7 @@ export async function handleProfileRoutes(
       } catch (err) {
         if (err instanceof AppError) throw err;
         logError('API_ROUTE_FAILED', {
-          tenant_id: dbUser.tenant_id,
+          tenant_id: current.id,
           error: err,
           details: { method: 'PATCH', route: '/api/business/profile' },
         });

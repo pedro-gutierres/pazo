@@ -90,7 +90,7 @@ export {
   type SimulationBusiness,
 } from './simulation/simulation';
 export type { SimulationHooks } from './simulation/simulation-ai';
-export type { SimulationAction } from './simulation/simulation-contract';
+export { type SimulationAction, simulationRoute } from './simulation/simulation-contract';
 export { attendanceTestedSql, productRequestsSql } from './simulation/simulation-repo';
 export { readSimulationInput } from './simulation/simulation-upload';
 export {

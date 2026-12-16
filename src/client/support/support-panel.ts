@@ -2,7 +2,8 @@ import { dashboardMounts } from '../dashboard/mounts';
 import { effect, signal } from '@preact/signals';
 import { h } from 'preact';
 import { mountScreen } from '../components/mount';
-import { fetchSupport, SupportError, type SendAttempt } from './support-api';
+import { ApiError } from '../core/fetch';
+import { messageWasSaved, type SendAttempt, supportApi } from './support-api';
 import { dashboardContext } from '../core/context';
 import type {
   SupportConversation,
@@ -312,9 +313,7 @@ async function loadConversation(conversation: Conversation, before?: string) {
   conversation.loadError = false;
   refreshConversationView(conversation);
   try {
-    const params = new URLSearchParams({ threadId: id });
-    if (before) params.set('before', before);
-    const data = await fetchSupport<SupportConversation>('/api/support?' + params.toString());
+    const data = await supportApi.conversation(id, before);
     if (conversation === sending || data.threadId !== id) return;
     const anchored = Boolean(before && selected === conversation && !showingHistory && isOpen());
     const { transcript } = viewRefs;
@@ -331,7 +330,7 @@ async function loadConversation(conversation: Conversation, before?: string) {
     if (anchored) transcript.scrollTop = top + transcript.scrollHeight - height;
   } catch (error) {
     if (conversation === sending) return;
-    if (error instanceof SupportError && error.status === 404) {
+    if (error instanceof ApiError && error.status === 404) {
       if (!conversation.attempt && !(pending?.threadId === id && pending.until > Date.now())) {
         conversations.delete(id);
         if (selected === conversation) {
@@ -405,8 +404,7 @@ async function loadHistory(append = false, preservePages = false) {
   historyError = '';
   publish();
   try {
-    const suffix = append && beforeCursor ? '?before=' + encodeURIComponent(beforeCursor) : '';
-    const page = await fetchSupport<SupportHistory>('/api/support/conversations' + suffix);
+    const page = await supportApi.history((append && beforeCursor) || undefined);
     if (previousPage && (append || (preservePages && previousPage.conversations.length > 30))) {
       if (!append) page.before = previousPage.before;
       const entries = new Map<string, SupportSummary>(
@@ -453,23 +451,23 @@ async function send(conversation: Conversation, attempt: SendAttempt) {
   renderConversation();
 
   try {
-    const state = await fetchSupport<SupportConversation>('/api/support/chat', attempt);
+    const state = await supportApi.send(attempt);
     applyConversation(conversation, state);
     conversation.attempt = null;
   } catch (error) {
-    const saved = error instanceof SupportError && error.messageSaved;
+    const saved = messageWasSaved(error);
     conversation.optimistic = null;
     if (!saved && attempt.message !== undefined && !conversation.draft) {
       conversation.draft = attempt.message;
     }
     conversation.error = saved
       ? 'Sua mensagem ficou registrada. A IA está indisponível no momento.'
-      : error instanceof SupportError
+      : error instanceof ApiError
         ? error.message
         : 'Não foi possível concluir. Confira sua conexão e tente novamente.';
     if (
       saved ||
-      !(error instanceof SupportError) ||
+      !(error instanceof ApiError) ||
       error.code === 'REQUEST_PENDING' ||
       error.status === 409
     ) {

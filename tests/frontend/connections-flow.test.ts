@@ -36,7 +36,10 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
     };
     window.fetch = (async (path: string, init?: RequestInit) => {
       if (path === '/api/channels/instagram/status')
-        return Response.json({ instagram: { configured: false, status: 'disconnected' } });
+        return Response.json({
+          instagram: { configured: false, status: 'disconnected', logins: [] },
+          canConnectOAuth: true,
+        });
       if (path === '/api/workspace/webhooks') return Response.json({ webhooks: [] });
       if (path.endsWith('/status'))
         return Response.json({
@@ -97,7 +100,10 @@ test('O PIN do WhatsApp fica na janela que pediu a confirmação de senha', asyn
     });
     window.fetch = (async (path: string, options?: RequestInit) => {
       if (path === '/api/channels/instagram/status')
-        return window.Response.json({ instagram: { configured: false, status: 'disconnected' } });
+        return window.Response.json({
+          instagram: { configured: false, status: 'disconnected', logins: [] },
+          canConnectOAuth: true,
+        });
       if (path === '/api/workspace/webhooks') return window.Response.json({ webhooks: [] });
       if (path === '/api/channels/whatsapp/status') {
         return window.Response.json({
@@ -272,13 +278,19 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
           instagram: {
             configured: true,
             status: 'connected',
+            logins: ['facebook'],
             username: 'conta',
             display_name: 'Conta',
           },
+          canConnectOAuth: true,
         });
       if (path === '/api/workspace/webhooks') return window.Response.json({ webhooks: [] });
       assert.equal(path, '/api/channels/whatsapp/status');
-      return window.Response.json({ whatsapp: { configured: false }, canManageWorkspace: true });
+      return window.Response.json({
+        whatsapp: { configured: false },
+        canManageWorkspace: true,
+        canConnectOAuth: true,
+      });
     }) as any;
     clickChannel('instagram');
     await window.happyDOM.whenAsyncComplete();
@@ -336,7 +348,11 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
       },
     };
     window.fetch = (async () =>
-      window.Response.json({ whatsapp: baseWa, canManageWorkspace: true })) as any;
+      window.Response.json({
+        whatsapp: baseWa,
+        canManageWorkspace: true,
+        canConnectOAuth: true,
+      })) as any;
     await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Conectado · +55 11 98765-4321 · Negócio A');
     assert.equal(connectBtn.hidden, true);
@@ -346,6 +362,7 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
       window.Response.json({
         whatsapp: { ...baseWa, health_status: 'error' },
         canManageWorkspace: true,
+        canConnectOAuth: true,
       })) as any;
     await panelModule(window, 'channels/whatsapp-connect').loadBusinessSettingsView();
     assert.equal(statusEl.textContent, 'Reconexão necessária');

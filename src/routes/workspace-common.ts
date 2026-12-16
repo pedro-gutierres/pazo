@@ -1,38 +1,7 @@
 import type { WhatsAppConnectionStatus, Env, Tenant } from '../shared/types';
-import { jsonResponse } from '../shared/http';
-import { requireSession } from '../app/workspace/workspace-session';
-import type { RequestPortalContext } from '../account';
 import { whatsappSignupEnabled } from '../channels';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account';
-import type { BusinessRegistrationSummary, UserRecord } from '../account';
-
-export interface ActiveWorkspaceAuth {
-  dbUser: UserRecord;
-  canManageWorkspace: boolean;
-  portal: RequestPortalContext;
-}
-
-export async function requireActiveWorkspaceUser(
-  request: Request,
-  env: Env,
-  adminOnly: boolean,
-  _isSecure: boolean,
-  portal?: RequestPortalContext,
-): Promise<{ auth: ActiveWorkspaceAuth } | { response: Response }> {
-  const context = await requireSession(request, env, portal);
-  if (adminOnly && !context.canManageWorkspace) {
-    return {
-      response: jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403),
-    };
-  }
-  return {
-    auth: {
-      dbUser: { ...context.user, tenant_id: context.tenant.id },
-      canManageWorkspace: context.canManageWorkspace,
-      portal: context.portal,
-    },
-  };
-}
+import type { BusinessRegistrationSummary } from '../account';
 
 export function buildWhatsAppConnectionStatus(
   tenant: Tenant,

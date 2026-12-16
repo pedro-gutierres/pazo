@@ -1,33 +1,33 @@
-import * as v from 'valibot';
 import { authenticateAccount, isSuperAdminAuthorized, type RequestPortalContext } from '../account';
-import { authorizeWorkspace, requireSession } from '../app/workspace/workspace-session';
+import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import {
   completeInstagramOAuthCallback,
   consumeInstagramCallbackOAuthState,
   disconnectInstagramConnection,
   getInstagramConnectionState,
+  instagramConnectRoutes,
   startInstagramOAuthConnection,
 } from '../channels';
 import { connectionTab } from '../shared/dashboard-navigation';
-import { jsonResponse, readOptionalJsonBody, SECURITY_HEADERS } from '../shared/http';
+import { matchRoutePath } from '../shared/api-contract';
+import { AppError } from '../shared/errors';
+import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
 import type { Env } from '../shared/types';
+import { requireWorkspaceManager } from './route-auth';
+import {
+  matchRoute,
+  readOptionalRouteBody,
+  readRouteQuery,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
 
-const base = '/api/channels/instagram';
+const callbackPath = '/api/channels/instagram/callback';
+const isConnectPath = (pathname: string) =>
+  Object.values(instagramConnectRoutes).some((route) => matchRoutePath(route.path, pathname));
 const denied = () => jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
 
-const instagramDisconnectBody = v.strictObject({
-  channelAccountId: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1, 'Conexão inválida.'))),
-  expectedConnectionVersion: v.optional(
-    v.pipe(v.number(), v.integer(), v.minValue(0, 'Versão inválida.')),
-  ),
-});
-
-function parseOptionalInt(raw: string | null, min: number): number | undefined | 'invalid' {
-  if (raw === null || raw === '') return undefined;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < min) return 'invalid';
-  return parsed;
-}
+const noStore = { 'cache-control': 'no-store' };
 
 function callbackResult(
   origin: string,
@@ -100,79 +100,45 @@ export async function handleInstagramConnect(
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  if (
-    !['/connect/start', '/callback', '/status', '/disconnect'].some(
-      (path) => url.pathname === base + path,
-    )
-  )
-    return null;
-  const action = url.pathname.slice(base.length);
-  if (request.method !== (action === '/disconnect' ? 'POST' : 'GET')) {
-    return jsonResponse({ error: 'Método não permitido.' }, 405);
-  }
-  if (action === '/callback') return instagramCallback(request, env, url, portal);
+  if (url.pathname === callbackPath && request.method === 'GET')
+    return instagramCallback(request, env, url, portal);
+  // As conversas e os ajustes do Instagram moram no mesmo prefixo e seguem para as rotas deles.
+  if (!isConnectPath(url.pathname)) return null;
+  const unmatched = unmatchedRoute(instagramConnectRoutes, request, url);
+  if (unmatched) return unmatched;
 
-  const workspace = await requireSession(request, env, portal);
-  if (!workspace.canManageWorkspace) return denied();
-
+  const workspace = await requireWorkspaceManager(request, env, portal);
   const tenantId = workspace.tenant.id;
-  if (action === '/connect/start') {
-    if (workspace.portal.kind === 'team') {
-      return jsonResponse(
-        {
-          error:
-            'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).',
-          code: 'MAIN_DOMAIN_REQUIRED',
-        },
+  if (matchRoute(instagramConnectRoutes.start, request, url)) {
+    if (workspace.portal.kind === 'team')
+      throw new AppError(
         403,
+        'MAIN_DOMAIN_REQUIRED',
+        'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).',
       );
-    }
-    const rawIntent = url.searchParams.get('intent');
-    if (rawIntent !== null && rawIntent !== 'add' && rawIntent !== 'reconnect') {
-      return jsonResponse({ error: 'Ação de conexão inválida.' }, 400);
-    }
-    const channelAccountId = parseOptionalInt(url.searchParams.get('channelAccountId'), 1);
-    const expectedConnectionVersion = parseOptionalInt(
-      url.searchParams.get('expectedConnectionVersion'),
-      0,
-    );
-    if (channelAccountId === 'invalid' || expectedConnectionVersion === 'invalid') {
-      return jsonResponse({ error: 'Conexão inválida.' }, 400);
-    }
+    const query = readRouteQuery(instagramConnectRoutes.start, url);
     const started = await startInstagramOAuthConnection(env, {
+      ...query,
       origin: url.origin,
-      login: url.searchParams.get('login'),
       tenantId,
       userId: workspace.user.id,
-      intent: rawIntent ?? 'add',
-      channelAccountId,
-      expectedConnectionVersion,
     });
-    if (!started.ok) {
-      return jsonResponse(
-        started.code ? { error: started.error, code: started.code } : { error: started.error },
-        started.status,
-      );
-    }
-    return jsonResponse({ url: started.url }, 200, { 'cache-control': 'no-store' });
+    return routeResponse(instagramConnectRoutes.start, started, 200, noStore);
   }
 
   const canConnectOAuth = workspace.portal.kind === 'main';
-  if (action === '/disconnect') {
-    const body = await readOptionalJsonBody(request, instagramDisconnectBody, 16 * 1024);
-    const payload = await disconnectInstagramConnection(env, tenantId, canConnectOAuth, body);
-    return jsonResponse(payload, 200, { 'cache-control': 'no-store' });
+  if (matchRoute(instagramConnectRoutes.disconnect, request, url)) {
+    const body = await readOptionalRouteBody(instagramConnectRoutes.disconnect, request);
+    const state = await disconnectInstagramConnection(env, tenantId, canConnectOAuth, body);
+    return routeResponse(instagramConnectRoutes.disconnect, state, 200, noStore);
   }
-  const channelAccountId = parseOptionalInt(url.searchParams.get('channelAccountId'), 1);
-  if (channelAccountId === 'invalid') {
-    return jsonResponse({ error: 'Conexão inválida.' }, 400);
-  }
-  const payload = await getInstagramConnectionState(env, {
+  const query = readRouteQuery(instagramConnectRoutes.status, url);
+  const state = await getInstagramConnectionState(env, {
     tenantId,
     canConnectOAuth,
-    channelAccountId,
-    verifyWebhook: url.searchParams.get('verify_webhook') === '1',
-    verifyContact: url.searchParams.get('verify_contact'),
+    channelAccountId: query.channelAccountId,
+    verifyWebhook: query.verify_webhook === '1',
+    verifyContact: query.verify_contact,
   });
-  return jsonResponse(payload, 200, { 'cache-control': 'no-store' });
+  return routeResponse(instagramConnectRoutes.status, state, 200, noStore);
 }

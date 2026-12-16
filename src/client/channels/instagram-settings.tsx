@@ -1,7 +1,6 @@
+import type { InstagramLogin } from '../../channels/instagram/instagram-connect-contract';
 import { pz } from '../../shared/pz-classes';
 import { PazoIcon } from '../components/pazo-icon';
-
-export type InstagramLogin = 'instagram' | 'facebook';
 
 export type InstagramSettingsState = {
   status: string;

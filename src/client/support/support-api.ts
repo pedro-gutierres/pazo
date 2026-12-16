@@ -1,51 +1,46 @@
-import { apiFetch } from '../core/fetch';
+import type { AssistantFailure } from '../../shared/assistant-contract';
+import { type SupportChatInput, supportRoutes } from '../../support/support-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 
-export interface SendAttempt {
-  threadId: string;
-  requestId: string;
-  message?: string;
-  newThread?: boolean;
-}
+export type SendAttempt = Omit<SupportChatInput, 'screen'> & { threadId: string };
 
-export class SupportError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-    readonly messageSaved = false,
-  ) {
-    super(message);
-  }
-}
+const fallbackError = 'Não foi possível acessar a conversa.';
 
-export async function fetchSupport<T>(path: string, body?: SendAttempt): Promise<T> {
+async function withTimeout<T>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), body ? 45_000 : 10_000);
+  const timeout = setTimeout(() => controller.abort(), ms);
   try {
-    const response = await apiFetch(path, {
-      signal: controller.signal,
-      cache: 'no-store',
-      ...(body
-        ? {
-            method: 'POST',
-            keepalive: true,
-            headers: { 'content-type': 'application/json' },
-            // A tela aberta ajuda o suporte a orientar a partir de onde a pessoa está.
-            body: JSON.stringify({ ...body, screen: location.hash.slice(1) || 'overview' }),
-          }
-        : {}),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new SupportError(
-        data.error || 'Não foi possível acessar a conversa.',
-        response.status,
-        data.code,
-        data.messageSaved,
-      );
-    }
-    return data as T;
+    return await call(controller.signal);
   } finally {
     clearTimeout(timeout);
   }
 }
+
+export const supportApi = {
+  conversation: (threadId: string, before?: string) =>
+    withTimeout(10_000, (signal) =>
+      callApi(supportRoutes.conversation, { query: { threadId, before }, signal, fallbackError }),
+    ),
+
+  history: (before?: string) =>
+    withTimeout(10_000, (signal) =>
+      callApi(supportRoutes.history, { query: { before }, signal, fallbackError }),
+    ),
+
+  /** A tela aberta ajuda o suporte a orientar a partir de onde a pessoa está. */
+  send: (attempt: SendAttempt) =>
+    withTimeout(45_000, (signal) =>
+      callApi(supportRoutes.chat, {
+        body: { ...attempt, screen: location.hash.slice(1) || 'overview' },
+        signal,
+        keepalive: true,
+        fallbackError,
+      }),
+    ),
+};
+
+/** A IA falhou, mas a mensagem da pessoa já ficou guardada. */
+export const messageWasSaved = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.payload as AssistantFailure | null | undefined)?.messageSaved === true;

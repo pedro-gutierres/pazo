@@ -4,7 +4,12 @@ import { sidebarPage } from '../core/state';
 import { applyCommercialLocks, loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { runConfirmedAction } from '../ui/confirmation-ui';
-import { apiFetch } from '../core/fetch';
+import {
+  type WhatsAppSignupFailure,
+  whatsappConnectRoutes,
+} from '../../channels/whatsapp/whatsapp-signup-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import type { WhatsAppConnectionStatus } from '../../shared/types';
 
 let whatsappConnectionState: WhatsAppConnectionStatus | null = null;
@@ -54,21 +59,21 @@ function updateSettings(update: Partial<WhatsAppSettingsState>) {
 async function loadBusinessSettingsView() {
   updateSettings({ demoRecipientEnd: '' });
   try {
-    const res = await apiFetch('/api/channels/whatsapp/status');
-    if (res.status === 401) {
-      window.location.href = '/login';
-      return;
-    }
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Não foi possível consultar o WhatsApp.');
+    const data = await callApi(whatsappConnectRoutes.status, {
+      fallbackError: 'Não foi possível consultar o WhatsApp.',
+    });
     whatsappConnectionState = data.whatsapp;
-    canManageWorkspaceState = Boolean(data.canManageWorkspace);
-    canConnectOAuthState = data.canConnectOAuth !== false;
+    canManageWorkspaceState = data.canManageWorkspace;
+    canConnectOAuthState = data.canConnectOAuth;
     updateSettings({ demoRecipientEnd: data.reviewDemo?.recipientEnd || '' });
     statusError = false;
     esNotice = '';
     renderWhatsappSettingsCard();
   } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
     const message =
       error instanceof Error ? error.message : 'Não foi possível consultar o WhatsApp.';
     statusError = true;
@@ -158,9 +163,9 @@ function renderSyncStatus(wa: WhatsAppConnectionStatus) {
     syncTimer = setTimeout(async () => {
       if (sidebarPage.value?.view !== 'viewConnections' || esBusy) return;
       try {
-        const response = await apiFetch('/api/channels/whatsapp/status');
-        if (response.ok && whatsappConnectionState === wa && !esBusy) {
-          whatsappConnectionState = (await response.json()).whatsapp;
+        const { whatsapp } = await callApi(whatsappConnectRoutes.status);
+        if (whatsappConnectionState === wa && !esBusy) {
+          whatsappConnectionState = whatsapp;
           renderWhatsappSettingsCard();
         }
       } catch {
@@ -303,30 +308,26 @@ async function completeEmbeddedSignupExchange(
   esNotice = 'Concluindo conexão com a Meta…';
   renderWhatsappSettingsCard();
   try {
-    const res = await apiFetch('/api/channels/whatsapp/embedded-signup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ attempt_id: attemptId, code, ...session }),
+    const data = await callApi(whatsappConnectRoutes.finishSignup, {
+      body: { attempt_id: attemptId, code, ...session },
+      fallbackError: 'Não foi possível concluir a conexão.',
     });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      if (whatsappConnectionState)
-        whatsappConnectionState.pending_signup_id = data.pending_signup_id ?? null;
-      esNotice = data.error || 'Não foi possível concluir a conexão.';
-      showToast(esNotice, 'rose');
-      return;
-    }
-    if (data.whatsapp) {
-      whatsappConnectionState = data.whatsapp;
-      applyCommercialLocks();
-    }
+    whatsappConnectionState = data.whatsapp;
+    applyCommercialLocks();
     esNotice = 'WhatsApp conectado.';
     showToast(esNotice, 'emerald');
     await loadOnboarding();
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const failure = error.payload as WhatsAppSignupFailure | null;
+      if (whatsappConnectionState)
+        whatsappConnectionState.pending_signup_id = failure?.pending_signup_id ?? null;
+      esNotice = error.message;
+      showToast(esNotice, 'rose');
+      return;
+    }
     try {
-      const status = await apiFetch('/api/channels/whatsapp/status');
-      if (status.ok) whatsappConnectionState = (await status.json()).whatsapp;
+      whatsappConnectionState = (await callApi(whatsappConnectRoutes.status)).whatsapp;
     } catch {}
     esNotice = 'A conexão foi interrompida. Confira o status e tente novamente.';
     showToast(esNotice, 'rose');
@@ -370,26 +371,18 @@ async function launchMetaEmbeddedSignup(options?: WhatsAppConnectOptions) {
   esBusy = true;
   esNotice = 'Abrindo janela da Meta…';
   renderWhatsappSettingsCard();
-  const startInit: RequestInit = options?.intent
-    ? {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(options),
-      }
-    : { method: 'POST' };
   try {
-    const [response] = await Promise.all([
-      apiFetch('/api/channels/whatsapp/embedded-signup/start', startInit),
+    const [{ attempt_id: attemptId }] = await Promise.all([
+      callApi(whatsappConnectRoutes.startSignup, {
+        body: options?.intent ? options : undefined,
+        fallbackError: 'Não foi possível iniciar a conexão.',
+      }),
       ensureMetaSdkLoaded(es.app_id, es.graph_version).catch((error) => {
         esMetaSdkPromise = null;
         esInitializedAppId = null;
         throw error;
       }),
     ]);
-    const data = await response.json();
-    if (!response.ok || typeof data.attempt_id !== 'string')
-      throw new Error(data.error || 'Não foi possível iniciar a conexão.');
-    const attemptId = data.attempt_id;
     esAttemptId = attemptId;
     if (!window.FB) throw new Error('SDK da Meta indisponível no momento.');
     window.FB.login(
@@ -439,17 +432,16 @@ async function submitPinPassword(currentPassword: string) {
   const view = ++pinView;
   updateSettings({ pinPending: true, pinNotice: 'Verificando senha…' });
   try {
-    const response = await apiFetch('/api/channels/whatsapp/registration-pin', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ currentPassword }),
-    });
-    const data = await response.json();
+    const { pin } = await callApi(whatsappConnectRoutes.revealPin, { body: { currentPassword } });
+    if (view === pinView) updateSettings({ pinNotice: 'PIN do WhatsApp · ' + pin });
+  } catch (error) {
     if (view === pinView)
-      updateSettings({ pinNotice: response.ok ? 'PIN do WhatsApp · ' + data.pin : data.error });
-  } catch {
-    if (view === pinView)
-      updateSettings({ pinNotice: 'Não foi possível consultar o PIN. Tente novamente.' });
+      updateSettings({
+        pinNotice:
+          error instanceof ApiError
+            ? error.message
+            : 'Não foi possível consultar o PIN. Tente novamente.',
+      });
   } finally {
     if (view === pinView) updateSettings({ pinPending: false });
   }
@@ -477,32 +469,23 @@ async function handleDisconnectWhatsApp(
       esBusy = true;
       renderWhatsappSettingsCard();
       try {
-        const res = await apiFetch('/api/channels/whatsapp/disconnect', {
-          method: 'POST',
-          ...(target
-            ? {
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                  channelAccountId: target.channelAccountId,
-                  expectedConnectionVersion: target.expectedConnectionVersion,
-                }),
-              }
-            : {}),
+        const data = await callApi(whatsappConnectRoutes.disconnect, {
+          body: target && {
+            channelAccountId: target.channelAccountId,
+            expectedConnectionVersion: target.expectedConnectionVersion,
+          },
+          fallbackError: 'Erro ao desconectar WhatsApp.',
         });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-          showToast(data.error || 'Erro ao desconectar WhatsApp.', 'rose');
-          return;
-        }
-        if (data.whatsapp) {
-          whatsappConnectionState = data.whatsapp;
-          applyCommercialLocks();
-        }
+        whatsappConnectionState = data.whatsapp;
+        applyCommercialLocks();
         esNotice = 'WhatsApp desconectado.';
         showToast(esNotice, 'emerald');
         await loadOnboarding();
-      } catch {
-        showToast('Erro de conexão ao desconectar.', 'rose');
+      } catch (error) {
+        showToast(
+          error instanceof ApiError ? error.message : 'Erro de conexão ao desconectar.',
+          'rose',
+        );
       } finally {
         esBusy = false;
         renderWhatsappSettingsCard();
@@ -515,18 +498,20 @@ async function sendReviewDemo() {
   if (settings.value.demoPending) return;
   updateSettings({ demoPending: true, demoResult: 'Enviando mensagem de teste…' });
   try {
-    const response = await apiFetch('/api/channels/whatsapp/review-demo', { method: 'POST' });
-    const data = await response.json();
-    const demoResult =
-      response.ok && data.messageId
-        ? 'Envio aceito pela Meta. Confira a entrega no histórico. ID da mensagem: ' +
-          data.messageId
-        : (data.error || 'Não foi possível confirmar o envio.') +
-          (Number.isInteger(data.code) ? ' Código da Meta: ' + data.code + '.' : '');
-    updateSettings({ demoResult });
-  } catch {
+    const { messageId } = await callApi(whatsappConnectRoutes.reviewDemo, {
+      fallbackError: 'Não foi possível confirmar o envio.',
+    });
     updateSettings({
-      demoResult: 'Não foi possível confirmar o envio. Tente novamente em instantes.',
+      demoResult:
+        'Envio aceito pela Meta. Confira a entrega no histórico. ID da mensagem: ' + messageId,
+    });
+  } catch (error) {
+    const refused = error instanceof ApiError ? error : null;
+    const metaCode = (refused?.payload as { code?: unknown } | null | undefined)?.code;
+    updateSettings({
+      demoResult: refused
+        ? refused.message + (Number.isInteger(metaCode) ? ` Código da Meta: ${metaCode}.` : '')
+        : 'Não foi possível confirmar o envio. Tente novamente em instantes.',
     });
   } finally {
     updateSettings({ demoPending: false });

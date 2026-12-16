@@ -1,3 +1,4 @@
+import type { InstagramLogin } from '../../channels/instagram/instagram-connect-contract';
 import type { ManagedConnection } from '../../channels/core/connection-contract';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trackingWebhookEvents } from '../../crm/tracking-contract';
@@ -10,11 +11,7 @@ import { ConnectionsListPanel, type ConnectionsListActions } from './connections
 import type { ConnectionsWebhooksState, WebhookEditorState } from './connections-webhooks';
 import { IntegrationsCards } from './integrations-cards';
 import type { IntegrationsActions, IntegrationsState } from './integrations-panel';
-import {
-  InstagramSettings,
-  type InstagramLogin,
-  type InstagramSettingsState,
-} from './instagram-settings';
+import { InstagramSettings, type InstagramSettingsState } from './instagram-settings';
 import { WhatsAppSettings, type WhatsAppSettingsState } from './whatsapp-settings';
 import type { WhatsAppConnectOptions, WhatsAppDisconnectTarget } from './whatsapp-connect';
 import type { InstagramConnectOptions, InstagramDisconnectTarget } from './instagram-connect';

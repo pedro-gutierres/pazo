@@ -164,7 +164,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     '/api/channels/whatsapp/conversations': { conversations: [] },
     '/api/channels/whatsapp/status': { whatsapp, canManageWorkspace: true },
     '/api/channels/instagram/status': {
-      instagram: { configured: false, status: 'disconnected' },
+      instagram: { configured: false, status: 'disconnected', logins: [] },
     },
     '/api/workspace/webhooks': { webhooks: [] },
     '/api/time': { server_time: Date.now() },
