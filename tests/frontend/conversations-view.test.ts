@@ -9,6 +9,7 @@ import {
 } from '../../src/client/chat/chat-screen';
 import { ConversationList } from '../../src/client/chat/conversation-list-view';
 import { MessageLog, type MessageLogState } from '../../src/client/chat/message-log';
+import { buildMessageLogItems } from '../../src/client/chat/messages';
 import { preactDom } from '../helpers/preact-dom';
 
 function recorder<T extends object>() {
@@ -98,6 +99,18 @@ test('Lista vazia, carregando e com erro mostra a mensagem certa', () => {
   } finally {
     dom.cleanup();
   }
+});
+
+test('Resposta enviada pelo celular aparece como da equipe, não da IA', () => {
+  const sent = { direction: 'out', channel: 'instagram', created_at: '2026-12-16 12:00:00' };
+  const authors = buildMessageLogItems([
+    { ...sent, id: 1, body: 'Pelo celular', status: 'sent', message_origin: 'business_app' },
+    { ...sent, id: 2, body: 'Da IA', status: 'sent', message_origin: 'live' },
+    { ...sent, id: 3, body: 'Pelo painel', status: 'human', message_origin: 'live' },
+  ] as Parameters<typeof buildMessageLogItems>[0]).flatMap((item) =>
+    item.kind === 'message' ? [item.message.author] : [],
+  );
+  assert.deepEqual(authors, ['human', 'ai', 'human']);
 });
 
 test('Histórico separa os dias, identifica a IA e mostra as mídias', () => {

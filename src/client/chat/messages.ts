@@ -97,6 +97,11 @@ function contentOf(m: ChatMessage): MessageContent {
   return { type: 'text', text: body };
 }
 
+function authorOf(m: ChatMessage) {
+  if (m.direction === 'in') return 'customer';
+  return m.status === 'human' || m.message_origin === 'business_app' ? 'human' : 'ai';
+}
+
 function deliveryOf(m: ChatMessage) {
   if (m.direction === 'in') return undefined;
   if (m.message_origin === 'business_app') return 'Enviada pelo celular';
@@ -116,7 +121,7 @@ export function buildMessageLogItems(msgs: ChatMessage[]): LogItem[] {
     }
     const message: LogMessage = {
       id: m.id,
-      author: m.direction === 'in' ? 'customer' : m.status === 'human' ? 'human' : 'ai',
+      author: authorOf(m),
       time: formatMessageTime(m.created_at),
       delivery: deliveryOf(m),
       content: contentOf(m),
