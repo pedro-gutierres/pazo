@@ -1,10 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { ApiError, apiFetch, apiJson } from '../core/fetch';
-import {
-  slugifyTeamName,
-  type TeamDetailsResponse,
-  type TeamSlugAvailabilityResponse,
-} from '../../account/team-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
+import { slugifyTeamName, teamRoutes, type TeamDetailsResponse } from '../../account/team-contract';
 import { h } from 'preact';
 import { mountScreen } from '../components';
 import { TeamScreen, type Access, type InviteDraft } from './team-screen';
@@ -127,11 +124,9 @@ async function loadTeamView(options?: unknown) {
       : '';
   preselectedWorkspaceId = optBusiness || params.get('negocio') || undefined;
   try {
-    teamState = await apiJson<TeamDetailsResponse>(
-      '/api/team',
-      undefined,
-      'Não foi possível carregar os dados da equipe.',
-    );
+    teamState = await callApi(teamRoutes.details, {
+      fallbackError: 'Não foi possível carregar os dados da equipe.',
+    });
     slugEditedManually = Boolean(teamState.team);
     portalName = teamState.team?.name || '';
     portalSlug = teamState.team?.slug || '';
@@ -171,9 +166,7 @@ function scheduleSlugCheck(slug: string) {
   setSlugStatus('Verificando disponibilidade…', 'neutral');
   slugCheckTimer = setTimeout(async () => {
     try {
-      const data = await apiJson<TeamSlugAvailabilityResponse>(
-        '/api/team/slug-check?slug=' + encodeURIComponent(clean),
-      );
+      const data = await callApi(teamRoutes.checkSlug, { query: { slug: clean } });
       const currentInput = portalSlug.trim().toLowerCase();
       if (currentInput !== clean) return;
       if (data.available) {
@@ -194,13 +187,10 @@ async function submitTeamPortal(name: string, slug: string, confirmSlugChange: b
   busy.portal = true;
   draw();
   try {
-    const res = await apiFetch('/api/team', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name, slug, confirmSlugChange }),
+    const data = await callApi(teamRoutes.savePortal, {
+      body: { name, slug, confirmSlugChange },
+      fallbackError: 'Não foi possível salvar o portal da equipe.',
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Não foi possível salvar o portal da equipe.');
     showToast(
       data.created ? 'Portal da equipe criado!' : 'Portal da equipe atualizado.',
       'emerald',
@@ -274,21 +264,12 @@ async function submitTeamInvite(draft: InviteDraft): Promise<boolean> {
   draw();
 
   try {
-    const res = await apiFetch('/api/team/invites', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        email,
-        role,
-        all_workspaces: allWorkspaces,
-        workspace_ids: workspaceIds,
-      }),
+    const data = await callApi(teamRoutes.createInvite, {
+      body: { name, email, role, all_workspaces: allWorkspaces, workspace_ids: workspaceIds },
+      fallbackError: 'Não foi possível enviar o convite.',
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Não foi possível enviar o convite.');
 
-    if (data.inviteUrl) showGeneratedInviteBanner(email, data.inviteUrl, Boolean(data.emailSent));
+    showGeneratedInviteBanner(email, data.inviteUrl, data.emailSent);
     showToast(
       data.emailSent ? 'Convite enviado por e-mail!' : 'Convite gerado com sucesso!',
       'emerald',
@@ -334,14 +315,11 @@ async function handleSendTeamInvite(draft: InviteDraft) {
 
 async function handleResendTeamInvite(inviteId: string) {
   try {
-    const res = await apiFetch('/api/team/invites/' + encodeURIComponent(inviteId) + '/resend', {
-      method: 'POST',
+    const data = await callApi(teamRoutes.resendInvite, {
+      params: { inviteId },
+      fallbackError: 'Não foi possível reenviar o convite.',
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Não foi possível reenviar o convite.');
-    if (data.inviteUrl && data.invite?.email) {
-      showGeneratedInviteBanner(data.invite.email, data.inviteUrl, Boolean(data.emailSent));
-    }
+    showGeneratedInviteBanner(data.invite.email, data.inviteUrl, data.emailSent);
     showToast('Novo link de convite gerado e reenviado.', 'emerald');
     await loadTeamView();
   } catch (err) {
@@ -359,11 +337,10 @@ async function handleCancelTeamInvite(inviteId: string) {
     },
     async () => {
       try {
-        const res = await apiFetch('/api/team/invites/' + encodeURIComponent(inviteId), {
-          method: 'DELETE',
+        await callApi(teamRoutes.cancelInvite, {
+          params: { inviteId },
+          fallbackError: 'Erro ao cancelar convite.',
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erro ao cancelar convite.');
         showToast('Convite cancelado.', 'emerald');
         await loadTeamView();
         void loadSidebarWorkspaces();
@@ -382,13 +359,11 @@ async function submitTeamMemberEdit(memberId: string, access: Access) {
   draw();
 
   try {
-    const res = await apiFetch('/api/team/members/' + encodeURIComponent(memberId), {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ role, all_workspaces: allWorkspaces, workspace_ids: workspaceIds }),
+    await callApi(teamRoutes.updateMember, {
+      params: { memberId },
+      body: { role, all_workspaces: allWorkspaces, workspace_ids: workspaceIds },
+      fallbackError: 'Não foi possível atualizar o membro.',
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Não foi possível atualizar o membro.');
     editing = undefined;
     showToast('Permissões do membro atualizadas.', 'emerald');
     await loadTeamView();
@@ -438,11 +413,10 @@ async function handleRevokeTeamMember(memberId: string) {
     },
     async () => {
       try {
-        const res = await apiFetch('/api/team/members/' + encodeURIComponent(memberId), {
-          method: 'DELETE',
+        await callApi(teamRoutes.revokeMember, {
+          params: { memberId },
+          fallbackError: 'Não foi possível revogar o acesso.',
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Não foi possível revogar o acesso.');
         showToast('Acesso revogado imediatamente.', 'emerald');
         await loadTeamView();
         void loadSidebarWorkspaces();

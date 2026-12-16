@@ -6,6 +6,7 @@ import {
   buildWorkspaceAccessSummary,
   type TeamInviteAcceptInput,
   type TeamInviteAuthorizedWorkspace,
+  type TeamInviteInspection,
   type TeamInviteInput,
 } from './team-contract';
 import { teamPortalOrigin } from './portal-host';
@@ -61,7 +62,7 @@ export async function createTeamInvite(
     throw new TeamError('Você já é o titular desta conta.', 400);
   }
 
-  const role = body.role === 'admin' || body.role === 'member' ? body.role : null;
+  const role: TeamRole | null = body.role === 'admin' || body.role === 'member' ? body.role : null;
   if (!role) {
     throw new TeamError('Escolha o papel do membro: Atendente ou Gestor.', 400);
   }
@@ -239,7 +240,11 @@ export async function cancelTeamInvite(
   if (!res.meta.changes) throw new TeamError('Convite não encontrado.', 404);
 }
 
-export async function inspectTeamInvite(db: D1Database, team: AccountTeamRecord, rawToken: string) {
+export async function inspectTeamInvite(
+  db: D1Database,
+  team: AccountTeamRecord,
+  rawToken: string,
+): Promise<TeamInviteInspection> {
   const cleanToken = rawToken.trim();
   if (!cleanToken || cleanToken.length > 200) {
     return { valid: false as const, reason: 'not_found' as const };

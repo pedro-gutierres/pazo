@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../shared/api-contract';
 import type { PresetId } from '../shared/business-presets';
 import type {
   AccountTeamRecord,
@@ -106,3 +107,100 @@ export interface TeamSlugAvailabilityResponse {
   slug: string;
   error?: string;
 }
+
+export interface TeamPortalResponse {
+  success: true;
+  team: AccountTeamRecord;
+  portalUrl: string;
+  created: boolean;
+  slugChanged: boolean;
+}
+
+export interface TeamInviteSentResponse {
+  success: true;
+  invite: TeamInviteSummary & { expired?: boolean };
+  inviteUrl: string;
+  emailSent: boolean;
+}
+
+/** O que a página do convite mostra. Convite que não vale mais responde 404 com o motivo. */
+export type TeamInviteInspection =
+  | { valid: false; reason: 'not_found' | 'expired' | 'scope_empty' }
+  | {
+      valid: true;
+      teamName: string;
+      teamSlug: string;
+      inviterName: string;
+      hasExistingAccount: boolean;
+      invite: {
+        name: string;
+        email: string;
+        role: TeamRole;
+        roleLabel: string;
+        all_workspaces: boolean;
+        workspaces: TeamInviteAuthorizedWorkspace[];
+        expires_at: string;
+      };
+    };
+
+export const teamRoutes = {
+  details: defineRoute({
+    method: 'GET',
+    path: '/api/team',
+    response: responseOf<TeamDetailsResponse>(),
+  }),
+  savePortal: defineRoute({
+    method: 'PUT',
+    path: '/api/team',
+    body: teamPortalBody,
+    response: responseOf<TeamPortalResponse>(),
+  }),
+  checkSlug: defineRoute({
+    method: 'GET',
+    path: '/api/team/slug-check',
+    query: v.object({ slug: optionalText }),
+    response: responseOf<TeamSlugAvailabilityResponse>(),
+  }),
+  createInvite: defineRoute({
+    method: 'POST',
+    path: '/api/team/invites',
+    body: teamInviteBody,
+    response: responseOf<TeamInviteSentResponse>(),
+  }),
+  resendInvite: defineRoute({
+    method: 'POST',
+    path: '/api/team/invites/:inviteId/resend',
+    response: responseOf<TeamInviteSentResponse>(),
+  }),
+  cancelInvite: defineRoute({
+    method: 'DELETE',
+    path: '/api/team/invites/:inviteId',
+    response: responseOf<{ success: true }>(),
+  }),
+  updateMember: defineRoute({
+    method: 'PATCH',
+    path: '/api/team/members/:memberId',
+    body: teamMemberBody,
+    response: responseOf<{ success: true }>(),
+  }),
+  revokeMember: defineRoute({
+    method: 'DELETE',
+    path: '/api/team/members/:memberId',
+    response: responseOf<{ success: true }>(),
+  }),
+};
+
+/** Convite aberto pela pessoa convidada, só no endereço da equipe. */
+export const teamInviteRoutes = {
+  inspect: defineRoute({
+    method: 'GET',
+    path: '/api/team/invite/:token',
+    response: responseOf<TeamInviteInspection>(),
+  }),
+  accept: defineRoute({
+    method: 'POST',
+    path: '/api/team/invite/:token/accept',
+    body: teamInviteAcceptBody,
+    response: responseOf<{ success: true; redirect: string }>(),
+  }),
+};

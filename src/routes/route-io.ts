@@ -63,3 +63,21 @@ export function routeResponse<R extends ApiRoute>(
 ): Response {
   return jsonResponse(data, status, headers);
 }
+
+/**
+ * Pedido fora das rotas do grupo: 405 quando o endereço existe com outro método, 404 quando não
+ * existe. Devolve `null` quando alguma rota atende.
+ */
+export function unmatchedRoute(
+  routes: Record<string, ApiRoute>,
+  request: Request,
+  url: URL,
+): Response | null {
+  const sameAddress = Object.values(routes).filter((route) =>
+    matchRoutePath(route.path, url.pathname),
+  );
+  if (sameAddress.some((route) => route.method === request.method)) return null;
+  return sameAddress.length
+    ? jsonResponse({ error: 'Método não permitido.' }, 405)
+    : jsonResponse({ error: 'Rota não encontrada.' }, 404);
+}

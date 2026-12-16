@@ -139,14 +139,7 @@ export {
   teamMemberHasWorkspaceSql,
 } from './team-access';
 export { TeamError } from './team-common';
-export {
-  teamInviteAcceptBody,
-  teamInviteBody,
-  teamMemberBody,
-  teamPortalBody,
-  type TeamDetailsResponse,
-  type TeamSlugAvailabilityResponse,
-} from './team-contract';
+export { teamInviteRoutes, teamRoutes } from './team-contract';
 export {
   acceptTeamInvite,
   cancelTeamInvite,
