@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as v from 'valibot';
+import { defineRoute, matchRoutePath, responseOf, routeUrl } from '../../src/shared/api-contract';
+import {
+  matchRoute,
+  readRouteBody,
+  readRouteQuery,
+  routeResponse,
+} from '../../src/routes/route-io';
+
+const item = defineRoute({
+  method: 'PATCH',
+  path: '/api/shelf/:shelfId/items/:itemId',
+  query: v.object({ notify: v.optional(v.picklist(['yes', 'no'])), q: v.optional(v.string()) }),
+  body: v.object({ name: v.string() }),
+  bodyLimit: 64,
+  response: responseOf<{ ok: boolean }>(),
+});
+const shelf = defineRoute({
+  method: 'GET',
+  path: '/api/shelf',
+  response: responseOf<{ ok: boolean }>(),
+});
+
+const request = (method: string, path: string, body?: string) =>
+  new Request('https://pazo.dev' + path, { method, body });
+
+test('O endereço sai do contrato com os valores escapados e sem parâmetro vazio', () => {
+  assert.equal(
+    routeUrl(item, {
+      params: { shelfId: 'a/b', itemId: 7 },
+      query: { notify: 'yes', q: 'pão & café' },
+    }),
+    '/api/shelf/a%2Fb/items/7?notify=yes&q=p%C3%A3o+%26+caf%C3%A9',
+  );
+  assert.equal(
+    routeUrl(item, { params: { shelfId: 'a', itemId: 'b' }, query: { q: undefined } }),
+    '/api/shelf/a/items/b',
+  );
+  assert.equal(routeUrl(shelf), '/api/shelf');
+});
+
+test('O caminho recebido devolve os parâmetros e recusa o que não é da rota', () => {
+  assert.deepEqual(matchRoutePath(item.path, '/api/shelf/a%2Fb/items/7'), {
+    shelfId: 'a/b',
+    itemId: '7',
+  });
+  assert.deepEqual(matchRoutePath(shelf.path, '/api/shelf'), {});
+  for (const path of [
+    '/api/shelf/a/items',
+    '/api/shelf/a/items/',
+    '/api/shelf/a/items/7/x',
+    '/api/shelf/a/other/7',
+    '/api/shelf/%E0%A4%A/items/7',
+  ])
+    assert.equal(matchRoutePath(item.path, path), null, path);
+});
+
+test('A rota só atende o método do contrato', () => {
+  const url = new URL('https://pazo.dev/api/shelf');
+  assert.deepEqual(matchRoute(shelf, request('GET', '/api/shelf'), url), {});
+  assert.equal(matchRoute(shelf, request('POST', '/api/shelf', '{}'), url), null);
+});
+
+test('A consulta vale pelo contrato: primeiro valor, extras ignorados e erro com o campo', () => {
+  const read = (search: string) => readRouteQuery(item, new URL('https://pazo.dev/x' + search));
+  assert.deepEqual(read('?notify=yes&notify=no&other=1'), { notify: 'yes' });
+  assert.deepEqual(read(''), {});
+  assert.throws(() => read('?notify=talvez'), {
+    status: 400,
+    code: 'INVALID_QUERY',
+    message: 'Confira o campo “notify”.',
+  });
+});
+
+test('O corpo é lido com o esquema e o limite do contrato', async () => {
+  const read = (body: string) => readRouteBody(item, request('PATCH', '/x', body));
+  assert.deepEqual(await read('{"name":"Pão","extra":1}'), { name: 'Pão' });
+  await assert.rejects(read('{"name":1}'), { status: 400, code: 'INVALID_BODY' });
+  await assert.rejects(read(`{"name":"${'x'.repeat(64)}"}`), {
+    status: 413,
+    code: 'BODY_TOO_LARGE',
+  });
+});
+
+test('A resposta leva o JSON, o status e os cabeçalhos pedidos', async () => {
+  const response = routeResponse(shelf, { ok: true }, 201, { 'Cache-Control': 'no-store' });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(await response.json(), { ok: true });
+});
