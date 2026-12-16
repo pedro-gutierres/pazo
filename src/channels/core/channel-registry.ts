@@ -9,6 +9,10 @@ export interface ChannelCapabilities {
   readonly supportsFollowupCadence: boolean;
   readonly supportsContactDirectory: boolean;
   readonly supportsVoiceOutbound: boolean;
+  /** Só funciona com a chave da própria conta; sem ela, a conexão não vale. */
+  readonly requiresAccountToken: boolean;
+  /** A conta aparece pelo @ dela, não pelo número. */
+  readonly labeledByUsername: boolean;
 }
 
 const registry: Record<SupportedChannel, ChannelCapabilities> = {
@@ -20,6 +24,8 @@ const registry: Record<SupportedChannel, ChannelCapabilities> = {
     supportsFollowupCadence: true,
     supportsContactDirectory: true,
     supportsVoiceOutbound: true,
+    requiresAccountToken: false,
+    labeledByUsername: false,
   },
   instagram: {
     channel: 'instagram',
@@ -29,6 +35,8 @@ const registry: Record<SupportedChannel, ChannelCapabilities> = {
     supportsFollowupCadence: false,
     supportsContactDirectory: false,
     supportsVoiceOutbound: false,
+    requiresAccountToken: true,
+    labeledByUsername: true,
   },
 };
 

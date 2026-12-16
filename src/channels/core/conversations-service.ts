@@ -5,7 +5,7 @@ import { AppError } from '../../shared/errors';
 import { parseMultipartBytes, readBounded } from '../../shared/http';
 import { logWarn } from '../../shared/log';
 import type { Env } from '../../shared/types';
-import { instagramMediaLimit } from '../instagram/instagram';
+import { channelMediaLimit } from '../../shared/media';
 import { connectedInstagramForConversation } from '../instagram/instagram-accounts-repo';
 import { sendInstagramFromChat } from '../instagram/instagram-outbound';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
@@ -316,7 +316,7 @@ export function sendInstagramConversationMedia(
   body: ReadableStream<Uint8Array> | null,
 ): Promise<ConversationServiceResult<ManualSendResult>> {
   return runInstagramConversationSend(env, tenantId, conversation, async () => {
-    const bytes = await readBounded(body, instagramMediaLimit('audio') + 64 * 1024);
+    const bytes = await readBounded(body, channelMediaLimit('audio') + 64 * 1024);
     const form = await parseMultipartBytes(bytes, contentType);
     const file = form.get('file');
     if (!file || typeof file === 'string' || form.getAll('file').length !== 1) {

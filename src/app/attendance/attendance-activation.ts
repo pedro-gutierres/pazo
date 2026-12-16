@@ -8,9 +8,11 @@ import {
 } from '../../attendance';
 import { catalogSelection } from '../../catalog';
 import {
+  instagramAccountFrom,
   loadConnection,
   type ResolvedChannelConnection,
   type SupportedChannel,
+  whatsappAccountFrom,
 } from '../../channels';
 import { ruleReference } from '../../rules';
 import { AppError } from '../../shared/errors';
@@ -27,47 +29,43 @@ import { commercialAccess } from '../workspace/workspace-readiness';
 const noStore = { 'cache-control': 'no-store' };
 
 function resolvedConnectionSnapshot(conn: ResolvedChannelConnection): unknown[] {
-  if (conn.channel === 'whatsapp') {
-    const wa = conn.whatsapp;
+  const { account } = conn;
+  const wa = whatsappAccountFrom(conn);
+  if (wa) {
     return [
       wa.account_id,
       wa.generation,
       wa.access_token_enc,
       wa.ai_version,
-      conn.storedLabel.username,
-      conn.storedLabel.displayName,
+      account.username,
+      account.display_name,
       wa.diagnosed_at,
       wa.health_status,
       wa.waba_id,
-      conn.storedLabel.metadataJson,
+      account.metadata_json,
     ];
   }
-  const ig = conn.instagram;
   return [
-    ig.id,
-    ig.connection_version,
-    ig.access_token_enc,
-    ig.ai_version,
-    ig.username,
-    ig.display_name,
+    account.id,
+    account.connection_version,
+    account.access_token_enc,
+    account.ai_version,
+    account.username,
+    account.display_name,
     null,
     'unknown',
     null,
-    ig.metadata_json,
+    account.metadata_json,
   ];
 }
 
 function connectionLabel(conn: ResolvedChannelConnection): string {
-  if (conn.channel === 'whatsapp') {
-    return (
-      conn.whatsapp.display_phone ||
-      conn.whatsapp.verified_name ||
-      'Número ' + conn.whatsapp.phone_number_id
-    );
-  }
-  return conn.instagram.username
-    ? '@' + conn.instagram.username
-    : conn.instagram.display_name || 'Conta ' + conn.instagram.external_account_id;
+  const { account } = conn;
+  const wa = whatsappAccountFrom(conn);
+  if (wa) return wa.display_phone || wa.verified_name || 'Número ' + wa.phone_number_id;
+  return account.username
+    ? '@' + account.username
+    : account.display_name || 'Conta ' + account.external_account_id;
 }
 
 async function reviewId(
@@ -146,9 +144,9 @@ export async function reviewAccountActivation(
     tenant,
     Date.now(),
     conn.channel,
-    conn.instagram,
+    instagramAccountFrom(conn),
     effective.rule,
-    conn.whatsapp,
+    whatsappAccountFrom(conn),
   );
   if (
     !access.can_prepare ||
@@ -254,9 +252,9 @@ export async function toggleAccountActivation(
     tenant,
     Date.now(),
     conn.channel,
-    conn.instagram,
+    instagramAccountFrom(conn),
     effective.rule,
-    conn.whatsapp,
+    whatsappAccountFrom(conn),
   );
   if (
     !access.can_prepare ||

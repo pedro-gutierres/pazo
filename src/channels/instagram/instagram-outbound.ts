@@ -1,9 +1,9 @@
+import { channelMediaLimit } from '../../shared/media';
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { AppError } from '../../shared/errors';
 import { instagramTransport } from '../core/transport';
 import {
   InstagramSendError,
-  instagramMediaLimit,
   instagramMediaType,
   instagramMediaUrl,
   instagramWindowMs,
@@ -44,7 +44,7 @@ function outboundMediaType(mime: string) {
 
 async function validateFile(file: File) {
   const type = outboundMediaType(file.type);
-  if (!type || !file.size || file.size > instagramMediaLimit(type)) {
+  if (!type || !file.size || file.size > channelMediaLimit(type)) {
     throw new InstagramManualError(
       'Envie uma foto JPEG/PNG de até 5 MB ou um áudio AAC/M4A/WAV de até 10 MB.',
       400,

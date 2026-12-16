@@ -29,3 +29,19 @@ export function mimeToExtension(mimeType: string): string {
 
 /** Sem User-Agent (o fetch do Worker não manda um), a mídia da Meta redireciona para uma página. */
 export const metaMediaUserAgent = 'Mozilla/5.0 (compatible; Pazo/1.0; +https://pazo.dev)';
+
+/** Maior arquivo aceito de um canal (recebido ou enviado), em bytes. */
+export function channelMediaLimit(type: 'image' | 'audio') {
+  return (type === 'image' ? 5 : 10) * 1024 * 1024;
+}
+
+// Converte ArrayBuffer para Base64 em blocos para evitar estouro de pilha em arquivos grandes.
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(''));
+}

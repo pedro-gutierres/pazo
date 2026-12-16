@@ -1,4 +1,5 @@
 import type { Env } from '../../shared/types';
+import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { whatsappTransport } from './transport';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
@@ -39,8 +40,8 @@ export async function sendChannelText(
     expectedAccountId: conversation.channel_account_id,
     requireConnected: false,
   });
-  if (connection?.channel !== 'whatsapp') throw new Error('Atendimento indisponível.');
-  const whatsapp = connection.whatsapp;
+  const whatsapp = connection && whatsappAccountFrom(connection);
+  if (!whatsapp) throw new Error('Atendimento indisponível.');
   const accountId = connection.externalAccountId;
   const recipient =
     conversation.wa_contact_bsuid ??

@@ -2,6 +2,8 @@ import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../
 import { logError } from '../../shared/log';
 import type { Env } from '../../shared/types';
 import { splitInstagramText } from '../instagram/instagram';
+import { instagramAccountFrom } from '../instagram/instagram-accounts-repo';
+import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import {
@@ -81,8 +83,8 @@ async function sendWhatsAppNotice(
     channel: 'whatsapp',
     expectedAccountId: conversation.channel_account_id,
   });
-  if (connection?.channel !== 'whatsapp') return null;
-  const whatsapp = connection.whatsapp;
+  const whatsapp = connection && whatsappAccountFrom(connection);
+  if (!whatsapp) return null;
   const accountId = connection.externalAccountId;
   const recipient =
     conversation.wa_contact_bsuid ??
@@ -115,8 +117,8 @@ async function sendInstagramNotice(
     channel: 'instagram',
     expectedAccountId: conversation.channel_account_id,
   });
-  if (connection?.channel !== 'instagram') return null;
-  const account = connection.instagram;
+  const account = connection && instagramAccountFrom(connection);
+  if (!account) return null;
   const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
   if (!token) return null;
   const sent: Array<{ id: string; text: string }> = [];

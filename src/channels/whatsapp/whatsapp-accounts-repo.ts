@@ -1,5 +1,6 @@
 import { AppError } from '../../shared/errors';
 import type { WhatsAppAccount } from '../../shared/types';
+import type { ResolvedChannelConnection } from '../core/connection';
 
 // Conexões do WhatsApp em `channel_accounts` (dono: channels).
 // Leitura individual por `channel_account_id` ou `(tenant_id, external_account_id)`.
@@ -47,6 +48,52 @@ export function whatsappAccountJsonSql(tenantExpr: string) {
 export function parseWhatsAppAccount(json: unknown): WhatsAppAccount | null {
   if (typeof json !== 'string' || !json) return null;
   return JSON.parse(json) as WhatsAppAccount;
+}
+
+function parseMetadata(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Conta do WhatsApp de uma conexão; `null` se ela é de outro canal. */
+export function whatsappAccountFrom(connection: ResolvedChannelConnection): WhatsAppAccount | null {
+  if (connection.channel !== 'whatsapp') return null;
+  const row = connection.account;
+  const meta = parseMetadata(row.metadata_json);
+  const displayPhone =
+    typeof meta.display_phone === 'string'
+      ? meta.display_phone
+      : (row.username ?? row.display_name);
+  const verifiedName =
+    typeof meta.verified_name === 'string' ? meta.verified_name : row.display_name;
+  return {
+    account_id: row.id,
+    tenant_id: row.tenant_id,
+    phone_number_id: row.external_account_id,
+    waba_id: row.waba_id,
+    access_token_enc: row.access_token_enc,
+    display_phone: displayPhone ?? null,
+    verified_name: verifiedName ?? null,
+    connected_at: row.connected_at,
+    diagnosed_at: row.diagnosed_at,
+    connection_mode: row.connection_mode,
+    registration_pin_enc: row.registration_pin_enc,
+    generation: row.connection_version,
+    health_status: row.health_status,
+    health_error: row.health_error,
+    health_updated_at: row.health_updated_at,
+    health_failures: row.health_failures,
+    alert_sent_at: row.alert_sent_at,
+    ai_enabled: row.ai_enabled,
+    ai_version: row.ai_version,
+  };
 }
 
 export function loadWhatsAppAccountById(

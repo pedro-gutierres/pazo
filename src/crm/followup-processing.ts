@@ -16,7 +16,7 @@ import {
   templateMatches,
 } from './followup-whatsapp';
 import { createRequestLimiter } from '../shared/limited-fetch';
-import { loadConversationConnection, observeWhatsAppSend } from '../channels';
+import { loadConversationConnection, observeWhatsAppSend, whatsappAccountFrom } from '../channels';
 import { finishPlanUsage, reservePlanUsage } from '../billing';
 import {
   beginFollowupSend,
@@ -194,8 +194,8 @@ async function processOne(
       }),
     ]);
     const tenant =
-      business && connection?.channel === 'whatsapp' && connection.aiVersion === job.ai_version
-        ? { ...business, whatsapp: connection.whatsapp }
+      business && connection && connection.aiVersion === job.ai_version
+        ? { ...business, whatsapp: whatsappAccountFrom(connection) }
         : null;
     if (
       !context ||

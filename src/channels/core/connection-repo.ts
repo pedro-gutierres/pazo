@@ -1,7 +1,7 @@
-import type { SupportedChannel, WhatsAppAccount } from '../../shared/types';
-import type { InstagramAccount } from '../instagram/instagram-accounts-repo';
+import type { SupportedChannel } from '../../shared/types';
 
-export interface RawChannelAccountRow {
+/** Linha completa de `channel_accounts`: a conta de qualquer canal, com a chave criptografada. */
+export interface ChannelAccountRow {
   id: number;
   tenant_id: string;
   channel: SupportedChannel;
@@ -59,67 +59,6 @@ const summaryColumns = `a.id,a.channel,a.external_account_id,a.display_name,a.us
   a.connected_at,a.connection_version,a.ai_enabled,a.ai_version,a.waba_id,a.connection_mode,
   a.diagnosed_at,a.health_status,a.health_error,a.health_updated_at,a.metadata_json`;
 
-function parseMetadata(raw: string | null): Record<string, unknown> {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-export function rowToWhatsAppAccount(row: RawChannelAccountRow): WhatsAppAccount {
-  const meta = parseMetadata(row.metadata_json);
-  const displayPhone =
-    typeof meta.display_phone === 'string'
-      ? meta.display_phone
-      : (row.username ?? row.display_name);
-  const verifiedName =
-    typeof meta.verified_name === 'string' ? meta.verified_name : row.display_name;
-  return {
-    account_id: row.id,
-    tenant_id: row.tenant_id,
-    phone_number_id: row.external_account_id,
-    waba_id: row.waba_id,
-    access_token_enc: row.access_token_enc,
-    display_phone: displayPhone ?? null,
-    verified_name: verifiedName ?? null,
-    connected_at: row.connected_at,
-    diagnosed_at: row.diagnosed_at,
-    connection_mode: row.connection_mode,
-    registration_pin_enc: row.registration_pin_enc,
-    generation: row.connection_version,
-    health_status: row.health_status,
-    health_error: row.health_error,
-    health_updated_at: row.health_updated_at,
-    health_failures: row.health_failures,
-    alert_sent_at: row.alert_sent_at,
-    ai_enabled: row.ai_enabled,
-    ai_version: row.ai_version,
-  };
-}
-
-export function rowToInstagramAccount(row: RawChannelAccountRow): InstagramAccount {
-  return {
-    id: row.id,
-    tenant_id: row.tenant_id,
-    external_account_id: row.external_account_id,
-    access_token_enc: row.access_token_enc,
-    username: row.username,
-    display_name: row.display_name,
-    status: row.status,
-    last_error: row.last_error,
-    connected_at: row.connected_at,
-    connection_version: row.connection_version,
-    ai_enabled: row.ai_enabled,
-    ai_version: row.ai_version,
-    metadata_json: row.metadata_json,
-  };
-}
-
 /**
  * Busca a conta conectada correspondente a um evento externo de webhook.
  * Nunca usa LIMIT 1 para desempatar: se houver conflito ou falta, devolve lista diferente de 1.
@@ -128,7 +67,7 @@ export async function findConnectedAccountsByExternalId(
   db: D1Database,
   channel: SupportedChannel,
   externalAccountId: string,
-): Promise<RawChannelAccountRow[]> {
+): Promise<ChannelAccountRow[]> {
   const { results } = await db
     .prepare(
       `SELECT ${fullAccountColumns}
@@ -137,7 +76,7 @@ export async function findConnectedAccountsByExternalId(
        WHERE a.channel = ?1 AND a.external_account_id = ?2 AND a.status = 'connected' AND t.active = 1`,
     )
     .bind(channel, externalAccountId)
-    .all<RawChannelAccountRow>();
+    .all<ChannelAccountRow>();
   return results;
 }
 
@@ -147,7 +86,7 @@ export async function findConnectionRow(
   tenantId: string,
   channelAccountId: number,
   channel: SupportedChannel,
-): Promise<RawChannelAccountRow | null> {
+): Promise<ChannelAccountRow | null> {
   return db
     .prepare(
       `SELECT ${fullAccountColumns}
@@ -156,7 +95,7 @@ export async function findConnectionRow(
        WHERE a.id = ?1 AND a.tenant_id = ?2 AND a.channel = ?3 AND t.active = 1`,
     )
     .bind(channelAccountId, tenantId, channel)
-    .first<RawChannelAccountRow>();
+    .first<ChannelAccountRow>();
 }
 
 /** Carrega a conexão dona de uma conversa do negócio (JOIN exato por negócio, conta e canal). */
@@ -165,7 +104,7 @@ export async function findConversationConnectionRow(
   tenantId: string,
   conversationId: string,
   channel?: SupportedChannel,
-): Promise<RawChannelAccountRow | null> {
+): Promise<ChannelAccountRow | null> {
   return db
     .prepare(
       `SELECT ${fullAccountColumns}
@@ -177,7 +116,7 @@ export async function findConversationConnectionRow(
          AND (?3 IS NULL OR c.channel = ?3)`,
     )
     .bind(conversationId, tenantId, channel ?? null)
-    .first<RawChannelAccountRow>();
+    .first<ChannelAccountRow>();
 }
 
 /** Lista resumos de conexões do negócio sem nenhum segredo (nem token nem PIN). */

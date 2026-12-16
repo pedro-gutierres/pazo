@@ -20,9 +20,11 @@ import type {
 } from '../../shared/types';
 import { instagramWindowMs } from '../instagram/instagram';
 import {
+  instagramAccountFrom,
   instagramConnectionMatches,
   type InstagramAccount,
 } from '../instagram/instagram-accounts-repo';
+import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
 import { loadConversationConnection } from './connection';
 
 export interface ResolvedPipelineAttendance {
@@ -139,12 +141,12 @@ export async function getReplyContext(
         rule: await loadChannelAttendance(env.DB, tenant, channel),
       };
   if (job.channel === 'instagram') {
-    if (connection.channel !== 'instagram') return null;
-    if (!instagramConnectionMatches(connection.instagram, job, job.externalAccountId)) return null;
+    const account = instagramAccountFrom(connection);
+    if (!account || !instagramConnectionMatches(account, job, job.externalAccountId)) return null;
     return {
       conversation,
       tenant,
-      account: connection.instagram,
+      account,
       whatsapp: null,
       rule: effective.rule,
       profileId: effective.profileId,
@@ -152,10 +154,11 @@ export async function getReplyContext(
       behaviorOverrides: effective.overrides,
     };
   }
+  const whatsapp = whatsappAccountFrom(connection);
   if (
-    connection.channel !== 'whatsapp' ||
+    !whatsapp ||
     connection.externalAccountId !== job.phoneNumberId ||
-    connection.whatsapp.health_status === 'disconnected'
+    whatsapp.health_status === 'disconnected'
   ) {
     return null;
   }
@@ -163,7 +166,7 @@ export async function getReplyContext(
     conversation,
     tenant,
     account: null,
-    whatsapp: connection.whatsapp,
+    whatsapp,
     rule: effective.rule,
     profileId: effective.profileId,
     profileRevision: effective.profileRevision,

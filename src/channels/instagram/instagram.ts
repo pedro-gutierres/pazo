@@ -1,5 +1,5 @@
 import type { InstagramLinkedPage } from './instagram-connect-contract';
-import { metaMediaUserAgent } from '../../shared/media';
+import { channelMediaLimit, metaMediaUserAgent } from '../../shared/media';
 import type { Env, InstagramAttachment, InstagramMessage } from '../../shared/types';
 import { readBounded } from '../../shared/http';
 import { logInfo, logWarn } from '../../shared/log';
@@ -123,10 +123,6 @@ export function instagramMediaType(mime: string): InstagramAttachment['type'] | 
   )
     return 'audio';
   return null;
-}
-
-export function instagramMediaLimit(type: InstagramAttachment['type']) {
-  return (type === 'image' ? 5 : 10) * 1024 * 1024;
 }
 
 function metaMediaUrl(url: string) {
@@ -431,7 +427,7 @@ export async function downloadInstagramMedia(
   attachment: InstagramAttachment,
   token?: string | null,
 ) {
-  const limit = instagramMediaLimit(attachment.type);
+  const limit = channelMediaLimit(attachment.type);
   let url = attachment.url;
   for (let hop = 0; hop <= 3; hop++) {
     if (!metaMediaUrl(url)) {

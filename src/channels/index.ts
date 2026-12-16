@@ -24,6 +24,7 @@ export {
   listConnectedWhatsAppAccounts,
   loadWhatsAppAccountById,
   parseWhatsAppAccount,
+  whatsappAccountFrom,
   whatsappAccountJsonSql,
 } from './whatsapp/whatsapp-accounts-repo';
 
@@ -124,14 +125,12 @@ export {
 
 // WhatsApp
 export {
-  verifySignature,
   extractJobs,
   sendText,
   sendAudio,
   downloadWhatsAppMedia,
   fetchWhatsAppMedia,
   whatsappGraphPost,
-  arrayBufferToBase64,
   WhatsAppSendError,
   isWhatsAppAccountError,
   exchangeMetaOAuthCode,
@@ -214,7 +213,6 @@ export {
   instagramLinkedPage,
   instagramMediaType,
   instagramMediaUrl,
-  instagramMediaLimit,
   splitInstagramText,
   extractInstagramJobs,
   sendInstagramText,
@@ -229,6 +227,7 @@ export type { InstagramAccount } from './instagram/instagram-accounts-repo';
 export {
   instagramAccountById,
   instagramAccountForWorkspace,
+  instagramAccountFrom,
   listInstagramAccountsForWorkspace,
   connectedInstagramForConversation,
   connectedInstagramByExternalId,

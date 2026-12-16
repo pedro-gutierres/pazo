@@ -1,52 +1,34 @@
-import type { ChannelConnectionRef, SupportedChannel, WhatsAppAccount } from '../../shared/types';
-import type { InstagramAccount } from '../instagram/instagram-accounts-repo';
+import type { SupportedChannel } from '../../shared/types';
+import { channelCapabilities } from './channel-registry';
 import type { ConnectionSummary } from './connection-contract';
 import {
   findConnectedAccountsByExternalId,
   findConnectionRow,
   findConversationConnectionRow,
   listConnectionSummaryRows,
-  rowToInstagramAccount,
-  rowToWhatsAppAccount,
+  type ChannelAccountRow,
   type ChannelConnectionSummaryRow,
-  type RawChannelAccountRow,
 } from './connection-repo';
 
-export type ResolvedChannelConnection =
-  | {
-      channel: 'whatsapp';
-      tenantId: string;
-      channelAccountId: number;
-      connectionVersion: number;
-      externalAccountId: string;
-      status: 'connected' | 'disconnected' | 'error';
-      aiEnabled: boolean;
-      aiVersion: number;
-      whatsapp: WhatsAppAccount;
-      storedLabel: {
-        username: string | null;
-        displayName: string | null;
-        metadataJson: string | null;
-      };
-      instagram: null;
-      ref: ChannelConnectionRef;
-    }
-  | {
-      channel: 'instagram';
-      tenantId: string;
-      channelAccountId: number;
-      connectionVersion: number;
-      externalAccountId: string;
-      status: 'connected' | 'disconnected' | 'error';
-      aiEnabled: boolean;
-      aiVersion: number;
-      whatsapp: null;
-      instagram: InstagramAccount;
-      ref: ChannelConnectionRef;
-    };
+/**
+ * Conexão de qualquer canal. `account` é a conta como está no banco; cada canal a lê no formato
+ * dele (`whatsappAccountFrom`, `instagramAccountFrom`).
+ */
+export interface ResolvedChannelConnection {
+  channel: SupportedChannel;
+  tenantId: string;
+  channelAccountId: number;
+  connectionVersion: number;
+  externalAccountId: string;
+  status: ChannelAccountRow['status'];
+  aiEnabled: boolean;
+  aiVersion: number;
+  account: ChannelAccountRow;
+}
 
-function toResolvedConnection(row: RawChannelAccountRow): ResolvedChannelConnection {
-  const base = {
+function toResolvedConnection(row: ChannelAccountRow): ResolvedChannelConnection {
+  return {
+    channel: row.channel,
     tenantId: row.tenant_id,
     channelAccountId: row.id,
     connectionVersion: row.connection_version,
@@ -54,33 +36,13 @@ function toResolvedConnection(row: RawChannelAccountRow): ResolvedChannelConnect
     status: row.status,
     aiEnabled: row.ai_enabled === 1,
     aiVersion: row.ai_version,
-    ref: {
-      tenantId: row.tenant_id,
-      channelAccountId: row.id,
-      connectionVersion: row.connection_version,
-      channel: row.channel,
-    },
-  };
-  if (row.channel === 'instagram') {
-    return {
-      ...base,
-      channel: 'instagram',
-      whatsapp: null,
-      instagram: rowToInstagramAccount(row),
-    };
-  }
-  return {
-    ...base,
-    channel: 'whatsapp',
-    whatsapp: rowToWhatsAppAccount(row),
-    storedLabel: {
-      username: row.username,
-      displayName: row.display_name,
-      metadataJson: row.metadata_json,
-    },
-    instagram: null,
+    account: row,
   };
 }
+
+/** Canal que só funciona com a chave da própria conta, e ela não está salva. */
+const missingAccountToken = (row: ChannelAccountRow) =>
+  channelCapabilities(row.channel).requiresAccountToken && !row.access_token_enc?.trim();
 
 function summaryLabel(row: ChannelConnectionSummaryRow): {
   label: string;
@@ -102,7 +64,7 @@ function summaryLabel(row: ChannelConnectionSummaryRow): {
       // ignora metadado inválido
     }
   }
-  if (row.channel === 'instagram') {
+  if (channelCapabilities(row.channel).labeledByUsername) {
     const label = row.username
       ? `@${row.username.replace(/^@+/, '')}`
       : (row.display_name ?? row.external_account_id);
@@ -129,9 +91,8 @@ export async function resolveInboundConnection(
   const rows = await findConnectedAccountsByExternalId(db, input.channel, externalId);
   if (rows.length !== 1) return null;
   const row = rows[0]!;
-  if (input.channel === 'instagram') {
-    if (!row.access_token_enc?.trim()) return null;
-    return toResolvedConnection(row);
+  if (channelCapabilities(input.channel).requiresAccountToken) {
+    return missingAccountToken(row) ? null : toResolvedConnection(row);
   }
   if (row.health_status === 'disconnected') return null;
   if (input.wabaId && row.waba_id && row.waba_id !== input.wabaId) return null;
@@ -159,9 +120,7 @@ export async function loadConnection(
   if (input.expectedVersion !== undefined && row.connection_version !== input.expectedVersion) {
     return null;
   }
-  if (input.channel === 'instagram' && input.requireConnected !== false) {
-    if (!row.access_token_enc?.trim()) return null;
-  }
+  if (input.requireConnected !== false && missingAccountToken(row)) return null;
   return toResolvedConnection(row);
 }
 
@@ -193,9 +152,7 @@ export async function loadConversationConnection(
     return null;
   }
   if (input.requireConnected !== false && row.status !== 'connected') return null;
-  if (row.channel === 'instagram' && input.requireConnected !== false) {
-    if (!row.access_token_enc?.trim()) return null;
-  }
+  if (input.requireConnected !== false && missingAccountToken(row)) return null;
   return toResolvedConnection(row);
 }
 

@@ -19,7 +19,7 @@ import {
   readAssistantBody,
 } from '../../shared/assistant-http';
 import type { Env } from '../../shared/types';
-import { arrayBufferToBase64 } from '../../channels';
+import { arrayBufferToBase64 } from '../../shared/media';
 
 export type SimulationFile = NonNullable<ReturnType<typeof simulationFileType>> & {
   bytes: ArrayBuffer;

@@ -11,7 +11,12 @@ import { loadChannelAttendance } from '../../attendance';
 import { effectivePlan } from '../../billing';
 import { bookableCatalogServices, catalogPendingCodes, catalogSelection } from '../../catalog';
 import { loadEffectiveAccountAttendance } from '../attendance/connection-impact';
-import { loadConnection, type InstagramAccount, type SupportedChannel } from '../../channels';
+import {
+  loadConnection,
+  type InstagramAccount,
+  type SupportedChannel,
+  whatsappAccountFrom,
+} from '../../channels';
 import { isServiceBooking, resolveAttendance, ruleMeeting, type ResolvedRule } from '../../rules';
 import {
   BUSINESS_PRESETS,
@@ -361,7 +366,7 @@ export async function canStillOperate(
       channelAccountId: accountId,
       channel: 'whatsapp',
     });
-    if (connection?.channel !== 'whatsapp') return false;
+    if (!connection) return false;
     const effective = await loadEffectiveAccountAttendance(env.DB, tenant, 'whatsapp', accountId);
     const access = commercialAccess(
       tenant,
@@ -369,7 +374,7 @@ export async function canStillOperate(
       'whatsapp',
       null,
       effective.rule,
-      connection.whatsapp,
+      whatsappAccountFrom(connection),
     );
     return (
       access.can_operate &&

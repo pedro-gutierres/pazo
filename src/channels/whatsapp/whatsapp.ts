@@ -1,37 +1,8 @@
+// Tudo que fala com o WhatsApp (Meta): ler o que chegou, baixar mídias e enviar resposta.
 import { metaMediaUserAgent } from '../../shared/media';
-// Tudo que fala com o WhatsApp (Meta): validar quem mandou, ler o que chegou, baixar mídias e enviar resposta.
 import type { Env, InboundJob, WhatsAppReferral } from '../../shared/types';
 import { readBounded } from '../../shared/http';
 import { whatsappBsuid, whatsappContactPhone, whatsappRecipient } from './whatsapp-address';
-
-// A Meta assina cada mensagem com o "app secret". Se a assinatura não bater,
-// alguém está fingindo ser a Meta e a requisição é descartada.
-export async function verifySignature(
-  raw: ArrayBuffer,
-  header: string | null,
-  secrets: string,
-): Promise<boolean> {
-  if (!header?.startsWith('sha256=')) return false;
-  const hex = header.slice(7);
-  if (!/^[0-9a-fA-F]{64}$/.test(hex)) return false;
-  const sig = new Uint8Array(hex.match(/.{2}/g)!.map((b) => parseInt(b, 16)));
-
-  for (const secret of (secrets ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)) {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(secret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['verify'],
-    );
-    // crypto.subtle.verify compara em tempo constante
-    if (await crypto.subtle.verify('HMAC', key, sig, raw)) return true;
-  }
-  return false;
-}
 
 // Transforma o JSON da Meta numa lista simples de mensagens (texto, áudio ou imagem).
 // Avisos de "entregue/lido" (statuses) são ignorados aqui de propósito.
@@ -238,17 +209,6 @@ export async function downloadWhatsAppMedia(
   } catch {
     throw new Error('Arquivo de mídia excede o limite.');
   }
-}
-
-// Converte ArrayBuffer para Base64 em blocos para evitar estouro de pilha em arquivos grandes.
-export function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  const parts: string[] = [];
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
-  }
-  return btoa(parts.join(''));
 }
 
 export class WhatsAppSendError extends Error {

@@ -5,7 +5,12 @@ import {
   resolveInboundConnection,
   whatsappTransport,
 } from '../channels';
-import { readBounded, SECURITY_HEADERS, verifyWebhookToken } from '../shared/http';
+import {
+  readBounded,
+  SECURITY_HEADERS,
+  verifyMetaSignature,
+  verifyWebhookToken,
+} from '../shared/http';
 import { createTraceId, logInfo, logWarn, resolveRequestId } from '../shared/log';
 
 export async function handleWhatsAppWebhook(
@@ -45,7 +50,7 @@ export async function handleWhatsAppWebhook(
       return new Response('invalid body', { status: 413, headers: SECURITY_HEADERS });
     }
 
-    const ok = await whatsappTransport.verifySignature(
+    const ok = await verifyMetaSignature(
       raw,
       request.headers.get('x-hub-signature-256'),
       [env.META_APP_SECRET, env.META_APP_SECRETS].filter(Boolean).join(','),

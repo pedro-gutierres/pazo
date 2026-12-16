@@ -3,8 +3,6 @@ import { parseWorkspaceModules, tenantConfig } from '../../account';
 import { listProfessionals, openReturnCheckin } from '../../agenda';
 import { finishPlanUsage, planUsage, reservePlanUsage } from '../../billing';
 import {
-  arrayBufferToBase64,
-  instagramMediaLimit,
   pendingReplyImages,
   replyHistory,
   replyKey,
@@ -14,6 +12,7 @@ import {
   type MeetingOffer,
   type ReplyRun,
 } from '../../channels';
+import { arrayBufferToBase64, channelMediaLimit } from '../../shared/media';
 import {
   qualificationSteps,
   resolveAttendance,
@@ -80,7 +79,7 @@ async function prepareReplyImages(
   const images: ImageAttachment[] = [];
   if (!received) return { images, received };
   const candidates = await pendingReplyImages(env.DB, job);
-  const maxBytes = instagramMediaLimit('image');
+  const maxBytes = channelMediaLimit('image');
   for (const candidate of candidates) {
     if (!env.MEDIA_BUCKET || images.length === 3) break;
     let bytes: ArrayBuffer;

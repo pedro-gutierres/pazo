@@ -6,7 +6,12 @@ import {
   loadSignedInstagramMedia,
   resolveInboundConnection,
 } from '../channels';
-import { SECURITY_HEADERS, readBounded, verifyWebhookToken } from '../shared/http';
+import {
+  readBounded,
+  SECURITY_HEADERS,
+  verifyMetaSignature,
+  verifyWebhookToken,
+} from '../shared/http';
 import type { Env, InstagramInboundJob } from '../shared/types';
 import { createTraceId, logInfo, logWarn, resolveRequestId } from '../shared/log';
 
@@ -39,13 +44,7 @@ export async function handleInstagramWebhook(
     return reply('invalid body', 413);
   }
   const secrets = [env.META_APP_SECRETS, env.META_APP_SECRET].filter(Boolean).join(',');
-  if (
-    !(await instagramTransport.verifySignature(
-      raw,
-      request.headers.get('x-hub-signature-256'),
-      secrets,
-    ))
-  ) {
+  if (!(await verifyMetaSignature(raw, request.headers.get('x-hub-signature-256'), secrets))) {
     return reply('invalid signature', 401);
   }
 
@@ -77,20 +76,20 @@ export async function handleInstagramWebhook(
           }),
         );
       const connection = knownAccounts.get(accountId);
-      const account = connection?.channel === 'instagram' ? connection.instagram : null;
-      if (!account?.connected_at) {
+      const connectedAt = connection?.account.connected_at;
+      if (!connectedAt) {
         unknownAccount++;
         continue;
       }
-      if (job.timestampMs < Date.parse(account.connected_at)) {
+      if (job.timestampMs < Date.parse(connectedAt)) {
         beforeConnection++;
         continue;
       }
       const body: InstagramInboundJob = {
         ...job,
-        tenantId: connection!.tenantId,
-        channelAccountId: connection!.channelAccountId,
-        connectionVersion: connection!.connectionVersion,
+        tenantId: connection.tenantId,
+        channelAccountId: connection.channelAccountId,
+        connectionVersion: connection.connectionVersion,
         traceId,
       };
       const size = encoder.encode(JSON.stringify(body)).byteLength + 200;

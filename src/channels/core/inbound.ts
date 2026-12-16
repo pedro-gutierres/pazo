@@ -7,7 +7,7 @@ import {
 import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import { audioSeconds } from '../../shared/audio-duration';
-import { mimeToExtension } from '../../shared/media';
+import { arrayBufferToBase64, mimeToExtension } from '../../shared/media';
 import type {
   ChannelInboundJob,
   ChannelReplyJob,
@@ -28,11 +28,15 @@ import { loadConnection, resolveInboundConnection } from './connection';
 import { processReply } from './delivery';
 import { getInstagramAttachments, instagramWindowMs } from '../instagram/instagram';
 import { getInstagramContact } from '../instagram/instagram-profile';
-import { instagramConnectionMatches } from '../instagram/instagram-accounts-repo';
+import {
+  instagramAccountFrom,
+  instagramConnectionMatches,
+} from '../instagram/instagram-accounts-repo';
 import { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
 import { instagramTransport, whatsappTransport } from './transport';
 import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
-import { arrayBufferToBase64, sendTypingIndicator } from '../whatsapp/whatsapp';
+import { sendTypingIndicator } from '../whatsapp/whatsapp';
+import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
 import { recordWhatsAppHealth } from '../whatsapp/whatsapp-health';
 import { claimMedia, completeMedia, releaseMedia } from './inbound-messages-repo';
 import { recordInstagramInbound } from '../instagram/instagram-inbound-repo';
@@ -247,19 +251,19 @@ export async function ingestInbound(
           wabaId: job.wabaId,
         });
   if (!connection) return;
+  const whatsapp = whatsappAccountFrom(connection);
+  const account = instagramAccountFrom(connection);
   if (!instagram) {
     if (
-      connection.channel !== 'whatsapp' ||
+      !whatsapp ||
       connection.externalAccountId !== job.phoneNumberId ||
-      connection.whatsapp.health_status === 'disconnected' ||
-      (job.wabaId && connection.whatsapp.waba_id && connection.whatsapp.waba_id !== job.wabaId)
+      whatsapp.health_status === 'disconnected' ||
+      (job.wabaId && whatsapp.waba_id && whatsapp.waba_id !== job.wabaId)
     ) {
       return;
     }
   }
   const tenant = await runtime.loadTenant(env.DB, connection.tenantId);
-  const whatsapp = connection.channel === 'whatsapp' ? connection.whatsapp : null;
-  const account = connection.channel === 'instagram' ? connection.instagram : null;
   if (tenant?.active !== 1) return;
   if (instagram && !instagramConnectionMatches(account, job, job.externalAccountId)) return;
   if (

@@ -1,12 +1,6 @@
 import type { SupportedChannel } from '../../shared/types';
 import type { Env, InboundJob, InstagramMessage } from '../../shared/types';
-import {
-  downloadWhatsAppMedia,
-  extractJobs,
-  sendAudio,
-  sendText,
-  verifySignature,
-} from '../whatsapp/whatsapp';
+import { downloadWhatsAppMedia, extractJobs, sendAudio, sendText } from '../whatsapp/whatsapp';
 
 import {
   downloadInstagramMedia,
@@ -34,7 +28,6 @@ export interface ChannelAdapter<Job> {
     contactId: string,
     text: string,
   ): Promise<string | null>;
-  verifySignature?(raw: ArrayBuffer, header: string | null, secrets: string): Promise<boolean>;
 }
 
 export function whatsappEnvelope(job: InboundJob): ChannelInboundEnvelope<InboundJob> {
@@ -51,7 +44,6 @@ export const whatsappTransport = {
   channel: 'whatsapp' as const,
   identify: whatsappEnvelope,
   extractJobs,
-  verifySignature,
   downloadMedia: downloadWhatsAppMedia,
   sendText,
   sendAudio,
@@ -70,7 +62,6 @@ export const instagramTransport = {
     job,
   }),
   extractJobs: extractInstagramJobs,
-  verifySignature,
   sendText: sendInstagramText,
   downloadMedia: downloadInstagramMedia,
   sendMedia: sendInstagramMedia,

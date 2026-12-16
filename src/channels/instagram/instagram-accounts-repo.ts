@@ -2,22 +2,30 @@ import { AppError } from '../../shared/errors';
 import type { InstagramConnectionRef } from '../../shared/types';
 import { teamMemberHasWorkspaceSql } from '../../account';
 import { deleteTenantOAuthStatesStatement } from '../../integrations';
+import type { ResolvedChannelConnection } from '../core/connection';
+import type { ChannelAccountRow } from '../core/connection-repo';
 
-export interface InstagramAccount {
-  id: number;
-  tenant_id: string;
-  external_account_id: string;
-  access_token_enc: string | null;
-  username: string | null;
-  display_name: string | null;
-  status: 'connected' | 'disconnected' | 'error';
-  last_error: string | null;
-  connected_at: string | null;
-  connection_version: number;
-  ai_enabled: number;
-  ai_version: number;
-  metadata_json: string | null;
-}
+export type InstagramAccount = Pick<
+  ChannelAccountRow,
+  | 'id'
+  | 'tenant_id'
+  | 'external_account_id'
+  | 'access_token_enc'
+  | 'username'
+  | 'display_name'
+  | 'status'
+  | 'last_error'
+  | 'connected_at'
+  | 'connection_version'
+  | 'ai_enabled'
+  | 'ai_version'
+  | 'metadata_json'
+>;
+
+/** Conta do Instagram de uma conexão; `null` se ela é de outro canal. */
+export const instagramAccountFrom = (
+  connection: ResolvedChannelConnection,
+): InstagramAccount | null => (connection.channel === 'instagram' ? connection.account : null);
 
 const accountFields =
   'id,tenant_id,external_account_id,access_token_enc,username,display_name,status,last_error,connected_at,connection_version,ai_enabled,ai_version,metadata_json';

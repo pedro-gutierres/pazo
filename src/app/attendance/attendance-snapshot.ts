@@ -5,7 +5,12 @@ import {
   type BoundAccountRow,
 } from '../../attendance';
 import { catalogItemsJsonSql } from '../../catalog';
-import { channelSettingsJsonSql, loadConnection } from '../../channels';
+import {
+  channelSettingsJsonSql,
+  instagramAccountFrom,
+  loadConnection,
+  whatsappAccountFrom,
+} from '../../channels';
 import {
   consultiveProfileRulesJsonSql,
   type ConsultiveProfileRuleRow,
@@ -76,9 +81,9 @@ export async function liveRuleAccountImpact(
       tenant,
       now,
       acc.channel as SupportedChannel,
-      conn.instagram,
+      instagramAccountFrom(conn),
       rule,
-      conn.whatsapp,
+      whatsappAccountFrom(conn),
     ).ready;
     impacts.push({
       channel: acc.channel,
