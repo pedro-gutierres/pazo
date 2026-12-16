@@ -1,9 +1,14 @@
 import { channelMediaLimit } from '../../shared/media';
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { AppError } from '../../shared/errors';
-import { instagramTransport } from '../core/transport';
+import { parseMultipartBytes, readBounded } from '../../shared/http';
+import { logWarn } from '../../shared/log';
+import type { ChatSubmission } from '../core/channel-adapter';
+import type { ManualSendResult } from '../core/conversation-contract';
+import type { ConversationServiceResult } from '../core/conversations-service';
 import {
   InstagramSendError,
+  instagramTransport,
   instagramMediaType,
   instagramMediaUrl,
   instagramWindowMs,
@@ -67,11 +72,7 @@ async function validateFile(file: File) {
   return type;
 }
 
-export async function sendInstagramFromChat(
-  env: Env,
-  conversation: ChannelConversation,
-  input: string | File,
-) {
+async function sendToContact(env: Env, conversation: ChannelConversation, input: string | File) {
   const { tenant_id: tenantId, channel_account_id: accountId, id } = conversation;
   const first = await connectedInstagramForConversation(env.DB, tenantId, accountId);
   if (!first)
@@ -163,5 +164,56 @@ export async function sendInstagramFromChat(
     };
   } finally {
     if (media && !accepted) await env.MEDIA_BUCKET?.delete(media.key).catch(() => {});
+  }
+}
+
+type ParsedSubmission = ConversationServiceResult<string | File>;
+
+async function readFile({ contentType, body }: ChatSubmission): Promise<ParsedSubmission> {
+  const bytes = await readBounded(body, channelMediaLimit('audio') + 64 * 1024);
+  const form = await parseMultipartBytes(bytes, contentType);
+  const file = form.get('file');
+  if (!file || typeof file === 'string' || form.getAll('file').length !== 1)
+    return { ok: false, status: 400, error: 'Selecione um arquivo por envio.' };
+  return { ok: true, data: file };
+}
+
+async function readMessage({ readText }: ChatSubmission): Promise<ParsedSubmission> {
+  const text = (await readText())?.trim() ?? '';
+  if (!text || text.length > 10_000)
+    return { ok: false, status: 400, error: 'Informe um texto de até 10.000 caracteres.' };
+  return { ok: true, data: text };
+}
+
+/** Texto, foto ou áudio que a equipe manda pelo painel. */
+export async function sendInstagramFromChat(
+  env: Env,
+  conversation: ChannelConversation,
+  submission: ChatSubmission,
+): Promise<ConversationServiceResult<ManualSendResult>> {
+  try {
+    const parsed = submission.contentType.startsWith('multipart/form-data;')
+      ? await readFile(submission)
+      : await readMessage(submission);
+    if (!parsed.ok) return parsed;
+    const result = await sendToContact(env, conversation, parsed.data);
+    return {
+      ok: true,
+      data: { ...result, channel_sent: result.success },
+      status: result.success || result.sent_parts || result.uncertain ? 200 : 409,
+    };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error instanceof RangeError)
+      return { ok: false, status: 413, error: 'Conteúdo maior que o limite permitido.' };
+    if (error instanceof SyntaxError || error instanceof TypeError)
+      return { ok: false, status: 400, error: 'Conteúdo inválido.' };
+    logWarn('INSTAGRAM_MANUAL_SEND_FAILED', {
+      tenant_id: conversation.tenant_id,
+      conversation_id: conversation.id,
+      channel: 'instagram',
+      error,
+    });
+    return { ok: false, status: 503, error: 'Envio pelo Instagram indisponível.' };
   }
 }

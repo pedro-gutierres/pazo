@@ -1,12 +1,6 @@
 import { channelCapabilities } from './channel-registry';
 import { conversationQualification } from '../../attendance';
 import { conversationCrm, conversationTracking } from '../../crm';
-import { AppError } from '../../shared/errors';
-import { parseMultipartBytes, readBounded } from '../../shared/http';
-import { logWarn } from '../../shared/log';
-import type { Env } from '../../shared/types';
-import { channelMediaLimit } from '../../shared/media';
-import { sendInstagramFromChat } from '../instagram/instagram-outbound';
 import { loadConnection } from './connection';
 import {
   channelMessages,
@@ -23,9 +17,7 @@ import type {
   ChannelSyncState,
   ConversationMessagesPage,
   ConversationSummary,
-  ManualSendResult,
 } from './conversation-contract';
-import { sendChannelText } from './conversations';
 
 export interface ChannelConversationAccess {
   tracking: boolean;
@@ -232,87 +224,4 @@ export async function setConversationAiPauseState(
     handoff_reason: paused ? conversation.handoff_reason : null,
     handoff_at: paused ? conversation.handoff_at : null,
   };
-}
-
-async function runInstagramConversationSend(
-  env: Env,
-  tenantId: string,
-  conversation: ChannelConversation,
-  resolveInput: () => Promise<ConversationServiceResult<string | File>>,
-): Promise<ConversationServiceResult<ManualSendResult>> {
-  try {
-    const parsed = await resolveInput();
-    if (!parsed.ok) return parsed;
-    const result = await sendInstagramFromChat(env, conversation, parsed.data);
-    return {
-      ok: true,
-      data: { ...result, channel_sent: result.success },
-      status: result.success || result.sent_parts || result.uncertain ? 200 : 409,
-    };
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (error instanceof RangeError)
-      return { ok: false, status: 413, error: 'Conteúdo maior que o limite permitido.' };
-    if (error instanceof SyntaxError || error instanceof TypeError)
-      return { ok: false, status: 400, error: 'Conteúdo inválido.' };
-    logWarn('INSTAGRAM_MANUAL_SEND_FAILED', {
-      tenant_id: tenantId,
-      conversation_id: conversation.id,
-      channel: 'instagram',
-      error,
-    });
-    return { ok: false, status: 503, error: 'Envio pelo Instagram indisponível.' };
-  }
-}
-
-export function sendInstagramConversationMedia(
-  env: Env,
-  tenantId: string,
-  conversation: ChannelConversation,
-  contentType: string,
-  body: ReadableStream<Uint8Array> | null,
-): Promise<ConversationServiceResult<ManualSendResult>> {
-  return runInstagramConversationSend(env, tenantId, conversation, async () => {
-    const bytes = await readBounded(body, channelMediaLimit('audio') + 64 * 1024);
-    const form = await parseMultipartBytes(bytes, contentType);
-    const file = form.get('file');
-    if (!file || typeof file === 'string' || form.getAll('file').length !== 1) {
-      return { ok: false, status: 400, error: 'Selecione um arquivo por envio.' };
-    }
-    return { ok: true, data: file };
-  });
-}
-
-export function sendInstagramConversationText(
-  env: Env,
-  tenantId: string,
-  conversation: ChannelConversation,
-  readRawText: () => Promise<string | undefined>,
-): Promise<ConversationServiceResult<ManualSendResult>> {
-  return runInstagramConversationSend(env, tenantId, conversation, async () => {
-    const text = (await readRawText())?.trim() ?? '';
-    if (!text || text.length > 10_000) {
-      return { ok: false, status: 400, error: 'Informe um texto de até 10.000 caracteres.' };
-    }
-    return { ok: true, data: text };
-  });
-}
-
-export async function sendChannelConversationText(
-  env: Env,
-  tenantId: string,
-  channel: SupportedChannel,
-  conversationId: string,
-  rawText: string | undefined,
-): Promise<ConversationServiceResult<ManualSendResult>> {
-  const text = rawText?.trim() ?? '';
-  if (!text) return { ok: false, status: 400, error: 'Texto obrigatório.' };
-  try {
-    return {
-      ok: true,
-      data: await sendChannelText(env, tenantId, channel, conversationId, text),
-    };
-  } catch (err) {
-    return { ok: false, status: 409, error: String(err) };
-  }
 }

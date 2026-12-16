@@ -9,9 +9,7 @@ import {
   listConversationsPage,
   openWhatsAppConversation,
   searchChannelWhatsAppContacts,
-  sendChannelConversationText,
-  sendInstagramConversationMedia,
-  sendInstagramConversationText,
+  sendFromChat,
   setConversationAiPauseState,
   updateConversationCustomerStatus,
   visibleConversationForTenant,
@@ -179,7 +177,14 @@ async function handleOpenConversation(
     );
   }
   if (matchRoute(conversationRoutes.send, request, url))
-    return sendManualMessage(request, env, tenantId, channel, conversation);
+    return serviceResponse(
+      conversationRoutes.send,
+      await sendFromChat(env, conversation, {
+        contentType: request.headers.get('content-type') || '',
+        body: request.body,
+        readText: async () => (await readRouteBody(conversationRoutes.send, request)).text,
+      }),
+    );
   if (matchRoute(conversationCrmRoutes.recordConversion, request, url)) {
     if (!access || (!access.tracking && !access.crm)) {
       return jsonResponse(
@@ -214,28 +219,5 @@ async function handleOpenConversation(
     access.actor,
     access,
     access.ctx,
-  );
-}
-
-async function sendManualMessage(
-  request: Request,
-  env: Env,
-  tenantId: string,
-  channel: SupportedChannel,
-  conversation: ChannelConversation,
-) {
-  const route = conversationRoutes.send;
-  const readText = async () => (await readRouteBody(route, request)).text;
-  if (channel !== 'instagram')
-    return serviceResponse(
-      route,
-      await sendChannelConversationText(env, tenantId, channel, conversation.id, await readText()),
-    );
-  const contentType = request.headers.get('content-type') || '';
-  return serviceResponse(
-    route,
-    contentType.startsWith('multipart/form-data;')
-      ? await sendInstagramConversationMedia(env, tenantId, conversation, contentType, request.body)
-      : await sendInstagramConversationText(env, tenantId, conversation, readText),
   );
 }

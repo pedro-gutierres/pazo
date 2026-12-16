@@ -1,17 +1,12 @@
-import { decryptEncryptedTenantTokenForEnv, resolveTenantAccessToken } from '../../account';
 import { logError } from '../../shared/log';
 import type { Env } from '../../shared/types';
-import { splitInstagramText } from '../instagram/instagram';
-import { instagramAccountFrom } from '../instagram/instagram-accounts-repo';
-import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
-import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
-import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
+import type { ChannelAdapters } from './channel-adapter';
 import {
   businessNoticeConversation,
   saveBusinessNoticeOutbound,
 } from './channel-conversations-repo';
+import { isSupportedChannel } from './channel-registry';
 import { loadConversationConnection } from './connection';
-import { instagramTransport, whatsappTransport } from './transport';
 
 // Aviso do negócio enviado fora do motor de resposta (ex.: orçamento respondido pelo dono). A IA
 // continua ligada na conversa: a resposta do cliente volta para ela, com o aviso no histórico.
@@ -34,6 +29,7 @@ export async function conversationLastInboundMs(
 }
 
 export async function sendBusinessNotice(
+  adapters: ChannelAdapters,
   env: Env,
   tenantId: string,
   conversationId: string,
@@ -47,12 +43,17 @@ export async function sendBusinessNotice(
     return { sent: false, reason: 'window_closed' };
   }
   try {
+    const { channel } = conversation;
+    const connection = isSupportedChannel(channel)
+      ? await loadConversationConnection(env.DB, {
+          tenantId,
+          conversationId: conversation.id,
+          channel,
+          expectedAccountId: conversation.channel_account_id,
+        })
+      : null;
     const parts =
-      conversation.channel === 'whatsapp'
-        ? await sendWhatsAppNotice(env, tenantId, conversation, text)
-        : conversation.channel === 'instagram'
-          ? await sendInstagramNotice(env, tenantId, conversation, text)
-          : null;
+      connection && (await adapters[channel].sendNotice(env, connection, conversation, text));
     if (!parts) return { sent: false, reason: 'not_connected' };
     for (const part of parts) {
       await saveBusinessNoticeOutbound(env.DB, conversation, part.text, part.id);
@@ -67,71 +68,4 @@ export async function sendBusinessNotice(
     });
     return { sent: false, reason: 'failed' };
   }
-}
-
-type NoticeConversation = NonNullable<Awaited<ReturnType<typeof businessNoticeConversation>>>;
-
-async function sendWhatsAppNotice(
-  env: Env,
-  tenantId: string,
-  conversation: NoticeConversation,
-  text: string,
-) {
-  const connection = await loadConversationConnection(env.DB, {
-    tenantId,
-    conversationId: conversation.id,
-    channel: 'whatsapp',
-    expectedAccountId: conversation.channel_account_id,
-  });
-  const whatsapp = connection && whatsappAccountFrom(connection);
-  if (!whatsapp) return null;
-  const accountId = connection.externalAccountId;
-  const recipient =
-    conversation.wa_contact_bsuid ??
-    conversation.wa_contact_phone ??
-    conversation.external_contact_id;
-  if (
-    whatsapp.health_status === 'disconnected' ||
-    (whatsapp.connection_mode && !whatsappContactPhone(recipient) && !whatsappBsuid(recipient))
-  ) {
-    return null;
-  }
-  const token = await resolveTenantAccessToken(whatsapp, env);
-  if (!token) return null;
-  const sentId = await observeWhatsAppSend(env, whatsapp, () =>
-    whatsappTransport.sendText(env, accountId, token, recipient, text),
-  );
-  if (!sentId) throw new Error('WhatsApp não confirmou o envio.');
-  return [{ id: sentId, text }];
-}
-
-async function sendInstagramNotice(
-  env: Env,
-  tenantId: string,
-  conversation: NoticeConversation,
-  text: string,
-) {
-  const connection = await loadConversationConnection(env.DB, {
-    tenantId,
-    conversationId: conversation.id,
-    channel: 'instagram',
-    expectedAccountId: conversation.channel_account_id,
-  });
-  const account = connection && instagramAccountFrom(connection);
-  if (!account) return null;
-  const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
-  if (!token) return null;
-  const sent: Array<{ id: string; text: string }> = [];
-  for (const part of splitInstagramText(text)) {
-    const id = await instagramTransport.sendText(
-      env,
-      account.external_account_id,
-      token,
-      conversation.external_contact_id,
-      part,
-    );
-    if (!id) throw new Error('Instagram não confirmou o envio.');
-    sent.push({ id, text: part });
-  }
-  return sent;
 }

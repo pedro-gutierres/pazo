@@ -553,3 +553,11 @@ export async function loadSignedInstagramMedia(
     size: file.size,
   };
 }
+
+/** Envio, leitura do aviso recebido e mídia do Instagram. */
+export const instagramTransport = {
+  extractJobs: extractInstagramJobs,
+  downloadMedia: downloadInstagramMedia,
+  sendText: sendInstagramText,
+  sendMedia: sendInstagramMedia,
+};

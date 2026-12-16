@@ -6,10 +6,9 @@ import {
 import { generateReplyDelivery } from '../../attendance';
 import { finishPlanUsage, reservePlanUsage } from '../../billing';
 import type { ChannelReplyJob, Env } from '../../shared/types';
-import { InstagramSendError } from '../instagram/instagram';
+import { InstagramSendError, instagramTransport } from '../instagram/instagram';
 import { invalidateInstagramCredential } from '../instagram/instagram-accounts-repo';
-import { instagramTransport, whatsappTransport } from './transport';
-import { isWhatsAppAccountError, WhatsAppSendError } from '../whatsapp/whatsapp';
+import { isWhatsAppAccountError, WhatsAppSendError, whatsappTransport } from '../whatsapp/whatsapp';
 import { observeWhatsAppSend } from '../whatsapp/whatsapp-health';
 import { pendingReplyMessages } from './inbound-messages-repo';
 import {

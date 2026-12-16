@@ -63,8 +63,6 @@ export {
   outboundMessageStatement,
 } from './core/conversations-repo';
 
-export { sendChannelText } from './core/conversations';
-
 export {
   getChannelSyncPayload,
   listConversationsPage,
@@ -73,9 +71,6 @@ export {
   getConversationSyncPayload,
   updateConversationCustomerStatus,
   setConversationAiPauseState,
-  sendInstagramConversationMedia,
-  sendInstagramConversationText,
-  sendChannelConversationText,
   type ChannelConversationAccess,
   type ConversationServiceResult,
 } from './core/conversations-service';
@@ -106,18 +101,14 @@ export {
   type Delivery,
 } from './core/reply-context';
 
-export {
-  whatsappTransport,
-  instagramTransport,
-  type ChannelAdapter,
-  type ChannelInboundEnvelope,
-} from './core/transport';
+export { sendBusinessNotice, sendFromChat } from './channel-adapters';
 
 // WhatsApp
 export {
   extractJobs,
   sendText,
   sendAudio,
+  whatsappTransport,
   downloadWhatsAppMedia,
   fetchWhatsAppMedia,
   whatsappGraphPost,
@@ -216,6 +207,7 @@ export {
   extractInstagramJobs,
   sendInstagramText,
   sendInstagramMedia,
+  instagramTransport,
   downloadInstagramMedia,
   loadSignedInstagramMedia,
   hexBytes,
@@ -241,10 +233,7 @@ export {
   getInstagramAttachmentForTenant,
 } from './instagram/instagram-conversations-repo';
 
-export {
-  InstagramManualError,
-  sendInstagramFromChat,
-} from './instagram/instagram-outbound';
+export { InstagramManualError } from './instagram/instagram-outbound';
 
 export { instagramEchoDelaySeconds } from './instagram/instagram-echo';
 export { instagramUnsentDelaySeconds } from './instagram/instagram-unsent';
@@ -265,7 +254,6 @@ export { instagramConnectRoutes } from './instagram/instagram-connect-contract';
 export {
   BUSINESS_NOTICE_WINDOW_MS,
   conversationLastInboundMs,
-  sendBusinessNotice,
   type BusinessNoticeResult,
 } from './core/business-notice';
 export {

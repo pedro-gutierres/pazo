@@ -10,6 +10,28 @@ export function whatsappBsuid(value: unknown): string | null {
     : null;
 }
 
+/** Endereço do contato da conversa: o identificador da Meta, o telefone ou o que veio na mensagem. */
+export function conversationRecipient(conversation: {
+  wa_contact_bsuid: string | null;
+  wa_contact_phone: string | null;
+  external_contact_id: string;
+}) {
+  return (
+    conversation.wa_contact_bsuid ??
+    conversation.wa_contact_phone ??
+    conversation.external_contact_id
+  );
+}
+
+/** Número conectado pelo cadastro da Meta só envia para telefone ou identificador válido. */
+export const canReachRecipient = (
+  account: { health_status?: string | null; connection_mode?: string | null },
+  recipient: string,
+) =>
+  account.health_status !== 'disconnected' &&
+  (!account.connection_mode ||
+    Boolean(whatsappContactPhone(recipient) || whatsappBsuid(recipient)));
+
 export function whatsappRecipient(address: string) {
   return whatsappBsuid(address) ? { recipient: address } : { to: address };
 }

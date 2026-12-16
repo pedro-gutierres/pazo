@@ -523,3 +523,11 @@ export async function whatsappGraphPost(
     } | null,
   };
 }
+
+/** Envio, leitura do aviso recebido e mídia do WhatsApp. */
+export const whatsappTransport = {
+  extractJobs,
+  downloadMedia: downloadWhatsAppMedia,
+  sendText,
+  sendAudio,
+};

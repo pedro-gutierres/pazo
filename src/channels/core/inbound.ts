@@ -20,7 +20,11 @@ import type {
 import { conversationForTenant, type StoredMedia } from './channel-conversations-repo';
 import { loadConnection, resolveInboundConnection } from './connection';
 import { processReply } from './delivery';
-import { getInstagramAttachments, instagramWindowMs } from '../instagram/instagram';
+import {
+  getInstagramAttachments,
+  instagramTransport,
+  instagramWindowMs,
+} from '../instagram/instagram';
 import {
   ensureInstagramConversation,
   setInstagramContact,
@@ -32,9 +36,8 @@ import {
   instagramConnectionMatches,
 } from '../instagram/instagram-accounts-repo';
 import { DeferredWhatsAppReply, type ChannelPipelineRuntime } from './reply-context';
-import { instagramTransport, whatsappTransport } from './transport';
 import { claimInboundIndicator, scheduleInboundBatch } from './inbound-timing-repo';
-import { sendTypingIndicator } from '../whatsapp/whatsapp';
+import { sendTypingIndicator, whatsappTransport } from '../whatsapp/whatsapp';
 import { whatsappAccountFrom } from '../whatsapp/whatsapp-accounts-repo';
 import { recordWhatsAppHealth } from '../whatsapp/whatsapp-health';
 import { claimMedia, completeMedia, releaseMedia } from './inbound-messages-repo';
