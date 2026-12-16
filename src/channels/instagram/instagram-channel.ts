@@ -1,8 +1,8 @@
 // A peça do Instagram para a parte comum dos canais (contrato em `core/channel-adapter.ts`).
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
-import type { InstagramInboundJob, InstagramReplyJob } from '../../shared/types';
+import type { Env, InstagramInboundJob, InstagramReplyJob } from '../../shared/types';
 import type { ChannelAdapter } from '../core/channel-adapter';
-import { loadConnection } from '../core/connection';
+import { loadConnection, type ResolvedChannelConnection } from '../core/connection';
 import {
   InstagramSendError,
   instagramTransport,
@@ -24,6 +24,30 @@ import { prepareInstagramMedia } from './instagram-media';
 import { sendInstagramFromChat } from './instagram-outbound';
 import { getInstagramContact } from './instagram-profile';
 import { eraseInstagramUnsent } from './instagram-unsent';
+
+/** Sem chave que funcione, a conta passa a pedir para reconectar. */
+async function sendToken(env: Env, { account }: ResolvedChannelConnection) {
+  const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
+  if (!token) await invalidateInstagramCredential(env.DB, account);
+  return token;
+}
+
+/** Envia um texto; se a Meta recusar a conta, ela passa a pedir para reconectar. */
+async function sendText(
+  env: Env,
+  { account, externalAccountId }: ResolvedChannelConnection,
+  token: string,
+  contactId: string,
+  text: string,
+) {
+  try {
+    return await instagramTransport.sendText(env, externalAccountId, token, contactId, text);
+  } catch (error) {
+    if (error instanceof InstagramSendError && error.accountError)
+      await invalidateInstagramCredential(env.DB, account);
+    throw error;
+  }
+}
 
 export const instagramChannel: ChannelAdapter = {
   async handleEvent(env, job: InstagramInboundJob, loadTenant) {
@@ -98,40 +122,17 @@ export const instagramChannel: ChannelAdapter = {
     return Date.now() - lastInbound < instagramWindowMs;
   },
 
-  async replyToken(env, { account }) {
-    const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
-    if (!token) await invalidateInstagramCredential(env.DB, account);
-    return token;
-  },
+  replyToken: sendToken,
 
-  async sendReply(env, { connection, conversation, token, text }) {
-    try {
-      return await instagramTransport.sendText(
-        env,
-        connection.externalAccountId,
-        token,
-        conversation.external_contact_id,
-        text,
-      );
-    } catch (error) {
-      if (error instanceof InstagramSendError && error.accountError)
-        await invalidateInstagramCredential(env.DB, connection.account);
-      throw error;
-    }
-  },
+  sendReply: (env, { connection, conversation, token, text }) =>
+    sendText(env, connection, token, conversation.external_contact_id, text),
 
-  async sendNotice(env, { account, externalAccountId }, conversation, text) {
-    const token = await decryptEncryptedTenantTokenForEnv(account.access_token_enc, env);
+  async sendNotice(env, connection, conversation, text) {
+    const token = await sendToken(env, connection);
     if (!token) return null;
     const sent: { id: string; text: string }[] = [];
     for (const part of splitInstagramText(text)) {
-      const id = await instagramTransport.sendText(
-        env,
-        externalAccountId,
-        token,
-        conversation.external_contact_id,
-        part,
-      );
+      const id = await sendText(env, connection, token, conversation.external_contact_id, part);
       if (!id) throw new Error('Instagram não confirmou o envio.');
       sent.push({ id, text: part });
     }

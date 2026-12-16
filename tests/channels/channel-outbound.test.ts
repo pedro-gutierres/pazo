@@ -80,11 +80,9 @@ for (const channel of CHANNELS) {
     h.state.onSend = rejected(190);
     assert.deepEqual(await notice(), { sent: false, reason: 'failed' });
     assert.equal(h.state.sent.length, 2);
-    assert.equal(h.account(channel)!.status, 'connected');
-    assert.equal(
-      h.account(channel)!.health_status,
-      channel === 'whatsapp' ? 'disconnected' : 'unknown',
-    );
+    // A Meta recusou a conta: os dois canais passam a pedir para reconectar.
+    assert.equal(h.account(channel)!.health_status, 'disconnected');
+    assert.equal(h.account(channel)!.status, channel === 'whatsapp' ? 'connected' : 'error');
     h.db.sqlite
       .prepare("UPDATE channel_accounts SET status='disconnected' WHERE id=?")
       .run(h.accountId[channel]);
@@ -186,6 +184,28 @@ test('whatsapp: contato sem telefone recebe pelo identificador da Meta', async (
     sent: false,
     reason: 'not_connected',
   });
+});
+
+test('instagram: aviso sem chave pede para reconectar; falha passageira não', async (t) => {
+  const h = await channelHarness(t);
+  const id = h.openConversation('instagram', undefined, 60_000);
+  for (const onSend of [unconfirmed, rejected(100)]) {
+    h.state.onSend = onSend;
+    assert.deepEqual(await sendBusinessNotice(h.env, TENANT, id, 'Aviso'), {
+      sent: false,
+      reason: 'failed',
+    });
+    assert.equal(h.account('instagram')!.status, 'connected');
+  }
+  h.db.sqlite
+    .prepare("UPDATE channel_accounts SET access_token_enc='ilegível' WHERE id=?")
+    .run(h.accountId.instagram);
+  assert.deepEqual(await sendBusinessNotice(h.env, TENANT, id, 'Aviso'), {
+    sent: false,
+    reason: 'not_connected',
+  });
+  assert.equal(h.account('instagram')!.status, 'error');
+  assert.equal(h.account('instagram')!.health_status, 'disconnected');
 });
 
 test('instagram: texto longo sai em partes; a recusa no meio conta o que já foi', async (t) => {
