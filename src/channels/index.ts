@@ -57,11 +57,11 @@ export {
   loadConversationConnection,
   listConnectionSummaries,
   type ResolvedChannelConnection,
-  type ConnectionSummary,
 } from './core/connection';
 export {
   channelAccountIdParam,
-  connectionChannelQuery,
+  connectionRoutes,
+  type ManagedConnection,
   type ManagedConnectionBinding,
 } from './core/connection-contract';
 

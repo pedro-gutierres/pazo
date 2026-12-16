@@ -1,6 +1,7 @@
 import { pz } from '../../shared/pz-classes';
 import { cx } from '../components/cx';
-import type { AttendanceConnectionItem, AttendanceProfileView } from './attendance-profiles-state';
+import type { AttendanceProfileSummary } from '../../attendance/profiles/attendance-profile-contract';
+import type { ManagedConnection } from '../../channels/core/connection-contract';
 
 export function AttendanceConnectionsPanel({
   connections,
@@ -10,8 +11,8 @@ export function AttendanceConnectionsPanel({
   onToggleConnectionAi,
   onAddConnection,
 }: {
-  connections: AttendanceConnectionItem[];
-  profiles: AttendanceProfileView[];
+  connections: ManagedConnection[];
+  profiles: AttendanceProfileSummary[];
   busy: boolean;
   onSwitchBinding: (input: {
     channelAccountId: number;
@@ -19,7 +20,7 @@ export function AttendanceConnectionsPanel({
     expectedBindingRevision: number | null;
     expectedConnectionVersion: number;
   }) => Promise<boolean> | undefined;
-  onToggleConnectionAi: (item: AttendanceConnectionItem) => Promise<boolean> | undefined;
+  onToggleConnectionAi: (item: ManagedConnection) => Promise<boolean> | undefined;
   onAddConnection?: () => void;
 }) {
   const active = connections.filter((c) => c.status !== 'disconnected');

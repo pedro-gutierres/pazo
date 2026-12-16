@@ -1,3 +1,4 @@
+import type { ManagedConnection } from '../../channels/core/connection-contract';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { trackingWebhookEvents } from '../../crm/tracking-contract';
 import { pz } from '../../shared/pz-classes';
@@ -5,11 +6,7 @@ import { getClientVertical, type VerticalId } from '../../shared/vertical-contra
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import { type HookAction, TrackingHooks } from '../tracking/tracking-lists';
-import {
-  ConnectionsListPanel,
-  type ConnectionsListActions,
-  type ManagedConnectionItem,
-} from './connections-list-panel';
+import { ConnectionsListPanel, type ConnectionsListActions } from './connections-list-panel';
 import type { ConnectionsWebhooksState, WebhookEditorState } from './connections-webhooks';
 import { IntegrationsCards } from './integrations-cards';
 import type { IntegrationsActions, IntegrationsState } from './integrations-panel';
@@ -29,7 +26,7 @@ export type ConnectionsScreenProps = {
   activeChannel: ConnectionDetailChannel;
   whatsapp: WhatsAppSettingsState;
   instagram: InstagramSettingsState;
-  connections?: ManagedConnectionItem[];
+  connections?: ManagedConnection[];
   canManage?: boolean;
   connectionListActions?: ConnectionsListActions;
   webhooks: ConnectionsWebhooksState;

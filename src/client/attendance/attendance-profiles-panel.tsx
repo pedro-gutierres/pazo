@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { registerPendingEdit } from '../core/pending-edits';
 import { ruleWorkspace } from '../rules/rules-api';
-import type { BehaviorOverridesPatch } from '../../attendance/profiles/attendance-profile-contract';
+import type {
+  AttendanceProfileSummary,
+  BehaviorOverridesPatch,
+} from '../../attendance/profiles/attendance-profile-contract';
 import { pz } from '../../shared/pz-classes';
-import type { AttendanceProfilesState, AttendanceProfileView } from './attendance-profiles-state';
+import type { AttendanceProfilesState } from './attendance-profiles-state';
 
 const TONE_OPTIONS = [
   { value: 'amigavel', label: 'Amigável e próximo' },
@@ -208,7 +211,7 @@ export function AttendanceProfilesBar({
 }
 
 export interface ProfileOverridesEditorProps {
-  profile: AttendanceProfileView;
+  profile: AttendanceProfileSummary;
   busy: boolean;
   onSave: (profileId: string, overrides: BehaviorOverridesPatch) => Promise<boolean> | undefined;
 }

@@ -1,5 +1,8 @@
 import { h } from 'preact';
 import { effect } from '@preact/signals';
+import { attendanceProfileRoutes } from '../../attendance/profiles/attendance-profile-contract';
+import { ownerQuestionRoutes } from '../../attendance/owner/owner-questions-contract';
+import { connectionRoutes } from '../../channels/core/connection-contract';
 import { attendanceActivationRoutes } from '../../attendance/profiles/activation-contract';
 import {
   workspaceHomeRoute,
@@ -106,16 +109,7 @@ async function openQuick(action: HomeQuickAction | null) {
   const current = () =>
     state.quick === quick && workspaceSlug === (dashboardContext.workspaceSlug ?? '');
   try {
-    const { connections } = await apiJson<{
-      connections: {
-        id: number;
-        label?: string;
-        connectionVersion: number;
-        aiVersion: number;
-        aiEnabled: boolean;
-        status: string;
-      }[];
-    }>('/api/connections', { workspaceSlug });
+    const { connections } = await callApi(connectionRoutes.list, { workspaceSlug });
     if (!current()) return;
     const targets = connections
       .filter((c) => c.status === 'connected' && c.aiEnabled)
@@ -133,15 +127,10 @@ async function openQuick(action: HomeQuickAction | null) {
         expectedAiVersion,
       }),
     );
-    const preview = await apiJson<{ impactId: string; affectedAccounts: { label: string }[] }>(
-      '/api/attendance/impact',
-      {
-        workspaceSlug,
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'pause_all', targets: impactTargets }),
-      },
-    );
+    const preview = await callApi(attendanceProfileRoutes.previewImpact, {
+      workspaceSlug,
+      body: { action: 'pause_all', targets: impactTargets },
+    });
     if (current())
       update({
         quick: {
@@ -172,14 +161,10 @@ async function answer(id: string) {
   if (!current?.draft.trim()) return;
   update({ answers: { ...state.answers, [id]: { ...current, sending: true, error: '' } } });
   try {
-    const result = await apiJson<{ delivered: boolean }>(
-      `/api/owner-questions/${encodeURIComponent(id)}/answer`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ answer: current.draft.trim() }),
-      },
-    );
+    const result = await callApi(ownerQuestionRoutes.answer, {
+      params: { id },
+      body: { answer: current.draft.trim() },
+    });
     if (result.delivered) {
       const { [id]: _sent, ...rest } = state.answers;
       update({ answers: rest });
@@ -254,11 +239,9 @@ async function confirmQuick() {
           expectedAiVersion,
         }),
       );
-      await apiJson('/api/attendance/pause-all', {
+      await callApi(attendanceProfileRoutes.pauseAll, {
         workspaceSlug,
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ targets: pauseTargets, impactId }),
+        body: { targets: pauseTargets, impactId },
       });
     } else {
       const body =

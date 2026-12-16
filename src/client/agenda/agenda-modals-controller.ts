@@ -1,3 +1,5 @@
+import { connectionRoutes } from '../../channels/core/connection-contract';
+import { callApi } from '../core/api-client';
 import { dashboardMounts } from '../dashboard/mounts';
 import { h } from 'preact';
 import type { AppointmentConflictResponse } from '../../agenda/agenda-contract';
@@ -259,9 +261,7 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
     refreshSlotCheck(true);
     if (!conversationId && currentAccess.value?.channels.whatsapp.connected) {
       const seq = newModal.seq;
-      void apiJson<{ connections: { id: number; label: string; status: string }[] }>(
-        '/api/connections?channel=whatsapp',
-      )
+      void callApi(connectionRoutes.list, { query: { channel: 'whatsapp' } })
         .then(({ connections }) => {
           if (!newModal.open || newModal.seq !== seq) return;
           newModal.senders = connections.filter((c) => c.status === 'connected');

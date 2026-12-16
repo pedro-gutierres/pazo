@@ -13,6 +13,7 @@ import {
   updateAttendanceProfileStatement,
   upsertAttendanceBindingStatement,
   type AttendanceProfileRow,
+  type AttendanceProfileSummary,
   type CreateAttendanceProfileInput,
   type PatchAttendanceProfileInput,
   type PauseAllAttendanceInput,
@@ -20,7 +21,11 @@ import {
   type PutProfileRuleInput,
 } from '../../attendance';
 import { catalogSelection } from '../../catalog';
-import { listConnectionSummaries, type ManagedConnectionBinding } from '../../channels';
+import {
+  listConnectionSummaries,
+  type ManagedConnection,
+  type ManagedConnectionBinding,
+} from '../../channels';
 import {
   deleteConsultiveProfileRuleStatement,
   findRule,
@@ -44,32 +49,6 @@ import {
 
 const CONFLICT_MESSAGE = 'Isso mudou em outra tela. Confira antes de continuar.';
 const SINGLE_PROFILE_VERTICALS = new Set(['orders', 'quotes']);
-
-export interface AttendanceProfileSummary {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  revision: number;
-  overrides: ReturnType<typeof parseBehaviorOverrides>;
-  validOfferIds: string[];
-  allowCatalogActions: boolean;
-  ruleId: string | null;
-  ready: boolean;
-  boundAccounts: Array<{
-    channelAccountId: number;
-    channel: SupportedChannel;
-    label: string;
-    aiEnabled: boolean;
-    status: string;
-    connectionVersion: number;
-    aiVersion: number;
-    bindingRevision: number | null;
-  }>;
-  reach: {
-    connectedCount: number;
-    enabledCount: number;
-  };
-}
 
 function formatProfileSummary(
   row: AttendanceProfileRow,
@@ -110,7 +89,7 @@ export async function listConnectionsWithBindings(
   db: D1Database,
   tenant: Tenant,
   options: { channel?: SupportedChannel; canManage: boolean },
-) {
+): Promise<ManagedConnection[]> {
   const [summaries, boundAccounts, profiles] = await Promise.all([
     listConnectionSummaries(db, tenant.id, options),
     listBoundAccountsForTenant(db, tenant.id),
@@ -440,7 +419,7 @@ export async function pauseAllAccountAttendance(
   input: PauseAllAttendanceInput,
   userId: number,
   hooks?: { injectLastStatement?: D1PreparedStatement },
-) {
+): Promise<{ success: true; pausedAccountIds: number[] }> {
   const preview = await computeAttendanceImpact(db, tenant, {
     action: 'pause_all',
     targets: input.targets,

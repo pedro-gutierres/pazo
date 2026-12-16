@@ -24,6 +24,13 @@ export function matchRoute<R extends ApiRoute>(
   return matchRoutePath(route.path, url.pathname) as RouteParams<R> | null;
 }
 
+/** Lê um ID numérico do caminho. */
+export function readIdParam(value: string, message: string): number {
+  const id = /^\d+$/.test(value) ? Number(value) : 0;
+  if (!Number.isSafeInteger(id) || id < 1) throw new AppError(400, undefined, message);
+  return id;
+}
+
 export function readRouteQuery<R extends WithQuery>(route: R, url: URL): InferOutput<R['query']> {
   // Chave repetida vale pelo primeiro valor, como em `searchParams.get`.
   const input = Object.fromEntries([...url.searchParams].reverse());

@@ -3,10 +3,16 @@ import {
   getAttendanceSelection,
   saveAttendanceSelection,
 } from '../app/attendance/attendance-selection';
-import { requireSession } from '../app/workspace/workspace-session';
-import { attendanceSelectionBody, DEFAULT_ATTENDANCE_PROFILE_ID } from '../attendance';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { attendanceSelectionRoutes, DEFAULT_ATTENDANCE_PROFILE_ID } from '../attendance';
 import type { Env } from '../shared/types';
+import { requireWorkspaceManager } from './route-auth';
+import {
+  matchRoute,
+  readRouteBody,
+  readRouteQuery,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
 
 const noStore = { 'cache-control': 'no-store' };
 
@@ -14,29 +20,21 @@ export async function handleAttendanceSelectionRoutes(
   request: Request,
   env: Env,
   portal: RequestPortalContext,
-  url?: URL,
+  url: URL,
 ) {
-  const auth = await requireSession(request, env, portal);
-  if (!auth.canManageWorkspace)
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403);
-  const { tenant } = auth;
-  if (request.method === 'GET') {
-    const rawId = url?.searchParams.get('attendanceId')?.trim();
-    if (rawId !== undefined && rawId !== '' && !/^[a-zA-Z0-9_-]{1,80}$/.test(rawId)) {
-      return jsonResponse({ error: 'Atendimento inválido.' }, 400, noStore);
-    }
+  const unmatched = unmatchedRoute(attendanceSelectionRoutes, request, url);
+  if (unmatched) return unmatched;
+  const { tenant, user } = await requireWorkspaceManager(request, env, portal);
+  if (matchRoute(attendanceSelectionRoutes.read, request, url)) {
+    const { attendanceId } = readRouteQuery(attendanceSelectionRoutes.read, url);
     const selection = await getAttendanceSelection(
       env.DB,
       tenant,
-      rawId || DEFAULT_ATTENDANCE_PROFILE_ID,
+      attendanceId || DEFAULT_ATTENDANCE_PROFILE_ID,
     );
-    return jsonResponse({ selection }, 200, noStore);
+    return routeResponse(attendanceSelectionRoutes.read, { selection }, 200, noStore);
   }
-  if (request.method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405);
-  const input = await readJsonBody(request, attendanceSelectionBody, 96 * 1024);
-  return jsonResponse(
-    { selection: await saveAttendanceSelection(env.DB, tenant, input, auth.user.id) },
-    200,
-    noStore,
-  );
+  const input = await readRouteBody(attendanceSelectionRoutes.save, request);
+  const selection = await saveAttendanceSelection(env.DB, tenant, input, user.id);
+  return routeResponse(attendanceSelectionRoutes.save, { selection }, 200, noStore);
 }

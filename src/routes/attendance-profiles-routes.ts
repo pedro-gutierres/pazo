@@ -1,4 +1,3 @@
-import * as v from 'valibot';
 import type { RequestPortalContext } from '../account';
 import {
   createAttendanceProfile,
@@ -9,20 +8,11 @@ import {
   putProfileConsultiveRule,
 } from '../app/attendance/attendance-profiles';
 import { computeAttendanceImpact } from '../app/attendance/connection-impact';
-import { requireSession } from '../app/workspace/workspace-session';
-import {
-  attendanceImpactBody,
-  createAttendanceProfileBody,
-  patchAttendanceProfileBody,
-  pauseAllAttendanceBody,
-  putAttendanceBindingBody,
-  putProfileRuleBody,
-} from '../attendance';
-import { channelAccountIdParam } from '../channels';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { attendanceProfileRoutes as routes } from '../attendance';
 import type { Env } from '../shared/types';
+import { requireWorkspaceManager } from './route-auth';
+import { matchRoute, readIdParam, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
-const BODY_LIMIT = 64 * 1024;
 const noStore = { 'cache-control': 'no-store' };
 
 export async function handleAttendanceProfilesRoutes(
@@ -31,80 +21,47 @@ export async function handleAttendanceProfilesRoutes(
   url: URL,
   portal: RequestPortalContext,
 ): Promise<Response | null> {
-  const path = url.pathname;
-  const auth = await requireSession(request, env, portal);
-  if (!auth.canManageWorkspace) {
-    return jsonResponse({ error: 'Acesso exclusivo à administração do negócio.' }, 403, noStore);
-  }
-  const { tenant } = auth;
-  const method = request.method;
+  const unmatched = unmatchedRoute(routes, request, url);
+  if (unmatched) return unmatched;
+  const { tenant, user } = await requireWorkspaceManager(request, env, portal);
 
-  if (path === '/api/attendance/profiles') {
-    if (method === 'GET') {
-      return jsonResponse(
-        { profiles: await listProfilesWithBindings(env.DB, tenant) },
-        200,
-        noStore,
-      );
-    }
-    if (method === 'POST') {
-      const body = await readJsonBody(request, createAttendanceProfileBody, BODY_LIMIT);
-      const result = await createAttendanceProfile(env.DB, tenant, body);
-      return jsonResponse({ profile: result.profile }, result.created ? 201 : 200, noStore);
-    }
-    return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
+  if (matchRoute(routes.list, request, url)) {
+    const profiles = await listProfilesWithBindings(env.DB, tenant);
+    return routeResponse(routes.list, { profiles }, 200, noStore);
   }
-
-  const profileRuleMatch = path.match(/^\/api\/attendance\/profiles\/([a-zA-Z0-9_-]{1,80})\/rule$/);
-  if (profileRuleMatch) {
-    if (method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
-    const body = await readJsonBody(request, putProfileRuleBody, BODY_LIMIT);
-    return jsonResponse(
-      await putProfileConsultiveRule(env.DB, tenant, profileRuleMatch[1]!, body, auth.user.id),
-      200,
-      noStore,
-    );
+  if (matchRoute(routes.create, request, url)) {
+    const body = await readRouteBody(routes.create, request);
+    const { profile, created } = await createAttendanceProfile(env.DB, tenant, body);
+    return routeResponse(routes.create, { profile }, created ? 201 : 200, noStore);
   }
-
-  const profileMatch = path.match(/^\/api\/attendance\/profiles\/([a-zA-Z0-9_-]{1,80})$/);
-  if (profileMatch) {
-    if (method !== 'PATCH') return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
-    const body = await readJsonBody(request, patchAttendanceProfileBody, BODY_LIMIT);
-    return jsonResponse(
-      await patchAttendanceProfile(env.DB, tenant, profileMatch[1]!, body),
-      200,
-      noStore,
-    );
+  const rule = matchRoute(routes.saveRule, request, url);
+  if (rule) {
+    const body = await readRouteBody(routes.saveRule, request);
+    const saved = await putProfileConsultiveRule(env.DB, tenant, rule.id, body, user.id);
+    return routeResponse(routes.saveRule, saved, 200, noStore);
   }
-
-  const bindingMatch = path.match(/^\/api\/attendance\/bindings\/([^/]+)$/);
-  if (bindingMatch) {
-    if (method !== 'PUT') return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
-    const parsedId = v.safeParse(channelAccountIdParam, bindingMatch[1]);
-    if (!parsedId.success) return jsonResponse({ error: 'Conexão inválida.' }, 400, noStore);
-    const body = await readJsonBody(request, putAttendanceBindingBody, BODY_LIMIT);
-    return jsonResponse(
-      await putAttendanceBinding(env.DB, tenant, parsedId.output, body, auth.user.id),
-      200,
-      noStore,
-    );
+  const profile = matchRoute(routes.update, request, url);
+  if (profile) {
+    const body = await readRouteBody(routes.update, request);
+    const saved = await patchAttendanceProfile(env.DB, tenant, profile.id, body);
+    return routeResponse(routes.update, saved, 200, noStore);
   }
-
-  if (path === '/api/attendance/impact') {
-    if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
-    const body = await readJsonBody(request, attendanceImpactBody, BODY_LIMIT);
-    return jsonResponse(await computeAttendanceImpact(env.DB, tenant, body), 200, noStore);
+  const binding = matchRoute(routes.saveBinding, request, url);
+  if (binding) {
+    const channelAccountId = readIdParam(binding.channelAccountId, 'Conexão inválida.');
+    const body = await readRouteBody(routes.saveBinding, request);
+    const saved = await putAttendanceBinding(env.DB, tenant, channelAccountId, body, user.id);
+    return routeResponse(routes.saveBinding, saved, 200, noStore);
   }
-
-  if (path === '/api/attendance/pause-all') {
-    if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
-    const body = await readJsonBody(request, pauseAllAttendanceBody, BODY_LIMIT);
-    return jsonResponse(
-      await pauseAllAccountAttendance(env.DB, tenant, body, auth.user.id),
-      200,
-      noStore,
-    );
+  if (matchRoute(routes.previewImpact, request, url)) {
+    const body = await readRouteBody(routes.previewImpact, request);
+    const preview = await computeAttendanceImpact(env.DB, tenant, body);
+    return routeResponse(routes.previewImpact, preview, 200, noStore);
   }
-
+  if (matchRoute(routes.pauseAll, request, url)) {
+    const body = await readRouteBody(routes.pauseAll, request);
+    const paused = await pauseAllAccountAttendance(env.DB, tenant, body, user.id);
+    return routeResponse(routes.pauseAll, paused, 200, noStore);
+  }
   return null;
 }

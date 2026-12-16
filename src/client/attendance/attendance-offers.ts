@@ -1,11 +1,10 @@
 import { saveWithImpact } from './attendance-confirmation';
-import type {
-  AttendanceSelection,
-  AttendanceSelectionInput,
-  AttendanceSelectionResponse,
+import {
+  attendanceSelectionRoutes,
+  type AttendanceSelection,
 } from '../../attendance/profiles/attendance-selection-contract';
 import { catalogApi } from '../catalog/catalog-api';
-import { apiJson } from '../core/fetch';
+import { callApi } from '../core/api-client';
 import { showToast } from '../core/feedback';
 import { registerPendingEdit } from '../core/pending-edits';
 import { activeAttendanceContext, currentAccess } from '../core/state';
@@ -15,7 +14,7 @@ import { ruleWorkspace } from '../rules/rules-api';
 import { loadAttendancePreferences } from './attendance-preferences';
 import type { AttendanceOffersView } from './attendance-offers-form';
 
-const endpoint = '/api/attendance/selection';
+const fallbackError = 'Não consegui acessar as ofertas. Tente novamente.';
 let loaded: {
   workspace: string;
   attendanceId: string;
@@ -59,25 +58,6 @@ function syncSimulationSelection(attendanceId: string, selection: AttendanceSele
   refreshAttendanceSimulation();
 }
 
-function fetchSelection(
-  workspace: string,
-  attendanceId = 'default',
-  selection?: AttendanceSelectionInput,
-) {
-  const url =
-    !selection && attendanceId && attendanceId !== 'default'
-      ? `${endpoint}?attendanceId=${encodeURIComponent(attendanceId)}`
-      : endpoint;
-  return apiJson<AttendanceSelectionResponse>(
-    url,
-    {
-      headers: { 'X-Workspace-Slug': workspace, 'content-type': 'application/json' },
-      ...(selection ? { method: 'PUT', body: JSON.stringify({ ...selection, attendanceId }) } : {}),
-    },
-    'Não consegui acessar as ofertas. Tente novamente.',
-  );
-}
-
 export async function loadAttendanceOffers(
   attendanceId = activeAttendanceContext.value?.profileId ?? 'default',
 ) {
@@ -100,7 +80,11 @@ export async function loadAttendanceOffers(
   refreshAttendanceControls();
   try {
     const [{ selection }, { items }] = await Promise.all([
-      fetchSelection(workspace, attendanceId),
+      callApi(attendanceSelectionRoutes.read, {
+        query: { attendanceId: attendanceId === 'default' ? undefined : attendanceId },
+        workspaceSlug: workspace,
+        fallbackError,
+      }),
       catalogApi.list(workspace),
     ]);
     if (!current()) return;
@@ -166,7 +150,12 @@ export async function saveAttendanceOffers(): Promise<boolean> {
     const draft = view.selection;
     const result = await saveWithImpact(
       () => attendanceOffersView() === view && view.selection === draft,
-      (impactId) => fetchSelection(workspace, attendanceId, { ...draft, impactId }),
+      (impactId) =>
+        callApi(attendanceSelectionRoutes.save, {
+          workspaceSlug: workspace,
+          body: { ...draft, impactId, attendanceId },
+          fallbackError,
+        }),
     );
     const selection = result?.selection;
     if (attendanceOffersView() !== view || !selection) return false;

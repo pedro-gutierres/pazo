@@ -1,4 +1,7 @@
-import { apiJson } from '../core/fetch';
+import {
+  attendanceProfileRoutes,
+  type AttendanceProfileSummary,
+} from '../../attendance/profiles/attendance-profile-contract';
 import { showToast } from '../core/feedback';
 import { registerPendingEdit } from '../core/pending-edits';
 import { selectNavigationTab } from '../core/router';
@@ -19,15 +22,6 @@ import {
   type ReadinessBlocker,
 } from './attendance-readiness-rows';
 import type { ChannelFormView } from './attendance-screen';
-
-type ProfileEntry = {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  revision: number;
-  allowCatalogActions: boolean;
-  ruleId: string | null;
-};
 
 type ChannelForm = {
   loadedWorkspace: string;
@@ -144,14 +138,10 @@ export const channelFormActions = {
   },
 };
 
-async function loadProfilesList(workspace: string): Promise<ProfileEntry[]> {
+async function loadProfilesList(workspace: string): Promise<AttendanceProfileSummary[]> {
   try {
-    const data = await apiJson<{ profiles?: ProfileEntry[] }>(
-      '/api/attendance/profiles',
-      { headers: { 'X-Workspace-Slug': workspace } },
-      'Não foi possível carregar os atendimentos.',
-    );
-    return data.profiles ?? [];
+    const { profiles } = await callApi(attendanceProfileRoutes.list, { workspaceSlug: workspace });
+    return profiles;
   } catch {
     return [];
   }
@@ -160,7 +150,7 @@ async function loadProfilesList(workspace: string): Promise<ProfileEntry[]> {
 async function loadChannelConfig(
   channel: SupportedChannel,
   directory: Promise<ListedRule[]>,
-  profilesPromise: Promise<ProfileEntry[]>,
+  profilesPromise: Promise<AttendanceProfileSummary[]>,
   sharedOffers: boolean,
 ) {
   const form = forms[channel];
@@ -236,23 +226,17 @@ async function saveRuleBinding(channel: SupportedChannel) {
   try {
     if (ruleChanged) {
       const result = await saveWithImpact(current, (impactId) =>
-        apiJson<{ profile?: ProfileEntry }>(
-          `/api/attendance/profiles/${encodeURIComponent(form.profileId)}/rule`,
-          {
-            method: 'PUT',
-            headers: {
-              'content-type': 'application/json',
-              'X-Workspace-Slug': workspace,
-            },
-            body: JSON.stringify({
-              ruleId: form.selected || null,
-              allowCatalogActions: form.allowCatalog,
-              expectedRevision: form.profileRevision,
-              ...(impactId ? { impactId } : {}),
-            }),
+        callApi(attendanceProfileRoutes.saveRule, {
+          params: { id: form.profileId },
+          workspaceSlug: workspace,
+          body: {
+            ruleId: form.selected || null,
+            allowCatalogActions: form.allowCatalog,
+            expectedRevision: form.profileRevision,
+            ...(impactId ? { impactId } : {}),
           },
-          'Não foi possível salvar o vínculo.',
-        ),
+          fallbackError: 'Não foi possível salvar o vínculo.',
+        }),
       );
       if (!result || !current()) return;
       if (result.profile) {

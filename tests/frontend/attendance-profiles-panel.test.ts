@@ -7,12 +7,10 @@ import {
   AttendanceProfilesBar,
   ProfileOverridesEditor,
 } from '../../src/client/attendance/attendance-profiles-panel';
-import type {
-  AttendanceProfilesState,
-  AttendanceProfileView,
-} from '../../src/client/attendance/attendance-profiles-state';
+import type { AttendanceProfileSummary } from '../../src/attendance/profiles/attendance-profile-contract';
+import type { AttendanceProfilesState } from '../../src/client/attendance/attendance-profiles-state';
 
-const profileA: AttendanceProfileView = {
+const profileA: AttendanceProfileSummary = {
   id: 'default',
   name: 'Formação',
   isDefault: true,
@@ -37,7 +35,7 @@ const profileA: AttendanceProfileView = {
   reach: { connectedCount: 1, enabledCount: 1 },
 };
 
-const profileB: AttendanceProfileView = {
+const profileB: AttendanceProfileSummary = {
   id: 'att_adv',
   name: 'Avançado',
   isDefault: false,

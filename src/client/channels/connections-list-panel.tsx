@@ -1,32 +1,17 @@
-import type { ManagedConnectionBinding } from '../../channels/core/connection-contract';
+import type { ManagedConnection } from '../../channels/core/connection-contract';
 import { pz } from '../../shared/pz-classes';
 import { cx } from '../components/cx';
 import { PazoIcon } from '../components/pazo-icon';
 import type { InstagramLogin } from './instagram-settings';
 
-export type ManagedConnectionItem = {
-  id: number;
-  channel: 'whatsapp' | 'instagram';
-  label: string;
-  externalAccountId: string;
-  status: 'connected' | 'disconnected' | 'error';
-  healthStatus: string;
-  connectionVersion: number;
-  aiEnabled: boolean;
-  aiVersion: number;
-  attendanceId: ManagedConnectionBinding['attendanceId'];
-  profileName?: ManagedConnectionBinding['profileName'];
-  bindingRevision?: ManagedConnectionBinding['bindingRevision'];
-};
-
 export type ConnectionsListActions = {
   onAddWhatsApp: () => void;
   onAddInstagram: (login: InstagramLogin) => void;
-  onReconnect: (item: ManagedConnectionItem) => void;
-  onDisconnect: (item: ManagedConnectionItem, opener: HTMLButtonElement) => void;
+  onReconnect: (item: ManagedConnection) => void;
+  onDisconnect: (item: ManagedConnection, opener: HTMLButtonElement) => void;
 };
 
-function healthBadge(item: ManagedConnectionItem) {
+function healthBadge(item: ManagedConnection) {
   if (
     item.status === 'connected' &&
     item.healthStatus !== 'disconnected' &&
@@ -56,7 +41,7 @@ function ChannelGroup({
 }: {
   title: string;
   channel: 'whatsapp' | 'instagram';
-  items: ManagedConnectionItem[];
+  items: ManagedConnection[];
   canManage: boolean;
   busy: boolean;
   onAdd: () => void;
@@ -169,7 +154,7 @@ export function ConnectionsListPanel({
   busy,
   actions,
 }: {
-  connections: ManagedConnectionItem[];
+  connections: ManagedConnection[];
   canManage: boolean;
   busy: boolean;
   actions: ConnectionsListActions;

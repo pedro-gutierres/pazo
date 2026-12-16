@@ -1,5 +1,6 @@
 import type { ChannelConnectionRef, SupportedChannel, WhatsAppAccount } from '../../shared/types';
 import type { InstagramAccount } from '../instagram/instagram-accounts-repo';
+import type { ConnectionSummary } from './connection-contract';
 import {
   findConnectedAccountsByExternalId,
   findConnectionRow,
@@ -43,27 +44,6 @@ export type ResolvedChannelConnection =
       instagram: InstagramAccount;
       ref: ChannelConnectionRef;
     };
-
-export interface ConnectionSummary {
-  id: number;
-  channel: SupportedChannel;
-  externalAccountId: string;
-  label: string;
-  displayPhone: string | null;
-  verifiedName: string | null;
-  username: string | null;
-  status: 'connected' | 'disconnected' | 'error';
-  healthStatus: 'unknown' | 'connected' | 'disconnected' | 'error';
-  connectionVersion: number;
-  aiEnabled: boolean;
-  aiVersion: number;
-  connectedAt: string | null;
-  healthError?: string | null;
-  lastError?: string | null;
-  diagnosedAt?: string | null;
-  connectionMode?: 'cloud' | 'coexistence' | null;
-  wabaId?: string | null;
-}
 
 function toResolvedConnection(row: RawChannelAccountRow): ResolvedChannelConnection {
   const base = {

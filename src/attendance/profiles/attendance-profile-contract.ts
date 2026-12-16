@@ -1,4 +1,6 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../../shared/api-contract';
+import type { SupportedChannel } from '../../shared/types';
 import { ruleTones, ruleBehaviorTextLimits, type RuleBehavior } from '../../rules/contract';
 
 export const DEFAULT_ATTENDANCE_PROFILE_ID = 'default';
@@ -243,3 +245,124 @@ export function mergeBehaviorOverrides(
   }
   return next as Partial<RuleBehavior>;
 }
+
+/** Um atendimento com o que ele oferece e as conexões que o usam. */
+export interface AttendanceProfileSummary {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  revision: number;
+  overrides: Partial<RuleBehavior>;
+  validOfferIds: string[];
+  allowCatalogActions: boolean;
+  ruleId: string | null;
+  ready: boolean;
+  boundAccounts: Array<{
+    channelAccountId: number;
+    channel: SupportedChannel;
+    label: string;
+    aiEnabled: boolean;
+    status: string;
+    connectionVersion: number;
+    aiVersion: number;
+    bindingRevision: number | null;
+  }>;
+  reach: {
+    connectedCount: number;
+    enabledCount: number;
+  };
+}
+
+/** O que uma alteração faz em cada conexão. */
+export interface AffectedAccountImpact {
+  channelAccountId: number;
+  channel: SupportedChannel;
+  label: string;
+  currentAiEnabled: boolean;
+  willPause: boolean;
+  consequence: 'pause' | 'stays_paused' | 'invalidate_review' | 'none';
+  connectionVersion: number;
+  aiVersion: number;
+  bindingRevision: number | null;
+}
+
+export interface AttendanceImpactPreview {
+  impactId: string;
+  action: AttendanceImpactInput['action'];
+  requiresPause: boolean;
+  affectedAccounts: AffectedAccountImpact[];
+}
+
+/**
+ * Recusa 409 `IMPACT_REVIEW_REQUIRED`: a alteração pausa a IA de alguma conexão e precisa voltar
+ * com o `impactId` desta prévia.
+ */
+export interface ImpactReviewRequired {
+  error: string;
+  code: 'IMPACT_REVIEW_REQUIRED';
+  impact: AttendanceImpactPreview;
+}
+
+const profileBodyLimit = 64 * 1024;
+
+export const attendanceProfileRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/attendance/profiles',
+    response: responseOf<{ profiles: AttendanceProfileSummary[] }>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/attendance/profiles',
+    body: createAttendanceProfileBody,
+    bodyLimit: profileBodyLimit,
+    response: responseOf<{ profile: AttendanceProfileSummary }>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/attendance/profiles/:id',
+    body: patchAttendanceProfileBody,
+    bodyLimit: profileBodyLimit,
+    response: responseOf<{ profile: AttendanceProfileSummary | null; archived: boolean }>(),
+  }),
+  saveRule: defineRoute({
+    method: 'PUT',
+    path: '/api/attendance/profiles/:id/rule',
+    body: putProfileRuleBody,
+    bodyLimit: profileBodyLimit,
+    response: responseOf<{
+      profile: AttendanceProfileSummary | null;
+      pausedAccountIds: number[];
+    }>(),
+  }),
+  saveBinding: defineRoute({
+    method: 'PUT',
+    path: '/api/attendance/bindings/:channelAccountId',
+    body: putAttendanceBindingBody,
+    bodyLimit: profileBodyLimit,
+    response: responseOf<{
+      binding: {
+        channelAccountId: number;
+        attendanceId: string | null;
+        revision: number | null;
+        aiEnabled: boolean;
+        aiVersion: number;
+      } | null;
+      pausedAccountIds: number[];
+    }>(),
+  }),
+  previewImpact: defineRoute({
+    method: 'POST',
+    path: '/api/attendance/impact',
+    body: attendanceImpactBody,
+    bodyLimit: profileBodyLimit,
+    response: responseOf<AttendanceImpactPreview>(),
+  }),
+  pauseAll: defineRoute({
+    method: 'POST',
+    path: '/api/attendance/pause-all',
+    body: pauseAllAttendanceBody,
+    bodyLimit: profileBodyLimit,
+    response: responseOf<{ success: true; pausedAccountIds: number[] }>(),
+  }),
+};

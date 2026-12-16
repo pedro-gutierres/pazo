@@ -3,10 +3,10 @@ import { h } from 'preact';
 import { isVerticalId } from '../../shared/vertical-contract';
 import { mountScreen } from '../components/mount';
 import { registerScreen } from '../core/screens';
-import { apiFetch } from '../core/fetch';
 import { currentAccess, currentUser } from '../core/state';
 import { dashboardMounts } from '../dashboard/mounts';
-import type { ManagedConnectionItem } from './connections-list-panel';
+import { callApi } from '../core/api-client';
+import { connectionRoutes, type ManagedConnection } from '../../channels/core/connection-contract';
 import { ConnectionsScreen, type ConnectionDetailChannel } from './connections-screen';
 import {
   closeConnectionWebhookEditor,
@@ -30,15 +30,12 @@ import {
 } from './whatsapp-connect';
 
 const activeDetailChannel = signal<ConnectionDetailChannel>(null);
-const managedConnections = signal<ManagedConnectionItem[]>([]);
+const managedConnections = signal<ManagedConnection[]>([]);
 let mounted = false;
 
 async function loadManagedConnections() {
   try {
-    const res = await apiFetch('/api/connections');
-    if (!res.ok) return;
-    const data = (await res.json()) as { connections?: ManagedConnectionItem[] };
-    managedConnections.value = Array.isArray(data.connections) ? data.connections : [];
+    managedConnections.value = (await callApi(connectionRoutes.list)).connections;
   } catch {
     // Mantém cartões padrão se a lista detalhada não estiver disponível.
   }

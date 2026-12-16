@@ -22,6 +22,7 @@ export async function dom(html: string, scripts: string[] = ['public/js/ui.js'])
   window.fetch = (async () => {
     throw new Error('Network is disabled in frontend unit tests');
   }) as any;
+  completeSideReplies(window);
   window.document.write(
     html
       .replace(/<script\b(?![^>]*type=["']application\/json["'])[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -39,6 +40,33 @@ export async function dom(html: string, scripts: string[] = ['public/js/ui.js'])
   await window.happyDOM.whenAsyncComplete();
   return window;
 }
+
+/**
+ * Listas que o painel busca por conta própria ao abrir uma tela. O teste que trata de outro
+ * assunto não precisa respondê-las: recebe a lista vazia, no formato do contrato da rota.
+ */
+const sideReplies: Record<string, Record<string, unknown>> = {
+  '/api/attendance/profiles': { profiles: [] },
+  '/api/connections': { connections: [] },
+};
+
+function completeSideReplies(window: Window) {
+  let mock = window.fetch as any;
+  Object.defineProperty(window, 'fetch', {
+    configurable: true,
+    get: () => async (input: any, init?: RequestInit) => {
+      const response = await mock(input, init);
+      const path = String(input?.url ?? input).split('?')[0]!;
+      const side = sideReplies[path];
+      if (!side || !response.ok || (init?.method ?? 'GET') !== 'GET') return response;
+      return window.Response.json({ ...side, ...(await response.json()) });
+    },
+    set: (next) => {
+      mock = next;
+    },
+  });
+}
+
 export function trigger(window: Window, id: string) {
   return window.document.querySelector(`[data-for="${id}"] .pz-control-trigger`) as any;
 }

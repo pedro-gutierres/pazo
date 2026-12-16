@@ -1,60 +1,28 @@
 import { attendanceActivationRoutes } from '../../attendance/profiles/activation-contract';
 import { callApi } from '../core/api-client';
-import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { confirmPendingEdits } from '../core/pending-edits';
 import { confirmAction } from '../ui/confirmation-ui';
 import { refreshAttendanceSimulation } from '../simulation/simulation-hooks';
-import type { ManagedConnectionItem } from '../channels/connections-list-panel';
+import { connectionRoutes, type ManagedConnection } from '../../channels/core/connection-contract';
 import { activeAttendanceContext, currentAccess } from '../core/state';
 import { loadOnboarding, refreshAttendanceControls } from '../onboarding/onboarding-page';
 import { ruleWorkspace } from '../rules/rules-api';
 import { loadAttendanceOffers } from './attendance-offers';
 import { saveWithImpact } from './attendance-confirmation';
-import type { BehaviorOverridesPatch } from '../../attendance/profiles/attendance-profile-contract';
-
-export interface AttendanceProfileView {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  revision: number;
-  overrides: {
-    tone?: string;
-    emoji_style?: string;
-    response_delay_seconds?: number;
-    custom_instructions?: string;
-    voice_replies?: boolean;
-    split_messages?: boolean;
-  };
-  validOfferIds: string[];
-  allowCatalogActions: boolean;
-  ruleId: string | null;
-  ready: boolean;
-  boundAccounts: Array<{
-    channelAccountId: number;
-    channel: 'whatsapp' | 'instagram';
-    label: string;
-    aiEnabled: boolean;
-    status: string;
-    connectionVersion: number;
-    aiVersion: number;
-    bindingRevision: number | null;
-  }>;
-  reach: {
-    connectedCount: number;
-    enabledCount: number;
-  };
-}
-
-export type AttendanceConnectionItem = ManagedConnectionItem;
+import {
+  attendanceProfileRoutes,
+  type AttendanceProfileSummary,
+  type BehaviorOverridesPatch,
+} from '../../attendance/profiles/attendance-profile-contract';
 
 export interface AttendanceProfilesState {
   loaded: boolean;
   busy: boolean;
   canCreateExtra: boolean;
   activeId: string;
-  profiles: AttendanceProfileView[];
-  connections?: AttendanceConnectionItem[];
+  profiles: AttendanceProfileSummary[];
+  connections?: ManagedConnection[];
   error: string;
 }
 
@@ -63,8 +31,8 @@ const SINGLE_PROFILE_VERTICALS = new Set(['orders', 'quotes']);
 let loadedWorkspace = '';
 let loadSeq = 0;
 let activeProfileId = 'default';
-let cachedProfiles: AttendanceProfileView[] = [];
-let cachedConnections: AttendanceConnectionItem[] = [];
+let cachedProfiles: AttendanceProfileSummary[] = [];
+let cachedConnections: ManagedConnection[] = [];
 let isLoaded = false;
 let isBusy = false;
 let lastError = '';
@@ -118,19 +86,16 @@ export async function loadAttendanceProfiles(preferredId?: string) {
   lastError = '';
   try {
     const [data, connData] = await Promise.all([
-      apiJson<{ profiles?: AttendanceProfileView[] }>(
-        '/api/attendance/profiles',
-        { headers: { 'X-Workspace-Slug': workspace } },
-        'Não foi possível carregar os atendimentos.',
-      ),
-      apiJson<{ connections?: AttendanceConnectionItem[] }>('/api/connections', {
-        headers: { 'X-Workspace-Slug': workspace },
+      callApi(attendanceProfileRoutes.list, {
+        workspaceSlug: workspace,
+        fallbackError: 'Não foi possível carregar os atendimentos.',
       }),
+      callApi(connectionRoutes.list, { workspaceSlug: workspace }),
     ]);
     if (seq !== loadSeq || workspace !== ruleWorkspace()) return;
     loadedWorkspace = workspace;
-    cachedProfiles = data.profiles ?? [];
-    cachedConnections = connData.connections ?? [];
+    cachedProfiles = data.profiles;
+    cachedConnections = connData.connections;
     isLoaded = true;
     const previousProfile = activeProfileId;
     const requested =
@@ -187,19 +152,15 @@ export async function createAttendanceProfileAction(input: {
   lastError = '';
   refreshAttendanceControls();
   try {
-    const data = await apiJson<{ profile: AttendanceProfileView }>(
-      '/api/attendance/profiles',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-        body: JSON.stringify({
-          name: input.name.trim(),
-          requestId: crypto.randomUUID(),
-          ...(input.copyFromId ? { copyFromId: input.copyFromId } : {}),
-        }),
+    const data = await callApi(attendanceProfileRoutes.create, {
+      workspaceSlug: workspace,
+      body: {
+        name: input.name.trim(),
+        requestId: crypto.randomUUID(),
+        ...(input.copyFromId ? { copyFromId: input.copyFromId } : {}),
       },
-      'Não foi possível criar o atendimento.',
-    );
+      fallbackError: 'Não foi possível criar o atendimento.',
+    });
     await loadAttendanceProfiles(data.profile.id);
     showToast('Novo atendimento criado.', 'emerald');
     return true;
@@ -224,18 +185,12 @@ export async function renameAttendanceProfileAction(
   lastError = '';
   refreshAttendanceControls();
   try {
-    await apiJson<{ profile: AttendanceProfileView }>(
-      `/api/attendance/profiles/${encodeURIComponent(profileId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-        body: JSON.stringify({
-          expectedRevision: profile.revision,
-          name: name.trim(),
-        }),
-      },
-      'Não foi possível renomear o atendimento.',
-    );
+    await callApi(attendanceProfileRoutes.update, {
+      params: { id: profileId },
+      workspaceSlug: workspace,
+      body: { expectedRevision: profile.revision, name: name.trim() },
+      fallbackError: 'Não foi possível renomear o atendimento.',
+    });
     await loadAttendanceProfiles(profileId);
     showToast('Nome atualizado.', 'emerald');
     return true;
@@ -259,18 +214,12 @@ export async function archiveAttendanceProfileAction(profileId: string): Promise
   lastError = '';
   refreshAttendanceControls();
   try {
-    await apiJson<{ archived: boolean }>(
-      `/api/attendance/profiles/${encodeURIComponent(profileId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-        body: JSON.stringify({
-          expectedRevision: profile.revision,
-          archive: true,
-        }),
-      },
-      'Não foi possível arquivar o atendimento.',
-    );
+    await callApi(attendanceProfileRoutes.update, {
+      params: { id: profileId },
+      workspaceSlug: workspace,
+      body: { expectedRevision: profile.revision, archive: true },
+      fallbackError: 'Não foi possível arquivar o atendimento.',
+    });
     await loadAttendanceProfiles('default');
     showToast('Atendimento arquivado.', 'emerald');
     return true;
@@ -295,18 +244,12 @@ export async function saveProfileOverridesAction(
   lastError = '';
   refreshAttendanceControls();
   try {
-    await apiJson<{ profile: AttendanceProfileView }>(
-      `/api/attendance/profiles/${encodeURIComponent(profileId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-        body: JSON.stringify({
-          expectedRevision: profile.revision,
-          overrides,
-        }),
-      },
-      'Não foi possível salvar as preferências deste atendimento.',
-    );
+    await callApi(attendanceProfileRoutes.update, {
+      params: { id: profileId },
+      workspaceSlug: workspace,
+      body: { expectedRevision: profile.revision, overrides },
+      fallbackError: 'Não foi possível salvar as preferências deste atendimento.',
+    });
     await loadAttendanceProfiles(profileId);
     showToast('Preferências deste atendimento atualizadas.', 'emerald');
     return true;
@@ -335,20 +278,17 @@ export async function switchAccountBindingAction(input: {
     const result = await saveWithImpact(
       () => ruleWorkspace() === workspace,
       (impactId) =>
-        apiJson<{ binding: unknown }>(
-          `/api/attendance/bindings/${input.channelAccountId}`,
-          {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-            body: JSON.stringify({
-              attendanceId: input.attendanceId,
-              expectedBindingRevision: input.expectedBindingRevision,
-              expectedConnectionVersion: input.expectedConnectionVersion,
-              ...(impactId ? { impactId } : {}),
-            }),
+        callApi(attendanceProfileRoutes.saveBinding, {
+          params: { channelAccountId: String(input.channelAccountId) },
+          workspaceSlug: workspace,
+          body: {
+            attendanceId: input.attendanceId,
+            expectedBindingRevision: input.expectedBindingRevision,
+            expectedConnectionVersion: input.expectedConnectionVersion,
+            ...(impactId ? { impactId } : {}),
           },
-          'Não foi possível trocar o atendimento desta conexão.',
-        ),
+          fallbackError: 'Não foi possível trocar o atendimento desta conexão.',
+        }),
     );
     if (!result) return false;
     await Promise.all([loadAttendanceProfiles(), loadOnboarding()]);
@@ -365,7 +305,7 @@ export async function switchAccountBindingAction(input: {
   }
 }
 
-export async function toggleConnectionAiAction(item: AttendanceConnectionItem): Promise<boolean> {
+export async function toggleConnectionAiAction(item: ManagedConnection): Promise<boolean> {
   const workspace = ruleWorkspace();
   if (isBusy) return false;
   isBusy = true;
@@ -441,5 +381,5 @@ export const attendanceProfileActions = {
     expectedBindingRevision: number | null;
     expectedConnectionVersion: number;
   }) => switchAccountBindingAction(input),
-  onToggleConnectionAi: (item: AttendanceConnectionItem) => toggleConnectionAiAction(item),
+  onToggleConnectionAi: (item: ManagedConnection) => toggleConnectionAiAction(item),
 };

@@ -10,7 +10,9 @@ import {
   listBoundAccountsForTenant,
   parseBehaviorOverrides,
   readAttendanceSelection,
+  type AffectedAccountImpact,
   type AttendanceImpactInput,
+  type AttendanceImpactPreview,
   type BoundAccountRow,
 } from '../../attendance';
 import { loadConnection } from '../../channels';
@@ -26,25 +28,6 @@ import type { SupportedChannel, Tenant } from '../../shared/types';
 import { verticalUsesChannelRules } from '../../shared/vertical-contract';
 import { getVertical } from '../runtime/verticals-registry';
 import { readProfileSelectionSnapshot } from './attendance-selection-repo';
-
-export interface AffectedAccountImpact {
-  channelAccountId: number;
-  channel: SupportedChannel;
-  label: string;
-  currentAiEnabled: boolean;
-  willPause: boolean;
-  consequence: 'pause' | 'stays_paused' | 'invalidate_review' | 'none';
-  connectionVersion: number;
-  aiVersion: number;
-  bindingRevision: number | null;
-}
-
-export interface AttendanceImpactPreview {
-  impactId: string;
-  action: AttendanceImpactInput['action'];
-  requiresPause: boolean;
-  affectedAccounts: AffectedAccountImpact[];
-}
 
 export interface EffectiveAccountAttendance {
   profileId: string | null;

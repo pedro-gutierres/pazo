@@ -1,3 +1,5 @@
+import { connectionRoutes } from '../../channels/core/connection-contract';
+import { callApi } from '../core/api-client';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
@@ -33,7 +35,6 @@ import { dashboardContext } from '../core/context';
 import { showToast } from '../core/feedback';
 import { reportError } from '../core/report';
 import { selectNavigationTab } from '../core/router';
-import { apiFetch } from '../core/fetch';
 import {
   activeAiPaused,
   activeChannel,
@@ -139,23 +140,14 @@ async function ensureChatConnections() {
   if (accountsLoadedWorkspace === workspace) return;
   accountsLoadedWorkspace = workspace;
   try {
-    const res = await apiFetch('/api/connections');
-    if (!res.ok) return;
-    const data = (await res.json()) as {
-      connections?: Array<{
-        id: number;
-        channel: SupportedChannel;
-        label: string;
-        status: string;
-      }>;
-    };
+    const { connections } = await callApi(connectionRoutes.list);
     if (workspace !== dashboardContext?.workspaceSlug) return;
-    ui.channelAccounts = (data.connections ?? [])
+    ui.channelAccounts = connections
       .filter((c) => c.status === 'connected')
       .map(({ id, channel, label }) => ({ id, channel, label }));
     draw();
   } catch {
-    // Mantém lista sem filtro por conexão se /api/connections não responder.
+    // Mantém lista sem filtro por conexão se as conexões não responderem.
   }
 }
 

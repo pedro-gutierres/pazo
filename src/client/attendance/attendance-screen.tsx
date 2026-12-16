@@ -15,10 +15,8 @@ import { OrdersAttendanceSection } from '../verticals/orders/orders-attendance-s
 import { QuotesAttendanceSection } from '../verticals/quotes/quotes-attendance-section';
 import { type AttendanceReadinessRow, AttendanceReadinessRows } from './attendance-readiness-rows';
 import type { BehaviorOverridesPatch } from '../../attendance/profiles/attendance-profile-contract';
-import type {
-  AttendanceConnectionItem,
-  AttendanceProfilesState,
-} from './attendance-profiles-state';
+import type { ManagedConnection } from '../../channels/core/connection-contract';
+import type { AttendanceProfilesState } from './attendance-profiles-state';
 import { AttendanceConnectionsPanel } from './attendance-connections-panel';
 import { AttendanceProfilesBar, ProfileOverridesEditor } from './attendance-profiles-panel';
 
@@ -98,7 +96,7 @@ export type AttendanceActions = {
     expectedBindingRevision: number | null;
     expectedConnectionVersion: number;
   }) => Promise<boolean> | undefined;
-  onToggleConnectionAi?: (item: AttendanceConnectionItem) => Promise<boolean> | undefined;
+  onToggleConnectionAi?: (item: ManagedConnection) => Promise<boolean> | undefined;
 };
 
 export type AttendanceRefs = {

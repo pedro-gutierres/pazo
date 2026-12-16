@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../../shared/api-contract';
 import { playbookLimits, ruleTextLimits } from '../../rules/contract';
 import { businessAttendanceId } from '../../shared/vertical-contract';
 
@@ -75,6 +76,24 @@ export type BusinessAttendanceSnapshot =
   | AttendanceSelectionInput
   | OrdersAttendanceSelection
   | QuotesAttendanceSelection;
-export type AttendanceSelectionResponse = { selection: AttendanceSelection | null };
+
+export const attendanceSelectionRoutes = {
+  read: defineRoute({
+    method: 'GET',
+    path: '/api/attendance/selection',
+    /** Sem `attendanceId`, vale o atendimento principal. */
+    query: v.object({
+      attendanceId: v.optional(v.pipe(v.string(), v.trim(), v.regex(/^[a-zA-Z0-9_-]{0,80}$/))),
+    }),
+    response: responseOf<{ selection: BusinessAttendanceSnapshot | null }>(),
+  }),
+  save: defineRoute({
+    method: 'PUT',
+    path: '/api/attendance/selection',
+    body: attendanceSelectionBody,
+    bodyLimit: 96 * 1024,
+    response: responseOf<{ selection: AttendanceSelection }>(),
+  }),
+};
 
 export { businessAttendanceId };
