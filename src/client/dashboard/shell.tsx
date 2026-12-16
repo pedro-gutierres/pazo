@@ -9,6 +9,7 @@ import { PendingEditDialog, pendingEditPrompt } from '../core/pending-edit-dialo
 import { mountScreen } from '../components/mount';
 import { dashboardContext } from '../core/context';
 import { effect } from '@preact/signals';
+import { dashboardHref } from '../core/dashboard-location';
 import { currentAccess, sidebarPage, sidebarVisibility } from '../core/state';
 import { OverviewView } from './overview-view';
 
@@ -112,7 +113,7 @@ function DashboardShell({
                   <a
                     id="agendaProfessionalsLink"
                     data-manage-workspace
-                    href="#pessoas"
+                    href={dashboardHref('pessoas')}
                     class={cx(pz.secondary, !canManage && 'hidden')}
                   >
                     Equipe{' '}
@@ -299,23 +300,6 @@ function DashboardShell({
             ></div>
           </section>
           <OverviewView hidden={view !== 'viewOverview'} />
-          <section
-            id="viewUnavailable"
-            data-dashboard-view
-            class={`${hidden('viewUnavailable')}flex-1 overflow-y-auto p-4 lg:p-8`}
-            aria-labelledby="dashboardPageHeader"
-          >
-            <div class="max-w-3xl mx-auto pz-card">
-              <p
-                id="unavailableMessage"
-                ref={dashboardRefs.unavailableMessage}
-                class="pz-description"
-                tabIndex={-1}
-              >
-                A página de Parâmetros foi removida.
-              </p>
-            </div>
-          </section>
         </main>
         <div id="supportRoot" ref={dashboardRefs.supportRoot} class="contents"></div>
       </div>

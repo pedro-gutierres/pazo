@@ -162,6 +162,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       canManageWorkspace: true,
     },
     '/api/channels/whatsapp/conversations': { conversations: [] },
+    '/api/channels/instagram/conversations': { conversations: [] },
     '/api/channels/whatsapp/status': { whatsapp, canManageWorkspace: true },
     '/api/channels/instagram/status': {
       instagram: { configured: false, status: 'disconnected', logins: [] },
@@ -371,10 +372,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'), '1');
     assert.equal(
       window.document.getElementById('sidebarBackToBusinesses')!.getAttribute('href'),
-      '/u_test/dashboard',
+      '/u_test/negocios',
     );
     panelModule(window, 'core/router').selectNavigationTab('overview');
-    assert.deepEqual(destinations, ['/u_test/dashboard']);
+    assert.deepEqual(destinations, ['/u_test/negocios']);
     const expectedTab = (page: string) =>
       ({
         chat: 'conversas',
@@ -386,16 +387,13 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     // Plano e Conta moram na Conta: dentro do negócio, levam para lá.
     for (const page of ['plan', 'account'])
       panelModule(window, 'core/router').selectNavigationTab(page);
-    assert.deepEqual(destinations.slice(-2), [
-      '/u_test/dashboard#plan',
-      '/u_test/dashboard#account',
-    ]);
-    for (const page of ['painel', 'regras', 'ativacao', 'settings', 'agenda', 'chat']) {
+    assert.deepEqual(destinations.slice(-2), ['/u_test/plano', '/u_test/conta']);
+    for (const page of ['atendimento', 'conexoes/whatsapp', 'agenda', 'conversas']) {
       panelModule(window, 'core/router').selectNavigationTab(page);
       await window.happyDOM.whenAsyncComplete();
       assert.equal(
         window.document.querySelector('[aria-current=page]')?.getAttribute('data-nav-tab'),
-        expectedTab(page),
+        page.split('/')[0],
       );
     }
     assert.equal(doc.getElementById('supportPanel')!.hasAttribute('inert'), false);
@@ -434,15 +432,8 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         expectedTab(tab),
       );
     }
-    window.history.replaceState(null, '', '#config');
-    await panelModule(window, 'core/session').init();
-    assert.equal(window.location.hash, '#config');
-    assert.equal(
-      window.document.getElementById('selectedMenuLabel')!.textContent,
-      'Página indisponível',
-    );
     for (const hash of ['#invalid', '#constructor', '#toString', '#support']) {
-      window.history.replaceState(null, '', hash);
+      window.history.replaceState(null, '', '/u_test/test' + hash);
       await panelModule(window, 'core/session').init();
       await window.happyDOM.whenAsyncComplete();
       // Endereço desconhecido leva quem cuida do negócio ao Início.
@@ -455,7 +446,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     const instagram = access.channels.instagram;
     const channel = doc.querySelector<HTMLSelectElement>('#simulationChannel')!;
     const simulationInput = doc.querySelector<HTMLInputElement>('#simulationInput')!;
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.location.pathname, '/u_test/test/atendimento');
     Object.assign(whatsappState, {
       rule: { id: 'wa', name: 'Qualificar', kind: 'qualification', updated_at: '1' },
       blockers: ['business_info'],
@@ -518,7 +509,10 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       },
     });
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
-    panelModule(window, 'core/router').selectNavigationTab('ativacao');
+    // Sem canal pedido, a tela abre no que está conectado.
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
+    assert.equal(window.location.search, '?canal=instagram');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento/whatsapp');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.getElementById('whatsappRuleCard')!.hidden, false);
     assert.equal(doc.getElementById('instagramRuleCard')!.hidden, true);
@@ -570,14 +564,14 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     ]);
     assert.equal(doc.getElementById('whatsappAttendanceStatus')!.textContent, 'IA ativa');
 
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     channel.value = 'instagram';
     channel.dispatchEvent(new window.Event('change', { bubbles: true }));
     await window.happyDOM.whenAsyncComplete();
     simulationRule.value = 'ig';
     simulationRule.dispatchEvent(new window.Event('change'));
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.location.pathname, '/u_test/test/atendimento');
     Object.assign(instagram, {
       rule: { id: 'ig', name: 'Enviar link', kind: 'sales', updated_at: '1' },
       can_simulate: true,
@@ -588,7 +582,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal(doc.getElementById('simulationRule')!.textContent, 'Enviar link');
     assert.equal(form.hidden, false);
-    panelModule(window, 'core/router').selectNavigationTab('ativacao');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     doc
       .getElementById('whatsappAttendanceTab')!
@@ -669,11 +663,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       canManageWorkspace: false,
     };
     panelModule(window, 'onboarding/onboarding-page').renderOnboarding();
-    panelModule(window, 'core/router').selectNavigationTab('regras');
-    assert.equal(window.document.body.dataset.view, 'chat');
-    panelModule(window, 'core/router').selectNavigationTab('ativacao');
-    assert.equal(window.document.body.dataset.view, 'chat');
-    assert.match(window.location.hash, /^#conversas/);
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
+    assert.equal(window.document.body.dataset.view, 'conversas');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
+    assert.equal(window.document.body.dataset.view, 'conversas');
+    assert.equal(window.location.pathname, '/u_test/test/conversas');
     assert.equal(simulator.hidden, true);
     assert.equal(doc.querySelector<HTMLElement>('[data-nav-tab="conversas"]')!.hidden, false);
     assert.ok(

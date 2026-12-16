@@ -407,7 +407,7 @@ test('Respostas HTML das páginas críticas enviam CSP estrita (sem unsafe-inlin
     ['/login'],
     ['/register'],
     ['/termos'],
-    ['/u-owner/dashboard', { Cookie: `auth_session=${token}` }],
+    ['/u-owner/negocios', { Cookie: `auth_session=${token}` }],
   ];
 
   for (const [pagePath, headers] of pages) {

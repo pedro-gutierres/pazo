@@ -2,6 +2,7 @@ import type { PresetId } from '../../shared/business-presets';
 import {
   channelNames,
   normalizeSearchText,
+  workspacePath,
   workspaceShortId,
 } from '../../shared/dashboard-navigation';
 import { cx, Diamond } from '../components';
@@ -15,7 +16,6 @@ import {
   overviewLinkClass,
   overviewStates,
   QuotaButton,
-  workspacePath,
 } from './overview-shared';
 
 /** Número do dia de cada modelo: o que o dono quer saber ao abrir a conta. */

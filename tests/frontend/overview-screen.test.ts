@@ -95,7 +95,10 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
     );
     // Canal com falha pede reconexão; canal nunca conectado não aparece.
     const instagram = barber.querySelector('[data-business-channel="instagram"]')!;
-    assert.equal(instagram.querySelector('a')!.getAttribute('href'), '/u/a#conexoes/instagram');
+    assert.equal(
+      instagram.querySelector('a')!.getAttribute('href'),
+      '/u/a/conexoes?canal=instagram',
+    );
     assert.equal(barber.querySelector('[data-overview-quota]'), null, 'sem cota para convidado');
 
     const pizza = card(root, 'b');
@@ -109,7 +112,7 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
     const sweets = card(root, 'c');
     assert.match(sweets.textContent!, /Falta pouco para a IA atender/);
     assert.equal(sweets.querySelector('[data-business-day]'), null);
-    assert.equal(sweets.querySelector('[data-business-next]')!.getAttribute('href'), '/u/c#inicio');
+    assert.equal(sweets.querySelector('[data-business-next]')!.getAttribute('href'), '/u/c/inicio');
     assert.equal(sweets.querySelector('[data-rebuild-business]'), null);
 
     assert.equal(

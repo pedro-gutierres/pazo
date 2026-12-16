@@ -1,3 +1,4 @@
+import { dashboardHref } from '../core/dashboard-location';
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { ProfessionalRecord } from '../../shared/types';
@@ -333,7 +334,7 @@ export function AppointmentModal({
               <span id="appointmentServicesManager" hidden={!state.canManage}>
                 Cadastre um serviço com duração em{' '}
                 <a
-                  href="#servicos"
+                  href={dashboardHref('servicos')}
                   data-close-appointment-modal
                   class="font-medium text-pz-ink underline underline-offset-2"
                 >

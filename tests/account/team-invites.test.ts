@@ -278,7 +278,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(inspectData.hasExistingAccount, false);
   assert.equal(inspectData.invite.role, 'member');
 
-  // Accept invite creates team_only user and redirects Atendente directly to #conversas
+  // Accept invite creates team_only user and redirects Atendente directly to /conversas
   const acceptAt = await worker.fetch(
     new Request(`https://grupo-alpha.pazo.dev/api/team/invite/${newToken}/accept`, {
       method: 'POST',
@@ -289,7 +289,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   );
   assert.equal(acceptAt.status, 200);
   const acceptAtData = (await acceptAt.json()) as any;
-  assert.match(acceptAtData.redirect, new RegExp(`/${wsA1.slug}#conversas$`));
+  assert.match(acceptAtData.redirect, new RegExp(`/${wsA1.slug}/conversas$`));
   const atendenteCookie = acceptAt.headers.get('set-cookie')!.split(';')[0];
 
   // Verify account_kind = 'team_only' and blocked from logging in on pazo.dev
@@ -309,15 +309,15 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(mainLoginBlocked.status, 403);
   assert.equal(((await mainLoginBlocked.json()) as any).code, 'TEAM_ONLY_ACCOUNT');
 
-  // Atendente hitting /:userSlug/dashboard on team portal is redirected straight to #conversas
+  // Atendente hitting /:userSlug/negocios on team portal is redirected straight to /conversas
   const dashRedirect = await worker.fetch(
-    new Request(`https://grupo-alpha.pazo.dev/${marinaRow!.slug}/dashboard`, {
+    new Request(`https://grupo-alpha.pazo.dev/${marinaRow!.slug}/negocios`, {
       headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
     }),
     env,
   );
   assert.equal(dashRedirect.status, 302);
-  assert.match(dashRedirect.headers.get('location') || '', new RegExp(`/${wsA1.slug}#conversas$`));
+  assert.match(dashRedirect.headers.get('location') || '', new RegExp(`/${wsA1.slug}/conversas$`));
 
   // Atendente sees only wsA1, allowed daily ops, blocked on overview/followup/rules/settings/team/billing
   const atWorkspaces = (await (
@@ -500,7 +500,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   );
   assert.equal(acceptB.status, 200);
   const acceptBData = (await acceptB.json()) as any;
-  assert.match(acceptBData.redirect, /\/dashboard$/);
+  assert.match(acceptBData.redirect, /\/negocios$/);
   const gestorBCookie = acceptB.headers.get('set-cookie')!.split(';')[0];
 
   // Multi-team isolation: on grupo-beta she sees ONLY wsB1; on grupo-alpha she still sees ONLY wsA1

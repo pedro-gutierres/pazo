@@ -94,7 +94,7 @@ test('Registration sends a code, verifies email, then creates an empty account',
           JSON.stringify({ success: true, verificationToken: 'verified-token' }),
           { status: 200 },
         );
-      return new window.Response(JSON.stringify({ success: true, redirect: '/u_test/dashboard' }), {
+      return new window.Response(JSON.stringify({ success: true, redirect: '/u_test/negocios' }), {
         status: 201,
       });
     }) as any;
@@ -125,7 +125,7 @@ test('Registration sends a code, verifies email, then creates an empty account',
     await window.happyDOM.whenAsyncComplete();
     assert.equal(calls[2].url, '/api/auth/register');
     assert.deepEqual(Object.keys(calls[2].body).sort(), ['email', 'password', 'verificationToken']);
-    assert.equal(window.location.pathname, '/u_test/dashboard');
+    assert.equal(window.location.pathname, '/u_test/negocios');
     assert.ok(!REGISTER_HTML.includes('businessKind'));
     assert.ok(!REGISTER_HTML.includes('adminName'));
   } finally {

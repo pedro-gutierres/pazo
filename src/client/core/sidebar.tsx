@@ -2,7 +2,8 @@ import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { Fragment } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { accountOverviewPath } from '../../shared/dashboard-navigation';
+import { accountPath } from '../../shared/dashboard-navigation';
+import { dashboardHref } from './dashboard-location';
 import { isVerticalId, resolveNicheTemplate } from '../../shared/vertical-contract';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
@@ -87,10 +88,7 @@ function Sidebar(props: SidebarProps) {
   const navItem = ({ tab, label, icon: name }: Pick<SidebarItem, 'tab' | 'label' | 'icon'>) => {
     const isSettings = tab === 'workspace-settings';
     const warning = isSettings && props.settingsWarning;
-    const active =
-      props.currentTab === tab ||
-      (tab === 'pessoas' && props.currentTab === 'agenda/profissionais') ||
-      (tab === 'atendimento' && (props.currentTab === 'ativacao' || props.currentTab === 'regras'));
+    const active = props.currentTab === tab;
     return (
       <button
         key={tab}
@@ -162,7 +160,7 @@ function Sidebar(props: SidebarProps) {
         <span class="pz-nav-hover" aria-hidden="true" ref={indicator} />
         <a
           class="pz-brand"
-          href={props.teamMember ? '#conversas' : accountOverviewPath(props.userSlug)}
+          href={props.teamMember ? dashboardHref('conversas') : accountPath(props.userSlug)}
           data-nav-brand-tab={props.teamMember ? 'conversas' : undefined}
           aria-label={props.teamMember ? 'Pazo, Conversas' : 'Pazo, Meus negócios'}
           onClick={(event) => {
@@ -173,7 +171,7 @@ function Sidebar(props: SidebarProps) {
             }
             if (hasPendingEdits({ leavingWorkspace: true })) {
               event.preventDefault();
-              props.onLeaveWorkspace(accountOverviewPath(props.userSlug));
+              props.onLeaveWorkspace(accountPath(props.userSlug));
             }
           }}
         >
@@ -184,12 +182,12 @@ function Sidebar(props: SidebarProps) {
           <a
             id="sidebarBackToBusinesses"
             class="pz-nav-item"
-            href={accountOverviewPath(props.userSlug)}
+            href={accountPath(props.userSlug)}
             title="Meus negócios"
             onClick={(event) => {
               if (hasPendingEdits({ leavingWorkspace: true })) {
                 event.preventDefault();
-                props.onLeaveWorkspace(accountOverviewPath(props.userSlug));
+                props.onLeaveWorkspace(accountPath(props.userSlug));
               }
             }}
           >
@@ -300,7 +298,7 @@ export function mountSidebar() {
             sidebarWorkspaceOpen.value = !sidebarWorkspaceOpen.value;
           },
           select: (slug) => {
-            // Troca pelo seletor é entrada genérica (sem carregar lastNavHash).
+            // Troca pelo seletor é entrada genérica: não leva a tela aberta junto.
             void navigateToWorkspace(slug);
           },
           close: closeWorkspaceDropdown,

@@ -1,4 +1,5 @@
 import { businessVerticals, firstOfferTab } from '../../shared/business-presets';
+import { updateAddress } from '../core/dashboard-location';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
   activePhone,
@@ -98,7 +99,7 @@ export async function loadOnboarding({ background = false } = {}) {
     setOnboardingRefreshNotice('');
     if (!hadHistory && currentAccess.value?.can_read_history) {
       startPolling();
-      if (document.body.dataset.view === 'chat') {
+      if (document.body.dataset.view === 'conversas') {
         await chatHooks.loadConversations(false);
       }
     }
@@ -149,6 +150,7 @@ export function selectAttendanceChannel(selected: SupportedChannel, focus = fals
   if (focus) activationRefs.tabs[selected]?.focus();
   if (document.body.dataset.view === 'atendimento') {
     document.body.dataset.channel = selected;
+    updateAddress({ canal: selected });
   }
 }
 

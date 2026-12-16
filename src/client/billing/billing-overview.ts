@@ -65,7 +65,7 @@ function takeSearchParams(...names: string[]) {
   if (values[0] === null) return null;
   for (const name of names) search.delete(name);
   const query = search.toString();
-  history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+  history.replaceState(null, '', location.pathname + (query ? '?' + query : ''));
   return values;
 }
 

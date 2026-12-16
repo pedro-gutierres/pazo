@@ -18,10 +18,9 @@ import {
   formatDate,
   initialOverviewState,
   UsageMeter,
-  workspacePath,
 } from './overview-shared';
 
-export { initialOverviewState, workspacePath };
+export { initialOverviewState };
 export type {
   Overview,
   OverviewActions,

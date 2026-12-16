@@ -1,7 +1,7 @@
 // Fonte única de autorização para equipes no nível da conta e portais por subdomínio.
 import type { AccountTeamRecord, Tenant, WorkspaceRole } from '../shared/types';
 import type { RequestPortalContext } from './portal-host';
-import { accountOverviewPath } from '../shared/dashboard-navigation';
+import { accountPath, workspacePath } from '../shared/dashboard-navigation';
 import { findSoleOwnedWorkspaceSlug } from './workspaces-repo';
 import {
   findFirstOwnedWorkspaceIdentifier,
@@ -63,16 +63,14 @@ export async function resolvePortalLandingPath(
   if (portal.kind !== 'team') {
     // Com um negócio só, o titular entra direto nele; a Conta fica a um clique.
     const sole = user.slug ? await findSoleOwnedWorkspaceSlug(db, user.id) : null;
-    return sole && user.slug
-      ? `/${encodeURIComponent(user.slug)}/${encodeURIComponent(sole)}`
-      : accountOverviewPath(user.slug);
+    return sole && user.slug ? workspacePath(user.slug, sole) : accountPath(user.slug);
   }
   const teamRole = await resolveUserTeamRole(db, portal.team, user.id);
   if (teamRole === 'member') {
     const wsSlug = await findFirstAccessibleWorkspaceSlugInTeam(db, portal.team, user.id);
     if (wsSlug && user.slug) {
-      return `/${encodeURIComponent(user.slug)}/${encodeURIComponent(wsSlug)}#conversas`;
+      return workspacePath(user.slug, wsSlug, 'conversas');
     }
   }
-  return accountOverviewPath(user.slug);
+  return accountPath(user.slug);
 }

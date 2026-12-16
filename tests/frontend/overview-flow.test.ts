@@ -17,7 +17,7 @@ test('Sem negócios, Meus negócios abre as perguntas de criação no endereço 
       url.startsWith('/api/overview')
         ? window.Response.json({ pool: null, workspaces: [] })
         : window.Response.json({ workspaces: [] })) as any;
-    window.history.replaceState(null, '', '/u_test/dashboard');
+    window.history.replaceState(null, '', '/u_test/negocios');
     await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
     await panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
@@ -82,7 +82,7 @@ test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o P
       /Free.*1 negócio ativo/,
     );
     const plan = window.document.querySelector('#businessCreationError a')!;
-    assert.equal(plan.getAttribute('href'), '/u_test/dashboard#plan');
+    assert.equal(plan.getAttribute('href'), '/u_test/plano');
     assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
 
     // Voltar conserva o nome digitado e permite trocar o ramo.
@@ -106,7 +106,7 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
       userSlug: 'u_test',
       workspaceSlug: '',
     });
-    window.history.replaceState(null, '', '/u_test/dashboard');
+    window.history.replaceState(null, '', '/u_test/negocios');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
     window.fetch = (async (url: string, options?: RequestInit) => {
@@ -158,7 +158,7 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
       doc.querySelector('#accountBarNav [aria-current=page]')?.getAttribute('data-nav-tab'),
       'overview',
     );
-    assert.equal(window.location.hash, '');
+    assert.equal(window.location.pathname, '/u_test/negocios');
     const card = doc.querySelector('[data-business-card="ws_client"]')!;
     assert.match(
       card.querySelector('[data-business-channel="whatsapp"]')!.textContent!,
@@ -167,7 +167,7 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
     // Teto de respostas só para o titular do negócio.
     assert.equal(doc.querySelector('[data-overview-quota]'), null);
     assert.equal(card.querySelector('h3 a')?.getAttribute('href'), '/u_test/ws_client');
-    assert.equal(doc.querySelector('#businessCards a[href$="#reports"]'), null);
+    assert.equal(doc.querySelector('#businessCards a[href$="/reports"]'), null);
     assert.equal(doc.getElementById('viewReports'), null);
     assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 1);
   } finally {
@@ -183,7 +183,7 @@ test('Meus negócios edita o teto de um negócio pela janela e recarrega a lista
       userSlug: 'u_test',
       workspaceSlug: '',
     });
-    window.history.replaceState(null, '', '/u_test/dashboard');
+    window.history.replaceState(null, '', '/u_test/negocios');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
     let limit: number | null = 10;
@@ -284,7 +284,7 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
       userSlug: 'u_test',
       workspaceSlug: '',
     });
-    window.history.replaceState(null, '', '/u_test/dashboard');
+    window.history.replaceState(null, '', '/u_test/negocios');
     loadScripts(window, ['inbox/overview']);
     const requests: string[] = [];
     const metrics = { leads: 5, paid: 1, appointments: 2, orders: 0, confirmed: 0, sales: 0 };
@@ -341,7 +341,7 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
     assert.match(first.textContent!, /Instagram · Falha na conexão/);
     assert.equal(
       first.querySelector('[data-business-channel="instagram"] a')?.getAttribute('href'),
-      '/u_test/ws_a#conexoes/instagram',
+      '/u_test/ws_a/conexoes?canal=instagram',
     );
     assert.match(
       first.querySelector('[data-business-day]')!.textContent!,
@@ -359,7 +359,7 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
     );
     assert.ok(doc.getElementById('overviewPoolPanel'));
     assert.ok(doc.getElementById('btnNewBusiness'));
-    assert.equal(window.location.href, 'https://unit.invalid/u_test/dashboard');
+    assert.equal(window.location.href, 'https://unit.invalid/u_test/negocios');
 
     // Quem só atende num negócio de outra pessoa ainda pode montar o próprio.
     onlyMember = true;

@@ -1,4 +1,4 @@
-import { accountOverviewPath } from '../../shared/dashboard-navigation';
+import { accountPath } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
 import { clearAllPendingEdits } from './pending-edits';
 import { clearWorkspaceMemory, currentAccess } from './state';
@@ -64,6 +64,6 @@ export function handleRevokedResponse(status: number, code?: string, workspaceCh
   clearAllPendingEdits();
   clearWorkspaceMemory();
   currentAccess.value = null;
-  location.href = teamRevoked ? '/login' : accountOverviewPath(dashboardContext.userSlug);
+  location.href = teamRevoked ? '/login' : accountPath(dashboardContext.userSlug);
   return true;
 }

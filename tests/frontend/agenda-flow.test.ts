@@ -124,7 +124,7 @@ test('Agenda individual simplifica os formulários e mantém aberta a gestão de
     }
 
     assert.equal(doc.getElementById('agendaProfessionalsLink')!.hidden, false);
-    panelModule(window, 'core/router').selectNavigationTab('agenda/profissionais');
+    panelModule(window, 'core/router').selectNavigationTab('pessoas');
     assert.equal(doc.body.dataset.view, 'pessoas');
 
     // Catálogo de serviços não mostra seletor de profissionais nem botão cadastrar profissional,
@@ -146,7 +146,7 @@ test('Agenda individual simplifica os formulários e mantém aberta a gestão de
     assert.equal(modalitySelect.value, 'online');
 
     // Funil de qualificação com reunião oculta o seletor de closers
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createRule') as HTMLButtonElement).click();
     (doc.querySelector('input[name="objective"][value="qualification"]') as any).checked = true;
@@ -360,10 +360,10 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     panelModule(window, 'core/router').selectNavigationTab('agenda');
     await settle();
     failLoad = true;
-    assert.equal(field('agendaProfessionalsLink').getAttribute('href'), '#pessoas');
+    assert.equal(field('agendaProfessionalsLink').getAttribute('href'), '/u_test/test/equipe');
     click('agendaProfessionalsLink');
     await settle();
-    assert.equal(window.location.hash, '#pessoas');
+    assert.equal(window.location.pathname, '/u_test/test/equipe');
     assert.equal(isVisible(field('viewPeople')), true);
     assert.equal(isVisible(modal), false);
     assert.equal(
@@ -491,7 +491,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
       canManageWorkspace: false,
     };
     panelModule(window, 'core/router').selectNavigationTab('pessoas');
-    assert.equal(document.body.dataset.view, 'chat');
+    assert.equal(document.body.dataset.view, 'conversas');
     assert.equal(isVisible(field('agendaProfessionalsLink')), false);
     panelModule(window, 'core/state').currentUser.value.canManageWorkspace = true;
     panelModule(window, 'core/state').currentAccess.value.modules.agenda = false;

@@ -2,6 +2,7 @@ import { effect, signal } from '@preact/signals';
 import { h } from 'preact';
 import { isVerticalId } from '../../shared/vertical-contract';
 import { mountScreen } from '../components/mount';
+import { updateAddress } from '../core/dashboard-location';
 import { registerScreen } from '../core/screens';
 import { currentAccess, currentUser } from '../core/state';
 import { dashboardMounts } from '../dashboard/mounts';
@@ -64,6 +65,7 @@ function ensureMounted() {
         integrationActions: integrationsActions,
         onSelectChannel: (channel) => {
           activeDetailChannel.value = channel;
+          updateAddress({ canal: channel ?? undefined });
         },
         connectionListActions: {
           onAddWhatsApp: () => whatsappSettingsActions.onConnect({ intent: 'add' }),

@@ -1,3 +1,4 @@
+import { dashboardHref } from '../core/dashboard-location';
 import { Button } from '../components';
 import { primary } from './agenda-styles';
 import {
@@ -43,7 +44,7 @@ export function ProfessionalsScreen({
     <>
       {state.showAgendaBackLink !== false && (
         <a
-          href="#agenda"
+          href={dashboardHref('agenda')}
           class="inline-flex w-fit items-center gap-1.5 rounded-lg text-sm font-medium text-pz-muted hover:text-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
         >
           <svg

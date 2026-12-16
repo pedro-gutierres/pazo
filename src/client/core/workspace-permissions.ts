@@ -87,9 +87,9 @@ export function syncWorkspaceGatingUI() {
       (activeTab === 'followup' && !followupEnabled) ||
       (!canManage && activeTab === 'workspace-settings'))
   )
-    selectNavigationTab('chat');
+    selectNavigationTab('conversas', { replace: true });
   if (hasWs && activeTab === 'pessoas' && !canManage) {
-    selectNavigationTab('chat');
+    selectNavigationTab('conversas', { replace: true });
   }
   chatHooks.refresh();
   syncSettingsWarningBadge();

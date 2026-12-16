@@ -112,7 +112,7 @@ async function startAsMember(ctx: ReturnType<typeof setup>, personId: number | n
     personId,
     mainOrigin: MAIN,
     finishOrigin: TEAM,
-    returnTo: '/ana/salao#conexoes',
+    returnTo: '/ana/salao/conexoes?canal=whatsapp',
   });
   return new URL(loginUrl);
 }
@@ -183,7 +183,8 @@ test('Integrações: login em duas pernas grava a ligação só com a mesma pess
     [upcoming],
     'ao conectar o Google, os próximos horários da pessoa vão para lá',
   );
-  assert.equal(doneUrl.origin + doneUrl.pathname + doneUrl.hash, `${TEAM}/ana/salao#conexoes`);
+  assert.equal(doneUrl.origin + doneUrl.pathname, `${TEAM}/ana/salao/conexoes`);
+  assert.equal(doneUrl.searchParams.get('canal'), 'whatsapp');
   assert.equal(doneUrl.searchParams.get('integration_result'), 'connected');
 
   const connection = await findIntegrationConnection(

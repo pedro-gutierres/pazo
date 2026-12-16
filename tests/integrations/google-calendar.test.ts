@@ -265,7 +265,7 @@ test('sem a permissão da agenda, o login volta ao painel com o aviso próprio',
       personId: null,
       mainOrigin: 'https://pazo.test',
       finishOrigin: 'https://equipe.pazo.test',
-      returnTo: '/dono/dashboard#conexoes',
+      returnTo: '/dono/salao/conexoes',
     }),
   );
   const back = await receiveIntegrationOAuthCallback(rt, googleCalendarOAuthAdapter, {

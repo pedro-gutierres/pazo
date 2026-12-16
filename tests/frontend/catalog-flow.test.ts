@@ -210,7 +210,7 @@ test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo
     assert.equal(serviceCurrency.disabled, true);
     panelModule(window, 'core/router').selectNavigationTab('produtos');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#produtos');
+    assert.equal(window.document.body.dataset.view, 'produtos');
     assert.equal(
       field('catalogStatus').textContent,
       'Nada cadastrado ainda. A IA só oferece o que estiver aqui.',
@@ -484,7 +484,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
       }
       return window.Response.json({ rules: [] });
     }) as any;
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     click('createRule');
     field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="booking"]')!.checked =
@@ -495,7 +495,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     await window.happyDOM.whenAsyncComplete();
     field('ruleConfig').querySelector<HTMLButtonElement>('[data-catalog-new]')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#servicos');
+    assert.equal(window.document.body.dataset.view, 'servicos');
     const form = field('catalogForm');
     assert.equal(form.querySelector<HTMLSelectElement>('[name="pricing"]')!.value, 'paid');
     form.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Consulta inicial';
@@ -530,7 +530,7 @@ test('Cadastro aberto dentro da regra retorna à configuração preenchida', asy
     assert.equal(saved.deposit_percent, 30);
     assert.deepEqual(saved.payment_methods, ['Pix', 'Boleto']);
     assert.equal(saved.payment_instructions, 'Sinal de 30% antes do atendimento.');
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.document.body.dataset.view, 'atendimento');
     assert.equal(name.value, 'Agendamento inicial');
     assert.match(field('ruleConfig').textContent!, /Consulta inicial/);
   } finally {

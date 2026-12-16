@@ -61,7 +61,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
       dismissToast = task;
       return 0;
     }) as typeof window.setTimeout;
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     const directory = field('ruleDirectory');
     assert.equal(directory.getAttribute('aria-labelledby'), 'ruleDirectoryHeading');
@@ -77,7 +77,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     );
     click('createRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.document.body.dataset.view, 'atendimento');
     assert.equal(field('ruleStep').textContent, 'Passo 1 de 2');
     const objective = field('ruleObjectiveForm').querySelector(
       'input[value="booking"]',
@@ -107,7 +107,7 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     );
     click('saveRule');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.document.body.dataset.view, 'atendimento');
     assert.equal(field('ruleOverview').hidden, false);
     assert.equal(field('ruleStatus').hidden, true);
     assert.equal(field('toastMsg').textContent, 'Criação da regra concluída');
@@ -223,7 +223,7 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
       }
       return window.Response.json(path === '/api/rules' ? { rules: records } : { rule });
     }) as any;
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     const cards = [...field('ruleList').querySelectorAll<HTMLElement>('[data-rule-card]')];
     assert.deepEqual(
@@ -379,7 +379,7 @@ test('Duplicar regra abre o editor pré-preenchido como nova regra', async () =>
       return window.Response.json({ rules: [rule] });
     }) as any;
 
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     field('ruleList')
       .querySelector<HTMLButtonElement>('[data-duplicate-rule-id="implantes"]')!
@@ -438,7 +438,7 @@ test('Painel "O que a IA sabe" resume ofertas, políticas e o acesso fora da reg
     panelModule(window, 'core/state').currentAccess.value = { modules: {} };
     window.fetch = (async (path: string) =>
       window.Response.json(path === '/api/rules' ? { rules: [rule] } : { rule })) as any;
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="implantes"]')!.click();
     await window.happyDOM.whenAsyncComplete();

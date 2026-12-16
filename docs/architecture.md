@@ -120,7 +120,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   e `registrar_comprovante_pagamento` ao motor único (produção e simulador), com 7 modelos de nicho
   (pizzaria, hamburgueria, marmitaria, açaiteria, comida japonesa, confeitaria e loja de bairro).
 - A vertical **Orçamentos** (`src/verticals/quotes/`, rotas `/api/quotes*`, contrato puro em
-  `src/shared/quotes-contract.ts`, tela `#orcamentos` em `src/client/verticals/quotes/`) é dona de
+  `src/shared/quotes-contract.ts`, tela `/orcamentos` em `src/client/verticals/quotes/`) é dona de
   `quotes_attendance`, `quote_service_details`, `quotes`, `quote_options` e `quote_media`. O
   serviço orçado é um item `service` da vertical `quotes` (preço "Sob orçamento" ou "A partir de")
   com até 8 perguntas de coleta; a Agenda ignora esses itens (`isAgendaService`). A IA usa
@@ -148,8 +148,8 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   quais motores entram juntos (Agenda com produtos soma a Loja; o Consultivo soma a Agenda para
   marcar visitas e reuniões), quais páginas de oferta existem (`services`, `products`, `menu`) e
   quais nichos combinam.
-- **Páginas de oferta:** `Serviços` (`#servicos`), `Produtos` (`#produtos`) e `Cardápio`
-  (`#cardapio`) são páginas independentes; cada negócio só tem as do seu modelo. Não existe
+- **Páginas de oferta:** `Serviços` (`/servicos`), `Produtos` (`/produtos`) e `Cardápio`
+  (`/cardapio`) são páginas independentes; cada negócio só tem as do seu modelo. Não existe
   coluna de página: a página de um item sai da vertical dona (`catalog_items.vertical`) e do
   tipo (`catalogItemPage` em `src/shared/business-presets.ts`), e cada página lista só os itens
   dela. `POST`/`PATCH /api/catalog` exigem `page`; o servidor tira a vertical da página, recusa
@@ -190,7 +190,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   novo pelo Início do negócio: `POST /api/workspace/rebuild` recebe o mesmo corpo e remonta no
   mesmo endereço. `createBusinessForPreset` cria negócios dos modelos sem ramo pronto (usado pelos
   testes e, depois, pelos próximos ramos).
-  Depois de criado, o dono cai no Início (`#inicio`).
+  Depois de criado, o dono cai no Início (`/inicio`).
 - O Início (`GET /api/workspace/home`, `src/app/workspace/workspace-home.ts`, contrato em
   `src/app/workspace/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada
   do modelo (`homeJourney` na receita de `src/shared/business-presets.ts`: horários, ofertas,
@@ -387,7 +387,13 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 - Cada grupo da API entra diretamente em `ROUTE_TABLE`. Os handlers usam `route-auth.ts` para exigir acesso à conta, ao negócio, à gestão ou à cobrança conforme a operação. Atendentes podem operar conversas, Agenda, Funil, Pedidos, Orçamentos e Cobranças. Consultam regiões de entrega e bloqueios da Agenda. Só gestores alteram essas listas, configuram o atendimento ou disparam confirmações. Criar, ampliar ou reconstruir um negócio e gerenciar o plano exige o titular no portal principal. Em `GET /api/overview`, a sessão da equipe vê apenas negócios administrados pela pessoa. Para o atendente, a lista vem vazia e `pool` vale `null`.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O painel e as páginas públicas carregam a fonte Onest em WOFF2 de `public/fonts/`, com licença OFL, e usam ícones SVG do Pazo. A CSP limita estilos e fontes à origem do Pazo. `style-src` ainda permite estilos inline para o fallback de erro do Worker e as páginas de acesso restrito.
-- Navegação: sem negócio aberto, o painel é a Conta (`body.pz-account-level`), com barra superior (Meus negócios, Acessos, Plano e Conta) e sem menu lateral; essas telas formam `ACCOUNT_TABS` em `src/client/core/router.ts` e, pedidas de dentro de um negócio, levam à Conta. `/<usuário>/novo-negocio` serve a mesma página e abre as perguntas de criação. No portal principal, login e `/home` levam direto ao negócio quando o titular tem um só (`resolvePortalLandingPath`). `GET /api/overview?period=today` devolve `{ pool, workspaces }` para os cartões de Meus negócios; o Plano usa como endereço da cobrança qualquer negócio do titular (`billingWorkspaceSlug` em `src/client/core/state.ts`). O menu de cada negócio vem do modelo (`PRESET_MENUS` em `src/client/core/sidebar-items.ts`).
+- Navegação: sem negócio aberto, o painel é a Conta (`body.pz-account-level`), com barra superior (Meus negócios, Acessos, Plano e Conta) e sem menu lateral; essas telas formam `ACCOUNT_PAGES` em `src/shared/dashboard-navigation.ts` e, pedidas de dentro de um negócio, levam à Conta. `/<usuário>/novo-negocio` serve a mesma página e abre as perguntas de criação. No portal principal, login e `/home` levam direto ao negócio quando o titular tem um só (`resolvePortalLandingPath`). `GET /api/overview?period=today` devolve `{ pool, workspaces }` para os cartões de Meus negócios; o Plano usa como endereço da cobrança qualquer negócio do titular (`billingWorkspaceSlug` em `src/client/core/state.ts`). O menu de cada negócio vem do modelo (`PRESET_MENUS` em `src/client/core/sidebar-items.ts`).
+- Endereços: `src/shared/dashboard-navigation.ts` é a fonte única, usada pelo Worker e pelo painel.
+  - **Conta:** `/<usuário>/negocios`, `/acessos` (`?negocio=`), `/plano`, `/conta` e `/novo-negocio`. `/<usuário>/dashboard` redireciona para `/negocios`. Esses nomes não podem ser slug de negócio (`isReservedWorkspaceSlug`, em `src/shared/slug.ts`).
+  - **Negócio:** `/<usuário>/<negócio>/<página>`, com `inicio`, `conversas`, `atendimento`, `conexoes`, `agenda`, `pedidos`, `orcamentos`, `servicos`, `produtos`, `cardapio`, `funil`, `followup`, `trafego`, `equipe` e `configuracoes`. Sem a página, o painel completa com a entrada de quem chega; página desconhecida responde 404.
+  - **O que está aberto vai em parâmetros** (`DASHBOARD_QUERY_KEYS`): `canal`, `conversa`, `item`, `regra`, `foco`, `secao`, `voltar` e `negocio`. Sem `canal`, Conversas e Atendimento abrem o canal conectado e completam o endereço. Gestos de momento (criar, duplicar, sugestão de oferta) ficam só na memória.
+  - **No painel:** `src/client/core/dashboard-location.ts` lê e escreve a barra. `selectNavigationTab` cria um passo no Voltar do navegador (`pushState`), a entrada e o próprio Voltar só corrigem o endereço, e `updateAddress` acompanha a conversa, o item ou a regra aberta. Um `<a>` para outra tela do mesmo negócio é assumido pelo roteador, sem recarregar a página.
+  - **Links antigos com `#`** (`#conversas/instagram`, `#plan`, `#regras`…) são convertidos na entrada por `readDashboardAddress`.
 - O dashboard usa Preact com JSX automático. O Worker entrega `#dashboardRoot` e o contexto de conta e negócio em `#pazo-context`. A entrada `src/client/dashboard/dashboard-entry.ts` monta a moldura e carrega os controladores do painel. `src/client/dashboard/shell.tsx` declara os pontos de montagem (expostos por referências em `src/client/dashboard/mounts.ts`, sem buscas por ID) e renderiza a seção ativa, avisos (`core/feedback.ts`) e a janela de foto a partir dos sinais do painel. Os testes de componentes usam `tests/helpers/preact-dom.ts`.
 - `scripts/client-entries.mjs` lista as entradas e as opções de build. `scripts/build-client.mjs` gera JS e CSS com hash de conteúdo no nome e mapeia os nomes lógicos em `public/asset-manifest.json`, incorporado ao Worker durante o empacotamento. Os templates usam esse manifesto para localizar os arquivos. A Cloudflare pode guardar JS e CSS por um ano (`immutable`), e o HTML é servido com `no-store` para buscar os endereços atuais. Os módulos ES compartilham Preact, estado e componentes; a tabela `dashboardScreens` em `src/client/core/router.ts` declara os módulos baixados pelo `import()` ao abrir a aba. `tests/frontend/panel-bundles.test.ts` confere as referências do HTML, a ordem de carregamento e os imports entre arquivos.
 - Estilos: um só conjunto de tokens (`--pz-*`, claro e escuro) em `src/styles/tailwind.css`, que vira as classes `pz-*` do Tailwind. O mesmo arquivo importa `src/styles/panel.css`, com a moldura do painel e as peças de `ui.ts`, `form-ui.ts`, `confirmation-ui.ts` e `core/feedback.ts`. Ele entra depois das utilidades, para vencê-las em empate de especificidade. Nele, utilidades do Tailwind aparecem como atributo (`[class~="uppercase"]`), para o `@apply` dos componentes não copiar essas regras. As páginas públicas montam o HTML com `src/views/public-page.ts`. Login, recuperação de senha, cadastro e aceite de convite são componentes em `src/client/auth/`, montados em `#authRoot`.

@@ -274,14 +274,11 @@ if (newAppointmentRoot && readinessRoot) {
     );
   });
 }
-window.addEventListener('hashchange', () => {
-  modals.closeAppointmentModalIfOpen();
-});
-
 registerAgendaHooks({
   loadAppointments,
   refreshAgenda: drawAll,
   refreshServiceOptions: () => modals.refreshServiceOptions(),
+  closeAppointmentModal: () => modals.closeAppointmentModalIfOpen(),
 });
 
 effect(() => {

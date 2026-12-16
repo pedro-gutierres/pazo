@@ -8,7 +8,7 @@ import {
   instagramConnectRoutes,
   startInstagramOAuthConnection,
 } from '../channels';
-import { connectionTab } from '../shared/dashboard-navigation';
+import { connectionTab, workspacePath } from '../shared/dashboard-navigation';
 import { matchRoutePath } from '../shared/api-contract';
 import { AppError } from '../shared/errors';
 import { jsonResponse, SECURITY_HEADERS } from '../shared/http';
@@ -36,11 +36,10 @@ function callbackResult(
   userSlug?: string | null,
 ) {
   const target = new URL(
-    userSlug ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(workspace)}` : '/inbox',
+    userSlug ? workspacePath(userSlug, workspace, connectionTab('instagram')) : '/inbox',
     origin,
   );
   if (!userSlug) target.searchParams.set('w', workspace);
-  target.hash = connectionTab('instagram');
   target.searchParams.set('instagram_connection', result);
   return new Response(null, {
     status: 303,

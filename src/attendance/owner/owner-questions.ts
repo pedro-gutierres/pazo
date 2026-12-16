@@ -1,3 +1,4 @@
+import { workspacePath } from '../../shared/dashboard-navigation';
 import { sendTransactionalEmail } from '../../shared/email';
 import { escapeHtml } from '../../shared/http';
 import { logError } from '../../shared/log';
@@ -33,7 +34,7 @@ export async function notifyGraveCase(
   if (!target?.email) return;
   const path =
     target.owner_slug && target.workspace_slug
-      ? `/${encodeURIComponent(target.owner_slug)}/${encodeURIComponent(target.workspace_slug)}#conversas`
+      ? workspacePath(target.owner_slug, target.workspace_slug, 'conversas')
       : '/login';
   const result = await sendTransactionalEmail(env, {
     to: target.email,

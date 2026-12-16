@@ -694,8 +694,7 @@ test('Mapa do suporte cobre todo item do menu e identifica a tela atual', async 
   const tabs = [...allRegisteredSidebarTabs, 'overview', 'acessos', 'account', 'plan'];
   assert.ok(tabs.length > 10);
   for (const tab of tabs) assert.ok(screenForTab(tab), `Tela sem descrição no suporte: ${tab}`);
-  assert.equal(screenForTab('#cardapio')?.name, 'Catálogo');
-  assert.equal(screenForTab('#conexoes/instagram')?.name, 'Conexões');
+  assert.equal(screenForTab('cardapio')?.name, 'Catálogo');
   assert.equal(screenForTab('desconhecida'), undefined);
   assert.match(platformGuide(), /Simular rascunho/);
 });
@@ -711,7 +710,7 @@ test('Suporte recebe a tela atual como contexto e devolve texto sem Markdown', a
     const reply = await askSupportAssistant(
       { ANTHROPIC_API_KEY: 'test', CLAUDE_MODEL: 'claude-haiku-5-5' } as Env,
       [{ role: 'user', content: 'Como testo minha regra?' }],
-      'regras',
+      'atendimento',
     );
     assert.equal(reply, 'Passo 1: abra Regras.');
     const system = body.system.map((block: any) => block.text).join('\n');

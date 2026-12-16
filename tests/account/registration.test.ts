@@ -123,7 +123,7 @@ test('Email code is required once and registration starts without business data'
   }
 });
 
-test('User registration lands on /:userSlug/dashboard and /home redirects to user slug', async () => {
+test('User registration lands on /:userSlug/negocios and /home redirects to user slug', async () => {
   const db = testDb();
   const env = createTestEnv(db);
 
@@ -134,13 +134,13 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   assert.ok(regData.success);
   assert.ok(regData.userSlug);
   assert.ok(isUserSlug(regData.userSlug));
-  assert.equal(regData.redirect, `/${regData.userSlug}/dashboard`);
+  assert.equal(regData.redirect, `/${regData.userSlug}/negocios`);
 
   const cookie = regRes.headers.get('set-cookie') || '';
   const match = cookie.match(/auth_session=([^;]+)/);
   assert.ok(match, 'Expected auth_session cookie');
 
-  // Visiting /home redirects to /:userSlug/dashboard
+  // Visiting /home redirects to /:userSlug/negocios
   const homeRedirect = await worker.fetch(
     new Request('https://pazo.test/home', { headers: { 'X-Requested-With': 'Pazo', cookie } }),
     env,
@@ -148,12 +148,12 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   assert.equal(homeRedirect.status, 302);
   assert.equal(
     homeRedirect.headers.get('location'),
-    `https://pazo.test/${regData.userSlug}/dashboard`,
+    `https://pazo.test/${regData.userSlug}/negocios`,
   );
 
-  // Visiting /:userSlug/dashboard renders the home page HTML
+  // Visiting /:userSlug/negocios renders the home page HTML
   const homeRes = await worker.fetch(
-    new Request(`https://pazo.test/${regData.userSlug}/dashboard`, {
+    new Request(`https://pazo.test/${regData.userSlug}/negocios`, {
       headers: { 'X-Requested-With': 'Pazo', cookie },
     }),
     env,
@@ -173,7 +173,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   );
   assert.match(homeHtml, /"workspaceSlug":""/);
 
-  // Visiting /login while authenticated redirects to /:userSlug/dashboard
+  // Visiting /login while authenticated redirects to /:userSlug/negocios
   const loginVisit = await worker.fetch(
     new Request('https://pazo.test/login', { headers: { 'X-Requested-With': 'Pazo', cookie } }),
     env,
@@ -181,7 +181,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
   assert.equal(loginVisit.status, 302);
   assert.equal(
     loginVisit.headers.get('location'),
-    `https://pazo.test/${regData.userSlug}/dashboard`,
+    `https://pazo.test/${regData.userSlug}/negocios`,
   );
 });
 

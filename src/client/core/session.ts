@@ -12,7 +12,7 @@ import { connectionCheckFailed } from './header-state';
 import { isWorkspaceSelected, loadSidebarWorkspaces } from './workspaces';
 import { showToast } from './feedback';
 import { initTheme } from './theme';
-import { normalizeDashboardHash, navigationTabFromHash, selectNavigationTab } from './router';
+import { openRequestedScreen } from './router';
 import { startServerClockSync } from './clock';
 import { startPolling, stopPolling } from './polling';
 import { clearAllPendingEdits } from './pending-edits';
@@ -61,7 +61,6 @@ export async function loadCurrentUser() {
 
 export async function init() {
   initTheme();
-  normalizeDashboardHash();
 
   const ok = await loadCurrentUser();
   if (!ok) return;
@@ -70,12 +69,7 @@ export async function init() {
   if (isWorkspaceSelected()) {
     if (currentAccess.value?.can_read_history) startPolling();
   }
-  const tab = navigationTabFromHash();
-  const instagramReturn =
-    !location.hash &&
-    isWorkspaceSelected() &&
-    new URLSearchParams(location.search).has('instagram_connection');
-  selectNavigationTab(instagramReturn ? 'conexoes/instagram' : tab);
+  void openRequestedScreen();
   revealAccountEntry();
   syncWorkspaceGatingUI();
   if (onboardingRefreshIntervalRef.value) clearInterval(onboardingRefreshIntervalRef.value);

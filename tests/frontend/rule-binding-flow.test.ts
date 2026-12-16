@@ -211,7 +211,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
       return window.Response.json({ config: {} });
     }) as any;
     for (const channel of ['whatsapp', 'instagram']) {
-      panelModule(window, 'core/router').selectNavigationTab('ativacao', {
+      panelModule(window, 'core/router').selectNavigationTab('atendimento', {
         returnChannel: channel,
       });
       await window.happyDOM.whenAsyncComplete();
@@ -220,13 +220,13 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
         .querySelector<HTMLButtonElement>('#ruleBindingForm' + suffix + ' [data-edit-linked-rule]')!
         .click();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#atendimento');
+      assert.equal(window.document.body.dataset.view, 'atendimento');
       assert.equal(window.document.getElementById('ruleEditor')!.hidden, false);
       assert.equal(window.document.getElementById('ruleObjectiveForm')!.hidden, true);
       assert.equal(window.document.getElementById('ruleEditorHeading')!.textContent, 'Regra');
       (window.document.getElementById('cancelRuleDetails') as HTMLButtonElement).click();
       await window.happyDOM.whenAsyncComplete();
-      assert.equal(window.location.hash, '#atendimento');
+      assert.equal(window.document.body.dataset.view, 'atendimento');
       assert.equal(window.document.getElementById(channel + 'RuleCard')!.hidden, false);
       // O <select> da regra é trocado pelo controle do painel (ui.ts): o foco vai ao botão dele.
       assert.equal(window.document.activeElement, trigger(window, 'channelRule' + suffix));
@@ -240,7 +240,7 @@ test('Editar funil vinculado retorna ao canal de origem', async () => {
     (window.document.getElementById('saveRule') as HTMLButtonElement).click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(savedName, 'Consulta inicial');
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.document.body.dataset.view, 'atendimento');
     assert.equal(window.document.activeElement, trigger(window, 'channelRule-instagram'));
   } finally {
     await window.happyDOM.close();
@@ -314,9 +314,9 @@ test('Cartão salva o vínculo do Instagram sem recarregar os dados editados do 
       tenantId: 'test',
       canManageWorkspace: true,
     };
-    panelModule(window, 'core/router').selectNavigationTab('ativacao');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#atendimento');
+    assert.equal(window.document.body.dataset.view, 'atendimento');
     assert.equal(window.document.getElementById('studioChannel'), null);
     assert.equal(field('wsEditName').value, 'Edição em andamento');
     field('channelRule-instagram').value = 'ig';

@@ -1,5 +1,7 @@
+import { effect } from '@preact/signals';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
+  focusAttendanceSimulation,
   mountAttendanceSimulation,
   pauseAttendanceSimulation,
 } from '../simulation/simulation-hooks';
@@ -15,17 +17,29 @@ import {
 import { refresh as refreshControls, close as closeControls } from '../ui/ui';
 import { dashboardContext } from './context';
 import {
+  accountPath,
+  type AccountTab,
   conversationTab,
-  canonicalDashboardTab,
   defaultWorkspaceTab,
-  accountOverviewPath,
-  isRetiredParameterTab,
+  isAccountTab,
+  isBusinessCreationPath,
+  splitTab,
 } from '../../shared/dashboard-navigation';
+import {
+  addressChanged,
+  isOpenArea,
+  type NavigationOptions,
+  requestedLocation,
+  restoreAddress,
+  showAddress,
+  updateAddress,
+} from './dashboard-location';
 import { businessVerticals, presetOfferPage, type OfferPage } from '../../shared/business-presets';
 import { isVerticalId, type GrowthAddonId, type VerticalId } from '../../shared/vertical-contract';
 import {
   type ChatChannel,
   activeChannel,
+  activeConversationId,
   attendanceChannel,
   bumpScreenRevision,
   currentUser,
@@ -48,30 +62,6 @@ import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { showToast } from './feedback';
 import { closeVerticalMenu } from './navigation';
 import { closeHeaderMenus } from './header-state';
-
-type NavigationOptions = {
-  conversationId?: string;
-  focus?: string;
-  itemId?: string;
-  section?: string;
-  returnTo?: string;
-  ruleId?: string;
-  duplicateRuleId?: string;
-  createRule?: boolean;
-  returnChannel?: ChatChannel;
-  createCatalogItem?: boolean;
-  prefillOffer?: {
-    suggestionKey: string;
-    name: string;
-    category?: string;
-    duration?: string;
-    returnAfterDays?: number;
-  };
-  returnToRule?: boolean;
-  servicePricing?: 'paid' | 'free';
-  resumeCatalog?: boolean;
-  businessId?: string;
-};
 
 type ScreenEntry = {
   channel: ChatChannel | undefined;
@@ -126,6 +116,12 @@ function offerScreen(page: OfferPage, title: string): DashboardScreen {
   };
 }
 const loadSettings = () => import('../business/settings-page');
+/** Depois de abrir: leva ao teste como cliente quando foi ele que pediram, ou ao campo pedido. */
+const focusAttendance = ({ options, focusField }: ScreenEntry) => {
+  if (options?.section === 'simulation') void focusAttendanceSimulation();
+  else focusField();
+};
+
 const dashboardScreens: Record<string, DashboardScreen> = {
   plan: {
     title: 'Plano',
@@ -149,7 +145,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     managerOnly: true,
     loadModule: () => import('../home/home-page'),
   },
-  chat: {
+  conversas: {
     title: 'Conversas',
     view: 'viewChat',
     enter: ({ channel, options }) => {
@@ -231,8 +227,9 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     title: 'Atendimento',
     view: 'viewAttendance',
     managerOnly: true,
-    enter: ({ options, previousView, focusField }) => {
-      if (options?.returnChannel) selectAttendanceChannel(options.returnChannel);
+    enter: (entry) => {
+      const { channel, options, previousView } = entry;
+      if (channel) selectAttendanceChannel(channel);
       const businessAttendance = usesBusinessAttendance();
       if (businessAttendance) {
         const simulation = import('../simulation/simulation-page').then(() =>
@@ -246,7 +243,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
               simulation,
             ]),
           )
-          .then(focusField);
+          .then(() => focusAttendance(entry));
         return;
       }
       const rulesLoaded = loadScreen('regras', options, () => import('../rules/rules-page')).then(
@@ -260,42 +257,28 @@ const dashboardScreens: Record<string, DashboardScreen> = {
             previousView !== 'atendimento' ? loadRuleChannels(false) : undefined,
           ]),
         )
-        .then(focusField);
+        .then(() => focusAttendance(entry));
     },
   },
   servicos: offerScreen('services', 'Serviços'),
   produtos: offerScreen('products', 'Produtos'),
   cardapio: offerScreen('menu', 'Cardápio'),
-  unavailable: {
-    title: 'Página indisponível',
-    view: 'viewUnavailable',
-    enter: () => dashboardMounts.unavailableMessage?.focus(),
-  },
 };
 
-function channelRoute(tabId: string): { channel: ChatChannel; view: string; tab: string } | null {
-  const whatsappChat = conversationTab('whatsapp');
-  const instagramChat = conversationTab('instagram');
-  const legacy: Record<string, string> = {
-    chat: whatsappChat,
-    'whatsapp-conversas': whatsappChat,
-    'instagram-conversas': instagramChat,
-    settings: 'conexoes/whatsapp',
-    'whatsapp-conexao': 'conexoes/whatsapp',
-    'instagram-conexao': 'conexoes/instagram',
-  };
-  const canonical = (Object.hasOwn(legacy, tabId) ? legacy[tabId] : undefined) ?? tabId;
-  if (canonical === whatsappChat || canonical === instagramChat) {
-    return {
-      channel: canonical === instagramChat ? 'instagram' : 'whatsapp',
-      view: 'chat',
-      tab: canonical,
-    };
-  }
-  const match = canonical.match(/^conexoes\/(whatsapp|instagram)$/);
-  return match ? { channel: match[1] as ChatChannel, view: 'conexoes', tab: match[0] } : null;
+/** Canal de uma tela quando o endereço não diz: o que já estava aberto ou um que esteja conectado. */
+function defaultChannel(current: ChatChannel): ChatChannel {
+  const channels = currentAccess.value?.channels;
+  if (!channels || channels[current]?.connected) return current;
+  const other = current === 'whatsapp' ? 'instagram' : 'whatsapp';
+  return channels[other]?.connected ? other : current;
 }
-export let lastNavHash = typeof location !== 'undefined' ? location.hash : '';
+
+function screenChannel(page: string, requested: ChatChannel | undefined) {
+  if (page === 'conversas') return requested ?? defaultChannel(activeChannel.value);
+  if (page === 'atendimento') return requested ?? defaultChannel(attendanceChannel.value);
+  return page === 'conexoes' ? requested : undefined;
+}
+
 let isNavigating = false;
 const conversationChannelEl = dashboardMounts.conversationChannel;
 const conversationChannel =
@@ -307,90 +290,68 @@ export function isTeamPortal() {
 export function isTeamMember() {
   return isTeamPortal() && dashboardContext?.portal?.teamRole === 'member';
 }
-/** Telas da Conta: existem só fora de um negócio, com a barra superior da Conta. */
-export const ACCOUNT_TABS: ReadonlySet<string> = new Set([
-  'overview',
-  'acessos',
-  'plan',
-  'account',
-]);
 
 function accountTabAllowed(tab: string) {
-  const screen = dashboardScreens[tab];
-  return ACCOUNT_TABS.has(tab) && (screen?.permitted?.() ?? true);
+  return isAccountTab(tab) && (dashboardScreens[tab]?.permitted?.() ?? true);
 }
 
 conversationChannel?.addEventListener('change', () => {
   const channel = conversationChannel.value;
   if (
-    document.body.dataset.view === 'chat' &&
+    document.body.dataset.view === 'conversas' &&
     (channel === 'whatsapp' || channel === 'instagram')
   ) {
     selectNavigationTab(conversationTab(channel));
   }
 });
 
-export function navigationTabFromHash() {
-  const tab = canonicalDashboardTab(location.hash.slice(1));
-  if (!isWorkspaceSelected()) return accountTabAllowed(tab) ? tab : 'overview';
-  if (ACCOUNT_TABS.has(tab)) return tab;
-  if (channelRoute(tab) || Object.hasOwn(dashboardScreens, tab) || isRetiredParameterTab(tab))
-    return tab;
-  return defaultWorkspaceTab(currentUser.value?.canManageWorkspace === true);
+/** Abre a tela que o endereço pede; sem uma tela válida nele, a entrada de quem chega. */
+export function openRequestedScreen() {
+  const { tab, options } = requestedLocation();
+  const fallback = isWorkspaceSelected()
+    ? defaultWorkspaceTab(currentUser.value?.canManageWorkspace === true)
+    : 'overview';
+  return selectNavigationTab(tab ?? fallback, { ...options, replace: true });
 }
 
-function replaceNavigationHash(hash: string) {
-  lastNavHash = hash;
-  if (location.hash !== hash) {
-    history.replaceState(null, '', location.pathname + location.search + hash);
-  }
-}
-
-function navigateToAccountUrl(tabId: string, options?: NavigationOptions) {
-  const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
+function openAccountPage(tab: AccountTab, options?: NavigationOptions) {
   stopPolling();
-  let search = tabId === 'plan' ? location.search : '';
-  if (tabId === 'acessos' && options?.businessId) {
-    search = '?negocio=' + encodeURIComponent(options.businessId);
-  }
   location.assign(
-    accountOverviewPath(userSlug) + search + (tabId === 'overview' ? '' : '#' + tabId),
+    accountPath(dashboardContext.userSlug || currentUser.value?.slug, tab, {
+      negocio: options?.businessId,
+    }),
   );
 }
 
-export function selectNavigationTab(tabId: string, ...params: unknown[]) {
+export function selectNavigationTab(requestedTab: string, options: NavigationOptions = {}) {
   if (isNavigating) return;
   isNavigating = true;
   try {
     const hasWorkspace = isWorkspaceSelected();
-    tabId = canonicalDashboardTab(tabId);
-    if (ACCOUNT_TABS.has(tabId) && isTeamMember()) tabId = 'chat';
+    let { page: tabId, channel } = splitTab(requestedTab);
+    channel ??= options.returnChannel;
+    if (isAccountTab(tabId) && isTeamMember()) tabId = 'conversas';
     if (!hasWorkspace && !accountTabAllowed(tabId)) tabId = 'overview';
-    const options = params[0] as NavigationOptions | undefined;
-    if (hasWorkspace && ACCOUNT_TABS.has(tabId)) {
+    if (hasWorkspace && isAccountTab(tabId)) {
+      const accountTab = tabId;
       if (hasPendingEdits({ leavingWorkspace: true })) {
-        const nextAccountTab = tabId;
         void confirmPendingEdits({ leavingWorkspace: true }).then((ok) => {
-          if (ok) navigateToAccountUrl(nextAccountTab, options);
+          if (ok) openAccountPage(accountTab, options);
         });
         return;
       }
-      navigateToAccountUrl(tabId, options);
+      openAccountPage(accountTab, options);
       return;
     }
-    const retiredTab = isRetiredParameterTab(tabId) ? tabId : null;
-    if (retiredTab) tabId = 'unavailable';
     const previousView = document.body.dataset.view;
-    let route = channelRoute(tabId);
-
-    if (route) tabId = route.view;
     if (!Object.hasOwn(dashboardScreens, tabId)) return;
     const requested = dashboardScreens[tabId];
     if (!requested) return;
     if (previousView && previousView !== tabId && hasPendingEdits({ leavingTab: previousView })) {
-      const targetTab = route?.tab || tabId;
+      // No Voltar do navegador a barra já mudou: volta ao que está aberto até a pessoa decidir.
+      restoreAddress();
       void confirmPendingEdits({ leavingTab: previousView }).then((ok) => {
-        if (ok) selectNavigationTab(targetTab, ...params);
+        if (ok) selectNavigationTab(requestedTab, { ...options, replace: false });
       });
       return;
     }
@@ -402,16 +363,10 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
       (hasWorkspace && requested.managerOnly && !canManage) ||
       (hasWorkspace && requested.requiredAddon && !hasActiveAddon(requested.requiredAddon))
     ) {
-      if (canManage && hasWorkspace) {
-        tabId = 'inicio';
-        route = null;
-      } else {
-        tabId = 'chat';
-        route = channelRoute(conversationTab(route?.channel || activeChannel.value));
-      }
+      tabId = canManage && hasWorkspace ? 'inicio' : 'conversas';
+      options = { replace: options.replace };
     }
-    const currentTab = retiredTab || route?.tab || tabId;
-    const menuTab = tabId === 'chat' ? 'conversas' : tabId === 'conexoes' ? 'conexoes' : currentTab;
+    channel = screenChannel(tabId, channel);
     const page = dashboardScreens[tabId];
     if (!page) return;
     const visibleView = page.view;
@@ -420,26 +375,32 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     closeHeaderMenus();
     closeVerticalMenu();
     closeWorkspaceDropdown();
-    closeControls(previousView === tabId && tabId === 'chat');
-    sidebarPage.value = { title, tab: menuTab, view: visibleView };
+    closeControls(previousView === tabId && tabId === 'conversas');
+    sidebarPage.value = { title, tab: tabId, view: visibleView };
     document.title = title + ' | Pazo';
     if (previousView === 'atendimento' && tabId !== 'atendimento') {
       pauseAttendanceSimulation();
       leaveAttendancePage();
     }
-    if (previousView !== tabId) agendaHooks.closeProfessionalsModal(false);
+    if (previousView !== tabId) agendaHooks.closeDialogs();
     document.body.dataset.view = tabId;
-    if (route) document.body.dataset.channel = route.channel;
-    else if (tabId === 'atendimento') {
-      document.body.dataset.channel = options?.returnChannel || attendanceChannel.value;
-    } else delete document.body.dataset.channel;
-    replaceNavigationHash(tabId === 'overview' ? '' : '#' + currentTab);
+    if (channel) document.body.dataset.channel = channel;
+    else delete document.body.dataset.channel;
+    showAddress(channel ? `${tabId}/${channel}` : tabId, {
+      ...options,
+      // Voltar a Conversas mostra a conversa que já estava aberta nela.
+      conversationId:
+        options.conversationId ??
+        (tabId === 'conversas' && channel === activeChannel.value
+          ? (activeConversationId.value ?? undefined)
+          : undefined),
+    });
 
     function focusField() {
       if (
-        !options?.focus ||
+        !options.focus ||
         document.body.dataset.view !== tabId ||
-        (route && document.body.dataset.channel !== route.channel)
+        (channel && document.body.dataset.channel !== channel)
       )
         return;
       const target = document.getElementById(options.focus);
@@ -460,7 +421,7 @@ export function selectNavigationTab(tabId: string, ...params: unknown[]) {
     }
     const load = (screenOptions?: NavigationOptions) =>
       loadScreen(tabId, screenOptions, page.loadModule);
-    const next = page.enter?.({ channel: route?.channel, options, previousView, focusField, load });
+    const next = page.enter?.({ channel, options, previousView, focusField, load });
     if (!page.enter) void load();
     syncWorkspaceGatingUI();
     refreshControls();
@@ -475,18 +436,31 @@ document.addEventListener('visibilitychange', () => {
     void agendaHooks.loadAppointments();
 });
 
-window.addEventListener('hashchange', () => {
-  if (location.hash === lastNavHash) return;
-  if (currentUser.value) selectNavigationTab(navigationTabFromHash());
-  else normalizeDashboardHash();
+// Voltar e Avançar do navegador, e um link antigo com `#` colado no painel aberto.
+window.addEventListener('popstate', () => {
+  if (!currentUser.value || isBusinessCreationPath(location.pathname) || !addressChanged()) return;
+  openRequestedScreen();
+});
+
+// Um link do painel para outra tela do mesmo negócio troca de tela sem recarregar a página.
+document.addEventListener('click', (event) => {
+  if (event.defaultPrevented || event.button || !currentUser.value) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+  if (!(link instanceof HTMLAnchorElement) || link.target || link.origin !== location.origin)
+    return;
+  const { tab, options } = requestedLocation(link);
+  if (!tab || !isOpenArea(link.pathname, tab)) return;
+  event.preventDefault();
+  void selectNavigationTab(tab, options);
+});
+
+// A conversa aberta acompanha o endereço, para recarregar a página voltar a ela.
+effect(() => {
+  const id = activeConversationId.value;
+  if (id && document.body.dataset.view === 'conversas') updateAddress({ conversa: id });
 });
 
 export function openConversation(id: string, channel: ChatChannel) {
   return selectNavigationTab(conversationTab(channel), { conversationId: id });
-}
-
-export function normalizeDashboardHash() {
-  const isAccountOverview = dashboardContext?.userSlug && dashboardContext.workspaceSlug === '';
-  const accountHash = ACCOUNT_TABS.has(location.hash.slice(1)) && location.hash !== '#overview';
-  replaceNavigationHash(isAccountOverview && !accountHash ? '' : location.hash);
 }

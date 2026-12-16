@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import {
-  accountOverviewPath,
+  accountPath,
   businessCreationPath,
   isBusinessCreationPath,
 } from '../../shared/dashboard-navigation';
@@ -11,7 +11,7 @@ import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
 import { currentUser } from '../core/state';
 import { reportError } from '../core/report';
-import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHomeUrl } from '../core/workspaces';
+import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHref } from '../core/workspaces';
 import {
   canContinue,
   closedCreation,
@@ -26,7 +26,7 @@ import {
   type CreationState,
 } from './creation-steps';
 
-// Criação curta do negócio pelo ramo: ramo -> (fechamento se houver >1) -> nome -> #inicio direto.
+// Criação curta do negócio pelo ramo: ramo -> (fechamento se houver >1) -> nome -> Início direto.
 
 export type { CreationState };
 
@@ -63,7 +63,7 @@ function leaveCreationUrl() {
     history.back();
     return;
   }
-  history.replaceState(null, '', accountOverviewPath(creationUserSlug()));
+  history.replaceState(null, '', accountPath(creationUserSlug()));
 }
 
 if (typeof window !== 'undefined') {
@@ -139,7 +139,7 @@ export function changeCreationText(field: 'name' | 'answer', value: string) {
   }
 }
 
-/** Segue para o próximo passo; no último, cria o negócio e vai direto para #inicio. */
+/** Segue para o próximo passo; no último, cria o negócio e vai direto para o Início. */
 export async function continueBusinessCreation() {
   const state = creationState.value;
   if (state.pending || !state.open || !canContinue(state)) return;
@@ -168,18 +168,13 @@ async function finishBusinessCreation() {
     if (!rebuild) await loadSidebarWorkspaces();
     creationState.value = closedCreation();
     if (!slug) return;
-    const hash = '#inicio';
-    if (!rebuild) {
-      navigateToWorkspace(slug, hash);
-      return;
-    }
-    location.assign(workspaceHomeUrl(slug, hash));
-    location.reload();
+    if (rebuild) location.assign(workspaceHref(slug, 'inicio'));
+    else navigateToWorkspace(slug, 'inicio');
   } catch (error) {
     let planUrl = '';
     if (error instanceof ApiError && error.code === 'WORKSPACE_LIMIT_REACHED') {
       await loadSidebarWorkspaces();
-      planUrl = accountOverviewPath(creationUserSlug()) + '#plan';
+      planUrl = accountPath(creationUserSlug(), 'plan');
     }
     reportError('[BUSINESS_CREATION_FINISH]', error, 'warn');
     patch({ pending: false, error: stepError(error), planUrl });

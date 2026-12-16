@@ -1,4 +1,8 @@
-import { connectionTab } from '../shared/dashboard-navigation';
+import {
+  ACCOUNT_PATH_NAMES,
+  accountPath,
+  WORKSPACE_PATH_NAMES,
+} from '../shared/dashboard-navigation';
 import {
   loadPublishedPageOffers,
   makeLogoutCookie,
@@ -181,45 +185,39 @@ export async function handlePageRoutes(
     );
   }
 
-  // A Conta e as perguntas de criação abrem a mesma página; o painel abre as perguntas pelo endereço.
-  const overviewMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/(?:dashboard|novo-negocio)\/?$/);
-  if (overviewMatch?.[1]) {
-    const result = await resolveOverviewPage(request, env, url, isSecure, portal, overviewMatch[1]);
-    return result.kind === 'render'
-      ? renderInboxPage(result.context)
-      : toPageResponse(result, isSecure);
+  const [userSlug = '', name = '', page, ...rest] = url.pathname.split('/').filter(Boolean);
+  if (rest.length || !/^[a-zA-Z0-9_-]+$/.test(userSlug) || !/^[a-zA-Z0-9_-]+$/.test(name))
+    return null;
+
+  if (!page) {
+    // Endereço antigo da Conta; o navegador leva junto o `#` que os links antigos tiverem.
+    if (name === 'dashboard')
+      return Response.redirect(url.origin + accountPath(userSlug) + url.search, 302);
+
+    // A Conta e as perguntas de criação abrem a mesma página; o painel abre a tela pelo endereço.
+    if (ACCOUNT_PATH_NAMES.includes(name)) {
+      const result = await resolveOverviewPage(request, env, url, isSecure, portal, userSlug);
+      return result.kind === 'render'
+        ? renderInboxPage(result.context)
+        : toPageResponse(result, isSecure);
+    }
   }
 
-  const connections = url.pathname.match(/^\/([a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)\/conexoes$/);
-  const channel = url.searchParams.get('canal');
-  if (
-    request.method === 'GET' &&
-    connections &&
-    (channel === 'whatsapp' || channel === 'instagram')
-  ) {
-    return Response.redirect(
-      new URL(`/${connections[1]}#${connectionTab(channel)}`, url).href,
-      302,
-    );
-  }
-
-  const wsMatch = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)(?:\/inbox)?\/?$/);
-  if (wsMatch?.[1] && wsMatch[2]) {
-    const result = await resolveWorkspacePage(
-      request,
-      env,
-      url,
-      isSecure,
-      portal,
-      wsMatch[1],
-      wsMatch[2],
-      authorizeWorkspace,
-    );
-    if (!result) return null;
-    return result.kind === 'render'
-      ? renderInboxPage(result.context)
-      : toPageResponse(result, isSecure);
-  }
-
-  return null;
+  // Um negócio, em qualquer tela dele (`/conversas`, `/agenda`…).
+  if (page && page !== 'inbox' && !WORKSPACE_PATH_NAMES.includes(page)) return null;
+  const result = await resolveWorkspacePage(
+    request,
+    env,
+    url,
+    isSecure,
+    portal,
+    userSlug,
+    name,
+    page,
+    authorizeWorkspace,
+  );
+  if (!result) return null;
+  return result.kind === 'render'
+    ? renderInboxPage(result.context)
+    : toPageResponse(result, isSecure);
 }

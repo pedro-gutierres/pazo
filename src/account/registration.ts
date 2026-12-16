@@ -1,4 +1,4 @@
-import { accountOverviewPath } from '../shared/dashboard-navigation';
+import { accountPath } from '../shared/dashboard-navigation';
 import { AppError } from '../shared/errors';
 import { logError } from '../shared/log';
 import { generateUserSlug } from '../shared/slug';
@@ -63,7 +63,7 @@ export async function registerAccount(
       sessionToken,
       payload: {
         success: true,
-        redirect: accountOverviewPath(userSlug),
+        redirect: accountPath(userSlug),
         userSlug,
         user: { name: '', email, role: 'user', slug: userSlug, tenantId: '' },
       },

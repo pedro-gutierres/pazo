@@ -163,7 +163,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
     const result = await call('/callback?state=' + state + '&code=123', owner, 'GET', 'b');
     assert.match(
       result.headers.get('location')!,
-      /\/account\/a\?instagram_connection=connected#conexoes\/instagram$/,
+      /\/account\/a\/conexoes\?canal=instagram&instagram_connection=connected$/,
     );
     const account = db.sqlite
       .prepare("SELECT * FROM channel_accounts WHERE channel='instagram'")
@@ -258,7 +258,8 @@ test('Alerta de queda identifica a conta e abre a aba correta de cada canal', as
     assert.ok(mail.html.includes('href="' + link + '"'));
     const res = await worker.fetch(new Request(link), env);
     assert.equal(res.status, 302);
-    assert.equal(res.headers.get('location'), 'https://pazo.dev/ana/loja#conexoes/' + channel);
+    // Sem sessão, a página pede o login em vez de responder 404.
+    assert.equal(res.headers.get('location'), 'https://pazo.dev/login');
   }
   assert.deepEqual(
     db.sqlite

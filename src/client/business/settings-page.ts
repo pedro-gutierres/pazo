@@ -37,7 +37,7 @@ export async function loadWorkspaceSettingsView() {
       window.location.href = '/login';
     } else if (error.status === 403) {
       showToast('Você não tem acesso às configurações deste negócio.', 'amber');
-      selectNavigationTab('chat');
+      selectNavigationTab('conversas', { replace: true });
     } else {
       showToast(error.message, 'rose');
     }

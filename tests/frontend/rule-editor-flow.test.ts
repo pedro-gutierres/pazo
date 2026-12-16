@@ -39,7 +39,7 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
       ['sales', ['[data-catalog-picker]']],
       ['support', ['[data-playbook-group="faq_items"] [data-playbook-field="answer"]']],
     ] as const;
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     for (const [objective, fields] of objectives) {
       click('createRule');
@@ -177,7 +177,7 @@ test('Funil de venda salva a ordem dos produtos, o estilo de preços e os víncu
       return window.Response.json({ rules: saved ? [saved] : [] });
     }) as any;
 
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await settle();
     click('createRule');
     const objective =
@@ -338,7 +338,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
       );
     }) as any;
 
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await settle();
     click('createRule');
     const objective = field('ruleObjectiveForm').querySelector<HTMLInputElement>(
@@ -400,7 +400,7 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
       /Não há profissionais disponíveis/,
     );
     assert.equal(config.querySelector('[data-create-meeting-service]'), null);
-    assert.equal(config.querySelector('a[href="#agenda"]'), null);
+    assert.equal(config.querySelector('a[href$="/agenda"]'), null);
     assert.equal(config.querySelector('[name="outside_hours_instruction"]'), null);
     assert.equal(config.querySelector('[name="duration"]'), null);
     config.querySelector<HTMLInputElement>('[name="name"]')!.value = 'Meu funil';
@@ -530,7 +530,7 @@ test('Agendar serviço permite selecionar serviços pagos e gratuitos juntos (Os
       return window.Response.json({ rules: saved ? [saved] : [] });
     }) as any;
 
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await settle();
     click('createRule');
     field('ruleObjectiveForm').querySelector<HTMLInputElement>('input[value="booking"]')!.checked =

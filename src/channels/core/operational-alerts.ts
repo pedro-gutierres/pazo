@@ -1,4 +1,4 @@
-import { channelNames } from '../../shared/dashboard-navigation';
+import { channelNames, connectionTab, workspacePath } from '../../shared/dashboard-navigation';
 import type { Env } from '../../shared/types';
 import { sendTransactionalEmail } from '../../shared/email';
 import { escapeHtml } from '../../shared/http';
@@ -22,7 +22,11 @@ export async function flushOperationalAlerts(env: Env, tenantId?: string) {
     const claude = alert.kind === 'attendance_claude';
     const name = claude ? '' : channelNames[alert.channel];
     const path = alert.owner_slug
-      ? `/${encodeURIComponent(alert.owner_slug)}/${encodeURIComponent(alert.workspace_slug)}/conexoes?canal=${alert.channel}`
+      ? workspacePath(
+          alert.owner_slug,
+          alert.workspace_slug,
+          alert.channel ? connectionTab(alert.channel) : 'conexoes',
+        )
       : '/home';
     const subject = claude
       ? 'Atendimento automático pausado no Pazo'

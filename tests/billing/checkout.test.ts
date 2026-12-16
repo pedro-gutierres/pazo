@@ -70,7 +70,7 @@ test('Rota /checkout redireciona para o card flutuante no painel sem expor segre
   assert.equal(location.pathname, '/inbox');
   assert.equal(location.searchParams.get('checkout_plan'), 'pro');
   assert.equal(location.searchParams.get('checkout_cycle'), 'monthly');
-  assert.equal(location.hash, '#plan');
+  assert.equal(location.searchParams.get('tab'), 'plan');
 });
 
 test('Checkout cria sessão Elements na Stripe com vínculo no servidor e confirma localmente sem depender de webhook', async () => {

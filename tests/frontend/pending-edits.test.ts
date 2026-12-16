@@ -10,49 +10,7 @@ import {
 } from '../../src/client/core/pending-edits';
 import { PendingEditDialog } from '../../src/client/core/pending-edit-dialog';
 import { WorkspaceSelector } from '../../src/client/core/workspace-selector';
-import {
-  defaultWorkspaceTab,
-  resolveWorkspaceDestination,
-} from '../../src/shared/dashboard-navigation';
 import { preactDom } from '../helpers/preact-dom';
-
-test('Função pura de destino resolve Início para gestão, Conversas para membro e entrada segura para aba incompatível', () => {
-  assert.equal(defaultWorkspaceTab(true), 'inicio');
-  assert.equal(defaultWorkspaceTab(false), 'conversas');
-
-  // Entrada genérica (ex.: troca pelo seletor sem destino explícito)
-  assert.equal(resolveWorkspaceDestination({ canManage: true }), 'inicio');
-  assert.equal(resolveWorkspaceDestination({ canManage: false }), 'conversas');
-
-  // Atalho explícito autorizado preserva aba/seção
-  const allowed = new Set(['inicio', 'conexoes', 'conversas', 'servicos']);
-  assert.equal(
-    resolveWorkspaceDestination({
-      canManage: true,
-      requestedTab: '#conexoes/instagram',
-      allowedTabs: allowed,
-    }),
-    'conexoes/instagram',
-  );
-
-  // Aba incompatível ou sem permissão cai na entrada segura do papel
-  assert.equal(
-    resolveWorkspaceDestination({
-      canManage: true,
-      requestedTab: '#pedidos',
-      allowedTabs: allowed,
-    }),
-    'inicio',
-  );
-  assert.equal(
-    resolveWorkspaceDestination({
-      canManage: false,
-      requestedTab: '#workspace-settings',
-      allowedTabs: new Set(['conversas']),
-    }),
-    'conversas',
-  );
-});
 
 test('Edição pendente protege troca de negócio com Continuar, Descartar, Salvar, erro e clique duplo', async () => {
   const dom = preactDom();

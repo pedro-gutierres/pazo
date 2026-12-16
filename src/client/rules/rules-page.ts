@@ -26,6 +26,7 @@ import {
   validateRuleDefinition,
 } from '../../rules/rule-validation-contract';
 import { channelNames } from '../../shared/dashboard-navigation';
+import { updateAddress } from '../core/dashboard-location';
 import { registerScreen } from '../core/screens';
 import type { FormField } from '../ui/form-ui';
 import type { RuleDeleteReview, RuleSaveReview } from '../../rules/rule-input-contract';
@@ -134,6 +135,7 @@ async function loadDirectory(focusId?: string) {
   origin = undefined;
   dirtyRef.value = false;
   if (overview) overview.hidden = false;
+  if (document.body.dataset.view === 'atendimento') updateAddress({ regra: undefined });
   clearDirectory('Carregando regras…');
   const current = () =>
     requestVersion === revision &&
@@ -167,6 +169,7 @@ async function openEditor(options: Entry = {}) {
   const ruleId = options.ruleId ?? options.duplicateRuleId;
   if (overview) overview.hidden = false;
   if (editor) editor.hidden = true;
+  updateAddress({ regra: options.ruleId });
   if (ruleId) showDirectoryStatus('Carregando regra…');
   try {
     const source = ruleId ? await rulesApi.get(activeWorkspace, ruleId) : undefined;
@@ -219,6 +222,7 @@ function leaveEditor() {
     selectNavigationTab('atendimento', {
       returnChannel: channel,
       focus: 'channelRule' + (channel === 'instagram' ? '-instagram' : ''),
+      replace: true,
     });
     return;
   }

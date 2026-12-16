@@ -81,7 +81,7 @@ export async function openStripePortal(
       '/billing_portal/sessions',
       {
         customer: tenant.stripe_customer_id,
-        return_url: `${url.origin}/inbox?w=${encodeURIComponent(tenant.slug || tenant.id)}&tab=plan#plan`,
+        return_url: `${url.origin}/inbox?w=${encodeURIComponent(tenant.slug || tenant.id)}&tab=plan`,
       },
       'POST',
     );
@@ -342,7 +342,7 @@ export async function startCheckout(
           : ownerEmail || tenant.contact_email
             ? { customer_email: ownerEmail || tenant.contact_email }
             : {}),
-        return_url: `${url.origin}/inbox?w=${encodeURIComponent(tenant.slug || tenant.id)}&checkout_session_id={CHECKOUT_SESSION_ID}#plan`,
+        return_url: `${url.origin}/inbox?w=${encodeURIComponent(tenant.slug || tenant.id)}&checkout_session_id={CHECKOUT_SESSION_ID}`,
         locale: 'pt-BR',
         client_reference_id: id,
         metadata: meta,

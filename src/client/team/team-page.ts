@@ -1,3 +1,4 @@
+import type { NavigationOptions } from '../core/dashboard-location';
 import { dashboardMounts } from '../dashboard/mounts';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
@@ -117,12 +118,7 @@ function setSlugStatus(message: string, tone: typeof statusTone = 'neutral') {
 }
 
 async function loadTeamView(options?: unknown) {
-  const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
-  const optBusiness =
-    options && typeof options === 'object' && 'businessId' in options
-      ? String((options as { businessId?: string }).businessId ?? '')
-      : '';
-  preselectedWorkspaceId = optBusiness || params.get('negocio') || undefined;
+  preselectedWorkspaceId = (options as NavigationOptions | undefined)?.businessId;
   try {
     teamState = await callApi(teamRoutes.details, {
       fallbackError: 'Não foi possível carregar os dados da equipe.',

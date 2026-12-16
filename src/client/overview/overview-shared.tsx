@@ -3,7 +3,7 @@ import type {
   OverviewStatusFilter,
   OverviewWorkspace,
 } from '../../app/workspace/overview-contract';
-import { connectionTab } from '../../shared/dashboard-navigation';
+import { connectionTab, workspacePath } from '../../shared/dashboard-navigation';
 import type { SupportedChannel } from '../../shared/types';
 import { cx } from '../components';
 
@@ -81,12 +81,6 @@ export const overviewChannels = ['whatsapp', 'instagram'] as const;
 export const overviewLinkClass =
   'font-medium text-pz-ink underline decoration-pz-control underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 export const overviewSmallClass = 'block text-[12px] text-pz-muted';
-
-export function workspacePath(userSlug: string, slug: string, tab?: string) {
-  return (
-    '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug) + '#' + (tab || 'inicio')
-  );
-}
 
 export const connectionPath = (userSlug: string, slug: string, channel: SupportedChannel) =>
   workspacePath(userSlug, slug, connectionTab(channel));

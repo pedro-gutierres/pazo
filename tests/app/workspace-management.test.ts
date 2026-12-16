@@ -579,9 +579,9 @@ test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono d
   const data = (await reg.json()) as any;
   const userSlug = data.userSlug;
 
-  // 1. Visit /:userSlug/dashboard
+  // 1. Visit /:userSlug/negocios
   const homeRes = await worker.fetch(
-    new Request(`https://pazo.test/${userSlug}/dashboard`, {
+    new Request(`https://pazo.test/${userSlug}/negocios`, {
       headers: { 'X-Requested-With': 'Pazo', cookie },
     }),
     env,
@@ -615,7 +615,7 @@ test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono d
     new Request('https://pazo.test/home', { headers: { cookie } }),
     env,
   );
-  assert.equal(emptyHome.headers.get('location'), `https://pazo.test/${userSlug}/dashboard`);
+  assert.equal(emptyHome.headers.get('location'), `https://pazo.test/${userSlug}/negocios`);
 
   // 2. Create a workspace
   const createWs = await worker.fetch(

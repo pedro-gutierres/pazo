@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inboxHtml } from '../../src/views/inbox';
+import { dom, workspaceAccess } from '../helpers/panel-dom';
+import { panelModule } from '../helpers/panel-scripts';
+
+type Panel = Awaited<ReturnType<typeof dom>>;
+
+const address = (window: Panel) =>
+  window.location.pathname + window.location.search + window.location.hash;
+const view = (window: Panel) => window.document.body.dataset.view;
+const open = (window: Panel, tab: string, options?: Record<string, unknown>) =>
+  panelModule(window, 'core/router').selectNavigationTab(tab, options);
+
+/** Abre o painel do negócio `salao` no endereço pedido, como ao recarregar a página. */
+async function panel(
+  path: string,
+  {
+    connected = ['whatsapp'],
+    canManage = true,
+  }: { connected?: string[]; canManage?: boolean } = {},
+) {
+  const window = await dom(inboxHtml(undefined, 'ana', 'salao'), [
+    'public/js/inbox/core.js',
+    'public/js/inbox/chat.js',
+  ]);
+  const requests: string[] = [];
+  const access = workspaceAccess({
+    vertical: 'consultive',
+    can_read_history: true,
+    modules: { crm: true },
+  });
+  for (const channel of connected)
+    (access.channels as Record<string, { connected: boolean }>)[channel]!.connected = true;
+  const conversation = (id: string) => ({
+    id,
+    external_contact_id: id,
+    contact_name: id,
+    ai_paused: 0,
+    can_send: 1,
+  });
+  window.setInterval = (() => 1) as unknown as typeof window.setInterval;
+  window.fetch = (async (input: string) => {
+    const url = String(input);
+    requests.push(url);
+    if (url === '/api/auth/me')
+      return window.Response.json({
+        user: { slug: 'ana', tenantId: 'salao', canManageWorkspace: canManage },
+        access,
+      });
+    if (url === '/api/workspaces') return window.Response.json({ workspaces: [] });
+    if (/\/conversations(\?|$)/.test(url)) {
+      const channel = url.split('/')[3]!;
+      return window.Response.json({
+        conversations: [conversation(`${channel}-1`), conversation(`${channel}-2`)],
+      });
+    }
+    if (url.includes('/messages')) return window.Response.json({ messages: [] });
+    // As outras telas mostram o próprio aviso de falha: aqui só interessa o endereço.
+    return window.Response.json({}, { status: 503 });
+  }) as any;
+  window.history.replaceState(null, '', path);
+  await panelModule(window, 'core/session').init();
+  await window.happyDOM.whenAsyncComplete();
+  return { window, requests };
+}
+
+/** O happy-dom não guarda o histórico entre endereços: o teste põe o endereço e avisa, como o Voltar. */
+async function goBack(window: Panel, path: string) {
+  window.history.replaceState(null, '', path);
+  window.dispatchEvent(new window.PopStateEvent('popstate'));
+  await window.happyDOM.whenAsyncComplete();
+}
+
+test('Recarregar a página volta à mesma conversa do mesmo canal', async () => {
+  const { window, requests } = await panel(
+    '/ana/salao/conversas?canal=instagram&conversa=instagram-2',
+  );
+  try {
+    assert.equal(view(window), 'conversas');
+    const state = panelModule(window, 'core/state');
+    assert.equal(state.activeChannel.value, 'instagram');
+    assert.equal(state.activeConversationId.value, 'instagram-2');
+    assert.equal(address(window), '/ana/salao/conversas?canal=instagram&conversa=instagram-2');
+    assert.ok(!requests.some((url) => url.startsWith('/api/channels/whatsapp/conversations')));
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Sem canal no endereço, Conversas abre o que está conectado e completa o endereço', async () => {
+  const { window } = await panel('/ana/salao/conversas', { connected: ['instagram'] });
+  try {
+    assert.equal(panelModule(window, 'core/state').activeChannel.value, 'instagram');
+    assert.equal(address(window), '/ana/salao/conversas?canal=instagram&conversa=instagram-1');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Trocar de tela cria um passo no Voltar; entrar e voltar não criam', async () => {
+  const { window } = await panel('/ana/salao');
+  try {
+    assert.equal(address(window), '/ana/salao/inicio');
+    const pushed: string[] = [];
+    const push = window.history.pushState.bind(window.history);
+    window.history.pushState = (data: unknown, title: string, url?: any) => {
+      pushed.push(String(url));
+      push(data as any, title, url);
+    };
+    open(window, 'crm');
+    open(window, 'crm');
+    open(window, 'conexoes/instagram');
+    assert.deepEqual(pushed, ['/ana/salao/funil', '/ana/salao/conexoes?canal=instagram']);
+
+    await goBack(window, '/ana/salao/funil');
+    assert.equal(view(window), 'crm');
+    await goBack(window, '/ana/salao/conexoes?canal=whatsapp');
+    assert.equal(view(window), 'conexoes');
+    assert.equal(window.document.body.dataset.channel, 'whatsapp');
+    assert.equal(pushed.length, 2);
+
+    // A volta de um login guarda o que a tela ainda vai ler e tira sozinha.
+    await goBack(window, '/ana/salao/inicio?origem=atalho');
+    assert.equal(address(window), '/ana/salao/inicio?origem=atalho');
+    open(window, 'crm');
+    assert.equal(address(window), '/ana/salao/funil');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Voltar com uma ficha aberta pergunta antes e devolve o endereço se a pessoa ficar', async () => {
+  const { window } = await panel('/ana/salao/conversas');
+  try {
+    open(window, 'workspace-settings');
+    const edits = panelModule(window, 'core/pending-edits');
+    let dirty = true;
+    edits.registerPendingEdit({
+      id: 'teste',
+      screenKey: 'workspace-settings',
+      sectionLabel: 'Configurações',
+      workspaceSlug: 'salao',
+      isDirty: () => dirty,
+      save: async () => false,
+      discard: () => {
+        dirty = false;
+      },
+      guardTabChange: true,
+    });
+    await goBack(window, '/ana/salao/conversas?canal=whatsapp');
+    assert.equal(address(window), '/ana/salao/configuracoes');
+    edits.pendingEditPrompt.value.resolve('stay');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(view(window), 'workspace-settings');
+
+    await goBack(window, '/ana/salao/conversas?canal=whatsapp');
+    edits.pendingEditPrompt.value.resolve('discard');
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(view(window), 'conversas');
+    assert.equal(window.location.pathname, '/ana/salao/conversas');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Link para outra tela do mesmo negócio abre sem recarregar; de outro negócio, não', async () => {
+  const { window } = await panel('/ana/salao/conversas');
+  try {
+    const click = (href: string, init: Record<string, unknown> = {}) => {
+      const link = window.document.createElement('a');
+      link.href = href;
+      window.document.body.append(link);
+      const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+      // O destino de um link comum não existe no emulador: basta saber se o painel o assumiu.
+      let taken = false;
+      window.addEventListener(
+        'click',
+        (last) => {
+          taken = last.defaultPrevented;
+          last.preventDefault();
+        },
+        { once: true },
+      );
+      link.dispatchEvent(event);
+      return taken;
+    };
+    assert.equal(click('/ana/salao/funil'), true);
+    assert.equal(view(window), 'crm');
+    assert.equal(address(window), '/ana/salao/funil');
+    assert.equal(click('/ana/filial/conversas'), false);
+    assert.equal(click('/ana/plano'), false);
+    assert.equal(click('/ana/salao/conversas', { ctrlKey: true }), false);
+    assert.equal(view(window), 'crm');
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Quem só atende cai nas Conversas ao abrir uma tela de quem cuida do negócio', async () => {
+  const { window } = await panel('/ana/salao/configuracoes?item=x', { canManage: false });
+  try {
+    assert.equal(view(window), 'conversas');
+    assert.equal(window.location.pathname, '/ana/salao/conversas');
+    assert.equal(new URLSearchParams(window.location.search).get('item'), null);
+  } finally {
+    await window.happyDOM.close();
+  }
+});

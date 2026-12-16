@@ -374,7 +374,7 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
     assert.doesNotMatch(pricingHelpBtn?.getAttribute('data-pazo-help') || '', /sua equipe/);
 
     // Editor da regra adapta ajudas internas para Solo
-    panelModule(window, 'core/router').selectNavigationTab('regras');
+    panelModule(window, 'core/router').selectNavigationTab('atendimento');
     await window.happyDOM.whenAsyncComplete();
     (doc.getElementById('createRule') as HTMLButtonElement).click();
     (doc.querySelector('input[name="objective"][value="qualification"]') as any).checked = true;

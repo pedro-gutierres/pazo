@@ -15,6 +15,7 @@ import { showToast } from '../core/feedback';
 import { selectNavigationTab } from '../core/router';
 import { close as closeControls } from '../ui/ui';
 import { agendaHooks } from '../core/agenda-hooks';
+import { updateAddress } from '../core/dashboard-location';
 import { registerScreen } from '../core/screens';
 import { h } from 'preact';
 import { defaultProductKind } from '../../account/business-profile-contract';
@@ -144,6 +145,7 @@ function rows(): CatalogRow[] {
 }
 
 function renderDirectory() {
+  if (!view.editor && onPage()) updateAddress({ item: undefined });
   view.rows = rows();
   const access = currentAccess.value;
   const primaryPage = page === 'services' || page === 'menu' || access?.preset_id === 'link_sales';
@@ -267,6 +269,7 @@ function openEditor(
     writing: false,
   };
   view.editor = editor;
+  updateAddress({ item: item?.id });
   dirty = false;
   draw();
   refs.editorHeading?.focus();

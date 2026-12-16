@@ -24,7 +24,7 @@ export type PresetId = (typeof PRESET_IDS)[number];
 export const OFFER_PAGES = ['services', 'products', 'menu'] as const;
 export type OfferPage = (typeof OFFER_PAGES)[number];
 
-/** Endereço de cada página de oferta no painel (`#servicos`, `#produtos`, `#cardapio`). */
+/** Endereço de cada página de oferta no painel (`/servicos`, `/produtos`, `/cardapio`). */
 export const OFFER_PAGE_TABS: Record<OfferPage, string> = {
   services: 'servicos',
   products: 'produtos',

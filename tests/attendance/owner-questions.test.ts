@@ -202,7 +202,7 @@ test('caso grave pausa e manda e-mail ao dono', async () => {
   assert.equal(network.emails.length, 1);
   assert.deepEqual(network.emails[0]!.to, ['ana@sorriso.test']);
   assert.equal(network.emails[0]!.subject, 'Um cliente precisa de você agora');
-  assert.match(network.emails[0]!.html, /\/ana\/sorriso-claro#conversas/);
+  assert.match(network.emails[0]!.html, /\/ana\/sorriso-claro\/conversas/);
   assert.match(network.emails[0]!.html, /Sangramento que não para/);
 });
 

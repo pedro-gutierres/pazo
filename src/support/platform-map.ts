@@ -2,7 +2,7 @@
 // simples. O teste de suporte confere que todo item do menu lateral tem uma entrada aqui.
 
 export interface PlatformScreen {
-  /** Rotas do painel (hash) que levam a esta tela. */
+  /** Abas do painel que mostram esta tela. */
   tabs: string[];
   name: string;
   where: string;
@@ -38,7 +38,7 @@ export const platformScreens: PlatformScreen[] = [
       'convidar atendentes e gestores, escolher o papel de cada um e quais negócios cada pessoa pode acessar. Também define o portal da equipe, o endereço próprio onde a equipe faz login. Quem atende dentro de um negócio fica em Equipe, no menu do negócio.',
   },
   {
-    tabs: ['conversas', 'conversas/instagram', 'chat', 'whatsapp-conversas', 'instagram-conversas'],
+    tabs: ['conversas'],
     name: 'Conversas',
     where: 'menu lateral > Conversas',
     purpose:
@@ -79,7 +79,7 @@ export const platformScreens: PlatformScreen[] = [
       'calendário com os agendamentos feitos pela IA ou pela equipe, confirmações e horários bloqueados (folgas, feriados, compromissos). Quando um horário passa, ele aparece em "Para confirmar": o negócio diz se o atendimento aconteceu e foi pago, ainda não pagou (fica em "A receber") ou se o cliente não compareceu, e o Pazo registra a venda com o preço do catálogo e atualiza o funil. O que ninguém confirmar em 14 dias é concluído sem venda, com uma nota.',
   },
   {
-    tabs: ['agenda/profissionais', 'pessoas'],
+    tabs: ['pessoas'],
     name: 'Equipe',
     where: 'menu lateral > Equipe (quando o negócio trabalha com mais de uma pessoa)',
     purpose:
@@ -93,7 +93,7 @@ export const platformScreens: PlatformScreen[] = [
       'mensagens automáticas para retomar contatos que pararam de responder. Monta-se uma sequência de passos (quanto tempo esperar e o que enviar). No WhatsApp, depois de 24 horas sem resposta só é possível enviar modelos aprovados pela Meta.',
   },
   {
-    tabs: ['atendimento', 'regras', 'ativacao'],
+    tabs: ['atendimento'],
     name: 'Atendimento',
     where: 'menu lateral > Atendimento',
     purpose:
@@ -110,14 +110,7 @@ export const platformScreens: PlatformScreen[] = [
       'cadastro do que o negócio oferece, em páginas separadas, cada uma com os campos dela. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento, e quem vende só pelo link precisa do link em todo produto. Cardápio (e os produtos da loja de bairro) tem preço fixo ou pelas opções, seção e as opções do item: tamanhos, sabores, meio a meio e adicionais. Dá para enviar uma foto da tabela ou do cardápio para a IA extrair os itens e revisar antes de salvar. A IA só oferece e agenda itens cadastrados.',
   },
   {
-    tabs: [
-      'conexoes',
-      'conexoes/whatsapp',
-      'conexoes/instagram',
-      'whatsapp-conexao',
-      'instagram-conexao',
-      'settings',
-    ],
+    tabs: ['conexoes'],
     name: 'Conexões',
     where: 'menu lateral > Conexões',
     purpose:
@@ -199,6 +192,5 @@ export function platformGuide(): string {
 
 export function screenForTab(tab: unknown): PlatformScreen | undefined {
   if (typeof tab !== 'string' || tab.length > 60) return undefined;
-  const clean = tab.replace(/^#/, '');
-  return platformScreens.find((screen) => screen.tabs.includes(clean));
+  return platformScreens.find((screen) => screen.tabs.includes(tab));
 }

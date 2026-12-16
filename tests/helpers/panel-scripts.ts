@@ -39,6 +39,7 @@ const readableModules = [
   'core/theme',
   'core/feedback',
   'core/polling',
+  'core/pending-edits',
   'core/screens',
   'business/business-readiness',
   'attendance/attendance-channel-form',

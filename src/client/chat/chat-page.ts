@@ -219,7 +219,7 @@ async function selectChat(conversationId: string) {
       if (
         selection !== selectionRequest ||
         revision !== channelRevision.value ||
-        document.body.dataset.view !== 'chat'
+        document.body.dataset.view !== 'conversas'
       )
         return;
       target = data.conversation;
@@ -360,7 +360,7 @@ async function openChannelChat(channel: SupportedChannel, conversationId?: strin
   if (
     conversationId &&
     revision === channelRevision.value &&
-    document.body.dataset.view === 'chat'
+    document.body.dataset.view === 'conversas'
   ) {
     await selectChat(conversationId);
   }

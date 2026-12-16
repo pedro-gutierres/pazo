@@ -1,11 +1,13 @@
 import { publishedOffers } from '../billing';
 import {
-  accountOverviewPath,
-  businessCreationPath,
+  accountPath,
   connectionTab,
-  isBusinessCreationPath,
+  tabForPage,
+  WORKSPACE_PAGES,
+  workspacePath,
 } from '../shared/dashboard-navigation';
 import { AppError } from '../shared/errors';
+import { isReservedWorkspaceSlug } from '../shared/slug';
 import type {
   AccountTeamRecord,
   Env,
@@ -174,7 +176,6 @@ export function resolveCheckoutRedirect(url: URL, portal: RequestPortalContext):
   if (plan && /^[a-z][a-z0-9-]{0,38}$/.test(plan)) target.searchParams.set('checkout_plan', plan);
   if (cycle === 'monthly' || cycle === 'yearly') target.searchParams.set('checkout_cycle', cycle);
   target.searchParams.set('tab', 'plan');
-  target.hash = 'plan';
   return { kind: 'redirect', location: target.toString() };
 }
 
@@ -228,7 +229,7 @@ export async function resolveRegisterPage(
       return { kind: 'redirect', location: `${url.origin}/admin` };
     }
     const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
-    return { kind: 'redirect', location: url.origin + accountOverviewPath(userSlug) };
+    return { kind: 'redirect', location: url.origin + accountPath(userSlug) };
   }
   return { kind: 'render' };
 }
@@ -307,38 +308,40 @@ export async function resolveLegacyInboxRedirect(
   }
 
   if (targetWs && targetWs.active === 1) {
-    const target = new URL(`/${userSlug}/${targetWs.slug || targetWs.id}`, url.origin);
+    const workspaceSlug = targetWs.slug || targetWs.id;
+    const open = (tab?: string) => new URL(workspacePath(userSlug, workspaceSlug, tab), url.origin);
+    // O Plano mora na Conta: a volta da Stripe e os links de plano abrem lá.
+    const openPlan = () => new URL(accountPath(userSlug, 'plan'), url.origin);
     const instagramResult = url.searchParams.get('instagram_connection');
     const checkoutSessionId = url.searchParams.get('checkout_session_id');
     const checkoutPlan = url.searchParams.get('checkout_plan');
     const checkoutCycle = url.searchParams.get('checkout_cycle');
+    let target = open();
     if (portal.kind === 'team' && auth.teamRole === 'member') {
-      target.hash = 'conversas';
+      target = open('conversas');
     } else if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
+      target = open(connectionTab('instagram'));
       target.searchParams.set('instagram_connection', instagramResult);
-      target.hash = connectionTab('instagram');
     } else if (
       portal.kind === 'main' &&
       checkoutSessionId &&
       /^cs_[A-Za-z0-9_]+$/.test(checkoutSessionId)
     ) {
+      target = openPlan();
       target.searchParams.set('checkout_session_id', checkoutSessionId);
-      target.hash = 'plan';
     } else if (
       portal.kind === 'main' &&
       checkoutPlan &&
       /^[a-z][a-z0-9-]{0,38}$/.test(checkoutPlan)
     ) {
+      target = openPlan();
       target.searchParams.set('checkout_plan', checkoutPlan);
       if (checkoutCycle === 'monthly' || checkoutCycle === 'yearly') {
         target.searchParams.set('checkout_cycle', checkoutCycle);
       }
-      target.hash = 'plan';
     } else if (portal.kind === 'main' && url.searchParams.get('tab') === 'plan') {
-      target.hash = 'plan';
+      target = openPlan();
     }
-    // O Plano mora na Conta: a volta da Stripe e os links de plano abrem lá.
-    if (target.hash === '#plan') target.pathname = accountOverviewPath(userSlug);
     return { kind: 'redirect', location: target.toString() };
   }
   const dest = await resolvePortalLandingPath(env.DB, auth.dbUser, portal);
@@ -370,7 +373,7 @@ export async function resolveOverviewPage(
     if (firstWs) {
       return {
         kind: 'redirect',
-        location: `${url.origin}/${encodeURIComponent(userSlug)}/${encodeURIComponent(firstWs)}#conversas`,
+        location: url.origin + workspacePath(userSlug, firstWs, 'conversas'),
       };
     }
     return {
@@ -381,10 +384,8 @@ export async function resolveOverviewPage(
   }
 
   if (routeUserSlug !== userSlug) {
-    const path = isBusinessCreationPath(url.pathname)
-      ? businessCreationPath(userSlug)
-      : accountOverviewPath(userSlug);
-    return { kind: 'redirect', location: url.origin + path };
+    const page = url.pathname.split('/')[2];
+    return { kind: 'redirect', location: `${url.origin}/${userSlug}/${page}${url.search}` };
   }
 
   return {
@@ -401,11 +402,12 @@ export async function resolveWorkspacePage(
   portal: RequestPortalContext,
   routeUserSlug: string,
   routeWsSlug: string,
+  page: string | undefined,
   authorize: WorkspaceAuthorizer,
 ): Promise<InboxPageResolution | null> {
   if (
     RESERVED_PAGE_PREFIXES.has(routeUserSlug.toLowerCase()) ||
-    ['home', 'dashboard', 'novo-negocio'].includes(routeWsSlug.toLowerCase())
+    isReservedWorkspaceSlug(routeWsSlug)
   ) {
     return null;
   }
@@ -428,7 +430,7 @@ export async function resolveWorkspacePage(
     const fallbackHref =
       portal.kind === 'team' && auth.teamRole === 'member'
         ? await resolvePortalLandingPath(env.DB, auth.dbUser, portal)
-        : accountOverviewPath(userSlug);
+        : accountPath(userSlug);
     return {
       kind: 'html',
       status: err.status,
@@ -437,12 +439,9 @@ export async function resolveWorkspacePage(
   }
   const activeWorkspaceSlug = workspace.slug || workspace.id;
 
-  if (
-    routeUserSlug !== userSlug ||
-    url.pathname.endsWith('/inbox') ||
-    url.pathname.endsWith('/inbox/')
-  ) {
-    const target = new URL(`/${userSlug}/${activeWorkspaceSlug}`, url.origin);
+  if (routeUserSlug !== userSlug || page === 'inbox') {
+    const tab = tabForPage(WORKSPACE_PAGES, page) ?? undefined;
+    const target = new URL(workspacePath(userSlug, activeWorkspaceSlug, tab), url.origin);
     target.search = url.search;
     return { kind: 'redirect', location: target.toString() };
   }

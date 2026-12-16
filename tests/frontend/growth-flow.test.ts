@@ -19,7 +19,7 @@ test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para 
     };
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
     panelModule(window, 'core/router').selectNavigationTab('tracking');
-    assert.equal(window.document.body.dataset.view, 'chat');
+    assert.equal(window.document.body.dataset.view, 'conversas');
     assert.equal(nav(), null);
 
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
@@ -102,7 +102,7 @@ test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para 
       modules: { tracking: false },
     };
     panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
-    assert.equal(window.document.body.dataset.view, 'chat');
+    assert.equal(window.document.body.dataset.view, 'conversas');
     assert.equal(nav(), null);
   } finally {
     await window.happyDOM.close();
@@ -154,7 +154,7 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     assert.equal(nav('followup'), null);
     assert.equal(isVisible(window.document.getElementById('crmManageStages')), false);
     panelModule(window, 'core/router').selectNavigationTab('followup');
-    assert.equal(window.document.body.dataset.view, 'chat');
+    assert.equal(window.document.body.dataset.view, 'conversas');
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
     panelModule(window, 'core/router').selectNavigationTab('followup');
     await window.happyDOM.whenAsyncComplete();

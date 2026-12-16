@@ -38,7 +38,7 @@ const personId = v.optional(v.nullable(v.pipe(v.number(), v.integer(), v.minValu
 /** Pedido do painel para começar uma ligação: do negócio (sem pessoa) ou de uma pessoa. */
 export const integrationConnectBody = v.object({
   person_id: personId,
-  /** Caminho do painel para onde o login volta (ex.: `/ana/salao#conexoes`). */
+  /** Caminho do painel para onde o login volta (ex.: `/ana/salao/conexoes`). */
   return_to: v.optional(v.pipe(v.string(), v.maxLength(300))),
 });
 export type IntegrationConnectInput = v.InferOutput<typeof integrationConnectBody>;

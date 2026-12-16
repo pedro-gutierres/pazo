@@ -18,6 +18,7 @@ export type AgendaViewHooks = {
   loadAppointments: () => Promise<void>;
   refreshAgenda: () => void;
   refreshServiceOptions: () => void;
+  closeAppointmentModal: () => void;
 };
 
 let proHooks: Partial<ProfessionalsHooks> = {};
@@ -35,8 +36,11 @@ export const agendaHooks = {
   loadProfessionals: () => Promise.resolve(proHooks.loadProfessionals?.()),
   openProfessionalsModal: (options: ProfessionalDialogOptions) =>
     proHooks.openProfessionalsModal?.(options),
-  closeProfessionalsModal: (restoreFocus = true) =>
-    proHooks.closeProfessionalsModal?.(restoreFocus),
+  /** Fecha as janelas da Agenda e da Equipe ao trocar de tela. */
+  closeDialogs: () => {
+    proHooks.closeProfessionalsModal?.(false);
+    viewHooks.closeAppointmentModal?.();
+  },
   loadAppointments: () => Promise.resolve(viewHooks.loadAppointments?.()),
   refreshAgenda: () => viewHooks.refreshAgenda?.(),
   refreshServiceOptions: () => viewHooks.refreshServiceOptions?.(),

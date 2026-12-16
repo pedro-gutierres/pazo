@@ -41,7 +41,7 @@ export function stopPolling() {
 }
 
 export async function checkSync() {
-  if (pollingState.isPollingBusy || document.hidden || document.body.dataset.view !== 'chat')
+  if (pollingState.isPollingBusy || document.hidden || document.body.dataset.view !== 'conversas')
     return;
   if (!currentAccess.value?.can_read_history) return;
   pollingState.isPollingBusy = true;
@@ -58,7 +58,7 @@ export async function checkSync() {
       },
       channel,
     );
-    if (revision !== channelRevision.value || document.body.dataset.view !== 'chat') return;
+    if (revision !== channelRevision.value || document.body.dataset.view !== 'conversas') return;
     syncServerTime(data.server_time);
 
     if (data.has_new_global) {

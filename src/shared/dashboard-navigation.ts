@@ -4,91 +4,189 @@ export const channelNames: Record<SupportedChannel, string> = {
   whatsapp: 'WhatsApp',
   instagram: 'Instagram',
 };
+
+/** Telas de um negócio e o pedaço de endereço de cada uma: `/<conta>/<negócio>/<página>`. */
+export const WORKSPACE_PAGES = {
+  inicio: 'inicio',
+  conversas: 'conversas',
+  atendimento: 'atendimento',
+  conexoes: 'conexoes',
+  agenda: 'agenda',
+  pedidos: 'pedidos',
+  orcamentos: 'orcamentos',
+  servicos: 'servicos',
+  produtos: 'produtos',
+  cardapio: 'cardapio',
+  crm: 'funil',
+  followup: 'followup',
+  tracking: 'trafego',
+  pessoas: 'equipe',
+  'workspace-settings': 'configuracoes',
+} as const;
+
+/** Telas da Conta e o pedaço de endereço de cada uma: `/<conta>/<página>`. */
+export const ACCOUNT_PAGES = {
+  overview: 'negocios',
+  acessos: 'acessos',
+  plan: 'plano',
+  account: 'conta',
+} as const;
+
+export type WorkspaceTab = keyof typeof WORKSPACE_PAGES;
+export type AccountTab = keyof typeof ACCOUNT_PAGES;
+
+const BUSINESS_CREATION_PAGE = 'novo-negocio';
+
+/** Nomes de página da Conta: `/<conta>/<nome>` nunca é um negócio. */
+export const ACCOUNT_PATH_NAMES: readonly string[] = [
+  ...Object.values(ACCOUNT_PAGES),
+  BUSINESS_CREATION_PAGE,
+];
+export const WORKSPACE_PATH_NAMES: readonly string[] = Object.values(WORKSPACE_PAGES);
+
+/** Estado da tela que vai no endereço e sobrevive a recarregar a página. */
+export const DASHBOARD_QUERY_KEYS = [
+  'canal',
+  'conversa',
+  'item',
+  'regra',
+  'foco',
+  'secao',
+  'voltar',
+  'negocio',
+] as const;
+export type DashboardQuery = Partial<Record<(typeof DASHBOARD_QUERY_KEYS)[number], string>>;
+
+/** Telas divididas por canal: a aba pode vir como `conversas/instagram`. */
+const CHANNEL_PAGES: ReadonlySet<string> = new Set(['conversas', 'conexoes', 'atendimento']);
+
+export const isWorkspaceTab = (tab: string): tab is WorkspaceTab =>
+  Object.hasOwn(WORKSPACE_PAGES, tab);
+export const isAccountTab = (tab: string): tab is AccountTab => Object.hasOwn(ACCOUNT_PAGES, tab);
+
+/** Separa a aba do canal: `conexoes/instagram` vira `conexoes` e `instagram`. */
+export function splitTab(tab: string): { page: string; channel?: SupportedChannel } {
+  const [page = '', channel, ...rest] = tab.split('/');
+  if (channel === undefined) return { page };
+  const valid =
+    CHANNEL_PAGES.has(page) && !rest.length && (channel === 'whatsapp' || channel === 'instagram');
+  return valid ? { page, channel } : { page: '' };
+}
+
 export function connectionTab(channel: SupportedChannel) {
   return 'conexoes/' + channel;
 }
 
 export function conversationTab(channel: SupportedChannel) {
-  return channel === 'instagram' ? 'conversas/instagram' : 'conversas';
+  return 'conversas/' + channel;
 }
 
-export function accountOverviewPath(userSlug: string | undefined) {
-  return userSlug ? `/${encodeURIComponent(userSlug)}/dashboard` : '/home';
+function withQuery(path: string, query: DashboardQuery) {
+  const params = new URLSearchParams();
+  for (const key of DASHBOARD_QUERY_KEYS) if (query[key]) params.set(key, query[key]);
+  const search = params.toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/** Endereço de uma tela da Conta. */
+export function accountPath(
+  userSlug: string | undefined,
+  tab: AccountTab = 'overview',
+  query: DashboardQuery = {},
+) {
+  if (!userSlug) return '/home';
+  return withQuery(`/${encodeURIComponent(userSlug)}/${ACCOUNT_PAGES[tab]}`, query);
+}
+
+/** Endereço de um negócio; sem aba, o painel abre a entrada de quem chega. */
+export function workspacePath(
+  userSlug: string,
+  workspaceSlug: string,
+  tab?: string,
+  query: DashboardQuery = {},
+) {
+  const base = `/${encodeURIComponent(userSlug)}/${encodeURIComponent(workspaceSlug)}`;
+  const { page, channel } = splitTab(tab ?? '');
+  if (!isWorkspaceTab(page)) return base;
+  return withQuery(`${base}/${WORKSPACE_PAGES[page]}`, {
+    ...(channel ? { canal: channel } : {}),
+    ...query,
+  });
 }
 
 /** Endereço das perguntas de criação de um negócio novo. */
 export function businessCreationPath(userSlug: string | undefined) {
-  return userSlug ? `/${encodeURIComponent(userSlug)}/novo-negocio` : '/home';
+  return userSlug ? `/${encodeURIComponent(userSlug)}/${BUSINESS_CREATION_PAGE}` : '/home';
 }
 
 export function isBusinessCreationPath(pathname: string) {
-  return /^\/[^/]+\/novo-negocio\/?$/.test(pathname);
+  return pathname.split('/').filter(Boolean)[1] === BUSINESS_CREATION_PAGE;
 }
 
-const retiredParameterTabs = new Set([
-  'config',
-  'whatsapp-parametros',
-  'instagram-parametros',
-  'funis/whatsapp',
-  'funis/instagram',
-  'regras/whatsapp',
-  'regras/instagram',
-]);
-
-export function isRetiredParameterTab(tab: string) {
-  return retiredParameterTabs.has(tab);
+/** Aba de um pedaço de endereço (`funil` → `crm`). */
+export function tabForPage(pages: Record<string, string>, name: string | undefined) {
+  return Object.keys(pages).find((tab) => pages[tab] === name) ?? null;
 }
 
-export function canonicalDashboardTab(tab: string) {
-  switch (tab) {
-    case 'painel':
-    case 'attendance-base':
-    case 'funis':
-    case 'atendimento-ia':
-    case 'regras':
-    case 'ativacao':
-      return 'atendimento';
-    case 'settings':
-    case 'whatsapp-conexao':
-      return 'conexoes/whatsapp';
-    case 'instagram-conexao':
-      return 'conexoes/instagram';
-    case 'agenda/profissionais':
-      return 'pessoas';
-    default:
-      return tab;
+/** Nomes que as abas já tiveram nos endereços com `#`, para os links antigos continuarem abrindo. */
+const OLD_HASH_TABS: Record<string, string> = {
+  painel: 'atendimento',
+  'attendance-base': 'atendimento',
+  funis: 'atendimento',
+  'atendimento-ia': 'atendimento',
+  regras: 'atendimento',
+  ativacao: 'atendimento',
+  config: 'atendimento',
+  'whatsapp-parametros': 'atendimento/whatsapp',
+  'funis/whatsapp': 'atendimento/whatsapp',
+  'regras/whatsapp': 'atendimento/whatsapp',
+  'instagram-parametros': 'atendimento/instagram',
+  'funis/instagram': 'atendimento/instagram',
+  'regras/instagram': 'atendimento/instagram',
+  settings: 'conexoes/whatsapp',
+  'whatsapp-conexao': 'conexoes/whatsapp',
+  'instagram-conexao': 'conexoes/instagram',
+  chat: 'conversas',
+  'whatsapp-conversas': 'conversas/whatsapp',
+  'instagram-conversas': 'conversas/instagram',
+  'agenda/profissionais': 'pessoas',
+};
+
+function tabFromHash(hash: string) {
+  const name = hash.replace(/^#/, '');
+  const tab = (Object.hasOwn(OLD_HASH_TABS, name) ? OLD_HASH_TABS[name] : undefined) ?? name;
+  const { page } = splitTab(tab);
+  return isWorkspaceTab(page) || isAccountTab(page) ? tab : null;
+}
+
+/**
+ * Lê a aba e o estado de um endereço do painel. Um `#` antigo reconhecido vale mais que o
+ * caminho: o navegador o leva junto quando o servidor redireciona `/dashboard#plan`.
+ */
+export function readDashboardAddress(address: { pathname: string; search: string; hash: string }): {
+  tab: string | null;
+  query: DashboardQuery;
+} {
+  const params = new URLSearchParams(address.search);
+  const query: DashboardQuery = {};
+  for (const key of DASHBOARD_QUERY_KEYS) {
+    const value = params.get(key);
+    if (value) query[key] = value;
   }
+  // O link antigo só dizia a tela: o resto do endereço é de outra.
+  const oldTab = tabFromHash(address.hash);
+  if (oldTab) return { tab: oldTab, query: {} };
+  const names = address.pathname.split('/').filter(Boolean);
+  const tab =
+    (names.length === 2 ? tabForPage(ACCOUNT_PAGES, names[1]) : null) ??
+    (names.length === 3 ? tabForPage(WORKSPACE_PAGES, names[2]) : null);
+  const byChannel = tab && query.canal && splitTab(`${tab}/${query.canal}`).channel;
+  return { tab: byChannel ? `${tab}/${byChannel}` : tab, query };
 }
 
 /** Entrada padrão dentro de um negócio: Início para gestão, Conversas para atendente. */
 export function defaultWorkspaceTab(canManage: boolean): 'inicio' | 'conversas' {
   return canManage ? 'inicio' : 'conversas';
-}
-
-export type WorkspaceDestinationInput = {
-  canManage: boolean;
-  /** Destino explícito (ex.: atalho de pendência ou URL). Ausente em entrada genérica/seletor. */
-  requestedTab?: string | null;
-  /** Abas autorizadas para o usuário no negócio alvo. */
-  allowedTabs?: ReadonlySet<string> | null;
-};
-
-/**
- * Resolve o destino seguro dentro de um negócio.
- * Troca pelo seletor é entrada genérica (sem destino), levando à entrada do papel.
- * Atalho explícito preserva apenas aba e seção autorizadas; sem acesso, cai na entrada segura.
- */
-export function resolveWorkspaceDestination(input: WorkspaceDestinationInput): string {
-  const fallback = defaultWorkspaceTab(input.canManage);
-  const raw = input.requestedTab?.replace(/^#/, '').trim() ?? '';
-  if (!raw) return fallback;
-  const canonical = canonicalDashboardTab(raw);
-  if (!canonical || isRetiredParameterTab(canonical)) return fallback;
-  if (input.allowedTabs) {
-    const base = canonical.split('/')[0] ?? canonical;
-    if (!input.allowedTabs.has(canonical) && !input.allowedTabs.has(base)) return fallback;
-  }
-  return canonical;
 }
 
 /** Normaliza texto para busca sem distinção de caixa nem acentos. */

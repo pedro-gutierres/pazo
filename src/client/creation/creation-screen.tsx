@@ -24,7 +24,7 @@ export type CreationScreenActions = {
   chooseNiche: (id: ReadyNicheId) => void;
   answer: (value: NicheAnswerValue) => void;
   changeText: (field: 'name' | 'answer', value: string) => void;
-  /** Segue para o próximo passo; no último, cria o negócio e entra em #inicio. */
+  /** Segue para o próximo passo; no último, cria o negócio e entra no Início. */
   next: () => void;
 };
 

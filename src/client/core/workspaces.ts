@@ -1,4 +1,4 @@
-import { defaultWorkspaceTab } from '../../shared/dashboard-navigation';
+import { defaultWorkspaceTab, workspacePath } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
 import { workspaceRoutes } from '../../account/workspace-contract';
 import { callApi } from './api-client';
@@ -53,40 +53,37 @@ export function closeWorkspaceDropdown() {
   sidebarWorkspaceOpen.value = false;
 }
 
-function performWorkspaceNavigation(targetSlug: string, sectionHash: string): boolean {
+function performWorkspaceNavigation(targetSlug: string, tab: string): boolean {
   const workspace = availableWorkspaces.value?.find(
     (item) => item.slug === targetSlug || item.id === targetSlug,
   );
-  const hash = sectionHash || '#' + defaultWorkspaceTab(workspace?.role !== 'member');
-  const target = workspaceHomeUrl(targetSlug, hash);
+  const target = workspaceHref(
+    targetSlug,
+    tab || defaultWorkspaceTab(workspace?.role !== 'member'),
+  );
   if (!target) return false;
   stopPolling();
   location.assign(target);
   return true;
 }
 
-export function navigateToWorkspace(
-  targetSlug: string,
-  sectionHash = '',
-): boolean | Promise<boolean> {
+export function navigateToWorkspace(targetSlug: string, tab = ''): boolean | Promise<boolean> {
   closeWorkspaceDropdown();
   if (switchingWorkspace) return false;
-  if (!sectionHash && targetSlug === dashboardContext?.workspaceSlug) return false;
+  if (!tab && targetSlug === dashboardContext?.workspaceSlug) return false;
   if (!hasPendingEdits({ leavingWorkspace: true })) {
-    return performWorkspaceNavigation(targetSlug, sectionHash);
+    return performWorkspaceNavigation(targetSlug, tab);
   }
   switchingWorkspace = true;
   return confirmPendingEdits({ leavingWorkspace: true })
-    .then((canLeave) => (canLeave ? performWorkspaceNavigation(targetSlug, sectionHash) : false))
+    .then((canLeave) => (canLeave ? performWorkspaceNavigation(targetSlug, tab) : false))
     .finally(() => {
       switchingWorkspace = false;
     });
 }
 
-/** Endereço de um negócio da conta, com a aba no `#`. */
-export function workspaceHomeUrl(slug?: string | null, hash = '') {
+/** Endereço de uma tela de um negócio da conta. */
+export function workspaceHref(slug: string, tab?: string) {
   const userSlug = dashboardContext?.userSlug || currentUser.value?.slug;
-  return userSlug && slug
-    ? `/${encodeURIComponent(userSlug)}/${encodeURIComponent(slug)}${hash}`
-    : '';
+  return userSlug && slug ? workspacePath(userSlug, slug, tab) : '';
 }

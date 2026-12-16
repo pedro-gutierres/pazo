@@ -340,7 +340,10 @@ test('overview is served at the account home and clears the session workspace', 
     env.AUTH_SECRET,
   );
   const headers = { cookie: 'auth_session=' + session };
-  const path = '/u_account1/dashboard';
+  const path = '/u_account1/negocios';
+  const old = await api(env, '/u_account1/dashboard?origem=atalho', headers);
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get('location'), `https://pazo.test${path}?origem=atalho`);
   const page = await api(env, path, headers);
   assert.equal(page.status, 200);
   assert.equal(page.headers.get('cache-control'), 'no-store');
@@ -358,7 +361,7 @@ test('overview is served at the account home and clears the session workspace', 
     ((await (await api(env, '/api/auth/me', headers)).json()) as any).user.tenantId,
     'clientb',
   );
-  const wrongUser = await api(env, '/u_account2/dashboard', headers);
+  const wrongUser = await api(env, '/u_account2/negocios', headers);
   assert.equal(wrongUser.status, 302);
   assert.equal(wrongUser.headers.get('location'), 'https://pazo.test' + path);
   assert.equal((await api(env, '/u_account1/home', headers)).status, 404);

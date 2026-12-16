@@ -1,11 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import {
-  accountOverviewPath,
-  connectionTab,
-  channelNames,
-} from '../../shared/dashboard-navigation';
+import { accountPath, connectionTab, channelNames } from '../../shared/dashboard-navigation';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
 import { dashboardContext } from './context';
@@ -133,7 +129,7 @@ function DashboardHeader(props: HeaderProps) {
       <header class={`pz-dashboard-page-header${props.accountTabs ? ' pz-account-bar' : ''}`}>
         {props.accountTabs ? (
           <>
-            <a class="pz-brand" href={accountOverviewPath(props.userSlug)} aria-label="Pazo">
+            <a class="pz-brand" href={accountPath(props.userSlug)} aria-label="Pazo">
               <span class="pz-brand-mark" aria-hidden="true" />
               <span class="pz-brand-name">pazo</span>
             </a>

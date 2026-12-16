@@ -2,6 +2,7 @@ import type { AssistantFailure } from '../../shared/assistant-contract';
 import { type SupportChatInput, supportRoutes } from '../../support/support-contract';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
+import { sidebarPage } from '../core/state';
 
 export type SendAttempt = Omit<SupportChatInput, 'screen'> & { threadId: string };
 
@@ -32,7 +33,7 @@ export const supportApi = {
   send: (attempt: SendAttempt) =>
     withTimeout(45_000, (signal) =>
       callApi(supportRoutes.chat, {
-        body: { ...attempt, screen: location.hash.slice(1) || 'overview' },
+        body: { ...attempt, screen: sidebarPage.value?.tab ?? 'overview' },
         signal,
         keepalive: true,
         fallbackError,

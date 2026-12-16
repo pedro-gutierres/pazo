@@ -1,4 +1,16 @@
 // Módulo de geração e validação de slugs únicos para usuários e workspaces
+import { ACCOUNT_PATH_NAMES } from './dashboard-navigation';
+
+/** Nomes que são páginas da Conta em `/<conta>/<nome>` e por isso não podem ser um negócio. */
+const RESERVED_WORKSPACE_SLUGS: ReadonlySet<string> = new Set([
+  ...ACCOUNT_PATH_NAMES,
+  'dashboard',
+  'home',
+]);
+
+export function isReservedWorkspaceSlug(slug: string): boolean {
+  return RESERVED_WORKSPACE_SLUGS.has(slug.toLowerCase());
+}
 
 const SLUG_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
 

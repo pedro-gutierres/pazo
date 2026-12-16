@@ -83,7 +83,7 @@ export async function loadInstagramStatus() {
       if (result === 'connected' && pageWarning) notice += ' ' + pageWarning;
       patchState({ notice });
       url.searchParams.delete('instagram_connection');
-      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      window.history.replaceState(null, '', url.pathname + url.search);
     } else if (!canConnectOAuth && data.instagram.status !== 'connected') {
       patchState({
         notice:

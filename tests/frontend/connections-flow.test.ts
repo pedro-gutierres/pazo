@@ -294,7 +294,7 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
     }) as any;
     clickChannel('instagram');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#conexoes/instagram');
+    assert.equal(window.location.search, '?canal=instagram');
     assert.equal(isVisible(window.document.getElementById('viewConnections')), true);
     assert.ok(doc.getElementById('instagramConnectionDetail'));
     assert.equal(doc.getElementById('whatsappConnectionDetail'), null);
@@ -302,7 +302,7 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
 
     clickChannel('whatsapp');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#conexoes/whatsapp');
+    assert.equal(window.location.search, '?canal=whatsapp');
     assert.equal(isVisible(window.document.getElementById('viewConnections')), true);
     assert.ok(doc.getElementById('whatsappConnectionDetail'));
     assert.equal(doc.getElementById('instagramConnectionDetail'), null);

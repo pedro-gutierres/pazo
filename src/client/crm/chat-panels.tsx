@@ -1,3 +1,4 @@
+import { dashboardHref } from '../core/dashboard-location';
 import type { ConversationCrmBody } from '../../crm/crm-contract';
 import { useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell } from '../components';
@@ -53,7 +54,7 @@ export function ChatOpportunity({ crm }: { crm: CrmDetail }) {
         >
           O contato disse que pagou {claim.product_name}
           {claim.value_cents ? ` (${money(claim.value_cents)})` : ''}.{' '}
-          <a href="#crm" class="font-medium underline underline-offset-2">
+          <a href={dashboardHref('crm')} class="font-medium underline underline-offset-2">
             Confirmar no Funil
           </a>
         </p>

@@ -63,7 +63,7 @@ export function takeLoginResult(): string {
   if (!result || (provider !== 'mercadopago' && provider !== 'google_calendar')) return '';
   url.searchParams.delete('integration');
   url.searchParams.delete('integration_result');
-  window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  window.history.replaceState(null, '', url.pathname + url.search);
   if (result === 'connected') return connectedNotices[provider];
   return resultNotices[result] ?? resultNotices.failed!;
 }
@@ -83,18 +83,17 @@ export async function loadIntegrations() {
 }
 
 /**
- * Abre o login do serviço. `personId` liga a agenda de uma pessoa (nulo: a do negócio);
- * `returnHash` é a tela para onde o login volta.
+ * Abre o login do serviço, que volta para a tela aberta agora. `personId` liga a agenda de uma
+ * pessoa (nulo: a do negócio).
  */
 export async function connectIntegration(
   provider: OAuthIntegrationProvider,
   personId?: number | null,
-  returnHash = '#conexoes',
 ) {
   if (integrationsState.value.busy) return;
   patch({ busy: provider, notice: '' });
   try {
-    const returnTo = window.location.pathname + window.location.search + returnHash;
+    const returnTo = window.location.pathname + window.location.search;
     const data = await callApi(integrationRoutes.connect, {
       params: { provider },
       body: { return_to: returnTo, person_id: personId },

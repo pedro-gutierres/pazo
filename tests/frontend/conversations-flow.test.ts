@@ -100,7 +100,7 @@ test('Transferência aparece uma vez, na conversa, e some ao reativar', async ()
 test('Chat atualiza os estados de respostas pendentes fora de foco sem mensagem nova', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/chat.js']);
   try {
-    window.document.body.dataset.view = 'chat';
+    window.document.body.dataset.view = 'conversas';
     panelModule(window, 'core/state').currentAccess.value = {
       can_operate: true,
       can_read_history: true,
@@ -197,7 +197,7 @@ test('Conversa mostra a origem do contato só para leitura, sem venda, agendamen
 });
 
 test('Conversas alterna entre canais pelo seletor e descarta polling do canal anterior', async () => {
-  const window = await dom(INBOX_HTML, [
+  const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     'public/js/ui.js',
     'public/js/inbox/core.js',
     'public/js/inbox/chat.js',
@@ -307,7 +307,10 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
     conversations.click();
     await window.happyDOM.whenAsyncComplete();
     assert.equal(doc.querySelector('h1')?.textContent, 'Conversas');
-    assert.equal(window.location.hash, '#conversas');
+    assert.equal(
+      window.location.pathname + window.location.search,
+      '/u_test/test/conversas?canal=whatsapp&conversa=wa-convo',
+    );
     assert.equal(selector.value, 'whatsapp');
     assert.equal(panelModule(window, 'core/state').activeConversationId.value, 'wa-convo');
     doc.querySelector<HTMLInputElement>('#searchInput')!.value = 'Nome WhatsApp';
@@ -322,7 +325,7 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       button.click();
     };
     chooseChannel('Instagram');
-    assert.equal(window.location.hash, '#conversas/instagram');
+    assert.equal(window.location.search, '?canal=instagram');
     assert.equal(doc.querySelector('[aria-current="page"]'), conversations);
     assert.equal(doc.querySelector<HTMLInputElement>('#searchInput')!.value, '');
     assert.equal(doc.activeElement, channelButton('instagram'));
@@ -358,17 +361,25 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
 
     chooseChannel('WhatsApp');
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.location.hash, '#conversas');
+    assert.equal(
+      window.location.pathname + window.location.search,
+      '/u_test/test/conversas?canal=whatsapp&conversa=wa-convo',
+    );
     assert.equal(panelModule(window, 'core/state').activeChannel.value, 'whatsapp');
     assert.equal(panelModule(window, 'core/state').activeConversationId.value, 'wa-convo');
     assert.equal(doc.getElementById('chatAttachButton')!.hidden, true);
 
     for (const hash of ['#instagram-conversas', '#whatsapp-conversas']) {
       window.history.replaceState(null, '', hash);
-      window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+      window.dispatchEvent(new window.PopStateEvent('popstate'));
       await window.happyDOM.whenAsyncComplete();
       const instagram = hash.startsWith('#instagram');
-      assert.equal(window.location.hash, instagram ? '#conversas/instagram' : '#conversas');
+      assert.equal(
+        window.location.pathname + window.location.search + window.location.hash,
+        instagram
+          ? '/u_test/test/conversas?canal=instagram&conversa=ig-convo'
+          : '/u_test/test/conversas?canal=whatsapp&conversa=wa-convo',
+      );
       assert.equal(selector.value, instagram ? 'instagram' : 'whatsapp');
       assert.equal(channelButton('instagram').getAttribute('aria-pressed'), String(instagram));
       assert.equal(doc.querySelector('[aria-current="page"]'), conversations);
