@@ -13,7 +13,7 @@ O risco de manter gatilhos sem inventário é o "comportamento invisível": quem
 
 ## Decisão
 
-Estabelecemos três categorias explícitas para cada gatilho do schema e um **registro automatizado obrigatório** em `tests/operations/architecture.test.ts` (`DB_TRIGGER_REGISTRY`). Todo gatilho presente em `migrations/0001_schema.sql` precisa constar no registro (com domínio dono, categoria e motivo), e qualquer gatilho removido precisa sair do registro no mesmo commit.
+Estabelecemos três categorias explícitas para cada gatilho do schema e um **registro automatizado obrigatório** em `tests/operations/trigger-registry.test.ts` (`DB_TRIGGER_REGISTRY`). Todo gatilho presente em `migrations/0001_schema.sql` precisa constar no registro (com domínio dono, categoria e motivo), e qualquer gatilho removido precisa sair do registro no mesmo commit.
 
 ### Critérios de classificação
 
