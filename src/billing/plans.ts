@@ -1,4 +1,11 @@
 import type { Env, Tenant, TenantRow } from '../shared/types';
+import type {
+  BillingCycle,
+  BillingUsage,
+  PlanMetric,
+  PlanOffer,
+  PlanTier,
+} from './billing-contract';
 import { stripeEnvironment } from './stripe-client';
 import {
   deleteReleasedPlanUsage,
@@ -21,8 +28,6 @@ import {
 
 export { effectiveAccountOfferId, offerColumns, tenantOfferFrom, tenantOfferSelect };
 
-export type PlanTier = 'free' | 'pro' | 'ultra';
-export type BillingCycle = 'monthly' | 'yearly';
 // Monetary values are cents. null means unlimited; audio is measured in seconds.
 export const PLANS = {
   free: {
@@ -59,16 +64,6 @@ export const PLANS = {
     yearly: 497000,
   },
 } as const;
-export type PlanLimits = Record<PlanMetric | 'professionals' | 'workspaces', number | null>;
-export type PlanOffer = PlanLimits & {
-  id: string;
-  plan_id: string;
-  version: number;
-  name: string;
-  monthly: number;
-  yearly: number;
-  published: number;
-};
 export async function accountOffer(db: D1Database, userId: number) {
   return findAccountOffer(db, userId);
 }
@@ -233,7 +228,6 @@ export function usageWindow(
   };
 }
 
-export type PlanMetric = 'responses' | 'transcription' | 'images' | 'voice';
 const usageMetrics = ['responses', 'transcription', 'images', 'voice'] as const;
 export function quotaContext(tenant: TenantRow, now: number) {
   const plan = effectivePlan(tenant, now);
@@ -310,7 +304,7 @@ export async function finishPlanUsage(
     release ? 'released' : 'completed',
   );
 }
-export async function planUsage(env: Env, tenant: Tenant, userId?: number) {
+export async function planUsage(env: Env, tenant: Tenant, userId?: number): Promise<BillingUsage> {
   const targetUserId =
     tenant.owner_user_id || userId || (await findTenantOwnerUserId(env.DB, tenant.id));
   const { window, paidWindow, limits, graceEnd, graceFrom } = quotaContext(tenant, Date.now());
@@ -332,7 +326,7 @@ export async function planUsage(env: Env, tenant: Tenant, userId?: number) {
       const limit = graceEnd && limits[metric] === null ? PLANS.free[metric] : limits[metric];
       return [metric, limit === null ? null : Math.max(0, limit - (used[metric] || 0))];
     }),
-  );
+  ) as BillingUsage['available'];
   return {
     month: window.key,
     reset_at: graceEnd ? null : window.resetAt,

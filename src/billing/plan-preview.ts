@@ -1,4 +1,5 @@
-import { type PlanOffer, type BillingCycle, offerPriceId } from './plans';
+import type { BillingCycle, BillingPreview, PlanOffer } from './billing-contract';
+import { offerPriceId } from './plans';
 import type { Env, Tenant } from '../shared/types';
 import {
   stripeRequest,
@@ -33,7 +34,11 @@ export async function checkedPrice(env: Env, choice: Selection, priceId?: string
   return id;
 }
 
-export async function preview(env: Env, tenant: Tenant, choice: Selection) {
+export async function preview(
+  env: Env,
+  tenant: Tenant,
+  choice: Selection,
+): Promise<BillingPreview & { priceId: string }> {
   const priceId = await checkedPrice(env, choice);
   const hasExisting = Boolean(
     tenant.stripe_subscription_id &&

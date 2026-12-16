@@ -137,16 +137,15 @@ test('Catálogo valida os preços de uma nova versão antes de publicar', async 
       voice: 900,
       prices: { monthly: 'price_pro_next', yearly: 'price_pro_next_yearly' },
     };
-    const publish = (body: unknown) =>
-      billingAdmin(
-        new Request('https://pazo.test/api/admin/billing/offers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
-        f.env,
-      );
-    assert.equal((await publish({ ...offer, monthly: 1 })).status, 409);
+    const publish = (body: unknown) => {
+      const request = new Request('https://pazo.test/api/admin/billing/offers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return billingAdmin(request, f.env, new URL(request.url));
+    };
+    await assert.rejects(publish({ ...offer, monthly: 1 }), { status: 409 });
     assert.equal((await publish(offer)).status, 201);
     assert.equal(
       (

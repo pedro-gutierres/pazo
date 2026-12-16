@@ -1,7 +1,14 @@
+import type {
+  AcceptOfferInput,
+  BillingCycle,
+  OfferMigration,
+  PlanOffer,
+  PublishOfferInput,
+  StartMigrationInput,
+} from './billing-contract';
 import type { Env, Tenant } from '../shared/types';
 import { AppError } from '../shared/errors';
 import { getBillingTenantById } from './plans-repo';
-import type { AdminBillingInput } from './billing-contract';
 import {
   StripeApiError,
   ownedSubscription,
@@ -10,14 +17,7 @@ import {
   subscriptionPeriod,
   withBillingLock,
 } from './stripe-client';
-import {
-  activeOffer,
-  getOffer,
-  identifyPrice,
-  storedTier,
-  type BillingCycle,
-  type PlanOffer,
-} from './plans';
+import { activeOffer, getOffer, identifyPrice, storedTier } from './plans';
 import { applyPlanChange, saveChange } from './plan-changes';
 import { checkedPrice, preview } from './plan-preview';
 import { logWarn } from '../shared/log';
@@ -36,7 +36,7 @@ export function openMigration(env: Env, tenantId: string) {
 
 const migrationTime = (value: string) => Date.parse(value);
 
-export async function migrationSummary(env: Env, tenantId: string) {
+export async function migrationSummary(env: Env, tenantId: string): Promise<OfferMigration | null> {
   const row = await openMigration(env, tenantId);
   if (!row || row.status === 'notice_pending' || row.status === 'deferred') return null;
   const [source, target] = await Promise.all([
@@ -72,11 +72,9 @@ export async function previewMigration(env: Env, tenant: Tenant, id: string) {
 export async function acceptMigration(
   env: Env,
   tenant: Tenant,
-  id: string,
+  { id, offer_id: acceptedOffer, fingerprint }: AcceptOfferInput,
   userId: number,
-  acceptedOffer: string,
-  fingerprint: string,
-) {
+): Promise<{ success: true }> {
   const row = await openMigration(env, tenant.id);
   if (
     !row ||
@@ -200,148 +198,10 @@ export function getAdminBillingOverview(db: D1Database) {
   return migrationsRepo.listAdminBillingOverview(db);
 }
 
-export async function runAdminBillingAction(
-  env: Env,
-  path: string,
-  body: AdminBillingInput,
-): Promise<{ data: unknown; status: number }> {
+/** Falha sem explicação própria vira uma recusa única; as demais seguem como estão. */
+async function adminChange<T>(change: () => Promise<T>): Promise<T> {
   try {
-    if (path === '/api/admin/billing/offers') {
-      if (!validOffer(body)) {
-        throw new AppError(
-          400,
-          undefined,
-          'Informe a oferta, os limites e os dois preços.',
-          noStore,
-        );
-      }
-      const {
-        plan_id,
-        version,
-        name,
-        responses,
-        transcription,
-        images,
-        voice,
-        monthly,
-        yearly,
-        workspaces,
-      } = body;
-      const offer: PlanOffer = {
-        id: `${plan_id}-v${version}`,
-        plan_id,
-        version,
-        name,
-        responses,
-        transcription,
-        images,
-        professionals: null,
-        workspaces,
-        voice,
-        monthly,
-        yearly,
-        published: 1,
-      };
-      const environment = stripeEnvironment(env);
-      if (plan_id !== 'free') {
-        if (
-          !env.STRIPE_SECRET_KEY ||
-          !['sandbox', 'test', 'live'].includes(env.STRIPE_ENVIRONMENT || '')
-        )
-          throw new Error('STRIPE_UNAVAILABLE');
-        if (
-          body.prices.monthly === body.prices.yearly ||
-          (['monthly', 'yearly'] as const).some((cycle) => identifyPrice(env, body.prices[cycle]))
-        ) {
-          throw new AppError(
-            409,
-            undefined,
-            'Cada nova versão precisa de novos IDs de preço da Stripe.',
-            noStore,
-          );
-        }
-        await Promise.all(
-          (['monthly', 'yearly'] as const).map((cycle) =>
-            checkedPrice(env, { offer, cycle }, body.prices[cycle]),
-          ),
-        );
-      }
-      await migrationsRepo.publishPlanOffer(env.DB, offer, environment, body.prices);
-      return { data: { id: offer.id }, status: 201 };
-    }
-
-    if (path === '/api/admin/billing/migrations') {
-      if (!env.BILLING_EMAIL_API_KEY || !env.BILLING_EMAIL_FROM) {
-        throw new AppError(503, undefined, 'Configure o envio de avisos por e-mail.', noStore);
-      }
-      const { tenant_id: tenantId, target_offer_id: targetOfferId } = body;
-      if (tenantId === undefined || targetOfferId === undefined) {
-        throw new AppError(400, undefined, 'Informe o negócio e a nova oferta.', noStore);
-      }
-      return await withBillingLock(env, tenantId, async () => {
-        const tenant = await getBillingTenantById(env.DB, tenantId);
-        const target = await getOffer(env.DB, targetOfferId);
-        const source = tenant && activeOffer(tenant);
-        const cycle = tenant?.billing_cycle;
-        if (
-          !tenant?.stripe_subscription_id ||
-          !tenant.contact_email ||
-          !target ||
-          !source ||
-          source.plan_id === 'free' ||
-          target.plan_id === 'free' ||
-          !target.published ||
-          source.id === target.id ||
-          (cycle !== 'monthly' && cycle !== 'yearly') ||
-          (await openMigration(env, tenant.id)) ||
-          (await migrationsRepo.hasOpenPlanChangeForTenant(env.DB, tenant.id))
-        ) {
-          throw new AppError(
-            409,
-            undefined,
-            'O negócio ou a oferta não está elegível para esta migração.',
-            noStore,
-          );
-        }
-        const sub = await ownedSubscription(env, tenant);
-        const period = subscriptionPeriod(sub);
-        const when = period.end ? period.end * 1000 : NaN;
-        if (
-          sub.status !== 'active' ||
-          sub.cancel_at_period_end ||
-          !Number.isFinite(when) ||
-          Math.abs(when - migrationTime(tenant.subscription_ends_at || '')) > 120000
-        ) {
-          throw new AppError(409, undefined, 'Aguarde a regularização do período atual.', noStore);
-        }
-        await checkedPrice(env, { offer: target, cycle });
-        const id = crypto.randomUUID();
-        const status = when - Date.now() >= NOTICE + ACCEPT_MARGIN ? 'notice_pending' : 'deferred';
-        await migrationsRepo.insertOfferMigration(env.DB, {
-          id,
-          tenantId: tenant.id,
-          subscriptionId: sub.id,
-          sourceOfferId: source.id,
-          targetOfferId: target.id,
-          cycle,
-          effectiveAt: new Date(when).toISOString(),
-          acceptBy: new Date(when - ACCEPT_MARGIN).toISOString(),
-          emailTo: tenant.contact_email,
-          status,
-        });
-        return { data: { id, status }, status: 201 };
-      });
-    }
-
-    if (path === '/api/admin/billing/resolve-review') {
-      const reviewId = body.id;
-      if (reviewId === undefined) {
-        throw new AppError(400, undefined, 'Informe a revisão.', noStore);
-      }
-      const resolved = await migrationsRepo.resolveBillingReviewAndDeferMigration(env.DB, reviewId);
-      if (!resolved) throw new AppError(404, undefined, 'Revisão indisponível.', noStore);
-      return { data: { success: true }, status: 200 };
-    }
+    return await change();
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(
@@ -351,7 +211,147 @@ export async function runAdminBillingAction(
       noStore,
     );
   }
-  throw new AppError(404, undefined, 'Rota não encontrada.', noStore);
+}
+
+export function publishOffer(env: Env, body: PublishOfferInput): Promise<{ id: string }> {
+  return adminChange(async () => {
+    if (!validOffer(body)) {
+      throw new AppError(400, undefined, 'Informe a oferta, os limites e os dois preços.', noStore);
+    }
+    const {
+      plan_id,
+      version,
+      name,
+      responses,
+      transcription,
+      images,
+      voice,
+      monthly,
+      yearly,
+      workspaces,
+    } = body;
+    const offer: PlanOffer = {
+      id: `${plan_id}-v${version}`,
+      plan_id,
+      version,
+      name,
+      responses,
+      transcription,
+      images,
+      professionals: null,
+      workspaces,
+      voice,
+      monthly,
+      yearly,
+      published: 1,
+    };
+    const environment = stripeEnvironment(env);
+    if (plan_id !== 'free') {
+      if (
+        !env.STRIPE_SECRET_KEY ||
+        !['sandbox', 'test', 'live'].includes(env.STRIPE_ENVIRONMENT || '')
+      )
+        throw new Error('STRIPE_UNAVAILABLE');
+      if (
+        body.prices.monthly === body.prices.yearly ||
+        (['monthly', 'yearly'] as const).some((cycle) => identifyPrice(env, body.prices[cycle]))
+      ) {
+        throw new AppError(
+          409,
+          undefined,
+          'Cada nova versão precisa de novos IDs de preço da Stripe.',
+          noStore,
+        );
+      }
+      await Promise.all(
+        (['monthly', 'yearly'] as const).map((cycle) =>
+          checkedPrice(env, { offer, cycle }, body.prices[cycle]),
+        ),
+      );
+    }
+    await migrationsRepo.publishPlanOffer(env.DB, offer, environment, body.prices);
+    return { id: offer.id };
+  });
+}
+
+export function startOfferMigration(
+  env: Env,
+  body: StartMigrationInput,
+): Promise<{ id: string; status: string }> {
+  return adminChange(async () => {
+    if (!env.BILLING_EMAIL_API_KEY || !env.BILLING_EMAIL_FROM) {
+      throw new AppError(503, undefined, 'Configure o envio de avisos por e-mail.', noStore);
+    }
+    const { tenant_id: tenantId, target_offer_id: targetOfferId } = body;
+    if (tenantId === undefined || targetOfferId === undefined) {
+      throw new AppError(400, undefined, 'Informe o negócio e a nova oferta.', noStore);
+    }
+    return await withBillingLock(env, tenantId, async () => {
+      const tenant = await getBillingTenantById(env.DB, tenantId);
+      const target = await getOffer(env.DB, targetOfferId);
+      const source = tenant && activeOffer(tenant);
+      const cycle = tenant?.billing_cycle;
+      if (
+        !tenant?.stripe_subscription_id ||
+        !tenant.contact_email ||
+        !target ||
+        !source ||
+        source.plan_id === 'free' ||
+        target.plan_id === 'free' ||
+        !target.published ||
+        source.id === target.id ||
+        (cycle !== 'monthly' && cycle !== 'yearly') ||
+        (await openMigration(env, tenant.id)) ||
+        (await migrationsRepo.hasOpenPlanChangeForTenant(env.DB, tenant.id))
+      ) {
+        throw new AppError(
+          409,
+          undefined,
+          'O negócio ou a oferta não está elegível para esta migração.',
+          noStore,
+        );
+      }
+      const sub = await ownedSubscription(env, tenant);
+      const period = subscriptionPeriod(sub);
+      const when = period.end ? period.end * 1000 : NaN;
+      if (
+        sub.status !== 'active' ||
+        sub.cancel_at_period_end ||
+        !Number.isFinite(when) ||
+        Math.abs(when - migrationTime(tenant.subscription_ends_at || '')) > 120000
+      ) {
+        throw new AppError(409, undefined, 'Aguarde a regularização do período atual.', noStore);
+      }
+      await checkedPrice(env, { offer: target, cycle });
+      const id = crypto.randomUUID();
+      const status = when - Date.now() >= NOTICE + ACCEPT_MARGIN ? 'notice_pending' : 'deferred';
+      await migrationsRepo.insertOfferMigration(env.DB, {
+        id,
+        tenantId: tenant.id,
+        subscriptionId: sub.id,
+        sourceOfferId: source.id,
+        targetOfferId: target.id,
+        cycle,
+        effectiveAt: new Date(when).toISOString(),
+        acceptBy: new Date(when - ACCEPT_MARGIN).toISOString(),
+        emailTo: tenant.contact_email,
+        status,
+      });
+      return { id, status };
+    });
+  });
+}
+
+export async function resolveBillingReview(
+  env: Env,
+  reviewId: string | undefined,
+): Promise<{ success: true }> {
+  if (reviewId === undefined) throw new AppError(400, undefined, 'Informe a revisão.', noStore);
+  return adminChange(async () => {
+    const resolved = await migrationsRepo.resolveBillingReviewAndDeferMigration(env.DB, reviewId);
+    if (!resolved) throw new AppError(404, undefined, 'Revisão indisponível.', noStore);
+    return { success: true };
+  });
 }
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

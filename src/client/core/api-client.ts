@@ -18,10 +18,13 @@ interface CallOptions {
   fallbackError?: string;
 }
 
+/** O que acompanha a chamada de uma rota: parâmetros, consulta, corpo e opções. */
+export type ApiCall<R extends ApiRoute> = OptionalArg<RouteRequest<R> & CallOptions>;
+
 /** Chama uma rota pelo contrato dela. Recusa do servidor vira `ApiError`. */
 export async function callApi<R extends ApiRoute>(
   route: R,
-  ...[request]: OptionalArg<RouteRequest<R> & CallOptions>
+  ...[request]: ApiCall<R>
 ): Promise<RouteReply<R>> {
   const {
     body,

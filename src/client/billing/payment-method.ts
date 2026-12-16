@@ -1,7 +1,8 @@
 import { showToast } from '../core/feedback';
 import type { StripeElementHandle, StripeElementsInstance, StripeJsInstance } from '../globals';
 import { errorMessage } from '../ui/dom';
-import { billingPost } from './billing-api';
+import { billingRoutes } from '../../billing/billing-contract';
+import { callBilling } from './billing-api';
 import { loadBilling } from './billing-overview';
 import { emptyPaymentMethod, paymentMethodDialog } from './dialog-state';
 import { loadStripeJs, stripeAppearance } from './stripe-elements';
@@ -48,12 +49,10 @@ export async function openPaymentMethodModal(opener?: HTMLElement | null) {
   paymentMethodBusy = true;
 
   try {
-    const data = await billingPost<{
-      setupIntentId: string;
-      clientSecret: string;
-      publishableKey: string;
-      environment?: string;
-    }>('/api/billing/payment-method', {});
+    const data = await callBilling(billingRoutes.startPaymentMethod, {
+      body: {},
+      fallbackError: 'Não foi possível carregar o formulário.',
+    });
     await loadStripeJs();
     if (request !== revision) return;
     const stripe = window.Stripe?.(data.publishableKey);
@@ -104,8 +103,9 @@ export async function submitPaymentMethodModal() {
     });
     if (result?.error)
       throw new Error(result.error.message || 'Não foi possível validar o cartão.');
-    await billingPost('/api/billing/payment-method/confirm', {
-      setup_intent_id: result?.setupIntent?.id || setupIntentId,
+    await callBilling(billingRoutes.confirmPaymentMethod, {
+      body: { setup_intent_id: result?.setupIntent?.id || setupIntentId },
+      fallbackError: 'Não foi possível salvar o cartão.',
     });
     if (request === revision) closePaymentMethodModal(false);
     showToast('Meio de pagamento atualizado.');

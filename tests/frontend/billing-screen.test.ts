@@ -7,7 +7,7 @@ import {
   type BillingScreenState,
   nextCharge,
 } from '../../src/client/billing/billing-screen';
-import type { BillingPayload } from '../../src/client/billing/billing-types';
+import type { BillingSummary } from '../../src/billing/billing-contract';
 import { PLANS } from '../../src/billing/plans';
 import { preactDom } from '../helpers/preact-dom';
 import { isVisible } from '../helpers/visibility';
@@ -36,7 +36,7 @@ const paidPro = {
     used: { responses: 10, transcription: 90, images: 0, voice: 0 },
     available: { responses: 990, transcription: null, images: 50, voice: 600 },
   },
-} as unknown as BillingPayload;
+} as unknown as BillingSummary;
 
 function actionsSpy() {
   const calls: Array<[string, ...unknown[]]> = [];
@@ -135,7 +135,7 @@ test('Plano com falha de carga desabilita as contratações e o portal', () => {
 test('Próxima cobrança segue a prioridade dos estados da Stripe', () => {
   assert.equal(nextCharge({ ...paidPro, canceling_change: true }).label, 'Renovação desativada');
   assert.equal(
-    nextCharge({ ...paidPro, status: 'past_due' } as BillingPayload).label,
+    nextCharge({ ...paidPro, status: 'past_due' } as BillingSummary).label,
     'Pagamento pendente',
   );
   assert.equal(

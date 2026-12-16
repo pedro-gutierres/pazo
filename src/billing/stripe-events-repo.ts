@@ -1,5 +1,5 @@
 import type { CheckoutIntentRow } from './stripe-event-contract';
-import type { BillingCycle, PlanTier } from './plans';
+import type { BillingCycle, PlanTier } from './billing-contract';
 
 export async function insertBillingReview(
   db: D1Database,

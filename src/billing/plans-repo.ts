@@ -1,5 +1,5 @@
 import type { Tenant, TenantRow } from '../shared/types';
-import type { BillingCycle, PlanMetric, PlanOffer } from './plans';
+import type { BillingCycle, PlanMetric, PlanOffer } from './billing-contract';
 import { ALWAYS, paramAfter, type SqlGuard } from '../shared/sql-guard';
 
 export const offerColumns =

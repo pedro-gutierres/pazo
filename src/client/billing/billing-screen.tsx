@@ -1,13 +1,12 @@
+import type {
+  BillingSummary,
+  OfferMigration,
+  PlanMetric,
+  PlanOffer,
+} from '../../billing/billing-contract';
 import { pz } from '../../shared/pz-classes';
 import { cx } from '../components';
-import type {
-  BillingMetricKey,
-  BillingMigrationData,
-  BillingOfferSummary,
-  BillingPayload,
-  Cycle,
-  PlanCard,
-} from './billing-types';
+import type { Cycle, PlanCard } from './billing-types';
 import { BillingDialogs } from './dialogs';
 import { planDate, planMoney, quotaAmount, quotaLabels } from './format';
 
@@ -16,7 +15,7 @@ export interface BillingScreenState {
   /** Preço exibido de cada plano durante a animação da troca de ciclo. */
   prices: Record<string, number>;
   cycle: Cycle;
-  data: BillingPayload | null;
+  data: BillingSummary | null;
   canManage: boolean;
   failed: boolean;
   openingPortal: boolean;
@@ -38,13 +37,13 @@ const label = 'm-0 text-[13px] font-medium text-pz-muted';
 const value = 'm-0 text-sm text-pz-ink';
 const segment =
   'pz-segment relative cursor-pointer has-[:checked]:bg-pz-panel has-[:checked]:text-pz-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pz-accent';
-const metrics = Object.entries(quotaLabels) as Array<[BillingMetricKey, string]>;
+const metrics = Object.entries(quotaLabels) as Array<[PlanMetric, string]>;
 
-function currentPlanName(data: BillingPayload) {
+function currentPlanName(data: BillingSummary) {
   return data.current_offer?.name || data.plans[data.plan]?.name || data.plan;
 }
 
-function validity(data: BillingPayload) {
+function validity(data: BillingSummary) {
   if (data.plan === 'free') return 'Sem cobrança';
   if (data.usage?.grace_until) return 'Acesso temporário até ' + planDate(data.usage.grace_until);
   if (data.ends_at) return 'Acesso pago até ' + planDate(data.ends_at);
@@ -52,7 +51,7 @@ function validity(data: BillingPayload) {
 }
 
 /** Próxima cobrança ou mudança prevista, na ordem de prioridade dos estados da Stripe. */
-export function nextCharge(data: BillingPayload): { label: string; details: string } {
+export function nextCharge(data: BillingSummary): { label: string; details: string } {
   const currentPlan = currentPlanName(data);
   const nextPlan = data.pending
     ? data.pending.name || data.plans[data.pending.plan]?.name
@@ -188,7 +187,7 @@ function CurrentPlan({
   );
 }
 
-function describeOffer(offer: BillingOfferSummary, cycle: Cycle) {
+function describeOffer(offer: PlanOffer, cycle: Cycle) {
   return (
     `${offer.name} · ${planMoney(offer[cycle])}${cycle === 'yearly' ? '/ano' : '/mês'}` +
     ` · ${metrics.map(([metric, name]) => `${name} ${quotaAmount(metric, offer[metric])}`).join(' · ')}` +
@@ -196,7 +195,7 @@ function describeOffer(offer: BillingOfferSummary, cycle: Cycle) {
   );
 }
 
-function migrationDates(migration: BillingMigrationData) {
+function migrationDates(migration: OfferMigration) {
   if (migration.status === 'accepted')
     return 'Aceite registrado. Renovação prevista para ' + planDate(migration.effective_at) + '.';
   if (migration.status === 'review') return 'A atualização está em análise.';
@@ -208,7 +207,7 @@ function Migration({
   canManage,
   actions,
 }: {
-  migration: BillingMigrationData;
+  migration: OfferMigration;
   canManage: boolean;
   actions: BillingScreenActions;
 }) {
@@ -251,7 +250,7 @@ function Migration({
   );
 }
 
-function Quota({ data }: { data: BillingPayload }) {
+function Quota({ data }: { data: BillingSummary }) {
   const usage = data.usage;
   if (!usage) return null;
   return (
@@ -289,7 +288,7 @@ function Quota({ data }: { data: BillingPayload }) {
   );
 }
 
-function PlanOffer({
+function PlanOfferCard({
   card,
   state,
   actions,
@@ -478,7 +477,7 @@ export function BillingScreen({
           class="grid grid-cols-1 gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]"
         >
           {state.cards.map((card) => (
-            <PlanOffer key={card.tier} card={card} state={state} actions={actions} />
+            <PlanOfferCard key={card.tier} card={card} state={state} actions={actions} />
           ))}
         </div>
         <p id="billingAvailability" class={`${pz.hint} empty:hidden`} role="status">

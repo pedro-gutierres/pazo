@@ -1,9 +1,10 @@
 import { showToast } from '../core/feedback';
 import type { StripeCheckoutSdk, StripeElementHandle } from '../globals';
 import { errorMessage } from '../ui/dom';
-import { billingFetch, billingPost } from './billing-api';
+import { type BillingPreview, billingRoutes } from '../../billing/billing-contract';
+import { callBilling } from './billing-api';
 import { latestBillingData, loadBilling, planCycle } from './billing-overview';
-import type { BillingErrorLike, BillingPayload, BillingPreviewData } from './billing-types';
+import type { BillingErrorLike, Cycle } from './billing-types';
 import { checkoutDialog, emptyCheckout } from './dialog-state';
 import { planDate, planMoney } from './format';
 import { loadStripeJs, stripeAppearance } from './stripe-elements';
@@ -12,22 +13,18 @@ let checkoutBusy = false;
 let checkoutOpener: HTMLElement | null = null;
 let activeCheckoutState: {
   plan: string;
-  cycle: string;
-  preview?: BillingPreviewData;
+  cycle: Cycle;
+  preview?: BillingPreview;
   sessionId?: string;
   sdk?: StripeCheckoutSdk;
   paymentElement?: StripeElementHandle;
 } | null = null;
 
-export async function confirmStripeSessionOnServer(sessionId: string) {
-  const response = await billingFetch('/api/billing/confirm', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ session_id: sessionId }),
+export function confirmStripeSessionOnServer(sessionId: string) {
+  return callBilling(billingRoutes.confirm, {
+    body: { session_id: sessionId },
+    fallbackError: 'Não foi possível confirmar o pagamento.',
   });
-  const result = (await response.json()) as { confirmed?: boolean; error?: string };
-  if (!response.ok) throw new Error(result.error || 'Não foi possível confirmar o pagamento.');
-  return result;
 }
 
 function destroyCheckoutElement() {
@@ -78,9 +75,9 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
   }
   checkoutBusy = true;
   try {
-    const conditions = await billingPost<BillingPreviewData>('/api/billing/preview', {
-      plan,
-      cycle,
+    const conditions = await callBilling(billingRoutes.preview, {
+      body: { plan, cycle },
+      fallbackError: 'Não foi possível preparar o pagamento.',
     });
     if (activeCheckoutState !== checkout) return;
     checkout.preview = conditions;
@@ -103,17 +100,13 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
       };
       return;
     }
-    const session = await billingPost<{
-      sessionId: string;
-      clientSecret: string;
-      publishableKey: string;
-      environment?: string;
-    }>('/api/billing/checkout', {
-      plan,
-      cycle,
-      ...(conditions.offer_id ? { offer_id: conditions.offer_id } : {}),
+    const session = await callBilling(billingRoutes.checkout, {
+      body: { plan, cycle, offer_id: conditions.offer_id },
+      fallbackError: 'Não foi possível preparar o pagamento.',
     });
     if (activeCheckoutState !== checkout) return;
+    if ('scheduled' in session)
+      throw new Error('As condições mudaram. Abra o pagamento novamente.');
     activeCheckoutState.sessionId = session.sessionId;
 
     await loadStripeJs();
@@ -165,20 +158,17 @@ async function pollLocalConfirmation(plan: string, cycle: string, sessionId?: st
           return;
         }
       }
-      const res = await billingFetch('/api/billing', { cache: 'no-store' });
-      if (res.ok) {
-        const data = (await res.json()) as BillingPayload;
-        if (activeCheckoutState !== checkout) return;
-        if (
-          data.plan === plan &&
-          data.ends_at &&
-          (!data.billing_cycle || data.billing_cycle === cycle)
-        ) {
-          closeBillingCheckoutModal(false);
-          showToast('Plano confirmado e ativo!');
-          await loadBilling();
-          return;
-        }
+      const data = await callBilling(billingRoutes.summary);
+      if (activeCheckoutState !== checkout) return;
+      if (
+        data.plan === plan &&
+        data.ends_at &&
+        (!data.billing_cycle || data.billing_cycle === cycle)
+      ) {
+        closeBillingCheckoutModal(false);
+        showToast('Plano confirmado e ativo!');
+        await loadBilling();
+        return;
       }
     } catch {
       /* Retry on transient network failure. */
@@ -198,22 +188,24 @@ export async function submitBillingCheckout() {
 
   try {
     if (plan === 'free') {
-      await billingPost('/api/billing/free', {});
+      await callBilling(billingRoutes.selectFree, { body: {} });
       if (activeCheckoutState === checkout) closeBillingCheckoutModal(false);
       showToast('Plano Free selecionado.');
       await loadBilling();
       return;
     }
     if (preview?.scheduled) {
-      const result = await billingPost<{ effective_at?: string }>('/api/billing/checkout', {
-        plan,
-        cycle,
-        ...(preview.offer_id ? { offer_id: preview.offer_id } : {}),
-        fingerprint: preview.fingerprint,
+      const result = await callBilling(billingRoutes.checkout, {
+        body: {
+          plan,
+          cycle,
+          offer_id: preview.offer_id,
+          fingerprint: preview.fingerprint,
+        },
       });
       if (activeCheckoutState === checkout) closeBillingCheckoutModal(false);
       showToast(
-        result.effective_at
+        'effective_at' in result
           ? 'Troca agendada para ' + planDate(result.effective_at) + '.'
           : 'Troca agendada.',
       );

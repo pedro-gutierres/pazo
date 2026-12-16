@@ -1,25 +1,19 @@
 import { showToast } from '../core/feedback';
 import { confirmAction } from '../ui/confirmation-ui';
 import { errorMessage } from '../ui/dom';
-import { billingFetch } from './billing-api';
+import { billingRoutes } from '../../billing/billing-contract';
+import { callBilling } from './billing-api';
 import { latestBillingData, loadBilling, portal, renderBilling } from './billing-overview';
 import { planDate, planMoney } from './format';
 
 async function changeBilling(
   button: HTMLButtonElement | null,
-  path: string,
-  body: unknown,
+  change: () => Promise<unknown>,
   message: string,
 ) {
   if (button) button.disabled = true;
   try {
-    const response = await billingFetch('/api/billing/' + path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const result = (await response.json()) as { error?: string };
-    if (!response.ok) throw new Error(result.error);
+    await change();
     showToast(message);
   } catch (error: unknown) {
     showToast(errorMessage(error, 'Não foi possível concluir a operação.'), 'rose');
@@ -30,37 +24,36 @@ async function changeBilling(
 }
 
 export function undoPlanChange(button: HTMLButtonElement) {
-  return changeBilling(button, 'undo-change', {}, 'Troca desfeita.');
+  return changeBilling(
+    button,
+    () => callBilling(billingRoutes.undoChange, { body: {} }),
+    'Troca desfeita.',
+  );
 }
 
 export async function acceptPlanOffer(button: HTMLButtonElement) {
   const migration = latestBillingData?.migration;
-  if (!migration?.target) return;
+  const target = migration?.target;
+  if (!migration || !target) return;
   button.disabled = true;
   try {
-    const response = await billingFetch('/api/billing/preview-offer', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: migration.id }),
+    const quote = await callBilling(billingRoutes.previewOffer, {
+      body: { id: migration.id },
+      fallbackError: 'Não foi possível consultar a cobrança.',
     });
-    const quote = (await response.json()) as {
-      error?: string;
-      next_amount: number;
-      effective_at: string;
-      fingerprint: string;
-    };
-    if (!response.ok) throw new Error(quote.error);
     const confirmed = await confirmAction({
       title: 'Aceitar nova oferta?',
-      message: `${migration.target.name} será cobrado por ${planMoney(quote.next_amount)} em ${planDate(quote.effective_at)}.`,
+      message: `${target.name} será cobrado por ${planMoney(quote.next_amount ?? 0)} em ${planDate(quote.effective_at ?? '')}.`,
       action: 'Aceitar oferta',
       opener: button,
     });
     if (confirmed) {
       await changeBilling(
         button,
-        'accept-offer',
-        { id: migration.id, offer_id: migration.target.id, fingerprint: quote.fingerprint },
+        () =>
+          callBilling(billingRoutes.acceptOffer, {
+            body: { id: migration.id, offer_id: target.id, fingerprint: quote.fingerprint },
+          }),
         'Nova oferta confirmada.',
       );
     }
@@ -85,8 +78,7 @@ export async function toggleBillingRenewal(button: HTMLButtonElement) {
   }
   await changeBilling(
     button,
-    'renewal',
-    { enabled: enable },
+    () => callBilling(billingRoutes.setRenewal, { body: { enabled: enable } }),
     enable ? 'Renovação automática reativada.' : 'Renovação automática desativada.',
   );
 }
@@ -96,14 +88,10 @@ export async function openBillingPortal() {
   portal.opening = true;
   renderBilling();
   try {
-    const response = await billingFetch('/api/billing/portal', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
+    const data = await callBilling(billingRoutes.openPortal, {
+      body: {},
+      fallbackError: 'Não foi possível abrir o gerenciamento na Stripe.',
     });
-    const data = (await response.json()) as { url?: string; error?: string };
-    if (!response.ok || !data.url)
-      throw new Error(data.error || 'Não foi possível abrir o gerenciamento na Stripe.');
     window.location.assign(data.url);
   } catch (error: unknown) {
     showToast(errorMessage(error, 'Não foi possível abrir o gerenciamento na Stripe.'), 'rose');

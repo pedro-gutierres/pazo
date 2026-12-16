@@ -7,15 +7,14 @@ import { tenantAccessFixture } from '../helpers/tenant-access';
 async function billingFixture(t: TestContext) {
   const { db, env, owner } = await tenantAccessFixture(t);
   const changes = db.sqlite.prepare('SELECT total_changes() AS total');
-  const admin = (route: string, body: string) =>
-    billingAdmin(
-      new Request('https://pazo.test' + route, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-      }),
-      env,
-    );
+  const admin = (route: string, body: string) => {
+    const request = new Request('https://pazo.test' + route, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    return billingAdmin(request, env, new URL(request.url));
+  };
   return { env, owner, admin, totalChanges: () => changes.get()?.total };
 }
 
@@ -94,9 +93,12 @@ test('Administração de ofertas confere o formato e mantém as mensagens de cad
     ['/api/admin/billing/migrations', 'Informe o negócio e a nova oferta.'],
     ['/api/admin/billing/resolve-review', 'Informe a revisão.'],
   ] as const) {
-    const response = await admin(route, JSON.stringify({ professionals: 2 }));
-    assert.equal(response.status, 400, route);
-    assert.equal(((await response.json()) as { error: string }).error, error, route);
+    await assert.rejects(
+      admin(route, JSON.stringify({ professionals: 2 })),
+      (refusal) =>
+        refusal instanceof AppError && refusal.status === 400 && refusal.message === error,
+      route,
+    );
   }
   assert.equal(totalChanges(), before);
 });

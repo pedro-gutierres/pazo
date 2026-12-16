@@ -67,26 +67,3 @@ export function handleRevokedResponse(status: number, code?: string, workspaceCh
   location.href = teamRevoked ? '/login' : accountOverviewPath(dashboardContext.userSlug);
   return true;
 }
-
-/** Chama a API do painel e devolve o JSON tipado pelo contrato de resposta do domínio. */
-export async function apiJson<T>(
-  input: RequestInfo | URL,
-  init?: ApiFetchInit,
-  fallbackError = 'Não foi possível completar a solicitação.',
-): Promise<T> {
-  const response = await apiFetch(input, init);
-  const payload = (await response.json().catch(() => null)) as
-    | ({ error?: string; code?: string } & Record<string, unknown>)
-    | null;
-  if (!response.ok) {
-    const code = typeof payload?.code === 'string' ? payload.code : undefined;
-    handleRevokedResponse(response.status, code);
-    throw new ApiError(
-      typeof payload?.error === 'string' && payload.error ? payload.error : fallbackError,
-      response.status,
-      code,
-      payload,
-    );
-  }
-  return payload as T;
-}

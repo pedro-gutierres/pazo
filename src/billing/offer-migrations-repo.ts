@@ -1,4 +1,4 @@
-import type { BillingCycle, PlanOffer } from './plans';
+import type { BillingCycle, PlanOffer } from './billing-contract';
 
 export type OfferMigrationRow = {
   id: string;

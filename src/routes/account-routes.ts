@@ -120,7 +120,7 @@ export async function handleAdminRoutes(
   if (url.pathname.startsWith('/api/admin/')) {
     await requireSuperAdmin(request, env, portal);
     if (url.pathname === '/api/admin/billing' || url.pathname.startsWith('/api/admin/billing/')) {
-      return handleAdminBillingRoutes(request, env);
+      return handleAdminBillingRoutes(request, env, url);
     }
     return jsonResponse({ error: 'Painel de monitoramento somente leitura.' }, 405);
   }

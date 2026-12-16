@@ -9,9 +9,10 @@ import {
   toggleBillingRenewal,
   undoPlanChange,
 } from './billing-actions';
-import { billingFetch } from './billing-api';
+import { type BillingSummary, billingRoutes } from '../../billing/billing-contract';
+import { callBilling } from './billing-api';
 import { BillingScreen, type BillingScreenActions } from './billing-screen';
-import type { BillingErrorLike, BillingPayload, Cycle, PlanCard } from './billing-types';
+import type { BillingErrorLike, Cycle, PlanCard } from './billing-types';
 import { confirmStripeSessionOnServer, openPazoCheckout } from './checkout';
 import { openPaymentMethodModal } from './payment-method';
 
@@ -19,7 +20,7 @@ let cards: PlanCard[] | undefined;
 let loadFailed = false;
 let planPriceFrame: number | undefined;
 let prices: Record<string, number> = {};
-export let latestBillingData: BillingPayload | null = null;
+export let latestBillingData: BillingSummary | null = null;
 export let planCycle: Cycle = 'yearly';
 /** Abertura do portal da Stripe em curso: o botão fica desabilitado até o redirecionamento. */
 export const portal = { opening: false };
@@ -80,9 +81,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
       }
     }
 
-    const response = await billingFetch('/api/billing', { signal });
-    const data = (await response.json()) as BillingPayload;
-    if (!response.ok) throw new Error();
+    const data = await callBilling(billingRoutes.summary, { signal });
     if (signal?.aborted) return;
     latestBillingData = data;
     loadFailed = false;

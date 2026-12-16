@@ -1,3 +1,4 @@
+import type { CheckoutConfirmation, CheckoutInput, CheckoutReply } from './billing-contract';
 import type { Env, Tenant } from '../shared/types';
 import { AppError } from '../shared/errors';
 import {
@@ -46,6 +47,13 @@ function stripePortalUrl(value: unknown) {
 
 const noStore = { 'Cache-Control': 'no-store' };
 
+/** O que a tela precisa para montar o formulário seguro da Stripe. */
+function stripeFormAccess(env: Env, clientSecret: string | null | undefined) {
+  const publishableKey = env.STRIPE_PUBLISHABLE_KEY;
+  if (!clientSecret || !publishableKey) throw new Error('INVALID_TRANSACTION');
+  return { clientSecret, publishableKey, environment: stripeEnvironment(env) };
+}
+
 export async function openStripePortal(
   env: Env,
   tenant: Tenant,
@@ -90,11 +98,15 @@ export async function openStripePortal(
   );
 }
 
-export async function confirmCheckout(env: Env, tenant: Tenant, body: Record<string, unknown>) {
-  if (typeof body.session_id !== 'string' || !body.session_id.startsWith('cs_')) {
+export async function confirmCheckout(
+  env: Env,
+  tenant: Tenant,
+  sessionId: string,
+): Promise<CheckoutConfirmation> {
+  if (!sessionId.startsWith('cs_')) {
     throw new AppError(400, undefined, 'Sessão de checkout inválida.');
   }
-  const status = await syncCheckoutSession(env, tenant, body.session_id);
+  const status = await syncCheckoutSession(env, tenant, sessionId);
   const updated = (await getBillingTenantById(env.DB, tenant.id))!;
   return {
     ...status,
@@ -123,29 +135,24 @@ export async function startPaymentMethodSetup(env: Env, tenant: Tenant, userId?:
     },
     'POST',
   );
+  if (!setupIntent.id) throw new Error('INVALID_TRANSACTION');
   return {
     setupIntentId: setupIntent.id,
-    clientSecret: setupIntent.client_secret,
-    publishableKey: env.STRIPE_PUBLISHABLE_KEY,
-    environment: stripeEnvironment(env),
+    ...stripeFormAccess(env, setupIntent.client_secret),
   };
 }
 
 export async function confirmPaymentMethod(
   env: Env,
   tenant: Tenant,
-  body: Record<string, unknown>,
-) {
-  if (
-    !tenant.stripe_customer_id ||
-    typeof body.setup_intent_id !== 'string' ||
-    !body.setup_intent_id.startsWith('seti_')
-  ) {
+  setupIntentId: string,
+): Promise<{ success: true }> {
+  if (!tenant.stripe_customer_id || !setupIntentId.startsWith('seti_')) {
     throw new AppError(400, undefined, 'Atualização de pagamento inválida.');
   }
   const setupIntent = await stripeRequest<StripeSetupIntent>(
     env,
-    `/setup_intents/${encodeURIComponent(body.setup_intent_id)}`,
+    `/setup_intents/${encodeURIComponent(setupIntentId)}`,
     undefined,
     'GET',
   );
@@ -182,25 +189,16 @@ export async function confirmPaymentMethod(
   return { success: true };
 }
 
-export async function previewOrStartCheckout(
-  env: Env,
-  tenant: Tenant,
-  body: Record<string, unknown>,
-  url: URL,
-  userId?: number,
-): Promise<{ data: unknown; noStore?: boolean }> {
-  if (
-    typeof body.plan !== 'string' ||
-    body.plan === 'free' ||
-    (body.cycle !== 'monthly' && body.cycle !== 'yearly')
-  ) {
+/** Confere se a troca pode acontecer e calcula a cobrança mostrada antes do pagamento. */
+export async function previewCheckout(env: Env, tenant: Tenant, body: CheckoutInput) {
+  if (body.plan === 'free') {
     throw new AppError(400, undefined, 'Escolha o plano mensal ou anual na página Plano.');
   }
 
   const plans = await publishedOffers(env.DB);
   const offer = Object.hasOwn(plans, body.plan) ? plans[body.plan] : null;
   if (!offer) throw new AppError(409, undefined, 'Esta oferta saiu do catálogo.');
-  if (typeof body.offer_id === 'string' && body.offer_id && body.offer_id !== offer.id) {
+  if (body.offer_id && body.offer_id !== offer.id) {
     throw new AppError(
       409,
       undefined,
@@ -209,7 +207,6 @@ export async function previewOrStartCheckout(
   }
 
   const choice: Selection = { offer, cycle: body.cycle };
-  const tier = storedTier(offer.plan_id);
   if (await openChange(env, tenant.id)) throw new Error('BILLING_BUSY');
   const migration = await openMigration(env, tenant.id);
   if (migration && ['offered', 'accepted', 'review'].includes(migration.status)) {
@@ -223,9 +220,19 @@ export async function previewOrStartCheckout(
     throw new AppError(409, undefined, 'Esse já é seu plano atual.');
   }
 
-  const summary = await preview(env, tenant, choice);
-  if (url.pathname === '/api/billing/preview') return { data: summary };
+  return { choice, summary: await preview(env, tenant, choice) };
+}
 
+export async function startCheckout(
+  env: Env,
+  tenant: Tenant,
+  body: CheckoutInput,
+  url: URL,
+  userId?: number,
+): Promise<CheckoutReply> {
+  const { choice, summary } = await previewCheckout(env, tenant, body);
+  const { offer } = choice;
+  const tier = storedTier(offer.plan_id);
   if (summary.scheduled) {
     if (body.fingerprint !== summary.fingerprint) {
       throw new AppError(409, undefined, 'As condições mudaram. Confira a prévia novamente.');
@@ -247,7 +254,7 @@ export async function previewOrStartCheckout(
     };
     await saveChange(env, change);
     await applyPlanChange(env, change, tenant);
-    return { data: { success: true, scheduled: true, effective_at: change.effective_at } };
+    return { scheduled: true, effective_at: change.effective_at };
   }
 
   const targetUserId = userId || tenant.owner_user_id;
@@ -258,13 +265,8 @@ export async function previewOrStartCheckout(
   );
 
   const checkoutResult = (session: { id: string; client_secret: string }) => ({
-    noStore: true,
-    data: {
-      sessionId: session.id,
-      clientSecret: session.client_secret,
-      publishableKey: env.STRIPE_PUBLISHABLE_KEY,
-      environment: stripeEnvironment(env),
-    },
+    sessionId: session.id,
+    ...stripeFormAccess(env, session.client_secret),
   });
 
   if (existing) {

@@ -1,4 +1,4 @@
-import type { BillingCycle, PlanTier } from './plans';
+import type { BillingCycle, PlanTier } from './billing-contract';
 
 export async function acquireTenantBillingLock(
   db: D1Database,

@@ -1,11 +1,5 @@
-import {
-  type PlanTier,
-  type BillingCycle,
-  isPaidPlan,
-  priceIdFor,
-  getOffer,
-  effectivePlan,
-} from './plans';
+import type { BillingCycle, PlanTier } from './billing-contract';
+import { isPaidPlan, priceIdFor, getOffer, effectivePlan } from './plans';
 import type { Env, Tenant } from '../shared/types';
 import {
   type StripeSubscription,
@@ -17,7 +11,6 @@ import {
   subscriptionItem,
 } from './stripe-client';
 import { preview } from './plan-preview';
-import { AppError } from '../shared/errors';
 import { findTenantOwnerUserId } from './plans-repo';
 import {
   cancelOpenMigrationsForSubscription,
@@ -247,12 +240,9 @@ export async function saveChange(env: Env, change: PlanChange, acceptance?: D1Pr
 export async function changeRenewal(
   env: Env,
   tenant: Tenant,
-  body: Record<string, unknown>,
+  enabled: boolean,
   userId?: number,
 ): Promise<{ success: true }> {
-  if (typeof body.enabled !== 'boolean') {
-    throw new AppError(400, undefined, 'Informe o estado da renovação.');
-  }
   if (!isPaidPlan(effectivePlan(tenant))) throw new Error('RENEWAL_LOCKED');
   const pending = await openChange(env, tenant.id, userId);
   if (pending?.status === 'prepared') throw new Error('BILLING_BUSY');
@@ -260,7 +250,7 @@ export async function changeRenewal(
   if (sub.status !== 'active' || Date.parse(tenant.subscription_ends_at || '') <= Date.now())
     throw new Error('RENEWAL_LOCKED');
   const canceled = Boolean(sub.cancel_at_period_end);
-  if (!body.enabled) {
+  if (!enabled) {
     const scheduled = canceled
       ? sub
       : await stripeRequest<StripeSubscription>(

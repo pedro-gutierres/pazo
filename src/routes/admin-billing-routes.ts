@@ -1,29 +1,37 @@
-import { adminBillingBody, getAdminBillingOverview, runAdminBillingAction } from '../billing';
+import {
+  adminBillingRoutes,
+  getAdminBillingOverview,
+  publishOffer,
+  resolveBillingReview,
+  startOfferMigration,
+} from '../billing';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
 import type { Env } from '../shared/types';
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
-export async function handleAdminBillingRoutes(request: Request, env: Env): Promise<Response> {
-  const path = new URL(request.url).pathname;
-  if (path === '/api/admin/billing' && request.method === 'GET') {
-    return jsonResponse(await getAdminBillingOverview(env.DB), 200, noStore);
+/** Quem chama já conferiu que é a administração da plataforma. */
+export async function handleAdminBillingRoutes(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response> {
+  const routes = adminBillingRoutes;
+  const unmatched = unmatchedRoute(routes, request, url);
+  if (unmatched) return unmatched;
+  if (matchRoute(routes.overview, request, url))
+    return routeResponse(routes.overview, await getAdminBillingOverview(env.DB), 200, noStore);
+  if (!request.headers.get('content-type')?.startsWith('application/json'))
+    throw new AppError(415, undefined, 'Envie os dados em JSON.');
+  if (matchRoute(routes.publishOffer, request, url)) {
+    const body = await readRouteBody(routes.publishOffer, request);
+    return routeResponse(routes.publishOffer, await publishOffer(env, body), 201, noStore);
   }
-  if (
-    request.method !== 'POST' ||
-    !request.headers.get('content-type')?.startsWith('application/json')
-  ) {
-    return jsonResponse({ error: 'Método não permitido.' }, 405, noStore);
+  if (matchRoute(routes.startMigration, request, url)) {
+    const body = await readRouteBody(routes.startMigration, request);
+    return routeResponse(routes.startMigration, await startOfferMigration(env, body), 201, noStore);
   }
-  const body = await readJsonBody(request, adminBillingBody, 32 * 1024);
-  try {
-    const result = await runAdminBillingAction(env, path, body);
-    return jsonResponse(result.data, result.status, noStore);
-  } catch (error) {
-    if (error instanceof AppError) {
-      return jsonResponse({ error: error.message, code: error.code }, error.status, error.headers);
-    }
-    throw error;
-  }
+  const { id } = await readRouteBody(routes.resolveReview, request);
+  return routeResponse(routes.resolveReview, await resolveBillingReview(env, id), 200, noStore);
 }
