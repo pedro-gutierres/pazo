@@ -257,7 +257,7 @@ test('Foto enviada pelo app do Instagram é copiada para a conversa', async () =
 });
 
 test('Quando o link do webhook devolve uma página, a foto vem pelo link da API da Meta', async () => {
-  const { prepareInstagramMedia } = await import('../../src/channels/core/inbound');
+  const { prepareInstagramMedia } = await import('../../src/channels/instagram/instagram-media');
   const stored = new Map<string, unknown>();
   const env = {
     MEDIA_BUCKET: { put: async (key: string, bytes: unknown) => void stored.set(key, bytes) },

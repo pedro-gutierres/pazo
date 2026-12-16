@@ -1,7 +1,5 @@
-import { parseRequiredChannel } from './channel-registry';
 import type { Env, QueueJob } from '../../shared/types';
-import { recordInstagramEcho } from '../instagram/instagram-echo';
-import { eraseInstagramUnsent } from '../instagram/instagram-unsent';
+import { parseRequiredChannel } from './channel-registry';
 import { processReply } from './delivery';
 import { ingestInbound } from './inbound';
 import type { ChannelPipeline } from './reply-context';
@@ -12,15 +10,8 @@ export async function processJob(
   attempt: number,
   runtime: ChannelPipeline,
 ): Promise<void> {
-  parseRequiredChannel(job.channel);
+  const channel = parseRequiredChannel(job.channel);
   if ('kind' in job) return processReply(env, job, attempt, runtime);
-  if (job.channel === 'instagram' && job.unsent) {
-    await eraseInstagramUnsent(env, job);
-    return;
-  }
-  if (job.channel === 'instagram' && job.echo) {
-    await recordInstagramEcho(env, job, runtime.loadTenant);
-    return;
-  }
+  if (await runtime.adapters[channel].handleEvent?.(env, job, runtime.loadTenant)) return;
   await ingestInbound(env, job, attempt, runtime);
 }

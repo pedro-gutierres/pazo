@@ -4,13 +4,13 @@
 // como os do contato, e o áudio é transcrito para a IA saber o que foi combinado se voltar a atender.
 import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import type { Env, InstagramInboundJob, Tenant } from '../../shared/types';
-import { prepareInstagramMedia } from '../core/inbound';
 import { claimMedia, completeMedia, releaseMedia } from '../core/inbound-messages-repo';
 import {
   connectedInstagramForConversation,
   instagramConnectionMatches,
 } from './instagram-accounts-repo';
 import { findPendingInstagramEchoMedia, insertInstagramEchoMessage } from './instagram-echo-repo';
+import { prepareInstagramMedia } from './instagram-media';
 
 export const instagramEchoDelaySeconds = 60;
 

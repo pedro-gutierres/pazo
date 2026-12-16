@@ -63,18 +63,21 @@ export function releaseMedia(db: D1Database, messageId: number, lease: string) {
     .run();
 }
 
+/** Mídia de uma mensagem já guardada, com o texto final (o áudio entra transcrito). */
+export interface PreparedMedia {
+  body: string | null;
+  key?: string;
+  mime?: string;
+  type?: string;
+  audioUnavailable?: boolean;
+  extras?: StoredMedia[];
+}
+
 export async function completeMedia(
   db: D1Database,
   messageId: number,
   lease: string,
-  media: {
-    body: string | null;
-    key?: string;
-    mime?: string;
-    type?: string;
-    audioUnavailable?: boolean;
-    extras?: StoredMedia[];
-  },
+  media: PreparedMedia,
 ) {
   await db.batch([
     ...(media.extras || []).map((file) =>
