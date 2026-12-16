@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { h, render } from 'preact';
 import { encryptTenantTokenForEnv, hashPassword } from '../../src/account/auth';
-import { claimChannelInbound, ensureConversation } from '../../src/channels';
+import { claimChannelInbound } from '../../src/channels';
 import { eraseInstagramUnsent } from '../../src/channels/instagram/instagram-unsent';
 import { InstagramSettings } from '../../src/client/channels/instagram-settings';
 import { ChatComposer } from '../../src/client/chat/chat-composer';
@@ -19,6 +19,7 @@ import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { preactDom } from '../helpers/preact-dom';
 import { claudeText } from '../helpers/rule-fixtures';
 import { metaEnv, signIn } from '../helpers/session-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 test('Os nomes citados nas instruções da Meta continuam na tela', () => {
   const menu = buildWorkspaceSidebarZones({

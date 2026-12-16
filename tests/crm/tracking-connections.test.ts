@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
-import { claimChannelInbound, ensureConversation } from '../../src/channels';
+import { claimChannelInbound } from '../../src/channels';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { signedInStore } from '../helpers/session-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 test('Tráfego por conexão deduplica WABA e Conversas filtra por channelAccountId com account_label', async (t) => {
   const { db, env, call } = await signedInStore(t, { addons: ['tracking'] });

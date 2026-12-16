@@ -5,11 +5,11 @@ import { answerOwnerQuestion } from '../../src/app/workspace/owner-answers';
 import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import { notifyGraveCase, recordOwnerQuestion } from '../../src/attendance/owner/owner-questions';
 import { countOpenOwnerQuestions } from '../../src/attendance/owner/owner-questions-repo';
-import { ensureConversation } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedBusiness, testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 // Perguntas ao dono: a IA não sabe algo, pergunta ao dono sem pausar e repassa a resposta. Só caso
 // grave pausa e avisa o dono por e-mail.

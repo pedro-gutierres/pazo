@@ -10,13 +10,14 @@ import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadWorkspaceHome } from '../../src/app/workspace/workspace-home';
 import { buildSystemPromptParts } from '../../src/attendance/prompt';
 import { buildAttendanceTools } from '../../src/attendance/engine/tools';
-import { ensureConversation, PAZO_TEMPLATES } from '../../src/channels';
+import { PAZO_TEMPLATES } from '../../src/channels';
 import { openReturnCheckin } from '../../src/agenda/returns-repo';
 import type { Env } from '../../src/shared/types';
 import { businessAttendanceId } from '../../src/shared/vertical-contract';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedBusiness, testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 // Retorno por serviço: "como foi?" no dia seguinte (modelo), consentimento na conversa e o aviso
 // de retorno no prazo. Tudo fora da janela de 24h vai por modelo.

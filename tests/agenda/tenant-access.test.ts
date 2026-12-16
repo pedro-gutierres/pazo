@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureConversation } from '../../src/channels';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirmação de atendimento', async (t) => {
   const { db, owner, rejectForeignId } = await tenantAccessFixture(t);

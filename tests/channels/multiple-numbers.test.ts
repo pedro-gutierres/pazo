@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { claimChannelInbound, ensureConversation } from '../../src/channels';
+import { claimChannelInbound } from '../../src/channels';
 import { loadEffectiveAccountAttendance } from '../../src/app/attendance/connection-impact';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { businessAttendanceId } from '../../src/shared/vertical-contract';
@@ -9,6 +9,7 @@ import { connectInstagramFixture } from '../helpers/fixtures';
 import { signedInStore } from '../helpers/session-fixtures';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { claudeText, claudeToolUse, lastToolResult } from '../helpers/rule-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 async function setupBelaCursos(t: TestContext) {
   const { db, env, call } = await signedInStore(t, {

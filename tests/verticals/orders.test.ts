@@ -15,13 +15,13 @@ import {
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { parsePhotoImportDrafts } from '../../src/catalog/catalog-photo-import';
-import { ensureConversation } from '../../src/channels';
 import { listContactAddresses } from '../../src/contacts';
 import { resolveInformedCharge } from '../../src/payments';
 import type { OnlinePaymentPort } from '../../src/shared/online-payment-contract';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedBusiness, testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 async function createPizzeriaFixture() {
   const db = testDb();

@@ -14,11 +14,11 @@ import {
   invalidateInstagramCredential,
 } from './instagram-accounts-repo';
 import {
-  lastInstagramInboundMs,
   saveHumanChannelOutbound,
   setChannelAiPaused,
   type ChannelConversation,
 } from '../core/channel-conversations-repo';
+import { lastInstagramInboundMs } from './instagram-conversations-repo';
 import type { Env } from '../../shared/types';
 
 export class InstagramManualError extends AppError {

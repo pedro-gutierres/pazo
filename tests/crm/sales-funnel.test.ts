@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
-import { ensureConversation } from '../../src/channels';
 import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/tenant-access';
 import { crmStages } from '../../src/crm';
 import { recordInformedCharge } from '../../src/payments';
@@ -17,6 +16,7 @@ import {
   setup,
   tenant,
 } from '../helpers/followup-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 test('seeds default CRM stages on new workspaces and keeps conversations without follow-up anchor jobless', async () => {
   const { db, env } = setup();

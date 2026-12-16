@@ -1,7 +1,6 @@
 import { handoffRule, seedRule } from './rule-fixtures';
 import assert from 'node:assert/strict';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
-import { ensureConversation } from '../../src/channels';
 import {
   confirmReplyPart,
   finishReply,
@@ -14,6 +13,7 @@ import { seedCatalogFixture, seedChannelSettingsFixture } from './catalog-fixtur
 import { connectWhatsAppFixture } from './whatsapp-fixtures';
 import { testDb } from './fixtures';
 import { roleSession } from './session-fixtures';
+import { ensureConversation } from './conversation-fixtures';
 
 export const crm = '/api/workspace/crm';
 

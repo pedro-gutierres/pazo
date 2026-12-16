@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome';
-import { ensureConversation } from '../../src/channels';
 import { conversationCrm } from '../../src/crm';
 import { recordInformedCharge, resolveInformedCharge } from '../../src/payments';
 import { expireStaleLeads } from '../../src/crm/stale-leads';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 const day = 86_400_000;
 

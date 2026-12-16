@@ -13,7 +13,6 @@ import {
 } from '../../src/app/workspace/quotes';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
-import { ensureConversation } from '../../src/channels';
 import { resolveInformedCharge } from '../../src/payments';
 import {
   defaultQuotesAttendance,
@@ -27,6 +26,7 @@ import type { Env } from '../../src/shared/types';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedBusiness, testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 const HOUR = 60 * 60 * 1000;
 const TENANT = 'tattoo-1';

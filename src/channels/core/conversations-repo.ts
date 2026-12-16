@@ -1,24 +1,5 @@
 import { ALWAYS, paramAfter, type SqlGuard } from '../../shared/sql-guard';
-import {
-  conversationOnConnectedAccountSql,
-  ensureConversation,
-} from './channel-conversations-repo';
-
-export async function whatsappConversation(
-  db: D1Database,
-  tenantId: string,
-  contact: string,
-  phoneNumberId: string,
-) {
-  const account = phoneNumberId?.trim();
-  if (!account) throw new Error('Conta do WhatsApp obrigatória.');
-  const conversation = await ensureConversation(db, tenantId, 'whatsapp', account, contact);
-  return {
-    accountId: conversation.channel_account_id,
-    conversationId: conversation.id,
-    aiPaused: conversation.ai_paused,
-  };
-}
+import { conversationOnConnectedAccountSql } from './channel-conversations-repo';
 
 export async function getMessageMediaForTenant(
   db: D1Database,
@@ -55,25 +36,6 @@ export async function getMessageMediaForTenant(
     }>();
 }
 
-export async function saveOutbound(
-  db: D1Database,
-  tenantId: string,
-  contact: string,
-  body: string,
-  waMessageId: string | null,
-  phoneNumberId: string,
-): Promise<string> {
-  const identity = await whatsappConversation(db, tenantId, contact, phoneNumberId);
-  await db
-    .prepare(
-      `INSERT INTO messages (tenant_id,channel,channel_account_id,conversation_id,external_contact_id,direction,external_message_id,body,status)
-       VALUES (?1,'whatsapp',?2,?3,?4,'out',?5,?6,'sent')`,
-    )
-    .bind(tenantId, identity.accountId, identity.conversationId, contact, waMessageId, body)
-    .run();
-  return identity.conversationId;
-}
-
 /**
  * Peça de gravação: mensagem enviada fora do motor de resposta (ex.: follow-up), gravada na
  * conversa com os dados do canal dela, enquanto a condição de quem chama valer.
@@ -104,28 +66,4 @@ export function outboundMessageStatement(
       input.body,
       input.status,
     );
-}
-
-/** Anexo de uma mensagem do Instagram (que pode ter vários), pela posição. */
-export function getInstagramAttachmentForTenant(
-  db: D1Database,
-  tenantId: string,
-  msgId: number,
-  position: number,
-  scope?: { conversationId?: string; channelAccountId?: number },
-) {
-  return db
-    .prepare(`SELECT a.media_key,a.media_mime
-      FROM message_attachments a
-      JOIN messages m ON m.id=a.message_id
-      JOIN conversations c
-        ON c.id=m.conversation_id
-       AND c.tenant_id=m.tenant_id
-       AND c.channel_account_id=m.channel_account_id
-      WHERE m.tenant_id=?1 AND m.channel='instagram' AND m.id=?2 AND a.position=?3
-        AND ${conversationOnConnectedAccountSql('c')}
-        AND (?4 IS NULL OR m.conversation_id=?4)
-        AND (?5 IS NULL OR m.channel_account_id=?5)`)
-    .bind(tenantId, msgId, position, scope?.conversationId ?? null, scope?.channelAccountId ?? null)
-    .first<{ media_key: string; media_mime: string }>();
 }

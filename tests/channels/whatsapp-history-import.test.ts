@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
 import { processWhatsAppSyncRequests, receiveWhatsAppCoexistence } from '../../src/channels';
-import { ensureConversation } from '../../src/channels';
 import { recordWhatsAppInbound } from '../../src/channels';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
 import { createTestEnv } from '../helpers/registration-fixtures';
 import { loginAndGetCookie, seedWorkspacesAndUsers } from '../helpers/clinic-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 test('WhatsApp Coexistence imports contacts and chronological history, and mirrors mobile replies once', async () => {
   const db = testDb();

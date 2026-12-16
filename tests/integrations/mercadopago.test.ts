@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { ensureConversation, whatsappTransport } from '../../src/channels';
+import { whatsappTransport } from '../../src/channels';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import {
@@ -32,6 +32,7 @@ import {
   integrationFixture,
 } from '../helpers/integration-fetch';
 import { testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 const SELLER = '3916312280';
 const NOTICE_KEY = ['chave', 'dos', 'avisos', 'de', 'teste'].join('-');

@@ -54,7 +54,8 @@ export interface ChannelPipelineRuntime {
   resolveOnlinePayment?: ResolveOnlinePayment;
   resolveCalendarBusy?: ResolveCalendarBusy;
 }
-import { conversationForTenant, lastInstagramInboundMs } from './channel-conversations-repo';
+import { lastInstagramInboundMs } from '../instagram/instagram-conversations-repo';
+import { conversationForTenant } from './channel-conversations-repo';
 import { listRecentConversationMessagesBefore } from './reply-context-repo';
 import type { MeetingOffer, ReplyRun } from './channel-reply-runs-repo';
 

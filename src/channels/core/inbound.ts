@@ -17,16 +17,15 @@ import type {
   Tenant,
   WhatsAppAccount,
 } from '../../shared/types';
-import {
-  conversationForTenant,
-  ensureInstagramConversation,
-  ensureWhatsAppConversation,
-  setInstagramContact,
-  type StoredMedia,
-} from './channel-conversations-repo';
+import { conversationForTenant, type StoredMedia } from './channel-conversations-repo';
 import { loadConnection, resolveInboundConnection } from './connection';
 import { processReply } from './delivery';
 import { getInstagramAttachments, instagramWindowMs } from '../instagram/instagram';
+import {
+  ensureInstagramConversation,
+  setInstagramContact,
+} from '../instagram/instagram-conversations-repo';
+import { ensureWhatsAppConversation } from '../whatsapp/whatsapp-conversations-repo';
 import { getInstagramContact } from '../instagram/instagram-profile';
 import {
   instagramAccountFrom,

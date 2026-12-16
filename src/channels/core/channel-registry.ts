@@ -13,6 +13,8 @@ export interface ChannelCapabilities {
   readonly requiresAccountToken: boolean;
   /** A conta aparece pelo @ dela, não pelo número. */
   readonly labeledByUsername: boolean;
+  /** O painel busca as mensagens mais antigas aos poucos. */
+  readonly pagesMessageHistory: boolean;
 }
 
 const registry: Record<SupportedChannel, ChannelCapabilities> = {
@@ -26,6 +28,7 @@ const registry: Record<SupportedChannel, ChannelCapabilities> = {
     supportsVoiceOutbound: true,
     requiresAccountToken: false,
     labeledByUsername: false,
+    pagesMessageHistory: true,
   },
   instagram: {
     channel: 'instagram',
@@ -37,6 +40,7 @@ const registry: Record<SupportedChannel, ChannelCapabilities> = {
     supportsVoiceOutbound: false,
     requiresAccountToken: true,
     labeledByUsername: true,
+    pagesMessageHistory: false,
   },
 };
 

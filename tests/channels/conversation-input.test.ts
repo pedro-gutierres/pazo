@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
-import { claimChannelInbound, ensureConversation } from '../../src/channels';
+import { claimChannelInbound } from '../../src/channels';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 const contactsRoute = '/api/channels/whatsapp/conversations/contacts';
 

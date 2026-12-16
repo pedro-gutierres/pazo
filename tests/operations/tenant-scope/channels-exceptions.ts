@@ -16,13 +16,13 @@ export const CHANNELS_EXCEPTIONS: TenantScopeException[] = [
     reason: 'resumeUnansweredHandoffs limpa ai_resume_at vencido quando a equipe já respondeu.',
   },
   {
-    file: 'src/channels/core/channel-conversations-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-conversations-repo.ts',
     snippet: 'UPDATE conversations SET contact_id=COALESCE(contact_id,?3)',
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'Subconsulta match filtra conversations por tenant_id=?1 AND channel_account_id=?2.',
   },
   {
-    file: 'src/channels/core/channel-conversations-repo.ts',
+    file: 'src/channels/whatsapp/whatsapp-conversations-repo.ts',
     snippet: `SELECT ${EXPR} FROM conversations c LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE c.id=(${EXPR})`,
     category: 'SQL dinâmico cujo WHERE já inclui tenant_id',
     reason: 'Subconsulta match filtra conversations por tenant_id=?1 AND channel_account_id=?2.',

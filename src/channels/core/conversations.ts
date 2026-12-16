@@ -11,17 +11,6 @@ import {
   setChannelAiPaused,
   saveHumanChannelOutbound,
 } from './channel-conversations-repo';
-export {
-  ensureChannelAccount,
-  ensureConversation,
-  conversationForTenant,
-  claimChannelInbound,
-  channelMessages,
-  listChannelConversations,
-  channelSyncState,
-  setChannelAiPaused,
-} from './channel-conversations-repo';
-export type { ChannelConversation } from './channel-conversations-repo';
 
 export async function sendChannelText(
   env: Env,

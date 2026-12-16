@@ -3,12 +3,12 @@ import test from 'node:test';
 import worker from '../../src/index';
 import { createSessionToken } from '../../src/account/auth';
 import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome';
-import { ensureConversation } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedUser, testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
 const config = {

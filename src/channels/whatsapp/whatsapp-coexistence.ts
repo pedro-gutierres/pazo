@@ -2,7 +2,7 @@ import { decryptEncryptedTenantTokenForEnv } from '../../account';
 import { mimeToExtension } from '../../shared/media';
 import { readBounded } from '../../shared/http';
 import type { Env, Tenant } from '../../shared/types';
-import { ensureWhatsAppConversation } from '../core/channel-conversations-repo';
+import { ensureWhatsAppConversation } from './whatsapp-conversations-repo';
 import { whatsappBsuid, whatsappContactPhone } from './whatsapp-address';
 import { fetchWhatsAppMedia, whatsappGraphPost } from './whatsapp';
 import {

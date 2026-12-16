@@ -1,9 +1,9 @@
-import { ensureConversation } from '../../src/channels';
 import { recordWhatsAppInbound } from '../../src/channels';
 import type { Env, InboundJob } from '../../src/shared/types';
 import type { MockD1Database } from './d1-mock';
 import { connectWhatsAppFixture } from './whatsapp-fixtures';
 import { testDb } from './fixtures';
+import { ensureConversation } from './conversation-fixtures';
 
 export const phoneId = '123456789';
 

@@ -29,10 +29,6 @@ export {
 } from './whatsapp/whatsapp-accounts-repo';
 
 export {
-  ensureChannelAccount,
-  ensureConversation,
-  ensureWhatsAppConversation,
-  ensureInstagramConversation,
   conversationForTenant,
   visibleConversationForTenant,
   conversationOnConnectedAccountSql,
@@ -44,7 +40,6 @@ export {
   setChannelAiPaused,
   setReturningCustomer,
   saveHumanChannelOutbound,
-  lastInstagramInboundMs,
   type ChannelConversation,
   type StoredMedia,
 } from './core/channel-conversations-repo';
@@ -64,10 +59,7 @@ export {
 } from './core/connection-contract';
 
 export {
-  whatsappConversation,
   getMessageMediaForTenant,
-  getInstagramAttachmentForTenant,
-  saveOutbound,
   outboundMessageStatement,
 } from './core/conversations-repo';
 
@@ -75,8 +67,6 @@ export { sendChannelText } from './core/conversations';
 
 export {
   getChannelSyncPayload,
-  searchChannelWhatsAppContacts,
-  openWhatsAppConversation,
   listConversationsPage,
   getChannelConversationSummary,
   getConversationMessagesPayload,
@@ -147,6 +137,15 @@ export {
   whatsappRecipient,
 } from './whatsapp/whatsapp-address';
 
+export {
+  ensureWhatsAppConversation,
+  saveOutbound,
+  whatsappConversation,
+} from './whatsapp/whatsapp-conversations-repo';
+export {
+  openWhatsAppConversation,
+  searchChannelWhatsAppContacts,
+} from './whatsapp/whatsapp-contacts-open';
 export {
   recordWhatsAppHealth,
   recordWhatsAppFailure,
@@ -236,6 +235,11 @@ export {
   invalidateInstagramCredential,
   disconnectWorkspaceInstagram,
 } from './instagram/instagram-accounts-repo';
+
+export {
+  ensureInstagramConversation,
+  getInstagramAttachmentForTenant,
+} from './instagram/instagram-conversations-repo';
 
 export {
   InstagramManualError,

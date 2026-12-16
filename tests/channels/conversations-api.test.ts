@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { createAppointmentFromConversation } from '../../src/agenda';
 import {
-  ensureConversation,
   claimChannelInbound,
   channelMessages,
   listChannelConversations,
@@ -17,6 +16,7 @@ import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/
 import type { Env } from '../../src/shared/types';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 function setup() {
   const db = testDb();

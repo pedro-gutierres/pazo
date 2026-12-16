@@ -6,14 +6,8 @@ import { parseMultipartBytes, readBounded } from '../../shared/http';
 import { logWarn } from '../../shared/log';
 import type { Env } from '../../shared/types';
 import { channelMediaLimit } from '../../shared/media';
-import { connectedInstagramForConversation } from '../instagram/instagram-accounts-repo';
 import { sendInstagramFromChat } from '../instagram/instagram-outbound';
-import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
-import {
-  openWhatsAppContact,
-  openWhatsAppPhone,
-  searchWhatsAppContacts,
-} from '../whatsapp/whatsapp-coexistence';
+import { loadConnection } from './connection';
 import {
   channelMessages,
   channelReplyStates,
@@ -73,10 +67,14 @@ export async function getChannelSyncPayload(
     ),
     active_ai_paused: active?.ai_paused === 1,
     active_returning_customer: active?.returning_customer === 1,
-    ...(channel === 'instagram' && active
+    ...(channelCapabilities(channel).requiresAccountToken && active
       ? {
           active_can_send: Boolean(
-            await connectedInstagramForConversation(db, tenantId, active.channel_account_id),
+            await loadConnection(db, {
+              tenantId,
+              channelAccountId: active.channel_account_id,
+              channel,
+            }),
           ),
         }
       : {}),
@@ -86,49 +84,6 @@ export async function getChannelSyncPayload(
     active_ai_auto_resumed_at: active?.ai_auto_resumed_at ?? null,
     server_time: new Date().toISOString(),
   };
-}
-
-export async function searchChannelWhatsAppContacts(
-  db: D1Database,
-  tenantId: string,
-  query: string,
-) {
-  return { contacts: await searchWhatsAppContacts(db, tenantId, query) };
-}
-
-export async function openWhatsAppConversation(
-  db: D1Database,
-  tenantId: string,
-  input: { contact_id?: string; phone?: string; channel_account_id?: number },
-): Promise<ConversationServiceResult<{ conversation_id: string }>> {
-  const { contact_id, phone, channel_account_id } = input;
-  try {
-    const address = whatsappContactPhone(
-      phone !== undefined && /^[+\d(). -]+$/.test(phone) ? phone.replace(/\D/g, '') : null,
-    );
-    if (phone !== undefined) {
-      if (!address || contact_id !== undefined) {
-        return { ok: false, status: 400, error: 'Informe um telefone ou contato válido.' };
-      }
-      const conversation = await openWhatsAppPhone(db, tenantId, address, channel_account_id);
-      return conversation
-        ? { ok: true, data: { conversation_id: conversation.id } }
-        : { ok: false, status: 404, error: 'Conecte o WhatsApp para abrir a conversa.' };
-    }
-    if (
-      contact_id === undefined ||
-      !(whatsappBsuid(contact_id) || /^[A-Za-z0-9._:-]{1,128}$/.test(contact_id))
-    ) {
-      return { ok: false, status: 400, error: 'Informe um telefone ou contato válido.' };
-    }
-    const conversation = await openWhatsAppContact(db, tenantId, contact_id, channel_account_id);
-    return conversation
-      ? { ok: true, data: { conversation_id: conversation.id } }
-      : { ok: false, status: 404, error: 'Contato indisponível.' };
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    return { ok: false, status: 400, error: 'Não foi possível abrir o contato.' };
-  }
 }
 
 export async function listConversationsPage(
@@ -203,7 +158,9 @@ export async function getConversationMessagesPayload(
   const before = rawBefore === undefined ? undefined : Number(rawBefore);
   if (
     before !== undefined &&
-    (channel !== 'whatsapp' || !Number.isSafeInteger(before) || before < 1)
+    (!channelCapabilities(channel).pagesMessageHistory ||
+      !Number.isSafeInteger(before) ||
+      before < 1)
   ) {
     return { ok: false, status: 400, error: 'Página de mensagens inválida.' };
   }

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureConversation, setChannelAiPaused } from '../../src/channels';
+import { setChannelAiPaused } from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 test('A IA volta 12 h depois de uma transferência sem resposta da equipe, e só nesse caso', async () => {
   const db = testDb();

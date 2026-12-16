@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
-import { ensureConversation } from '../../src/channels';
 import { crmStages } from '../../src/crm';
 import { recordInformedCharge } from '../../src/payments';
 import worker from '../../src/index';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 const stagesRoute = '/api/workspace/crm/stages';
 const reasonsRoute = '/api/workspace/crm/lost-reasons';

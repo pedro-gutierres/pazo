@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureConversation } from '../../src/channels';
 import {
   pendingInformedCharges,
   recordInformedCharge,
@@ -8,6 +7,7 @@ import {
 } from '../../src/payments';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedUser, testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 function createDb() {
   const db = testDb();

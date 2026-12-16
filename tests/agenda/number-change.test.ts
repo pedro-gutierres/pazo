@@ -4,10 +4,10 @@ import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { confirmUpcomingAppointmentForContact } from '../../src/agenda/appointment-updates-repo';
 import { runDayBeforeConfirmations } from '../../src/agenda/confirmations';
 import { recordReturnConsent, runDueReturns, runReturnCheckins } from '../../src/agenda/returns';
-import { ensureConversation } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
 import { seedBusiness, testDb } from '../helpers/fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 // Troca de WhatsApp: o que já estava marcado pelo número antigo segue pelo novo, se ele for o único.
 

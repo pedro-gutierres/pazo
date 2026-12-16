@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { ensureConversation } from '../../src/channels';
 import { followupAudit } from '../../src/crm/followup-repo';
 import { pendingInformedCharges } from '../../src/payments';
 import { recentIntegrationDeliveries } from '../../src/crm/tracking-settings-repo';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
+import { ensureConversation } from '../helpers/conversation-fixtures';
 
 // Listas do CRM com corte fixo: a tela recebe o total para avisar quando mostra só uma parte.
 
