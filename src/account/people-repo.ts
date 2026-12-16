@@ -16,11 +16,6 @@ export function activePeopleCountSql(tenantExpr: string) {
   return `(SELECT COUNT(*) FROM business_people bp WHERE bp.tenant_id=${tenantExpr} AND bp.active=1)`;
 }
 
-/** Pessoas ativas com papel de recurso agendável (separa de atendentes sem escala). */
-export function activeResourceCountSql(tenantExpr: string) {
-  return `(SELECT COUNT(*) FROM business_people bp WHERE bp.tenant_id=${tenantExpr} AND bp.active=1 AND bp.roles_json LIKE '%"resource"%')`;
-}
-
 export function isTeamByPeopleCount(activePeopleCount: number): boolean {
   return activePeopleCount > 1;
 }

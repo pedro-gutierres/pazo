@@ -44,8 +44,6 @@ const whatsappDisconnectBody = v.strictObject({
   channelAccountId: v.optional(positiveInt),
   expectedConnectionVersion: v.optional(nonNegInt),
 });
-export type WhatsAppDisconnectInput = v.InferOutput<typeof whatsappDisconnectBody>;
-
 const bodyLimit = 16 * 1024;
 
 interface WhatsAppConnectionChange {

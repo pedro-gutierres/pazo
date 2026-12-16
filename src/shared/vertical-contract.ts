@@ -64,13 +64,6 @@ export interface VerticalClientDefinition {
   simulationExample: VerticalSimulationExample;
 }
 
-export interface VerticalReadinessItem {
-  id: string;
-  label: string;
-  ready: boolean;
-  actionTab: string;
-}
-
 export interface VerticalAiToolSpec {
   name: string;
   description: string;

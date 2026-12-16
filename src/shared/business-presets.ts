@@ -239,10 +239,6 @@ export function presetVerticals(id: PresetId): readonly VerticalId[] {
   return [...new Set([recipe.vertical, ...recipe.secondaryVerticals])];
 }
 
-export function presetSecondaryVerticals(id: PresetId): readonly VerticalId[] {
-  return BUSINESS_PRESETS[id].secondaryVerticals;
-}
-
 export function isOfferPage(value: unknown): value is OfferPage {
   return typeof value === 'string' && (OFFER_PAGES as readonly string[]).includes(value);
 }

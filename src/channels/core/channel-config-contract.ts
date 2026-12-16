@@ -23,8 +23,6 @@ export const channelConfigPatchBody = v.strictObject({
   typing_indicator: v.boolean('Informe se o WhatsApp deve mostrar o indicador de digitação.'),
 });
 
-export type ChannelConfigPatchInput = v.InferOutput<typeof channelConfigPatchBody>;
-
 export const channelConfigRoutes = {
   read: defineRoute({
     method: 'GET',

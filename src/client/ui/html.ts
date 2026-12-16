@@ -52,15 +52,6 @@ export function html(strings: TemplateStringsArray, ...values: HtmlPart[]): Trus
   return { [TRUSTED_HTML]: true, value: out };
 }
 
-export function joinHtml(parts: readonly HtmlPart[], separator: HtmlPart = ''): TrustedHtml {
-  const sep = serializePart(separator);
-  return { [TRUSTED_HTML]: true, value: parts.map(serializePart).join(sep) };
-}
-
-export function emptyHtml(): TrustedHtml {
-  return { [TRUSTED_HTML]: true, value: '' };
-}
-
 /**
  * Único ponto autorizado no cliente para substituir conteúdo HTML de um elemento DOM.
  */

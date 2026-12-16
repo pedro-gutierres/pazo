@@ -18,10 +18,6 @@ export type OAuthStateProvider = 'instagram' | OAuthIntegrationProvider;
 export const CONNECTION_STATUSES = ['connected', 'needs_reconnect', 'disconnected'] as const;
 export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
 
-export function isIntegrationProvider(value: unknown): value is IntegrationProvider {
-  return (INTEGRATION_PROVIDERS as readonly unknown[]).includes(value);
-}
-
 export function isOAuthIntegrationProvider(value: unknown): value is OAuthIntegrationProvider {
   return (OAUTH_INTEGRATION_PROVIDERS as readonly unknown[]).includes(value);
 }
@@ -41,11 +37,7 @@ export const integrationConnectBody = v.object({
   /** Caminho do painel para onde o login volta (ex.: `/ana/salao/conexoes`). */
   return_to: v.optional(v.pipe(v.string(), v.maxLength(300))),
 });
-export type IntegrationConnectInput = v.InferOutput<typeof integrationConnectBody>;
-
 export const integrationDisconnectBody = v.object({ person_id: personId });
-export type IntegrationDisconnectInput = v.InferOutput<typeof integrationDisconnectBody>;
-
 /** Resultado do login que volta para o painel em `?integration_result=`. */
 export const INTEGRATION_CONNECT_RESULTS = [
   'connected',

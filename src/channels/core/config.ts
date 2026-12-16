@@ -1,18 +1,4 @@
 import { validateBusinessPatch } from '../../account';
-import type { ChannelAccountSettings } from '../../shared/types';
-
-export function accountChannelConfig(
-  settings: Record<number, ChannelAccountSettings> | undefined,
-  channelAccountId: number,
-): ChannelAccountSettings {
-  return (
-    settings?.[channelAccountId] ?? {
-      channelAccountId,
-      typing_indicator: false,
-      revision: null,
-    }
-  );
-}
 
 export function validateChannelPatch(patch: Record<string, unknown>) {
   if (

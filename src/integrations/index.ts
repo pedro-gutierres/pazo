@@ -94,9 +94,7 @@ export {
 } from './integration-work';
 export type {
   ConnectionStatus,
-  IntegrationConnectInput,
   IntegrationConnectResult,
-  IntegrationDisconnectInput,
   IntegrationPerson,
   IntegrationProvider,
   MercadoPagoSettingsInput,
@@ -109,7 +107,6 @@ export {
   INTEGRATION_CONNECT_RESULTS,
   INTEGRATION_PROVIDERS,
   integrationRoutes,
-  isIntegrationProvider,
   isOAuthIntegrationProvider,
   mercadoPagoNoticeBody,
   OAUTH_INTEGRATION_PROVIDERS,

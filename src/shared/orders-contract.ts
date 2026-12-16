@@ -323,8 +323,6 @@ export type OptionGroupInput = v.InferOutput<typeof optionGroupBody>;
 export const orderStatusBody = v.strictObject({
   status: v.picklist(ORDER_STATUSES),
 });
-export type OrderStatusInput = v.InferOutput<typeof orderStatusBody>;
-
 export const manualOrderItemSchema = v.strictObject({
   catalog_item_id: v.nullish(v.string()),
   name: shortText(160),

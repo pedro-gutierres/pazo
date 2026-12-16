@@ -58,14 +58,7 @@ export const initialOverviewState: OverviewState = {
 };
 
 export const formatNumber = new Intl.NumberFormat('pt-BR');
-export const formatMoney = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const formatDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
-export const formatDateTime = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  dateStyle: 'short',
-  timeStyle: 'short',
-});
-
 export const overviewStates: Record<string, string> = {
   connected: 'Conectado',
   disconnected: 'Desconectado',
@@ -80,8 +73,6 @@ export const overviewChannels = ['whatsapp', 'instagram'] as const;
 
 export const overviewLinkClass =
   'font-medium text-pz-ink underline decoration-pz-control underline-offset-4 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
-export const overviewSmallClass = 'block text-[12px] text-pz-muted';
-
 export const connectionPath = (userSlug: string, slug: string, channel: SupportedChannel) =>
   workspacePath(userSlug, slug, connectionTab(channel));
 

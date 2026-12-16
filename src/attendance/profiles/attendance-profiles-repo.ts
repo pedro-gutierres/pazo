@@ -1,9 +1,5 @@
 import { teamMemberHasWorkspaceSql } from '../../account';
 import type { RuleBehavior } from '../../rules';
-import {
-  DEFAULT_ATTENDANCE_PROFILE_ID,
-  parseBehaviorOverrides,
-} from './attendance-profile-contract';
 
 export interface AttendanceProfileRow {
   tenant_id: string;
@@ -45,15 +41,6 @@ export interface BoundAccountRow {
 
 const profileColumns = `tenant_id,id,name,is_default,behavior_overrides_json,revision,archived_at,
   creation_request_id,creation_payload_hash,created_at,updated_at`;
-
-export function ensureDefaultAttendanceProfileStatement(db: D1Database, tenantId: string) {
-  return db
-    .prepare(
-      `INSERT OR IGNORE INTO attendance_profiles(tenant_id,id,name,is_default)
-       VALUES(?1,?2,'Principal',1)`,
-    )
-    .bind(tenantId, DEFAULT_ATTENDANCE_PROFILE_ID);
-}
 
 export async function listAttendanceProfiles(
   db: D1Database,
@@ -171,22 +158,6 @@ export function archiveAttendanceProfileStatement(
          )`,
     )
     .bind(tenantId, profileId, expectedRevision);
-}
-
-export async function listAttendanceBindings(
-  db: D1Database,
-  tenantId: string,
-): Promise<AttendanceBindingRow[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT tenant_id,channel_account_id,attendance_id,revision,updated_at
-       FROM attendance_bindings
-       WHERE tenant_id=?1
-       ORDER BY channel_account_id ASC`,
-    )
-    .bind(tenantId)
-    .all<AttendanceBindingRow>();
-  return results;
 }
 
 export async function getAttendanceBindingForAccount(
@@ -314,74 +285,4 @@ export function pauseAllAccountsAtomicStatement(
    AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1
      AND (t.owner_user_id=?3 OR ${teamMemberHasWorkspaceSql('t', '?3', "'admin'")}))`)
     .bind(tenantId, JSON.stringify(expected), userId);
-}
-
-/** Pausa uma única conta somente se sua versão de conexão e versão de IA coincidirem. */
-export function pauseAccountCheckedStatement(
-  db: D1Database,
-  tenantId: string,
-  channelAccountId: number,
-  expectedConnectionVersion: number,
-  expectedAiVersion: number,
-) {
-  return db
-    .prepare(
-      `UPDATE channel_accounts
-       SET ai_enabled=0, ai_version=ai_version+1
-       WHERE tenant_id=?1 AND id=?2 AND connection_version=?3 AND ai_version=?4 AND ai_enabled=1`,
-    )
-    .bind(tenantId, channelAccountId, expectedConnectionVersion, expectedAiVersion);
-}
-
-/** Lê o perfil efetivo (id, revisão e overrides) associado explicitamente a uma conta (ou o padrão quando sem conta). */
-export async function resolveProfileForAccount(
-  db: D1Database,
-  tenantId: string,
-  channelAccountId?: number | null,
-): Promise<{
-  id: string;
-  name: string;
-  revision: number;
-  isDefault: boolean;
-  overrides: Partial<RuleBehavior>;
-} | null> {
-  const row = channelAccountId
-    ? await db
-        .prepare(
-          `SELECT p.id, p.name, p.revision, p.is_default, p.behavior_overrides_json
-           FROM attendance_bindings b
-           JOIN attendance_profiles p
-             ON p.tenant_id=b.tenant_id AND p.id=b.attendance_id AND p.archived_at IS NULL
-           WHERE b.tenant_id=?1 AND b.channel_account_id=?2`,
-        )
-        .bind(tenantId, channelAccountId)
-        .first<{
-          id: string;
-          name: string;
-          revision: number;
-          is_default: number;
-          behavior_overrides_json: string;
-        }>()
-    : await db
-        .prepare(
-          `SELECT p.id, p.name, p.revision, p.is_default, p.behavior_overrides_json
-           FROM attendance_profiles p
-           WHERE p.tenant_id=?1 AND p.id=?2 AND p.archived_at IS NULL`,
-        )
-        .bind(tenantId, DEFAULT_ATTENDANCE_PROFILE_ID)
-        .first<{
-          id: string;
-          name: string;
-          revision: number;
-          is_default: number;
-          behavior_overrides_json: string;
-        }>();
-  if (!row) return null;
-  return {
-    id: row.id,
-    name: row.name,
-    revision: row.revision,
-    isDefault: row.is_default === 1,
-    overrides: parseBehaviorOverrides(row.behavior_overrides_json),
-  };
 }

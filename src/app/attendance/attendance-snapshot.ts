@@ -111,8 +111,6 @@ export async function attendanceSnapshot(db: D1Database, tenant: Tenant) {
   ] as const;
 }
 
-export type AttendanceSnapshot = Awaited<ReturnType<typeof attendanceSnapshot>>;
-
 export function sameAttendanceSnapshot(start: number) {
   const parameter = (offset: number) => '?' + (start + offset);
   return `t.business_profile IS ${parameter(0)}

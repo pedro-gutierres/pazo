@@ -49,15 +49,6 @@ export function parseWhatsAppAccount(json: unknown): WhatsAppAccount | null {
   return JSON.parse(json) as WhatsAppAccount;
 }
 
-export function loadWhatsAppAccount(db: D1Database, tenantId: string) {
-  return db
-    .prepare(
-      `SELECT ${accountFields.join(',')} FROM whatsapp_accounts WHERE tenant_id=?1 ORDER BY account_id ASC LIMIT 1`,
-    )
-    .bind(tenantId)
-    .first<WhatsAppAccount>();
-}
-
 export function loadWhatsAppAccountById(
   db: D1Database,
   tenantId: string,
@@ -93,33 +84,6 @@ export async function listConnectedWhatsAppAccounts(
     .bind(tenantId)
     .all<WhatsAppAccount>();
   return results;
-}
-
-export async function getActiveTenantWhatsApp(db: D1Database, tenantId: string) {
-  const row = await db
-    .prepare(
-      `SELECT t.active, ${whatsappAccountJsonSql('t.id')} AS whatsapp FROM tenants t WHERE t.id=?1`,
-    )
-    .bind(tenantId)
-    .first<{ active: number; whatsapp: string | null }>();
-  if (!row) return null;
-  return { active: row.active, whatsapp: parseWhatsAppAccount(row.whatsapp) };
-}
-
-export function findWhatsAppAccountByPhone(db: D1Database, phoneNumberId: string) {
-  return db
-    .prepare(`SELECT ${accountFields.join(',')} FROM whatsapp_accounts WHERE phone_number_id=?1`)
-    .bind(phoneNumberId)
-    .first<WhatsAppAccount>();
-}
-
-/** Conta WhatsApp do negócio para um número, conectada ou antiga (histórico). */
-export function findWhatsAppAccountId(db: D1Database, tenantId: string, phoneNumberId: string) {
-  return db
-    .prepare(`SELECT id FROM channel_accounts
-    WHERE tenant_id=?1 AND channel='whatsapp' AND external_account_id=?2`)
-    .bind(tenantId, phoneNumberId)
-    .first<number>('id');
 }
 
 /** Desconecta uma conta WhatsApp específica: nova versão, sem token e sem PIN. */

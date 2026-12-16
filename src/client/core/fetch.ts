@@ -10,11 +10,6 @@ export type ApiFetchInit = RequestInit & {
 
 let revocationRedirecting = false;
 
-/** Captura o identificador do negócio aberto neste contexto de aba. */
-export function capturedWorkspaceSlug(): string {
-  return dashboardContext.workspaceSlug || '';
-}
-
 /** Aplica os cabeçalhos do painel apenas aos endpoints locais da API. */
 export function apiFetch(input: RequestInfo | URL, init?: ApiFetchInit): Promise<Response> {
   const request = input instanceof Request ? input : null;

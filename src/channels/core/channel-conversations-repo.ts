@@ -556,18 +556,6 @@ export async function setReturningCustomer(
   return result.meta.changes === 1;
 }
 
-export async function channelAccountExternalId(
-  db: D1Database,
-  tenantId: string,
-  accountId: number,
-): Promise<string | null> {
-  const row = await db
-    .prepare('SELECT external_account_id FROM channel_accounts WHERE id=?1 AND tenant_id=?2')
-    .bind(accountId, tenantId)
-    .first<{ external_account_id: string }>();
-  return row?.external_account_id ?? null;
-}
-
 export { saveBusinessNoticeOutbound, saveHumanChannelOutbound } from './channel-outbound-repo';
 
 /** Conversa de qualquer canal, com a hora da última mensagem do cliente em epoch ms. */

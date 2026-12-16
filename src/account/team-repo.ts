@@ -24,18 +24,6 @@ export async function getTeamByOwner(
     .first<AccountTeamRecord>();
 }
 
-export async function getTeamBySlug(
-  db: D1Database,
-  slug: string,
-): Promise<AccountTeamRecord | null> {
-  return db
-    .prepare(
-      'SELECT id, owner_user_id, name, slug, created_at, updated_at FROM account_teams WHERE slug = ?1',
-    )
-    .bind(slug.trim().toLowerCase())
-    .first<AccountTeamRecord>();
-}
-
 export async function checkTeamSlugAvailability(
   db: D1Database,
   ownerUserId: number,

@@ -12,22 +12,6 @@ export const defaultWorkspaceModules = {
 
 export type WorkspaceModules = typeof defaultWorkspaceModules;
 
-export function isHealthModule(modules: WorkspaceModules): boolean {
-  return modules.health === true;
-}
-
-export function validModulePatch(value: unknown): value is Partial<WorkspaceModules> {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    Object.entries(value).every(
-      ([key, enabled]) =>
-        Object.hasOwn(defaultWorkspaceModules, key) && typeof enabled === 'boolean',
-    )
-  );
-}
-
 /** Subconsulta JSON ordenada das ferramentas ligadas em `business_addons`. */
 export function businessAddonsJsonSql(tenantExpr: string) {
   return `(SELECT coalesce(json_group_array(a.addon ORDER BY a.addon),'[]') FROM business_addons a WHERE a.tenant_id=${tenantExpr})`;

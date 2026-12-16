@@ -137,8 +137,6 @@ export interface WorkspaceAccess {
 export const workspaceGrowBody = v.object({
   preset_id: v.picklist(PRESET_IDS),
 });
-export type WorkspaceGrowInput = v.InferOutput<typeof workspaceGrowBody>;
-
 /** Dados do negócio aberto que a página Configurações mostra. */
 export interface WorkspaceDetails {
   id: string;

@@ -274,11 +274,6 @@ export const quoteActionBody = v.variant('action', [
 ]);
 export type QuoteActionInput = v.InferOutput<typeof quoteActionBody>;
 
-export const quoteQuestionsInput = v.pipe(
-  v.array(trimmed(QUOTE_QUESTION_LIMIT)),
-  v.maxLength(QUOTE_MAX_QUESTIONS),
-);
-
 /** Como o orçamento chegou ao cliente, para o painel dizer o que fazer quando não chegou. */
 export type QuoteDelivery =
   | 'sent'

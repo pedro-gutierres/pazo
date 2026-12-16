@@ -10,7 +10,7 @@ export {
   type ChannelCapabilities,
 } from './core/channel-registry';
 
-export { accountChannelConfig, validateChannelPatch, validateConfigPatch } from './core/config';
+export { validateChannelPatch, validateConfigPatch } from './core/config';
 export {
   channelSettingsJsonSql,
   ConfigChangedError,
@@ -21,9 +21,7 @@ export {
 
 export {
   disconnectWhatsApp,
-  findWhatsAppAccountByPhone,
   listConnectedWhatsAppAccounts,
-  loadWhatsAppAccount,
   loadWhatsAppAccountById,
   parseWhatsAppAccount,
   whatsappAccountJsonSql,
@@ -44,7 +42,6 @@ export {
   channelReplyStates,
   setChannelAiPaused,
   setReturningCustomer,
-  channelAccountExternalId,
   saveHumanChannelOutbound,
   lastInstagramInboundMs,
   type ChannelConversation,

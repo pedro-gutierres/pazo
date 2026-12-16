@@ -1,9 +1,4 @@
-import {
-  OFFER_PAGE_TABS,
-  offerPageVocabulary,
-  type OfferPage,
-  type PresetId,
-} from './business-presets';
+import { offerPageVocabulary, type OfferPage, type PresetId } from './business-presets';
 import { channelNames, connectionTab } from './dashboard-navigation';
 import type { SupportedChannel } from './types';
 
@@ -107,19 +102,6 @@ export function blockingIssues(
 
 export function recommendationIssues(issues: readonly ReadinessIssue[]): ReadinessIssue[] {
   return sortReadinessIssues(issues.filter((issue) => issue.blocks.length === 0));
-}
-
-export function nextReadinessDestination(
-  issues: readonly ReadinessIssue[],
-  use?: ReadinessUse,
-): ReadinessTarget | null {
-  const firstBlocking = blockingIssues(issues, use)[0];
-  if (firstBlocking) return firstBlocking.target;
-  return recommendationIssues(issues)[0]?.target ?? null;
-}
-
-export function offerTabForPage(page: OfferPage): string {
-  return OFFER_PAGE_TABS[page];
 }
 
 export function connectionTarget(channel?: SupportedChannel): ReadinessTarget {

@@ -37,10 +37,6 @@ let isLoaded = false;
 let isBusy = false;
 let lastError = '';
 
-export function currentAttendanceProfileId(): string {
-  return activeProfileId;
-}
-
 function syncAttendanceContext() {
   const active = cachedProfiles.find((p) => p.id === activeProfileId);
   activeAttendanceContext.value =

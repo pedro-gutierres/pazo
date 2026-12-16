@@ -25,18 +25,14 @@ export {
 } from './profiles/attendance-profile-contract';
 export {
   archiveAttendanceProfileStatement,
-  ensureDefaultAttendanceProfileStatement,
   findAttendanceProfileByRequestId,
   getAttendanceBindingForAccount,
   getAttendanceProfile,
   insertAttendanceProfileStatement,
-  listAttendanceBindings,
   listAttendanceProfiles,
   listBoundAccountsForTenant,
-  pauseAccountCheckedStatement,
   pauseAccountIdsStatement,
   pauseAllAccountsAtomicStatement,
-  resolveProfileForAccount,
   updateAttendanceProfileStatement,
   upsertAttendanceBindingStatement,
   type AttendanceBindingRow,

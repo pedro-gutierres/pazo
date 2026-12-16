@@ -13,11 +13,6 @@ import {
 } from '../core/clock';
 import type { LogItem, LogMessage, MessageContent } from './message-log';
 
-export interface MessagePageItem {
-  id: number;
-  created_at: string;
-}
-
 export type ChatMessage = ConversationMessage;
 
 export function combineMessages(...pages: ChatMessage[][]): ChatMessage[] {
