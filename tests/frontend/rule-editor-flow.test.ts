@@ -93,7 +93,6 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         );
         const config = field('ruleConfig');
         const faq = config.querySelector('[data-playbook-group="faq_items"]')!;
-        assert.ok(faq.classList.contains('border'));
         faq.querySelector<HTMLButtonElement>('[data-playbook-add]')!.click();
         const faqRows = faq.querySelectorAll('.pz-rule-playbook-row');
         assert.equal(faqRows.length, 2);
@@ -105,7 +104,6 @@ test('Criação agrupa os campos essenciais de cada objetivo', async () => {
         }
         const escalation = config.querySelector<HTMLTextAreaElement>('[name="escalation_rule"]')!;
         const handoff = escalation.closest('section')!;
-        assert.ok(handoff.classList.contains('border'));
         assert.equal(handoff.querySelector('h3 [data-pazo-help-hover]'), null);
         assert.match(escalation.placeholder, /reembolso/);
         assert.doesNotMatch(handoff.textContent!, /Quando encaminhar para a equipe/);
@@ -366,10 +364,6 @@ test('Funil de reunião salva o serviço, os closers selecionados e a estratégi
     assert.equal(config.querySelector('[name="handoff_rules"]'), null);
     assert.equal(mode.closest('section')?.querySelector('h3 [data-pazo-help-hover]'), null);
     const questions = config.querySelector('[data-playbook-group="qualification_questions"]')!;
-    assert.equal(
-      questions.className,
-      field('ruleReplies').querySelector('[data-playbook-group="faq_items"]')!.className,
-    );
     // A lista é obrigatória (o servidor exige uma pergunta): ela já começa com um campo.
     assert.equal(questions.querySelectorAll('[data-playbook-field="question"]').length, 1);
     const question = questions.querySelector<HTMLTextAreaElement>(

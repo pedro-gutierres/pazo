@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { dom, workspaceAccess } from '../helpers/panel-dom';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
 import { panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('O painel abre a foto e baixa o mesmo anexo pela janela', async () => {
   const window = await dom(inboxHtml(undefined, 'ana', 'loja'), []);
@@ -49,7 +50,7 @@ test('IA sem ativação mostra um só aviso com o caminho, e não no topo da con
       /A IA ainda não responde neste canal.*Faltam etapas em Atendimento/s,
     );
     assert.equal(doc.getElementById('chatActivationAction')!.dataset.chatNav, 'atendimento');
-    assert.equal(doc.getElementById('activeAiBadge')!.className, 'hidden');
+    assert.equal(isVisible(doc.getElementById('activeAiBadge')), false);
     assert.equal(
       doc.getElementById('sideAiStatusText')!.textContent,
       'IA ainda não ativada neste canal',
@@ -75,7 +76,7 @@ test('Transferência aparece uma vez, na conversa, e some ao reativar', async ()
     ];
     panelModule(window, 'core/state').activeAiPaused.value = true;
     const notice = window.document.getElementById('chatHandoffNotice')!;
-    assert.equal(notice.classList.contains('hidden'), false);
+    assert.equal(isVisible(notice), true);
     assert.match(notice.textContent!, /Precisa de atendimento humano/);
     const reason = notice.querySelector('[data-handoff-reason]')!;
     assert.equal(reason.textContent, '<b>Motivo</b>');
@@ -90,7 +91,7 @@ test('Transferência aparece uma vez, na conversa, e some ao reativar', async ()
     ];
     assert.equal(window.document.getElementById('activeAiBadge')!.textContent, 'IA pausada');
     panelModule(window, 'core/state').activeAiPaused.value = false;
-    assert.ok(notice.classList.contains('hidden'));
+    assert.equal(isVisible(notice), false);
   } finally {
     await window.happyDOM.close();
   }

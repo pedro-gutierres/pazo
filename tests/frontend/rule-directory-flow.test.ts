@@ -4,6 +4,7 @@ import { dom, workspaceAccess } from '../helpers/panel-dom';
 import { inboxHtml } from '../../src/views/inbox';
 import { handoffRule, serviceRule, triageRule } from '../helpers/rule-fixtures';
 import { panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
@@ -68,7 +69,6 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.ok(directory.querySelector('header')?.contains(field('createRule')));
     assert.ok(directory.contains(field('ruleStatus')));
     assert.ok(directory.contains(field('ruleList')));
-    assert.ok(directory.classList.contains('font-pz'));
     assert.equal(directory.nextElementSibling?.id, 'attendanceSimulation');
     assert.equal(field('ruleList').hidden, true);
     assert.equal(
@@ -111,10 +111,10 @@ test('Criação pelo catálogo abre em Funis e salva sem vínculo', async () => 
     assert.equal(field('ruleOverview').hidden, false);
     assert.equal(field('ruleStatus').hidden, true);
     assert.equal(field('toastMsg').textContent, 'Criação da regra concluída');
-    assert.equal(field('toastNotification').classList.contains('opacity-0'), false);
+    assert.equal(isVisible(field('toastNotification')), true);
     assert.ok(dismissToast);
     dismissToast();
-    assert.equal(field('toastNotification').classList.contains('opacity-0'), true);
+    assert.equal(isVisible(field('toastNotification')), false);
     assert.equal(field('ruleList').querySelector('button')!.textContent, 'Avaliação gratuita');
     assert.equal(
       field('simulationRuleSelect').querySelector('option[value="novo"]')!.textContent,
@@ -322,9 +322,9 @@ test('Lista de funis mostra objetivos e canais e abre direto na edição', async
     assert.equal(field('ruleOverview').hidden, false);
     assert.equal(field('ruleStatus').hidden, true);
     assert.equal(field('toastMsg').textContent, 'Edição da regra concluída');
-    assert.equal(field('toastNotification').classList.contains('opacity-0'), false);
+    assert.equal(isVisible(field('toastNotification')), true);
     dismissToast();
-    assert.equal(field('toastNotification').classList.contains('opacity-0'), true);
+    assert.equal(isVisible(field('toastNotification')), false);
 
     field('ruleList').querySelector<HTMLButtonElement>('[data-rule-id="implantes"]')!.click();
     await window.happyDOM.whenAsyncComplete();

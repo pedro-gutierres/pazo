@@ -4,6 +4,7 @@ import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { TeamScreen } from '../../src/client/team/team-screen';
 import { preactDom } from '../helpers/preact-dom';
+import { isVisible } from '../helpers/visibility';
 
 type Props = Parameters<typeof TeamScreen>[0];
 
@@ -49,8 +50,8 @@ test('Equipe sem portal bloqueia convites e mostra o aviso', () => {
   const dom = preactDom();
   try {
     render(h(TeamScreen, props({ active: false, url: '' }).props), dom.container);
-    assert.ok(dom.document.getElementById('teamInviteForm')!.classList.contains('hidden'));
-    assert.ok(!dom.document.getElementById('teamInviteLockNotice')!.classList.contains('hidden'));
+    assert.equal(isVisible(dom.document.getElementById('teamInviteForm')), false);
+    assert.equal(isVisible(dom.document.getElementById('teamInviteLockNotice')), true);
   } finally {
     dom.cleanup();
   }

@@ -10,6 +10,7 @@ import {
 import type { BillingPayload } from '../../src/client/billing/billing-types';
 import { PLANS } from '../../src/billing/plans';
 import { preactDom } from '../helpers/preact-dom';
+import { isVisible } from '../helpers/visibility';
 
 const cards = [
   { tier: 'free', name: 'Free', yearly: 0, monthly: 0, features: ['Uma agenda'] },
@@ -68,14 +69,14 @@ test('Plano antes da carga mostra os planos com as ações desabilitadas', () =>
     render(h(BillingScreen, { state: state(), actions: actionsSpy().actions }), dom.container);
     const node = (id: string) => dom.document.getElementById(id)!;
     assert.equal(node('billingValidity').textContent, 'Consultando...');
-    assert.ok(node('billingPortalActions').classList.contains('hidden'));
+    assert.equal(isVisible(node('billingPortalActions')), false);
     for (const tier of ['free', 'pro', 'ultra']) {
       assert.equal(node(`checkout-${tier}`).querySelector('button')!.disabled, true);
-      assert.ok(!node(`checkout-${tier}`).classList.contains('hidden'));
+      assert.equal(isVisible(node(`checkout-${tier}`)), true);
     }
     assert.equal(dom.document.getElementById('billingQuota'), null);
-    assert.ok(node('billingCheckoutModal').classList.contains('hidden'));
-    assert.ok(node('billingPaymentMethodModal').classList.contains('hidden'));
+    assert.equal(isVisible(node('billingCheckoutModal')), false);
+    assert.equal(isVisible(node('billingPaymentMethodModal')), false);
   } finally {
     dom.cleanup();
   }
@@ -91,8 +92,8 @@ test('Plano pago mostra cotas, ações da Stripe e devolve cada gesto por uma a�
     assert.equal(node('billingNextLabel').textContent, 'Próxima renovação do Pro');
     assert.equal(node('billingQuotaList').querySelectorAll('dt').length, 4);
     assert.match(node('billingQuotaList').textContent!, /Ilimitado disponível/);
-    assert.ok(node('checkout-pro').classList.contains('hidden'));
-    assert.ok(node('checkout-free').classList.contains('hidden'));
+    assert.equal(isVisible(node('checkout-pro')), false);
+    assert.equal(isVisible(node('checkout-free')), false);
     assert.equal(node('plan-pro-badge').textContent, 'Plano atual');
     (node('checkout-ultra').querySelector('button') as HTMLButtonElement).click();
     (node('billingUpdatePaymentMethod') as HTMLButtonElement).click();

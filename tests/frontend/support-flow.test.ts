@@ -109,7 +109,7 @@ test('Suporte preserva histórico, rascunho e identidade da retentativa', async 
     assert.equal(field('supportConversationView').hasAttribute('inert'), true);
     assert.match(field('supportConversationList').textContent, /Hoje.*Agenda externa/);
     field('supportCloseButton').click();
-    assert.ok(window.document.body.classList.contains('pz-support-open'));
+    assert.equal(field('supportPanel').hasAttribute('inert'), false);
     field('supportBackButton').click();
     await wait();
     assert.equal(field('supportMessageInput').value, 'Rascunho');

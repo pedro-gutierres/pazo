@@ -35,7 +35,7 @@ async function clinic() {
     TOKEN_ENCRYPTION_KEY: 'token-key-for-return-tests-32-ch',
     GRAPH_VERSION: 'v26.0',
   } as Env;
-  const userId = seedBusiness(db.sqlite, {
+  seedBusiness(db.sqlite, {
     id: TENANT,
     name: 'Sorriso Claro',
     preset: 'agenda_services',

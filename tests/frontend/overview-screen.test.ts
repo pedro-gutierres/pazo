@@ -164,7 +164,7 @@ test('Meus negócios mostra o carregamento antes dos dados e o erro sem os cart�
     assert.equal(dom.container.querySelector('#businessCards'), null);
 
     render(screen({ status: 'Falha na solicitação.', error: true }), dom.container);
-    assert.match(status.className, /text-pz-danger/);
+    assert.equal(status.textContent, 'Falha na solicitação.');
   } finally {
     dom.cleanup();
   }

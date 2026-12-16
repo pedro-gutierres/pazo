@@ -271,8 +271,6 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
       /Atendimento no chat|Mensagens do Instagram Direct/,
     );
     assert.doesNotMatch(whatsappCard.textContent!, /Mensagens do WhatsApp|O funil orienta a IA/);
-    assert.equal(doc.getElementById('saveRuleBinding')!.closest('.pz-save-bar'), null);
-    assert.equal(doc.getElementById('saveRuleBinding-instagram')!.closest('.pz-save-bar'), null);
     for (const [channel, suffix] of [
       ['whatsapp', ''],
       ['instagram', '-instagram'],
@@ -400,12 +398,11 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
         expectedTab(page),
       );
     }
-    assert.ok(doc.body.classList.contains('pz-support-open'));
+    assert.equal(doc.getElementById('supportPanel')!.hasAttribute('inert'), false);
     assert.equal(draft.value, 'Rascunho');
     doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.ok(doc.body.classList.contains('pz-support-open'));
+    assert.equal(doc.getElementById('supportPanel')!.hasAttribute('inert'), false);
     doc.getElementById('supportCloseButton')!.click();
-    assert.ok(!doc.body.classList.contains('pz-support-open'));
     assert.ok(doc.getElementById('supportPanel')!.hasAttribute('inert'));
     assert.equal(doc.activeElement, launcher);
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'), null);

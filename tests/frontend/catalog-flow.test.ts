@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { dom, watchToasts, workspaceAccess } from '../helpers/panel-dom';
 import { inboxHtml } from '../../src/views/inbox';
 import { panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Catálogo separa produtos e serviços e cadastra somente os campos do tipo', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
@@ -601,11 +602,11 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     field('professionalsModal').dispatchEvent(
       new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
-    assert.equal(field('professionalsModal').classList.contains('hidden'), true);
+    assert.equal(isVisible(field('professionalsModal')), false);
     assert.equal(name.value, 'Consulta inicial');
     assert.equal(initial.checked, false);
     click('catalogCreateProfessional');
-    assert.equal(field('professionalsModal').classList.contains('hidden'), false);
+    assert.equal(isVisible(field('professionalsModal')), true);
     assert.equal(document.activeElement?.id, 'profName');
     (field('profName') as HTMLInputElement).value = 'Marina';
     field('professionalForm').dispatchEvent(new window.Event('submit', { cancelable: true }));
@@ -615,7 +616,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     assert.equal(newProfessional.breakStart, null);
     assert.equal(newProfessional.breakEnd, null);
     assert.equal('specialty' in newProfessional, false);
-    assert.equal(field('professionalsModal').classList.contains('hidden'), true);
+    assert.equal(isVisible(field('professionalsModal')), false);
     assert.equal(name.value, 'Consulta inicial');
     assert.deepEqual(
       [...service.querySelectorAll<HTMLInputElement>('[name="professional"]:checked')].map(

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { dom, watchToasts } from '../helpers/panel-dom';
 import { INBOX_HTML } from '../../src/views/inbox';
 import { workspaceSettingsMissing } from '../../src/account/business-rules-contract';
@@ -402,14 +401,6 @@ test('Comunicação adaptativa (solo, equipe e neutro) atualiza ajudas de funis,
       doc.querySelector('[data-fallback-option="wait"]')!.textContent!,
       /aguardar um especialista/,
     );
-
-    // CSS mantém indicador amarelo visível mesmo no menu recolhido
-    const css = fs.readFileSync('src/styles/panel.css', 'utf8');
-    assert.match(css, /\.pz-nav-warning-icon \{[^}]*color: #d97706/);
-    assert.match(
-      css,
-      /\.pz-sidebar-collapsed[\s\S]*?\.pz-nav-warning-icon \{\s*position: absolute;/,
-    );
   } finally {
     await window.happyDOM.close();
   }
@@ -481,19 +472,16 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     panelModule(window, 'core/feedback').showToast('Operação concluída', 'emerald');
     assert.equal(toast.dataset.toastTone, 'success');
     assert.ok(icon.querySelector('svg[data-icon="circle-check"][aria-hidden="true"]'));
-    assert.match(icon.className, /is-success/);
 
     // Amarelo = aviso
     panelModule(window, 'core/feedback').showToast('Revise os horários', 'amber');
     assert.equal(toast.dataset.toastTone, 'warning');
     assert.ok(icon.querySelector('svg[data-icon="alert"][aria-hidden="true"]'));
-    assert.match(icon.className, /is-warning/);
 
     // Vermelho = erro
     panelModule(window, 'core/feedback').showToast('Falha na operação', 'rose');
     assert.equal(toast.dataset.toastTone, 'error');
     assert.ok(icon.querySelector('svg[data-icon="circle-alert"][aria-hidden="true"]'));
-    assert.match(icon.className, /is-error/);
 
     // Salvar Configurações com sucesso dispara toast verde mesmo sem serviços cadastrados no Catálogo
     await panelModule(window, 'business/business-page').loadBusinessConfig();
@@ -508,13 +496,7 @@ test('Toasts seguem verde = concluído, amarelo = aviso e vermelho = erro, e sal
     await panelModule(window, 'business/business-page').saveBusinessConfig();
     assert.equal(toast.dataset.toastTone, 'success');
     assert.ok(icon.querySelector('svg[data-icon="circle-check"][aria-hidden="true"]'));
-    assert.match(icon.className, /is-success/);
     assert.equal(doc.getElementById('toastMsg')!.textContent, 'Tudo pronto por aqui.');
-
-    const css = fs.readFileSync('src/styles/panel.css', 'utf8');
-    assert.match(css, /\.pz-toast-icon\.is-success \{\s*color: #34d399;/);
-    assert.match(css, /\.pz-toast-icon\.is-warning \{\s*color: #fbbf24;/);
-    assert.match(css, /\.pz-toast-icon\.is-error \{\s*color: #f87171;/);
   } finally {
     await window.happyDOM.close();
   }

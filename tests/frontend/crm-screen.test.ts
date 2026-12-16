@@ -12,6 +12,7 @@ import { PipelineBoard, type PipelineBoardState } from '../../src/client/crm/pip
 import { StageManager } from '../../src/client/crm/pipeline-forms';
 import { PaymentClaimsPanel } from '../../src/client/crm/payment-claims-panel';
 import { preactDom } from '../helpers/preact-dom';
+import { isVisible } from '../helpers/visibility';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -349,7 +350,7 @@ test('CrmScreen controla filtros, modos de exibição, permissões e janelas mod
   };
   try {
     render(h(CrmScreen, { state: baseState, actions }), dom.container);
-    assert.ok(dom.container.querySelector('#crmManageStages')!.classList.contains('hidden'));
+    assert.equal(isVisible(dom.container.querySelector('#crmManageStages')), false);
     assert.equal(dom.container.querySelector('#crmKanban')!.getAttribute('aria-pressed'), 'true');
     dom.container.querySelector<HTMLButtonElement>('#crmList')!.click();
     const search = dom.container.querySelector<HTMLInputElement>('#crm-filter-search')!;
@@ -370,10 +371,7 @@ test('CrmScreen controla filtros, modos de exibição, permissões e janelas mod
       }),
       dom.container,
     );
-    assert.equal(
-      dom.container.querySelector('#crmManageStages')!.classList.contains('hidden'),
-      false,
-    );
+    assert.equal(isVisible(dom.container.querySelector('#crmManageStages')), true);
     const dialog = dom.container.querySelector<HTMLDialogElement>('#crmDialog')!;
     assert.equal(dialog.open, true);
     assert.equal(dom.container.querySelector('#crmDialogTitle')!.textContent, 'Motivos de perda');

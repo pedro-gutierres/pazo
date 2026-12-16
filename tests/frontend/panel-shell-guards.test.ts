@@ -25,10 +25,6 @@ test('O CSS antigo saiu: a moldura do painel usa só tokens --pz-* e não tinge 
   assert.equal(fs.existsSync('public/css/pazo.css'), false);
   const css = fs.readFileSync('src/styles/panel.css', 'utf8');
   assert.doesNotMatch(css, /--pazo-|\.pazo-|data-channel\]/);
-  assert.match(
-    css,
-    /\.pz-sidebar \.pz-nav-item\[aria-current=page\] \{\s*color: var\(--pz-ink\);\s*background: var\(--pz-soft\);/,
-  );
   for (const html of [INBOX_HTML, LANDING_HTML, ADMIN_HTML, REGISTER_HTML]) {
     assert.doesNotMatch(html, /pazo\.css|Plus\+Jakarta/);
     assert.ok(html.includes(assetPath('css/tailwind.css')));

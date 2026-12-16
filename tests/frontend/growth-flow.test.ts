@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { dom } from '../helpers/panel-dom';
 import { INBOX_HTML } from '../../src/views/inbox';
 import { panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para contar duas vezes', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/tracking.js']);
@@ -145,7 +146,7 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     assert.match(window.document.getElementById('crmBoard')!.textContent, /Novo/);
     assert.equal(nav('crm').hidden, false);
     assert.equal(nav('followup'), null);
-    assert.ok(window.document.getElementById('crmManageStages')!.classList.contains('hidden'));
+    assert.equal(isVisible(window.document.getElementById('crmManageStages')), false);
     panelModule(window, 'core/router').selectNavigationTab('followup');
     assert.equal(window.document.body.dataset.view, 'chat');
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };

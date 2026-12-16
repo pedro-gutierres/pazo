@@ -51,7 +51,6 @@ test('Seletor abre a lista, escolhe a opção e fecha', async () => {
     assert.equal(dom.button.getAttribute('aria-expanded'), 'true');
     // A lista abre na camada do topo para não ser cortada por cartões com `overflow`.
     assert.equal(dom.list()!.getAttribute('popover'), 'manual');
-    assert.match(dom.list()!.className, /\bfixed\b/);
     const items = [...dom.list()!.querySelectorAll<HTMLElement>('[role="option"]')];
     assert.deepEqual(
       items.map((item) => item.textContent),

@@ -27,7 +27,7 @@ async function createClinic() {
     GRAPH_VERSION: 'v26.0',
     RESEND_API_KEY: 're_test',
   } as Env;
-  const userId = seedBusiness(db.sqlite, {
+  seedBusiness(db.sqlite, {
     id: TENANT,
     slug: 'sorriso-claro',
     name: 'Sorriso Claro',

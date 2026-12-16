@@ -4,6 +4,7 @@ import { dom, workspaceAccess } from '../helpers/panel-dom';
 import { assetPath } from '../../src/views/assets';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
 import { loadScripts, panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Client sidebar separates operation and account controls without an administrative entry', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), ['inbox/core', 'inbox/support']);
@@ -76,7 +77,7 @@ test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async 
     const leave = (pointerType: string) =>
       sidebar.dispatchEvent(new window.PointerEvent('pointerleave', { pointerType }));
     const assertOpen = (open: boolean) => {
-      assert.equal(dropdown.classList.contains('hidden'), !open);
+      assert.equal(isVisible(dropdown), open);
       assert.equal(selector.getAttribute('aria-expanded'), String(open));
       assert.equal(
         doc.getElementById('sidebarWsChevron')!.style.transform,

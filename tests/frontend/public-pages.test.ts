@@ -8,6 +8,7 @@ import { LOGIN_HTML } from '../../src/views/login';
 import { LANDING_HTML } from '../../src/views/landing';
 import { ADMIN_HTML } from '../../src/views/admin';
 import { loadScripts } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Pages no longer publish demo credentials or imply signup starts the trial', () => {
   assert.ok(!LOGIN_HTML.includes('admin123'));
@@ -165,15 +166,15 @@ test('Login page supports forgot password and reset password transitions and val
   const window = await dom(LOGIN_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {
     // Initial state: loginForm visible, forgotForm hidden, resetForm hidden
-    assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), false);
-    assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), true);
-    assert.equal(window.document.getElementById('resetForm')!.classList.contains('hidden'), true);
+    assert.equal(isVisible(window.document.getElementById('loginForm')), true);
+    assert.equal(isVisible(window.document.getElementById('forgotForm')), false);
+    assert.equal(isVisible(window.document.getElementById('resetForm')), false);
 
     // Click "Esqueci minha senha"
     window.document.getElementById('forgotPasswordBtn')!.click();
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), true);
-    assert.equal(window.document.getElementById('forgotForm')!.classList.contains('hidden'), false);
+    assert.equal(isVisible(window.document.getElementById('loginForm')), false);
+    assert.equal(isVisible(window.document.getElementById('forgotForm')), true);
     assert.equal(window.document.getElementById('authTitle')!.textContent, 'Recuperar senha');
 
     // Request code
@@ -188,12 +189,9 @@ test('Login page supports forgot password and reset password transitions and val
       .getElementById('forgotForm')!
       .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.getElementById('resetForm')!.classList.contains('hidden'), false);
+    assert.equal(isVisible(window.document.getElementById('resetForm')), true);
     assert.equal((window.document.getElementById('resetEmail') as any).value, 'doutor@exemplo.com');
-    assert.equal(
-      window.document.getElementById('successAlert')!.classList.contains('hidden'),
-      false,
-    );
+    assert.equal(isVisible(window.document.getElementById('successAlert')), true);
 
     // Mismatch passwords validation
     (window.document.getElementById('resetCode') as any).value = '123456';
@@ -224,12 +222,9 @@ test('Login page supports forgot password and reset password transitions and val
       .getElementById('resetForm')!
       .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await window.happyDOM.whenAsyncComplete();
-    assert.equal(window.document.getElementById('loginForm')!.classList.contains('hidden'), false);
+    assert.equal(isVisible(window.document.getElementById('loginForm')), true);
     assert.equal((window.document.getElementById('email') as any).value, 'doutor@exemplo.com');
-    assert.equal(
-      window.document.getElementById('successAlert')!.classList.contains('hidden'),
-      false,
-    );
+    assert.equal(isVisible(window.document.getElementById('successAlert')), true);
   } finally {
     await window.happyDOM.close();
   }
@@ -266,7 +261,7 @@ test('Portal mostra o convite, confirma a senha atual e mantém o vínculo com a
     const doc = window.document;
     assert.equal(doc.getElementById('inviteTitle')!.textContent, 'Convite para Equipe Teste');
     assert.match(doc.getElementById('inviteSummaryBox')!.textContent!, /Ana.*Atendente/);
-    assert.equal(doc.getElementById('inviteNameWrap')!.classList.contains('hidden'), true);
+    assert.equal(isVisible(doc.getElementById('inviteNameWrap')), false);
     const password = doc.querySelector<HTMLInputElement>('#invitePassword')!;
     password.value = 'senha-de-teste';
     doc

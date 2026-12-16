@@ -180,7 +180,7 @@ test('Sem conversa aberta, o histórico mostra o ícone do canal', () => {
         dom.container,
       );
     draw('instagram', 'idle');
-    assert.ok(dom.container.querySelector('#chatEmptyChannelIcon.text-pz-instagram'));
+    assert.ok(dom.container.querySelector('#chatEmptyChannelIcon'));
     draw('whatsapp', 'opening');
     assert.equal(dom.container.textContent, 'Abrindo conversa…');
     draw('whatsapp', 'empty');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { dom } from '../helpers/panel-dom';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
 import { loadScripts, panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Agenda individual simplifica os formulários e mantém aberta a gestão de pessoas', async () => {
   const okJson = (payload: unknown) =>
@@ -363,8 +364,8 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     click('agendaProfessionalsLink');
     await settle();
     assert.equal(window.location.hash, '#pessoas');
-    assert.equal(field('viewPeople').classList.contains('hidden'), false);
-    assert.equal(modal.classList.contains('hidden'), true);
+    assert.equal(isVisible(field('viewPeople')), true);
+    assert.equal(isVisible(modal), false);
     assert.equal(
       field('professionalsStatus').textContent,
       'Não foi possível carregar os profissionais.',
@@ -391,7 +392,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     );
     help.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     assert.equal(document.querySelector('[role="tooltip"]'), null);
-    assert.equal(modal.classList.contains('hidden'), false);
+    assert.equal(isVisible(modal), true);
     assert.equal(document.getElementById('profSpecialty'), null);
     assert.equal(input('profHasBreak').checked, false);
     assert.equal(field('profBreakFields').hidden, true);
@@ -491,7 +492,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
     };
     panelModule(window, 'core/router').selectNavigationTab('pessoas');
     assert.equal(document.body.dataset.view, 'chat');
-    assert.equal(field('agendaProfessionalsLink').classList.contains('hidden'), true);
+    assert.equal(isVisible(field('agendaProfessionalsLink')), false);
     panelModule(window, 'core/state').currentUser.value.canManageWorkspace = true;
     panelModule(window, 'core/state').currentAccess.value.modules.agenda = false;
     panelModule(window, 'core/router').selectNavigationTab('pessoas');

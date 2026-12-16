@@ -4,6 +4,7 @@ import { dom } from '../helpers/panel-dom';
 import { INBOX_HTML } from '../../src/views/inbox';
 import { PLANS } from '../../src/billing/plans';
 import { panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('Plans and payment controls belong to their own page', async () => {
   const window = await dom(INBOX_HTML, ['inbox/core', 'inbox/billing']);
@@ -62,10 +63,10 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     window.fetch = (async () => new Response(JSON.stringify(data))) as any;
     await panelModule(window, 'billing/billing-overview').loadBilling();
     const node = (id: string) => window.document.getElementById(id)!;
-    assert.ok(node('checkout-pro').classList.contains('hidden'));
-    assert.ok(node('checkout-free').classList.contains('hidden'));
+    assert.equal(isVisible(node('checkout-pro')), false);
+    assert.equal(isVisible(node('checkout-free')), false);
     assert.equal(node('checkout-free').querySelector('button')!.disabled, true);
-    assert.ok(!node('checkout-ultra').classList.contains('hidden'));
+    assert.equal(isVisible(node('checkout-ultra')), true);
     const ultraActions = node('checkout-ultra').querySelectorAll('button');
     assert.equal(ultraActions.length, 1);
     assert.equal(ultraActions[0].getAttribute('data-plan-action'), 'checkout');
@@ -100,7 +101,7 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     data.pending = { plan: 'ultra', effective_at: data.ends_at, status: 'applied' };
     await panelModule(window, 'billing/billing-overview').loadBilling();
     assert.equal(node('billingNextLabel').textContent, 'Troca agendada para o Ultra');
-    assert.ok(node('checkout-ultra').classList.contains('hidden'));
+    assert.equal(isVisible(node('checkout-ultra')), false);
     assert.equal(node('plan-ultra-badge').textContent, 'Troca agendada');
     data.auto_renew = false;
     data.renewal_canceled = true;
@@ -204,11 +205,9 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
     await panelModule(window, 'billing/billing-overview').loadBilling();
     await panelModule(window, 'billing/checkout').openPazoCheckout('pro');
     const modal = window.document.getElementById('billingCheckoutModal')!;
-    assert.ok(!modal.classList.contains('hidden'));
+    assert.equal(isVisible(modal), true);
     assert.equal(mountedTarget, '#billingPaymentElement');
-    assert.ok(
-      !window.document.getElementById('billingPaymentElementWrap')!.classList.contains('hidden'),
-    );
+    assert.equal(isVisible(window.document.getElementById('billingPaymentElementWrap')), true);
     assert.deepEqual(requests, [
       { url: '/api/billing/preview', plan: 'pro', cycle: 'yearly' },
       { url: '/api/billing/checkout', plan: 'pro', cycle: 'yearly', offer_id: 'pro-v1' },
@@ -217,7 +216,7 @@ test('Checkout em card flutuante abre no próprio painel, monta Stripe Payment E
     await panelModule(window, 'billing/checkout').submitBillingCheckout();
     assert.equal(confirmedCalls, 1);
     assert.deepEqual(requests.at(-1), { url: '/api/billing/confirm', session_id: 'cs_test_123' });
-    assert.ok(modal.classList.contains('hidden'));
+    assert.equal(isVisible(modal), false);
     assert.equal(window.document.getElementById('billingCurrentPlan')!.textContent, 'Plano Pro');
   } finally {
     await window.happyDOM.close();
@@ -295,12 +294,8 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
 
     await panelModule(window, 'billing/billing-overview').loadBilling();
     await panelModule(window, 'billing/checkout').openPazoCheckout('ultra');
-    assert.ok(
-      !window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'),
-    );
-    assert.ok(
-      window.document.getElementById('billingPaymentElementWrap')!.classList.contains('hidden'),
-    );
+    assert.equal(isVisible(window.document.getElementById('billingCheckoutModal')), true);
+    assert.equal(isVisible(window.document.getElementById('billingPaymentElementWrap')), false);
     await panelModule(window, 'billing/checkout').submitBillingCheckout();
     assert.deepEqual(requests.slice(0, 2), [
       { url: '/api/billing/preview', plan: 'ultra', cycle: 'yearly' },
@@ -312,18 +307,18 @@ test('Troca agendada e atualização de cartão funcionam via cards flutuantes s
         fingerprint: 'fp_test',
       },
     ]);
-    assert.ok(window.document.getElementById('billingCheckoutModal')!.classList.contains('hidden'));
+    assert.equal(isVisible(window.document.getElementById('billingCheckoutModal')), false);
 
     await panelModule(window, 'billing/payment-method').openPaymentMethodModal();
     const pmModal = window.document.getElementById('billingPaymentMethodModal')!;
-    assert.ok(!pmModal.classList.contains('hidden'));
+    assert.equal(isVisible(pmModal), true);
     await panelModule(window, 'billing/payment-method').submitPaymentMethodModal();
     assert.equal(setupConfirmed, 1);
     assert.deepEqual(requests.at(-1), {
       url: '/api/billing/payment-method/confirm',
       setup_intent_id: 'seti_test_1',
     });
-    assert.ok(pmModal.classList.contains('hidden'));
+    assert.equal(isVisible(pmModal), false);
   } finally {
     await window.happyDOM.close();
   }

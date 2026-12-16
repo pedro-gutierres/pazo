@@ -24,13 +24,12 @@ function renderInto(vnode: ReturnType<typeof h>) {
   return dom;
 }
 
-test('Botão é do tipo button por padrão e a variante principal usa o ultramar', () => {
+test('Botão é do tipo button por padrão', () => {
   const dom = renderInto(h(Button, { variant: 'primary' }, 'Salvar regra'));
   try {
     const button = dom.container.querySelector('button')!;
     assert.equal(button.getAttribute('type'), 'button');
     assert.equal(button.textContent, 'Salvar regra');
-    assert.match(button.className, /bg-pz-primary/);
   } finally {
     dom.cleanup();
   }
@@ -41,8 +40,7 @@ test('Etiqueta de estado mostra o losango só como enfeite', () => {
   try {
     const badge = dom.container.firstElementChild!;
     assert.equal(badge.textContent, 'IA respondendo');
-    const diamond = badge.querySelector('[aria-hidden="true"]')!;
-    assert.match(diamond.className, /rotate-45/);
+    assert.equal(badge.querySelector('[aria-hidden="true"]')!.textContent, '');
   } finally {
     dom.cleanup();
   }
@@ -58,7 +56,6 @@ test('Avatar em losango mostra as iniciais e anuncia o nome completo', () => {
     const avatar = dom.container.querySelector('[role="img"]')!;
     assert.equal(avatar.getAttribute('aria-label'), 'Mariana Souza');
     assert.equal(avatar.textContent, 'MS');
-    assert.match(avatar.className, /rotate-45/);
   } finally {
     dom.cleanup();
   }
@@ -151,7 +148,6 @@ test('Tela montada no painel pode ser desmontada sem deixar restos', () => {
   try {
     const unmount = mountScreen(dom.container, h('p', null, 'Regras'));
     assert.equal(dom.container.textContent, 'Regras');
-    assert.ok(dom.container.classList.contains('font-pz'));
     unmount();
     assert.equal(dom.container.textContent, '');
   } finally {

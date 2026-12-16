@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { dom, watchToasts, workspaceAccess } from '../helpers/panel-dom';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
 import { loadScripts, panelModule } from '../helpers/panel-scripts';
+import { isVisible } from '../helpers/visibility';
 
 test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pazo', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
@@ -190,9 +191,7 @@ test('Automatic status refresh handles transport failures without false save err
       await panelModule(window, 'onboarding/onboarding-page').loadOnboarding({ background: true }),
       true,
     );
-    assert.ok(
-      window.document.getElementById('onboardingRefreshNotice')!.classList.contains('hidden'),
-    );
+    assert.equal(isVisible(window.document.getElementById('onboardingRefreshNotice')), false);
     // A atualização do status não recarrega o Plano: a tela nem chegou a ser desenhada.
     assert.equal(window.document.getElementById('billingRoot')!.childElementCount, 0);
     let resolve!: (response: any) => void,
@@ -284,7 +283,7 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
     clickChannel('instagram');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#conexoes/instagram');
-    assert.ok(!window.document.getElementById('viewConnections')!.classList.contains('hidden'));
+    assert.equal(isVisible(window.document.getElementById('viewConnections')), true);
     assert.ok(doc.getElementById('instagramConnectionDetail'));
     assert.equal(doc.getElementById('whatsappConnectionDetail'), null);
     assert.ok(requests.includes('/api/channels/instagram/status'));
@@ -292,7 +291,7 @@ test('linhas de status de conexão abrem a tela Conexões já no canal clicado',
     clickChannel('whatsapp');
     await window.happyDOM.whenAsyncComplete();
     assert.equal(window.location.hash, '#conexoes/whatsapp');
-    assert.ok(!window.document.getElementById('viewConnections')!.classList.contains('hidden'));
+    assert.equal(isVisible(window.document.getElementById('viewConnections')), true);
     assert.ok(doc.getElementById('whatsappConnectionDetail'));
     assert.equal(doc.getElementById('instagramConnectionDetail'), null);
     assert.ok(requests.includes('/api/channels/whatsapp/status'));
