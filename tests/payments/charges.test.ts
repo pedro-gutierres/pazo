@@ -7,7 +7,7 @@ import {
   resolveInformedCharge,
 } from '../../src/payments';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
+import { seedUser, testDb } from '../helpers/fixtures';
 
 function createDb() {
   const db = testDb();
@@ -22,13 +22,7 @@ function createDb() {
 test('Pagamentos (charges): deduplica cobrança informada, vincula contact_id e resolve sem corrida', async () => {
   const db = createDb();
   const d1 = db as unknown as D1Database;
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('t1','dono@pazo.test','h','Dono','user')`,
-      )
-      .run().lastInsertRowid,
-  );
+  const userId = seedUser(db.sqlite, 't1', { email: 'dono@pazo.test', name: 'Dono' });
   const conv = await ensureConversation(d1, 't1', 'whatsapp', '100200300', '5511999990000', 'João');
 
   await recordInformedCharge(d1, {
@@ -93,13 +87,7 @@ test('Pagamentos (charges): grava amount_cents ao confirmar cobrança sem valor 
     .run();
   connectWhatsAppFixture(db.sqlite, 't2', { phone: '100200301' });
   const d1 = db as unknown as D1Database;
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('t2','loja@pazo.test','h','Dono','user')`,
-      )
-      .run().lastInsertRowid,
-  );
+  const userId = seedUser(db.sqlite, 't2', { email: 'loja@pazo.test', name: 'Dono' });
   const conv = await ensureConversation(d1, 't2', 'whatsapp', '100200301', '5511977770000', 'Bia');
 
   await recordInformedCharge(d1, {

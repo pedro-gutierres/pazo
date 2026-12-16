@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createTestBusinessFor, testDefaultPreset } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
 import test from 'node:test';
-import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import {
   finishClaudeExecution,
@@ -31,37 +30,7 @@ import {
   withQualificationEvidence,
 } from '../helpers/rule-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
-
-const immediate = { response_delay_seconds: 0 };
-
-function setup() {
-  const db = testDb();
-  const env: Env = {
-    DB: db as unknown as D1Database,
-    INBOX: { send: async () => {} } as unknown as Queue,
-    META_APP_SECRETS: 'secret',
-    WA_VERIFY_TOKEN: 'verify',
-    ANTHROPIC_API_KEY: 'mock-key',
-    AUTH_SECRET: 'test-auth-secret-fidelity',
-    TOKEN_ENCRYPTION_KEY: 'test-token-key-fidelity',
-    GRAPH_VERSION: 'v26.0',
-    CLAUDE_MODEL: 'mock-model',
-    CLAUDE_EFFORT: 'low',
-  };
-  return { db, env };
-}
-
-async function api(env: Env, url: string, cookie = '', body?: unknown, method?: string) {
-  return worker.fetch(
-    new Request('https://pazo.test' + url, {
-      method: method || (body ? 'POST' : 'GET'),
-      headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    }),
-    env,
-  );
-}
+import { api, immediate, registerAccount, setup } from '../helpers/account-fixtures';
 
 async function createWorkspace(
   env: Env,
@@ -79,23 +48,7 @@ async function createWorkspace(
     }[];
   },
 ) {
-  const email = `${crypto.randomUUID()}@fidelity.test`;
-  const code = await createRegistrationVerification(env.DB, email, env.AUTH_SECRET!);
-  const verify = await api(env, '/api/auth/register/verify', '', { email, code });
-  assert.equal(verify.status, 200);
-  const { verificationToken } = (await verify.json()) as {
-    verificationToken: string;
-  };
-  const register = await api(env, '/api/auth/register', '', {
-    email,
-    password: 'Password123!',
-    confirmPassword: 'Password123!',
-    verificationToken,
-  });
-  assert.equal(register.status, 201);
-  const accountCookie = register.headers.get('set-cookie')!.split(';')[0];
-  const { userSlug } = (await register.json()) as { userSlug: string };
-
+  const { cookie: accountCookie, userSlug } = await registerAccount(env);
   const workspace = await createTestBusinessFor(
     env,
     accountCookie,
@@ -453,7 +406,7 @@ test('Checkout autorizado depois de cinco mil caracteres ainda é enviado inteir
   }
 });
 
-test('1. Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da regra sem trava robótica', async () => {
+test('Saudação simples ("Oi, tudo bem?") passa direto pelo motor no tom da regra sem trava robótica', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -820,7 +773,7 @@ test('Resposta vazia pede reformulação e só anuncia transferência quando a f
   }
 });
 
-test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, preço/cortesia e pagamento antecipado', async () => {
+test('Funil schedule_service misto (pago + gratuito) respeita prioridade, preço/cortesia e pagamento antecipado', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -923,7 +876,7 @@ test('2. Funil schedule_service misto (pago + gratuito) respeita prioridade, pre
   }
 });
 
-test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, mas bloqueia venda e agendamento fora da regra', async () => {
+test('allow_catalog_actions = false permite consultar o catálogo inteiro, mas bloqueia venda e agendamento fora da regra', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -1024,7 +977,7 @@ test('3. allow_catalog_actions = false permite consultar o catálogo inteiro, ma
   }
 });
 
-test('4. allow_catalog_actions = true permite vender e agendar fora da regra com checagem real de agenda e profissional', async () => {
+test('allow_catalog_actions = true permite vender e agendar fora da regra com checagem real de agenda e profissional', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -1159,7 +1112,7 @@ test('4. allow_catalog_actions = true permite vender e agendar fora da regra com
   }
 });
 
-test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consistente no prompt e em consultar_catalogo', () => {
+test('Política de preço (nunca, direto, avaliacao, valor_produto) é consistente no prompt e em consultar_catalogo', () => {
   const cfg: BotConfig = {
     business_name: 'Clínica Preços',
     hours: 'Segunda a sexta, 08h às 18h',
@@ -1264,7 +1217,7 @@ test('5. Política de preço (nunca, direto, avaliacao, valor_produto) é consis
   assert.match(valueLookup.items[0]?.description ?? '', /escova e creme especial/);
 });
 
-test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers, +3h, preferência, room_link e fora do expediente', async () => {
+test('Qualificação e Reunião (qualify_handoff) valida evidências, closers, +3h, preferência, room_link e fora do expediente', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -1477,7 +1430,7 @@ test('6. Qualificação e Reunião (qualify_handoff) valida evidências, closers
   }
 });
 
-test('7. Suporte a cliente existente em funil comercial escala com support=true sem criar lead qualificado nem iniciar venda', async () => {
+test('Suporte a cliente existente em funil comercial escala com support=true sem criar lead qualificado nem iniciar venda', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -1599,7 +1552,7 @@ test('7. Suporte a cliente existente em funil comercial escala com support=true 
   }
 });
 
-test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de catálogo e bloqueios de qualificação', async () => {
+test('Paridade Produção vs. Simulador: mesmas ferramentas, permissões de catálogo e bloqueios de qualificação', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {
@@ -1825,7 +1778,7 @@ test('8. Paridade Produção vs. Simulador: mesmas ferramentas, permissões de c
   assert.equal(countAfterSim, countBeforeSim, 'Simulador nunca grava agendamentos reais no banco');
 });
 
-test('9. Horários livres: produção e simulador consultam a mesma agenda real, mesmo com o negócio cheio', async () => {
+test('Horários livres: produção e simulador consultam a mesma agenda real, mesmo com o negócio cheio', async () => {
   const { db, env } = setup();
   const ws = await createWorkspace(env, db, {
     botConfig: {

@@ -9,7 +9,7 @@ import { ensureConversation } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
+import { seedBusiness, testDb } from '../helpers/fixtures';
 
 // Perguntas ao dono: a IA não sabe algo, pergunta ao dono sem pausar e repassa a resposta. Só caso
 // grave pausa e avisa o dono por e-mail.
@@ -27,19 +27,14 @@ async function createClinic() {
     GRAPH_VERSION: 'v26.0',
     RESEND_API_KEY: 're_test',
   } as Env;
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role,slug) VALUES(?,'ana@sorriso.test','h','Ana','user','ana')`,
-      )
-      .run(TENANT).lastInsertRowid,
-  );
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,slug,preset_id,niche_template,business_profile,owner_user_id)
-       VALUES(?,'Sorriso Claro','sorriso-claro','agenda_services','dentist',?,?)`,
-    )
-    .run(TENANT, JSON.stringify({ business_name: 'Sorriso Claro' }), userId);
+  const userId = seedBusiness(db.sqlite, {
+    id: TENANT,
+    slug: 'sorriso-claro',
+    name: 'Sorriso Claro',
+    preset: 'agenda_services',
+    niche: 'dentist',
+    owner: { email: 'ana@sorriso.test', name: 'Ana', slug: 'ana' },
+  });
   connectWhatsAppFixture(db.sqlite, TENANT, {
     phone: '551199004455',
     diagnosedAt: new Date().toISOString(),

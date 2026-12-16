@@ -16,7 +16,7 @@ import type { Env } from '../../src/shared/types';
 import { businessAttendanceId } from '../../src/shared/vertical-contract';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
+import { seedBusiness, testDb } from '../helpers/fixtures';
 
 // Retorno por serviço: "como foi?" no dia seguinte (modelo), consentimento na conversa e o aviso
 // de retorno no prazo. Tudo fora da janela de 24h vai por modelo.
@@ -35,19 +35,13 @@ async function clinic() {
     TOKEN_ENCRYPTION_KEY: 'token-key-for-return-tests-32-ch',
     GRAPH_VERSION: 'v26.0',
   } as Env;
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,'ana@sorriso.test','h','Ana','user')`,
-      )
-      .run(TENANT).lastInsertRowid,
-  );
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile,owner_user_id,active)
-       VALUES(?,'Sorriso Claro','agenda_services','dentist',?,?,1)`,
-    )
-    .run(TENANT, JSON.stringify({ business_name: 'Sorriso Claro' }), userId);
+  const userId = seedBusiness(db.sqlite, {
+    id: TENANT,
+    name: 'Sorriso Claro',
+    preset: 'agenda_services',
+    niche: 'dentist',
+    owner: { email: 'ana@sorriso.test', name: 'Ana' },
+  });
   connectWhatsAppFixture(db.sqlite, TENANT, {
     phone: '551199004455',
     waba: 'waba-1',

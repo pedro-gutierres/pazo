@@ -4,7 +4,7 @@ import worker from '../../src/index';
 import { createSessionToken, hashPassword } from '../../src/account/auth';
 import type { Env } from '../../src/shared/types';
 import type { MockD1Database } from './d1-mock';
-import { type BusinessFixture, seedBusiness, testDb } from './fixtures';
+import { type BusinessFixture, seedBusiness, seedUser, testDb } from './fixtures';
 
 export const TEST_ORIGIN = 'https://pazo.test';
 
@@ -118,4 +118,72 @@ export async function signedInStore(t: TestContext, business: Partial<BusinessFi
   const env = metaEnv(db);
   const session = await signIn(env, { email: owner.email, password }, 'bela');
   return { db, env, ...session };
+}
+
+/**
+ * Pessoa nova no negócio, já com a sessão aberta. Admin e membro entram pela equipe do dono, no
+ * endereço dela, com acesso só a este negócio.
+ */
+export async function roleSession(
+  db: MockD1Database,
+  env: Env,
+  role: 'owner' | 'admin' | 'member',
+  workspaceId = 'a',
+) {
+  const { sqlite } = db;
+  const email = `${role}-${workspaceId}@pazo.example`;
+  const userId = seedUser(sqlite, workspaceId, { email, name: role });
+  const setOwner = (ownerId: number) =>
+    sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(ownerId, workspaceId);
+  let team: { id: string; slug: string } | undefined;
+  if (role === 'owner') setOwner(userId);
+  else {
+    let ownerId = sqlite.prepare('SELECT owner_user_id FROM tenants WHERE id=?').get(workspaceId)
+      ?.owner_user_id as number | null;
+    if (!ownerId) {
+      ownerId = seedUser(sqlite, workspaceId, { email: `dono-${workspaceId}@pazo.example` });
+      setOwner(ownerId);
+    }
+    sqlite
+      .prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?,?,?,?)')
+      .run(`team-${ownerId}`, ownerId, `Equipe ${workspaceId}`, `equipe-${workspaceId}`);
+    team = sqlite.prepare('SELECT id,slug FROM account_teams WHERE owner_user_id=?').get(ownerId) as {
+      id: string;
+      slug: string;
+    };
+    const memberId = `tm-${team.id}-${userId}`;
+    sqlite
+      .prepare('INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?,?,?,?,0)')
+      .run(memberId, team.id, userId, role);
+    sqlite
+      .prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?,?)')
+      .run(memberId, workspaceId);
+  }
+  const token = await createSessionToken(
+    {
+      userId,
+      tenantId: workspaceId,
+      ...(team ? { teamId: team.id } : {}),
+      email,
+      name: role,
+      role: 'user',
+    },
+    env.AUTH_SECRET!,
+  );
+  const origin = team ? `https://${team.slug}.pazo.dev` : TEST_ORIGIN;
+  return (path: string, method = 'GET', body?: object, idempotencyKey?: string) =>
+    worker.fetch(
+      new Request(origin + path, {
+        method,
+        body: body && JSON.stringify(body),
+        headers: {
+          'X-Requested-With': 'Pazo',
+          cookie: 'auth_session=' + token,
+          'content-type': 'application/json',
+          'X-Workspace-Id': workspaceId,
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
+      }),
+      env,
+    );
 }

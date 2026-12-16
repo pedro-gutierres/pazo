@@ -26,7 +26,7 @@ import { formatBrlCents } from '../../src/shared/orders-contract';
 import type { Env } from '../../src/shared/types';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
+import { seedBusiness, testDb } from '../helpers/fixtures';
 
 const HOUR = 60 * 60 * 1000;
 const TENANT = 'tattoo-1';
@@ -39,19 +39,13 @@ async function createStudio(niche: 'tattoo' | 'service_provider' = 'tattoo') {
     TOKEN_ENCRYPTION_KEY: 'token-key-for-quote-tests-32-chr',
     GRAPH_VERSION: 'v26.0',
   } as Env;
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,'dona@tattoo.test','h','Lia','user')`,
-      )
-      .run(TENANT).lastInsertRowid,
-  );
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile,owner_user_id)
-       VALUES(?,'Tattoo Ink','quotes_services',?,?,?)`,
-    )
-    .run(TENANT, niche, JSON.stringify({ business_name: 'Tattoo Ink' }), userId);
+  const userId = seedBusiness(db.sqlite, {
+    id: TENANT,
+    name: 'Tattoo Ink',
+    preset: 'quotes_services',
+    niche,
+    owner: { email: 'dona@tattoo.test', name: 'Lia' },
+  });
   connectWhatsAppFixture(db.sqlite, TENANT, {
     phone: '551199004455',
     diagnosedAt: new Date().toISOString(),

@@ -45,6 +45,8 @@ export function seedUser(sqlite: DatabaseSync, tenantId: string, user: UserFixtu
 
 export interface BusinessFixture {
   id: string;
+  /** Endereço do negócio; sem ele, vale o id. */
+  slug?: string;
   name?: string;
   preset?: PresetId;
   niche?: string;
@@ -53,7 +55,7 @@ export interface BusinessFixture {
   owner?: UserFixture;
 }
 
-/** Grava o negócio (slug igual ao id), as ferramentas ligadas e o dono. */
+/** Grava o negócio, as ferramentas ligadas e o dono. */
 export function seedBusiness(sqlite: DatabaseSync, business: BusinessFixture): number {
   const { id, name = 'Negócio' } = business;
   sqlite
@@ -61,7 +63,7 @@ export function seedBusiness(sqlite: DatabaseSync, business: BusinessFixture): n
       VALUES(?,?,?,?,?,?)`)
     .run(
       id,
-      id,
+      business.slug ?? id,
       name,
       JSON.stringify(business.profile ?? { business_name: name }),
       business.preset ?? 'agenda_services',

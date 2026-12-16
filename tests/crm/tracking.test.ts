@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import test from 'node:test';
-import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
+import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { periodRange } from '../../src/app/workspace/overview';
 import { aggregateMetrics } from '../../src/app/workspace/overview-repo';
-import worker from '../../src/index';
 import {
   buildMetaPayload,
   processIntegrationDeliveries,
@@ -26,6 +25,7 @@ import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
+import { roleSession } from '../helpers/session-fixtures';
 
 const phoneId = '123456789';
 const phone = '5511999887766';
@@ -106,93 +106,6 @@ test('entregas CAPI sem canal válido falham sem nova tentativa nem alteração 
   assert.equal(requests, 0);
 });
 
-async function login(
-  db: MockD1Database,
-  env: Env,
-  role: 'owner' | 'admin' | 'member',
-  tenant = 'a',
-) {
-  const email = role + tenant + '@example.test';
-  const { last_row_id: userId } = (
-    await db
-      .prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
-    VALUES(?1,?2,'hash',?3,'user')`)
-      .bind(tenant, email, role)
-      .run()
-  ).meta;
-  let teamId: string | undefined;
-  let origin = 'https://pazo.test';
-  if (role === 'owner') {
-    await db.prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1').bind(tenant, userId).run();
-  } else {
-    const ownerRow = await db
-      .prepare('SELECT owner_user_id FROM tenants WHERE id=?1')
-      .bind(tenant)
-      .first<{ owner_user_id: number | null }>();
-    let ownerId = ownerRow?.owner_user_id;
-    if (!ownerId) {
-      ownerId = Number(
-        (
-          await db
-            .prepare(
-              "INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?1,?2,'hash','Owner','user')",
-            )
-            .bind(tenant, `owner-${tenant}@example.test`)
-            .run()
-        ).meta.last_row_id,
-      );
-      await db
-        .prepare('UPDATE tenants SET owner_user_id=?2 WHERE id=?1')
-        .bind(tenant, ownerId)
-        .run();
-    }
-    const slug = `equipe-${tenant}`;
-    teamId = `team-${ownerId}`;
-    await db
-      .prepare(
-        'INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?1,?2,?3,?4)',
-      )
-      .bind(teamId, ownerId, 'Equipe ' + tenant, slug)
-      .run();
-    const existingTeam = await db
-      .prepare('SELECT id, slug FROM account_teams WHERE owner_user_id=?1')
-      .bind(ownerId)
-      .first<{ id: string; slug: string }>();
-    teamId = existingTeam!.id;
-    const memberId = `tm-${teamId}-${userId}`;
-    await db
-      .prepare(
-        'INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?1,?2,?3,?4,0)',
-      )
-      .bind(memberId, teamId, userId, role)
-      .run();
-    await db
-      .prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?1,?2)')
-      .bind(memberId, tenant)
-      .run();
-    origin = `https://${existingTeam!.slug}.pazo.dev`;
-  }
-  const token = await createSessionToken(
-    { userId, tenantId: tenant, ...(teamId ? { teamId } : {}), email, name: role, role: 'user' },
-    env.AUTH_SECRET,
-  );
-  return (path: string, method = 'GET', body?: object, key?: string) =>
-    worker.fetch(
-      new Request(origin + path, {
-        method,
-        body: body && JSON.stringify(body),
-        headers: {
-          'X-Requested-With': 'Pazo',
-          cookie: 'auth_session=' + token,
-          'content-type': 'application/json',
-          'X-Workspace-Id': tenant,
-          ...(key ? { 'Idempotency-Key': key } : {}),
-        },
-      }),
-      env,
-    );
-}
-
 async function inbound(env: Env, messageId: string, fields: Partial<InboundJob> = {}) {
   const job = {
     phoneNumberId: phoneId,
@@ -227,9 +140,9 @@ test('Instagram registra origem e lead uma vez e usa o conjunto de dados da cone
   t.after(() => db.sqlite.close());
   env.META_APP_ID = '12345';
   env.META_APP_SECRETS = 'meta-app-secret-test';
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   seedWorkspace(db, 'b');
-  const otherOwner = await login(db, env, 'owner', 'b');
+  const otherOwner = await roleSession(db, env, 'owner', 'b');
   const profile = '17840000000000111';
   const profileToken = 'ig-token-test';
   const { lastInsertRowid: channelAccountId } = db.sqlite
@@ -616,10 +529,10 @@ test('builds Meta business messaging payloads and falls back when the click is e
 test('workspace API encrypts the own pixel key, enforces roles and records member purchases once per key', async (t) => {
   const { db, env } = setup();
   seedWorkspace(db, 'b');
-  const owner = await login(db, env, 'owner');
-  const member = await login(db, env, 'member');
-  const admin = await login(db, env, 'admin');
-  const outsider = await login(db, env, 'owner', 'b');
+  const owner = await roleSession(db, env, 'owner');
+  const member = await roleSession(db, env, 'member');
+  const admin = await roleSession(db, env, 'admin');
+  const outsider = await roleSession(db, env, 'owner', 'b');
   const pixels: Record<string, string> = { '456': 'test-meta-token', '457': 'other-test-token' };
   const bearer = (pixel: string) => ['Bearer', pixels[pixel]].join(' ');
   const requests: { url: string; init: RequestInit }[] = [];
@@ -778,7 +691,7 @@ test('WhatsApp pede o conjunto de dados da conexão, guarda e pede de novo quand
   env.META_APP_SECRETS = 'meta-app-secret-test';
   env.WA_LAB_TOKEN = 'wa-lab-token';
   env.WA_LAB_PAGE_ID = '424242';
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   const connectionToken = 'wa-connection-token';
   db.sqlite
     .prepare(
@@ -848,7 +761,7 @@ test('WhatsApp sem chave própria usa a chave de laboratório nos avisos, como n
   env.META_APP_SECRETS = 'meta-app-secret-test';
   env.WA_LAB_TOKEN = 'wa-lab-token';
   env.WA_LAB_PAGE_ID = '424242';
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   db.sqlite.exec(
     "UPDATE channel_accounts SET access_token_enc=NULL WHERE tenant_id='a' AND channel='whatsapp'",
   );
@@ -897,8 +810,8 @@ test('WhatsApp sem chave própria usa a chave de laboratório nos avisos, como n
 test('Destino de webhook de outro negócio não pode ser editado, excluído ou testado', async (t) => {
   const { db, env } = setup();
   seedWorkspace(db, 'b');
-  const owner = await login(db, env, 'owner');
-  const other = await login(db, env, 'owner', 'b');
+  const owner = await roleSession(db, env, 'owner');
+  const other = await roleSession(db, env, 'owner', 'b');
   addHook(db);
   const upstream = t.mock.method(globalThis, 'fetch', () => assert.fail('Envio indevido'));
   const response = await owner(events);
@@ -924,7 +837,7 @@ test('Destino de webhook de outro negócio não pode ser editado, excluído ou t
 test('API de webhooks preserva os códigos e status dos erros de destino', async (t) => {
   const { db, env } = setup();
   t.after(() => db.sqlite.close());
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
   const save = (url: string) =>
     owner(hooks, 'POST', { name: 'Saída', url, events: ['conversion.recorded'] });
@@ -1006,7 +919,7 @@ test('blocks private HTTP destinations and inconclusive DNS, and bounds retry an
 test('records only a successful handoff and the first appointment confirmation', async () => {
   const { db, env } = setup();
   addHook(db);
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   const id = await inbound(env, 'handoff');
   const triggerMessageId = Number(db.sqlite.prepare('SELECT id FROM messages').get()?.id);
   const job = {
@@ -1172,7 +1085,7 @@ test('limits a drain to 15 attempts and five connections, and respects all four 
 
 test('rejects the sixth webhook and cancels old work when a configured target changes', async () => {
   const { db, env } = setup();
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   for (let i = 1; i <= 5; i++) {
     assert.equal(
       (
@@ -1241,7 +1154,7 @@ test('rejects the sixth webhook and cancels old work when a configured target ch
 test('Cada conversão e teste usa o número, a chave e o conjunto da conversa, mesmo com duas WABAs', async (t) => {
   const { db, env } = setup();
   t.after(() => db.sqlite.close());
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   db.sqlite
     .prepare("UPDATE channel_accounts SET access_token_enc=? WHERE tenant_id='a'")
     .run(await encryptTenantTokenForEnv('token-A', env));

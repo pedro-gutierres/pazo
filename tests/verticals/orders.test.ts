@@ -21,25 +21,20 @@ import { resolveInformedCharge } from '../../src/payments';
 import type { OnlinePaymentPort } from '../../src/shared/online-payment-contract';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
+import { seedBusiness, testDb } from '../helpers/fixtures';
 
 async function createPizzeriaFixture() {
   const db = testDb();
   const d1 = db as unknown as D1Database;
 
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('pizza-1','dono@pizzaria.test','h','Carlos','user')`,
-      )
-      .run().lastInsertRowid,
-  );
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile,owner_user_id)
-       VALUES('pizza-1','Pizzaria Bella','orders_menu','pizzeria',?,?)`,
-    )
-    .run(JSON.stringify({ business_name: 'Pizzaria Bella', address: 'Rua Central, 10' }), userId);
+  const userId = seedBusiness(db.sqlite, {
+    id: 'pizza-1',
+    name: 'Pizzaria Bella',
+    preset: 'orders_menu',
+    niche: 'pizzeria',
+    profile: { business_name: 'Pizzaria Bella', address: 'Rua Central, 10' },
+    owner: { email: 'dono@pizzaria.test', name: 'Carlos' },
+  });
   db.sqlite
     .prepare(
       `INSERT INTO business_people(tenant_id,name,user_id,active) VALUES('pizza-1','Carlos',?,1)`,

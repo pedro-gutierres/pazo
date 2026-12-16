@@ -8,7 +8,7 @@ import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-import { testDb } from '../helpers/fixtures';
+import { seedUser, testDb } from '../helpers/fixtures';
 
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
 const config = {
@@ -46,13 +46,7 @@ async function setup() {
   db.sqlite.prepare(`INSERT INTO business_addons(tenant_id,addon) VALUES('t','crm')`).run();
   seedCatalogFixture(db.sqlite, 't', catalog);
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES('t','dona@pazo.example','hash','Dona','user')`,
-      )
-      .run().lastInsertRowid,
-  );
+  const userId = seedUser(db.sqlite, 't', { email: 'dona@pazo.example', name: 'Dona' });
   db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId, 't');
   const professional = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bia', active: 1 });
   const token = await createSessionToken(

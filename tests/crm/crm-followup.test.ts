@@ -1,8 +1,7 @@
 import { handoffRule, seedRule } from '../helpers/rule-fixtures';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker from '../../src/index';
-import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
+import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import {
   freeTextWindow,
   metaDay,
@@ -31,6 +30,7 @@ import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catal
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
 import { testDb } from '../helpers/fixtures';
+import { roleSession } from '../helpers/session-fixtures';
 
 const crm = '/api/workspace/crm';
 const follow = '/api/workspace/followup';
@@ -83,70 +83,6 @@ async function tenant(db: MockD1Database, env: Env, id = 'a', tracking = true) {
   });
   await seedRule(env.DB, id, handoffRule);
   seedChannelSettingsFixture(db.sqlite, id, 'whatsapp', { rule_id: id + '-qualify_handoff' });
-}
-
-async function login(db: MockD1Database, env: Env, role: 'owner' | 'member', workspace = 'a') {
-  const email = role + workspace + '@pazo.example';
-  const userId = Number(
-    db.sqlite
-      .prepare(`INSERT INTO users(tenant_id,email,password_hash,name,role)
-    VALUES(?,?,'hash',?,'user')`)
-      .run(workspace, email, role).lastInsertRowid,
-  );
-  let teamId: string | undefined;
-  let origin = 'https://pazo.test';
-  if (role === 'owner') {
-    db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(userId, workspace);
-  } else {
-    let ownerId = (
-      db.sqlite.prepare('SELECT owner_user_id FROM tenants WHERE id=?').get(workspace) as any
-    )?.owner_user_id;
-    if (!ownerId) {
-      ownerId = Number(
-        db.sqlite
-          .prepare(
-            `INSERT INTO users(tenant_id,email,password_hash,name,role) VALUES(?,?,'hash','Owner','user')`,
-          )
-          .run(workspace, `owner-${workspace}@pazo.example`).lastInsertRowid,
-      );
-      db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(ownerId, workspace);
-    }
-    const slug = `equipe-${workspace}`;
-    db.sqlite
-      .prepare('INSERT OR IGNORE INTO account_teams(id,owner_user_id,name,slug) VALUES(?,?,?,?)')
-      .run(`team-${ownerId}`, ownerId, 'Equipe ' + workspace, slug);
-    const team = db.sqlite
-      .prepare('SELECT id, slug FROM account_teams WHERE owner_user_id=?')
-      .get(ownerId) as { id: string; slug: string };
-    teamId = team.id;
-    const memberId = `tm-${teamId}-${userId}`;
-    db.sqlite
-      .prepare('INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES(?,?,?,?,0)')
-      .run(memberId, teamId, userId, role);
-    db.sqlite
-      .prepare('INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES(?,?)')
-      .run(memberId, workspace);
-    origin = `https://${team.slug}.pazo.dev`;
-  }
-  const token = await createSessionToken(
-    { userId, tenantId: workspace, ...(teamId ? { teamId } : {}), email, name: role, role: 'user' },
-    env.AUTH_SECRET,
-  );
-  return (path: string, method = 'GET', body?: object, key?: string) =>
-    worker.fetch(
-      new Request(origin + path, {
-        method,
-        body: body ? JSON.stringify(body) : undefined,
-        headers: {
-          'X-Requested-With': 'Pazo',
-          cookie: 'auth_session=' + token,
-          'Content-Type': 'application/json',
-          'X-Workspace-Id': workspace,
-          ...(key ? { 'Idempotency-Key': key } : {}),
-        },
-      }),
-      env,
-    );
 }
 
 async function inbound(env: Env, id: string, fields: Partial<InboundJob> = {}, eligible = true) {
@@ -204,7 +140,7 @@ async function consentAndDraft(
   messageId = 'inbound',
   steps: object[] = [textStep],
 ) {
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   const config = await owner(follow + '/config', 'PUT', { steps });
   assert.equal(config.status, 200, await config.clone().text());
   return scheduleForNumber(db, env, owner, phone, messageId);
@@ -284,9 +220,9 @@ test('members can move cards and register sales with tracking disabled, while st
   const { db, env } = setup();
   await tenant(db, env, 'a', false);
   await tenant(db, env, 'b');
-  const owner = await login(db, env, 'owner');
-  const member = await login(db, env, 'member');
-  const other = await login(db, env, 'owner', 'b');
+  const owner = await roleSession(db, env, 'owner');
+  const member = await roleSession(db, env, 'member');
+  const other = await roleSession(db, env, 'owner', 'b');
   const { conversationId } = await inbound(env, 'deal');
   const path = conversations + '/' + conversationId;
   const pipeline = await member(crm + '/pipeline');
@@ -434,8 +370,8 @@ test('Follow-up rejeita estágios e passos de outro negócio ao salvar a sequên
   const { db, env } = setup();
   await tenant(db, env);
   await tenant(db, env, 'b');
-  const owner = await login(db, env, 'owner');
-  const other = await login(db, env, 'owner', 'b');
+  const owner = await roleSession(db, env, 'owner');
+  const other = await roleSession(db, env, 'owner', 'b');
   const route = follow + '/config';
   const saved = await owner(route, 'PUT', { steps: [textStep] });
   assert.equal(saved.status, 200);
@@ -464,7 +400,7 @@ test('A listagem de envios de Follow-up traz apenas os envios do negócio autent
   const { db, env } = setup();
   await tenant(db, env);
   await tenant(db, env, 'b');
-  const other = await login(db, env, 'owner', 'b');
+  const other = await roleSession(db, env, 'owner', 'b');
   const draft = await consentAndDraft(db, env);
   const route = follow + '/jobs';
   const own = await draft.owner(route);
@@ -782,7 +718,7 @@ test('pausing operational mode cancels the cycle and reactivating does not reins
 test('an appointment promotes an open opportunity and reopens a lost one as a new cycle', async () => {
   const { db, env } = setup();
   await tenant(db, env);
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   const incoming = await inbound(env, 'book');
   const id = incoming.conversationId;
   const path = conversations + '/' + id + '/crm';
@@ -823,7 +759,7 @@ test('an appointment promotes an open opportunity and reopens a lost one as a ne
 test('one Kanban purchase creates one CAPI and webhook delivery and is idempotent', async () => {
   const { db, env } = setup();
   await tenant(db, env);
-  const member = await login(db, env, 'member');
+  const member = await roleSession(db, env, 'member');
   const secret = await encryptTenantTokenForEnv('meta-token', env);
   db.sqlite
     .prepare(`INSERT OR REPLACE INTO workspace_tracking_configs(tenant_id,meta_custom_dataset_id,meta_custom_token_enc)
@@ -899,7 +835,7 @@ test('only contextual copy consumes a response allowance and it is reused after 
 test('Kanban pages one column independently and keeps totals for all matching cards', async () => {
   const { db, env } = setup();
   await tenant(db, env);
-  const owner = await login(db, env, 'owner');
+  const owner = await roleSession(db, env, 'owner');
   for (let i = 0; i < 24; i++)
     await inbound(env, 'card-' + i, { from: '55119100' + String(i).padStart(5, '0') }, false);
   const response = await owner(crm + '/pipeline?view=kanban');
@@ -1019,7 +955,7 @@ test('Mesmo nome de modelo em duas WABAs carrega e salva o destino escolhido', a
   const id = Number(
     db.sqlite.prepare("SELECT id FROM channel_accounts WHERE external_account_id='1103'").get()?.id,
   );
-  const api = await login(db, env, 'owner');
+  const api = await roleSession(db, env, 'owner');
   const queried: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     const [, destination, endpoint] = new URL(url).pathname.split('/').slice(1);
