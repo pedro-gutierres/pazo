@@ -84,9 +84,13 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   escolhida, a Agenda usa o WhatsApp apenas quando há um único número conectado.
   Sem conversa, ela guarda a conta em `manual_channel_account_id` e seu canal em
   `origin_channel`. Uma reserva sem vínculo guarda `origin_channel` nulo.
+  No envio, uma reserva com telefone e sem vínculo passa ao único WhatsApp conectado.
+  Se o número de origem foi desconectado, o único WhatsApp conectado assume o envio e a
+  resposta do cliente, sem mudar a conversa de origem; com dois ou mais, nada sai.
   A conversa usada para enviar a pergunta pós-atendimento fica vinculada ao retorno
   para receber o consentimento e enviar o lembrete. Se o contato recusar novas
-  mensagens, a Agenda confere essa escolha na mesma conta antes de enviar.
+  mensagens, a Agenda confere essa escolha na mesma conta antes de enviar e, na troca
+  de número, também nas anteriores.
   Antes do envio, a Agenda reserva a tarefa para aquele horário em `confirmation_claim`,
   `checkin_claim` ou `reminder_claim`. Em falha após a reserva, conferir a entrega antes
   de qualquer reenvio. Uma resposta incerta do provedor não dispara nova tentativa automática.

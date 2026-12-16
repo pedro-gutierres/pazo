@@ -1,11 +1,22 @@
-/** Uma conversa sempre define a origem. Sem conversa, só o número vinculado à reserva pode enviar. */
+/** Número em que a reserva nasceu: o da conversa de origem ou, sem conversa, o vinculado a ela. */
+const originAccount = `COALESCE((SELECT oc.channel_account_id FROM conversations oc
+ WHERE oc.id=a.origin_conversation_id AND oc.tenant_id=a.tenant_id),a.manual_channel_account_id)`;
+
+/**
+ * Troca de número: com o de origem desconectado, o único WhatsApp conectado assume a reserva.
+ * Nulo quando o de origem segue conectado ou quando há dois ou mais para escolher.
+ */
+export const replacementAccount = `(SELECT max(wa.account_id) FROM whatsapp_accounts wa
+ WHERE wa.tenant_id=a.tenant_id AND EXISTS(SELECT 1 FROM channel_accounts old
+ WHERE old.id=${originAccount} AND old.tenant_id=a.tenant_id AND old.channel='whatsapp'
+ AND old.status='disconnected') HAVING count(*)=1)`;
+
 export const deliveryJoins = `JOIN tenants t ON t.id=a.tenant_id
  LEFT JOIN conversations c ON c.id=a.origin_conversation_id AND c.tenant_id=a.tenant_id AND c.channel=a.origin_channel
  LEFT JOIN contacts ct_appt ON ct_appt.id=a.contact_id AND ct_appt.tenant_id=a.tenant_id
  LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=a.tenant_id
  LEFT JOIN whatsapp_accounts w ON w.tenant_id=a.tenant_id AND a.origin_channel='whatsapp'
- AND w.account_id=CASE WHEN a.origin_conversation_id IS NOT NULL THEN c.channel_account_id
- ELSE a.manual_channel_account_id END`;
+ AND w.account_id=COALESCE(${replacementAccount},${originAccount})`;
 
 /**
  * Reserva manual sem número definido (feita antes de conectar o WhatsApp, por exemplo) passa a ser do
@@ -30,19 +41,27 @@ export async function linkUnassignedAppointments(
     .run();
 }
 
+// No número que assumiu a reserva vale o telefone: o identificador da Meta é de cada conta.
 export const deliveryFields = `a.id AS appointment_key,a.scheduled_at AS appointment_time,
  w.account_id,w.generation,w.ai_version,w.phone_number_id,w.waba_id,w.access_token_enc,
- w.phone_number_id AS origin_account_id,c.external_contact_id AS origin_contact_id,
- COALESCE(ct.whatsapp_bsuid,ct.phone,ct_appt.whatsapp_bsuid,ct_appt.phone) AS origin_recipient`;
+ w.phone_number_id AS origin_account_id,
+ CASE WHEN w.account_id=${originAccount} THEN c.external_contact_id
+ ELSE COALESCE(ct.phone,ct_appt.phone) END AS origin_contact_id,
+ CASE WHEN w.account_id=${originAccount}
+ THEN COALESCE(ct.whatsapp_bsuid,ct.phone,ct_appt.whatsapp_bsuid,ct_appt.phone)
+ ELSE COALESCE(ct.phone,ct_appt.phone) END AS origin_recipient`;
 
+/** Conversa em que o cliente aceitou o retorno: a do número que envia ou, na troca, a de um anterior. */
 export const returnConversationMatch = `rc.id=r.conversation_id AND rc.tenant_id=r.tenant_id
- AND rc.channel=a.origin_channel AND rc.channel_account_id=w.account_id`;
+ AND rc.channel=a.origin_channel AND (rc.channel_account_id=w.account_id
+ OR w.account_id=${replacementAccount})`;
 
-export const checkinOptedOut = `(COALESCE(c.followup_opt_out,0)=1 OR (
- a.origin_conversation_id IS NULL AND EXISTS(SELECT 1 FROM conversations mc
- WHERE mc.tenant_id=a.tenant_id AND mc.channel=a.origin_channel AND mc.channel_account_id=w.account_id
+/** O cliente pediu para não receber mensagens, no número que envia ou, na troca, em qualquer anterior. */
+export const deliveryOptedOut = `(COALESCE(c.followup_opt_out,0)=1 OR EXISTS(SELECT 1 FROM conversations mc
+ WHERE mc.tenant_id=a.tenant_id AND mc.channel=a.origin_channel
+ AND (mc.channel_account_id=w.account_id OR w.account_id=${replacementAccount})
  AND (mc.contact_id=a.contact_id OR mc.external_contact_id=COALESCE(ct_appt.phone,a.contact_phone))
- AND mc.followup_opt_out=1)))`;
+ AND mc.followup_opt_out=1))`;
 
 export interface AgendaDestination {
   appointment_key: number;
@@ -62,9 +81,9 @@ export async function claimAgendaDelivery(
   const valid =
     kind === 'confirmation'
       ? `a.status='scheduled' AND coalesce((SELECT confirm_eve FROM agenda_config WHERE tenant_id=a.tenant_id),1)=1`
-      : `a.status='completed' AND ${
+      : `a.status='completed' AND NOT ${deliveryOptedOut} AND ${
           kind === 'checkin'
-            ? `NOT ${checkinOptedOut} AND NOT EXISTS(SELECT 1 FROM agenda_returns r WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id)`
+            ? `NOT EXISTS(SELECT 1 FROM agenda_returns r WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id)`
             : `EXISTS(SELECT 1 FROM agenda_returns r JOIN conversations rc ON ${returnConversationMatch}
  WHERE r.tenant_id=a.tenant_id AND r.appointment_id=a.id AND r.status='consented' AND rc.followup_opt_out=0
  AND NOT EXISTS(SELECT 1 FROM appointments f WHERE f.tenant_id=r.tenant_id AND f.service_id=r.service_id

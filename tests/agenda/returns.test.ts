@@ -503,7 +503,8 @@ test('Confirmação concorrente usa a origem ou o número manual e ignora reserv
   sql.prepare('UPDATE appointments SET confirmation_claim=NULL WHERE id=?').run(manual);
   sql.prepare("UPDATE appointments SET status='canceled' WHERE id=?").run(ambiguous);
   await runDayBeforeConfirmations(env, always, TENANT);
-  assert.equal(network.sent.length, 2);
+  assert.equal(network.sent.length, 3);
+  assert.equal(network.senders.at(-1), '551199004455', 'O único número que ficou assume.');
 });
 
 test('Retorno concorrente usa a conversa original e aguarda consentimento', async (t) => {

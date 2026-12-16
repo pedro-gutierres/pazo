@@ -1,7 +1,7 @@
 import {
-  checkinOptedOut,
   deliveryJoins,
   deliveryFields as destinationFields,
+  deliveryOptedOut,
   returnConversationMatch,
   type AgendaDestination,
 } from './agenda-delivery-repo';
@@ -73,7 +73,7 @@ export async function listReturnCandidates(
     .prepare(
       `SELECT a.id, a.status, a.scheduled_at, a.service_id, a.service_name, a.contact_id,
          a.origin_conversation_id, d.return_after_days,
-         ${checkinOptedOut} AS opted_out, ${deliveryFields}
+         ${deliveryOptedOut} AS opted_out, ${deliveryFields}
        FROM appointments a
        INNER JOIN agenda_service_details d ON d.tenant_id = a.tenant_id AND d.item_id = a.service_id
        ${deliveryJoins}
@@ -169,7 +169,7 @@ export async function listDueReturns(
   // LIMIT: página do cron; quem chama pede a próxima a partir do último id.
   const { results } = await db
     .prepare(
-      `SELECT r.id, r.service_name, COALESCE(rc.followup_opt_out,0) AS opted_out, ${deliveryFields},
+      `SELECT r.id, r.service_name, (COALESCE(rc.followup_opt_out,0)=1 OR ${deliveryOptedOut}) AS opted_out, ${deliveryFields},
          EXISTS (SELECT 1 FROM appointments f
            WHERE f.tenant_id = r.tenant_id AND f.service_id = r.service_id
              AND f.status IN ('awaiting_payment','scheduled','confirmed')

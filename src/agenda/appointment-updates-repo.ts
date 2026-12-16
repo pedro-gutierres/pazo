@@ -8,6 +8,7 @@ import {
 import { appointmentEnd } from '../shared/dates';
 import { settledAppointmentStatusesSql } from './attendance-sql';
 import { whatsappConversation } from '../channels';
+import { replacementAccount } from './agenda-delivery-repo';
 
 export async function updateAppointmentDetails(
   db: D1Database,
@@ -138,7 +139,8 @@ export async function confirmUpcomingAppointmentForContact(
           AND ((c.channel='instagram' AND a.origin_conversation_id=c.id)
             OR (c.channel='whatsapp' AND (a.contact_phone=?2 OR a.contact_id=c.contact_id)
               AND (a.origin_conversation_id=c.id
-                OR (a.origin_conversation_id IS NULL AND a.manual_channel_account_id=c.channel_account_id)))))
+                OR (a.origin_conversation_id IS NULL AND a.manual_channel_account_id=c.channel_account_id)
+                OR c.channel_account_id=${replacementAccount}))))
         AND status='scheduled' AND (?7='instagram' OR date(scheduled_at)=date('now','-3 hours','+1 day'))
         AND (?7='whatsapp' OR scheduled_at>=datetime('now','-3 hours'))
         ORDER BY scheduled_at,id LIMIT 1)
@@ -161,9 +163,10 @@ export async function confirmUpcomingAppointmentForContact(
   const origin = await whatsappConversation(db, tenantId, contactPhone, phoneNumberId);
   const row = await db
     .prepare(
-      `SELECT id FROM appointments
+      `SELECT a.id FROM appointments a
        WHERE tenant_id=?1 AND contact_phone=?2 AND origin_channel='whatsapp' AND status='scheduled'
-         AND (origin_conversation_id=?3 OR (origin_conversation_id IS NULL AND manual_channel_account_id=?4))
+         AND (origin_conversation_id=?3 OR (origin_conversation_id IS NULL AND manual_channel_account_id=?4)
+           OR ?4=${replacementAccount})
        ORDER BY scheduled_at ASC LIMIT 1`,
     )
     .bind(tenantId, contactPhone, origin.conversationId, origin.accountId)
