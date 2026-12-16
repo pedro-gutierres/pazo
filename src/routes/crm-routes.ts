@@ -1,16 +1,15 @@
 import { requireWorkspaceAuth, requireWorkspaceManager, assertModuleEnabled } from './route-auth';
 import type { DispatchContext } from './dispatcher';
 import {
-  conversationCrmBody,
+  conversationCrmRoutes,
   conversionKey,
-  crmStagesBody,
-  followupConfigBody,
+  crmRoutes,
+  followupRoutes,
   FollowupProviderError,
   getCrmPipeline,
   getFollowupConfig,
   getFollowupJobs,
   listFollowupTemplates,
-  lostReasonsBody,
   saveCrmLostReasons,
   saveCrmStages,
   saveFollowupConfig,
@@ -18,12 +17,16 @@ import {
   type Actor,
 } from '../crm';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
-
-const crmBodyLimit = 32 * 1024;
-const followupBodyLimit = 64 * 1024;
+import {
+  matchRoute,
+  readRouteBody,
+  readRouteQuery,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
 
 function failure(error: unknown) {
   if (error instanceof AppError) throw error;
@@ -51,73 +54,50 @@ function disabled() {
 }
 
 export async function workspaceCrmRoutes({ request, env, url, portal }: DispatchContext) {
-  const path = url.pathname;
-  const crm = [
-    '/api/workspace/crm/pipeline',
-    '/api/workspace/crm/stages',
-    '/api/workspace/crm/lost-reasons',
-  ];
-  const followup = [
-    '/api/workspace/followup/config',
-    '/api/workspace/followup/templates',
-    '/api/workspace/followup/jobs',
-  ];
-  const isCrm = crm.includes(path);
-  if (!isCrm && !followup.includes(path)) return null;
+  const unmatched = unmatchedRoute([crmRoutes, followupRoutes], request, url);
+  if (unmatched) return unmatched;
+  const pipeline = matchRoute(crmRoutes.pipeline, request, url);
   const {
     tenant,
     access: { modules },
-  } =
-    path === crm[0] && request.method === 'GET'
-      ? await requireWorkspaceAuth(request, env, portal)
-      : await requireWorkspaceManager(request, env, portal);
+  } = pipeline
+    ? await requireWorkspaceAuth(request, env, portal)
+    : await requireWorkspaceManager(request, env, portal);
+  const isCrm = Object.values(crmRoutes).some((route) => matchRoute(route, request, url));
   assertModuleEnabled(isCrm ? modules.crm : modules.followup, 'Módulo desativado.');
   try {
-    if (path === crm[0] && request.method === 'GET') {
-      return jsonResponse(
-        await getCrmPipeline(env.DB, tenant.id, url.searchParams, modules.tracking),
+    if (pipeline) {
+      const query = readRouteQuery(crmRoutes.pipeline, url);
+      return routeResponse(
+        crmRoutes.pipeline,
+        await getCrmPipeline(env.DB, tenant.id, query, modules.tracking),
       );
     }
-    if (path === crm[1] && request.method === 'PUT') {
-      return jsonResponse(
-        await saveCrmStages(
-          env.DB,
-          tenant.id,
-          await readJsonBody(request, crmStagesBody, crmBodyLimit),
-        ),
+    if (matchRoute(crmRoutes.saveStages, request, url)) {
+      const body = await readRouteBody(crmRoutes.saveStages, request);
+      return routeResponse(crmRoutes.saveStages, await saveCrmStages(env.DB, tenant.id, body));
+    }
+    if (matchRoute(crmRoutes.saveLostReasons, request, url)) {
+      const body = await readRouteBody(crmRoutes.saveLostReasons, request);
+      return routeResponse(
+        crmRoutes.saveLostReasons,
+        await saveCrmLostReasons(env.DB, tenant.id, body),
       );
     }
-    if (path === crm[2] && request.method === 'PUT') {
-      return jsonResponse(
-        await saveCrmLostReasons(
-          env.DB,
-          tenant.id,
-          await readJsonBody(request, lostReasonsBody, crmBodyLimit),
-        ),
+    if (matchRoute(followupRoutes.config, request, url))
+      return routeResponse(followupRoutes.config, await getFollowupConfig(env.DB, tenant.id));
+    if (matchRoute(followupRoutes.saveConfig, request, url)) {
+      const body = await readRouteBody(followupRoutes.saveConfig, request);
+      return routeResponse(followupRoutes.saveConfig, await saveFollowupConfig(env, tenant, body));
+    }
+    if (matchRoute(followupRoutes.templates, request, url)) {
+      const { channelAccountId } = readRouteQuery(followupRoutes.templates, url);
+      return routeResponse(
+        followupRoutes.templates,
+        await listFollowupTemplates(env, tenant, channelAccountId),
       );
     }
-    if (path === followup[0] && request.method === 'GET') {
-      return jsonResponse(await getFollowupConfig(env.DB, tenant.id));
-    }
-    if (path === followup[0] && request.method === 'PUT') {
-      return jsonResponse(
-        await saveFollowupConfig(
-          env,
-          tenant,
-          await readJsonBody(request, followupConfigBody, followupBodyLimit),
-        ),
-      );
-    }
-    if (path === followup[1] && request.method === 'GET') {
-      const rawAccountId = url.searchParams.get('channelAccountId');
-      const channelAccountId =
-        rawAccountId && /^\d+$/.test(rawAccountId) ? Number(rawAccountId) : undefined;
-      return jsonResponse(await listFollowupTemplates(env, tenant, channelAccountId));
-    }
-    if (path === followup[2] && request.method === 'GET') {
-      return jsonResponse(await getFollowupJobs(env.DB, tenant.id));
-    }
-    return jsonResponse({ error: 'Método inválido.' }, 405);
+    return routeResponse(followupRoutes.jobs, await getFollowupJobs(env.DB, tenant.id));
   } catch (error) {
     return failure(error);
   }
@@ -135,8 +115,9 @@ export async function patchConversationCrm(
 ) {
   if (!modules.crm && !modules.followup) return disabled();
   try {
-    const body = await readJsonBody(request, conversationCrmBody, crmBodyLimit);
-    return jsonResponse(
+    const body = await readRouteBody(conversationCrmRoutes.update, request);
+    return routeResponse(
+      conversationCrmRoutes.update,
       await updateConversationCrm(
         env,
         tenantId,

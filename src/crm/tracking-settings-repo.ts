@@ -1,5 +1,9 @@
 import { splitTotal, totalColumn } from '../shared/list-total';
-import type { WorkspaceTrackingConfig, WorkspaceWebhook } from './tracking-contract';
+import type {
+  IntegrationDelivery,
+  WorkspaceTrackingConfig,
+  WorkspaceWebhook,
+} from './tracking-contract';
 
 /** Preferências comuns e controles das conexões do painel. */
 export type TrackingConfigColumn =
@@ -247,7 +251,7 @@ export async function recentIntegrationDeliveries(db: D1Database, tenantId: stri
       WHERE tenant_id=?1 ORDER BY created_at DESC,id DESC LIMIT 30`,
     )
     .bind(tenantId)
-    .all<Record<string, unknown> & { total: number }>();
+    .all<IntegrationDelivery & { total: number }>();
   const { items, total } = splitTotal(results);
   return { deliveries: items, total };
 }
@@ -258,7 +262,7 @@ export function integrationDelivery(db: D1Database, tenantId: string, id: string
       'SELECT ' + deliveryFields + ' FROM integration_deliveries WHERE id=?1 AND tenant_id=?2',
     )
     .bind(id, tenantId)
-    .first<{ status: string }>();
+    .first<IntegrationDelivery>();
 }
 
 export interface TestDelivery {

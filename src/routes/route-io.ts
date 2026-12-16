@@ -71,18 +71,22 @@ export function routeResponse<R extends ApiRoute>(
   return jsonResponse(data, status, headers);
 }
 
+type RouteGroup = Record<string, ApiRoute>;
+
 /**
  * Pedido fora das rotas do grupo: 405 quando o endereço existe com outro método, 404 quando não
- * existe. Devolve `null` quando alguma rota atende.
+ * existe. Devolve `null` quando alguma rota atende. Passe vários grupos como lista: juntá-los num
+ * objeto só esconderia rotas com o mesmo nome.
  */
 export function unmatchedRoute(
-  routes: Record<string, ApiRoute>,
+  routes: RouteGroup | RouteGroup[],
   request: Request,
   url: URL,
 ): Response | null {
-  const sameAddress = Object.values(routes).filter((route) =>
-    matchRoutePath(route.path, url.pathname),
-  );
+  const sameAddress = [routes]
+    .flat()
+    .flatMap((group) => Object.values(group))
+    .filter((route) => matchRoutePath(route.path, url.pathname));
   if (sameAddress.some((route) => route.method === request.method)) return null;
   return sameAddress.length
     ? jsonResponse({ error: 'Método não permitido.' }, 405)

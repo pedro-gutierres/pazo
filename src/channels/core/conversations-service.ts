@@ -25,6 +25,12 @@ import {
   type ChannelConversation,
 } from './channel-conversations-repo';
 import type { SupportedChannel } from '../../shared/types';
+import type {
+  ChannelSyncState,
+  ConversationMessagesPage,
+  ConversationSummary,
+  ManualSendResult,
+} from './conversation-contract';
 import { sendChannelText } from './conversations';
 
 export interface ChannelConversationAccess {
@@ -45,11 +51,11 @@ export async function getChannelSyncPayload(
   channel: SupportedChannel,
   params: {
     activeId?: string;
-    lastId: string | null;
-    activeMsgId: string | null;
+    lastId?: string;
+    activeMsgId?: string;
     channelAccountId?: number;
   },
-) {
+): Promise<ChannelSyncState | null> {
   const [result, replyStates] = await Promise.all([
     channelSyncState(db, tenantId, channel, params.activeId, params.channelAccountId),
     channelReplyStates(db, tenantId, channel, params.channelAccountId),
@@ -130,10 +136,12 @@ export async function listConversationsPage(
   tenantId: string,
   channel: SupportedChannel,
   includeTracking: boolean | undefined,
-  params: { rawCursor: string | null; query: string; channelAccountId?: number },
-) {
+  params: { rawCursor?: string; query: string; channelAccountId?: number },
+): Promise<
+  ConversationServiceResult<{ conversations: ConversationSummary[]; next_cursor: string | null }>
+> {
   let cursor: [number, number, string] | undefined;
-  if (params.rawCursor !== null) {
+  if (params.rawCursor !== undefined) {
     try {
       if (params.rawCursor.length > 256) throw new Error();
       const value = JSON.parse(params.rawCursor);
@@ -148,7 +156,7 @@ export async function listConversationsPage(
         throw new Error();
       cursor = value as [number, number, string];
     } catch {
-      return { ok: false as const, status: 400, error: 'Página de conversas inválida.' };
+      return { ok: false, status: 400, error: 'Página de conversas inválida.' };
     }
   }
   const rows = await listChannelConversations(db, tenantId, channel, includeTracking, {
@@ -158,7 +166,7 @@ export async function listConversationsPage(
   });
   const boundary = rows[49];
   return {
-    ok: true as const,
+    ok: true,
     data: {
       conversations: rows.slice(0, 50).map(({ sort_time, sort_id, ...row }) => row),
       next_cursor:
@@ -175,7 +183,7 @@ export async function getChannelConversationSummary(
   channel: SupportedChannel,
   conversationId: string,
   includeTracking: boolean | undefined,
-) {
+): Promise<{ conversation: ConversationSummary } | null> {
   const [row] = await listChannelConversations(db, tenantId, channel, includeTracking, {
     id: conversationId,
   });
@@ -189,19 +197,19 @@ export async function getConversationMessagesPayload(
   tenantId: string,
   channel: SupportedChannel,
   conversationId: string,
-  rawBefore: string | null,
+  rawBefore: string | undefined,
   access?: ChannelConversationAccess,
-) {
-  const before = rawBefore === null ? undefined : Number(rawBefore);
+): Promise<ConversationServiceResult<ConversationMessagesPage>> {
+  const before = rawBefore === undefined ? undefined : Number(rawBefore);
   if (
     before !== undefined &&
     (channel !== 'whatsapp' || !Number.isSafeInteger(before) || before < 1)
   ) {
-    return { ok: false as const, status: 400, error: 'Página de mensagens inválida.' };
+    return { ok: false, status: 400, error: 'Página de mensagens inválida.' };
   }
   const result = await channelMessages(db, tenantId, channel, conversationId, before);
-  if (!result) return { ok: true as const, data: null };
-  if (before !== undefined) return { ok: true as const, data: result };
+  if (!result) return { ok: false, status: 404, error: 'Conversa não encontrada.' };
+  if (before !== undefined) return { ok: true, data: result };
   const [tracking, crm, qualification] = await Promise.all([
     access && (access.tracking || access.crm)
       ? conversationTracking(db, tenantId, conversationId, access.tracking)
@@ -214,7 +222,7 @@ export async function getConversationMessagesPayload(
       : null,
     conversationQualification(db, tenantId, conversationId, channel),
   ]);
-  return { ok: true as const, data: { ...result, ...tracking, ...crm, qualification } };
+  return { ok: true, data: { ...result, ...tracking, ...crm, qualification } };
 }
 
 export async function getConversationSyncPayload(
@@ -224,6 +232,7 @@ export async function getConversationSyncPayload(
   conversation: ChannelConversation,
 ) {
   const result = await channelSyncState(db, tenantId, channel, conversation.id);
+  if (!result) return null;
   return {
     ...result,
     ai_paused: conversation.ai_paused,
@@ -261,7 +270,7 @@ export async function setConversationAiPauseState(
 ) {
   await setChannelAiPaused(db, tenantId, channel, conversation.id, paused);
   return {
-    success: true,
+    success: true as const,
     ai_paused: paused,
     handoff_reason: paused ? conversation.handoff_reason : null,
     handoff_at: paused ? conversation.handoff_at : null,
@@ -273,7 +282,7 @@ async function runInstagramConversationSend(
   tenantId: string,
   conversation: ChannelConversation,
   resolveInput: () => Promise<ConversationServiceResult<string | File>>,
-): Promise<ConversationServiceResult<unknown>> {
+): Promise<ConversationServiceResult<ManualSendResult>> {
   try {
     const parsed = await resolveInput();
     if (!parsed.ok) return parsed;
@@ -305,7 +314,7 @@ export function sendInstagramConversationMedia(
   conversation: ChannelConversation,
   contentType: string,
   body: ReadableStream<Uint8Array> | null,
-): Promise<ConversationServiceResult<unknown>> {
+): Promise<ConversationServiceResult<ManualSendResult>> {
   return runInstagramConversationSend(env, tenantId, conversation, async () => {
     const bytes = await readBounded(body, instagramMediaLimit('audio') + 64 * 1024);
     const form = await parseMultipartBytes(bytes, contentType);
@@ -322,7 +331,7 @@ export function sendInstagramConversationText(
   tenantId: string,
   conversation: ChannelConversation,
   readRawText: () => Promise<string | undefined>,
-): Promise<ConversationServiceResult<unknown>> {
+): Promise<ConversationServiceResult<ManualSendResult>> {
   return runInstagramConversationSend(env, tenantId, conversation, async () => {
     const text = (await readRawText())?.trim() ?? '';
     if (!text || text.length > 10_000) {
@@ -338,7 +347,7 @@ export async function sendChannelConversationText(
   channel: SupportedChannel,
   conversationId: string,
   rawText: string | undefined,
-): Promise<ConversationServiceResult<Awaited<ReturnType<typeof sendChannelText>>>> {
+): Promise<ConversationServiceResult<ManualSendResult>> {
   const text = rawText?.trim() ?? '';
   if (!text) return { ok: false, status: 400, error: 'Texto obrigatório.' };
   try {

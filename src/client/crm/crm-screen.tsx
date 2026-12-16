@@ -1,24 +1,15 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Button, cx } from '../components';
+import type { ConversationCrmBody, CrmPipeline } from '../../crm/crm-contract';
 import type { Card, Stage } from './crm-shared';
 import { OpportunityForm } from './opportunity-form';
-import { PipelineBoard, type PipelineTotals } from './pipeline-board';
+import { PipelineBoard } from './pipeline-board';
 import {
   LossReasons,
   PipelineFilters,
   type PipelineFilterValues,
   StageManager,
 } from './pipeline-forms';
-
-export type CrmPipeline = {
-  stages: Stage[];
-  revision: string;
-  lost_reasons: string[];
-  cards: Card[];
-  tags: { id: string; name: string }[];
-  totals: PipelineTotals;
-  page_size: number;
-};
 
 export type CrmDialogState =
   | { seq: number; kind: 'opportunity'; title: string; card: Card; destination?: string }
@@ -48,7 +39,7 @@ export type CrmScreenActions = {
   onManageStages: () => void;
   onManageLoss: () => void;
   onCloseDialog: () => void;
-  onSaveOpportunity: (card: Card, data: object, key?: string) => Promise<void>;
+  onSaveOpportunity: (card: Card, data: ConversationCrmBody, key?: string) => Promise<void>;
   onSaveStages: (
     revision: string,
     draft: Stage[],

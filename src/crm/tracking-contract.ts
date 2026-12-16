@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../shared/api-contract';
 
 export const trackingWebhookEvents = [
   'lead.created',
@@ -84,6 +85,7 @@ export const conversionBody = v.object({
 });
 
 export type TrackingConfigPatchInput = v.InferOutput<typeof trackingConfigPatchBody>;
+export type TrackingConfigBody = v.InferInput<typeof trackingConfigPatchBody>;
 export type WorkspaceWebhookInput = v.InferOutput<typeof workspaceWebhookBody>;
 export type CapiTestInput = v.InferOutput<typeof capiTestBody>;
 export type ConversionInput = v.InferOutput<typeof conversionBody>;
@@ -170,3 +172,105 @@ export interface ConversationConversions {
   count: number;
   total_cents: number;
 }
+
+export interface IntegrationDelivery {
+  id: string;
+  kind: 'meta_capi' | 'webhook';
+  channel: MetaChannel | null;
+  target_id: string;
+  event_name: string;
+  event_id: string;
+  conversation_id: string | null;
+  is_test: number;
+  status: 'pending' | 'sent' | 'failed';
+  attempts: number;
+  http_status: number | null;
+  error_code: string | null;
+  response_excerpt: string | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+/** Destino de avisos como o painel vê: o segredo nunca sai do servidor. */
+export interface WebhookSummary {
+  id: string;
+  name: string;
+  url: string;
+  active: boolean;
+  events: TrackingWebhookEvent[];
+  has_secret: boolean;
+  created_at: string;
+}
+
+export interface TrackingState {
+  channels: Record<MetaChannel, MetaChannelState>;
+  connections: MetaConnectionTrackingState[];
+  custom_pixel: { dataset_id: string } | null;
+  capi_events: CapiEvents;
+  text_rules: TextTrackingRule[];
+  webhooks: WebhookSummary[];
+  /** Só as 30 mais recentes; `deliveries_total` conta todas. */
+  deliveries: IntegrationDelivery[];
+  deliveries_total: number;
+}
+
+export interface TestDeliveryResult {
+  success: boolean;
+  delivery: IntegrationDelivery | null;
+}
+
+const bodyLimit = 64 * 1024;
+
+export const trackingRoutes = {
+  read: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/tracking',
+    response: responseOf<TrackingState>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/workspace/tracking',
+    body: trackingConfigPatchBody,
+    bodyLimit,
+    response: responseOf<TrackingState>(),
+  }),
+  capiTest: defineRoute({
+    method: 'POST',
+    path: '/api/workspace/tracking/capi-test',
+    body: capiTestBody,
+    bodyLimit,
+    response: responseOf<TestDeliveryResult>(),
+  }),
+};
+
+export const webhookRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/webhooks',
+    response: responseOf<{ webhooks: WebhookSummary[] }>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/workspace/webhooks',
+    body: workspaceWebhookBody,
+    bodyLimit,
+    response: responseOf<WebhookSummary>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/workspace/webhooks/:id',
+    body: workspaceWebhookBody,
+    bodyLimit,
+    response: responseOf<WebhookSummary>(),
+  }),
+  remove: defineRoute({
+    method: 'DELETE',
+    path: '/api/workspace/webhooks/:id',
+    response: responseOf<{ success: true }>(),
+  }),
+  test: defineRoute({
+    method: 'POST',
+    path: '/api/workspace/webhooks/:id/test',
+    response: responseOf<TestDeliveryResult>(),
+  }),
+};

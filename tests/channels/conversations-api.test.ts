@@ -32,25 +32,19 @@ test('inbox cursor, search and direct lookup remain scoped to the workspace and 
   }
   const call = (suffix = '', tenant = 'page-a', channel = 'whatsapp') => {
     const url = new URL('https://pazo.dev/api/channels/' + channel + '/conversations' + suffix);
-    return handleChannelConversationApi(
-      new Request(url),
-      env,
-      tenant,
-      channel,
-      url.pathname.split('/').slice(5),
-    );
+    return handleChannelConversationApi(new Request(url), env, url, tenant);
   };
 
+  const contactsUrl = new URL('https://pazo.dev/api/channels/whatsapp/conversations/contacts');
   const phoneRequest = () =>
     handleChannelConversationApi(
-      new Request('https://pazo.dev', {
+      new Request(contactsUrl, {
         method: 'POST',
         body: JSON.stringify({ phone: '+55 (11) 98765-4321' }),
       }),
       env,
+      contactsUrl,
       'page-a',
-      'whatsapp',
-      ['contacts'],
     );
   const opened = (await (await phoneRequest()).json()) as { conversation_id: string };
   const repeated = await (await phoneRequest()).json();

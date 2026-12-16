@@ -1,3 +1,4 @@
+import type { ConversationCrmBody } from '../../crm/crm-contract';
 import { useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell } from '../components';
 import {
@@ -67,12 +68,12 @@ export function ChatFollowup({
   onSave,
 }: {
   followup: FollowupDetail;
-  onSave: (body: object) => Promise<void>;
+  onSave: (body: ConversationCrmBody) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [source, setSource] = useState('');
-  const act = async (body: object) => {
+  const act = async (body: ConversationCrmBody) => {
     if (busy) return;
     setBusy(true);
     setError('');

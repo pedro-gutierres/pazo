@@ -1,17 +1,12 @@
 import { signal } from '@preact/signals';
-import type { TrackingWebhookEvent } from '../../crm/tracking-contract';
-import { apiFetch } from '../core/fetch';
+import {
+  webhookRoutes,
+  type TrackingWebhookEvent,
+  type WebhookSummary,
+} from '../../crm/tracking-contract';
+import { callApi } from '../core/api-client';
 import type { HookAction } from '../tracking/tracking-lists';
 import { confirmAction } from '../ui/confirmation-ui';
-
-export interface ConnectionWebhook {
-  id: string;
-  name: string;
-  url: string;
-  events: TrackingWebhookEvent[];
-  active: boolean;
-  has_secret: boolean;
-}
 
 export interface WebhookEditorState {
   id?: string;
@@ -28,11 +23,11 @@ export interface ConnectionsWebhooksState {
   busy: boolean;
   busyKeys: ReadonlySet<string>;
   status: string;
-  webhooks: ConnectionWebhook[];
+  webhooks: WebhookSummary[];
   editor: WebhookEditorState | null;
 }
 
-const hooksPath = '/api/workspace/webhooks';
+const fallbackError = 'Não foi possível concluir a operação.';
 
 export const connectionsWebhooksState = signal<ConnectionsWebhooksState>({
   loaded: false,
@@ -47,23 +42,11 @@ function patch(next: Partial<ConnectionsWebhooksState>) {
   connectionsWebhooksState.value = { ...connectionsWebhooksState.value, ...next };
 }
 
-async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  const response = await apiFetch(path, {
-    method,
-    ...(body
-      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-      : {}),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Não foi possível concluir a operação.');
-  return data as T;
-}
-
 export async function loadConnectionWebhooks() {
   patch({ busy: true, status: '' });
   try {
-    const data = await api<{ webhooks: ConnectionWebhook[] }>(hooksPath);
-    patch({ loaded: true, busy: false, webhooks: data.webhooks ?? [], status: '' });
+    const data = await callApi(webhookRoutes.list, { fallbackError });
+    patch({ loaded: true, busy: false, webhooks: data.webhooks, status: '' });
   } catch (error) {
     patch({
       loaded: true,
@@ -102,18 +85,17 @@ export async function saveConnectionWebhook() {
   if (!editor) return;
   patch({ busy: true, status: 'Salvando…' });
   try {
-    const payload: Record<string, unknown> = {
+    const secret = editor.secret.trim();
+    const body = {
       name: editor.name.trim(),
       url: editor.url.trim(),
       events: editor.events,
       active: editor.active,
+      ...(secret ? { secret } : {}),
     };
-    if (editor.secret.trim()) payload.secret = editor.secret.trim();
-    if (editor.id) {
-      await api(`${hooksPath}/${encodeURIComponent(editor.id)}`, 'PATCH', payload);
-    } else {
-      await api(hooksPath, 'POST', payload);
-    }
+    if (editor.id)
+      await callApi(webhookRoutes.update, { params: { id: editor.id }, body, fallbackError });
+    else await callApi(webhookRoutes.create, { body, fallbackError });
     patch({ editor: null, status: 'Webhook pronto para uso.' });
     await loadConnectionWebhooks();
   } catch (error) {
@@ -162,10 +144,7 @@ export async function handleConnectionWebhookAction(
   patch({ busy: true, busyKeys: nextBusy, status: '' });
   try {
     if (action === 'test') {
-      const result = await api<{
-        success: boolean;
-        delivery?: { response_excerpt?: string | null; error_code?: string | null };
-      }>(`${hooksPath}/${encodeURIComponent(id)}/test`, 'POST');
+      const result = await callApi(webhookRoutes.test, { params: { id }, fallbackError });
       const detail = result.delivery?.response_excerpt || result.delivery?.error_code || '';
       const cleared = new Set(connectionsWebhooksState.value.busyKeys);
       cleared.delete(busyKey);
@@ -178,14 +157,13 @@ export async function handleConnectionWebhookAction(
       return;
     }
     if (action === 'toggle') {
-      await api(`${hooksPath}/${encodeURIComponent(id)}`, 'PATCH', {
-        name: hook.name,
-        url: hook.url,
-        events: hook.events,
-        active: !hook.active,
+      await callApi(webhookRoutes.update, {
+        params: { id },
+        body: { name: hook.name, url: hook.url, events: hook.events, active: !hook.active },
+        fallbackError,
       });
     } else {
-      await api(`${hooksPath}/${encodeURIComponent(id)}`, 'DELETE');
+      await callApi(webhookRoutes.remove, { params: { id }, fallbackError });
     }
     const cleared = new Set(connectionsWebhooksState.value.busyKeys);
     cleared.delete(busyKey);

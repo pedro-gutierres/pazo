@@ -48,6 +48,8 @@ export async function dom(html: string, scripts: string[] = ['public/js/ui.js'])
 const sideReplies: Record<string, Record<string, unknown>> = {
   '/api/attendance/profiles': { profiles: [] },
   '/api/connections': { connections: [] },
+  '/api/workspace/webhooks': { webhooks: [] },
+  '/api/workspace/tracking': { connections: [], webhooks: [], deliveries: [] },
 };
 
 function completeSideReplies(window: Window) {

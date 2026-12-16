@@ -1,9 +1,15 @@
 import type { Env } from '../shared/types';
 import { authenticateAccount, type RequestPortalContext } from '../account';
 import { requireSession } from '../app/workspace/workspace-session';
-import { getInstagramAttachmentForTenant, getMessageMediaForTenant } from '../channels';
+import {
+  getInstagramAttachmentForTenant,
+  getMessageMediaForTenant,
+  messageMediaRoute,
+  serverTimeRoute,
+} from '../channels';
 import { mimeToExtension } from '../shared/media';
 import { jsonResponse } from '../shared/http';
+import { matchRoute, routeResponse } from './route-io';
 
 export async function handleMediaRoutes(
   request: Request,
@@ -11,12 +17,10 @@ export async function handleMediaRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  // -------------------------------------------------------------------------
-  // APIS DO ATENDIMENTO WHATSAPP MULTI-CHAT (AUTENTICADAS)
-  // -------------------------------------------------------------------------
-  if (url.pathname === '/api/time') {
+  if (matchRoute(serverTimeRoute, request, url)) {
     await authenticateAccount(request, env, portal);
-    return jsonResponse(
+    return routeResponse(
+      serverTimeRoute,
       {
         server_time: new Date().toISOString(),
         timezone: 'America/Sao_Paulo',
@@ -27,7 +31,7 @@ export async function handleMediaRoutes(
   }
 
   // Entrega segura e isolada por negócio de fotos/áudios armazenados no R2 (com suporte a Range e download)
-  if (url.pathname === '/api/media' && request.method === 'GET') {
+  if (matchRoute(messageMediaRoute, request, url)) {
     const auth = await requireSession(request, env, portal);
 
     const msgId = parseInt(url.searchParams.get('msg_id') || '0', 10);

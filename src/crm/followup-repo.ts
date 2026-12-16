@@ -1,3 +1,4 @@
+import type { FollowupAudit, FollowupAuditEntry } from './crm-contract';
 import { splitTotal, totalColumn } from '../shared/list-total';
 import {
   freeTextWindow,
@@ -226,7 +227,7 @@ export async function replaceFollowupRules(
 }
 
 /** Os 30 próximos disparos e as 30 últimas execuções, cada lista com o total. */
-export async function followupAudit(db: D1Database, tenantId: string) {
+export async function followupAudit(db: D1Database, tenantId: string): Promise<FollowupAudit> {
   const list = (condition: string, order: string) =>
     db
       .prepare(
@@ -237,7 +238,7 @@ export async function followupAudit(db: D1Database, tenantId: string) {
         WHERE j.tenant_id=?1 AND ${condition} ORDER BY ${order} LIMIT 30`,
       )
       .bind(tenantId)
-      .all<Record<string, unknown> & { total: number }>()
+      .all<FollowupAuditEntry & { total: number }>()
       .then(({ results }) => splitTotal(results));
   const [upcoming, recent] = await Promise.all([
     list("j.status IN ('pending','processing')", 'j.next_attempt_at,j.id'),

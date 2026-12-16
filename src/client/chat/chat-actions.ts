@@ -2,7 +2,10 @@ import { goToTrainingAndHighlightMissing } from '../business/business-readiness'
 import { chatApi } from './chat-api';
 import { showToast } from '../core/feedback';
 import { activeAiPaused, activeConversationId, channelRevision, currentUser } from '../core/state';
-import { workspaceApi } from '../crm/crm-shared';
+import { conversationCrmRoutes, type ConversationCrmBody } from '../../crm/crm-contract';
+import type { ManualSendResult } from '../../channels/core/conversation-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import type { ClientConversationSummary } from '../core/client-types';
 import { type ChatUiState, isTrainingComplete } from './chat-state-builder';
 import { activeChatChannel } from './chat-context';
@@ -19,15 +22,20 @@ export interface ChatActionContext {
 export async function openImportedChatContact(contact: string, ctx: ChatActionContext) {
   const revision = channelRevision.value;
   try {
-    const response = await chatApi.openContact(contact);
-    const data = await response.json();
-    if (!response.ok) throw new Error();
+    const data = await chatApi.openContact(contact);
     if (revision !== channelRevision.value) return;
     await ctx.loadConversations(true);
     if (revision === channelRevision.value) await ctx.selectChat(data.conversation_id);
   } catch {
     showToast('Não foi possível abrir o contato.', 'rose');
   }
+}
+
+/** O canal recusou, mas a resposta diz o que aconteceu com o envio e com a IA da conversa. */
+function refusedSend(error: unknown): ManualSendResult {
+  const result = error instanceof ApiError ? (error.payload as Partial<ManualSendResult>) : null;
+  if (result && 'success' in result) return result as ManualSendResult;
+  throw error;
 }
 
 export async function sendChatMessage(ctx: ChatActionContext) {
@@ -42,12 +50,7 @@ export async function sendChatMessage(ctx: ChatActionContext) {
   ui.sending = true;
   draw();
   try {
-    const res = await chatApi.send(conversationId, message, channel);
-    if (res.status === 401) {
-      window.location.href = '/login';
-      return;
-    }
-    const data = await res.json();
+    const data = await chatApi.send(conversationId, message, channel).catch(refusedSend);
     if (!isCurrent()) return;
     if (data.success || data.sent_parts || data.uncertain) {
       if (typeof message === 'string') ui.draft = '';
@@ -58,11 +61,14 @@ export async function sendChatMessage(ctx: ChatActionContext) {
       updateConversation(conversationId, { ai_paused: 1 });
     }
     if (data.warning) showToast(data.warning, 'amber');
-    else if (!res.ok || !data.success || data.channel_sent === false)
-      throw new Error(data.error || 'Erro ao enviar mensagem');
+    else if (!data.success || !data.channel_sent) throw new Error('Erro ao enviar mensagem');
     if (data.success || data.sent_parts) await loadActiveMessages();
     if (isCurrent()) await loadConversations(true);
   } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      window.location.href = '/login';
+      return;
+    }
     if (isCurrent())
       showToast(err instanceof Error ? err.message : 'Erro ao enviar mensagem', 'rose');
   } finally {
@@ -83,16 +89,14 @@ export async function toggleChatAi(ctx: ChatActionContext) {
   const revision = channelRevision.value;
 
   try {
-    const res = await chatApi.pause(conversationId, targetState, activeChatChannel());
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
+    const data = await chatApi.pause(conversationId, targetState, activeChatChannel());
     if (revision !== channelRevision.value || conversationId !== activeConversationId.value) return;
 
-    activeAiPaused.value = data.ai_paused ?? targetState;
+    activeAiPaused.value = data.ai_paused;
     updateConversation(conversationId, {
       ai_paused: activeAiPaused.value ? 1 : 0,
-      handoff_reason: data.handoff_reason ?? null,
-      handoff_at: data.handoff_at ?? null,
+      handoff_reason: data.handoff_reason,
+      handoff_at: data.handoff_at,
       // Qualquer clique manual desliga a volta automática e o aviso de retomada.
       ai_resume_at: null,
       ai_auto_resumed_at: null,
@@ -105,16 +109,16 @@ export async function toggleChatAi(ctx: ChatActionContext) {
   }
 }
 
-export async function saveConversationFollowup(data: object, ctx: ChatActionContext) {
+export async function saveConversationFollowup(data: ConversationCrmBody, ctx: ChatActionContext) {
   const id = activeConversationId.value;
   if (!id) return;
   const channel = activeChatChannel();
   const revision = channelRevision.value;
-  await workspaceApi(
-    '/api/channels/' + channel + '/conversations/' + encodeURIComponent(id) + '/crm',
-    'PATCH',
-    data,
-  );
+  await callApi(conversationCrmRoutes.update, {
+    params: { channel, id },
+    body: data,
+    fallbackError: 'A operação não foi concluída.',
+  });
   if (revision === channelRevision.value && id === activeConversationId.value)
     await ctx.loadActiveMessages();
 }

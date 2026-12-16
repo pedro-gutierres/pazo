@@ -1,12 +1,8 @@
+import type { FollowupConfig } from '../../crm/crm-contract';
 import type { FollowupTemplate } from '../../crm/followup-contract';
 import { Button } from '../components';
 import type { Stage } from './crm-shared';
-import {
-  type AuditEntry,
-  auditReasons,
-  FollowupAudit,
-  type FollowupAuditState,
-} from './followup-audit-panel';
+import { auditReasons, FollowupAudit, type FollowupAuditState } from './followup-audit-panel';
 import {
   delayUnits,
   type FollowupStep,
@@ -22,22 +18,20 @@ export {
   FollowupSteps,
   naturalDelayUnit,
   templateKey,
-  type AuditEntry,
   type FollowupAuditState,
   type FollowupStep,
 };
 
-export type FollowupConfig = {
+/** A sequência na tela; passos novos ainda não têm ID nem posição. */
+export type FollowupDraft = Partial<Omit<FollowupConfig, 'steps' | 'stages'>> & {
   steps: FollowupStep[];
   stages: Stage[];
-  destinations?: Array<{ id: number; label: string }>;
-  channelAccountId?: number | null;
 };
 
 export type FollowupScreenState = {
   enabled: boolean;
   toggling: boolean;
-  config: FollowupConfig | null;
+  config: FollowupDraft | null;
   templates?: FollowupTemplate[];
   loadingTemplates: boolean;
   saving: boolean;

@@ -3,7 +3,6 @@ import { callApi } from '../core/api-client';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
-import type { ConversationAttribution, ConversationConversions } from '../../crm/tracking-contract';
 import type { SupportedChannel } from '../../shared/types';
 import { chatApi } from './chat-api';
 import {
@@ -18,7 +17,6 @@ import {
   buildChatScreenState,
   createInitialChatUi,
   type ImportedContact,
-  normalizeConversation,
 } from './chat-state-builder';
 import { activeChatChannel } from './chat-context';
 import {
@@ -30,7 +28,6 @@ import {
 } from './messages';
 import { mountScreen } from '../components';
 import { registerChatHooks } from '../core/chat-hooks';
-import { syncServerTime } from '../core/clock';
 import { dashboardContext } from '../core/context';
 import { showToast } from '../core/feedback';
 import { reportError } from '../core/report';
@@ -49,7 +46,6 @@ import {
   setActiveChannel,
   setActiveChannelAccountId,
 } from '../core/state';
-import type { CrmDetail, FollowupDetail } from '../crm/crm-shared';
 import { applyCommercialLocks } from '../onboarding/onboarding-page';
 import type { ClientConversationSummary } from '../core/client-types';
 
@@ -163,16 +159,11 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
   const channel = activeChatChannel();
   const revision = channelRevision.value;
   try {
-    const res = await chatApi.list(channel, query, cursor ?? undefined, accountId);
-    const data = await res.json();
+    const data = await chatApi.list(channel, query, cursor ?? undefined, accountId);
     if (request !== listRequest || revision !== channelRevision.value) return;
     if (query !== ui.search.trim().toLowerCase() || workspace !== dashboardContext?.workspaceSlug)
       return;
-    if (!res.ok) throw new Error(data.error || 'Conversas indisponíveis.');
-    if (data.server_time) syncServerTime(data.server_time);
-    const rows = ((data.conversations ?? []) as ClientConversationSummary[]).map(
-      normalizeConversation,
-    );
+    const rows = data.conversations;
     const existing = conversations.value;
     const keep = more || (isAutoRefresh && sameList);
     const merged = new Map<string, ClientConversationSummary>(
@@ -186,7 +177,7 @@ export async function loadConversations(isAutoRefresh = false, more = false) {
     const nextList = [...merged.values()];
     if (!keep) loadedAdditionalPages = false;
     if (more) loadedAdditionalPages = true;
-    if (more || !loadedAdditionalPages) nextCursor = data.next_cursor ?? null;
+    if (more || !loadedAdditionalPages) nextCursor = data.next_cursor;
     const active = existing.find((row) => row.id === activeConversationId.value);
     if (active && workspace === listWorkspace && !merged.has(active.id)) nextList.push(active);
     listQuery = query;
@@ -224,16 +215,14 @@ async function selectChat(conversationId: string) {
   if (!target) {
     const revision = channelRevision.value;
     try {
-      const response = await chatApi.conversation(conversationId, activeChatChannel());
-      if (!response.ok) throw new Error();
-      const data = await response.json();
+      const data = await chatApi.conversation(conversationId, activeChatChannel());
       if (
         selection !== selectionRequest ||
         revision !== channelRevision.value ||
         document.body.dataset.view !== 'chat'
       )
         return;
-      target = normalizeConversation(data.conversation);
+      target = data.conversation;
       if (!conversations.value.some((row) => row.id === conversationId))
         conversations.value = [...conversations.value, target];
     } catch {
@@ -280,27 +269,18 @@ export async function loadActiveMessages() {
   const channel = activeChatChannel();
   const revision = channelRevision.value;
   try {
-    const res = await chatApi.messages(conversationId, channel);
-    const data = await res.json();
-    if (
-      !res.ok ||
-      revision !== channelRevision.value ||
-      conversationId !== activeConversationId.value
-    )
-      return;
-    if (data.server_time) syncServerTime(data.server_time);
-    const msgs: ChatMessage[] = data.messages || [];
+    const data = await chatApi.messages(conversationId, channel);
+    if (revision !== channelRevision.value || conversationId !== activeConversationId.value) return;
+    const msgs = data.messages;
 
-    activeAiPaused.value = data.conversation?.ai_paused === 1;
-    if (data.conversation) {
-      updateConversation(conversationId, {
-        ai_paused: data.conversation.ai_paused,
-        handoff_reason: data.conversation.handoff_reason ?? null,
-        handoff_at: data.conversation.handoff_at ?? null,
-        ai_resume_at: data.conversation.ai_resume_at ?? null,
-        ai_auto_resumed_at: data.conversation.ai_auto_resumed_at ?? null,
-      });
-    }
+    activeAiPaused.value = data.conversation.ai_paused === 1;
+    updateConversation(conversationId, {
+      ai_paused: data.conversation.ai_paused,
+      handoff_reason: data.conversation.handoff_reason,
+      handoff_at: data.conversation.handoff_at,
+      ai_resume_at: data.conversation.ai_resume_at,
+      ai_auto_resumed_at: data.conversation.ai_auto_resumed_at,
+    });
 
     if (msgs.length > 0) {
       highestActiveMsgId.value = data.latest_id ?? Math.max(...msgs.map((m) => m.id));
@@ -308,12 +288,11 @@ export async function loadActiveMessages() {
 
     ui.qualification = data.qualification ?? [];
     const hasCrmDetails = Boolean(data.followup || data.crm);
-    const conversions = data.conversions as ConversationConversions | undefined;
-    ui.trackingConversation = conversions || hasCrmDetails ? conversationId : null;
-    ui.attribution = (data.attribution as ConversationAttribution | null | undefined) ?? null;
-    ui.hasConversions = Boolean(conversions);
-    ui.crm = (data.crm as CrmDetail | null | undefined) ?? null;
-    ui.followup = (data.followup as FollowupDetail | null | undefined) ?? null;
+    ui.trackingConversation = data.conversions || hasCrmDetails ? conversationId : null;
+    ui.attribution = data.attribution ?? null;
+    ui.hasConversions = Boolean(data.conversions);
+    ui.crm = data.crm ?? null;
+    ui.followup = data.followup ?? null;
 
     if (channel === 'whatsapp') {
       if (!msgs.length) resetMessageHistory();
@@ -336,11 +315,9 @@ async function loadOlderMessages() {
   ui.loadingOlder = true;
   draw();
   try {
-    const response = await chatApi.messages(id, 'whatsapp', before);
-    const data = await response.json();
-    if (!response.ok) throw new Error();
+    const data = await chatApi.messages(id, 'whatsapp', before);
     if (id !== activeConversationId.value || revision !== channelRevision.value) return;
-    olderMessages = combineMessages(data.messages ?? [], olderMessages);
+    olderMessages = combineMessages(data.messages, olderMessages);
     olderCursor = data.before ?? null;
     ui.loadingOlder = false;
     ui.focusOlderToken++;
@@ -362,12 +339,10 @@ function handleSearchInput(query: string) {
     const revision = channelRevision.value;
     contactSearchTimer = setTimeout(async () => {
       try {
-        const response = await chatApi.contacts(normalized);
-        if (!response.ok) return;
-        const data = await response.json();
+        const { contacts } = await chatApi.contacts(normalized);
         if (revision !== channelRevision.value || ui.search.toLowerCase().trim() !== normalized)
           return;
-        ui.contactSearch = { query: normalized, results: data.contacts ?? [] };
+        ui.contactSearch = { query: normalized, results: contacts };
         draw();
       } catch {}
     }, 250);

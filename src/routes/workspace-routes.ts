@@ -48,11 +48,7 @@ export async function handleWorkspaceRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  const unmatched = unmatchedRoute(
-    { ...accountLevelRoutes, ...ownerRoutes, ...managerRoutes },
-    request,
-    url,
-  );
+  const unmatched = unmatchedRoute([accountLevelRoutes, ownerRoutes, managerRoutes], request, url);
   if (unmatched) return unmatched;
   try {
     return (

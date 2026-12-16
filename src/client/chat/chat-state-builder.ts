@@ -1,3 +1,4 @@
+import type { WhatsAppContactMatch } from '../../channels/core/conversation-contract';
 import type { ConversationAttribution } from '../../crm/tracking-contract';
 import type { SupportedChannel } from '../../shared/types';
 import { isCrucialTrainingComplete } from '../business/business-readiness';
@@ -25,12 +26,7 @@ import { activeChatChannel } from './chat-context';
 import type { ConversationListState, ConversationRow } from './conversation-list-view';
 import type { MessageLogState } from './message-log';
 
-export interface ImportedContact {
-  contact_id: string;
-  name: string | null;
-  phone: string | null;
-  username: string | null;
-}
+export type ImportedContact = WhatsAppContactMatch;
 
 export interface ChatUiState {
   channelReset: boolean;
@@ -79,13 +75,6 @@ export function createInitialChatUi(): ChatUiState {
     crm: null,
     followup: null,
     mobileDetailsOpen: false,
-  };
-}
-
-export function normalizeConversation(row: ClientConversationSummary) {
-  return {
-    ...row,
-    last_status: row.last_status || 'received',
   };
 }
 

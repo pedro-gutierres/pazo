@@ -1,13 +1,14 @@
 export {
-  conversationCrmBody,
-  crmStagesBody,
-  followupConfigBody,
-  lostReasonsBody,
+  conversationCrmRoutes,
+  crmRoutes,
+  followupRoutes,
   type ConversationCrmInput,
+  type CrmPipelineQuery,
   type CrmStagesInput,
   type FollowupConfigInput,
   type FollowupStepInput,
   type LostReasonsInput,
+  type StageKind,
 } from './crm-contract';
 export {
   getCrmPipeline,
@@ -27,7 +28,6 @@ export {
   requiredText,
   type Actor,
   type Input,
-  type StageKind,
 } from './crm-repo';
 export {
   explicitFollowupOptOut,
@@ -63,12 +63,10 @@ export {
 } from './integration-deliveries';
 export { expireStaleLeads } from './stale-leads';
 export {
-  capiTestBody,
-  conversionBody,
   defaultCapiEvents,
-  trackingConfigPatchBody,
+  trackingRoutes,
   trackingWebhookEvents,
-  workspaceWebhookBody,
+  webhookRoutes,
   type CapiEvents,
   type CapiTestInput,
   type ConversionInput,
@@ -89,7 +87,6 @@ export {
   sendCapiTest,
   sendWebhookTest,
   TrackingInputError,
-  type TrackingActionResult,
 } from './tracking-service';
 export { conversationTracking, conversionKey, insertSale, validReais } from './tracking-repo';
 export {

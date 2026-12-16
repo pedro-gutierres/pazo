@@ -1,4 +1,5 @@
-import { apiFetch } from './fetch';
+import { serverTimeRoute } from '../../channels/core/conversation-contract';
+import { callApi } from './api-client';
 // -------------------------------------------------------------------------
 // 10. SINCRONIZAÇÃO E FORMATAÇÃO DE DATA E HORA (ESTILO WHATSAPP 24H BRASÍLIA)
 // -------------------------------------------------------------------------
@@ -129,11 +130,7 @@ export function startServerClockSync() {
 
 export async function fetchServerTime() {
   try {
-    const res = await apiFetch('/api/time');
-    const data = await res.json();
-    if (data.server_time) {
-      syncServerTime(data.server_time);
-    }
+    syncServerTime((await callApi(serverTimeRoute)).server_time);
   } catch {
     // Fallback para relógio local com timezone America/Sao_Paulo
   }

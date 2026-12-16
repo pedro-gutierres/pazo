@@ -1,3 +1,4 @@
+import { ApiError } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { runConfirmedAction } from '../ui/confirmation-ui';
 import { appointmentRoutes } from '../../agenda/agenda-contract';
@@ -27,14 +28,12 @@ export async function handleDeleteAppointment(id: number) {
 
 export async function goToChatWithContact(phone: string) {
   try {
-    const response = await chatApi.openPhone(phone);
-    const result = await response.json();
-    if (!response.ok || !result.conversation_id) {
-      showToast(result.error || 'Não foi possível abrir a conversa.', 'rose');
-      return;
-    }
-    await openConversation(result.conversation_id, 'whatsapp');
-  } catch {
-    showToast('Não foi possível abrir a conversa.', 'rose');
+    const { conversation_id } = await chatApi.openPhone(phone);
+    await openConversation(conversation_id, 'whatsapp');
+  } catch (error) {
+    showToast(
+      error instanceof ApiError ? error.message : 'Não foi possível abrir a conversa.',
+      'rose',
+    );
   }
 }

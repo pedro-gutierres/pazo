@@ -1,4 +1,9 @@
-import type { ConversationCrmInput, CrmStagesInput, LostReasonsInput } from './crm-contract';
+import type {
+  ConversationCrmInput,
+  CrmPipelineQuery,
+  CrmStagesInput,
+  LostReasonsInput,
+} from './crm-contract';
 import {
   crmPipeline,
   CrmInputError,
@@ -13,8 +18,8 @@ import {
 import { validReais } from './tracking-repo';
 import type { Env } from '../shared/types';
 
-function dateFilter(value: string | null, end = false) {
-  if (value === null || value === '') return null;
+function dateFilter(value: string | undefined, end = false) {
+  if (!value) return null;
   const date = Date.parse(value + 'T00:00:00-03:00');
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
@@ -38,26 +43,26 @@ const pipelineSources = [
 export function getCrmPipeline(
   db: D1Database,
   tenantId: string,
-  params: URLSearchParams,
+  query: CrmPipelineQuery,
   tracking: boolean,
 ) {
-  const page = Number(params.get('page') || '1');
+  const page = Number(query.page || '1');
   if (!Number.isInteger(page) || page < 1 || page > 10_000) {
     throw new CrmInputError('Página inválida.');
   }
-  const source = params.get('source') ?? '';
+  const source = query.source ?? '';
   if (!(pipelineSources as readonly string[]).includes(source)) {
     throw new CrmInputError('Origem inválida.');
   }
-  const from = dateFilter(params.get('from'));
-  const to = dateFilter(params.get('to'), true);
+  const from = dateFilter(query.from);
+  const to = dateFilter(query.to, true);
   if (from !== null && to !== null && from >= to) throw new CrmInputError('Período inválido.');
 
   let kanban: Record<string, number> | undefined;
-  if (params.get('view') === 'kanban') {
+  if (query.view === 'kanban') {
     let pages: Input;
     try {
-      pages = object(JSON.parse(params.get('stage_pages') || '{}'));
+      pages = object(JSON.parse(query.stage_pages || '{}'));
     } catch {
       throw new CrmInputError('Páginas do Kanban inválidas.');
     }
@@ -74,9 +79,9 @@ export function getCrmPipeline(
   }
 
   return crmPipeline(db, tenantId, {
-    search: (params.get('search') ?? '').trim().slice(0, 120),
-    tag: (params.get('tag') ?? '').slice(0, 100),
-    stage: (params.get('stage') ?? '').slice(0, 100),
+    search: (query.search ?? '').trim().slice(0, 120),
+    tag: (query.tag ?? '').slice(0, 100),
+    stage: (query.stage ?? '').slice(0, 100),
     source,
     from,
     to,

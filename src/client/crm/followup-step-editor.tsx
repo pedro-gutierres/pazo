@@ -1,21 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import type { SavedFollowupStep } from '../../crm/crm-contract';
 import type { FollowupMode, FollowupTemplate, TemplateVariable } from '../../crm/followup-contract';
 import { Badge, Button, controlClass, cx, FieldShell, SelectControl } from '../components';
 import type { Stage } from './crm-shared';
 
-export type FollowupStep = {
-  enabled: boolean;
-  delay_minutes: number;
-  message_mode: FollowupMode;
-  message_body: string | null;
-  template_name: string | null;
-  template_language: string | null;
-  template_params: TemplateVariable[];
-  active_hours_start: string;
-  active_hours_end: string;
-  active_days: number[];
-  allowed_stage_ids: string[];
+export type FollowupStep = Omit<SavedFollowupStep, 'id' | 'position' | 'window_mode'> & {
+  id?: string;
 };
 
 const week = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];

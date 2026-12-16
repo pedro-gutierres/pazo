@@ -41,7 +41,7 @@ export async function handleTeamRoutes(
   isSecure: boolean,
   portal: RequestPortalContext,
 ): Promise<Response | null> {
-  const unmatched = unmatchedRoute({ ...teamRoutes, ...teamInviteRoutes }, request, url);
+  const unmatched = unmatchedRoute([teamRoutes, teamInviteRoutes], request, url);
   if (unmatched) return unmatched;
 
   try {

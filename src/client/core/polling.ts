@@ -12,7 +12,7 @@ import {
 } from './state';
 import { chatHooks } from './chat-hooks';
 import { syncServerTime } from './clock';
-import { handleRevokedResponse } from './fetch';
+import { ApiError, handleRevokedResponse } from './fetch';
 
 let polledMedia: { conversationId: string | null; ready: number } = {
   conversationId: null,
@@ -49,7 +49,7 @@ export async function checkSync() {
     const conversationId = activeConversationId.value;
     const channel = activeChannel.value;
     const revision = channelRevision.value;
-    const res = await chatApi.sync(
+    const data = await chatApi.sync(
       {
         conversationId,
         lastId: highestKnownMsgId.value,
@@ -58,34 +58,14 @@ export async function checkSync() {
       },
       channel,
     );
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        const body = (await res.json().catch(() => null)) as { code?: string } | null;
-        if (revision === channelRevision.value) handleRevokedResponse(res.status, body?.code, true);
-      }
-      return;
-    }
-    const data = await res.json();
     if (revision !== channelRevision.value || document.body.dataset.view !== 'chat') return;
-    if (data.server_time) syncServerTime(data.server_time);
+    syncServerTime(data.server_time);
 
     if (data.has_new_global) {
       highestKnownMsgId.value = data.latest_id;
       await chatHooks.loadConversations(true);
-    } else if (Array.isArray(data.reply_states)) {
-      const states = new Map<
-        string,
-        { ai_paused: number; reply_scheduled_for: number | null; handoff_reason?: string | null }
-      >(
-        data.reply_states.map(
-          (state: {
-            id: string;
-            ai_paused: number;
-            reply_scheduled_for: number | null;
-            handoff_reason?: string | null;
-          }) => [state.id, state],
-        ),
-      );
+    } else {
+      const states = new Map(data.reply_states.map((state) => [state.id, state]));
       let changed = false;
       const updated = conversations.value.map((conversation) => {
         const state = states.get(conversation.id);
@@ -120,24 +100,24 @@ export async function checkSync() {
       return;
 
     const target = conversations.value.find((c) => c.id === conversationId);
+    const canSend = data.active_can_send;
     if (
       target &&
       channel === 'instagram' &&
-      typeof data.active_can_send === 'boolean' &&
-      Boolean(target.can_send) !== data.active_can_send
+      canSend !== undefined &&
+      Boolean(target.can_send) !== canSend
     ) {
       conversations.value = conversations.value.map((item) =>
-        item.id === conversationId ? { ...item, can_send: data.active_can_send } : item,
+        item.id === conversationId ? { ...item, can_send: Number(canSend) } : item,
       );
       chatHooks.refresh();
     }
-    const reason = data.active_handoff_reason ?? null;
+    const reason = data.active_handoff_reason;
     const pauseChanged =
-      typeof data.active_ai_paused === 'boolean' &&
-      (activeAiPaused.value !== data.active_ai_paused ||
-        (target?.handoff_reason ?? null) !== reason ||
-        (target?.ai_resume_at ?? null) !== (data.active_ai_resume_at ?? null) ||
-        (target?.ai_auto_resumed_at ?? null) !== (data.active_ai_auto_resumed_at ?? null));
+      activeAiPaused.value !== data.active_ai_paused ||
+      (target?.handoff_reason ?? null) !== reason ||
+      (target?.ai_resume_at ?? null) !== data.active_ai_resume_at ||
+      (target?.ai_auto_resumed_at ?? null) !== data.active_ai_auto_resumed_at;
     if (pauseChanged) {
       activeAiPaused.value = data.active_ai_paused;
       if (target) {
@@ -147,9 +127,9 @@ export async function checkSync() {
                 ...item,
                 ai_paused: activeAiPaused.value ? 1 : 0,
                 handoff_reason: reason,
-                handoff_at: data.active_handoff_at ?? null,
-                ai_resume_at: data.active_ai_resume_at ?? null,
-                ai_auto_resumed_at: data.active_ai_auto_resumed_at ?? null,
+                handoff_at: data.active_handoff_at,
+                ai_resume_at: data.active_ai_resume_at,
+                ai_auto_resumed_at: data.active_ai_auto_resumed_at,
               }
             : item,
         );
@@ -158,13 +138,14 @@ export async function checkSync() {
     }
 
     const previousMedia = polledMedia.conversationId === conversationId ? polledMedia.ready : 0;
-    const ready = data.active_media_ready ?? 0;
+    const ready = data.active_media_ready;
     if (data.has_new_active || previousMedia !== ready) {
       await chatHooks.loadActiveMessages();
     }
     polledMedia = { conversationId, ready };
-  } catch {
-    // Silêncio em polling
+  } catch (error) {
+    // Falha passageira fica em silêncio; acesso retirado fecha a tela.
+    if (error instanceof ApiError) handleRevokedResponse(error.status, error.code, true);
   } finally {
     pollingState.isPollingBusy = false;
   }

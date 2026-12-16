@@ -4,42 +4,18 @@ import {
   type MetaChannel,
   type MetaChannelState,
   type MetaConnectionTrackingState,
+  type TestDeliveryResult,
   type TextTrackingRule,
+  type TrackingConfigBody,
+  type TrackingState,
+  trackingRoutes,
 } from '../../crm/tracking-contract';
 import type { DeliveryRow } from './tracking-lists';
-import { apiFetch } from '../core/fetch';
+import { conversationRoutes } from '../../channels/core/conversation-contract';
+import { callApi } from '../core/api-client';
 import { showToast } from '../core/feedback';
 
-interface HookRef {
-  id: string;
-  name: string;
-}
-
-interface DeliverySummary {
-  kind: 'meta_capi' | 'webhook';
-  channel?: MetaChannel | null;
-  target_id: string;
-  event_name: string;
-  is_test: number;
-  status: 'pending' | 'failed' | 'sent';
-  created_at: string;
-  error_code: string | null;
-  response_excerpt: string | null;
-}
-
-interface TrackingState {
-  channels: Record<MetaChannel, MetaChannelState>;
-  connections?: MetaConnectionTrackingState[];
-  custom_pixel: { dataset_id: string } | null;
-  capi_events: CapiEvents;
-  text_rules: TextTrackingRule[];
-  webhooks: HookRef[];
-  deliveries: DeliverySummary[];
-  /** Total do histórico; `deliveries` traz só as 30 mais recentes. */
-  deliveries_total: number;
-}
-
-const base = '/api/workspace/tracking';
+const fallbackError = 'Não deu certo. Tente de novo.';
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 /** O que aconteceu, nas palavras do dono, para cada aviso da Meta e de integrações externas. */
@@ -55,19 +31,7 @@ const happenings: Record<string, string> = {
   'webhook.test': 'Teste',
 };
 
-async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  const response = await apiFetch(path, {
-    method,
-    ...(body
-      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-      : {}),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Não deu certo. Tente de novo.');
-  return data as T;
-}
-
-function testMessage(result: { success: boolean; delivery: DeliverySummary }) {
+function testMessage(result: TestDeliveryResult) {
   const description = result.delivery?.response_excerpt;
   return (
     (result.success
@@ -134,7 +98,7 @@ export function createTrackingModel(
   };
   function apply(data: TrackingState) {
     state.channels = data.channels;
-    state.connections = Array.isArray(data.connections) ? data.connections : [];
+    state.connections = data.connections;
     state.customPixel = data.custom_pixel;
     state.pixel = { dataset_id: data.custom_pixel?.dataset_id ?? '', token: '' };
     state.capiEvents = { ...defaultCapiEvents, ...data.capi_events };
@@ -162,9 +126,9 @@ export function createTrackingModel(
       render();
     }
   }
-  const patch = (key: string, body: object, done?: string) =>
+  const patch = (key: string, body: TrackingConfigBody, done?: string) =>
     run(key, async () => {
-      apply(await api<TrackingState>(base, 'PATCH', body));
+      apply(await callApi(trackingRoutes.update, { body, fallbackError }));
       if (done) showToast(done);
     });
   async function loadConversations(channel: MetaChannel, accountId?: number | null) {
@@ -183,19 +147,11 @@ export function createTrackingModel(
     state.testStatus = 'Carregando conversas…';
     render();
     try {
-      const url = resolvedAccountId
-        ? `/api/channels/${channel}/conversations?channelAccountId=${resolvedAccountId}`
-        : `/api/channels/${channel}/conversations`;
-      const data = await api<{
-        conversations: {
-          id: string;
-          contact_name: string | null;
-          external_contact_id: string;
-          has_ctwa_clid?: number;
-          can_send?: boolean | number;
-          attributed_at?: string | null;
-        }[];
-      }>(url);
+      const data = await callApi(conversationRoutes.list, {
+        params: { channel },
+        query: { channelAccountId: resolvedAccountId ?? undefined },
+        fallbackError,
+      });
       if (version !== conversationsVersion) return;
       const minimum = Date.now() - 7 * 86400 * 1000;
       state.conversations = data.conversations
@@ -223,7 +179,7 @@ export function createTrackingModel(
     render,
     load: () =>
       run('load', async () => {
-        const data = await api<TrackingState>(base);
+        const data = await callApi(trackingRoutes.read, { fallbackError });
         apply(data);
         state.rules = data.text_rules.map((rule) => ({ ...rule }));
       }),
@@ -253,13 +209,16 @@ export function createTrackingModel(
       patch('pixel', { custom_pixel: null }, 'Pronto. Os avisos voltam a ir para a Meta direto.'),
     saveRules: () =>
       run('rules', async () => {
-        await api(base, 'PATCH', {
-          text_rules: state.rules.map((rule) => ({
-            id: rule.id,
-            matchText: rule.matchText.trim(),
-            sourceLabel: rule.sourceLabel.trim(),
-            campaignLabel: rule.campaignLabel.trim(),
-          })),
+        await callApi(trackingRoutes.update, {
+          fallbackError,
+          body: {
+            text_rules: state.rules.map((rule) => ({
+              id: rule.id,
+              matchText: rule.matchText.trim(),
+              sourceLabel: rule.sourceLabel.trim(),
+              campaignLabel: rule.campaignLabel.trim(),
+            })),
+          },
         });
         showToast('Frases salvas.');
       }),
@@ -279,7 +238,7 @@ export function createTrackingModel(
     },
     reloadLogs: () =>
       run('logs', async () => {
-        apply(await api<TrackingState>(base));
+        apply(await callApi(trackingRoutes.read, { fallbackError }));
       }),
     connected,
     openTest: () =>
@@ -301,18 +260,17 @@ export function createTrackingModel(
         'test',
         async () => {
           const version = conversationsVersion;
-          const result = await api<{ success: boolean; delivery: DeliverySummary }>(
-            base + '/capi-test',
-            'POST',
-            {
+          const result = await callApi(trackingRoutes.capiTest, {
+            body: {
               conversation_id: state.conversation,
               channel: state.channel,
               ...(state.testAccountId ? { channel_account_id: state.testAccountId } : {}),
               test_code: state.testCode.trim(),
             },
-          );
+            fallbackError,
+          });
           if (version === conversationsVersion) state.testStatus = testMessage(result);
-          apply(await api<TrackingState>(base));
+          apply(await callApi(trackingRoutes.read, { fallbackError }));
         },
         'testStatus',
       ),

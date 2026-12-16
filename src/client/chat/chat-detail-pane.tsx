@@ -1,3 +1,5 @@
+import type { QualificationAnswer } from '../../channels/core/conversation-contract';
+import type { ConversationCrmBody } from '../../crm/crm-contract';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { ConversationAttribution } from '../../crm/tracking-contract';
 import type { SupportedChannel } from '../../shared/types';
@@ -5,10 +7,7 @@ import { cx } from '../components';
 import { ChatFollowup, ChatOpportunity } from '../crm/chat-panels';
 import type { CrmDetail, FollowupDetail } from '../crm/crm-shared';
 
-export type ChatQualificationItem = {
-  question: string;
-  evidence: { message_id: number; excerpt: string } | null;
-};
+export type ChatQualificationItem = QualificationAnswer;
 
 export type ChatAttributionRow = { label: string; value: string };
 
@@ -64,7 +63,7 @@ interface ChatSidePanelsProps {
   crm: CrmDetail | null;
   followupVisible: boolean;
   followup: FollowupDetail | null;
-  onSaveFollowup: (body: object) => Promise<void>;
+  onSaveFollowup: (body: ConversationCrmBody) => Promise<void>;
 }
 
 function ChatSidePanels({
@@ -167,7 +166,7 @@ export interface ChatDetailPaneProps {
   followup: FollowupDetail | null;
   mobileOpen: boolean;
   onToggleAi: () => void;
-  onSaveFollowup: (body: object) => Promise<void>;
+  onSaveFollowup: (body: ConversationCrmBody) => Promise<void>;
   onCloseMobileDetails: () => void;
 }
 

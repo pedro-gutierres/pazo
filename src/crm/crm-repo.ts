@@ -3,20 +3,20 @@ import { normalizedTag } from './followup-contract';
 import { startIntegrationDeliveries } from './integration-deliveries';
 import { findSale, insertSale } from './tracking-repo';
 import { AppError } from '../shared/errors';
-import type { ConversationCrmInput, CrmStagesInput } from './crm-contract';
+import type {
+  ConversationCrmDetail,
+  ConversationCrmInput,
+  ConversationCrmState,
+  ConversationFollowupDetail,
+  CrmCard,
+  CrmDeal,
+  CrmPipeline,
+  CrmStage,
+  CrmStagesInput,
+  StageKind,
+} from './crm-contract';
 import type { Env } from '../shared/types';
 
-export type StageKind = 'open' | 'won' | 'lost';
-export interface CrmStage {
-  id: string;
-  name: string;
-  position: number;
-  kind: StageKind;
-  color: string;
-  is_default_initial: number;
-  is_system_booking: number;
-  is_system_qualifying: number;
-}
 export class CrmInputError extends AppError {
   constructor(message: string, status = 400) {
     super(status, undefined, message);
@@ -255,7 +255,7 @@ export async function crmPipeline(
     stage: string;
     kanban?: Record<string, number>;
   },
-) {
+): Promise<CrmPipeline> {
   const args = [
     tenantId,
     filters.search.toLowerCase(),
@@ -280,17 +280,17 @@ export async function crmPipeline(
       FROM conversation_tags x JOIN crm_tags t ON t.id=x.tag_id AND t.tenant_id=x.tenant_id WHERE x.conversation_id=selected.id),'[]') AS tags_json
       FROM (${selection}) selected ORDER BY entered_at DESC,id DESC`)
       .bind(...args, ...pages)
-      .all<Record<string, unknown> & { tags_json: string }>(),
+      .all<Omit<CrmCard, 'tags'> & { tags_json: string }>(),
     db
       .prepare(
         `${cardsSql} SELECT stage_id,count(*) AS count,sum(display_value_cents) AS value_cents FROM cards GROUP BY stage_id`,
       )
       .bind(...args)
-      .all(),
+      .all<CrmPipeline['totals'][number]>(),
     db
       .prepare('SELECT id,name,color,source FROM crm_tags WHERE tenant_id=?1 ORDER BY name,id')
       .bind(tenantId)
-      .all(),
+      .all<CrmPipeline['tags'][number]>(),
     crmStages(db, tenantId),
     crmSettings(db, tenantId),
   ]);
@@ -310,7 +310,7 @@ export async function conversationCrm(
   tenantId: string,
   conversationId: string,
   modules: { crm: boolean; followup: boolean },
-) {
+): Promise<ConversationCrmState> {
   const crm = modules.crm
     ? db
         .prepare(`SELECT s.stage_id,s.kind AS stage_kind,c.deal_value_cents,c.lost_reason,c.lost_notes,c.stage_updated_at,
@@ -319,7 +319,7 @@ export async function conversationCrm(
       LEFT JOIN (${salesSql(' AND v.conversation_id=?2')}) sales ON sales.conversation_id=c.id
       WHERE c.tenant_id=?1 AND c.id=?2`)
         .bind(tenantId, conversationId)
-        .first()
+        .first<Omit<CrmDeal, 'tags'>>()
     : null;
   const followup = modules.followup
     ? db
@@ -331,7 +331,7 @@ export async function conversationCrm(
       FROM conversations c JOIN channel_accounts a ON a.id=c.channel_account_id AND a.tenant_id=c.tenant_id
       WHERE c.tenant_id=?1 AND c.id=?2 AND c.channel='whatsapp'`)
         .bind(tenantId, conversationId)
-        .first()
+        .first<ConversationFollowupDetail>()
     : null;
   const [card, cadence, stages, settings, tags, claims] = await Promise.all([
     crm,
@@ -343,14 +343,14 @@ export async function conversationCrm(
           .prepare(`SELECT t.id,t.name,t.color,x.applied_by FROM conversation_tags x JOIN crm_tags t
       ON t.id=x.tag_id AND t.tenant_id=x.tenant_id WHERE x.tenant_id=?1 AND x.conversation_id=?2 ORDER BY t.name`)
           .bind(tenantId, conversationId)
-          .all()
+          .all<CrmDeal['tags'][number]>()
       : null,
     modules.crm
       ? db
           .prepare(`SELECT subject_name AS product_name,amount_cents AS value_cents FROM charges
       WHERE tenant_id=?1 AND conversation_id=?2 AND status='informed' ORDER BY created_at`)
           .bind(tenantId, conversationId)
-          .all<{ product_name: string; value_cents: number | null }>()
+          .all<ConversationCrmDetail['reported_payments'][number]>()
       : null,
   ]);
   return {

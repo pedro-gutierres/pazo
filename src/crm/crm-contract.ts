@@ -1,6 +1,19 @@
 import * as v from 'valibot';
+import { defineRoute, positiveIntegerQuery, responseOf } from '../shared/api-contract';
+import type { SupportedChannel } from '../shared/types';
+import type {
+  FollowupMode,
+  FollowupTemplate,
+  FollowupWindow,
+  TemplateVariable,
+} from './followup-contract';
+import {
+  conversionBody,
+  type AttributionSource,
+  type ConversationConversion,
+} from './tracking-contract';
 
-// Corpos das rotas do Funil e do Follow-up. Roda no painel e no Worker: não importe nada que
+// Rotas do Funil e do Follow-up. Roda no painel e no Worker: não importe nada que
 // dependa do Worker. O esquema confere o formato; limites, opções e vínculos com estágios
 // ficam em `crm-repo.ts`, `crm-service.ts` e `followup-service.ts`.
 
@@ -48,6 +61,7 @@ export const conversationCrmBody = v.object({
   followup_consent_source: optionalText,
 });
 export type ConversationCrmInput = v.InferOutput<typeof conversationCrmBody>;
+export type ConversationCrmBody = v.InferInput<typeof conversationCrmBody>;
 
 const followupStep = v.object({
   id: optionalText,
@@ -81,3 +95,206 @@ export const followupConfigBody = v.object({
   channel_account_id: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
 });
 export type FollowupConfigInput = v.InferOutput<typeof followupConfigBody>;
+
+export type StageKind = 'open' | 'won' | 'lost';
+
+export interface CrmStage {
+  id: string;
+  name: string;
+  position: number;
+  kind: StageKind;
+  color: string;
+  is_default_initial: number;
+  is_system_booking: number;
+  is_system_qualifying: number;
+}
+
+export interface CrmTag {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** Negociação de uma conversa: estágio, valor, vendas do ciclo e motivo de perda. */
+export interface CrmDeal {
+  stage_id: string;
+  stage_kind: StageKind;
+  stage_updated_at: string | null;
+  deal_value_cents: number | null;
+  lost_reason: string | null;
+  lost_notes: string | null;
+  sale_count: number;
+  sales_total_cents: number;
+  /** Vendas de ciclos anteriores: cliente que voltou. */
+  previous_sale_count: number;
+  previous_sales_cents: number;
+  tags: Array<CrmTag & { applied_by: 'ai' | 'user' }>;
+}
+
+export interface CrmCard extends CrmDeal {
+  id: string;
+  channel: SupportedChannel;
+  contact_name: string | null;
+  external_contact_id: string;
+  entered_at: string;
+  display_value_cents: number;
+  attribution_source: AttributionSource | null;
+  attribution_campaign: string | null;
+}
+
+export interface CrmPipeline {
+  stages: CrmStage[];
+  revision: string;
+  lost_reasons: string[];
+  tags: Array<CrmTag & { source: string }>;
+  totals: Array<{ stage_id: string; count: number; value_cents: number }>;
+  page: number;
+  page_size: number;
+  cards: CrmCard[];
+}
+
+export interface ConversationCrmDetail extends CrmDeal {
+  stages: CrmStage[];
+  lost_reasons: string[];
+  reported_payments: Array<{ product_name: string; value_cents: number | null }>;
+}
+
+export interface ConversationFollowupDetail {
+  followup_paused: number;
+  followup_opt_out: number;
+  followup_consent_at: string | null;
+  followup_consent_source: string | null;
+  followup_consent_by: number | null;
+  consent_active: number;
+  next_scheduled_at: number | null;
+}
+
+/** Cada parte só vem com a ferramenta ligada; `null` quando a conversa não tem esse dado. */
+export interface ConversationCrmState {
+  crm?: ConversationCrmDetail | null;
+  followup?: ConversationFollowupDetail | null;
+}
+
+export interface SavedFollowupStep {
+  id: string;
+  position: number;
+  enabled: boolean;
+  delay_minutes: number;
+  window_mode: FollowupWindow;
+  message_mode: FollowupMode;
+  message_body: string | null;
+  template_name: string | null;
+  template_language: string | null;
+  template_params: TemplateVariable[];
+  allowed_stage_ids: string[];
+  active_hours_start: string;
+  active_hours_end: string;
+  active_days: number[];
+}
+
+export interface FollowupConfig {
+  steps: SavedFollowupStep[];
+  stages: CrmStage[];
+  destinations: Array<{ id: number; label: string }>;
+  channelAccountId: number | null;
+}
+
+export interface FollowupAuditEntry {
+  id: string;
+  conversation_id: string;
+  contact_name: string | null;
+  step_position: number;
+  scheduled_for: number;
+  next_attempt_at: number;
+  updated_at: number;
+  status: 'pending' | 'processing' | 'sent' | 'failed' | 'canceled';
+  cancel_reason: string | null;
+  last_error: string | null;
+  attempts: number;
+  sent_message_id: string | null;
+}
+
+/** As listas trazem os 30 primeiros; os totais contam tudo. */
+export interface FollowupAudit {
+  upcoming: FollowupAuditEntry[];
+  upcoming_total: number;
+  recent: FollowupAuditEntry[];
+  recent_total: number;
+}
+
+/** Filtros do Funil. Tudo chega como texto; `stage_pages` é um JSON `{estágio: página}`. */
+export const crmPipelineQuery = v.object({
+  page: optionalText,
+  view: optionalText,
+  stage_pages: optionalText,
+  search: optionalText,
+  tag: optionalText,
+  stage: optionalText,
+  source: optionalText,
+  from: optionalText,
+  to: optionalText,
+});
+export type CrmPipelineQuery = v.InferOutput<typeof crmPipelineQuery>;
+
+export const crmRoutes = {
+  pipeline: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/crm/pipeline',
+    query: crmPipelineQuery,
+    response: responseOf<CrmPipeline>(),
+  }),
+  saveStages: defineRoute({
+    method: 'PUT',
+    path: '/api/workspace/crm/stages',
+    body: crmStagesBody,
+    response: responseOf<{ stages: CrmStage[]; revision: string }>(),
+  }),
+  saveLostReasons: defineRoute({
+    method: 'PUT',
+    path: '/api/workspace/crm/lost-reasons',
+    body: lostReasonsBody,
+    response: responseOf<{ lost_reasons: string[] }>(),
+  }),
+};
+
+export const followupRoutes = {
+  config: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/followup/config',
+    response: responseOf<FollowupConfig>(),
+  }),
+  saveConfig: defineRoute({
+    method: 'PUT',
+    path: '/api/workspace/followup/config',
+    body: followupConfigBody,
+    bodyLimit: 64 * 1024,
+    response: responseOf<FollowupConfig>(),
+  }),
+  templates: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/followup/templates',
+    query: v.object({ channelAccountId: v.optional(positiveIntegerQuery) }),
+    response: responseOf<{ templates: FollowupTemplate[] }>(),
+  }),
+  jobs: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/followup/jobs',
+    response: responseOf<FollowupAudit>(),
+  }),
+};
+
+/** Venda e negociação de uma conversa. Registrar venda exige o cabeçalho `Idempotency-Key`. */
+export const conversationCrmRoutes = {
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/channels/:channel/conversations/:id/crm',
+    body: conversationCrmBody,
+    response: responseOf<ConversationCrmState & { conversion?: ConversationConversion | null }>(),
+  }),
+  recordConversion: defineRoute({
+    method: 'POST',
+    path: '/api/channels/:channel/conversations/:id/conversion',
+    body: conversionBody,
+    response: responseOf<{ conversion: ConversationConversion }>(),
+  }),
+};

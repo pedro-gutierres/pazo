@@ -1,6 +1,12 @@
 import { listConnectedWhatsAppAccounts } from '../channels';
-import type { FollowupConfigInput, FollowupStepInput } from './crm-contract';
-import { crmStages, CrmInputError, requiredText, type StageKind } from './crm-repo';
+import type {
+  FollowupConfig,
+  FollowupConfigInput,
+  FollowupStepInput,
+  SavedFollowupStep,
+  StageKind,
+} from './crm-contract';
+import { crmStages, CrmInputError, requiredText } from './crm-repo';
 import type { FollowupRule, TemplateVariable } from './followup-contract';
 import { followupAudit, followupRules, replaceFollowupRules } from './followup-repo';
 import { connectedFollowupToken, listMetaTemplates, templateMatches } from './followup-whatsapp';
@@ -107,7 +113,7 @@ function validateFollowupRule(
   };
 }
 
-function publicFollowupRule(rule: FollowupRule) {
+function publicFollowupRule(rule: FollowupRule): SavedFollowupStep {
   const {
     template_params_json,
     allowed_stage_ids_json,
@@ -132,7 +138,7 @@ function canonicalRuleLayout(items: FollowupRule[]) {
   );
 }
 
-export async function getFollowupConfig(db: D1Database, tenantId: string) {
+export async function getFollowupConfig(db: D1Database, tenantId: string): Promise<FollowupConfig> {
   const [rules, stages, accounts] = await Promise.all([
     followupRules(db, tenantId),
     crmStages(db, tenantId),
@@ -178,7 +184,11 @@ async function resolveFollowupWhatsAppAccount(
   return withWaba[0] ?? accounts[0] ?? null;
 }
 
-export async function saveFollowupConfig(env: Env, tenant: Tenant, input: FollowupConfigInput) {
+export async function saveFollowupConfig(
+  env: Env,
+  tenant: Tenant,
+  input: FollowupConfigInput,
+): Promise<FollowupConfig> {
   if (!input.steps || input.steps.length > 5) {
     throw new CrmInputError('Informe até cinco passos de follow-up.');
   }

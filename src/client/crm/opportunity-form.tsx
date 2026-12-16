@@ -1,8 +1,9 @@
 import { useRef, useState } from 'preact/hooks';
 import { Button, controlClass, cx, FieldShell, SelectControl } from '../components';
-import { type Card, money, type Stage } from './crm-shared';
+import type { ConversationCrmBody } from '../../crm/crm-contract';
+import { type Deal, money, type Stage } from './crm-shared';
 
-export type OpportunitySave = (body: object, key?: string) => Promise<void>;
+export type OpportunitySave = (body: ConversationCrmBody, key?: string) => Promise<void>;
 
 let formSeq = 0;
 
@@ -14,7 +15,7 @@ export function OpportunityForm({
   destination = card.stage_id,
   onSave,
 }: {
-  card: Card;
+  card: Deal;
   stages: Stage[];
   reasons: string[];
   destination?: string;

@@ -1,3 +1,4 @@
+import type { ConversationCrmBody } from '../../crm/crm-contract';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { SupportedChannel } from '../../shared/types';
 import { cx, InstagramIcon, initials, WhatsAppIcon } from '../components';
@@ -85,7 +86,7 @@ export type ChatScreenActions = {
   onSend: () => void;
   onToggleAi: () => void;
   onNavigate: (tab: string) => void;
-  onSaveFollowup: (body: object) => Promise<void>;
+  onSaveFollowup: (body: ConversationCrmBody) => Promise<void>;
   onOpenMobileDetails: () => void;
   onCloseMobileDetails: () => void;
 };

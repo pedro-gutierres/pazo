@@ -6,12 +6,18 @@ import { registerScreen } from '../core/screens';
 import { currentUser, currentAccess } from '../core/state';
 import {
   type CrmDialogState,
-  type CrmPipeline,
   CrmScreen,
   type CrmScreenActions,
   type CrmScreenState,
 } from './crm-screen';
-import { type Card, type Stage, workspaceApi } from './crm-shared';
+import {
+  conversationCrmRoutes,
+  crmRoutes,
+  type CrmPipeline,
+  type CrmPipelineQuery,
+} from '../../crm/crm-contract';
+import { callApi } from '../core/api-client';
+import type { Card, Stage } from './crm-shared';
 import { refreshPaymentClaims } from './payment-claims-panel';
 import type { PipelineFilterValues } from './pipeline-forms';
 
@@ -32,6 +38,8 @@ const state: {
   pipeline: null,
   dialog: null,
 };
+
+const fallbackError = 'A operação não foi concluída.';
 
 let requestSeq = 0;
 let dialogSeq = 0;
@@ -57,18 +65,17 @@ function draw() {
   if (root) mountScreen(root, h(CrmScreen, { state: screenState(), actions }));
 }
 
-function query(currentPage: number) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(state.filters)) {
-    if (value) params.set(key, value);
+function pipelineQuery(): CrmPipelineQuery {
+  const { source, ...filters } = state.filters;
+  const query: CrmPipelineQuery = { page: String(state.mode === 'list' ? state.page : 1) };
+  for (const [key, value] of Object.entries(trackingEnabled() ? { ...filters, source } : filters)) {
+    if (value) query[key as keyof PipelineFilterValues] = value;
   }
-  if (!trackingEnabled()) params.delete('source');
-  params.set('page', String(currentPage));
   if (state.mode === 'kanban') {
-    params.set('view', 'kanban');
-    params.set('stage_pages', JSON.stringify(Object.fromEntries(state.stagePages)));
+    query.view = 'kanban';
+    query.stage_pages = JSON.stringify(Object.fromEntries(state.stagePages));
   }
-  return '/api/workspace/crm/pipeline?' + params;
+  return query;
 }
 
 export async function loadCrmView() {
@@ -77,7 +84,7 @@ export async function loadCrmView() {
   state.status = 'Carregando funil…';
   draw();
   try {
-    const result = await workspaceApi<CrmPipeline>(query(state.mode === 'list' ? state.page : 1));
+    const result = await callApi(crmRoutes.pipeline, { query: pipelineQuery(), fallbackError });
     if (seq !== requestSeq) return;
     state.pipeline = result;
     if (state.filters.tag && !result.tags.some((item) => item.id === state.filters.tag)) {
@@ -156,38 +163,37 @@ const actions: CrmScreenActions = {
     draw();
   },
   onSaveOpportunity: async (card, data, key) => {
-    await workspaceApi(
-      '/api/channels/' +
-        encodeURIComponent(card.channel!) +
-        '/conversations/' +
-        encodeURIComponent(card.id!) +
-        '/crm',
-      'PATCH',
-      data,
-      key,
-    );
+    await callApi(conversationCrmRoutes.update, {
+      params: { channel: card.channel, id: card.id },
+      body: data,
+      headers: key ? { 'Idempotency-Key': key } : undefined,
+      fallbackError,
+    });
     state.dialog = null;
     draw();
     await loadCrmView();
   },
   onSaveStages: async (revision, draft: Stage[], targets) => {
-    await workspaceApi('/api/workspace/crm/stages', 'PUT', {
-      revision,
-      stages: draft.map((stage) => ({
-        ...stage,
-        id: stage.id || undefined,
-        is_default_initial: Boolean(stage.is_default_initial),
-        is_system_booking: Boolean(stage.is_system_booking),
-        is_system_qualifying: Boolean(stage.is_system_qualifying),
-      })),
-      target_stage_ids: Object.fromEntries(Object.entries(targets).filter(([, value]) => value)),
+    await callApi(crmRoutes.saveStages, {
+      fallbackError,
+      body: {
+        revision,
+        stages: draft.map((stage) => ({
+          ...stage,
+          id: stage.id || undefined,
+          is_default_initial: Boolean(stage.is_default_initial),
+          is_system_booking: Boolean(stage.is_system_booking),
+          is_system_qualifying: Boolean(stage.is_system_qualifying),
+        })),
+        target_stage_ids: Object.fromEntries(Object.entries(targets).filter(([, value]) => value)),
+      },
     });
     state.dialog = null;
     draw();
     await loadCrmView();
   },
   onSaveLossReasons: async (lost_reasons) => {
-    await workspaceApi('/api/workspace/crm/lost-reasons', 'PUT', { lost_reasons });
+    await callApi(crmRoutes.saveLostReasons, { body: { lost_reasons }, fallbackError });
     state.dialog = null;
     draw();
     await loadCrmView();

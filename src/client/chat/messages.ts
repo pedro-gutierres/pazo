@@ -1,3 +1,8 @@
+import {
+  messageMediaRoute,
+  type ConversationMessage,
+} from '../../channels/core/conversation-contract';
+import { routeUrl } from '../../shared/api-contract';
 import { lightboxPhoto } from './image-lightbox';
 import { dashboardContext } from '../core/context';
 import {
@@ -13,17 +18,7 @@ export interface MessagePageItem {
   created_at: string;
 }
 
-export type ChatMessage = MessagePageItem & {
-  direction?: string;
-  status?: string;
-  body?: string;
-  media_type?: string;
-  media_key?: string | boolean | null;
-  channel?: string;
-  caption?: string;
-  message_origin?: string;
-  attachments?: { position: number | string; media_type: string }[];
-};
+export type ChatMessage = ConversationMessage;
 
 export function combineMessages(...pages: ChatMessage[][]): ChatMessage[] {
   const messages = new Map<number, ChatMessage>();
@@ -36,12 +31,14 @@ export function combineMessages(...pages: ChatMessage[][]): ChatMessage[] {
 }
 
 export function mediaUrl(id: number, attachment?: number, download = false) {
-  const query = new URLSearchParams({ msg_id: String(id) });
-  const workspace = dashboardContext?.workspaceSlug;
-  if (workspace) query.set('w', workspace);
-  if (attachment !== undefined) query.set('attachment', String(attachment));
-  if (download) query.set('download', '1');
-  return '/api/media?' + query.toString();
+  return routeUrl(messageMediaRoute, {
+    query: {
+      msg_id: id,
+      w: dashboardContext.workspaceSlug || undefined,
+      attachment,
+      download: download ? '1' : undefined,
+    },
+  });
 }
 
 export function openImageLightbox(msgId: number, attachment?: number) {
@@ -80,7 +77,7 @@ function contentOf(m: ChatMessage): MessageContent {
       src: m.media_key ? mediaUrl(m.id) : undefined,
       download: m.media_key ? mediaUrl(m.id, undefined, true) : undefined,
       transcript: transcript || undefined,
-      caption: [instagramText, m.caption].filter(Boolean).join('\n') || undefined,
+      caption: instagramText || undefined,
       unavailable: m.media_key ? 'Áudio expirado (retenção de 30 dias)' : 'Áudio indisponível',
     };
   }

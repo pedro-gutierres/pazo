@@ -1,22 +1,10 @@
+import type { FollowupAuditEntry } from '../../crm/crm-contract';
 import { Badge, type BadgeTone, cx, PartialListNote } from '../components';
 import { localDate } from './crm-shared';
 
-export type AuditEntry = {
-  contact_name: string | null;
-  conversation_id: string;
-  step_position: number;
-  next_attempt_at: number;
-  scheduled_for: number;
-  updated_at: number;
-  status: 'pending' | 'processing' | 'sent' | 'failed' | 'canceled';
-  last_error: string | null;
-  cancel_reason: string | null;
-  attempts: number;
-};
-
 export type FollowupAuditState = {
-  upcoming: AuditEntry[];
-  recent: AuditEntry[];
+  upcoming: FollowupAuditEntry[];
+  recent: FollowupAuditEntry[];
   /** Totais de cada lista; a tela traz só os 30 primeiros de cada. */
   upcomingTotal?: number;
   recentTotal?: number;
@@ -25,7 +13,7 @@ export type FollowupAuditState = {
 
 const hint = 'm-0 text-[13px] text-pz-muted';
 
-const outcomes: Record<AuditEntry['status'], { label: string; tone: BadgeTone }> = {
+const outcomes: Record<FollowupAuditEntry['status'], { label: string; tone: BadgeTone }> = {
   pending: { label: 'Pendente', tone: 'neutral' },
   processing: { label: 'Processando', tone: 'ai' },
   sent: { label: 'Enviado', tone: 'success' },
@@ -62,7 +50,7 @@ function AuditList({
   rest,
 }: {
   title: string;
-  entries: AuditEntry[];
+  entries: FollowupAuditEntry[];
   total?: number;
   rest: string;
 }) {

@@ -1,14 +1,13 @@
-import { apiFetch } from '../core/fetch';
+import { conversationRoutes } from '../../channels/core/conversation-contract';
 import type { SupportedChannel } from '../../shared/types';
+import { callApi } from '../core/api-client';
 
-const base = (channel: SupportedChannel) => `/api/channels/${channel}/conversations`;
-const conversationPath = (channel: SupportedChannel, id: string) =>
-  `${base(channel)}/${encodeURIComponent(id)}`;
+const whatsapp = { channel: 'whatsapp' } as const;
 
 export interface ChatSyncParams {
   conversationId?: string | null;
-  lastId?: number | string;
-  activeMessageId?: number | string;
+  lastId?: number;
+  activeMessageId?: number;
   channelAccountId?: number | null;
 }
 
@@ -18,57 +17,56 @@ export const chatApi = {
     query = '',
     cursor?: string,
     channelAccountId?: number | null,
-  ): Promise<Response> => {
-    const params = new URLSearchParams();
-    if (query) params.set('q', query);
-    if (cursor) params.set('cursor', cursor);
-    if (channelAccountId) params.set('channelAccountId', String(channelAccountId));
-    return apiFetch(params.size ? `${base(channel)}?${params}` : base(channel));
-  },
-  messages: (id: string, channel: SupportedChannel, before?: number): Promise<Response> =>
-    apiFetch(`${conversationPath(channel, id)}/messages${before ? '?before=' + before : ''}`),
-  contacts: (q: string) => apiFetch(`${base('whatsapp')}/contacts?${new URLSearchParams({ q })}`),
+  ) =>
+    callApi(conversationRoutes.list, {
+      params: { channel },
+      query: {
+        q: query || undefined,
+        cursor: cursor || undefined,
+        channelAccountId: channelAccountId || undefined,
+      },
+      fallbackError: 'Conversas indisponíveis.',
+    }),
+  messages: (id: string, channel: SupportedChannel, before?: number) =>
+    callApi(conversationRoutes.messages, { params: { channel, id }, query: { before } }),
+  contacts: (q: string) =>
+    callApi(conversationRoutes.searchContacts, { params: whatsapp, query: { q } }),
   openContact: (contactId: string) =>
-    apiFetch(`${base('whatsapp')}/contacts`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ contact_id: contactId }),
-    }),
+    callApi(conversationRoutes.openContact, { params: whatsapp, body: { contact_id: contactId } }),
   openPhone: (phone: string) =>
-    apiFetch(`${base('whatsapp')}/contacts`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone }),
+    callApi(conversationRoutes.openContact, {
+      params: whatsapp,
+      body: { phone },
+      fallbackError: 'Não foi possível abrir a conversa.',
     }),
-  conversation: (id: string, channel: SupportedChannel) => apiFetch(conversationPath(channel, id)),
+  conversation: (id: string, channel: SupportedChannel) =>
+    callApi(conversationRoutes.read, { params: { channel, id } }),
   sync: (
     { conversationId, lastId = 0, activeMessageId = 0, channelAccountId }: ChatSyncParams,
     channel: SupportedChannel,
-  ): Promise<Response> => {
-    const query = new URLSearchParams({
-      active_conversation_id: conversationId || '',
-      last_id: String(lastId),
-      active_msg_id: String(activeMessageId),
-    });
-    if (channelAccountId) query.set('channelAccountId', String(channelAccountId));
-    return apiFetch(`${base(channel)}/sync?${query}`);
-  },
-  send: (id: string, input: string | File, channel: SupportedChannel): Promise<Response> => {
-    if (typeof input !== 'string') {
-      const body = new FormData();
-      body.set('file', input);
-      return apiFetch(`${conversationPath(channel, id)}/send`, { method: 'POST', body });
-    }
-    return apiFetch(`${conversationPath(channel, id)}/send`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: input }),
-    });
-  },
-  pause: (id: string, paused: boolean, channel: SupportedChannel): Promise<Response> =>
-    apiFetch(`${conversationPath(channel, id)}/pause`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ paused }),
+  ) =>
+    callApi(conversationRoutes.sync, {
+      params: { channel },
+      query: {
+        active_conversation_id: conversationId ?? '',
+        last_id: lastId,
+        active_msg_id: activeMessageId,
+        channelAccountId: channelAccountId || undefined,
+      },
     }),
+  send: (id: string, input: string | File, channel: SupportedChannel) => {
+    let body: FormData | { text: string };
+    if (typeof input === 'string') body = { text: input };
+    else {
+      body = new FormData();
+      body.set('file', input);
+    }
+    return callApi(conversationRoutes.send, {
+      params: { channel, id },
+      body,
+      fallbackError: 'Erro ao enviar mensagem',
+    });
+  },
+  pause: (id: string, paused: boolean, channel: SupportedChannel) =>
+    callApi(conversationRoutes.pause, { params: { channel, id }, body: { paused } }),
 };

@@ -7,6 +7,7 @@ import {
   readRouteBody,
   readRouteQuery,
   routeResponse,
+  unmatchedRoute,
 } from '../../src/routes/route-io';
 
 const item = defineRoute({
@@ -90,4 +91,17 @@ test('A resposta leva o JSON, o status e os cabeçalhos pedidos', async () => {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.deepEqual(await response.json(), { ok: true });
+});
+
+test('Grupos com rotas de mesmo nome atendem cada um o seu endereço', () => {
+  const answer = (method: string, path: string) =>
+    unmatchedRoute(
+      [{ open: shelf }, { open: item }],
+      request(method, path),
+      new URL('https://pazo.dev' + path),
+    )?.status ?? null;
+  assert.equal(answer('GET', '/api/shelf'), null);
+  assert.equal(answer('PATCH', '/api/shelf/a/items/b'), null);
+  assert.equal(answer('DELETE', '/api/shelf'), 405);
+  assert.equal(answer('GET', '/api/other'), 404);
 });

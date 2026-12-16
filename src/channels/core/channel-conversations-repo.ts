@@ -1,5 +1,10 @@
 import { ensureContact, updateContactNameStatement } from '../../contacts';
-import type { InstagramInboundJob } from '../../shared/types';
+import type { InstagramInboundJob, SupportedChannel } from '../../shared/types';
+import type {
+  ConversationMessage,
+  ConversationMessagesPage,
+  ConversationSummary,
+} from './conversation-contract';
 import { whatsappBsuid, whatsappContactPhone } from '../whatsapp/whatsapp-address';
 
 export interface StoredMedia {
@@ -12,7 +17,7 @@ export interface StoredMedia {
 export interface ChannelConversation {
   id: string;
   tenant_id: string;
-  channel: string;
+  channel: SupportedChannel;
   channel_account_id: number;
   account_label?: string | null;
   external_contact_id: string;
@@ -316,7 +321,7 @@ export async function channelMessages(
   channel: string,
   conversationId: string,
   beforeId?: number,
-) {
+): Promise<ConversationMessagesPage | null> {
   const conversation = await visibleConversationForTenant(db, tenantId, channel, conversationId);
   if (!conversation) return null;
   const accountLabel = await db
@@ -348,7 +353,7 @@ export async function channelMessages(
             WHERE id=?3 AND tenant_id=?1 AND conversation_id=?2))
         ORDER BY julianday(m.created_at) DESC,m.id DESC LIMIT 101`)
         .bind(tenantId, conversationId, beforeId ?? null)
-        .all<{ id: number }>(),
+        .all<ConversationMessage>(),
       db
         .prepare(
           'SELECT MAX(id) AS latest_id FROM messages WHERE tenant_id=?1 AND conversation_id=?2',
@@ -368,7 +373,7 @@ export async function channelMessages(
     .prepare(`SELECT id,tenant_id,channel,conversation_id,external_contact_id,contact_name,direction,body,status,media_key,media_mime,media_type,created_at,message_origin
     FROM messages WHERE tenant_id=?1 AND channel=?2 AND conversation_id=?3 ORDER BY id DESC LIMIT 100`)
     .bind(tenantId, channel, conversationId)
-    .all<{ id: number }>();
+    .all<ConversationMessage>();
   const { results: files } = await db
     .prepare(`SELECT a.message_id,a.position,a.media_mime,a.media_type
     FROM message_attachments a JOIN messages m ON m.id=a.message_id
@@ -460,7 +465,7 @@ export async function listChannelConversations(
       inboxSearchPattern(options.query),
       options.channelAccountId ?? null,
     )
-    .all<{ id: string; sort_time: number; sort_id: number }>();
+    .all<ConversationSummary & { sort_time: number; sort_id: number }>();
   return results;
 }
 

@@ -1,7 +1,4 @@
-import { requireWorkspaceManager, assertModuleEnabled } from './route-auth';
-import type { DispatchContext } from './dispatcher';
 import {
-  capiTestBody,
   getTrackingState,
   getWorkspaceWebhook,
   listPublicWorkspaceWebhooks,
@@ -10,68 +7,31 @@ import {
   saveWorkspaceWebhook,
   sendCapiTest,
   sendWebhookTest,
-  trackingConfigPatchBody,
-  workspaceWebhookBody,
+  trackingRoutes,
+  webhookRoutes,
 } from '../crm';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import { logError } from '../shared/log';
-const trackingBodyLimit = 64 * 1024;
+import type { DispatchContext } from './dispatcher';
+import {
+  assertModuleEnabled,
+  requireWorkspaceManager,
+  type WorkspaceRouteContext,
+} from './route-auth';
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
-export async function handleTrackingRoutes({
-  request,
-  env,
-  url: { pathname },
-  portal,
-}: DispatchContext) {
+export async function handleTrackingRoutes(context: DispatchContext) {
+  const { request, env, url, portal } = context;
+  const unmatched = unmatchedRoute([trackingRoutes, webhookRoutes], request, url);
+  if (unmatched) return unmatched;
   const { tenant, access } = await requireWorkspaceManager(request, env, portal);
-  const method = request.method;
-  const webhookRoute = pathname.match(/^\/api\/workspace\/webhooks(?:\/([\w-]+)(\/test)?)?$/);
-  const configRoute = pathname === '/api/workspace/tracking';
-  const capiTest = pathname === '/api/workspace/tracking/capi-test';
-  if (!configRoute && !capiTest && !webhookRoute) return null;
-  if (!webhookRoute)
+  const isTracking = Object.values(trackingRoutes).some((route) => matchRoute(route, request, url));
+  if (isTracking)
     assertModuleEnabled(access.modules.tracking, 'O módulo de tráfego está desativado.');
 
   try {
-    if (configRoute && method === 'GET') {
-      return jsonResponse(await getTrackingState(env, tenant));
-    }
-    if (configRoute && method === 'PATCH') {
-      const body = await readJsonBody(request, trackingConfigPatchBody, trackingBodyLimit);
-      return jsonResponse(await patchTrackingConfig(env, tenant, body));
-    }
-    if (capiTest && method === 'POST') {
-      const body = await readJsonBody(request, capiTestBody, trackingBodyLimit);
-      const result = await sendCapiTest(env, tenant, body);
-      return jsonResponse(result.body, result.status);
-    }
-    if (webhookRoute && !webhookRoute[1] && method === 'GET') {
-      return jsonResponse(await listPublicWorkspaceWebhooks(env.DB, tenant.id));
-    }
-    if (webhookRoute && !webhookRoute[1] && method === 'POST') {
-      const body = await readJsonBody(request, workspaceWebhookBody, trackingBodyLimit);
-      const result = await saveWorkspaceWebhook(env, tenant.id, body);
-      return jsonResponse(result.body, result.status);
-    }
-    if (webhookRoute?.[1]) {
-      const id = webhookRoute[1];
-      const webhook = await getWorkspaceWebhook(env.DB, tenant.id, id);
-      if (!webhook) return jsonResponse({ error: 'Webhook não encontrado.' }, 404);
-      if (!webhookRoute[2] && method === 'PATCH') {
-        const body = await readJsonBody(request, workspaceWebhookBody, trackingBodyLimit);
-        const result = await saveWorkspaceWebhook(env, tenant.id, body, webhook);
-        return jsonResponse(result.body, result.status);
-      }
-      if (!webhookRoute[2] && method === 'DELETE') {
-        return jsonResponse(await removeWorkspaceWebhook(env.DB, tenant.id, id));
-      }
-      if (webhookRoute[2] && method === 'POST') {
-        const result = await sendWebhookTest(env, tenant.id, id);
-        return jsonResponse(result.body, result.status);
-      }
-    }
-    return jsonResponse({ error: 'Método não permitido.' }, 405);
+    return await (isTracking ? handleTracking : handleWebhooks)(context, tenant);
   } catch (error) {
     if (error instanceof AppError) throw error;
     if (String(error).includes('WORKSPACE_WEBHOOK_LIMIT')) {
@@ -80,4 +40,46 @@ export async function handleTrackingRoutes({
     logError('TRACKING_API_FAILED', { tenant_id: tenant.id, error });
     return jsonResponse({ error: 'Não foi possível concluir a operação.' }, 500);
   }
+}
+
+type Tenant = WorkspaceRouteContext['tenant'];
+
+async function handleTracking({ request, env, url }: DispatchContext, tenant: Tenant) {
+  if (matchRoute(trackingRoutes.update, request, url)) {
+    const body = await readRouteBody(trackingRoutes.update, request);
+    return routeResponse(trackingRoutes.update, await patchTrackingConfig(env, tenant, body));
+  }
+  if (matchRoute(trackingRoutes.capiTest, request, url)) {
+    const body = await readRouteBody(trackingRoutes.capiTest, request);
+    return routeResponse(trackingRoutes.capiTest, await sendCapiTest(env, tenant, body));
+  }
+  return routeResponse(trackingRoutes.read, await getTrackingState(env, tenant));
+}
+
+async function handleWebhooks({ request, env, url }: DispatchContext, tenant: Tenant) {
+  if (matchRoute(webhookRoutes.list, request, url))
+    return routeResponse(webhookRoutes.list, await listPublicWorkspaceWebhooks(env.DB, tenant.id));
+  if (matchRoute(webhookRoutes.create, request, url)) {
+    const body = await readRouteBody(webhookRoutes.create, request);
+    return routeResponse(
+      webhookRoutes.create,
+      await saveWorkspaceWebhook(env, tenant.id, body),
+      201,
+    );
+  }
+  const updating = matchRoute(webhookRoutes.update, request, url);
+  const removing = matchRoute(webhookRoutes.remove, request, url);
+  const id = (updating ?? removing ?? matchRoute(webhookRoutes.test, request, url))?.id ?? '';
+  const webhook = await getWorkspaceWebhook(env.DB, tenant.id, id);
+  if (!webhook) return jsonResponse({ error: 'Webhook não encontrado.' }, 404);
+  if (updating) {
+    const body = await readRouteBody(webhookRoutes.update, request);
+    return routeResponse(
+      webhookRoutes.update,
+      await saveWorkspaceWebhook(env, tenant.id, body, webhook),
+    );
+  }
+  return removing
+    ? routeResponse(webhookRoutes.remove, await removeWorkspaceWebhook(env.DB, tenant.id, id))
+    : routeResponse(webhookRoutes.test, await sendWebhookTest(env, tenant.id, id));
 }

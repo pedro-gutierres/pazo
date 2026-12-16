@@ -19,7 +19,11 @@ import {
   type CapiTestInput,
   type ConversionInput,
   type TextTrackingRule,
+  type TestDeliveryResult,
   type TrackingConfigPatchInput,
+  type TrackingState,
+  type TrackingWebhookEvent,
+  type WebhookSummary,
   type WorkspaceTrackingConfig,
   type WorkspaceWebhook,
   type WorkspaceWebhookInput,
@@ -50,16 +54,6 @@ export class TrackingInputError extends AppError {
     super(400, undefined, message);
   }
 }
-
-export interface TrackingActionResult {
-  status: number;
-  body: unknown;
-}
-
-const disabledResult: TrackingActionResult = {
-  status: 403,
-  body: { error: 'O módulo de tráfego está desativado.', code: 'MODULE_DISABLED' },
-};
 
 function text(value: string | undefined, label: string, max: number) {
   const trimmed = value?.trim();
@@ -110,13 +104,13 @@ function publicTrackingConfig(config: WorkspaceTrackingConfig | null) {
   };
 }
 
-function publicWebhook(webhook: WorkspaceWebhook) {
+function publicWebhook(webhook: WorkspaceWebhook): WebhookSummary {
   return {
     id: webhook.id,
     name: webhook.name,
     url: webhook.url,
     active: webhook.active === 1,
-    events: JSON.parse(webhook.events_json) as string[],
+    events: JSON.parse(webhook.events_json) as TrackingWebhookEvent[],
     has_secret: isEncryptedTenantToken(webhook.secret_enc),
     created_at: webhook.created_at,
   };
@@ -142,7 +136,7 @@ async function runTestDelivery(
   eventId: string,
   body: unknown,
   conversationId: string | null = null,
-): Promise<TrackingActionResult> {
+): Promise<TestDeliveryResult> {
   const id = crypto.randomUUID();
   const inserted = await insertTestDelivery(env.DB, tenantId, {
     id,
@@ -154,10 +148,10 @@ async function runTestDelivery(
     payload: body,
     nextAttemptAt: Date.now() + 15_000,
   });
-  if (!inserted) return disabledResult;
+  if (!inserted) throw new AppError(403, 'MODULE_DISABLED', 'O módulo de tráfego está desativado.');
   await processIntegrationDeliveries(env, { deliveryId: id });
   const delivery = await integrationDelivery(env.DB, tenantId, id);
-  return { status: 200, body: { success: delivery?.status === 'sent', delivery } };
+  return { success: delivery?.status === 'sent', delivery };
 }
 
 export async function listPublicWorkspaceWebhooks(db: D1Database, tenantId: string) {
@@ -165,7 +159,7 @@ export async function listPublicWorkspaceWebhooks(db: D1Database, tenantId: stri
   return { webhooks: webhooks.map(publicWebhook) };
 }
 
-export async function getTrackingState(env: Env, tenant: Tenant) {
+export async function getTrackingState(env: Env, tenant: Tenant): Promise<TrackingState> {
   const [config, hooks, deliveries, accountRows] = await Promise.all([
     trackingConfig(env.DB, tenant.id),
     listWorkspaceWebhooks(env.DB, tenant.id),
@@ -274,7 +268,7 @@ export async function saveWorkspaceWebhook(
   tenantId: string,
   body: WorkspaceWebhookInput,
   existing?: WorkspaceWebhook,
-): Promise<TrackingActionResult> {
+): Promise<WebhookSummary> {
   const name =
     'name' in body || !existing ? text(body.name, 'Nome do webhook', 120) : existing.name;
   let url = 'url' in body || !existing ? text(body.url, 'URL do webhook', 2048) : existing.url;
@@ -300,25 +294,22 @@ export async function saveWorkspaceWebhook(
         secret_enc: 'secret' in body && body.secret !== '',
       })
     : await insertWorkspaceWebhook(env.DB, tenantId, id, fields);
-  if (!saved) {
-    return { status: 409, body: { error: 'O destino mudou ou foi desativado.' } };
-  }
+  if (!saved) throw new AppError(409, undefined, 'O destino mudou ou foi desativado.');
   const webhook = await workspaceWebhook(env.DB, tenantId, id);
-  return webhook
-    ? { status: existing ? 200 : 201, body: publicWebhook(webhook) }
-    : { status: 404, body: { error: 'Webhook não encontrado.' } };
+  if (!webhook) throw new AppError(404, undefined, 'Webhook não encontrado.');
+  return publicWebhook(webhook);
 }
 
 export async function removeWorkspaceWebhook(db: D1Database, tenantId: string, id: string) {
   await deleteWorkspaceWebhook(db, tenantId, id);
-  return { success: true };
+  return { success: true } as const;
 }
 
 export async function sendCapiTest(
   env: Env,
   tenant: Tenant,
   body: CapiTestInput,
-): Promise<TrackingActionResult> {
+): Promise<TestDeliveryResult> {
   const channel = parseRequiredChannel(body.channel);
   const id = text(body.conversation_id, 'Conversa', 100);
   const testCode = body.test_code?.trim();
@@ -333,12 +324,8 @@ export async function sendCapiTest(
       id,
       body.channel_account_id,
     );
-    if (!conversation) {
-      return {
-        status: 404,
-        body: { error: 'Essa conversa não é do Instagram conectado.' },
-      };
-    }
+    if (!conversation)
+      throw new AppError(404, undefined, 'Essa conversa não é do Instagram conectado.');
     return runTestDelivery(
       env,
       tenant.id,
@@ -362,7 +349,7 @@ export async function sendCapiTest(
     id,
     body.channel_account_id,
   );
-  if (!conversation) return { status: 404, body: { error: 'Conversa não encontrada.' } };
+  if (!conversation) throw new AppError(404, undefined, 'Conversa não encontrada.');
   const wabaId = conversation.waba_id ?? null;
   if (!wabaId) throw new TrackingInputError('Conecte o WhatsApp antes de testar.');
   const data = {
@@ -390,7 +377,7 @@ export function sendWebhookTest(
   env: Env,
   tenantId: string,
   webhookId: string,
-): Promise<TrackingActionResult> {
+): Promise<TestDeliveryResult> {
   const event_id = 'pazo_evt_test_' + crypto.randomUUID();
   const payload = {
     event: 'webhook.test',

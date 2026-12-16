@@ -226,6 +226,7 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
           active_can_send: false,
           active_ai_paused: false,
           active_returning_customer: true,
+          reply_states: [],
         });
       }
       if (url.endsWith('/whatsapp/conversations')) {
@@ -287,7 +288,12 @@ test('Conversas alterna entre canais pelo seletor e descarta polling do canal an
       if (url.endsWith('/ig-convo/send')) {
         assert.equal(init?.method, 'POST');
         assert.equal(JSON.parse(String(init?.body)).text, 'Olá pelo Insta');
-        return window.Response.json({ success: true, ai_paused: true, sent_parts: 1 });
+        return window.Response.json({
+          success: true,
+          ai_paused: true,
+          channel_sent: true,
+          sent_parts: 1,
+        });
       }
       throw new Error('Unexpected request: ' + url);
     }) as any;

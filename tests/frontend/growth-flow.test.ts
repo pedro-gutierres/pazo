@@ -37,6 +37,7 @@ test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para 
           purchase_manual: true,
         },
         text_rules: [],
+        connections: [],
         webhooks: [],
         deliveries: [
           {
@@ -84,6 +85,7 @@ test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para 
           purchase_manual: true,
         },
         text_rules: [],
+        connections: [],
         webhooks: [],
         deliveries: [],
         deliveries_total: 0,

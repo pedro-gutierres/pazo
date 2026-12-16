@@ -6,21 +6,18 @@ import { workspaceRoutes } from '../../account/workspace-contract';
 import { callApi } from '../core/api-client';
 import { currentAccess } from '../core/state';
 import { h } from 'preact';
-import type { FollowupTemplate } from '../../crm/followup-contract';
+import { followupRoutes } from '../../crm/crm-contract';
 import { mountScreen } from '../components';
 import { showToast } from '../core/feedback';
 import { registerScreen } from '../core/screens';
-import { workspaceApi } from './crm-shared';
 import {
-  type AuditEntry,
-  type FollowupConfig as Config,
   FollowupScreen,
   type FollowupScreenActions,
   type FollowupScreenState,
   type FollowupStep as Step,
 } from './followup-screen';
 
-const base = '/api/workspace/followup';
+const fallbackError = 'A operação não foi concluída.';
 
 const state: FollowupScreenState = {
   enabled: false,
@@ -67,12 +64,7 @@ function update(changes: Partial<FollowupScreenState>) {
 
 async function loadAudit() {
   try {
-    const data = await workspaceApi<{
-      upcoming: AuditEntry[];
-      upcoming_total: number;
-      recent: AuditEntry[];
-      recent_total: number;
-    }>(base + '/jobs');
+    const data = await callApi(followupRoutes.jobs, { fallbackError });
     update({
       audit: {
         upcoming: data.upcoming,
@@ -107,7 +99,7 @@ export async function loadFollowupView() {
     status: 'Carregando follow-up…',
   });
   try {
-    const value = await workspaceApi<Config>(base + '/config');
+    const value = await callApi(followupRoutes.config, { fallbackError });
     if (current !== generation) return;
     const channelAccountId =
       value.channelAccountId ??
@@ -165,9 +157,10 @@ async function loadTemplates() {
   const isCurrent = () => current === generation && state.config?.channelAccountId === destination;
   update({ loadingTemplates: true, status: 'Carregando modelos aprovados…' });
   try {
-    const data = await workspaceApi<{ templates: FollowupTemplate[] }>(
-      base + '/templates?channelAccountId=' + destination,
-    );
+    const data = await callApi(followupRoutes.templates, {
+      query: { channelAccountId: destination },
+      fallbackError,
+    });
     if (!isCurrent()) return;
     update({
       templates: data.templates,
@@ -196,12 +189,15 @@ async function saveConfig() {
     return;
   update({ saving: true });
   try {
-    const saved = await workspaceApi<Config>(base + '/config', 'PUT', {
-      ...(config.channelAccountId ? { channel_account_id: config.channelAccountId } : {}),
-      steps: config.steps.map((step) => ({
-        ...step,
-        window_mode: step.message_mode === 'meta_template' ? 'template_after_24h' : 'within_24h',
-      })),
+    const saved = await callApi(followupRoutes.saveConfig, {
+      fallbackError,
+      body: {
+        ...(config.channelAccountId ? { channel_account_id: config.channelAccountId } : {}),
+        steps: config.steps.map((step) => ({
+          ...step,
+          window_mode: step.message_mode === 'meta_template' ? 'template_after_24h' : 'within_24h',
+        })),
+      },
     });
     update({
       config: { ...saved, channelAccountId: saved.channelAccountId ?? config.channelAccountId },

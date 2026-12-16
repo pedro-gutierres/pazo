@@ -93,10 +93,9 @@ export {
 } from './core/conversations-service';
 
 export {
-  openWhatsAppConversationBody,
-  customerStatusBody,
-  pauseConversationBody,
-  sendConversationMessageBody,
+  conversationRoutes,
+  messageMediaRoute,
+  serverTimeRoute,
 } from './core/conversation-contract';
 export { channelConfigRoutes } from './core/channel-config-contract';
 
