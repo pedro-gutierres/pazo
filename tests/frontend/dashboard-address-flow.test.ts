@@ -222,3 +222,80 @@ test('As perguntas de criação mantêm o endereço delas por cima da Conta', as
     await window.happyDOM.close();
   }
 });
+
+test('Voltar com a ficha de um serviço alterada pergunta antes de descartar', async () => {
+  const { window } = await panel('/ana/salao/inicio');
+  try {
+    const offline = window.fetch;
+    window.fetch = (async (input: string) =>
+      input === '/api/catalog'
+        ? window.Response.json({ items: [], professionals: [], revision: 'r1' })
+        : offline(input)) as any;
+    const access = panelModule(window, 'core/state').currentAccess;
+    access.value = { ...access.value, preset_id: 'agenda_services_products' };
+    for (const [page, path] of [
+      ['servicos', '/ana/salao/servicos'],
+      ['produtos', '/ana/salao/produtos'],
+    ] as const) {
+      open(window, page);
+      await window.happyDOM.whenAsyncComplete();
+      const { document } = window;
+      (document.getElementById('catalogCreateManual') as unknown as HTMLButtonElement).click();
+      const form = document.getElementById('catalogForm')!;
+      const name = form.querySelector<HTMLInputElement>('[name="name"]' as any)!;
+      name.value = 'Corte';
+      name.dispatchEvent(new window.Event('input', { bubbles: true }) as any);
+
+      const prompt = panelModule(window, 'core/pending-edits').pendingEditPrompt;
+      await goBack(window, '/ana/salao/inicio');
+      assert.ok(prompt.value, 'O Voltar descartou a ficha sem perguntar.');
+      assert.equal(address(window), path);
+      await goBack(window, '/ana/salao/inicio');
+      prompt.value.resolve('stay');
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(view(window), page);
+      assert.equal(name.isConnected && name.value, 'Corte');
+
+      await goBack(window, '/ana/salao/inicio');
+      prompt.value.resolve('discard');
+      await window.happyDOM.whenAsyncComplete();
+      assert.equal(view(window), 'inicio');
+      assert.equal(address(window), '/ana/salao/inicio');
+      assert.equal(prompt.value, null);
+    }
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('Voltar do catálogo para o Atendimento pergunta antes de recarregar a regra em edição', async () => {
+  const { window } = await panel('/ana/salao/conversas');
+  try {
+    open(window, 'crm');
+    const edits = panelModule(window, 'core/pending-edits');
+    const entry = {
+      id: 'regra',
+      screenKey: 'atendimento',
+      sectionLabel: 'Editor de atendimento',
+      workspaceSlug: 'salao',
+      isDirty: () => true,
+      save: async () => false,
+      discard: () => {},
+    };
+    edits.registerPendingEdit(entry);
+    await goBack(window, '/ana/salao/conversas?canal=whatsapp');
+    assert.equal(
+      edits.pendingEditPrompt.value,
+      null,
+      'A regra não está em nenhuma das duas telas.',
+    );
+    assert.equal(view(window), 'conversas');
+
+    await goBack(window, '/ana/salao/atendimento');
+    assert.equal(edits.pendingEditPrompt.value.sectionLabel, 'Editor de atendimento');
+    assert.equal(view(window), 'conversas');
+    edits.pendingEditPrompt.value.resolve('stay');
+  } finally {
+    await window.happyDOM.close();
+  }
+});

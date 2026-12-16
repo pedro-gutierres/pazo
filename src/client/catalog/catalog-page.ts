@@ -584,7 +584,10 @@ for (const target of OFFER_PAGES) {
 }
 registerPendingEdit({
   id: 'catalog-offer',
-  screenKey: 'servicos',
+  // A mesma ficha serve a Serviços, Produtos e Cardápio: vale a página aberta.
+  get screenKey() {
+    return OFFER_PAGE_TABS[page];
+  },
   sectionLabel: 'Ficha da oferta',
   workspaceSlug: ruleWorkspace(),
   isDirty: () => dirty && Boolean(view.editor),

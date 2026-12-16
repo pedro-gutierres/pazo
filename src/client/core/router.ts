@@ -47,7 +47,7 @@ import {
   sidebarPage,
   usesBusinessAttendance,
 } from './state';
-import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
+import { confirmPendingEdits, hasPendingEdits, pendingEditPrompt } from './pending-edits';
 import { stopPolling } from './polling';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
@@ -440,7 +440,21 @@ document.addEventListener('visibilitychange', () => {
 // Voltar e Avançar do navegador, e um link antigo com `#` colado no painel aberto.
 window.addEventListener('popstate', () => {
   if (!currentUser.value || isBusinessCreationPath(location.pathname) || !addressChanged()) return;
-  openRequestedScreen();
+  // A pergunta de uma ficha aberta ainda espera resposta: a barra volta ao que está na tela.
+  if (pendingEditPrompt.value) return restoreAddress();
+  const { tab, options } = requestedLocation();
+  const target = tab ? splitTab(tab).page : undefined;
+  const scope = {
+    reloadingTabs: [document.body.dataset.view, target].filter((key) => key !== undefined),
+  };
+  if (!tab || !hasPendingEdits(scope)) {
+    openRequestedScreen();
+    return;
+  }
+  restoreAddress();
+  void confirmPendingEdits(scope).then((ok) => {
+    if (ok) selectNavigationTab(tab, options);
+  });
 });
 
 // Um link do painel para outra tela do mesmo negócio troca de tela sem recarregar a página.

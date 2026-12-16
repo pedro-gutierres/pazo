@@ -71,14 +71,21 @@ export function registerPendingEdit(entry: PendingEditEntry): () => void {
   };
 }
 
-/** Lista entradas sujas na ordem em que foram abertas, filtradas pelo escopo da saída. */
-export function dirtyPendingEdits(scope?: {
+/** De onde a pessoa está saindo; sem dizer, vale qualquer edição aberta. */
+type LeavingScope = {
   leavingWorkspace?: boolean;
+  /** Troca de aba pelo painel: só as edições que pedem confirmação (`guardTabChange`). */
   leavingTab?: string;
-}): PendingEditEntry[] {
+  /** Voltar do navegador: recarrega estas telas e perderia qualquer edição aberta nelas. */
+  reloadingTabs?: string[];
+};
+
+/** Lista entradas sujas na ordem em que foram abertas, filtradas pelo escopo da saída. */
+export function dirtyPendingEdits(scope?: LeavingScope): PendingEditEntry[] {
   return entries.filter((entry) => {
     if (!entry.isDirty() && !entry.isSaving?.()) return false;
     if (scope?.leavingWorkspace) return true;
+    if (scope?.reloadingTabs) return scope.reloadingTabs.includes(entry.screenKey);
     if (scope?.leavingTab) {
       return entry.guardTabChange === true && entry.screenKey === scope.leavingTab;
     }
@@ -86,10 +93,7 @@ export function dirtyPendingEdits(scope?: {
   });
 }
 
-export function hasPendingEdits(scope?: {
-  leavingWorkspace?: boolean;
-  leavingTab?: string;
-}): boolean {
+export function hasPendingEdits(scope?: LeavingScope): boolean {
   return dirtyPendingEdits(scope).length > 0;
 }
 
@@ -122,10 +126,7 @@ function askUserForEntry(entry: PendingEditEntry): Promise<'stay' | 'discard' | 
  * ir para a conta ou abandonar uma ficha que seria destruída.
  * Devolve true apenas quando todas forem salvas ou descartadas sem falha.
  */
-export async function confirmPendingEdits(scope?: {
-  leavingWorkspace?: boolean;
-  leavingTab?: string;
-}): Promise<boolean> {
+export async function confirmPendingEdits(scope?: LeavingScope): Promise<boolean> {
   if (resolutionInFlight) return resolutionInFlight;
   const dirtyList = dirtyPendingEdits(scope);
   if (dirtyList.length === 0) return true;
