@@ -360,7 +360,7 @@ test('Cardápio tem os campos dele: seção e preço fixo ou pelas opções, sem
   }
 });
 
-test('T10: prévia do sinal atualiza ao trocar o preço e avisa ao mudar para gratuito', async () => {
+test('Prévia do sinal atualiza ao trocar o preço e avisa ao mudar para gratuito', async () => {
   const dom = screen({
     form: 'service',
     vocabulary: services,

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import {
   channelMessages,
@@ -12,7 +11,7 @@ import { downloadInstagramMedia } from '../../src/channels/instagram/instagram';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { recordInstagramEcho } from '../../src/channels/instagram/instagram-echo';
 import type { Env, InstagramInboundJob } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 const account = '1001';
 const contact = '2002';
@@ -54,8 +53,7 @@ test('Echo do Instagram vira job só quando a própria conta envia ao contato', 
 });
 
 test('Resposta pelo app do Instagram fica na conversa e segura a volta da IA; o que o Pazo enviou é ignorado', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const accountId = Number(
     db.sqlite
@@ -200,8 +198,7 @@ test('Mídia do Instagram segue redirecionamento da Meta e reconhece o tipo pelo
 });
 
 test('Foto enviada pelo app do Instagram é copiada para a conversa', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const accountId = Number(
     db.sqlite
@@ -354,8 +351,7 @@ test('Download do Instagram se identifica e manda o token só ao servidor de mí
 });
 
 test('DM atrasada não agenda resposta quando a equipe já respondeu pelo Instagram', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite.exec(`
     INSERT INTO tenants(id,name) VALUES ('t','Studio');
     INSERT INTO channel_accounts(id,tenant_id,channel,external_account_id,access_token_enc,ai_enabled)

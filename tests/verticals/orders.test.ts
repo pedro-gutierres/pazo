@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
 import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
@@ -21,12 +20,11 @@ import { listContactAddresses } from '../../src/contacts';
 import { resolveInformedCharge } from '../../src/payments';
 import type { OnlinePaymentPort } from '../../src/shared/online-payment-contract';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 async function createPizzeriaFixture() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const d1 = db as unknown as D1Database;
 
   const userId = Number(
@@ -398,8 +396,7 @@ test('Pedidos no simulador valida e calcula sem gravar pedido real no banco', as
 });
 
 test('Padrões de encomenda e leitura de foto com grupos de opções', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const d1 = db as unknown as D1Database;
   db.sqlite
     .prepare(

@@ -1,6 +1,5 @@
 import { handoffRule, seedRule } from '../helpers/rule-fixtures';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import worker from '../../src/index';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
@@ -23,7 +22,7 @@ import {
   recordWhatsAppInbound,
   type ReplyRun,
 } from '../../src/channels';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges, tenantAccessFixture } from '../helpers/tenant-access';
 import { crmStages } from '../../src/crm';
 import { recordInformedCharge } from '../../src/payments';
@@ -31,6 +30,7 @@ import type { Env, InboundJob } from '../../src/shared/types';
 import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture, setWhatsAppAiFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const crm = '/api/workspace/crm';
 const follow = '/api/workspace/followup';
@@ -41,8 +41,7 @@ const waba = '30303';
 const fakeTime = Date.parse('2026-11-23T15:00:00Z');
 
 function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-crm-tests-32-characters',
@@ -946,7 +945,7 @@ test('sub-cota esgotada encerra follow-up contextual antes de chamar IA ou Whats
 });
 
 for (const action of ['pause', 'waba', 'optout', 'deactivate', 'reconnect'] as const) {
-  test('T24 · três números preservam a origem do follow-up · ' + action, async (t) => {
+  test('Três números preservam a origem do follow-up · ' + action, async (t) => {
     let now = fakeTime;
     t.mock.method(Date, 'now', () => now);
     const { db, env } = setup();
@@ -1007,7 +1006,7 @@ for (const action of ['pause', 'waba', 'optout', 'deactivate', 'reconnect'] as c
   });
 }
 
-test('T24 · Mesmo nome de modelo em duas WABAs carrega e salva o destino escolhido', async (t) => {
+test('Mesmo nome de modelo em duas WABAs carrega e salva o destino escolhido', async (t) => {
   const { db, env } = setup();
   t.after(() => db.sqlite.close());
   await tenant(db, env);

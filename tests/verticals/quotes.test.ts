@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
@@ -25,15 +24,15 @@ import {
 } from '../../src/shared/quotes-contract';
 import { formatBrlCents } from '../../src/shared/orders-contract';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const HOUR = 60 * 60 * 1000;
 const TENANT = 'tattoo-1';
 
 async function createStudio(niche: 'tattoo' | 'service_provider' = 'tattoo') {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-quote-tests-32-characters',
@@ -323,7 +322,7 @@ test('Orçamentos (produção): a IA coleta, o dono manda o valor, o cliente apr
   assert.equal(done.quote.agreed_date, '2026-12-20 14:00');
 });
 
-test('T33 · Prestador registra o orçamento com foto e só oferece valor depois da análise', async (t) => {
+test('Prestador registra o orçamento com foto e só oferece valor depois da análise', async (t) => {
   const { db, env } = await createStudio('service_provider');
   t.after(() => db.sqlite.close());
   db.sqlite.exec(`UPDATE catalog_items SET name='Instalação de luminária' WHERE id='tattoo';

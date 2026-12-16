@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
 import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { commercialAccess } from '../../src/app/workspace/workspace-readiness';
 import { loadBusinessAttendance } from '../../src/attendance';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 function salonWithProducts() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(
       `INSERT INTO tenants(id,name,preset_id,niche_template,business_profile)

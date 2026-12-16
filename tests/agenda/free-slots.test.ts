@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { freeServiceSlots, freeSlotsOnDay } from '../../src/agenda/availability';
 import type { ProfessionalRecord } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 // 07/01/2030 é segunda-feira; 06/01/2030, domingo.
 function setup(t: TestContext) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const professional = (
     name: string,

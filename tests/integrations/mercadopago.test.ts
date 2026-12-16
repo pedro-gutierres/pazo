@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ensureConversation, whatsappTransport } from '../../src/channels';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -27,12 +26,12 @@ import {
 import { encryptSecret } from '../../src/integrations/integration-crypto';
 import { handleMercadoPagoWebhook } from '../../src/routes/integrations-webhook-routes';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
 import {
   type ExpectedCall,
   fakeIntegrationFetch,
   integrationFixture,
 } from '../helpers/integration-fetch';
+import { testDb } from '../helpers/fixtures';
 
 const SELLER = '3916312280';
 const NOTICE_KEY = ['chave', 'dos', 'avisos', 'de', 'teste'].join('-');
@@ -42,9 +41,7 @@ const MP = 'https://api.mercadopago.com';
 type Row = Record<string, unknown>;
 
 async function setup(t: TestContext) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,preset_id) VALUES('t1','Pizzaria','orders_menu')`)
     .run();
@@ -658,7 +655,7 @@ test('Mercado Pago: vendedor que desvincula o Pazo vê o pedido de reconectar em
   );
 });
 
-test('T27 • falha do aviso no número de origem e repetição do pagamento não recriam a cobrança', async (t) => {
+test('Falha do aviso no número de origem e repetição do pagamento não recriam a cobrança', async (t) => {
   const ctx = await setup(t);
   const { db, env } = ctx;
   connectWhatsAppFixture(db.sqlite, 't1', {

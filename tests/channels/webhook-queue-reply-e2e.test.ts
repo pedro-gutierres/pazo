@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
 import { reservePlanUsage, finishPlanUsage } from '../../src/billing/plans';
@@ -8,10 +7,10 @@ import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';
-import { MockD1Database } from '../helpers/d1-mock';
 import { claudeText, seedRule, handoffRule } from '../helpers/rule-fixtures';
 import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const inbox = 'pazo-inbox';
 const inboxDlq = 'pazo-inbox-dlq';
@@ -19,8 +18,7 @@ const importDlq = 'pazo-whatsapp-import-dlq';
 const day = 86_400_000;
 
 function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const pending: { body: QueueJob; delaySeconds?: number }[] = [];
   const env: Env = {
     DB: db as unknown as D1Database,

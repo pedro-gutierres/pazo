@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { ensureConversation } from '../../src/channels';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 async function setup(modules = { crm: true }) {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,preset_id) VALUES('t','Studio','agenda_services')`)
     .run();

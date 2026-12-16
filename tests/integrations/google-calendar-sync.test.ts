@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { queueUpcomingForCalendar } from '../../src/app/integrations/integrations-calendar';
 import { listWorkspaceIntegrations } from '../../src/app/integrations/integrations-connect';
 import { runIntegrationWork } from '../../src/app/integrations/integrations-processing';
 import { encryptSecret } from '../../src/integrations/integration-crypto';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const KEY = 'chave-de-teste-com-32-caracteres!!';
 const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -16,9 +15,7 @@ const NOW = Date.UTC(2030, 0, 6, 12, 0, 0);
 type Call = { method: string; url: string; body: Record<string, unknown> | null };
 
 async function setup(t: TestContext, options: { business?: boolean } = {}) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const bia = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bia' });
   const bruno = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bruno' });

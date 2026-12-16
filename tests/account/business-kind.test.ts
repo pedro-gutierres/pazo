@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import {
   businessAddonsJsonSql,
   businessKindJsonSql,
   businessKindSnapshot,
 } from '../../src/account';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 // A ativação da IA compara o tipo do negócio calculado no SQL com o montado em JS. Sem o json()
 // em volta da lista de ferramentas, o D1 devolvia a lista aninhada e o SQLite local devolvia
 // texto: os testes passavam e a produção recusava toda ativação de negócio com ferramentas.
 test('Tipo do negócio: SQL e JS dão o mesmo valor, com a lista de ferramentas aninhada', (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite
     .prepare(
       "INSERT INTO tenants(id,name,business_profile,preset_id) VALUES('t','T','{}','link_sales')",

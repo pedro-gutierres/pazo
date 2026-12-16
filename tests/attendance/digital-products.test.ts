@@ -1,71 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attendanceBehavior } from '../../src/attendance';
 import {
   buildAttendanceTools,
   executeCatalogLookup,
   executeGetCheckoutLink,
 } from '../../src/attendance/engine/tools';
 import { buildCatalogSection } from '../../src/attendance/prompt/prompt-catalog';
-import type { AttendanceSettings } from '../../src/attendance/profiles/attendance-settings-contract';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import { tenantNichePack } from '../../src/attendance/prompt';
 import { listCatalogItems } from '../../src/catalog/catalog-repo';
 import { parseWorkspaceModules, tenantConfig } from '../../src/account';
-import worker from '../../src/index';
 import type { AttendanceDefinition } from '../../src/rules';
 import type { CatalogItem, Env } from '../../src/shared/types';
+import { ownerCall } from '../helpers/session-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-test('T14: precedência de comportamento entre regra e preferência geral, e zero explícito nunca vira padrão', () => {
-  const ruleBehavior = {
-    tone: 'tecnico' as const,
-    response_delay_seconds: 45,
-    split_messages: true,
-  };
-  const generalSettings: AttendanceSettings = {
-    updated_at: '2030-01-01T00:00:00.000Z',
-    behavior: {
-      tone: 'acolhedor',
-      response_delay_seconds: 0,
-      split_messages: false,
-    },
-    faq_items: [],
-    objections: [],
-    escalation: undefined,
-  };
-
-  // Preferência geral definida prevalece sobre regra; zero e false explícitos valem
-  const resolved = attendanceBehavior(generalSettings, ruleBehavior);
-  assert.equal(resolved.tone, 'acolhedor');
-  assert.equal(resolved.response_delay_seconds, 0, 'zero explícito nunca vira 45 ou 90');
-  assert.equal(resolved.split_messages, false, 'false explícito nunca vira true');
-
-  // Quando preferência geral omite campo, herda o valor da regra
-  const partialSettings: AttendanceSettings = {
-    updated_at: '2030-01-01T00:00:00.000Z',
-    behavior: {
-      response_delay_seconds: 0,
-    },
-    faq_items: [],
-    objections: [],
-    escalation: undefined,
-  };
-  const inherited = attendanceBehavior(partialSettings, ruleBehavior);
-  assert.equal(inherited.tone, 'tecnico', 'ausente nas preferências gerais herda da regra');
-  assert.equal(inherited.response_delay_seconds, 0);
-
-  // Override explícito (usado por perfil no lote 07) prevalece sobre geral e regra
-  const overridden = attendanceBehavior(generalSettings, ruleBehavior, {
-    tone: 'sofisticado',
-    response_delay_seconds: 15,
-  });
-  assert.equal(overridden.tone, 'sofisticado');
-  assert.equal(overridden.response_delay_seconds, 15);
-});
-
-test('T15: Infoprodutor cria loja digital por link, valida link ausente/inválido/inativo/correto e envio de link não gera venda', async (t) => {
+test('Infoprodutor cria loja digital por link, valida link ausente/inválido/inativo/correto e envio de link não gera venda', async (t) => {
   const fixture = await tenantAccessFixture(t);
   fixture.db.sqlite.prepare('UPDATE tenants SET active=0 WHERE id=?').run(fixture.owner.id);
 
@@ -82,36 +33,7 @@ test('T15: Infoprodutor cria loja digital por link, valida link ausente/inválid
   };
   assert.equal(workspace.preset_id, 'link_sales');
 
-  const userRow = fixture.db.sqlite
-    .prepare(
-      'SELECT id, email, name FROM users WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?)',
-    )
-    .get(workspace.id) as { id: number; email: string; name: string };
-  const { createSessionToken } = await import('../../src/account/auth');
-  const token = await createSessionToken(
-    {
-      userId: userRow.id,
-      tenantId: workspace.id,
-      email: userRow.email,
-      name: userRow.name,
-      role: 'user',
-    },
-    fixture.env.AUTH_SECRET,
-  );
-  const callInfo = (method: string, route: string, body?: object) =>
-    worker.fetch(
-      new Request(`https://pazo.test${route}`, {
-        method,
-        headers: {
-          'X-Requested-With': 'Pazo',
-          cookie: `auth_session=${token}`,
-          'X-Workspace-Id': workspace.id,
-          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      }),
-      fixture.env,
-    );
+  const callInfo = await ownerCall(fixture.env, fixture.db, workspace.id);
 
   // 2. Link com protocolo inválido (javascript:) é rejeitado pelo servidor
   const cat1 = (await (await callInfo('GET', '/api/catalog')).json()) as { revision: string };
@@ -270,7 +192,7 @@ test('T15: Infoprodutor cria loja digital por link, valida link ausente/inválid
   }
 });
 
-test('T16: produto fora da seleção permanece informativo mas bloqueia link com permissão desligada; ligada libera ativo e recusa inativo', () => {
+test('Produto fora da seleção permanece informativo mas bloqueia link com permissão desligada; ligada libera ativo e recusa inativo', () => {
   const catalog: CatalogItem[] = [
     {
       id: 'prod-a',

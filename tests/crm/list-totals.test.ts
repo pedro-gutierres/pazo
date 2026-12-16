@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ensureConversation } from '../../src/channels';
 import { followupAudit } from '../../src/crm/followup-repo';
 import { pendingInformedCharges } from '../../src/payments';
 import { recentIntegrationDeliveries } from '../../src/crm/tracking-settings-repo';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 // Listas do CRM com corte fixo: a tela recebe o total para avisar quando mostra só uma parte.
 
 async function setup(t: TestContext) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const conn = db as unknown as D1Database;

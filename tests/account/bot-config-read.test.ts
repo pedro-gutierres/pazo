@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { parseTenantConfig, tenantConfig } from '../../src/account/tenant-config';
 import { validateStoredBotConfig } from '../../src/account/business-profile-contract';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 function captureConsoleErrors(run: () => void): string[] {
   const logged: string[] = [];
@@ -94,8 +93,7 @@ test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão
 });
 
 test('Leitor do perfil do negócio registra erro com tenant_id e devolve padrão seguro para JSON quebrado', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   try {
     db.sqlite
       .prepare(

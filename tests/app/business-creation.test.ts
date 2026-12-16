@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-// Criação curta do negócio pelo ramo (Lote 04 — T11):
+// Criação curta do negócio pelo ramo:
 // corpo estrito `{ niche, name, answers, requestId }`, idempotência por requestId + hash,
 // zero itens/pessoas semeados automaticamente, limite Free sob concorrência e rebuild seguro.
 
@@ -45,7 +45,7 @@ function tenantRow(fixture: Fixture, id: string) {
   };
 }
 
-test('T11: cria salão curto sem gravar sugestões nem pessoa titular automaticamente', async (t) => {
+test('Cria salão curto sem gravar sugestões nem pessoa titular automaticamente', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const { res, text, json } = await create(fixture, body());
   assert.equal(res.status, 201, text);
@@ -67,7 +67,7 @@ test('T11: cria salão curto sem gravar sugestões nem pessoa titular automatica
   assert.equal(peopleCount.n, 0, 'titular não é criado automaticamente como recurso na agenda');
 });
 
-test('T11: mesmo requestId devolve o mesmo negócio sem duplicar e corpo trocado conflita (409)', async (t) => {
+test('Mesmo requestId devolve o mesmo negócio sem duplicar e corpo trocado conflita (409)', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const requestId = crypto.randomUUID();
   const payload = body({ requestId, name: 'Studio Bela' });
@@ -93,7 +93,7 @@ test('T11: mesmo requestId devolve o mesmo negócio sem duplicar e corpo trocado
   assert.equal(conflictJson.code, 'CREATION_REQUEST_CONFLICT');
 });
 
-test('T11: limite Free bloqueia duas criações concorrentes com requestIds distintos', async (t) => {
+test('Limite Free bloqueia duas criações concorrentes com requestIds distintos', async (t) => {
   const fixture = await tenantAccessFixture(t);
   freeSlot(fixture);
 
@@ -143,7 +143,7 @@ test('recusa campos extras fora do contrato estrito e ramo fora dos prontos', as
   assert.equal(extraField.status, 400, 'contrato estrito recusa campos antigos na criação');
 });
 
-test('T11: remonta negócio realmente vazio no lugar e bloqueia se houver pessoa/escala/oferta', async (t) => {
+test('Remonta negócio realmente vazio no lugar e bloqueia se houver pessoa/escala/oferta', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const { db, owner, other } = fixture;
   const payload = body({ niche: 'aesthetics', name: 'Clínica Pele', answers: {} });

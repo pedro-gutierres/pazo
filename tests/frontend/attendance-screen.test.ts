@@ -339,7 +339,7 @@ test('Simulador oferece exemplo de cliente do nicho para testar a IA com um toqu
   }
 });
 
-test('T05: Atendimento distingue sugestões incompletas de catálogo vazio e abre a primeira ficha pendente', () => {
+test('Atendimento distingue sugestões incompletas de catálogo vazio e abre a primeira ficha pendente', () => {
   const { container, cleanup } = preactDom();
   try {
     const opened: Array<string | undefined> = [];
@@ -390,7 +390,7 @@ test('T05: Atendimento distingue sugestões incompletas de catálogo vazio e abr
   }
 });
 
-test('T14: alternar as três abas internas do Atendimento preserva edição, indica alcance das preferências e mantém Testar como cliente', async () => {
+test('Alternar as três abas internas do Atendimento preserva edição, indica alcance das preferências e mantém Testar como cliente', async () => {
   const { container, document, window, cleanup } = preactDom();
   try {
     const { calls, actions } = spy();

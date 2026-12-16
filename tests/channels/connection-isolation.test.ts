@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
 import {
@@ -13,8 +12,9 @@ import {
 import worker from '../../src/index';
 import type { Env, QueueJob } from '../../src/shared/types';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { claudeText } from '../helpers/rule-fixtures';
+import { connectInstagramFixture, seedBusiness, testDb } from '../helpers/fixtures';
 
 const INBOX = 'pazo-inbox';
 
@@ -63,8 +63,7 @@ function createMemoryR2(): R2Bucket {
 
 /** Banco local com o schema consolidado (múltiplas conexões liberadas no Lote 09). */
 function setupMultiConnectionEnv() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const pending: { body: QueueJob; delaySeconds?: number }[] = [];
   const bucket = createMemoryR2();
   const env: Env = {
@@ -78,11 +77,11 @@ function setupMultiConnectionEnv() {
       },
     } as unknown as Queue<QueueJob>,
     MEDIA_BUCKET: bucket,
-    AUTH_SECRET: 'lote06-auth-secret',
-    TOKEN_ENCRYPTION_KEY: 'lote06-token-enc-key',
-    META_APP_SECRETS: 'lote06-meta-secret',
-    WA_VERIFY_TOKEN: 'lote06-wa-verify',
-    IG_VERIFY_TOKEN: 'lote06-ig-verify',
+    AUTH_SECRET: 'isolation-auth-secret',
+    TOKEN_ENCRYPTION_KEY: 'isolation-token-enc-key',
+    META_APP_SECRETS: 'isolation-meta-secret',
+    WA_VERIFY_TOKEN: 'isolation-wa-verify',
+    IG_VERIFY_TOKEN: 'isolation-ig-verify',
     ANTHROPIC_API_KEY: 'mock-anthropic-key',
     CLAUDE_MODEL: 'test-model',
     CLAUDE_EFFORT: 'low',
@@ -139,32 +138,19 @@ async function seedTenantWithMultiAccounts(
     ig2: { externalId: string; username: string; token: string; aiEnabled?: boolean };
   },
 ) {
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants (id, slug, name, business_profile, preset_id)
-       VALUES (?, ?, ?, ?, 'link_sales')`,
-    )
-    .run(
-      tenantId,
-      tenantId,
-      `Negócio ${tenantId}`,
-      JSON.stringify({ business_name: `Bela ${tenantId}`, hours: 'Das 9h às 18h.' }),
-    );
-  const userId = Number(
-    db.sqlite
-      .prepare(
-        `INSERT INTO users (tenant_id, email, password_hash, name, slug, plan_tier, subscription_ends_at)
-         VALUES (?, ?, 'hash', ?, ?, 'pro', ?)`,
-      )
-      .run(
-        tenantId,
-        ownerEmail,
-        `Dono ${tenantId}`,
-        `u-${tenantId}`,
-        new Date(now + 30 * 86_400_000).toISOString(),
-      ).lastInsertRowid,
-  );
-  db.sqlite.prepare('UPDATE tenants SET owner_user_id = ? WHERE id = ?').run(userId, tenantId);
+  const userId = seedBusiness(db.sqlite, {
+    id: tenantId,
+    name: `Negócio ${tenantId}`,
+    preset: 'link_sales',
+    profile: { business_name: `Bela ${tenantId}`, hours: 'Das 9h às 18h.' },
+    owner: {
+      email: ownerEmail,
+      name: `Dono ${tenantId}`,
+      slug: `u-${tenantId}`,
+      plan: 'pro',
+      subscriptionEndsAt: new Date(now + 30 * 86_400_000).toISOString(),
+    },
+  });
   seedCatalogFixture(db.sqlite, tenantId, [
     {
       id: 'curso-a',
@@ -228,26 +214,12 @@ async function seedTenantWithMultiAccounts(
     token: string;
     aiEnabled?: boolean;
   }) => {
-    const enc = await encryptTenantTokenForEnv(cfg.token, env);
-    return Number(
-      db.sqlite
-        .prepare(
-          `INSERT INTO channel_accounts (
-            tenant_id, channel, external_account_id, access_token_enc,
-            username, display_name, status, connected_at, connection_version,
-            ai_enabled, ai_version
-          ) VALUES (?, 'instagram', ?, ?, ?, ?, 'connected', ?, 1, ?, 1)`,
-        )
-        .run(
-          tenantId,
-          cfg.externalId,
-          enc,
-          cfg.username,
-          `Perfil ${cfg.username}`,
-          connectedAt,
-          cfg.aiEnabled === false ? 0 : 1,
-        ).lastInsertRowid,
-    );
+    return connectInstagramFixture(db.sqlite, tenantId, {
+      externalId: cfg.externalId,
+      username: cfg.username,
+      token: await encryptTenantTokenForEnv(cfg.token, env),
+      aiEnabled: cfg.aiEnabled !== false,
+    });
   };
 
   const wa1Id = await insertWa(accounts.wa1);
@@ -268,7 +240,7 @@ async function seedTenantWithMultiAccounts(
   return { userId, cookie: `auth_session=${token}`, wa1Id, wa2Id, ig1Id, ig2Id };
 }
 
-test('T17: lote com 2 WhatsApps e 2 Instagrams, mesmo contato e mesmo ID externo gera 4 conversas isoladas, sem colisão nem vazamento', async (t) => {
+test('Lote com 2 WhatsApps e 2 Instagrams, mesmo contato e mesmo ID externo gera 4 conversas isoladas, sem colisão nem vazamento', async (t) => {
   const { db, env, pending } = setupMultiConnectionEnv();
   t.after(() => db.sqlite.close());
   const now = Date.UTC(2026, 6, 15, 14, 0, 0);
@@ -560,7 +532,7 @@ test('T17: lote com 2 WhatsApps e 2 Instagrams, mesmo contato e mesmo ID externo
   assert.deepEqual(ig2Bodies, [{ direction: 'in', body: '[Mensagem apagada pelo cliente]' }]);
 });
 
-test('T18: pausa, desconexão e reconexão entre entrada, partes da resposta e repetição nunca trocam de conta nem duplicam consumo', async (t) => {
+test('Pausa, desconexão e reconexão entre entrada, partes da resposta e repetição nunca trocam de conta nem duplicam consumo', async (t) => {
   const { db, env, pending } = setupMultiConnectionEnv();
   t.after(() => db.sqlite.close());
   const now = Date.UTC(2026, 6, 15, 15, 0, 0);
@@ -765,7 +737,7 @@ test('T18: pausa, desconexão e reconexão entre entrada, partes da resposta e r
   );
 });
 
-test('T19: mistura de IDs entre contas/negócios falha fechado sem revelar dados; envio humano respeita pausa, janela e remetente da conversa', async (t) => {
+test('Mistura de IDs entre contas/negócios falha fechado sem revelar dados; envio humano respeita pausa, janela e remetente da conversa', async (t) => {
   const { db, env, bucket } = setupMultiConnectionEnv();
   t.after(() => db.sqlite.close());
   const now = Date.UTC(2026, 6, 15, 16, 0, 0);

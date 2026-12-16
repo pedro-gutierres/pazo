@@ -51,7 +51,7 @@ const profileB: AttendanceProfileView = {
   reach: { connectedCount: 0, enabledCount: 0 },
 };
 
-test('T20 · AttendanceProfilesBar oculta seletor com um perfil, permite criar cópia, renomear e arquivar desvinculado', async () => {
+test('AttendanceProfilesBar oculta seletor com um perfil, permite criar cópia, renomear e arquivar desvinculado', async () => {
   const { window, document, container, cleanup } = preactDom();
   try {
     const created: Array<{ name: string; copyFromId?: string }> = [];
@@ -146,7 +146,7 @@ test('T20 · AttendanceProfilesBar oculta seletor com um perfil, permite criar c
   }
 });
 
-test('T23 · ProfileOverridesEditor preserva zero explícito e limpa exceção ao voltar ao padrão', async () => {
+test('ProfileOverridesEditor preserva zero explícito e limpa exceção ao voltar ao padrão', async () => {
   const { window, document, container, cleanup } = preactDom();
   try {
     const saved: Array<{ id: string; overrides: Record<string, unknown> }> = [];

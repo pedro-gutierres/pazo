@@ -7,86 +7,10 @@ import {
   saveExternalBusyDays,
 } from '../../src/agenda';
 import { buildBusinessSection } from '../../src/attendance/prompt/business';
-import { buildCatalogSection } from '../../src/attendance/prompt/prompt-catalog';
-import { serviceAdvancePayment, serviceDepositCents } from '../../src/catalog';
-import type { BotConfig, CatalogItem, ProfessionalRecord } from '../../src/shared/types';
+import type { BotConfig, ProfessionalRecord } from '../../src/shared/types';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-test('T07: apelido independente do nome na IA, marca preserva pessoal, conflito de revisão e contexto digital/misto', async (t) => {
-  const fixture = await tenantAccessFixture(t);
-  const setupRes = await fixture.owner.call('PATCH', '/api/business/config', {
-    business_name: 'Studio Bela',
-    solo_identity_mode: 'brand',
-    solo_profile_name: 'Bia Alves',
-    address: 'Rua das Flores, 100',
-    parking: 'Estacionamento próprio gratuito',
-    service_location_details: 'Atendimento presencial no salão.',
-    online_service_details: 'Atendimento online por vídeo.',
-    delivery_details: 'Entrega por motoboy.',
-  });
-  assert.equal(setupRes.status, 200, await setupRes.clone().text());
-
-  // 1. Ler profileRevision e alterar apenas o apelido interno (tenants.name)
-  const get1 = await fixture.owner.call('GET', '/api/business/config');
-  assert.equal(get1.status, 200);
-  const body1 = (await get1.json()) as { config: BotConfig; profileRevision?: string };
-  assert.ok(body1.profileRevision);
-
-  const patchNick = await fixture.owner.call('PATCH', '/api/business/config', {
-    workspace_name: 'Studio Bela - Matriz Interna',
-    expectedRevision: body1.profileRevision,
-  });
-  assert.equal(patchNick.status, 200);
-  const nickBody = (await patchNick.json()) as { config: BotConfig; profileRevision?: string };
-  assert.equal(nickBody.config.business_name, 'Studio Bela', 'apelido não sobrescreve marca na IA');
-  assert.equal(
-    nickBody.config.solo_profile_name,
-    'Bia Alves',
-    'alterar marca/apelido não apaga nome pessoal',
-  );
-  assert.notEqual(nickBody.profileRevision, body1.profileRevision);
-
-  // 2. Enviar revisão antiga retorna 409 PROFILE_CONFLICT sem sobrescrever
-  const stalePatch = await fixture.owner.call('PATCH', '/api/business/config', {
-    address: 'Rua Nova, 999',
-    expectedRevision: body1.profileRevision,
-  });
-  assert.equal(stalePatch.status, 409);
-  const staleErr = (await stalePatch.json()) as { code?: string };
-  assert.equal(staleErr.code, 'PROFILE_CONFLICT');
-
-  // 3. Prompt em loja digital não expõe endereço, estacionamento, entrega nem atendimento presencial
-  const digitalPrompt = buildBusinessSection(
-    {
-      ...nickBody.config,
-      offerings: ['digital_products'],
-    },
-    undefined,
-    false,
-  ).join('\n');
-  assert.match(digitalPrompt, /Studio Bela/);
-  assert.doesNotMatch(digitalPrompt, /Studio Bela - Matriz Interna/);
-  assert.doesNotMatch(digitalPrompt, /Rua das Flores/);
-  assert.doesNotMatch(digitalPrompt, /Estacionamento/);
-  assert.doesNotMatch(digitalPrompt, /motoboy/);
-  assert.doesNotMatch(digitalPrompt, /Atendimento presencial/);
-
-  // 4. Prompt em negócio misto (serviços online + presenciais) informa só modalidades pertinentes
-  const mixedPrompt = buildBusinessSection(
-    {
-      ...nickBody.config,
-      offerings: ['in_person_services', 'online_services'],
-    },
-    undefined,
-    false,
-  ).join('\n');
-  assert.match(mixedPrompt, /Rua das Flores/);
-  assert.match(mixedPrompt, /Atendimento presencial/);
-  assert.match(mixedPrompt, /Atendimento online/);
-  assert.doesNotMatch(mixedPrompt, /motoboy/, 'sem produto físico, não expõe entrega');
-});
-
-test('T08: profissional sem login, pessoa sem escala, responsável distinto, CRO intacto e limpeza ao inativar', async (t) => {
+test('Profissional sem login, pessoa sem escala, responsável distinto, CRO intacto e limpeza ao inativar', async (t) => {
   const fixture = await tenantAccessFixture(t);
   fixture.db.sqlite
     .prepare('UPDATE tenants SET preset_id=?, niche_template=? WHERE id=?')
@@ -170,7 +94,7 @@ test('T08: profissional sem login, pessoa sem escala, responsável distinto, CRO
   assert.equal(afterData.config.solo_identity_mode, 'brand');
 });
 
-test('T09: dias úteis + sexta customizada, endereço independente da escala, IA 24h sem vaga de madrugada, bloqueio/intervalo/Google/conflito', async (t) => {
+test('Dias úteis + sexta customizada, endereço independente da escala, IA 24h sem vaga de madrugada, bloqueio/intervalo/Google/conflito', async (t) => {
   const fixture = await tenantAccessFixture(t);
   fixture.db.sqlite
     .prepare('UPDATE tenants SET preset_id=?, niche_template=? WHERE id=?')
@@ -335,78 +259,4 @@ test('T09: dias úteis + sexta customizada, endereço independente da escala, IA
   for (const unavailable of ['03:00', '10:00', '11:00', '12:00', '14:00', '17:00']) {
     assert.equal(slots.includes(unavailable), false, `${unavailable} não pode aparecer livre`);
   }
-});
-
-test('T10: sinal por serviço (Corte sem sinal, Escova R$ 30), grátis/aberto sem percentual, pedido de esclarecimento e recálculo', async () => {
-  const corte: CatalogItem = {
-    id: 'corte',
-    kind: 'service',
-    name: 'Corte',
-    duration: '60 min',
-    pricing: 'paid',
-    price_type: 'fixed',
-    price: '80.00',
-    price_cents: 8000,
-    currency: 'BRL',
-    modality: 'presencial',
-    deposit_percent: 0,
-  };
-  const escova: CatalogItem = {
-    id: 'escova',
-    kind: 'service',
-    name: 'Escova',
-    duration: '45 min',
-    pricing: 'paid',
-    price_type: 'fixed',
-    price: '100.00',
-    price_cents: 10000,
-    currency: 'BRL',
-    modality: 'presencial',
-    deposit_percent: 30,
-    payment_methods: ['Pix'],
-  };
-  const avaliacaoGratis: CatalogItem = {
-    id: 'gratis',
-    kind: 'service',
-    name: 'Avaliação gratuita',
-    duration: '30 min',
-    pricing: 'free',
-    price_type: 'fixed',
-    deposit_percent: 30,
-  };
-  const precoAberto: CatalogItem = {
-    id: 'aberto',
-    kind: 'service',
-    name: 'Coloração sob avaliação',
-    duration: '90 min',
-    pricing: 'paid',
-    price_type: 'quote',
-    price: '200.00',
-    price_cents: 20000,
-    deposit_percent: 30,
-  };
-
-  assert.equal(serviceDepositCents(corte), null);
-  assert.equal(serviceAdvancePayment(corte), undefined);
-
-  assert.equal(serviceDepositCents(escova), 3000);
-  assert.match(serviceAdvancePayment(escova) ?? '', /30%.*R\$ 30,00/);
-
-  // Grátis e preço aberto nunca calculam nem exibem sinal percentual
-  assert.equal(serviceDepositCents(avaliacaoGratis), null);
-  assert.equal(serviceAdvancePayment(avaliacaoGratis), undefined);
-  assert.equal(serviceDepositCents(precoAberto), null);
-  assert.equal(serviceAdvancePayment(precoAberto), undefined);
-
-  // Prompt com serviços mistos inclui regra de pedir esclarecimento quando cliente não especifica serviço
-  const prompt = buildCatalogSection([corte, escova], undefined, true, false).join('\n');
-  assert.match(prompt, /Escova[^\n]*R\$ 30,00/);
-  assert.doesNotMatch(prompt, /Corte[^\n]*Sinal/);
-  assert.match(prompt, /pergunte primeiro qual serviço/i);
-
-  // Mudança de preço recalcula imediatamente o valor do sinal
-  const escovaReajustada: CatalogItem = { ...escova, price: '120.00', price_cents: 12000 };
-  assert.equal(serviceDepositCents(escovaReajustada), 3600);
-  assert.match(serviceAdvancePayment(escovaReajustada) ?? '', /R\$ 36,00/);
-  assert.doesNotMatch(serviceAdvancePayment(escovaReajustada) ?? '', /R\$ 30,00/);
 });

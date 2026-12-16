@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { buildCatalogDetailStatements } from '../../src/app/attendance/catalog-details';
@@ -10,7 +9,7 @@ import {
   parseCatalogPriceToCents,
   saveCatalogItem,
 } from '../../src/catalog';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 test('Catálogo em centavos: conversão, formatação e separação comum + detalhes por vertical', async () => {
   assert.equal(parseCatalogPriceToCents('150'), 15000);
@@ -23,8 +22,7 @@ test('Catálogo em centavos: conversão, formatação e separação comum + deta
   assert.equal(catalogPriceCents({ price_cents: 1990, currency: 'BRL' }), 1990);
   assert.equal(catalogPriceCents({ price_cents: 1990, currency: 'USD' }), null);
 
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const d1 = db as unknown as D1Database;
   db.sqlite
     .prepare(`INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Estúdio', 'agenda_services')`)

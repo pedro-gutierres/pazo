@@ -1,13 +1,13 @@
 import test, { type TestContext } from 'node:test';
 import { createTestBusinessFor } from '../helpers/workspace-create';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { slugifyTeamName, validateTeamSlug } from '../../src/account/team-slug';
 import { extractPortalSubdomain, resolvePortalHost } from '../../src/account/portal-host';
+import { testDb } from '../helpers/fixtures';
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -98,8 +98,7 @@ test('Team slug derivation, RFC 1123 validation, reserved blocklist, and host re
   assert.equal(extractPortalSubdomain('clinica-viva.localhost', 'pazo.dev'), 'clinica-viva');
   assert.equal(extractPortalSubdomain('a.b.pazo.dev', 'pazo.dev'), 'a.b');
 
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   const mainCtx = await resolvePortalHost(new URL('https://pazo.dev/login'), env.DB, env);
@@ -124,8 +123,7 @@ test('Team slug derivation, RFC 1123 validation, reserved blocklist, and host re
 });
 
 test('Dynamic team subdomain setup, uniqueness conflict, slug edit confirmation, and immediate cutover', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   const owner1 = await registerOwner(env, 'dono1@pazo.dev');
@@ -258,9 +256,7 @@ test('Dynamic team subdomain setup, uniqueness conflict, slug edit confirmation,
 });
 
 test('Aceite de convite limita verificações de senha por conta, mesmo entre equipes e IPs', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   const env = createTestEnv(db);
   const invitedEmail = 'pessoa-convidada@pazo.dev';
   await registerOwner(env, invitedEmail);
@@ -366,9 +362,7 @@ test('Aceite de convite limita verificações de senha por conta, mesmo entre eq
 });
 
 async function inviteFixture(t: TestContext, slug: string) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   const env = createTestEnv(db);
   const owner = await registerOwner(env, `dona-${slug}@pazo.dev`);
   const workspace = await createWorkspace(env, owner.cookie, 'Studio');
@@ -490,8 +484,7 @@ test('Editar o acesso de um membro removido no meio da edição responde 404 e n
 });
 
 test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gestor permissions, Opção A, all_workspaces, multi-team isolation & instant revocation', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   // Setup Owner A with 2 workspaces (upgrade to pro so owner can have multiple workspaces)

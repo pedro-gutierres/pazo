@@ -114,7 +114,7 @@ test('Equipe devolve as ações da lista e abre a edição do membro', () => {
   }
 });
 
-test('T03: convite novo começa limitado sem acesso global, pré-seleciona negócio de origem e resume permissões por modelo', async () => {
+test('Convite novo começa limitado sem acesso global, pré-seleciona negócio de origem e resume permissões por modelo', async () => {
   const dom = preactDom();
   try {
     const workspaces = [

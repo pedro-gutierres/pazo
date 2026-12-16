@@ -36,7 +36,7 @@ function screen(state: CreationState, actions: Partial<CreationScreenActions> = 
   return dom;
 }
 
-test('T11: primeiro passo mostra ramos prontos com resultado e nota discreta para cliente', () => {
+test('Primeiro passo mostra ramos prontos com resultado e nota discreta para cliente', () => {
   const chosen: string[] = [];
   let toggled = 0;
   const dom = screen(open(), {
@@ -82,7 +82,7 @@ test('T11: primeiro passo mostra ramos prontos com resultado e nota discreta par
   }
 });
 
-test('T11: criação do salão tem apenas ramo e nome, conserva nome ao trocar e gera novo requestId', () => {
+test('Criação do salão tem apenas ramo e nome, conserva nome ao trocar e gera novo requestId', () => {
   assert.deepEqual(creationSteps('salon', {}), ['niche', 'name']);
   const s1 = open({ name: 'Studio Bela', niche: 'salon', step: 1 });
   assert.equal(currentStep(s1), 'name');
@@ -95,7 +95,7 @@ test('T11: criação do salão tem apenas ramo e nome, conserva nome ao trocar e
   assert.notEqual(s2.requestId, originalRequestId);
 });
 
-test('T11: corpo final estrito { niche, name, answers, requestId } sem campos extras', () => {
+test('Corpo final estrito { niche, name, answers, requestId } sem campos extras', () => {
   const state = open({
     niche: 'salon',
     answers: {},
@@ -109,7 +109,7 @@ test('T11: corpo final estrito { niche, name, answers, requestId } sem campos ex
   assert.match(payload.requestId, /^[0-9a-f-]{36}$/i);
 });
 
-test('T11: passo do nome exibe resumo do ramo, botão Alterar, erro humano e botão Criar negócio', () => {
+test('Passo do nome exibe resumo do ramo, botão Alterar, erro humano e botão Criar negócio', () => {
   let changed = 0;
   const dom = screen(
     open({

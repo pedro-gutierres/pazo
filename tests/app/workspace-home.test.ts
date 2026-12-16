@@ -295,7 +295,7 @@ test('pergunta aberta aparece em Pede você', async (t) => {
   assert.ok(data.pending.some((item) => item.id === 'owner_questions' && item.count === 1));
 });
 
-test('T05: fonte única de prontidão distingue vazio, só incompletos, só desativados, pronto sem seleção e selecionado inválido', async (t) => {
+test('Fonte única de prontidão distingue vazio, só incompletos, só desativados, pronto sem seleção e selecionado inválido', async (t) => {
   const { db, owner } = await tenantAccessFixture(t);
   db.sqlite
     .prepare("UPDATE tenants SET preset_id='agenda_services', niche_template='salon' WHERE id=?")
@@ -405,7 +405,7 @@ test('T05: fonte única de prontidão distingue vazio, só incompletos, só desa
   assert.equal(invalidSel.target.itemId, 's-corte');
 });
 
-test('T06: sem conexão simula mas não ativa, salva endereço sem descrição e revisão anterior falha após mudança', async (t) => {
+test('Sem conexão simula mas não ativa, salva endereço sem descrição e revisão anterior falha após mudança', async (t) => {
   const { db, owner } = await tenantAccessFixture(t);
   db.sqlite
     .prepare(

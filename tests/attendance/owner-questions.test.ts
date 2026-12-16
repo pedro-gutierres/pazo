@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { answerOwnerQuestion } from '../../src/app/workspace/owner-answers';
@@ -8,8 +7,9 @@ import { notifyGraveCase, recordOwnerQuestion } from '../../src/attendance/owner
 import { countOpenOwnerQuestions } from '../../src/attendance/owner/owner-questions-repo';
 import { ensureConversation } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 // Perguntas ao dono: a IA não sabe algo, pergunta ao dono sem pausar e repassa a resposta. Só caso
 // grave pausa e avisa o dono por e-mail.
@@ -19,8 +19,7 @@ const HOUR = 60 * 60 * 1000;
 const modules = { agenda: true, crm: false, followup: false, tracking: false, health: true };
 
 async function createClinic() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-owner-tests-32-characters',

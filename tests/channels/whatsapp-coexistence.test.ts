@@ -16,7 +16,7 @@ import {
 } from '../../src/channels/core/operational-alerts-repo';
 import type { Env } from '../../src/shared/types';
 
-test('T26 · histórico, mídia, eco, cursor e alerta distinguem duas contas com a mesma geração', async (t) => {
+test('Histórico, mídia, eco, cursor e alerta distinguem duas contas com a mesma geração', async (t) => {
   const db = new MockD1Database();
   const sql = db.sqlite;
   t.after(() => sql.close());

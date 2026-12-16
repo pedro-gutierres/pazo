@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 function env(t: test.TestContext): Env {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   return { DB: db as unknown as D1Database, APP_BASE_DOMAIN: 'pazo.dev' } as Env;
 }
 

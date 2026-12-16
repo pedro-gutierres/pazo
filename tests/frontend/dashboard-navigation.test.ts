@@ -360,7 +360,7 @@ test('Dentro de um negócio, as telas da Conta abrem na própria Conta', async (
   }
 });
 
-test('T01: Seletor troca de negócio para a entrada segura do papel sem carregar lastNavHash', async () => {
+test('Seletor troca de negócio para a entrada segura do papel sem carregar lastNavHash', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'consultorio'), [
     'public/js/inbox/core.js',
   ]);
@@ -490,7 +490,7 @@ test('Dashboard entry reveal consumes its one-shot marker and respects reduced m
   }
 });
 
-test('T35 · Atualização automática remove os dados da aba quando o portal revoga acesso', async () => {
+test('Atualização automática remove os dados da aba quando o portal revoga acesso', async () => {
   const window = await dom(INBOX_HTML, [
     'public/js/inbox/core.js',
     'public/js/inbox/onboarding.js',

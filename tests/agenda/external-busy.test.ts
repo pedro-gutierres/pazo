@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
   checkAppointmentConflict,
@@ -11,8 +10,8 @@ import {
   saveExternalBusyDays,
 } from '../../src/agenda';
 import type { ProfessionalRecord } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 // 07/01/2030 é segunda-feira.
 const DAYS = ['2030-01-07', '2030-01-08'];
@@ -56,9 +55,7 @@ test('dia inteiro fecha o dia todo; vários dias fecham cada um', () => {
 });
 
 function setup(t: TestContext) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const d1 = db as unknown as D1Database;
   const professional = (name: string) => {

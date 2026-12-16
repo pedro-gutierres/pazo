@@ -16,7 +16,7 @@ import {
 } from '../../src/shared/dashboard-navigation';
 import { preactDom } from '../helpers/preact-dom';
 
-test('T01: função pura de destino resolve Início para gestão, Conversas para membro e entrada segura para aba incompatível', () => {
+test('Função pura de destino resolve Início para gestão, Conversas para membro e entrada segura para aba incompatível', () => {
   assert.equal(defaultWorkspaceTab(true), 'inicio');
   assert.equal(defaultWorkspaceTab(false), 'conversas');
 
@@ -54,7 +54,7 @@ test('T01: função pura de destino resolve Início para gestão, Conversas para
   );
 });
 
-test('T02: edição pendente protege troca de negócio com Continuar, Descartar, Salvar, erro e clique duplo', async () => {
+test('Edição pendente protege troca de negócio com Continuar, Descartar, Salvar, erro e clique duplo', async () => {
   const dom = preactDom();
   clearAllPendingEdits();
   try {
@@ -149,7 +149,7 @@ test('T02: edição pendente protege troca de negócio com Continuar, Descartar,
   }
 });
 
-test('T02/T04: seletor de negócios busca a partir de 4, diferencia homônimos e fecha com Escape devolvendo o foco', async () => {
+test('Seletor de negócios busca a partir de 4, diferencia homônimos e fecha com Escape devolvendo o foco', async () => {
   const dom = preactDom();
   try {
     const workspaces = [

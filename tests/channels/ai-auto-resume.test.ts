@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { ensureConversation, setChannelAiPaused } from '../../src/channels';
 import { resumeUnansweredHandoffs } from '../../src/channels/core/ai-auto-resume';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 test('A IA volta 12 h depois de uma transferência sem resposta da equipe, e só nesse caso', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   connectWhatsAppFixture(db.sqlite, 't', { phone: '100200300' });
   const d1 = db as unknown as D1Database;

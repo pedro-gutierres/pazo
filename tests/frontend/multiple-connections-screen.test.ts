@@ -6,7 +6,7 @@ import { ConnectionsListPanel } from '../../src/client/channels/connections-list
 import { AttendanceConnectionsPanel } from '../../src/client/attendance/attendance-connections-panel';
 import { QuickActions } from '../../src/client/home/home-owner';
 
-test('T29/T30 UI · Conexões, Onde atende e Início exibem controles individuais e coletivos para múltiplas conexões', () => {
+test('Conexões, Onde atende e Início exibem controles individuais e coletivos para múltiplas conexões', () => {
   const { document, container, cleanup } = preactDom();
   try {
     // 1. ConnectionsListPanel com 2 WhatsApp e 1 Instagram.

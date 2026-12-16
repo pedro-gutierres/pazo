@@ -81,7 +81,7 @@ async function pilot(t: TestContext) {
   return { sql, env, call, other, tenant, extra, bind, active, create, original: saved.selection };
 }
 
-test('T20 · cópia isolada, repetição, arquivamento e restrições por negócio', async (t) => {
+test('Cópia isolada, repetição, arquivamento e restrições por negócio', async (t) => {
   const { sql, call, extra, create, other, tenant, env } = await pilot(t);
   const repeated = await json(await call('POST', profiles, create));
   assert.equal(repeated.profile.id, extra);
@@ -123,7 +123,7 @@ test('T20 · cópia isolada, repetição, arquivamento e restrições por negóc
   }
 });
 
-test('T21 · ofertas exigem confirmação exata e pausam apenas o atendimento afetado', async (t) => {
+test('Ofertas exigem confirmação exata e pausam apenas o atendimento afetado', async (t) => {
   const { call, active, original } = await pilot(t);
   const price = await json(
     await call('POST', impact, {
@@ -148,7 +148,7 @@ test('T21 · ofertas exigem confirmação exata e pausam apenas o atendimento af
   assert.deepEqual(active(), [1103]);
 });
 
-test('T22 · revisão vencida e falha final não deixam pausas parciais', async (t) => {
+test('Revisão vencida e falha final não deixam pausas parciais', async (t) => {
   const { call, env, sql, tenant, active, bind } = await pilot(t);
   const preview = await json(
     await call('POST', impact, { action: 'binding_put', channelAccountId: 1101, ...bind }),
@@ -180,7 +180,7 @@ test('T22 · revisão vencida e falha final não deixam pausas parciais', async 
   assert.deepEqual(active(), []);
 });
 
-test('T23 · teste e produção respeitam vínculo e exceções de comportamento', async (t) => {
+test('Teste e produção respeitam vínculo e exceções de comportamento', async (t) => {
   const { call, env, tenant, active, extra, bind } = await pilot(t);
   const path = profiles + '/' + extra;
   await json(
@@ -217,7 +217,7 @@ test('T23 · teste e produção respeitam vínculo e exceções de comportamento
   assert.deepEqual((await sim(extra)).overrides, { split_messages: false });
 });
 
-test('T22 · a gravação revalida a permissão, o catálogo, a conexão e a agenda no próprio lote', async (t) => {
+test('A gravação revalida a permissão, o catálogo, a conexão e a agenda no próprio lote', async (t) => {
   const { env, sql, tenant, bind, active } = await pilot(t);
   const { assertCurrent } = await guardedAttendanceImpact(env.DB, tenant, {
     action: 'binding_put',
@@ -252,7 +252,7 @@ test('T22 · a gravação revalida a permissão, o catálogo, a conexão e a age
   }
 });
 
-test('T21 · mudar o preço de B exige revisão e pausa os dois atendimentos na mesma gravação', async (t) => {
+test('Mudar o preço de B exige revisão e pausa os dois atendimentos na mesma gravação', async (t) => {
   const { call, active, sql } = await pilot(t);
   const { revision } = await json(await call('GET', '/api/catalog'));
   const draft = {
@@ -287,7 +287,7 @@ test('T21 · mudar o preço de B exige revisão e pausa os dois atendimentos na 
   );
 });
 
-test('T20 · conexão sem vínculo não herda o padrão implicitamente e exige escolha antes de ativar', async (t) => {
+test('Conexão sem vínculo não herda o padrão implicitamente e exige escolha antes de ativar', async (t) => {
   const { call, env, sql, tenant } = await pilot(t);
   sql
     .prepare(
@@ -337,7 +337,7 @@ test('T20 · conexão sem vínculo não herda o padrão implicitamente e exige e
   assert.equal(bound.binding.revision, 1);
 });
 
-test('T30 · revisão ativa somente a conta selecionada mesmo com nome vindo dos metadados do WhatsApp', async (t) => {
+test('Revisão ativa somente a conta selecionada mesmo com nome vindo dos metadados do WhatsApp', async (t) => {
   const { call, sql, active } = await pilot(t);
   sql
     .prepare(

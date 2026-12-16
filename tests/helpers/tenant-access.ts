@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import path from 'node:path';
 import { createSessionToken } from '../../src/account/auth';
 import worker from '../../src/index';
 import { testDefaultPreset } from './workspace-create';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from './catalog-fixtures';
 import { seedPersonWithSchedule } from './people-fixtures';
-import { MockD1Database } from './d1-mock';
+import type { MockD1Database } from './d1-mock';
+import { testDb } from './fixtures';
 
 export async function assertNotFoundWithoutChanges(
   db: MockD1Database,
@@ -28,9 +28,7 @@ export async function tenantAccessFixture(
 ) {
   // A Agenda dos testes vende serviço e produto: usa o modelo com as duas páginas de oferta.
   const presetId = vertical === 'agenda' ? 'agenda_services_products' : testDefaultPreset(vertical);
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-tenant-access-tests-32-chars',

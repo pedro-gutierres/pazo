@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import worker from '../../src/index';
 import {
   hashPassword,
@@ -12,10 +11,11 @@ import type { Env, QueueJob } from '../../src/shared/types';
 import { processWhatsAppSyncRequests, receiveWhatsAppCoexistence } from '../../src/channels';
 import { ensureConversation } from '../../src/channels';
 import { recordWhatsAppInbound } from '../../src/channels';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 function createTestEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -117,8 +117,7 @@ async function loginAndGetCookie(
 }
 
 test('Envio de análise da Meta exige o workspace e o titular configurados', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db, {
     WA_REVIEW_DEMO: JSON.stringify({
@@ -176,8 +175,7 @@ test('Auth crypto: PBKDF2 password hashing and AES-256-GCM token encryption', as
 });
 
 test('Clinic profile & own password update (PBKDF2) + business_profile sync', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
 
@@ -283,8 +281,7 @@ test('Clinic profile & own password update (PBKDF2) + business_profile sync', as
 });
 
 test('Account email update validates identity and preserves tenant isolation', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
   const admin = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
@@ -311,8 +308,7 @@ test('Account email update validates identity and preserves tenant isolation', a
 });
 
 test('Staff access is restricted and appointments retain their creator', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
   const staffOrigin = 'https://alpha.pazo.dev';
@@ -384,8 +380,7 @@ test('Staff access is restricted and appointments retain their creator', async (
 });
 
 test('WhatsApp v5 registers new numbers, recovers failures, and protects the generated PIN', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
   const env = createTestEnv(db);
   const cookie = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
@@ -567,8 +562,7 @@ test('WhatsApp v5 registers new numbers, recovers failures, and protects the gen
 });
 
 test('WhatsApp Coexistence imports contacts and chronological history, and mirrors mobile replies once', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
   const objects = new Map<string, string>();
   const queue: { objectKey: string }[] = [];
@@ -907,8 +901,7 @@ test('WhatsApp Coexistence imports contacts and chronological history, and mirro
 });
 
 test('mobile replies preserve an unreferenced new turn with the same timestamp regardless of delivery order', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
   const phone = '123456',
     waba = '543210',
@@ -1021,8 +1014,7 @@ test('mobile replies preserve an unreferenced new turn with the same timestamp r
 });
 
 test('Password reset flow: request code via email and reset password securely', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   await seedWorkspacesAndUsers(db);
 
   let sentEmail: any = null;

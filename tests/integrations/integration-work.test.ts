@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
   integrationEventHandler,
@@ -15,14 +14,12 @@ import {
   recordIntegrationEvent,
   requestIntegrationJob,
 } from '../../src/integrations';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 const START = Date.UTC(2026, 11, 8, 12, 0, 0);
 
 function setup(t: TestContext) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,preset_id) VALUES('t1','Pizzaria','orders_menu')`)
     .run();

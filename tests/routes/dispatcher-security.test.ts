@@ -2,7 +2,6 @@ import { encryptSecret } from '../../src/integrations/integration-crypto';
 import { fakeIntegrationFetch, integrationFixture } from '../helpers/integration-fetch';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import worker from '../../src/index';
 import { createSessionToken, hashPassword } from '../../src/account/auth';
 import { ROUTE_TABLE } from '../../src/routes/dispatcher';
@@ -10,8 +9,7 @@ import { AppError } from '../../src/shared/errors';
 import { handleScheduled, runNamedTasks } from '../../src/app/runtime/scheduler';
 import type { Env } from '../../src/shared/types';
 import { MockD1Database } from '../helpers/d1-mock';
-
-const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
+import { testDb } from '../helpers/fixtures';
 
 function createEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -98,8 +96,7 @@ test('Dispatcher padroniza AppError e encaminha erros inesperados ao tratamento 
 });
 
 test('CSRF bloqueia mutações cross-site, Origin divergente e cookie sem X-Requested-With, permitindo requisições legítimas e Bearer', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createEnv(db);
   const { ownerId } = await seedOwnerAndTeam(db);
   const token = await createSessionToken(
@@ -207,8 +204,7 @@ test('CSRF bloqueia mutações cross-site, Origin divergente e cookie sem X-Requ
 });
 
 test('Contrato do dispatcher: isola rotas main-only do portal de equipe e rejeita subdomínios desconhecidos', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createEnv(db);
   const { ownerId } = await seedOwnerAndTeam(db);
   const mainToken = await createSessionToken(
@@ -351,8 +347,7 @@ test('Scheduler nomeado isola falhas não críticas, propaga falhas críticas e 
   );
 
   // 3) Cron horário (0 * * * *) grava checkpoint e purga password_resets expirados
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createEnv(db);
   db.sqlite
     .prepare(
@@ -390,8 +385,7 @@ test('Scheduler nomeado isola falhas não críticas, propaga falhas críticas e 
 });
 
 test('Respostas HTML das páginas críticas enviam CSP estrita (sem unsafe-inline em script-src) e Permissions-Policy', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createEnv(db);
   const { ownerId } = await seedOwnerAndTeam(db);
   const token = await createSessionToken(
@@ -439,9 +433,7 @@ test('Respostas HTML das páginas críticas enviam CSP estrita (sem unsafe-inlin
 });
 
 test('Portal de equipe separa operação, administração e titular por endpoint', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createEnv(db, {
     MP_CLIENT_ID: 'app',
     MP_CLIENT_SECRET: 'teste',

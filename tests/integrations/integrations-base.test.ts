@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
   disconnectIntegration,
@@ -17,13 +16,14 @@ import {
   verifyHmacSha256Hex,
   hmacSha256Hex,
 } from '../../src/integrations';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import {
   type ExpectedCall,
   fakeIntegrationFetch,
   integrationFixture,
 } from '../helpers/integration-fetch';
 import { TEST_AUTH, testOAuthAdapter } from '../helpers/integration-test-adapter';
+import { testDb } from '../helpers/fixtures';
 
 const MAIN = 'https://pazo.test';
 const TEAM = 'https://equipe.pazo.test';
@@ -42,9 +42,7 @@ const TEAM_PORTAL = {
 };
 
 function setup(t: TestContext, expected: ExpectedCall[] = []) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite
     .prepare(`INSERT INTO tenants(id,name,preset_id) VALUES('t1','Salão','agenda_services')`)
     .run();

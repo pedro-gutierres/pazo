@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import path from 'node:path';
 import test from 'node:test';
 import { createSessionToken, encryptTenantTokenForEnv } from '../../src/account/auth';
 import { periodRange } from '../../src/app/workspace/overview';
@@ -21,11 +20,12 @@ import { finishReply, recordInstagramInbound, recordWhatsAppInbound } from '../.
 import type { Env, InboundJob } from '../../src/shared/types';
 import { verifyWebhookDestination } from '../../src/crm/webhook-destination';
 import { extractJobs } from '../../src/channels';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const phoneId = '123456789';
 const phone = '5511999887766';
@@ -56,8 +56,7 @@ function seedWorkspace(db: MockD1Database, id = 'a') {
 }
 
 function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   seedWorkspace(db);
   const env = {
     DB: db as unknown as D1Database,
@@ -1239,7 +1238,7 @@ test('rejects the sixth webhook and cancels old work when a configured target ch
   assert.equal((await owner(events)).status, 403);
 });
 
-test('T27 • cada conversão e teste usa o número, a chave e o conjunto da conversa, mesmo com duas WABAs', async (t) => {
+test('Cada conversão e teste usa o número, a chave e o conjunto da conversa, mesmo com duas WABAs', async (t) => {
   const { db, env } = setup();
   t.after(() => db.sqlite.close());
   const owner = await login(db, env, 'owner');

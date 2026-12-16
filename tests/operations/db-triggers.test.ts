@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { deleteWorkspaceWebhook } from '../../src/crm/tracking-settings-repo';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 function createDb() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(
       `INSERT INTO users (id, tenant_id, email, password_hash, name, active)

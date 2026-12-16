@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAppointment } from '../../src/agenda';
 import type { WorkspaceHome } from '../../src/app/workspace/workspace-home-contract';
-import worker from '../../src/index';
+import { claudeText, claudeToolUse } from '../helpers/rule-fixtures';
+import { ownerCall } from '../helpers/session-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 
@@ -31,31 +32,9 @@ function mockAnthropic(
   };
 }
 
-function claudeToolUse(name: string, input: Record<string, unknown>, id = 'tool_1') {
-  return {
-    id: 'msg_tool',
-    type: 'message',
-    role: 'assistant',
-    stop_reason: 'tool_use',
-    content: [{ type: 'tool_use', id, name, input }],
-    usage: { input_tokens: 100, output_tokens: 40 },
-  };
-}
-
-function claudeText(text: string) {
-  return {
-    id: 'msg_text',
-    type: 'message',
-    role: 'assistant',
-    stop_reason: 'end_turn',
-    content: [{ type: 'text', text }],
-    usage: { input_tokens: 120, output_tokens: 60 },
-  };
-}
-
-test('T12: percurso do salão — completar apenas Corte, Bia + escala, retomada sem duplicar, 6 sugestões opcionais e importação por foto sem salvar', async (t) => {
+test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem duplicar, 6 sugestões opcionais e importação por foto sem salvar', async (t) => {
   const fixture = await tenantAccessFixture(t);
-  fixture.env.ANTHROPIC_API_KEY = 'sk-ant-test-lote04';
+  fixture.env.ANTHROPIC_API_KEY = 'sk-ant-test';
 
   // Libera vaga Free para criar o Salão pelo caminho real da criação curta
   fixture.db.sqlite.prepare('UPDATE tenants SET active=0 WHERE id=?').run(fixture.owner.id);
@@ -68,51 +47,7 @@ test('T12: percurso do salão — completar apenas Corte, Bia + escala, retomada
   assert.equal(createRes.status, 201, await createRes.clone().text());
   const { workspace } = (await createRes.json()) as { workspace: { id: string; slug: string } };
 
-  // Helper autenticado no novo negócio Studio Bela
-  const callSalon = (method: string, route: string, body?: object) =>
-    fixture.owner
-      .call('GET', '/api/workspaces')
-      .then(() => {
-        const cookieHeader = fixture.db.sqlite
-          .prepare('SELECT owner_user_id FROM tenants WHERE id=?')
-          .get(workspace.id);
-        assert.ok(cookieHeader);
-        return null;
-      })
-      .then(async () => {
-        // Reutiliza o mesmo cookie do titular mudando X-Workspace-Id para o novo salão
-        const origReq = await fixture.owner.call('GET', '/api/workspaces');
-        assert.equal(origReq.status, 200);
-        const tokenRow = fixture.db.sqlite
-          .prepare(
-            'SELECT id, email, name FROM users WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?)',
-          )
-          .get(workspace.id) as { id: number; email: string; name: string };
-        const { createSessionToken } = await import('../../src/account/auth');
-        const token = await createSessionToken(
-          {
-            userId: tokenRow.id,
-            tenantId: workspace.id,
-            email: tokenRow.email,
-            name: tokenRow.name,
-            role: 'user',
-          },
-          fixture.env.AUTH_SECRET,
-        );
-        return worker.fetch(
-          new Request(`https://pazo.test${route}`, {
-            method,
-            headers: {
-              'X-Requested-With': 'Pazo',
-              cookie: `auth_session=${token}`,
-              'X-Workspace-Id': workspace.id,
-              ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-            },
-            ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-          }),
-          fixture.env,
-        );
-      });
+  const callSalon = await ownerCall(fixture.env, fixture.db, workspace.id);
 
   // 1. Início recém-criado mostra 7 sugestões separadas (Corte feminino primeiro) e 0 itens/pessoas
   const home1Res = await callSalon('GET', '/api/workspace/home');
@@ -202,40 +137,13 @@ test('T12: percurso do salão — completar apenas Corte, Bia + escala, retomada
     ),
   );
   try {
-    const tokenRow = fixture.db.sqlite
-      .prepare(
-        'SELECT id, email, name FROM users WHERE id=(SELECT owner_user_id FROM tenants WHERE id=?)',
-      )
-      .get(workspace.id) as { id: number; email: string; name: string };
-    const { createSessionToken } = await import('../../src/account/auth');
-    const token = await createSessionToken(
-      {
-        userId: tokenRow.id,
-        tenantId: workspace.id,
-        email: tokenRow.email,
-        name: tokenRow.name,
-        role: 'user',
-      },
-      fixture.env.AUTH_SECRET,
-    );
     const form = new FormData();
     form.set(
       'photo',
       new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'tabela.jpg', { type: 'image/jpeg' }),
     );
     form.set('page', 'services');
-    const importRes = await worker.fetch(
-      new Request('https://pazo.test/api/catalog/import-photo', {
-        method: 'POST',
-        headers: {
-          'X-Requested-With': 'Pazo',
-          cookie: `auth_session=${token}`,
-          'X-Workspace-Id': workspace.id,
-        },
-        body: form,
-      }),
-      fixture.env,
-    );
+    const importRes = await callSalon('POST', '/api/catalog/import-photo', form);
     assert.equal(importRes.status, 200, await importRes.clone().text());
     const importData = (await importRes.json()) as { items: Array<{ name: string }> };
     assert.equal(importData.items.length, 1);
@@ -250,9 +158,9 @@ test('T12: percurso do salão — completar apenas Corte, Bia + escala, retomada
   }
 });
 
-test('T13: simulador consulta sexta (14h ocupada, 16h livre), não grava reserva/cobrança/mensagem, trata humano/dúvida/grave, conecta, revisa e liga', async (t) => {
+test('Simulador consulta sexta (14h ocupada, 16h livre), não grava reserva/cobrança/mensagem, trata humano/dúvida/grave, conecta, revisa e liga', async (t) => {
   const fixture = await tenantAccessFixture(t);
-  fixture.env.ANTHROPIC_API_KEY = 'sk-ant-test-lote04-t13';
+  fixture.env.ANTHROPIC_API_KEY = 'sk-ant-test';
   const tenantId = fixture.owner.id;
 
   // Configura Studio Bela com Bia (09-18, pausa 12-13), Corte R$ 80 (60 min) e sexta 2030-05-10 14h ocupada
@@ -324,7 +232,11 @@ test('T13: simulador consulta sexta (14h ocupada, 16h livre), não grava reserva
   let observedSlotsText = '';
   const restore1 = mockAnthropic((body, call) => {
     if (call === 1) {
-      return claudeToolUse('consultar_horarios', { date: friday, service_id: corte.id }, 't_slots');
+      return claudeToolUse(
+        'consultar_horarios',
+        { date: friday, service_id: corte.id },
+        { id: 't_slots' },
+      );
     }
     if (call === 2) {
       observedSlotsText = JSON.stringify(body.messages);
@@ -336,7 +248,7 @@ test('T13: simulador consulta sexta (14h ocupada, 16h livre), não grava reserva
           scheduled_at: `${friday} 16:00`,
           professional_id: fixture.owner.professionalId,
         },
-        't_book',
+        { id: 't_book' },
       );
     }
     return claudeText(
@@ -390,7 +302,9 @@ test('T13: simulador consulta sexta (14h ocupada, 16h livre), não grava reserva
   ] as const) {
     const restore = mockAnthropic((_, call) => {
       if (call === 1)
-        return claudeToolUse(toolName, toolInput as Record<string, unknown>, `t_${toolName}`);
+        return claudeToolUse(toolName, toolInput as Record<string, unknown>, {
+          id: `t_${toolName}`,
+        });
       return claudeText(`Simulação concluída para ${toolName}.`);
     });
     try {

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { extractInstagramJobs } from '../../src/channels';
 import { processJob } from '../../src/channels/core/pipeline';
 import type { ChannelPipelineRuntime } from '../../src/channels/core/pipeline';
 import type { Env, InstagramInboundJob } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 const account = '1001';
 const contact = '2002';
@@ -41,8 +40,7 @@ test('Mensagem apagada pelo contato vira job; a apagada pela conta não', () => 
 });
 
 test('Mensagem apagada pelo contato perde texto e mídia no Pazo', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('other','Outro')`).run();
   const accountId = Number(

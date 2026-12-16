@@ -1,6 +1,5 @@
 import { createAppointment } from '../../src/agenda/appointments-repo';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { confirmUpcomingAppointmentForContact } from '../../src/agenda/appointment-updates-repo';
@@ -15,8 +14,9 @@ import { ensureConversation, PAZO_TEMPLATES } from '../../src/channels';
 import { openReturnCheckin } from '../../src/agenda/returns-repo';
 import type { Env } from '../../src/shared/types';
 import { businessAttendanceId } from '../../src/shared/vertical-contract';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 // Retorno por serviço: "como foi?" no dia seguinte (modelo), consentimento na conversa e o aviso
 // de retorno no prazo. Tudo fora da janela de 24h vai por modelo.
@@ -28,8 +28,7 @@ const NOW = new Date('2026-12-12T13:30:00Z');
 const always = async () => true;
 
 async function clinic() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-return-tests-32-characters',
@@ -473,7 +472,7 @@ test('modelo recusado pela Meta fica registrado no log', async () => {
   assert.ok(warnings.some((line) => line.includes('PAZO_TEMPLATE_NOT_APPROVED')));
 });
 
-test('T25 · confirmação concorrente usa a origem ou o número manual e ignora reserva ambígua', async (t) => {
+test('Confirmação concorrente usa a origem ou o número manual e ignora reserva ambígua', async (t) => {
   const { env, db, appointment } = await clinic();
   const sql = db.sqlite;
   t.after(() => sql.close());
@@ -513,7 +512,7 @@ test('T25 · confirmação concorrente usa a origem ou o número manual e ignora
   assert.equal(network.sent.length, 2);
 });
 
-test('T25 · retorno concorrente usa a conversa original e aguarda consentimento', async (t) => {
+test('Retorno concorrente usa a conversa original e aguarda consentimento', async (t) => {
   const { env, db, appointment, conv } = await clinic();
   t.after(() => db.sqlite.close());
   connectWhatsAppFixture(db.sqlite, TENANT, {

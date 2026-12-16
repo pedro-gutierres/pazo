@@ -235,7 +235,7 @@ test('ajustes rápidos aparecem para quem cuida do negócio e abrem a janela', (
   }
 });
 
-test('T05: Início mostra completar itens incompletos com itemId, Retomar atendimento quando pausado e recomendações separadas', () => {
+test('Início mostra completar itens incompletos com itemId, Retomar atendimento quando pausado e recomendações separadas', () => {
   const dom = preactDom();
   try {
     const opened: Array<[string, unknown]> = [];

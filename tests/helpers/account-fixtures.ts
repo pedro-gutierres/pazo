@@ -1,9 +1,8 @@
 import { createTestBusinessFor } from './workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import worker from '../../src/index';
-import { MockD1Database } from './d1-mock';
+import type { MockD1Database } from './d1-mock';
 import { encryptTenantToken } from '../../src/account/auth';
 import type { Env } from '../../src/shared/types';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
@@ -14,6 +13,7 @@ import {
   type CatalogItemFixture,
 } from './catalog-fixtures';
 import { connectWhatsAppFixture } from './whatsapp-fixtures';
+import { testDb } from './fixtures';
 
 export const businessConfig = {
   business_name: 'Negócio real',
@@ -48,8 +48,7 @@ export const seedCatalog = (
 export const immediate = { response_delay_seconds: 0 };
 
 export function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env: Env = {
     DB: db as any,
     INBOX: { send: async () => {} } as any,

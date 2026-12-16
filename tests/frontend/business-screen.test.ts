@@ -270,7 +270,7 @@ test('As ofertas sugerem o tipo do produto e os objetivos de regra', () => {
   assert.deepEqual(recommendedObjectives(undefined), []);
 });
 
-test('T07 e T09: loja digital esconde endereço até confirmar atendimento local e editor aplica dias úteis mantendo sexta editável', () => {
+test('Loja digital esconde endereço até confirmar atendimento local e editor aplica dias úteis mantendo sexta editável', () => {
   const digitalDom = screen(
     draft({
       team: 'team',

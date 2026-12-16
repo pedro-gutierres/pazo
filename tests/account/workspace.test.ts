@@ -1,7 +1,6 @@
 import test from 'node:test';
 import { testCreationBody } from '../helpers/workspace-create';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import worker from '../../src/index';
 import {
   generateUserSlug,
@@ -72,8 +71,7 @@ test('Slug generation format and validation', () => {
 });
 
 test('Email code is required once and registration starts without business data', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   const env = createTestEnv(db, { RESEND_API_KEY: 'test-key' });
   const originalFetch = globalThis.fetch;
   let sentCode = '';
@@ -166,8 +164,7 @@ test('Email code is required once and registration starts without business data'
 });
 
 test('User registration lands on /:userSlug/dashboard and /home redirects to user slug', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   // Register User 1
@@ -229,8 +226,7 @@ test('User registration lands on /:userSlug/dashboard and /home redirects to use
 });
 
 test('Multi-workspace creation, isolation, settings and member management', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   // 1. Register Owner
@@ -592,8 +588,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
 });
 
 test('Gestor accepted via team portal manages granted workspaces without billing, team management or creating workspaces', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
   async function register(email: string) {
     const res = await registerTestAccount(env, email);
@@ -793,8 +788,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
 });
 
 test('Subscription and plan quotas aggregate to the workspace creator', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   // Register Owner
@@ -957,8 +951,7 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
 });
 
 test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono de um negócio só entra nele', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.join(process.cwd(), 'migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
 
   // Register user
@@ -1079,8 +1072,7 @@ test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono d
 });
 
 test('O limite conta apenas negócios próprios ativos e protege a última vaga', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = createTestEnv(db);
   const register = async (email: string) => {
     const response = await registerTestAccount(env, email, 'password123');
@@ -1172,6 +1164,7 @@ import {
   verifySessionToken,
 } from '../../src/account/auth';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 test('Global error boundary catches unhandled worker exceptions and returns friendly 500', async () => {
   const db = new MockD1Database();

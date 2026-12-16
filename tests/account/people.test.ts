@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import {
   countActiveBusinessPeople,
@@ -19,11 +18,10 @@ import {
   updateProfessional,
 } from '../../src/agenda';
 import type { Tenant } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 function createDb() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(
       `INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Studio Aurora', 'agenda_services')`,
@@ -96,8 +94,7 @@ test('Pessoas do negócio: updateProfessional mantém atomicidade quando o guard
 });
 
 test('Pessoas do negócio: Consultivo e Loja gerenciam equipe e papéis sem precisar de Agenda', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(
       `INSERT INTO tenants(id, name, preset_id) VALUES ('t-store', 'Loja Lumi', 'link_sales')`,

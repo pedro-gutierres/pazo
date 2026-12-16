@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import {
   createContactAddress,
@@ -12,11 +11,10 @@ import {
   updateContactEmailStatement,
   updateContactNotes,
 } from '../../src/contacts';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 function createDb() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(
       `INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Pizzaria', 'agenda_services')`,

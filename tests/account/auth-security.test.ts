@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
 import {
@@ -14,8 +13,7 @@ import {
 import { AUTH_RATE_LIMITS, consumeRateLimit, releaseRateLimit } from '../../src/account/rate-limit';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { MockD1Database } from '../helpers/d1-mock';
-
-const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
+import { testDb } from '../helpers/fixtures';
 
 function createAuthEnv(db: MockD1Database, overrides: Partial<Env> = {}): Env {
   return {
@@ -76,9 +74,7 @@ function postAuth(env: Env, path: string, body: object, ip = '198.51.100.6') {
 }
 
 test('Autenticação aponta o campo com tipo inválido nas rotas com JSON', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   const email = 'cadastro@pazo.example';
   const send = t.mock.method(globalThis, 'fetch', () => assert.fail('Envio de e-mail indevido'));
@@ -111,9 +107,7 @@ test('Autenticação aponta o campo com tipo inválido nas rotas com JSON', asyn
 });
 
 test('Autenticação recusa corpos acima de 32 KiB em todas as operações com JSON', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   const body = { extra: 'é'.repeat(16_384) };
 
@@ -135,9 +129,7 @@ test('Autenticação recusa corpos acima de 32 KiB em todas as operações com J
 });
 
 test('Login, recuperação e redefinição preservam o bloqueio por IP antes de ler o JSON', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   const ip = '198.51.100.6';
 
@@ -162,9 +154,7 @@ test('Login, recuperação e redefinição preservam o bloqueio por IP antes de 
 });
 
 test('Login normaliza o e-mail e preserva exatamente a senha enviada', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   const email = 'ana@pazo.example';
   const password = ' Senha de teste ';
@@ -183,8 +173,7 @@ test('Login normaliza o e-mail e preserva exatamente a senha enviada', async (t)
 });
 
 test('Rate limit no D1 mantém incrementos e limita consumo concorrente', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const conn = db as unknown as D1Database;
   const policy = { scope: 'parallel', maxAttempts: 5, windowSeconds: 60, lockoutSeconds: 60 };
   const results = await Promise.all(
@@ -202,8 +191,7 @@ test('Rate limit no D1 mantém incrementos e limita consumo concorrente', async 
 });
 
 test('Login aplica rate limit por conta em D1 (lockout na 5ª falha) e limpa após login válido', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createAuthEnv(db);
   await seedUser(db, 'ana@clinica.com', 'SenhaForte123');
 
@@ -242,8 +230,7 @@ test('Login aplica rate limit por conta em D1 (lockout na 5ª falha) e limpa ap�
 });
 
 test('Forgot-password impõe cooldown de 60s, armazena hashes no D1, usa token no link e limita reset a 5 tentativas', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createAuthEnv(db);
   await seedUser(db, 'reset@clinica.com', 'SenhaInicial123');
 
@@ -391,8 +378,7 @@ test('Forgot-password impõe cooldown de 60s, armazena hashes no D1, usa token n
 });
 
 test('session_version revoga sessões antigas após troca de senha, reset e logout-all', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb();
   const env = createAuthEnv(db);
   await seedUser(db, 'sessao@clinica.com', 'SenhaOriginal123');
 
@@ -528,9 +514,7 @@ const statusCount = (responses: Response[]) =>
   }, {});
 
 test('Tentativas simultâneas de login respeitam os limites por conta e por IP', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   await seedUser(db, 'paralelo@pazo.example', 'SenhaCerta123');
 
@@ -577,9 +561,7 @@ test('Tentativas simultâneas de login respeitam os limites por conta e por IP',
 });
 
 test('Troca de senha e código do cadastro limitam tentativas simultâneas', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   await seedUser(db, 'troca@pazo.example', 'SenhaAtual123');
   const cookie = cookieFrom(
@@ -612,9 +594,7 @@ test('Troca de senha e código do cadastro limitam tentativas simultâneas', asy
 });
 
 test('Recuperação de senha: limite por IP e código de uso único sob pedidos simultâneos', async (t) => {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(MIGRATIONS_DIR);
+  const db = testDb(t);
   const env = createAuthEnv(db);
   await seedUser(db, 'recupera@pazo.example', 'SenhaInicial123');
 

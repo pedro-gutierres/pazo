@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
   deleteGoogleEvent,
@@ -12,21 +11,20 @@ import {
   startIntegrationOAuth,
   upsertGoogleEvent,
 } from '../../src/integrations';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import {
   type ExpectedCall,
   fakeIntegrationFetch,
   integrationFixture,
 } from '../helpers/integration-fetch';
+import { testDb } from '../helpers/fixtures';
 
 const NOW = Date.UTC(2030, 0, 6, 12, 0, 0);
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
 function runtime(t: TestContext, expected: ExpectedCall[]) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   const fake = fakeIntegrationFetch(expected);
   const rt: IntegrationRuntime = {
     db: db as unknown as D1Database,

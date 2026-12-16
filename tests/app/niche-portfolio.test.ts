@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { tenantConfig } from '../../src/account';
 import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
@@ -28,13 +27,12 @@ import {
 } from '../../src/shared/niche-packs';
 import { BUSINESS_PRESETS } from '../../src/shared/business-presets';
 import { QUOTE_NICHE_QUESTIONS } from '../../src/shared/quotes-contract';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import type { Env } from '../../src/shared/types';
+import { testDb } from '../helpers/fixtures';
 
 function setupPortfolioDb() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite.exec(`
     INSERT INTO tenants (id, slug, name, active) VALUES ('seed', 'seed', 'Seed', 1);
     INSERT INTO users (id, tenant_id, email, password_hash, name, role, active, plan_tier, plan_offer_id, commercial_status, subscription_ends_at, account_kind)
@@ -51,7 +49,7 @@ function setupPortfolioDb() {
   return { db, env };
 }
 
-test('T32 · Os nove cartões produzem modelos permitidos, termos corretos, resposta condicional negativa e preservam modelos anteriores', async (t) => {
+test('Os nove cartões produzem modelos permitidos, termos corretos, resposta condicional negativa e preservam modelos anteriores', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 
@@ -118,7 +116,7 @@ test('T32 · Os nove cartões produzem modelos permitidos, termos corretos, resp
   assert.equal(resolveNichePack('agenda_services', 'barbershop').ready, false);
 });
 
-test('T33 · Consultor (repasse vs reunião) e Prestador de serviços (foto e orçamento sem inventar preço)', async (t) => {
+test('Consultor (repasse vs reunião) e Prestador de serviços (foto e orçamento sem inventar preço)', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 
@@ -152,7 +150,7 @@ test('T33 · Consultor (repasse vs reunião) e Prestador de serviços (foto e or
   assert.ok(providerPack.aiInstructions.some((line) => line.includes('Nunca invente')));
 });
 
-test('T34 · Pizzaria, Fast-food e Loja de produtos nas duas modalidades (conversa vs site) sem décimo cartão', async (t) => {
+test('Pizzaria, Fast-food e Loja de produtos nas duas modalidades (conversa vs site) sem décimo cartão', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 
@@ -221,7 +219,7 @@ test('T34 · Pizzaria, Fast-food e Loja de produtos nas duas modalidades (conver
   );
 });
 
-test('T34 · Fast-food e Loja executam o cálculo do atendimento e barram pedidos inválidos na simulação', async (t) => {
+test('Fast-food e Loja executam o cálculo do atendimento e barram pedidos inválidos na simulação', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 
@@ -313,7 +311,7 @@ test('T34 · Fast-food e Loja executam o cálculo do atendimento e barram pedido
   }
 });
 
-test('T35 · Carteira operacional com dez clientes, homônimos, estado parcial/falha e operador restrito', async (t) => {
+test('Carteira operacional com dez clientes, homônimos, estado parcial/falha e operador restrito', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 

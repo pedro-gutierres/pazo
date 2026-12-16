@@ -170,7 +170,7 @@ test('Meus negócios mostra o carregamento antes dos dados e o erro sem os cart�
   }
 });
 
-test('T04: carteira com 10 negócios usa lista compacta, busca sem acento, filtra estado e diferencia homônimos', () => {
+test('Carteira com 10 negócios usa lista compacta, busca sem acento, filtra estado e diferencia homônimos', () => {
   const dom = preactDom();
   try {
     const ten = Array.from({ length: 10 }, (_, idx) => ({

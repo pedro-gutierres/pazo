@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import path from 'node:path';
 import worker from '../../src/index';
 import {
   listOwnedWorkspaceRows,
@@ -20,11 +19,10 @@ import {
 } from '../../src/channels';
 import { sendText } from '../../src/channels';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env: Env = {
     DB: db,
     INBOX: {} as Queue,
@@ -418,7 +416,7 @@ test('Teto mensal confere o formato do corpo e mantém a regra de número inteir
   assert.equal((await getTenantById(env.DB, 'clienta'))!.monthly_responses_limit, null);
 });
 
-test('T04: carteira ordena por urgência/falha, busca sem acento, filtra, pagina no servidor e oculta cobrança para equipe', async () => {
+test('Carteira ordena por urgência/falha, busca sem acento, filtra, pagina no servidor e oculta cobrança para equipe', async () => {
   const { db, env } = setup();
   const addCustom = (id: string, name: string, publicName: string) =>
     db.sqlite
@@ -515,7 +513,7 @@ test('T04: carteira ordena por urgência/falha, busca sem acento, filtra, pagina
   assert.equal(teamBody.can_manage_billing, false);
 });
 
-test('T27 • duas conexões preservam cartões, cota, escopo da equipe e IA do primeiro número', async (t) => {
+test('Duas conexões preservam cartões, cota, escopo da equipe e IA do primeiro número', async (t) => {
   const { db, env } = setup();
   t.after(() => db.sqlite.close());
   const tenant = (await getTenantById(env.DB, 'clienta'))!;

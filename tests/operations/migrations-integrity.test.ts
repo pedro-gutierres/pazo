@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { MockD1Database } from '../helpers/d1-mock';
+import { seedBusiness, testDb } from '../helpers/fixtures';
+import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import fs from 'node:fs';
 
 test('Schema e sequência de migrações garantem integridade, chaves estrangeiras e seeds obrigatórios', () => {
@@ -62,4 +64,28 @@ test('Schema e sequência de migrações garantem integridade, chaves estrangeir
       /CHECK constraint failed/,
     );
   }
+});
+
+test('O schema aceita vários números por canal, mas cada número fica em um negócio só', (t) => {
+  const db = testDb(t);
+  const names = new Set(
+    db.sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='index'")
+      .all()
+      .map((row) => row.name),
+  );
+  assert.equal(names.has('idx_connected_workspace_channel'), false);
+  assert.equal(names.has('idx_connected_channel_account'), true);
+  assert.equal(names.has('idx_channel_accounts_workspace_channel_status'), true);
+  assert.equal(names.has('idx_messages_account_external'), true);
+
+  seedBusiness(db.sqlite, { id: 'bela' });
+  seedBusiness(db.sqlite, { id: 'outro' });
+  connectWhatsAppFixture(db.sqlite, 'bela', { phone: '1101' });
+  connectWhatsAppFixture(db.sqlite, 'bela', { phone: '1102' });
+  assert.throws(
+    () => connectWhatsAppFixture(db.sqlite, 'outro', { phone: '1101' }),
+    /UNIQUE constraint failed/,
+  );
+  assert.deepEqual(db.sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });

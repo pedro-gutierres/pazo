@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import worker from '../../src/index';
 import { createSessionToken } from '../../src/account/auth';
 import { concludeForgottenAttendance } from '../../src/agenda/attendance-outcome';
 import { ensureConversation } from '../../src/channels';
-import { MockD1Database } from '../helpers/d1-mock';
 import type { Env } from '../../src/shared/types';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const now = Date.parse('2026-12-03T18:00:00Z'); // 15:00 em São Paulo
 const config = {
@@ -34,8 +33,7 @@ const catalog = [
 ];
 
 async function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-attendance-tests-32-chars',

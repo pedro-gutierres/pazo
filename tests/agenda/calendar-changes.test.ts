@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { MockD1Database } from '../helpers/d1-mock';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 // O gatilho da agenda anota cada agendamento que muda, só nos negócios ligados ao Google.
 function setup(t: TestContext, connection: 'none' | 'connected' | 'disconnected') {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const person = seedPersonWithSchedule(db.sqlite, 't', { name: 'Bruno' });
   if (connection !== 'none')

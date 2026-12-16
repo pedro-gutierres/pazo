@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test from 'node:test';
 import { ensureConversation } from '../../src/channels';
 import {
@@ -7,12 +6,11 @@ import {
   recordInformedCharge,
   resolveInformedCharge,
 } from '../../src/payments';
-import { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 function createDb() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(`INSERT INTO tenants(id, name, preset_id) VALUES ('t1', 'Loja', 'link_sales')`)
     .run();
@@ -87,8 +85,7 @@ test('Pagamentos (charges): deduplica cobrança informada, vincula contact_id e 
 });
 
 test('Pagamentos (charges): grava amount_cents ao confirmar cobrança sem valor prévio e funciona sem CRM', async () => {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   db.sqlite
     .prepare(
       `INSERT INTO tenants(id, name, preset_id) VALUES ('t2', 'Loja Sem Funil', 'link_sales')`,

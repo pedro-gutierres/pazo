@@ -7,8 +7,6 @@ import {
 } from '../helpers/rule-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import { MockD1Database } from '../helpers/d1-mock';
 import { assertNotFoundWithoutChanges } from '../helpers/tenant-access';
 import { patchTenantConfig, isCrucialConfigComplete } from '../../src/account';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
@@ -52,11 +50,10 @@ import {
 } from '../../src/channels';
 import { seedCatalogFixture } from '../helpers/catalog-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
-const migrations = path.resolve('migrations');
 function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(migrations);
+  const db = testDb();
   return db;
 }
 

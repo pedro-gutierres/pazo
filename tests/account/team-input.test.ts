@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
 import { hashInviteToken } from '../../src/account/team-invites-repo';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
+import { testDb } from '../helpers/fixtures';
 
 const inviteToken = 'convite-de-teste-para-validacao';
 
 async function teamFixture(t: TestContext) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   const env = {
     DB: db as unknown as D1Database,
     AUTH_SECRET: 'auth-for-team-input-tests-32-chars!!',

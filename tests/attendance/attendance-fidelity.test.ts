@@ -2,7 +2,6 @@ import { confirmSelection } from '../helpers/confirm-selection';
 import assert from 'node:assert/strict';
 import { createTestBusinessFor, testDefaultPreset } from '../helpers/workspace-create';
 import type { VerticalId } from '../../src/shared/vertical-contract';
-import path from 'node:path';
 import test from 'node:test';
 import { createRegistrationVerification } from '../../src/account/registration-verification';
 import { encryptTenantTokenForEnv } from '../../src/account/auth';
@@ -24,7 +23,7 @@ import worker from '../../src/index';
 import type { BotConfig, CatalogItem, Env, QueueJob } from '../../src/shared/types';
 import { wavFixture } from '../helpers/audio-fixtures';
 import { seedCatalogFixture, seedChannelSettingsFixture } from '../helpers/catalog-fixtures';
-import { MockD1Database } from '../helpers/d1-mock';
+import type { MockD1Database } from '../helpers/d1-mock';
 import {
   claudeText,
   claudeToolUse,
@@ -32,12 +31,12 @@ import {
   withQualificationEvidence,
 } from '../helpers/rule-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
+import { testDb } from '../helpers/fixtures';
 
 const immediate = { response_delay_seconds: 0 };
 
 function setup() {
-  const db = new MockD1Database();
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb();
   const env: Env = {
     DB: db as unknown as D1Database,
     INBOX: { send: async () => {} } as unknown as Queue,

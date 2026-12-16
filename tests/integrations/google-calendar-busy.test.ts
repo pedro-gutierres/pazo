@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { freeSlotsOnDay } from '../../src/agenda';
 import {
@@ -11,7 +10,6 @@ import { findIntegrationConnection, type IntegrationRuntime } from '../../src/in
 import { encryptSecret } from '../../src/integrations/integration-crypto';
 import type { CalendarBusyPort } from '../../src/shared/calendar-busy-contract';
 import type { CatalogItem, Env, ProfessionalRecord } from '../../src/shared/types';
-import { MockD1Database } from '../helpers/d1-mock';
 import {
   type ExpectedCall,
   fakeIntegrationFetch,
@@ -19,6 +17,7 @@ import {
 } from '../helpers/integration-fetch';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { tenantAccessFixture } from '../helpers/tenant-access';
+import { testDb } from '../helpers/fixtures';
 
 const NOW = Date.UTC(2030, 0, 6, 12, 0, 0);
 const EVENTS = /^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/primary\/events\?/;
@@ -37,9 +36,7 @@ const busyAtTen = {
 };
 
 async function setup(t: TestContext, expected: ExpectedCall[], expiresAt = NOW + 3_600_000) {
-  const db = new MockD1Database();
-  t.after(() => db.sqlite.close());
-  db.applyMigrations(path.resolve('migrations'));
+  const db = testDb(t);
   db.sqlite.prepare(`INSERT INTO tenants(id,name) VALUES('t','Studio')`).run();
   const personId = seedPersonWithSchedule(db.sqlite, 't', {
     name: 'Bia',

@@ -92,7 +92,7 @@ test('Template html`` auto-escapa payloads XSS, preserva TrustedHtml composto e 
   });
 });
 
-test('Guarda estática Fase 6: zero .innerHTML fora de html.ts, zero script JS inline e zero atributos on*= em src/', () => {
+test('Guarda estática: zero .innerHTML fora de html.ts, zero script JS inline e zero atributos on*= em src/', () => {
   const walkTs = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
       const full = path.join(dir, entry.name);
