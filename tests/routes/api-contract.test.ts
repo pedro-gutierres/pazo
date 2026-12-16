@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import * as v from 'valibot';
 import { defineRoute, matchRoutePath, responseOf, routeUrl } from '../../src/shared/api-contract';
@@ -104,4 +105,27 @@ test('Grupos com rotas de mesmo nome atendem cada um o seu endereço', () => {
   assert.equal(answer('PATCH', '/api/shelf/a/items/b'), null);
   assert.equal(answer('DELETE', '/api/shelf'), 405);
   assert.equal(answer('GET', '/api/other'), 404);
+});
+
+test('Cada rota é declarada uma vez só, e as rotas leem o corpo pelo contrato', () => {
+  const files = fs
+    .readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => ({ file, code: fs.readFileSync(`src/${file}`, 'utf8') }));
+  const declared = files.flatMap(({ code }) =>
+    [...code.matchAll(/defineRoute\(\{\s*method: '(\w+)',\s*path:\s*'([^']+)'/g)].map(
+      ([, method, path]) => `${method} ${path.replace(/:\w+/g, ':id')}`,
+    ),
+  );
+  assert.ok(declared.length > 100, `só achei ${declared.length} rotas`);
+  const repeated = declared.filter((route, index) => declared.indexOf(route) !== index);
+  assert.deepEqual(repeated, []);
+
+  // O aviso do Mercado Pago vem de fora do painel e não faz parte do contrato.
+  const direct = files
+    .filter(
+      ({ file, code }) => file.startsWith('routes/') && /\bread(?:Optional)?JsonBody\(/.test(code),
+    )
+    .map(({ file }) => file);
+  assert.deepEqual(direct.sort(), ['routes/integrations-webhook-routes.ts', 'routes/route-io.ts']);
 });

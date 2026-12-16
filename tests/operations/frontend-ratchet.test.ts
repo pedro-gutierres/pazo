@@ -97,28 +97,38 @@ test('Catraca do frontend reconhece todas as formas de publicar em window', () =
     assert.equal(ignored.match(PATTERNS.windowAssignments), null, ignored);
 });
 
-// O painel não troca mais o `fetch` do navegador: o cabeçalho de proteção (CSRF) e o do
-// negócio ativo só vão junto quando a chamada passa por `apiFetch` (`core/fetch.ts`). As
-// páginas de script clássico (admin e landing) mandam o cabeçalho por conta própria.
-const PUBLIC_PAGES = new Set(
-  ['public/admin-page.ts', 'public/landing-page.ts', 'core/fetch.ts'].map((file) =>
-    path.join('src/client', file),
-  ),
-);
+// O painel fala com a API por `callApi` (`core/api-client.ts`), que recebe a rota declarada no
+// `*-contract.ts` do domínio: endereço, corpo e resposta vêm de lá, e o cabeçalho de proteção
+// (CSRF) e o do negócio ativo vão junto. As páginas de script clássico (admin e landing) são
+// compiladas fora do painel e mandam o cabeçalho por conta própria.
+const PUBLIC_PAGES = ['public/admin-page.ts', 'public/landing-page.ts'];
+const OUTSIDE_CONTRACT: [label: string, pattern: RegExp, allowed: string[]][] = [
+  [
+    'fetch do navegador',
+    /(?<![\w.$])fetch\(|\b(?:window|globalThis|self)\.fetch\b/,
+    [...PUBLIC_PAGES, 'core/fetch.ts'],
+  ],
+  ['apiFetch', /\bapiFetch\b/, ['core/fetch.ts', 'core/api-client.ts']],
+  ['endereço da API escrito à mão', /['"`]\/api\b/, [...PUBLIC_PAGES, 'core/fetch.ts']],
+];
 
-test('O painel chama a API só por apiFetch, que leva o cabeçalho CSRF e o do negócio', () => {
-  const raw = clientFiles()
-    .filter((file) => !PUBLIC_PAGES.has(file))
-    .flatMap((file) =>
-      fs
-        .readFileSync(file, 'utf8')
-        .split('\n')
-        .map((line, index) => ({ line, at: `${file}:${index + 1}` }))
-        .filter(({ line }) => /(?<![\w.$])fetch\(|\b(?:window|globalThis|self)\.fetch\b/.test(line))
-        .map(({ at }) => at),
+for (const [label, pattern, allowed] of OUTSIDE_CONTRACT)
+  test(`O painel chama a API só pelo contrato de rotas: ${label}`, () => {
+    const skipped = new Set(allowed.map((file) => path.join('src/client', file)));
+    const hits = clientFiles()
+      .filter((file) => !skipped.has(file))
+      .flatMap((file) =>
+        fs
+          .readFileSync(file, 'utf8')
+          .split('\n')
+          .flatMap((line, index) => (pattern.test(line) ? [`${file}:${index + 1}`] : [])),
+      );
+    assert.deepEqual(
+      hits,
+      [],
+      'Declare a rota com defineRoute no contrato do domínio e chame com callApi.',
     );
-  assert.deepEqual(raw, [], 'Troque por apiFetch (src/client/core/fetch.ts)');
-});
+  });
 
 test('Páginas públicas que mudam dados mandam o cabeçalho CSRF por conta própria', () => {
   for (const file of ['src/client/public/admin-page.ts']) {

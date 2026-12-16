@@ -508,34 +508,48 @@ campo deve conter.
 
 ## Dados recebidos pela API
 
-Toda rota que lê um corpo JSON segue o mesmo caminho: esquema no contrato, leitura única e
-erro padronizado. O molde é a Equipe: [`src/routes/team-routes.ts`](../src/routes/team-routes.ts),
-[`src/account/team-contract.ts`](../src/account/team-contract.ts),
-[`src/account/team-repo.ts`](../src/account/team-repo.ts) e o teste
+Cada rota da API é declarada uma vez, no `*-contract.ts` do domínio dono, e usada dos dois lados:
+o Worker confere por ela o que chega e o painel chama por ela. O molde é a Equipe:
+[`src/account/team-contract.ts`](../src/account/team-contract.ts) (rotas),
+[`src/routes/team-routes.ts`](../src/routes/team-routes.ts) (Worker),
+`src/client/team/` (painel) e o teste
 [`tests/account/team-input.test.ts`](../tests/account/team-input.test.ts).
 
-1. **Esquema no contrato.** Descreva o corpo com Valibot no `*-contract.ts` do domínio. O
-   contrato roda no painel e no Worker, então não importa nada que dependa do Worker. O
-   esquema confere só o formato: tipos, campos obrigatórios e campos aceitos. Use
-   `v.strictObject` quando a rota recusa campos desconhecidos e `v.object` nos demais casos.
-   Exporte o tipo com `v.InferOutput` para o domínio receber a entrada já tipada.
-2. **Leitura única.** Leia o corpo com `readJsonBody(request, esquema, limite)`, de
-   `src/shared/http.ts`. Use 32 KiB, salvo quando a rota precisar de mais, como no envio de
-   texto em Conversas, no Rastreamento e no Follow-up, que aceitam 64 KiB. A função responde:
+1. **Rota no contrato.** Declare com `defineRoute` (`src/shared/api-contract.ts`): método, caminho
+   com parâmetros (`/api/team/members/:memberId`), esquema da consulta (`query`), esquema do corpo
+   (`body`), limite em bytes (`bodyLimit`, 32 KiB quando não dito), `multipart` quando aceita
+   arquivo e o tipo da resposta (`responseOf<…>()`). Junte as rotas do assunto num objeto
+   (`teamRoutes`) e exporte no `index.ts` do domínio. O contrato roda no painel e no Worker, então
+   não importa nada que dependa do Worker. O esquema confere só o formato: tipos, campos
+   obrigatórios e campos aceitos. Use `v.strictObject` quando a rota recusa campos desconhecidos
+   e `v.object` nos demais casos.
+2. **No Worker.** O handler usa `src/routes/route-io.ts`: `unmatchedRoute` responde 404 ou 405 fora
+   das rotas do grupo (vários grupos vão numa lista, porque juntá-los num objeto esconderia rotas
+   com o mesmo nome), `matchRoute` devolve os parâmetros do caminho, `readRouteQuery` e
+   `readRouteBody` (ou `readOptionalRouteBody`) leem a entrada e `routeResponse` responde com o
+   tipo prometido. O corpo é lido uma vez e recusado com:
    - 413 `BODY_TOO_LARGE` acima do limite, contado em bytes;
    - 400 `INVALID_JSON` para JSON malformado ou UTF-8 inválido;
    - 400 `INVALID_BODY` para formato errado, com o nome do campo na mensagem ("Confira o
-     campo “workspace_ids.0”."), sem repetir o valor enviado.
+     campo “workspace_ids.0”."), sem repetir o valor enviado. Na consulta, o código é
+     `INVALID_QUERY`.
 
-   `readJsonBody` também recusa uma lista onde o esquema espera um objeto ou um dicionário
+   A leitura também recusa uma lista onde o esquema espera um objeto ou um dicionário
    (`v.record`), em qualquer nível do corpo, porque esses esquemas do Valibot aceitam listas.
-3. **Regras no domínio.** Regras de negócio, como tamanhos, opções válidas, horários e
+3. **No painel.** Chame com `callApi(rota, { params, query, body, fallbackError })`
+   (`src/client/core/api-client.ts`). Endereço, corpo e resposta já vêm tipados, e os cabeçalhos de
+   proteção e do negócio vão junto. Recusa do servidor vira `ApiError` (`status`, `code` e
+   `payload`); falha de rede continua sendo o erro do navegador. Para montar só o endereço, como
+   no `src` de uma mídia, use `routeUrl`. A catraca
+   `tests/operations/frontend-ratchet.test.ts` recusa `/api/…` escrito à mão, `fetch` e `apiFetch`
+   nas telas; só as páginas públicas `admin` e `landing`, compiladas à parte, ficam de fora.
+4. **Regras no domínio.** Regras de negócio, como tamanhos, opções válidas, horários e
    permissões, ficam no domínio, com mensagens em português. Os erros voltados ao usuário
    herdam de `AppError` (`src/shared/errors.ts`). O dispatcher converte esses erros em
    `{ error, code?, ...extra }` com o status e cabeçalhos do erro. Um `catch` de rota que trata erros desconhecidos
    deve repassar o `AppError` (`if (error instanceof AppError) throw error;`), para não
    transformá-lo em 400, 409 ou 500.
-4. **Testes.** Cada rota nova ou migrada ganha testes de: tipo errado (400 com o campo e
+5. **Testes.** Cada rota nova ou migrada ganha testes de: tipo errado (400 com o campo e
    sem escrita no banco), JSON malformado, lista no lugar de objeto, corpo acima do limite
    (413) e corpo válido com as regras de negócio preservadas.
 
@@ -548,24 +562,30 @@ Contratos existentes:
 | `src/account/business-profile-contract.ts` (`businessConfigPatchBody`) | Configurações do negócio, com `v.strictObject`. Limites de texto, opções e horários ficam em `validateBusinessPatch`. |
 | `src/channels/core/channel-config-contract.ts` | Vínculo de regra e opções do canal em Atendimento, com `v.strictObject`. |
 | `src/channels/core/conversation-contract.ts` | Abertura de contato no WhatsApp, situação do cliente, pausa da IA e envio de texto (64 KiB). A mídia do Instagram segue por `multipart/form-data`. |
-| `src/agenda/agenda-contract.ts` | Profissionais, agendamentos, confirmação de atendimento, bloqueios e modo da agenda no cadastro inicial. Na exclusão, o ID pode vir no JSON ou na URL sem corpo. |
+| `src/agenda/agenda-contract.ts` | Profissionais, agendamentos, confirmação de atendimento, bloqueios e modo da agenda no cadastro inicial. Na exclusão, o ID vem no JSON. |
 | `src/account/team-contract.ts` | Portal da equipe, convites, membros e aceite de convite. O aceite só grava se o convite ainda existir no momento da gravação: um convite revogado durante o aceite, ou aceito em outra aba, responde 404. |
 | `src/account/workspace-contract.ts` | Criação e edição de negócio (nome e módulos) e teto mensal de respostas em Meus negócios. |
 | `src/attendance/profiles/activation-contract.ts` | Ativação da IA por canal. |
 | `src/attendance/profiles/attendance-settings-contract.ts` | Configuração comum de atendimento (`/api/attendance/settings`). |
 | `src/attendance/profiles/attendance-selection-contract.ts` | Seleção compartilhada de ofertas de Agenda e Loja (`/api/attendance/selection`). |
-| `src/payments/charges-contract.ts` | Confirmação e descarte de pagamentos informados (`/api/payments/charges`). |
+| `src/payments/charges-contract.ts` | Pagamentos informados (lista, confirmação e descarte) e link de pagamento. |
+| `src/shared/orders-contract.ts` | Pedidos, ajustes de pedidos, regiões de entrega e opções do cardápio (64 KiB). |
+| `src/shared/quotes-contract.ts` | Orçamentos e ajustes de orçamento. |
+| `src/integrations/integrations-contract.ts` | Ligações com serviços de fora (4 KiB). O aviso do Mercado Pago usa o esquema `mercadoPagoNoticeBody`, fora das rotas do painel. |
 | `src/crm/tracking-contract.ts` | Configuração da CAPI e regras de texto, destinos de webhook e teste da CAPI (64 KiB) e registro de venda numa conversa. |
 | `src/rules/rule-input-contract.ts` | Casca do corpo de `/api/rules` (até 600 KB); `steps` e `behavior` seguem para `src/rules/rule-validation-contract.ts`, que o painel também usa. |
 | `src/crm/crm-contract.ts` | Estágios e motivos de perda do Funil, edição do cartão de uma conversa e sequência do Follow-up (64 KiB). |
-| `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
+| `src/billing/billing-contract.ts` | Operações do Plano e administração de ofertas, cada uma com o próprio corpo. Planos, ciclos e IDs da Stripe são conferidos nos fluxos de `src/billing/`. |
 | `src/catalog/catalog-contract.ts` | Cadastro e exclusão de serviços e produtos. Quais campos valem para cada tipo, os limites e as opções ficam em `src/catalog/catalog-service.ts`. |
 | `src/channels/whatsapp/whatsapp-signup-contract.ts` | Conclusão da conexão com a Meta e consulta do PIN (16 KiB). Os identificadores da Meta e a tentativa em andamento mantêm os códigos de erro do fluxo, como `SIGNUP_EXPIRED`. |
+| `src/channels/instagram/instagram-connect-contract.ts` | Estado, início e fim da conexão do Instagram. A volta do login da Meta (`/api/channels/instagram/callback`) é uma página e fica na rota. |
+| `src/attendance/simulation/simulation-contract.ts` | Envio do simulador, em JSON (96 KiB) ou formulário com anexo. |
+| `src/support/support-contract.ts` | Conversas com o suporte da plataforma. |
 
 Ficam fora desse caminho, de propósito, as leituras que precisam dos bytes originais ou de
 outro formato: os webhooks da Stripe, do WhatsApp e do Instagram, que conferem a assinatura
-sobre o corpo cru, e o simulador de atendimento, que aceita mensagem com anexo em
-`multipart/form-data`.
+sobre o corpo cru. O simulador e o suporte seguem o contrato, mas leem o corpo com
+`readAssistantBody` (`src/shared/assistant-http.ts`), que também recusa envio de outra origem.
 
 
 ## Formulários, confirmações e avisos
