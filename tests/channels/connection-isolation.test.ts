@@ -61,7 +61,7 @@ function createMemoryR2(): R2Bucket {
   } as unknown as R2Bucket;
 }
 
-/** Banco local com o schema consolidado (múltiplas conexões liberadas no Lote 09). */
+/** Banco local com o schema consolidado. */
 function setupMultiConnectionEnv() {
   const db = testDb();
   const pending: { body: QueueJob; delaySeconds?: number }[] = [];

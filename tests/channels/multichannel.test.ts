@@ -656,7 +656,7 @@ test('preserves WhatsApp account aliases and enforces ownership of connected Ins
   );
   connect.run('a', '1001', 'connected');
   assert.throws(() => connect.run('b', '1001', 'connected'), /UNIQUE/);
-  // Lote 09: um mesmo negócio pode conectar mais de uma conta Instagram; a posse exclusiva por conta externa continua ativa.
+  // Um mesmo negócio pode conectar mais de uma conta Instagram; a posse exclusiva por conta externa continua ativa.
   connect.run('a', '1002', 'connected');
   assert.equal(
     db.sqlite
