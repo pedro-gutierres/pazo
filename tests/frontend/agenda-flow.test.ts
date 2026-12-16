@@ -571,7 +571,11 @@ test('Agenda filtra somente o card diário e atualiza sem perder o dia ou o prof
     const bookings = [appointment(1, 1, 'Joana', dayOne), appointment(2, 2, 'José', dayOne)];
     window.fetch = (async (path: string) =>
       window.Response.json(
-        path === '/api/professionals' ? { professionals: team } : { appointments: bookings },
+        path === '/api/onboarding'
+          ? { access: panelModule(window, 'core/state').currentAccess.value }
+          : path === '/api/professionals'
+            ? { professionals: team }
+            : { appointments: bookings },
       )) as any;
 
     panelModule(window, 'core/router').selectNavigationTab('agenda');

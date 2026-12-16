@@ -1,24 +1,22 @@
-import { requireAccountAuth } from './route-auth';
+import { setMonthlyResponsesLimit, type RequestPortalContext } from '../account';
+import { accountOverview, periodRange } from '../app/workspace/overview';
+import { overviewRoutes } from '../app/workspace/overview-contract';
 import { authorizeWorkspace } from '../app/workspace/workspace-session';
-import { jsonResponse, readJsonBody } from '../shared/http';
 import { AppError } from '../shared/errors';
-import { workspaceQuotaBody, type WorkspaceQuotaResponse } from '../account';
-import { setMonthlyResponsesLimit } from '../account';
-import {
-  accountOverview,
-  periodRange,
-  type Overview,
-  type OverviewStatusFilter,
-} from '../app/workspace/overview';
-import type { RequestPortalContext } from '../account';
-import type { Env } from '../shared/types';
+import { jsonResponse } from '../shared/http';
 import { logError, resolveRequestId } from '../shared/log';
+import type { Env } from '../shared/types';
+import { requireAccountAuth } from './route-auth';
+import {
+  matchRoute,
+  readRouteBody,
+  readRouteQuery,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
 
 const noStore = { 'Cache-Control': 'private, no-store' };
 const denied = () => jsonResponse({ error: 'Acesso não autorizado.' }, 403);
-const invalid = (error: string, status = 400) => jsonResponse({ error }, status);
-const wrongMethod = () => invalid('Método não permitido.', 405);
-const quotaBodyLimit = 32 * 1024;
 
 export async function handleOverviewRoutes(
   request: Request,
@@ -26,68 +24,44 @@ export async function handleOverviewRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ) {
-  const path = url.pathname;
-  if (path !== '/api/overview' && !path.startsWith('/api/overview/')) return null;
+  const unmatched = unmatchedRoute(overviewRoutes, request, url);
+  if (unmatched) return unmatched;
   try {
     const auth = await requireAccountAuth(request, env, portal);
     const { user } = auth;
-    if (path === '/api/overview') {
-      if (request.method !== 'GET') return wrongMethod();
+    if (matchRoute(overviewRoutes.list, request, url)) {
+      const { period, status, q, page, page_size } = readRouteQuery(overviewRoutes.list, url);
       const now = Date.now();
-      const period = periodRange(url.searchParams.get('period') ?? '30d', now);
-      if (!period) return invalid('Período inválido.');
-      const rawStatus = url.searchParams.get('status') ?? 'all';
-      const validStatuses: readonly OverviewStatusFilter[] = [
-        'all',
-        'attention',
-        'setup',
-        'live',
-        'paused',
-      ];
-      if (!(validStatuses as readonly string[]).includes(rawStatus)) {
-        return invalid('Filtro de estado inválido.');
-      }
-      const rawPage = url.searchParams.get('page');
-      const rawPageSize = url.searchParams.get('page_size');
-      const page = rawPage ? Number(rawPage) : undefined;
-      const pageSize = rawPageSize ? Number(rawPageSize) : undefined;
-      if (
-        (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) ||
-        (pageSize !== undefined && (!Number.isSafeInteger(pageSize) || pageSize < 1))
-      ) {
-        return invalid('Parâmetros de paginação inválidos.');
-      }
-      const result = (await accountOverview(env.DB, user.id, period, now, auth.portal, {
-        q: url.searchParams.get('q') ?? undefined,
-        status: rawStatus as OverviewStatusFilter,
-        page,
-        pageSize,
-      })) satisfies Overview;
-      return jsonResponse(result, 200, noStore);
-    }
-    const quota = path.match(/^\/api\/overview\/workspaces\/([a-zA-Z0-9_-]+)\/quota$/);
-    const quotaSlug = quota?.[1];
-    if (quotaSlug) {
-      if (request.method !== 'PATCH') return wrongMethod();
-      if (auth.portal.kind === 'team') return denied();
-      const workspace = await authorizeWorkspace(env.DB, quotaSlug, user.id, auth.portal);
-      if (workspace.tenant.owner_user_id !== user.id) return denied();
-      const { monthly_responses_limit: limit } = await readJsonBody(
-        request,
-        workspaceQuotaBody,
-        quotaBodyLimit,
+      const overview = await accountOverview(
+        env.DB,
+        user.id,
+        periodRange(period, now),
+        now,
+        auth.portal,
+        { q, status, page, pageSize: page_size },
       );
-      if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0))
-        return invalid('Informe um teto inteiro a partir de zero ou remova o teto.');
-      const saved = await setMonthlyResponsesLimit(env.DB, workspace.tenant.id, user.id, limit);
-      return saved
-        ? jsonResponse({ monthly_responses_limit: limit } satisfies WorkspaceQuotaResponse)
-        : denied();
+      return routeResponse(overviewRoutes.list, overview, 200, noStore);
     }
-    return invalid('Rota não encontrada.', 404);
+    const quota = matchRoute(overviewRoutes.updateQuota, request, url);
+    if (!quota || auth.portal.kind === 'team') return denied();
+    const { tenant } = await authorizeWorkspace(env.DB, quota.slug, user.id, auth.portal);
+    if (tenant.owner_user_id !== user.id) return denied();
+    const { monthly_responses_limit: limit } = await readRouteBody(
+      overviewRoutes.updateQuota,
+      request,
+    );
+    if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0))
+      return jsonResponse(
+        { error: 'Informe um teto inteiro a partir de zero ou remova o teto.' },
+        400,
+      );
+    const saved = await setMonthlyResponsesLimit(env.DB, tenant.id, user.id, limit);
+    return saved
+      ? routeResponse(overviewRoutes.updateQuota, { monthly_responses_limit: limit })
+      : denied();
   } catch (error) {
     if (error instanceof AppError) throw error;
     logError('OVERVIEW_FAILED', { request_id: resolveRequestId(request), error });
-    return invalid('Não foi possível completar a solicitação.', 500);
+    return jsonResponse({ error: 'Não foi possível completar a solicitação.' }, 500);
   }
 }

@@ -124,6 +124,10 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     };
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
     window.fetch = (async (raw: string) => {
+      if (raw === '/api/onboarding')
+        return window.Response.json({
+          access: panelModule(window, 'core/state').currentAccess.value,
+        });
       if (raw.includes('/pipeline'))
         return window.Response.json({
           stages: [{ id: 'open', name: 'Novo', color: '#64748b', kind: 'open' }],

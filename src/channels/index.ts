@@ -98,7 +98,7 @@ export {
   pauseConversationBody,
   sendConversationMessageBody,
 } from './core/conversation-contract';
-export { channelConfigPatchBody } from './core/channel-config-contract';
+export { channelConfigRoutes } from './core/channel-config-contract';
 
 export { resumeUnansweredHandoffs } from './core/ai-auto-resume';
 export { processJob, DeferredWhatsAppReply } from './core/pipeline';

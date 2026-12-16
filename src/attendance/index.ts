@@ -53,13 +53,15 @@ export {
   type AttendanceSelectionResponse,
 } from './profiles/attendance-selection-contract';
 export {
-  attendanceSettingsBody,
+  attendanceSettingsRoutes,
   emptyAttendanceSettings,
   validateAttendanceSettings,
   type AttendanceSettings,
 } from './profiles/attendance-settings-contract';
 export {
-  attendanceActivationBody,
+  attendanceActivationRoutes,
+  type AttendanceActivationResult,
+  type AttendanceActivationReview,
   type AttendanceActivationInput,
 } from './profiles/activation-contract';
 export {

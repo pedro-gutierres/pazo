@@ -1,6 +1,7 @@
 import { defaultWorkspaceTab } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
-import { apiFetch } from './fetch';
+import { workspaceRoutes } from '../../account/workspace-contract';
+import { callApi } from './api-client';
 import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
 import { stopPolling } from './polling';
 import { reportError } from './report';
@@ -30,11 +31,7 @@ export function isWorkspaceSelected() {
 
 export async function loadSidebarWorkspaces() {
   try {
-    const res = await apiFetch('/api/workspaces');
-    if (!res.ok) throw new Error('Falha ao consultar os negócios (' + res.status + ').');
-    const data = await res.json();
-    if (!Array.isArray(data.workspaces))
-      throw new Error('Resposta inválida ao consultar os negócios.');
+    const data = await callApi(workspaceRoutes.list);
     availableWorkspaces.value = data.workspaces;
     if (data.userSlug && dashboardContext) {
       dashboardContext.userSlug = data.userSlug;

@@ -1,6 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { loadBusinessConfig } from '../business/business-page';
-import { configApi } from '../business/config-api';
+import { businessConfigRoutes } from '../../account/business-profile-contract';
+import { callApi } from '../core/api-client';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { loadSidebarWorkspaces } from '../core/workspaces';
 import { loadAgendaBlocks } from './agenda-blocks';
@@ -483,12 +484,11 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
             action: 'Sim, deixar escolher',
             cancel: 'Não precisa',
           });
-          const savedChoice = await configApi
-            .saveBusiness({ allow_professional_choice: allowChoice })
-            .then(async (r) => {
-              if (!r.ok) return false;
-              const body = await r.json().catch(() => null);
-              if (body?.config) currentConfig.value = body.config;
+          const savedChoice = await callApi(businessConfigRoutes.update, {
+            body: { allow_professional_choice: allowChoice },
+          })
+            .then(({ config }) => {
+              currentConfig.value = config;
               return true;
             })
             .catch(() => false);

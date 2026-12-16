@@ -1,7 +1,10 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { agendaHooks } from '../core/agenda-hooks';
 import { dashboardContext } from '../core/context';
-import { apiFetch } from '../core/fetch';
+import { businessConfigRoutes } from '../../account/business-profile-contract';
+import { workspaceRoutes } from '../../account/workspace-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import { registerPendingEdit } from '../core/pending-edits';
 import { selectNavigationTab } from '../core/router';
 import { currentAccess, currentConfig } from '../core/state';
@@ -12,7 +15,6 @@ import { h } from 'preact';
 import type { PresetId } from '../../shared/business-presets';
 import type { BotConfig } from '../../shared/types';
 import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
-import { configApi } from './config-api';
 import { mountScreen } from '../components';
 import {
   type BusinessDraft,
@@ -89,13 +91,10 @@ async function toggleWorkspaceAddon(addon: GrowthAddonId, enabled: boolean) {
   toolsBusy = true;
   draw();
   try {
-    const res = await apiFetch('/api/workspace/settings', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ addons: nextAddons }),
+    await callApi(workspaceRoutes.update, {
+      body: { addons: nextAddons },
+      fallbackError: 'Não consegui atualizar a ferramenta agora.',
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Não consegui atualizar a ferramenta agora.');
     meta = { ...meta, addons: nextAddons };
     await loadOnboarding();
     showToast(enabled ? 'Ferramenta ligada no menu.' : 'Ferramenta desligada.', 'emerald');
@@ -120,12 +119,10 @@ function rebuild() {
 
 export async function loadBusinessConfig() {
   try {
-    const response = await configApi.business();
-    if (!response.ok) throw new Error('Não foi possível carregar os dados do negócio.');
-    const data = await response.json();
-    config = data.config || { business_name: '' };
-    profileRevision = typeof data.profileRevision === 'string' ? data.profileRevision : undefined;
-    currentConfig.value = data.config || { business_name: '' };
+    const saved = await callApi(businessConfigRoutes.read);
+    config = saved.config;
+    profileRevision = saved.profileRevision;
+    currentConfig.value = saved.config;
     dirty = false;
     conflict = false;
     error = '';
@@ -172,23 +169,16 @@ export async function saveBusinessConfig(focusField?: (id: string) => void): Pro
   error = '';
   draw();
   try {
-    const payload = {
-      ...businessPayload(sent),
-      ...(profileRevision ? { expectedRevision: profileRevision } : {}),
-    };
-    const response = await configApi.saveBusiness(payload);
-    const data = await response.json();
-    if (response.status === 409) {
-      conflict = true;
-      throw new Error(
-        data.error || 'As configurações mudaram em outra sessão. Recarregue antes de salvar.',
-      );
-    }
-    if (!response.ok || !data.success)
-      throw new Error(data.error || 'Não foi possível salvar as configurações.');
-    config = data.config;
-    if (typeof data.profileRevision === 'string') profileRevision = data.profileRevision;
-    currentConfig.value = data.config;
+    const saved = await callApi(businessConfigRoutes.update, {
+      body: {
+        ...businessPayload(sent),
+        ...(profileRevision ? { expectedRevision: profileRevision } : {}),
+      },
+      fallbackError: 'Não foi possível salvar as configurações.',
+    });
+    config = saved.config;
+    profileRevision = saved.profileRevision ?? profileRevision;
+    currentConfig.value = saved.config;
     // A resposta do ramo pode ter feito o negócio crescer (salão que passa a vender produtos).
     meta = { ...meta, panelName: sent.panelName.trim() || meta.panelName, presetId: undefined };
     // Volta a ler o salvo, a não ser que a pessoa tenha mexido enquanto salvava.
@@ -197,6 +187,7 @@ export async function saveBusinessConfig(focusField?: (id: string) => void): Pro
       draft = draftFromConfig(config, meta);
     }
   } catch (err) {
+    conflict = err instanceof ApiError && err.status === 409;
     error = err instanceof Error ? err.message : 'Não foi possível salvar as configurações.';
     return false;
   } finally {

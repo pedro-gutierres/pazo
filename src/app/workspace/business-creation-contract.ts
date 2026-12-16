@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../../shared/api-contract';
 import { AppError } from '../../shared/errors';
 import {
   cleanNicheAnswers,
@@ -7,6 +8,7 @@ import {
   type NicheAnswers,
   type NichePack,
 } from '../../shared/niche-pack-contract';
+import type { WorkspaceSummary } from '../../shared/types';
 
 // Contrato da criação curta do negócio pelo ramo: corpo estrito `{ niche, name, answers, requestId }`.
 // Roda no painel e no Worker: não importe nada que dependa do Worker.
@@ -33,6 +35,25 @@ export const creationBody = v.strictObject({
   requestId: v.pipe(v.string(), v.uuid('Identificador de criação inválido.')),
 });
 export type CreationBody = v.InferOutput<typeof creationBody>;
+
+export const businessCreationRoutes = {
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/workspaces',
+    body: creationBody,
+    response: responseOf<{ success: true; workspace: WorkspaceSummary }>(),
+  }),
+  /** Remonta no lugar um negócio que ainda está vazio. */
+  rebuild: defineRoute({
+    method: 'POST',
+    path: '/api/workspace/rebuild',
+    body: creationBody,
+    response: responseOf<{
+      success: true;
+      workspace: Pick<WorkspaceSummary, 'id' | 'slug' | 'name'>;
+    }>(),
+  }),
+};
 
 /** Valida escolhas obrigatórias de criação e devolve as respostas limpas pelo pacote. */
 export function validateCreationAnswers(pack: NichePack, rawAnswers: NicheAnswers): NicheAnswers {

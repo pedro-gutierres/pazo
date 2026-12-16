@@ -1,4 +1,7 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../../shared/api-contract';
+import type { ChannelAccountSettings } from '../../shared/types';
+import { channelAccountIdParam } from './connection-contract';
 
 /**
  * Corpo do PATCH de /api/channels/{canal}/config: exclusivamente opções de transporte
@@ -21,3 +24,18 @@ export const channelConfigPatchBody = v.strictObject({
 });
 
 export type ChannelConfigPatchInput = v.InferOutput<typeof channelConfigPatchBody>;
+
+export const channelConfigRoutes = {
+  read: defineRoute({
+    method: 'GET',
+    path: '/api/channels/:channel/config',
+    query: v.object({ channelAccountId: channelAccountIdParam }),
+    response: responseOf<{ config: ChannelAccountSettings }>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/channels/:channel/config',
+    body: channelConfigPatchBody,
+    response: responseOf<{ success: true; config: ChannelAccountSettings }>(),
+  }),
+};

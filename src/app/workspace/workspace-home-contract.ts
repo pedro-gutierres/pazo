@@ -1,3 +1,4 @@
+import { defineRoute, responseOf } from '../../shared/api-contract';
 import type { HomeNumberId, HomeStepId, PresetId } from '../../shared/business-presets';
 import type { ReadinessIssue } from '../../shared/readiness-contract';
 import type { CatalogPriceType } from '../../shared/vertical-contract';
@@ -78,3 +79,9 @@ export type WorkspaceHome = {
   /** Sugestões do pacote de ramo ainda não adotadas no catálogo (nunca gravadas automaticamente). */
   suggested_offers?: HomeSuggestedOffer[];
 };
+
+export const workspaceHomeRoute = defineRoute({
+  method: 'GET',
+  path: '/api/workspace/home',
+  response: responseOf<WorkspaceHome>(),
+});

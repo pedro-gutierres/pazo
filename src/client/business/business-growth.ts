@@ -1,6 +1,7 @@
+import { workspaceRoutes } from '../../account/workspace-contract';
 import { canGrowPreset } from '../../shared/business-presets';
 import { showToast } from '../core/feedback';
-import { apiJson } from '../core/fetch';
+import { callApi } from '../core/api-client';
 import { selectNavigationTab } from '../core/router';
 import { currentAccess, currentUser } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
@@ -28,11 +29,7 @@ export async function growToProducts(): Promise<boolean> {
   });
   if (!confirmed) return false;
   try {
-    await apiJson('/api/workspace/grow', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ preset_id: 'agenda_services_products' }),
-    });
+    await callApi(workspaceRoutes.grow, { body: { preset_id: 'agenda_services_products' } });
     await loadOnboarding();
     selectNavigationTab('produtos');
     return true;

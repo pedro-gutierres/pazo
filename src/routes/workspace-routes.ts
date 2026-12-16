@@ -3,11 +3,10 @@ import {
   growWorkspace,
   listUserWorkspaces,
   updateWorkspace,
-  workspaceGrowBody,
-  workspaceSettingsBody,
+  workspaceRoutes,
   type RequestPortalContext,
 } from '../account';
-import { attendanceActivationBody } from '../attendance';
+import { attendanceActivationRoutes } from '../attendance';
 import {
   reviewAccountActivation,
   toggleAccountActivation,
@@ -16,14 +15,32 @@ import {
   createBusinessFromNiche,
   rebuildBusinessFromNiche,
 } from '../app/workspace/business-creation';
-import { creationBody } from '../app/workspace/business-creation-contract';
+import { businessCreationRoutes } from '../app/workspace/business-creation-contract';
 import { loadWorkspaceHome } from '../app/workspace/workspace-home';
-import { requireAccountAuth, requireWorkspaceManager, requireBillingOwner } from './route-auth';
+import { workspaceHomeRoute } from '../app/workspace/workspace-home-contract';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import type { Env } from '../shared/types';
-const WORKSPACE_BODY_LIMIT = 32 * 1024;
+import { requireAccountAuth, requireBillingOwner, requireWorkspaceManager } from './route-auth';
+import {
+  matchRoute,
+  readRouteBody,
+  readRouteQuery,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
+
 const noStore = { 'cache-control': 'no-store' };
+
+const accountLevelRoutes = { list: workspaceRoutes.list, create: businessCreationRoutes.create };
+const ownerRoutes = { rebuild: businessCreationRoutes.rebuild, grow: workspaceRoutes.grow };
+const managerRoutes = {
+  home: workspaceHomeRoute,
+  details: workspaceRoutes.details,
+  update: workspaceRoutes.update,
+  review: attendanceActivationRoutes.review,
+  toggle: attendanceActivationRoutes.toggle,
+};
 
 export async function handleWorkspaceRoutes(
   request: Request,
@@ -31,91 +48,100 @@ export async function handleWorkspaceRoutes(
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  const path = url.pathname;
-  if (path !== '/api/workspaces' && !path.startsWith('/api/workspace/')) return null;
-  const method = request.method;
+  const unmatched = unmatchedRoute(
+    { ...accountLevelRoutes, ...ownerRoutes, ...managerRoutes },
+    request,
+    url,
+  );
+  if (unmatched) return unmatched;
   try {
-    if (path === '/api/workspaces') {
-      const account = await requireAccountAuth(request, env, portal);
-      const { user } = account;
-      if (method === 'GET') {
-        const workspaces = await listUserWorkspaces(env.DB, user.id, account.portal);
-        return jsonResponse({ workspaces, userSlug: user.slug });
-      }
-      if (method === 'POST') {
-        if (account.portal.kind === 'team') {
-          return jsonResponse(
-            { error: 'Novos negócios só podem ser criados pelo titular no painel principal.' },
-            403,
-          );
-        }
-        const body = await readJsonBody(request, creationBody, WORKSPACE_BODY_LIMIT);
-        return jsonResponse(await createBusinessFromNiche(env, user.id, body), 201);
-      }
-      return jsonResponse({ error: 'Método não permitido.' }, 405);
-    }
-
-    const context =
-      path === '/api/workspace/rebuild' || path === '/api/workspace/grow'
-        ? await requireBillingOwner(request, env, portal)
-        : await requireWorkspaceManager(request, env, portal);
-    const { tenant, user } = context;
-    if (path === '/api/workspace/rebuild') {
-      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      const body = await readJsonBody(request, creationBody, WORKSPACE_BODY_LIMIT);
-      return jsonResponse(await rebuildBusinessFromNiche(env, tenant, user.id, body), 200, noStore);
-    }
-    if (path === '/api/workspace/home') {
-      if (method !== 'GET') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      return jsonResponse(
-        await loadWorkspaceHome(env, tenant, user.id, context.canManageWorkspace),
-        200,
-        noStore,
-      );
-    }
-    if (path === '/api/workspace/grow') {
-      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      const body = await readJsonBody(request, workspaceGrowBody, WORKSPACE_BODY_LIMIT);
-      return jsonResponse(
-        await growWorkspace(env.DB, tenant, user.id, body.preset_id),
-        200,
-        noStore,
-      );
-    }
-    if (path === '/api/workspace/settings') {
-      if (method === 'GET')
-        return jsonResponse(await getWorkspaceDetails(env.DB, tenant, context.canManageBilling));
-      if (method === 'PATCH') {
-        const body = await readJsonBody(request, workspaceSettingsBody, WORKSPACE_BODY_LIMIT);
-        return jsonResponse(await updateWorkspace(env.DB, tenant, body));
-      }
-    }
-    if (path === '/api/workspace/operational') {
-      if (method === 'GET') {
-        const rawAccountId = url.searchParams.get('channelAccountId');
-        const parsedAccountId = rawAccountId !== null ? Number(rawAccountId) : NaN;
-        if (!Number.isSafeInteger(parsedAccountId) || parsedAccountId < 1) {
-          return jsonResponse({ error: 'Conexão inválida.' }, 400, noStore);
-        }
-        return jsonResponse(
-          await reviewAccountActivation(env.DB, tenant, user.id, parsedAccountId),
-          200,
-          noStore,
-        );
-      }
-      if (method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-      const body = await readJsonBody(request, attendanceActivationBody, WORKSPACE_BODY_LIMIT);
-      return jsonResponse(
-        await toggleAccountActivation(env.DB, tenant, user.id, body),
-        200,
-        noStore,
-      );
-    }
-    return jsonResponse({ error: 'Rota não encontrada.' }, 404);
+    return (
+      (await handleAccountLevel(request, env, url, portal)) ??
+      (await handleOwner(request, env, url, portal)) ??
+      (await handleManager(request, env, url, portal))
+    );
   } catch (error) {
     if (error instanceof AppError) throw error;
     const message =
       error instanceof Error ? error.message : 'Não foi possível concluir a operação.';
     return jsonResponse({ error: message }, 400);
   }
+}
+
+/** Lista e cria negócios da conta, sem negócio aberto. */
+async function handleAccountLevel(
+  request: Request,
+  env: Env,
+  url: URL,
+  portal?: RequestPortalContext,
+): Promise<Response | null> {
+  if (url.pathname !== workspaceRoutes.list.path) return null;
+  const { user, portal: activePortal } = await requireAccountAuth(request, env, portal);
+  if (matchRoute(accountLevelRoutes.list, request, url)) {
+    const workspaces = await listUserWorkspaces(env.DB, user.id, activePortal);
+    return routeResponse(accountLevelRoutes.list, { workspaces, userSlug: user.slug });
+  }
+  if (activePortal.kind === 'team') {
+    return jsonResponse(
+      { error: 'Novos negócios só podem ser criados pelo titular no painel principal.' },
+      403,
+    );
+  }
+  const body = await readRouteBody(accountLevelRoutes.create, request);
+  const created = await createBusinessFromNiche(env, user.id, body);
+  return routeResponse(accountLevelRoutes.create, created, 201);
+}
+
+/** Muda o modelo do negócio: só o titular. */
+async function handleOwner(
+  request: Request,
+  env: Env,
+  url: URL,
+  portal?: RequestPortalContext,
+): Promise<Response | null> {
+  const rebuild = matchRoute(ownerRoutes.rebuild, request, url);
+  if (!rebuild && !matchRoute(ownerRoutes.grow, request, url)) return null;
+  const { tenant, user } = await requireBillingOwner(request, env, portal);
+  if (rebuild) {
+    const body = await readRouteBody(ownerRoutes.rebuild, request);
+    const rebuilt = await rebuildBusinessFromNiche(env, tenant, user.id, body);
+    return routeResponse(ownerRoutes.rebuild, rebuilt, 200, noStore);
+  }
+  const body = await readRouteBody(ownerRoutes.grow, request);
+  const grown = await growWorkspace(env.DB, tenant, user.id, body.preset_id);
+  return routeResponse(ownerRoutes.grow, grown, 200, noStore);
+}
+
+/** Início, configurações e ativação da IA: quem administra o negócio. */
+async function handleManager(
+  request: Request,
+  env: Env,
+  url: URL,
+  portal?: RequestPortalContext,
+): Promise<Response | null> {
+  const context = await requireWorkspaceManager(request, env, portal);
+  const { tenant, user } = context;
+  if (matchRoute(managerRoutes.home, request, url)) {
+    const home = await loadWorkspaceHome(env, tenant, user.id, context.canManageWorkspace);
+    return routeResponse(managerRoutes.home, home, 200, noStore);
+  }
+  if (matchRoute(managerRoutes.details, request, url)) {
+    const details = await getWorkspaceDetails(env.DB, tenant, context.canManageBilling);
+    return routeResponse(managerRoutes.details, details);
+  }
+  if (matchRoute(managerRoutes.update, request, url)) {
+    const body = await readRouteBody(managerRoutes.update, request);
+    return routeResponse(managerRoutes.update, await updateWorkspace(env.DB, tenant, body));
+  }
+  if (matchRoute(managerRoutes.review, request, url)) {
+    const { channelAccountId } = readRouteQuery(managerRoutes.review, url);
+    const review = await reviewAccountActivation(env.DB, tenant, user.id, channelAccountId);
+    return routeResponse(managerRoutes.review, review, 200, noStore);
+  }
+  if (matchRoute(managerRoutes.toggle, request, url)) {
+    const body = await readRouteBody(managerRoutes.toggle, request);
+    const result = await toggleAccountActivation(env.DB, tenant, user.id, body);
+    return routeResponse(managerRoutes.toggle, result, 200, noStore);
+  }
+  return null;
 }

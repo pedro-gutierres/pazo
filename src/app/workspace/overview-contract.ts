@@ -1,5 +1,10 @@
+import * as v from 'valibot';
+import { defineRoute, positiveIntegerQuery, responseOf } from '../../shared/api-contract';
 import type { PresetId } from '../../shared/business-presets';
 import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
+
+export const OVERVIEW_PERIODS = ['today', '7d', '30d', 'this_month', 'last_month'] as const;
+export type OverviewPeriodId = (typeof OVERVIEW_PERIODS)[number];
 
 export type OverviewPeriod = { start: string; end: string };
 
@@ -29,7 +34,8 @@ export type OverviewWorkspaceQuota = {
   state: 'ok' | 'warning' | 'exhausted';
 };
 
-export type OverviewStatusFilter = 'all' | 'attention' | 'setup' | 'live' | 'paused';
+export const OVERVIEW_STATUS_FILTERS = ['all', 'attention', 'setup', 'live', 'paused'] as const;
+export type OverviewStatusFilter = (typeof OVERVIEW_STATUS_FILTERS)[number];
 
 export type OverviewWorkspaceStatusGroup = 'attention' | 'setup' | 'live' | 'paused';
 
@@ -85,4 +91,26 @@ export type Overview = {
   workspace_limit?: number | null;
   can_create_workspace?: boolean;
   can_manage_billing?: boolean;
+};
+
+export const overviewRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/overview',
+    query: v.object({
+      period: v.optional(v.picklist(OVERVIEW_PERIODS), '30d'),
+      status: v.optional(v.picklist(OVERVIEW_STATUS_FILTERS), 'all'),
+      q: v.optional(v.string()),
+      page: v.optional(positiveIntegerQuery),
+      page_size: v.optional(positiveIntegerQuery),
+    }),
+    response: responseOf<Overview>(),
+  }),
+  /** Teto mensal de respostas de um negócio; `null` remove o teto. */
+  updateQuota: defineRoute({
+    method: 'PATCH',
+    path: '/api/overview/workspaces/:slug/quota',
+    body: v.object({ monthly_responses_limit: v.nullable(v.number()) }),
+    response: responseOf<{ monthly_responses_limit: number | null }>(),
+  }),
 };

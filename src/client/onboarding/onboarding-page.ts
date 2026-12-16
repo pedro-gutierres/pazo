@@ -8,7 +8,13 @@ import {
   sidebarOnboardingNotice,
   teamStructure,
 } from '../core/state';
-import { apiFetch, handleRevokedResponse } from '../core/fetch';
+import { onboardingRoutes } from '../../app/workspace/onboarding-contract';
+import {
+  attendanceActivationRoutes,
+  type AttendanceActivationConflict,
+} from '../../attendance/profiles/activation-contract';
+import { callApi } from '../core/api-client';
+import { ApiError, handleRevokedResponse } from '../core/fetch';
 import { chatHooks } from '../core/chat-hooks';
 import { showToast } from '../core/feedback';
 import { startPolling } from '../core/polling';
@@ -75,37 +81,19 @@ export async function loadOnboarding({ background = false } = {}) {
   if (background && (onboardingRequests || onboardingBusy)) return false;
   const requestId = ++onboardingRequestId;
   onboardingRequests++;
-  let networkFailure = false,
-    status = 0;
+  let networkFailure = false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
-    let response: Response;
-    try {
-      response = await apiFetch('/api/onboarding', { signal: controller.signal });
-    } catch (error) {
-      networkFailure = true;
+    const { access } = await callApi(onboardingRoutes.access, {
+      signal: controller.signal,
+    }).catch((error: unknown) => {
+      networkFailure = !(error instanceof ApiError);
       throw error;
-    }
-    status = response.status;
-    if (status === 401 || status === 403) {
-      const data = (await response.json().catch(() => null)) as { code?: string } | null;
-      if (requestId !== onboardingRequestId) return false;
-      if (handleRevokedResponse(status, data?.code, true)) return false;
-      const error = new Error(
-        status === 401
-          ? 'Sua sessão expirou. Entre novamente para continuar.'
-          : 'Seu acesso à conta está indisponível. Entre novamente para verificar.',
-      );
-      throw error;
-    }
-    const data = await response.json();
+    });
     if (requestId !== onboardingRequestId) return false;
-    if (!response.ok) throw new Error(data.error);
-    if (!data.access || typeof data.access !== 'object')
-      throw new Error('INVALID_ONBOARDING_RESPONSE');
     const hadHistory = currentAccess.value?.can_read_history;
-    currentAccess.value = data.access;
+    currentAccess.value = access;
     renderOnboarding();
     setOnboardingRefreshNotice('');
     if (!hadHistory && currentAccess.value?.can_read_history) {
@@ -117,6 +105,9 @@ export async function loadOnboarding({ background = false } = {}) {
     return true;
   } catch (error) {
     if (requestId !== onboardingRequestId) return false;
+    const status = error instanceof ApiError ? error.status : 0;
+    const denied = status === 401 || status === 403;
+    if (denied && handleRevokedResponse(status, (error as ApiError).code, true)) return false;
     const temporary =
       networkFailure || controller.signal.aborted || status === 429 || status >= 500;
     if (background && temporary) {
@@ -125,16 +116,16 @@ export async function loadOnboarding({ background = false } = {}) {
       );
     } else {
       const message =
-        status === 401 || status === 403
-          ? error instanceof Error
-            ? error.message
-            : 'Sessão sem permissão para atualizar a conta.'
-          : temporary
-            ? 'Não foi possível atualizar o status da conta. Verifique sua conexão e tente novamente.'
-            : 'Não foi possível verificar o status da conta. Recarregue a página para tentar novamente.';
+        status === 401
+          ? 'Sua sessão expirou. Entre novamente para continuar.'
+          : status === 403
+            ? 'Seu acesso à conta está indisponível. Entre novamente para verificar.'
+            : temporary
+              ? 'Não foi possível atualizar o status da conta. Verifique sua conexão e tente novamente.'
+              : 'Não foi possível verificar o status da conta. Recarregue a página para tentar novamente.';
       showToast(message, 'rose');
     }
-    if (!temporary && status !== 401 && status !== 403) reportError('[ONBOARDING_REFRESH]', error);
+    if (!temporary && !denied) reportError('[ONBOARDING_REFRESH]', error);
     else reportError('[ONBOARDING_REFRESH]', { status, networkFailure }, 'warn');
     return false;
   } finally {
@@ -425,46 +416,50 @@ async function operateChannel(channel: SupportedChannel) {
   const inWorkspace = () => workspace === ruleWorkspace();
   const isCurrent = () =>
     inWorkspace() && version === attendanceVersion && document.body.dataset.view === 'atendimento';
+  const fallbackError = 'Não foi possível atualizar o atendimento automático.';
   const announce = (text: string) => {
     operationalMessages[channel] = text;
     refreshAttendanceControls();
   };
-  const endpoint = '/api/workspace/operational';
-  const headers = { 'X-Workspace-Slug': workspace };
   announce('');
   onboardingBusy = true;
   renderOnboarding();
 
-  async function requestOperation(response: Response) {
-    const data = await response.json();
-    if (data.access && inWorkspace()) {
-      onboardingRequestId++;
-      currentAccess.value = data.access;
-      renderOnboarding();
+  const applyAccess = (next: WorkspaceAccess | undefined) => {
+    if (!next || !inWorkspace()) return;
+    onboardingRequestId++;
+    currentAccess.value = next;
+    renderOnboarding();
+  };
+  /** Toda resposta traz o acesso atualizado, inclusive a recusa 409. */
+  async function settleOperation<T extends { access: WorkspaceAccess }>(pending: Promise<T>) {
+    try {
+      const data = await pending;
+      applyAccess(data.access);
+      return data;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      const conflicted = (error.payload as AttendanceActivationConflict | null)?.access;
+      applyAccess(conflicted);
+      if (error.status !== 409) throw error;
+      if (isCurrent() && !hasPendingRule(channel))
+        void loadRuleChannels(Boolean(attendanceOffersVertical()));
+      throw new Error(
+        conflicted?.channels[channel].blockers.length
+          ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'
+          : 'O canal foi atualizado. Confira a conta e a regra neste quadro e tente novamente.',
+      );
     }
-    if (!response.ok) {
-      if (response.status === 409) {
-        const state = data.access?.channels?.[channel];
-        if (isCurrent() && !hasPendingRule(channel))
-          void loadRuleChannels(Boolean(attendanceOffersVertical()));
-        throw new Error(
-          state?.blockers?.length
-            ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'
-            : 'O canal foi atualizado. Confira a conta e a regra neste quadro e tente novamente.',
-        );
-      }
-      throw new Error(data.error || 'Não foi possível atualizar o atendimento automático.');
-    }
-    return data;
   }
 
   try {
     let reviewId: string | undefined;
     if (enabled) {
-      const snapshot = await requestOperation(
-        await apiFetch(endpoint + '?channelAccountId=' + connection.channelAccountId, {
-          headers,
-          cache: 'no-store',
+      const snapshot = await settleOperation(
+        callApi(attendanceActivationRoutes.review, {
+          query: { channelAccountId: String(connection.channelAccountId) },
+          workspaceSlug: workspace,
+          fallbackError,
         }),
       );
       if (!isCurrent()) return;
@@ -472,16 +467,16 @@ async function operateChannel(channel: SupportedChannel) {
         snapshot.channelAccountId !== connection.channelAccountId ||
         snapshot.aiVersion !== connection.aiVersion ||
         snapshot.connectionVersion !== connection.connectionVersion ||
-        snapshot.profile?.id !== connection.attendanceId ||
-        snapshot.profile?.revision !== connection.profileRevision
+        snapshot.profile.id !== connection.attendanceId ||
+        snapshot.profile.revision !== connection.profileRevision
       )
         throw new Error('A conexão mudou. Atualize a página antes de ativar.');
       const account =
-        snapshot.access?.channels?.[channel]?.account_label ||
+        snapshot.access.channels[channel].account_label ||
         access.channels[channel].account_label ||
         channelNames[channel];
-      reviewId = snapshot.review?.id;
-      if (!reviewId || snapshot.review?.channel !== channel)
+      reviewId = snapshot.review.id;
+      if (!reviewId || snapshot.review.channel !== channel)
         throw new Error('Não foi possível confirmar a conta deste canal.');
       const confirmed = await confirmAction({
         title: 'Ativar IA no ' + channelNames[channel] + '?',
@@ -495,17 +490,17 @@ async function operateChannel(channel: SupportedChannel) {
         return;
       }
     }
-    await requestOperation(
-      await apiFetch(endpoint, {
-        method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
-        body: JSON.stringify({
+    await settleOperation(
+      callApi(attendanceActivationRoutes.toggle, {
+        workspaceSlug: workspace,
+        body: {
           channelAccountId: connection.channelAccountId,
           enabled,
           expectedConnectionVersion: connection.connectionVersion,
           expectedAiVersion: connection.aiVersion,
           ...(reviewId ? { reviewId } : {}),
-        }),
+        },
+        fallbackError,
       }),
     );
     if (isCurrent()) announce(enabled ? 'IA ativada.' : 'IA pausada.');
@@ -516,7 +511,7 @@ async function operateChannel(channel: SupportedChannel) {
           ? 'Não foi possível conectar. Tente novamente.'
           : error instanceof Error && error.message
             ? error.message
-            : 'Não foi possível atualizar o atendimento automático.',
+            : fallbackError,
       );
   } finally {
     onboardingBusy = false;

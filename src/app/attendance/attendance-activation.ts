@@ -1,6 +1,8 @@
 import { businessKindSnapshot } from '../../account';
 import {
   type AttendanceActivationInput,
+  type AttendanceActivationResult,
+  type AttendanceActivationReview,
   enableAccountAttendance,
   pauseAccountAttendance,
 } from '../../attendance';
@@ -129,7 +131,7 @@ export async function reviewAccountActivation(
   tenant: Tenant,
   userId: number,
   channelAccountId: number,
-) {
+): Promise<AttendanceActivationReview> {
   const conn = await loadAnyChannelConnection(db, tenant.id, channelAccountId);
   if (!conn) {
     throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conexão não encontrada.');
@@ -201,7 +203,7 @@ export async function toggleAccountActivation(
   tenant: Tenant,
   userId: number,
   body: AttendanceActivationInput,
-) {
+): Promise<AttendanceActivationResult> {
   const conn = await loadAnyChannelConnection(db, tenant.id, body.channelAccountId);
   if (!conn) {
     throw new AppError(404, 'CONNECTION_NOT_FOUND', 'Conexão não encontrada.');

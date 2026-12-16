@@ -4,7 +4,7 @@ import { requireSession } from '../app/workspace/workspace-session';
 import type { RequestPortalContext } from '../account';
 import { whatsappSignupEnabled } from '../channels';
 import { getPrimaryMetaAppSecret, isEncryptedTenantToken } from '../account';
-import type { UserRecord } from '../account';
+import type { BusinessRegistrationSummary, UserRecord } from '../account';
 
 export interface ActiveWorkspaceAuth {
   dbUser: UserRecord;
@@ -85,7 +85,7 @@ export function buildWhatsAppConnectionStatus(
   };
 }
 
-export function serializeWorkspaceSummary(tenant: Tenant) {
+export function serializeWorkspaceSummary(tenant: Tenant): BusinessRegistrationSummary {
   return {
     id: tenant.id,
     name: tenant.name,

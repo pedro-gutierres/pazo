@@ -1,9 +1,9 @@
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import { createSessionToken, hashPassword, makeSessionCookie, verifyPassword } from '../account';
 import { authenticateAccount, workspacePermissions } from '../account';
-import { accountEmailBody, accountPasswordBody, businessProfileBody } from '../account';
+import { profileRoutes } from '../account';
 import {
   AUTH_RATE_LIMITS,
   consumeRateLimit,
@@ -24,8 +24,7 @@ import {
   buildWhatsAppConnectionStatus,
 } from './workspace-common';
 import { logError } from '../shared/log';
-
-const profileBodyLimit = 32 * 1024;
+import { matchRoute, readRouteBody, routeResponse, unmatchedRoute } from './route-io';
 
 export async function handleProfileRoutes(
   request: Request,
@@ -34,9 +33,12 @@ export async function handleProfileRoutes(
   isSecure: boolean,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
+  const unmatched = unmatchedRoute(profileRoutes, request, url);
+  if (unmatched) return unmatched;
+
   // 1) DADOS CADASTRAIS E PERFIL DO NEGÓCIO
-  if (url.pathname === '/api/business/profile') {
-    if (request.method === 'GET') {
+  if (url.pathname === profileRoutes.business.path) {
+    if (matchRoute(profileRoutes.business, request, url)) {
       const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
       if ('response' in check) return check.response;
       const { dbUser, canManageWorkspace, portal: activePortal } = check.auth;
@@ -50,7 +52,7 @@ export async function handleProfileRoutes(
         activePortal,
       );
 
-      return jsonResponse({
+      return routeResponse(profileRoutes.business, {
         business: serializeWorkspaceSummary(tenant),
         whatsapp: buildWhatsAppConnectionStatus(tenant, env, url.origin),
         canManageWorkspace,
@@ -60,12 +62,12 @@ export async function handleProfileRoutes(
       });
     }
 
-    if (request.method === 'PATCH') {
+    if (matchRoute(profileRoutes.updateBusiness, request, url)) {
       const check = await requireActiveWorkspaceUser(request, env, true, isSecure, portal);
       if ('response' in check) return check.response;
       const { dbUser } = check.auth;
 
-      const body = await readJsonBody(request, businessProfileBody, profileBodyLimit);
+      const body = await readRouteBody(profileRoutes.updateBusiness, request);
       try {
         if (body.name !== undefined) {
           const cleanName = body.name.trim();
@@ -99,7 +101,10 @@ export async function handleProfileRoutes(
         }
 
         const tenant = await requireBusiness(env.DB, dbUser.tenant_id);
-        return jsonResponse({ success: true, business: serializeWorkspaceSummary(tenant) });
+        return routeResponse(profileRoutes.updateBusiness, {
+          success: true,
+          business: serializeWorkspaceSummary(tenant),
+        });
       } catch (err) {
         if (err instanceof AppError) throw err;
         logError('API_ROUTE_FAILED', {
@@ -111,10 +116,10 @@ export async function handleProfileRoutes(
       }
     }
 
-    return jsonResponse({ error: 'Método não permitido' }, 405);
+    return null;
   }
 
-  if (url.pathname === '/api/account/email' && request.method === 'PATCH') {
+  if (matchRoute(profileRoutes.updateEmail, request, url)) {
     const account = await authenticateAccount(request, env, portal);
     if (account.portal.kind === 'team') {
       return jsonResponse(
@@ -122,7 +127,7 @@ export async function handleProfileRoutes(
         403,
       );
     }
-    const body = await readJsonBody(request, accountEmailBody, profileBodyLimit);
+    const body = await readRouteBody(profileRoutes.updateEmail, request);
     try {
       const email = (body.email ?? '').trim().toLowerCase();
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -143,7 +148,7 @@ export async function handleProfileRoutes(
         },
         env.AUTH_SECRET,
       );
-      return jsonResponse({ success: true, email }, 200, {
+      return routeResponse(profileRoutes.updateEmail, { success: true, email }, 200, {
         'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
       });
     } catch (err) {
@@ -155,7 +160,7 @@ export async function handleProfileRoutes(
   }
 
   // 2) ALTERAR PRÓPRIA SENHA (PBKDF2)
-  if (url.pathname === '/api/account/password' && request.method === 'POST') {
+  if (matchRoute(profileRoutes.updatePassword, request, url)) {
     const account = await authenticateAccount(request, env, portal);
     const dbUser = account.user;
 
@@ -172,7 +177,7 @@ export async function handleProfileRoutes(
       const status = await peekRateLimit(env.DB, policy, userKey);
       if (!status.allowed) throw tooManyChanges(status.retryAfterSeconds);
 
-      const body = await readJsonBody(request, accountPasswordBody, profileBodyLimit);
+      const body = await readRouteBody(profileRoutes.updatePassword, request);
       const currentPassword = body.currentPassword ?? '';
       const newPassword = body.newPassword ?? '';
 
@@ -208,7 +213,7 @@ export async function handleProfileRoutes(
         env.AUTH_SECRET,
       );
 
-      return jsonResponse({ success: true }, 200, {
+      return routeResponse(profileRoutes.updatePassword, { success: true }, 200, {
         'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
       });
     } catch (err) {

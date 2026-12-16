@@ -2,7 +2,8 @@ import type { GrowthAddonId } from '../../shared/vertical-contract';
 import { dashboardMounts } from '../dashboard/mounts';
 import { syncWorkspaceGatingUI } from '../core/workspace-permissions';
 import { loadOnboarding } from '../onboarding/onboarding-page';
-import { apiFetch } from '../core/fetch';
+import { workspaceRoutes } from '../../account/workspace-contract';
+import { callApi } from '../core/api-client';
 import { currentAccess } from '../core/state';
 import { h } from 'preact';
 import type { FollowupTemplate } from '../../crm/followup-contract';
@@ -131,13 +132,10 @@ function followupAddons(enabled: boolean): GrowthAddonId[] {
 async function toggleModule(enabled: boolean) {
   update({ enabled, toggling: true });
   try {
-    const response = await apiFetch('/api/workspace/settings', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ addons: followupAddons(enabled) }),
+    await callApi(workspaceRoutes.update, {
+      body: { addons: followupAddons(enabled) },
+      fallbackError: 'Não foi possível atualizar o Follow-up.',
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar o Follow-up.');
     if (currentAccess.value) {
       currentAccess.value.addons = followupAddons(enabled);
       if (currentAccess.value.modules) currentAccess.value.modules.followup = enabled;

@@ -1,7 +1,6 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { apiJson } from '../core/fetch';
-import type { WorkspaceQuotaResponse } from '../../account/workspace-contract';
-import type { Overview } from '../../app/workspace/overview-contract';
+import { callApi } from '../core/api-client';
+import { overviewRoutes } from '../../app/workspace/overview-contract';
 import { h } from 'preact';
 import { mountScreen } from '../components';
 import { registerScreen } from '../core/screens';
@@ -74,14 +73,6 @@ function draw() {
     mountScreen(root, h(OverviewScreen, { state: { ...state, userSlug, canCreate }, actions }));
 }
 
-function overviewUrl() {
-  const params = new URLSearchParams({ period: 'today' });
-  if (state.query.trim()) params.set('q', state.query.trim());
-  if (state.statusFilter !== 'all') params.set('status', state.statusFilter);
-  if (state.page > 1) params.set('page', String(state.page));
-  return '/api/overview?' + params.toString();
-}
-
 export async function loadOverviewView(background = false) {
   // A atualização automática não atropela um carregamento em curso nem a janela de limite.
   if (background && (overviewRequest || state.quota)) return;
@@ -92,7 +83,13 @@ export async function loadOverviewView(background = false) {
   if (!state.overview) update({ status: 'Carregando negócios…' });
   try {
     // Os cartões mostram o número do dia de cada negócio.
-    const result = await apiJson<Overview>(overviewUrl(), {
+    const result = await callApi(overviewRoutes.list, {
+      query: {
+        period: 'today',
+        q: state.query.trim() || undefined,
+        status: state.statusFilter === 'all' ? undefined : state.statusFilter,
+        page: state.page > 1 ? String(state.page) : undefined,
+      },
       signal: controller.signal,
     });
     if (controller.signal.aborted || requestRevision !== overviewRevision) return;
@@ -111,16 +108,10 @@ async function saveQuota() {
   if (!quota) return;
   update({ quota: { ...quota, saving: true, error: '' } });
   try {
-    await apiJson<WorkspaceQuotaResponse>(
-      '/api/overview/workspaces/' + encodeURIComponent(quota.slug) + '/quota',
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          monthly_responses_limit: quota.limit === '' ? null : Number(quota.limit),
-        }),
-      },
-    );
+    await callApi(overviewRoutes.updateQuota, {
+      params: { slug: quota.slug },
+      body: { monthly_responses_limit: quota.limit === '' ? null : Number(quota.limit) },
+    });
     update({ quota: null });
     await loadOverviewView();
   } catch (error) {

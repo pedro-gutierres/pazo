@@ -19,7 +19,11 @@ import {
 } from '../shared/vertical-contract';
 import { parseBusinessAddons, parseWorkspaceModules } from './workspace-modules';
 import { teamStructureForPeople } from './business-profile-contract';
-import type { WorkspaceCreateInput, WorkspaceSettingsInput } from './workspace-contract';
+import type {
+  WorkspaceCreateInput,
+  WorkspaceDetails,
+  WorkspaceSettingsInput,
+} from './workspace-contract';
 import type { RequestPortalContext } from './portal-host';
 import {
   findFirstOwnedWorkspace,
@@ -34,6 +38,8 @@ import {
   type ExistingCreationRequestRow,
   type WorkspaceRow,
 } from './workspaces-repo';
+
+type CreatedWorkspace = { success: true; workspace: WorkspaceSummary };
 
 class WorkspaceLimitError extends AppError {
   constructor(plan: string, limit: number) {
@@ -58,7 +64,7 @@ class CreationRequestConflictError extends AppError {
 function buildCreatedWorkspaceResponse(
   existing: ExistingCreationRequestRow,
   user: { name: string; email: string },
-) {
+): CreatedWorkspace {
   const recipe = getBusinessPreset(existing.preset_id);
   const addons = parseBusinessAddons(existing.addons_json);
   return {
@@ -197,7 +203,7 @@ export async function createWorkspace(
     tenantId: string;
     verticals: readonly VerticalId[];
   }) => readonly D1PreparedStatement[],
-) {
+): Promise<CreatedWorkspace> {
   const name = workspaceName(body.name);
   if (!name) throw new Error('Informe o nome do negócio.');
   const presetId = body.preset_id;
@@ -298,7 +304,7 @@ export async function rebuildEmptyWorkspace(
     tenantId: string;
     verticals: readonly VerticalId[];
   }) => readonly D1PreparedStatement[],
-) {
+): Promise<{ success: true; workspace: Pick<WorkspaceSummary, 'id' | 'slug' | 'name'> }> {
   if (tenant.owner_user_id !== userId) {
     throw new AppError(
       403,
@@ -327,7 +333,7 @@ export async function rebuildEmptyWorkspace(
   if (!rebuilt) throw workspaceNotEmptyError();
   return {
     success: true,
-    workspace: { id: tenant.id, slug: tenant.slug, name },
+    workspace: { id: tenant.id, slug: tenant.slug ?? tenant.id, name },
   };
 }
 
@@ -340,7 +346,7 @@ export async function growWorkspace(
   tenant: Pick<Tenant, 'id' | 'owner_user_id' | 'preset_id' | 'niche_template'>,
   userId: number,
   to: PresetId,
-) {
+): Promise<{ success: true; preset_id: PresetId }> {
   if (tenant.owner_user_id !== userId) {
     throw new AppError(403, 'WORKSPACE_OWNER_ONLY', 'Só quem criou o negócio pode fazer isso.');
   }
@@ -401,7 +407,11 @@ function workspaceNotEmptyError() {
   );
 }
 
-export async function getWorkspaceDetails(db: D1Database, tenant: Tenant, isOwner: boolean) {
+export async function getWorkspaceDetails(
+  db: D1Database,
+  tenant: Tenant,
+  isOwner: boolean,
+): Promise<{ workspace: WorkspaceDetails }> {
   const owner = tenant.owner_user_id ? await getUserById(db, tenant.owner_user_id) : null;
   return {
     workspace: {
@@ -426,7 +436,7 @@ export async function updateWorkspace(
   db: D1Database,
   tenant: Tenant,
   body: WorkspaceSettingsInput,
-) {
+): Promise<{ success: true }> {
   const name = workspaceName(body.name);
   const updateNicheTemplate = body.niche_template !== undefined;
   const nicheTemplate = updateNicheTemplate

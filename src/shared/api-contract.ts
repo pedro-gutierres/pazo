@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import type { BaseIssue, BaseSchema, InferInput } from 'valibot';
 
 // Contrato de uma rota da API: método, caminho, consulta, corpo e resposta num lugar só. Cada
@@ -72,6 +73,15 @@ export function defineRoute<
     response: route.response,
   };
 }
+
+/** Número inteiro a partir de 1 na consulta: página, tamanho de página ou ID. */
+export const positiveIntegerQuery = v.pipe(
+  v.string(),
+  v.trim(),
+  v.regex(/^\d{1,15}$/),
+  v.transform(Number),
+  v.minValue(1),
+);
 
 /** Na URL tudo vira texto: campo de texto livre também aceita número e booleano. */
 type QueryValues<Input> = {

@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../../shared/api-contract';
 import {
   text,
   validateAttendancePlaybook,
@@ -54,3 +55,18 @@ export const emptyAttendanceSettings = {
 } satisfies AttendanceSettings;
 
 export type AttendanceSettings = ReturnType<typeof validateAttendanceSettings>;
+
+export const attendanceSettingsRoutes = {
+  read: defineRoute({
+    method: 'GET',
+    path: '/api/attendance/settings',
+    response: responseOf<{ settings: AttendanceSettings }>(),
+  }),
+  save: defineRoute({
+    method: 'PUT',
+    path: '/api/attendance/settings',
+    body: attendanceSettingsBody,
+    bodyLimit: 600_000,
+    response: responseOf<{ settings: AttendanceSettings }>(),
+  }),
+};

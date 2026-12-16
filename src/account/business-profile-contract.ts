@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import type { AttendanceObjective } from '../rules/contract';
+import { defineRoute, responseOf } from '../shared/api-contract';
 import type { BotConfig, BusinessTeamStructure, CatalogItem } from '../shared/types';
 
 // Contrato do perfil do negócio (página Configurações). Roda no painel e no Worker:
@@ -84,6 +85,8 @@ export const businessConfigPatchBody = v.strictObject({
   workspace_name: v.optional(v.string()),
   expectedRevision: v.optional(v.string()),
 });
+
+export type BusinessConfigUpdate = v.InferInput<typeof businessConfigPatchBody>;
 
 type Profile = Pick<BotConfig, 'offerings'> | null;
 
@@ -301,20 +304,18 @@ export type BotConfigReadResult =
   | { ok: true; config: BotConfig }
   | { ok: false; reason: string; config: BotConfig };
 
-export type BusinessConfigResponse = {
-  success?: true;
-  config: BotConfig;
-  profileRevision?: string;
-  solo_professional_id?: number;
-};
-
-export type ChannelConfigResponse = {
-  success?: true;
-  config: {
-    channelAccountId: number;
-    typing_indicator: boolean;
-    revision: number | null;
-  };
+export const businessConfigRoutes = {
+  read: defineRoute({
+    method: 'GET',
+    path: '/api/business/config',
+    response: responseOf<{ config: BotConfig; profileRevision: string }>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/business/config',
+    body: businessConfigPatchBody,
+    response: responseOf<{ success: true; config: BotConfig; profileRevision?: string }>(),
+  }),
 };
 
 /**

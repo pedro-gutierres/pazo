@@ -1,4 +1,5 @@
 import {
+  type BusinessConfigUpdate,
   type BusinessOffering,
   type ScheduleDay,
   businessTextLimits,
@@ -180,12 +181,12 @@ const trimmed = (value: string, limit: number) => value.trim().slice(0, limit) |
  * Corpo do PATCH de /api/business/config. Envia só os blocos visíveis: um bloco escondido
  * (ex.: endereço de quem deixou de atender no local) fica guardado para quando voltar.
  */
-export function businessPayload(draft: BusinessDraft): Record<string, unknown> {
+export function businessPayload(draft: BusinessDraft): BusinessConfigUpdate {
   const solo = draft.team === 'solo';
   const services = draft.services;
   const scheduled = solo && draft.hoursMode === 'scheduled';
   const limits = businessTextLimits;
-  const payload: Record<string, unknown> = {
+  const payload: BusinessConfigUpdate = {
     business_name: (solo && draft.identity === 'personal'
       ? draft.soloName
       : draft.businessName

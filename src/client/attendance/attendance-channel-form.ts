@@ -8,7 +8,8 @@ import { refreshAttendanceSimulation } from '../simulation/simulation-hooks';
 import type { WorkspaceAccess } from '../../account/workspace-contract';
 import { firstOfferTab } from '../../shared/business-presets';
 import type { SupportedChannel } from '../../shared/types';
-import { configApi } from '../business/config-api';
+import { channelConfigRoutes } from '../../channels/core/channel-config-contract';
+import { callApi } from '../core/api-client';
 import { ruleWorkspace, rulesApi } from '../rules/rules-api';
 import { ruleDescriptions, type ListedRule } from '../../rules/contract';
 import { saveWithImpact } from './attendance-confirmation';
@@ -176,14 +177,11 @@ async function loadChannelConfig(
       directory,
       profilesPromise,
       channel === 'whatsapp' && channelAccountId !== null
-        ? configApi.channel('whatsapp', workspace, channelAccountId).then(async (res) => {
-            const data = (await res.json()) as {
-              config?: { typing_indicator?: boolean; revision?: number | null };
-              error?: string;
-            };
-            if (!res.ok) throw new Error(data.error || 'Não foi possível carregar o canal.');
-            return data.config ?? null;
-          })
+        ? callApi(channelConfigRoutes.read, {
+            params: { channel: 'whatsapp' },
+            query: { channelAccountId: String(channelAccountId) },
+            workspaceSlug: workspace,
+          }).then((data) => data.config)
         : Promise.resolve(null),
     ]);
     if (revision !== form.loadRevision || workspace !== ruleWorkspace()) return;
@@ -268,23 +266,19 @@ async function saveRuleBinding(channel: SupportedChannel) {
     }
 
     if (typingChanged && form.channelAccountId !== null && form.typing !== null) {
-      const res = await configApi.saveChannel(
-        'whatsapp',
-        {
+      const { config } = await callApi(channelConfigRoutes.update, {
+        params: { channel: 'whatsapp' },
+        workspaceSlug: workspace,
+        body: {
           channelAccountId: form.channelAccountId,
           expectedRevision: form.configRevision,
           typing_indicator: form.typing,
         },
-        workspace,
-      );
-      const data = (await res.json()) as {
-        config?: { typing_indicator?: boolean; revision?: number | null };
-        error?: string;
-      };
+        fallbackError: 'Não foi possível salvar o vínculo.',
+      });
       if (!current()) return;
-      if (!res.ok) throw new Error(data.error || 'Não foi possível salvar o vínculo.');
-      form.configRevision = data.config?.revision ?? form.configRevision;
-      form.typing = form.savedTyping = data.config?.typing_indicator === true;
+      form.configRevision = config.revision ?? form.configRevision;
+      form.typing = form.savedTyping = config.typing_indicator === true;
     }
 
     await loadOnboarding();

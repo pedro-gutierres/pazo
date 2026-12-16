@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../shared/api-contract';
 import type { RuleSummary } from '../rules/contract';
 import { PRESET_IDS, type PresetId } from '../shared/business-presets';
 import type { NicheAnswers } from '../shared/niche-pack-contract';
@@ -9,6 +10,7 @@ import type {
   BusinessTeamStructure,
   Tenant,
   WorkspaceModules,
+  WorkspaceSummary,
 } from '../shared/types';
 
 // Corpos e respostas de negócio / onboarding. Roda no painel e no Worker: não importe nada que
@@ -137,11 +139,44 @@ export const workspaceGrowBody = v.object({
 });
 export type WorkspaceGrowInput = v.InferOutput<typeof workspaceGrowBody>;
 
-/** Teto mensal de respostas de um negócio na Visão geral; `null` remove o teto. */
-export const workspaceQuotaBody = v.object({
-  monthly_responses_limit: v.nullable(v.number()),
-});
+/** Dados do negócio aberto que a página Configurações mostra. */
+export interface WorkspaceDetails {
+  id: string;
+  slug?: string | null;
+  name: string;
+  preset_id?: PresetId | null;
+  vertical: VerticalId;
+  niche_template: string | null;
+  addons: GrowthAddonId[];
+  created_at?: string;
+  modules: WorkspaceModules;
+  is_owner: boolean;
+  owner_name?: string;
+  owner_email?: string;
+  active_professionals_count: number;
+}
 
-export type WorkspaceQuotaResponse = {
-  monthly_responses_limit: number | null;
+export const workspaceRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/workspaces',
+    response: responseOf<{ workspaces: WorkspaceSummary[]; userSlug?: string }>(),
+  }),
+  details: defineRoute({
+    method: 'GET',
+    path: '/api/workspace/settings',
+    response: responseOf<{ workspace: WorkspaceDetails }>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/workspace/settings',
+    body: workspaceSettingsBody,
+    response: responseOf<{ success: true }>(),
+  }),
+  grow: defineRoute({
+    method: 'POST',
+    path: '/api/workspace/grow',
+    body: workspaceGrowBody,
+    response: responseOf<{ success: true; preset_id: PresetId }>(),
+  }),
 };

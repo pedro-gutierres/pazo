@@ -1,3 +1,5 @@
+import { attendanceActivationRoutes } from '../../attendance/profiles/activation-contract';
+import { callApi } from '../core/api-client';
 import { apiJson } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { confirmPendingEdits } from '../core/pending-edits';
@@ -374,18 +376,11 @@ export async function toggleConnectionAiAction(item: AttendanceConnectionItem): 
     let reviewId: string | undefined;
     if (nextEnabled) {
       const profile = cachedProfiles.find((entry) => entry.id === item.attendanceId);
-      const snapshot = await apiJson<{
-        channelAccountId: number;
-        connectionVersion: number;
-        aiVersion: number;
-        label: string;
-        profile?: { id: string; revision: number };
-        review?: { id: string; channel: string; channelAccountId: number };
-      }>(
-        `/api/workspace/operational?channelAccountId=${item.id}`,
-        { headers: { 'X-Workspace-Slug': workspace } },
-        'Não foi possível revisar esta conexão.',
-      );
+      const snapshot = await callApi(attendanceActivationRoutes.review, {
+        query: { channelAccountId: String(item.id) },
+        workspaceSlug: workspace,
+        fallbackError: 'Não foi possível revisar esta conexão.',
+      });
       if (
         !profile ||
         !snapshot.review?.id ||
@@ -407,21 +402,17 @@ export async function toggleConnectionAiAction(item: AttendanceConnectionItem): 
       if (!confirmed || ruleWorkspace() !== workspace) return false;
       reviewId = snapshot.review.id;
     }
-    await apiJson(
-      '/api/workspace/operational',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Workspace-Slug': workspace },
-        body: JSON.stringify({
-          channelAccountId: item.id,
-          enabled: nextEnabled,
-          expectedConnectionVersion: item.connectionVersion,
-          expectedAiVersion: item.aiVersion,
-          ...(reviewId ? { reviewId } : {}),
-        }),
+    await callApi(attendanceActivationRoutes.toggle, {
+      workspaceSlug: workspace,
+      body: {
+        channelAccountId: item.id,
+        enabled: nextEnabled,
+        expectedConnectionVersion: item.connectionVersion,
+        expectedAiVersion: item.aiVersion,
+        ...(reviewId ? { reviewId } : {}),
       },
-      nextEnabled ? 'Não foi possível ligar a IA.' : 'Não foi possível pausar a IA.',
-    );
+      fallbackError: nextEnabled ? 'Não foi possível ligar a IA.' : 'Não foi possível pausar a IA.',
+    });
     await Promise.all([loadAttendanceProfiles(), loadOnboarding()]);
     showToast(nextEnabled ? 'IA ligada nesta conexão.' : 'IA pausada nesta conexão.', 'emerald');
     return true;

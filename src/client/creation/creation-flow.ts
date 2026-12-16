@@ -6,7 +6,9 @@ import {
 } from '../../shared/dashboard-navigation';
 import type { NicheAnswerValue, ReadyNicheId } from '../../shared/niche-packs';
 import { dashboardContext } from '../core/context';
-import { ApiError, apiJson } from '../core/fetch';
+import { businessCreationRoutes } from '../../app/workspace/business-creation-contract';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import { currentUser } from '../core/state';
 import { reportError } from '../core/report';
 import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHomeUrl } from '../core/workspaces';
@@ -153,27 +155,16 @@ function stepError(error: unknown): string {
   return 'Não consegui continuar agora. Tente de novo em instantes.';
 }
 
-interface CreatedBusiness {
-  workspace?: { slug?: string; name?: string };
-}
-
 async function finishBusinessCreation() {
   const state = creationState.value;
   const rebuild = state.mode === 'rebuild';
   patch({ pending: true, error: '', planUrl: '' });
   try {
-    const created = await apiJson<CreatedBusiness>(
-      rebuild ? '/api/workspace/rebuild' : '/api/workspaces',
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(rebuild ? { 'X-Workspace-Slug': state.slug } : {}),
-        },
-        body: JSON.stringify(creationPayload(state)),
-      },
-    );
-    const slug = created.workspace?.slug || state.slug;
+    const body = creationPayload(state);
+    const created = rebuild
+      ? await callApi(businessCreationRoutes.rebuild, { body, workspaceSlug: state.slug })
+      : await callApi(businessCreationRoutes.create, { body });
+    const slug = created.workspace.slug || state.slug;
     if (!rebuild) await loadSidebarWorkspaces();
     creationState.value = closedCreation();
     if (!slug) return;

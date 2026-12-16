@@ -42,7 +42,7 @@ export {
   type LoginResult,
 } from './auth-service';
 export {
-  businessConfigPatchBody,
+  businessConfigRoutes,
   businessOfferings,
   normalizeBusinessSchedule,
   offers,
@@ -50,9 +50,7 @@ export {
   splitWorkspaceFields,
   validateBusinessPatch,
   type BusinessConfigPatch,
-  type BusinessConfigResponse,
   type BusinessOffering,
-  type ChannelConfigResponse,
   teamStructureForPeople,
 } from './business-profile-contract';
 export {
@@ -74,13 +72,10 @@ export {
 export { registerAccount } from './registration';
 export {
   type WorkspaceCreateInput,
-  workspaceGrowBody,
-  workspaceSettingsBody,
-  workspaceQuotaBody,
+  workspaceRoutes,
   type AttendanceBlocker,
   type SecondaryVerticalReadiness,
   type WorkspaceAccess,
-  type WorkspaceQuotaResponse,
 } from './workspace-contract';
 export {
   emptyWorkspaceSql,
@@ -112,11 +107,7 @@ export {
   teamPortalOrigin,
   type RequestPortalContext,
 } from './portal-host';
-export {
-  accountEmailBody,
-  accountPasswordBody,
-  businessProfileBody,
-} from './profile-contract';
+export { profileRoutes, type BusinessRegistrationSummary } from './profile-contract';
 export {
   AUTH_RATE_LIMITS,
   MAX_PASSWORD_RESET_ATTEMPTS,

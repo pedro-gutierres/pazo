@@ -1,6 +1,11 @@
 import { h } from 'preact';
 import { effect } from '@preact/signals';
-import type { HomeQuickAction, WorkspaceHome } from '../../app/workspace/workspace-home-contract';
+import { attendanceActivationRoutes } from '../../attendance/profiles/activation-contract';
+import {
+  workspaceHomeRoute,
+  type HomeQuickAction,
+} from '../../app/workspace/workspace-home-contract';
+import { callApi } from '../core/api-client';
 import type { PresetId } from '../../shared/business-presets';
 import { mountScreen } from '../components';
 import { dashboardContext } from '../core/context';
@@ -206,16 +211,14 @@ async function pauseSingleConnection(channelAccountId: number) {
   if (!target) return;
   update({ quick: { ...quick, busy: true, error: '' } });
   try {
-    await apiJson('/api/workspace/operational', {
+    await callApi(attendanceActivationRoutes.toggle, {
       workspaceSlug: quick.pause.workspaceSlug,
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
+      body: {
         channelAccountId: target.channelAccountId,
         enabled: false,
         expectedConnectionVersion: target.expectedConnectionVersion,
         expectedAiVersion: target.expectedAiVersion,
-      }),
+      },
     });
     update({ quick: null });
     showToast('Conexão pausada.', 'emerald');
@@ -307,9 +310,7 @@ export async function loadHome(background = false) {
   request = controller;
   if (!state.home) update({ loading: true, error: '' });
   try {
-    const home = await apiJson<WorkspaceHome>('/api/workspace/home', {
-      signal: controller.signal,
-    });
+    const home = await callApi(workspaceHomeRoute, { signal: controller.signal });
     if (controller.signal.aborted) return;
     if (JSON.stringify(home) !== JSON.stringify(state.home) || state.error)
       update({ home, loading: false, error: '' });
