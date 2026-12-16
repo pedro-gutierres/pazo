@@ -1,16 +1,10 @@
 import type { RequestPortalContext } from '../account';
-import { refreshCalendarBusyForDay } from '../app/integrations/integrations-calendar';
-import { requireWorkspaceAuth, requireWorkspaceManager, assertModuleEnabled } from './route-auth';
-import { canStillOperate, loadCommercialAccess } from '../app/workspace/workspace-readiness';
 import {
-  agendaBlockBody,
-  agendaDeleteBody,
-  attendanceOutcomeBody,
+  agendaBlockRoutes,
+  appointmentRoutes,
   checkAgendaConflict,
   createAgendaAppointment,
   createAgendaBlock,
-  createAppointmentBody,
-  createProfessionalBody,
   listAgendaAppointments,
   listAgendaBlocks,
   listPendingAgendaAttendance,
@@ -18,6 +12,7 @@ import {
   modifyProfessional,
   parseAppointmentConflictQuery,
   parseAppointmentRange,
+  professionalRoutes,
   registerProfessional,
   removeAgendaAppointment,
   removeAgendaBlock,
@@ -25,26 +20,35 @@ import {
   runDayBeforeConfirmations,
   submitAttendanceOutcome,
   updateAgendaAppointment,
-  updateAppointmentBody,
-  updateProfessionalBody,
-  type AppointmentConflictResponse,
-  type AppointmentsListResponse,
-  type ProfessionalsListResponse,
 } from '../agenda';
+import { refreshCalendarBusyForDay } from '../app/integrations/integrations-calendar';
+import { canStillOperate, loadCommercialAccess } from '../app/workspace/workspace-readiness';
 import { startIntegrationDeliveries } from '../crm';
 import { AppError } from '../shared/errors';
-import { jsonResponse, readJsonBody, readOptionalJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import { logError, resolveRequestId } from '../shared/log';
 import type { Env } from '../shared/types';
+import {
+  assertModuleEnabled,
+  requireWorkspaceAuth,
+  requireWorkspaceManager,
+  type WorkspaceRouteContext,
+} from './route-auth';
+import {
+  matchRoute,
+  readRouteBody,
+  readRouteQuery,
+  routeResponse,
+  unmatchedRoute,
+} from './route-io';
 
-const agendaBodyLimit = 32 * 1024;
-
-async function readDeleteId(request: Request, url: URL) {
-  const body = await readOptionalJsonBody(request, agendaDeleteBody, agendaBodyLimit);
-  const query = url.searchParams.get('id');
-  const id = body?.id ?? (query && /^\d+$/.test(query) ? Number(query) : 0);
-  if (!Number.isSafeInteger(id) || id <= 0) throw new AppError(400, undefined, 'id obrigatório');
-  return id;
+/** Um pedido já autorizado, com tudo que as três partes da Agenda usam. */
+interface AgendaCall {
+  request: Request;
+  env: Env;
+  url: URL;
+  ctx: ExecutionContext | undefined;
+  auth: WorkspaceRouteContext;
 }
 
 async function guardRoute(
@@ -75,155 +79,129 @@ export async function handleAgendaRoutes(
   ctx?: ExecutionContext,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
+  const people = url.pathname === professionalRoutes.list.path;
+  const blocks = url.pathname === agendaBlockRoutes.list.path;
+  const unmatched = unmatchedRoute(
+    people ? professionalRoutes : blocks ? agendaBlockRoutes : appointmentRoutes,
+    request,
+    url,
+  );
+  if (unmatched) return unmatched;
   const manage =
-    url.pathname === '/api/appointments/run-confirmations' ||
-    (request.method !== 'GET' &&
-      ['/api/professionals', '/api/agenda/blocks'].includes(url.pathname));
+    url.pathname === appointmentRoutes.runConfirmations.path ||
+    (request.method !== 'GET' && (people || blocks));
   const auth = manage
     ? await requireWorkspaceManager(request, env, portal)
     : await requireWorkspaceAuth(request, env, portal);
-  if (url.pathname !== '/api/professionals')
-    assertModuleEnabled(auth.access.modules.agenda, 'A Agenda está desativada.');
-  if (url.pathname === '/api/professionals') {
-    const { tenantId } = auth.session;
+  if (!people) assertModuleEnabled(auth.access.modules.agenda, 'A Agenda está desativada.');
+  const call = { request, env, url, ctx, auth };
+  if (people) return handleProfessionals(call);
+  return blocks ? handleBlocks(call) : handleAppointments(call);
+}
 
-    if (request.method === 'GET') {
-      const activeOnly = url.searchParams.get('active_only') === '1';
-      return jsonResponse(
-        (await listProfessionalsDirectory(
-          env.DB,
-          auth.tenant,
-          activeOnly,
-        )) satisfies ProfessionalsListResponse,
-      );
-    }
-    if (request.method === 'POST') {
-      const body = await readJsonBody(request, createProfessionalBody, agendaBodyLimit);
-      return guardRoute(tenantId, request, url, 'Erro ao cadastrar profissional.', async () =>
-        jsonResponse(await registerProfessional(env.DB, auth.tenant, body)),
-      );
-    }
-    if (request.method === 'PATCH') {
-      const body = await readJsonBody(request, updateProfessionalBody, agendaBodyLimit);
-      return guardRoute(tenantId, request, url, 'Erro ao atualizar profissional.', async () =>
-        jsonResponse(await modifyProfessional(env.DB, auth.tenant, body)),
-      );
-    }
-    if (request.method === 'DELETE') {
-      const id = await readDeleteId(request, url);
-      return guardRoute(tenantId, request, url, 'Erro ao excluir profissional.', async () =>
-        jsonResponse(await removeProfessional(env.DB, auth.tenant, id)),
-      );
-    }
-    return jsonResponse({ error: 'Método não permitido' }, 405);
-  }
-
-  if (url.pathname === '/api/appointments') {
-    const { tenantId } = auth.session;
-
-    if (request.method === 'GET') {
-      const range = parseAppointmentRange(url.searchParams);
-      return jsonResponse(
-        (await listAgendaAppointments(env.DB, tenantId, range)) satisfies AppointmentsListResponse,
-      );
-    }
-    if (request.method === 'POST') {
-      const body = await readJsonBody(request, createAppointmentBody, agendaBodyLimit);
-      return guardRoute(tenantId, request, url, 'Erro ao criar agendamento.', async () => {
-        await refreshCalendarBusyForDay(env, tenantId, body.scheduledAt, true);
-        const result = await createAgendaAppointment({
-          db: env.DB,
-          tenant: auth.tenant,
-          userId: auth.session.userId,
-          input: body,
-        });
-        if (!result.success) return jsonResponse({ error: result.error, conflict: true }, 409);
-        startIntegrationDeliveries(env, ctx, tenantId);
-        return jsonResponse({ success: true, id: result.id });
-      });
-    }
-    if (request.method === 'PATCH') {
-      const body = await readJsonBody(request, updateAppointmentBody, agendaBodyLimit);
-      return guardRoute(tenantId, request, url, 'Erro ao atualizar agendamento.', async () => {
-        await refreshCalendarBusyForDay(env, tenantId, body.scheduledAt, true);
-        const result = await updateAgendaAppointment({
-          db: env.DB,
-          tenant: auth.tenant,
-          input: body,
-        });
-        if (!result.success) return jsonResponse({ error: result.error, conflict: true }, 409);
-        if (result.confirmed) startIntegrationDeliveries(env, ctx, tenantId);
-        return jsonResponse({ success: true });
-      });
-    }
-    if (request.method === 'DELETE') {
-      const id = await readDeleteId(request, url);
-      return guardRoute(tenantId, request, url, 'Erro ao excluir agendamento.', async () =>
-        jsonResponse(await removeAgendaAppointment(env.DB, tenantId, id)),
-      );
-    }
-    return jsonResponse({ error: 'Método não permitido' }, 405);
-  }
-
-  if (url.pathname === '/api/appointments/conflict') {
-    if (request.method !== 'GET') return jsonResponse({ error: 'Método não permitido' }, 405);
-    const query = parseAppointmentConflictQuery(url.searchParams);
-    await refreshCalendarBusyForDay(env, auth.session.tenantId, query.date, false);
-    return jsonResponse(
-      (await checkAgendaConflict(env.DB, auth.tenant, query)) satisfies AppointmentConflictResponse,
+async function handleProfessionals({ request, env, url, auth }: AgendaCall) {
+  const { tenant } = auth;
+  if (matchRoute(professionalRoutes.list, request, url)) {
+    const activeOnly = readRouteQuery(professionalRoutes.list, url).active_only === '1';
+    return routeResponse(
+      professionalRoutes.list,
+      await listProfessionalsDirectory(env.DB, tenant, activeOnly),
     );
   }
+  if (matchRoute(professionalRoutes.create, request, url)) {
+    const body = await readRouteBody(professionalRoutes.create, request);
+    return guardRoute(tenant.id, request, url, 'Erro ao cadastrar profissional.', async () =>
+      routeResponse(professionalRoutes.create, await registerProfessional(env.DB, tenant, body)),
+    );
+  }
+  if (matchRoute(professionalRoutes.update, request, url)) {
+    const body = await readRouteBody(professionalRoutes.update, request);
+    return guardRoute(tenant.id, request, url, 'Erro ao atualizar profissional.', async () =>
+      routeResponse(professionalRoutes.update, await modifyProfessional(env.DB, tenant, body)),
+    );
+  }
+  const { id } = await readRouteBody(professionalRoutes.remove, request);
+  return guardRoute(tenant.id, request, url, 'Erro ao excluir profissional.', async () =>
+    routeResponse(professionalRoutes.remove, await removeProfessional(env.DB, tenant, id)),
+  );
+}
 
-  if (url.pathname === '/api/appointments/attendance') {
-    if (request.method === 'GET') {
-      return jsonResponse(await listPendingAgendaAttendance(env.DB, auth.tenant));
-    }
-    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido' }, 405);
-    const body = await readJsonBody(request, attendanceOutcomeBody, agendaBodyLimit);
-    const result = await submitAttendanceOutcome({
-      db: env.DB,
-      tenant: auth.tenant,
-      userId: auth.session.userId,
-      input: body,
+async function handleBlocks({ request, env, url, auth }: AgendaCall) {
+  const { tenant, canManageWorkspace } = auth;
+  if (matchRoute(agendaBlockRoutes.list, request, url))
+    return routeResponse(agendaBlockRoutes.list, await listAgendaBlocks(env.DB, tenant.id));
+  if (matchRoute(agendaBlockRoutes.remove, request, url)) {
+    const { id } = await readRouteBody(agendaBlockRoutes.remove, request);
+    const removed = await removeAgendaBlock(env.DB, tenant, canManageWorkspace, id);
+    return routeResponse(agendaBlockRoutes.remove, removed);
+  }
+  const body = await readRouteBody(agendaBlockRoutes.create, request);
+  const created = await createAgendaBlock(env.DB, tenant, canManageWorkspace, body);
+  return routeResponse(agendaBlockRoutes.create, created, 201);
+}
+
+async function handleAppointments({ request, env, url, ctx, auth }: AgendaCall) {
+  const { tenant } = auth;
+  const { userId } = auth.session;
+  const tenantId = tenant.id;
+
+  if (matchRoute(appointmentRoutes.list, request, url)) {
+    const range = parseAppointmentRange(url.searchParams);
+    const list = await listAgendaAppointments(env.DB, tenantId, range);
+    return routeResponse(appointmentRoutes.list, list);
+  }
+  if (matchRoute(appointmentRoutes.create, request, url)) {
+    const input = await readRouteBody(appointmentRoutes.create, request);
+    return guardRoute(tenantId, request, url, 'Erro ao criar agendamento.', async () => {
+      await refreshCalendarBusyForDay(env, tenantId, input.scheduledAt, true);
+      const result = await createAgendaAppointment({ db: env.DB, tenant, userId, input });
+      if (!result.success) return jsonResponse({ error: result.error, conflict: true }, 409);
+      startIntegrationDeliveries(env, ctx, tenantId);
+      return routeResponse(appointmentRoutes.create, { success: true, id: result.id });
     });
-    if (result.sale) startIntegrationDeliveries(env, ctx, auth.session.tenantId);
-    return jsonResponse({ ok: true, ...result });
   }
-
-  if (url.pathname === '/api/appointments/run-confirmations' && request.method === 'POST') {
-    if (!(await loadCommercialAccess(env.DB, auth.tenant, 'whatsapp')).can_operate)
-      throw new AppError(
-        403,
-        'FORBIDDEN',
-        'Ative o atendimento automático para enviar confirmações.',
-      );
-
-    const { tenantId } = auth.session;
-    return guardRoute(tenantId, request, url, 'Erro ao disparar confirmações.', async () =>
-      jsonResponse({
-        success: true,
-        ...(await runDayBeforeConfirmations(env, canStillOperate, tenantId)),
-      }),
+  if (matchRoute(appointmentRoutes.update, request, url)) {
+    const input = await readRouteBody(appointmentRoutes.update, request);
+    return guardRoute(tenantId, request, url, 'Erro ao atualizar agendamento.', async () => {
+      await refreshCalendarBusyForDay(env, tenantId, input.scheduledAt, true);
+      const result = await updateAgendaAppointment({ db: env.DB, tenant, input });
+      if (!result.success) return jsonResponse({ error: result.error, conflict: true }, 409);
+      if (result.confirmed) startIntegrationDeliveries(env, ctx, tenantId);
+      return routeResponse(appointmentRoutes.update, { success: true });
+    });
+  }
+  if (matchRoute(appointmentRoutes.remove, request, url)) {
+    const { id } = await readRouteBody(appointmentRoutes.remove, request);
+    return guardRoute(tenantId, request, url, 'Erro ao excluir agendamento.', async () =>
+      routeResponse(appointmentRoutes.remove, await removeAgendaAppointment(env.DB, tenantId, id)),
     );
   }
-
-  if (url.pathname === '/api/agenda/blocks') {
-    if (request.method === 'GET') {
-      return jsonResponse(await listAgendaBlocks(env.DB, auth.tenant.id));
-    }
-    if (request.method === 'DELETE') {
-      const body = await readJsonBody(request, agendaDeleteBody, agendaBodyLimit);
-      return jsonResponse(
-        await removeAgendaBlock(env.DB, auth.tenant, auth.canManageWorkspace, body.id),
-      );
-    }
-    if (request.method !== 'POST') return jsonResponse({ error: 'Método não permitido.' }, 405);
-    const body = await readJsonBody(request, agendaBlockBody, agendaBodyLimit);
-    return jsonResponse(
-      await createAgendaBlock(env.DB, auth.tenant, auth.canManageWorkspace, body),
-      201,
-    );
+  if (matchRoute(appointmentRoutes.checkConflict, request, url)) {
+    const query = parseAppointmentConflictQuery(url.searchParams);
+    await refreshCalendarBusyForDay(env, tenantId, query.date, false);
+    const conflict = await checkAgendaConflict(env.DB, tenant, query);
+    return routeResponse(appointmentRoutes.checkConflict, conflict);
   }
-
-  return null;
+  if (matchRoute(appointmentRoutes.listAttendance, request, url)) {
+    const lists = await listPendingAgendaAttendance(env.DB, tenant);
+    return routeResponse(appointmentRoutes.listAttendance, lists);
+  }
+  if (matchRoute(appointmentRoutes.answerAttendance, request, url)) {
+    const input = await readRouteBody(appointmentRoutes.answerAttendance, request);
+    const result = await submitAttendanceOutcome({ db: env.DB, tenant, userId, input });
+    if (result.sale) startIntegrationDeliveries(env, ctx, tenantId);
+    return routeResponse(appointmentRoutes.answerAttendance, { ok: true, ...result });
+  }
+  if (!(await loadCommercialAccess(env.DB, tenant, 'whatsapp')).can_operate)
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Ative o atendimento automático para enviar confirmações.',
+    );
+  return guardRoute(tenantId, request, url, 'Erro ao disparar confirmações.', async () =>
+    routeResponse(appointmentRoutes.runConfirmations, {
+      success: true,
+      ...(await runDayBeforeConfirmations(env, canStillOperate, tenantId)),
+    }),
+  );
 }

@@ -2,12 +2,16 @@ import { connectionRoutes } from '../../channels/core/connection-contract';
 import { callApi } from '../core/api-client';
 import { dashboardMounts } from '../dashboard/mounts';
 import { h } from 'preact';
-import type { AppointmentConflictResponse } from '../../agenda/agenda-contract';
+import {
+  appointmentRoutes,
+  editableAppointmentStatuses,
+  newAppointmentStatuses,
+} from '../../agenda/agenda-contract';
 import { mountScreen } from '../components';
 import { runConfirmedAction } from '../ui/confirmation-ui';
 import { agendaHooks } from '../core/agenda-hooks';
 import { showToast } from '../core/feedback';
-import { apiFetch, apiJson } from '../core/fetch';
+import { ApiError } from '../core/fetch';
 import { openConversation } from '../core/router';
 import { appointments, currentAccess, currentUser, professionals } from '../core/state';
 import { isSoloWorkspace } from '../core/workspace-permissions';
@@ -116,17 +120,15 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
     newModal.slotCheck = { state: 'checking' };
     drawModals();
 
-    const params = new URLSearchParams({
+    const query = {
       date: newModal.date,
       time,
       serviceId: newModal.serviceId,
       professionalId: String(profId),
-    });
+    };
     void (async () => {
       try {
-        const data = await apiJson<AppointmentConflictResponse>(
-          `/api/appointments/conflict?${params.toString()}`,
-        );
+        const data = await callApi(appointmentRoutes.checkConflict, { query });
         if (reqSeq !== slotCheckSeq || !newModal.open || tenantId !== currentUser.value?.tenantId)
           return;
         newModal.slotCheck = data.conflict
@@ -322,31 +324,28 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
     drawModals();
 
     try {
-      const res = await apiFetch('/api/appointments', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      await callApi(appointmentRoutes.create, {
+        body: {
           contactName,
           contactPhone,
           serviceId,
           scheduledAt,
-          status: newModal.status,
+          status: newAppointmentStatuses.find((item) => item === newModal.status),
           notes: newModal.notes.trim(),
           professionalId,
           conversationId: appointmentConversationId,
           channelAccountId: newModal.channelAccountId,
-        }),
+        },
+        fallbackError: 'Erro ao salvar agendamento na grade.',
       });
-      const data = await res.json();
-      if (!res.ok) {
-        formError(payload.form, data.error || 'Erro ao salvar agendamento na grade.');
-        return;
-      }
       closeAppointmentModal();
       await deps.loadAppointments();
       showToast('Agendamento salvo com sucesso!', 'emerald');
-    } catch {
-      formError(payload.form, 'Erro de comunicação ao salvar agendamento.');
+    } catch (error) {
+      formError(
+        payload.form,
+        error instanceof ApiError ? error.message : 'Erro de comunicação ao salvar agendamento.',
+      );
     } finally {
       newModal.saving = false;
       drawModals();
@@ -414,19 +413,19 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
 
     try {
       const existing = appointments.value.find((a) => a.id === id);
-      const res = await apiFetch('/api/appointments', {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      await callApi(appointmentRoutes.update, {
+        body: {
           id,
-          status: detailsModal.status === detailsStatus(existing) ? undefined : detailsModal.status,
+          status:
+            detailsModal.status === detailsStatus(existing)
+              ? undefined
+              : editableAppointmentStatuses.find((item) => item === detailsModal.status),
           notes: detailsModal.notes.trim(),
           professionalId:
             professionalId === Number(existing?.professional_id) ? undefined : professionalId,
-        }),
+        },
+        fallbackError: 'Falha ao salvar',
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Falha ao salvar');
       await deps.loadAppointments();
       closeAppointmentDetailsModal();
       showToast('Alterações salvas com sucesso!', 'emerald');
@@ -454,8 +453,7 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
       },
       async () => {
         try {
-          const response = await apiFetch(`/api/appointments?id=${id}`, { method: 'DELETE' });
-          if (!response.ok) throw new Error();
+          await callApi(appointmentRoutes.remove, { body: { id } });
           await deps.loadAppointments();
           if (detailsModal.appointmentId === id) closeAppointmentDetailsModal();
           showToast('Consulta excluída com sucesso!', 'emerald');

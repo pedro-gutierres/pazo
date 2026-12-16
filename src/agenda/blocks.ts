@@ -2,7 +2,7 @@ import { tenantConfig } from '../account';
 import { validLocalDate } from '../shared/dates';
 import { AppError } from '../shared/errors';
 import type { Tenant } from '../shared/types';
-import type { AgendaBlockInput } from './agenda-contract';
+import type { AgendaBlock, AgendaBlockInput } from './agenda-contract';
 import {
   createAppointmentBlock,
   deleteAppointmentBlock,
@@ -11,7 +11,10 @@ import {
 import { getProfessionalById, listProfessionals } from './professionals-repo';
 import { ensureSoloProfessionalId } from './solo';
 
-export async function listAgendaBlocks(db: D1Database, tenantId: string) {
+export async function listAgendaBlocks(
+  db: D1Database,
+  tenantId: string,
+): Promise<{ blocks: AgendaBlock[] }> {
   return { blocks: await listAppointmentBlocks(db, tenantId) };
 }
 
@@ -20,7 +23,7 @@ export async function removeAgendaBlock(
   tenant: Tenant,
   canManage: boolean,
   id: number | undefined,
-) {
+): Promise<{ success: true }> {
   if (!canManage || tenant.active !== 1) {
     throw new AppError(
       403,
@@ -39,7 +42,7 @@ export async function createAgendaBlock(
   tenant: Tenant,
   canManage: boolean,
   body: AgendaBlockInput,
-) {
+): Promise<{ success: true; id: number; ids?: number[] }> {
   if (!canManage || tenant.active !== 1) {
     throw new AppError(
       403,

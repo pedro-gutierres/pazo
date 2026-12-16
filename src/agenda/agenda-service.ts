@@ -10,6 +10,7 @@ import type {
   CreateAppointmentInput,
   UpdateAppointmentInput,
 } from './agenda-contract';
+import { attendanceOutcomes } from './agenda-contract';
 import { updateAppointmentDetails } from './appointment-updates-repo';
 import {
   type AppointmentService,
@@ -19,11 +20,7 @@ import {
   getAppointmentById,
   listAppointmentsBetween,
 } from './appointments-repo';
-import {
-  attendanceOutcomes,
-  pendingAttendance,
-  recordAttendanceOutcome,
-} from './attendance-outcome';
+import { pendingAttendance, recordAttendanceOutcome } from './attendance-outcome';
 import { settledAppointmentStatuses } from './attendance-sql';
 import { checkAppointmentConflict, describeAppointmentConflict } from './availability';
 import { getProfessionalById } from './professionals-repo';
@@ -264,7 +261,12 @@ export async function updateAgendaAppointment(params: {
   }
 }
 
-export async function removeAgendaAppointment(db: D1Database, tenantId: string, id: number) {
+export async function removeAgendaAppointment(
+  db: D1Database,
+  tenantId: string,
+  id: number | undefined,
+): Promise<{ success: true }> {
+  if (!id) throw new AppError(400, undefined, 'id obrigatório');
   if (!(await deleteAppointment(db, tenantId, id))) {
     throw new AppError(404, undefined, 'Agendamento não encontrado.');
   }

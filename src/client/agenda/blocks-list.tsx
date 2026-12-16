@@ -1,11 +1,5 @@
+import type { AgendaBlock } from '../../agenda/agenda-contract';
 import { cx } from '../components';
-
-export type AgendaBlock = {
-  id: number;
-  professional_name: string;
-  starts_at: string;
-  ends_at: string;
-};
 
 /** "02/01/2030 às 09:00–10:00" no mesmo dia; "… até …" quando termina em outro dia. */
 export function formatBlockPeriod(start: string, end: string) {

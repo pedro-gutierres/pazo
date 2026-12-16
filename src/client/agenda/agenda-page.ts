@@ -1,7 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
-import type { AppointmentsListResponse } from '../../agenda/agenda-contract';
+import { appointmentRoutes } from '../../agenda/agenda-contract';
 import { createAgendaModalsController } from './agenda-modals-controller';
 import { AgendaCalendarSection, AgendaTableSection } from './agenda-screen';
 import { agendaServices, buildAgendaItem, MONTH_NAMES, WEEKDAY_NAMES } from './agenda-state';
@@ -15,7 +15,7 @@ import { mountScreen } from '../components';
 import { registerAgendaHooks } from '../core/agenda-hooks';
 import { getBrasiliaDateKey, getNowBrasilia } from '../core/clock';
 import { showToast } from '../core/feedback';
-import { apiJson } from '../core/fetch';
+import { callApi } from '../core/api-client';
 import { reportError } from '../core/report';
 import {
   activeChannel,
@@ -235,11 +235,9 @@ export async function loadAppointments() {
   const tenantId = currentUser.value?.tenantId;
   try {
     const range = visibleAgendaRange(ui);
-    const data = await apiJson<AppointmentsListResponse>(
-      `/api/appointments?from=${range.from}&to=${range.to}`,
-    );
+    const data = await callApi(appointmentRoutes.list, { query: range });
     if (request !== appointmentRefresh || tenantId !== currentUser.value?.tenantId) return;
-    appointments.value = data.appointments || [];
+    appointments.value = data.appointments;
     if (data.truncated)
       showToast('Este período tem agendamentos demais para mostrar todos de uma vez.', 'amber');
     drawAll();

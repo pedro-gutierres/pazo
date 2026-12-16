@@ -12,7 +12,7 @@ import { callApi } from '../core/api-client';
 import type { PresetId } from '../../shared/business-presets';
 import { mountScreen } from '../components';
 import { dashboardContext } from '../core/context';
-import { apiJson } from '../core/fetch';
+import { agendaBlockRoutes } from '../../agenda/agenda-contract';
 import { selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
 import { buildWorkspaceSidebarZones } from '../core/sidebar-items';
@@ -248,11 +248,7 @@ async function confirmQuick() {
         quick.action === 'close_day'
           ? closeDayBlock(quick.day)
           : blockTimeBody(quick.day, quick.start, quick.end);
-      await apiJson('/api/agenda/blocks', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      await callApi(agendaBlockRoutes.create, { body });
     }
     update({ quick: null });
     showToast(

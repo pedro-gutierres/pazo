@@ -1,6 +1,7 @@
 import { pz } from '../../shared/pz-classes';
 import { ChevronIcon, PlusIcon } from '../components/icons';
-import { type AgendaBlock, BlockList } from './blocks-list';
+import type { AgendaBlock } from '../../agenda/agenda-contract';
+import { BlockList } from './blocks-list';
 
 /** Rascunho do bloqueio, como o titular digita nos campos. */
 export type BlockDraft = {

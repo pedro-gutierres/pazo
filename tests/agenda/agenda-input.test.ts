@@ -148,26 +148,13 @@ test('Bloqueios e modo da agenda mantêm as regras e aceitam o ID do profissiona
   assert.equal((await owner.call('DELETE', blocks, { id })).status, 200);
 });
 
-test('Exclusão pela URL aceita o corpo vazio que o navegador envia no DELETE', async (t) => {
-  const { owner, raw } = await agendaFixture(t);
-  const created = await owner.call('POST', '/api/appointments', {
-    contactName: 'Pessoa',
-    serviceId: owner.serviceId,
-    scheduledAt: '2030-01-07 09:00',
-    professionalId: owner.professionalId,
-  });
-  assert.equal(created.status, 200);
-  const { id } = (await created.json()) as { id: number };
-
-  const missing = await raw('DELETE', '/api/appointments', '');
-  assert.equal(missing.status, 400);
-  assert.equal(((await missing.json()) as { error: string }).error, 'id obrigatório');
-
-  assert.equal((await raw('DELETE', '/api/appointments?id=' + id, '')).status, 200);
-  assert.equal(
-    (await raw('DELETE', '/api/professionals?id=' + owner.professionalId, '')).status,
-    200,
-  );
+test('Exclusão sem dizer qual cadastro é recusada', async (t) => {
+  const { owner } = await agendaFixture(t);
+  for (const path of ['/api/appointments', '/api/professionals']) {
+    const missing = await owner.call('DELETE', path, {});
+    assert.equal(missing.status, 400);
+    assert.equal(((await missing.json()) as { error: string }).error, 'id obrigatório');
+  }
 });
 
 function insertDailyAppointments(

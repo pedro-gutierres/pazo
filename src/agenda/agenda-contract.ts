@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { defineRoute, responseOf } from '../shared/api-contract';
 import { AppError } from '../shared/errors';
 import type { ProfessionalRecord } from '../shared/types';
 
@@ -43,19 +44,19 @@ export type UpdateProfessionalInput = v.InferOutput<typeof updateProfessionalBod
 export const agendaDeleteBody = v.object({ id: optionalId });
 
 /** Situações que a criação grava. */
-const newAppointmentStatus = v.optional(v.picklist(['scheduled', 'confirmed']));
+export const newAppointmentStatuses = ['scheduled', 'confirmed'] as const;
 /**
  * Situações que a edição grava. "Concluído" e "Não compareceu" entram só pelo "Para confirmar",
  * que também registra a venda e move o lead.
  */
-const editableAppointmentStatus = v.optional(v.picklist(['scheduled', 'confirmed', 'canceled']));
+export const editableAppointmentStatuses = ['scheduled', 'confirmed', 'canceled'] as const;
 
 export const createAppointmentBody = v.object({
   contactName: optionalText,
   contactPhone: optionalText,
   serviceId: optionalText,
   scheduledAt: optionalText,
-  status: newAppointmentStatus,
+  status: v.optional(v.picklist(newAppointmentStatuses)),
   notes: optionalText,
   professionalId: optionalProfessionalId,
   conversationId: optionalNullableText,
@@ -65,7 +66,7 @@ export type CreateAppointmentInput = v.InferOutput<typeof createAppointmentBody>
 
 export const updateAppointmentBody = v.object({
   id: optionalId,
-  status: editableAppointmentStatus,
+  status: v.optional(v.picklist(editableAppointmentStatuses)),
   notes: optionalNullableText,
   scheduledAt: optionalText,
   professionalId: optionalProfessionalId,
@@ -217,3 +218,139 @@ export interface ProfessionalsListResponse {
     professionalIds: number[];
   }>;
 }
+
+export const attendanceOutcomes = ['paid', 'unpaid', 'done', 'no_show', 'received'] as const;
+export type AttendanceOutcome = (typeof attendanceOutcomes)[number];
+
+/** Atendimento que já passou e espera o dono dizer o que aconteceu. */
+export interface PendingAttendance {
+  id: number;
+  name: string;
+  service: string;
+  scheduled_at: string;
+  professional: string | null;
+  /** Preço do serviço no catálogo em centavos de real; `null` quando não há preço em BRL. */
+  value_cents: number | null;
+  free: boolean;
+  /** Sem conversa de origem não há onde registrar a venda (agendamento manual). */
+  has_conversation: boolean;
+}
+
+export interface AttendanceLists {
+  to_confirm: PendingAttendance[];
+  to_confirm_total: number;
+  to_receive: PendingAttendance[];
+  to_receive_total: number;
+}
+
+export interface AgendaBlock {
+  id: number;
+  professional_name: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+/** `active_only=1` traz só quem atende hoje, sem os serviços. */
+const professionalsQuery = v.object({ active_only: v.optional(v.string()) });
+
+export const professionalRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/professionals',
+    query: professionalsQuery,
+    response: responseOf<ProfessionalsListResponse>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/professionals',
+    body: createProfessionalBody,
+    response: responseOf<{ success: true; id: number }>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/professionals',
+    body: updateProfessionalBody,
+    response: responseOf<{ success: true }>(),
+  }),
+  remove: defineRoute({
+    method: 'DELETE',
+    path: '/api/professionals',
+    body: agendaDeleteBody,
+    response: responseOf<{ success: true }>(),
+  }),
+};
+
+export const appointmentRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/appointments',
+    query: appointmentRangeQuery,
+    response: responseOf<AppointmentsListResponse>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/appointments',
+    body: createAppointmentBody,
+    response: responseOf<{ success: true; id?: number }>(),
+  }),
+  update: defineRoute({
+    method: 'PATCH',
+    path: '/api/appointments',
+    body: updateAppointmentBody,
+    response: responseOf<{ success: true }>(),
+  }),
+  remove: defineRoute({
+    method: 'DELETE',
+    path: '/api/appointments',
+    body: agendaDeleteBody,
+    response: responseOf<{ success: true }>(),
+  }),
+  checkConflict: defineRoute({
+    method: 'GET',
+    path: '/api/appointments/conflict',
+    query: appointmentConflictQuery,
+    response: responseOf<AppointmentConflictResponse>(),
+  }),
+  listAttendance: defineRoute({
+    method: 'GET',
+    path: '/api/appointments/attendance',
+    response: responseOf<AttendanceLists>(),
+  }),
+  answerAttendance: defineRoute({
+    method: 'POST',
+    path: '/api/appointments/attendance',
+    body: attendanceOutcomeBody,
+    response: responseOf<{ ok: true }>(),
+  }),
+  runConfirmations: defineRoute({
+    method: 'POST',
+    path: '/api/appointments/run-confirmations',
+    response: responseOf<{
+      success: true;
+      total: number;
+      sent: number;
+      skipped: number;
+      failed: number;
+    }>(),
+  }),
+};
+
+export const agendaBlockRoutes = {
+  list: defineRoute({
+    method: 'GET',
+    path: '/api/agenda/blocks',
+    response: responseOf<{ blocks: AgendaBlock[] }>(),
+  }),
+  create: defineRoute({
+    method: 'POST',
+    path: '/api/agenda/blocks',
+    body: agendaBlockBody,
+    response: responseOf<{ success: true; id: number; ids?: number[] }>(),
+  }),
+  remove: defineRoute({
+    method: 'DELETE',
+    path: '/api/agenda/blocks',
+    body: agendaDeleteBody,
+    response: responseOf<{ success: true }>(),
+  }),
+};

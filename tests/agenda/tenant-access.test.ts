@@ -30,8 +30,7 @@ test('Agendamento rejeita IDs de outro negócio na edição, exclusão e confirm
   await rejectForeignId('PATCH', route, { id, notes: 'Alterado' });
   await rejectForeignId('POST', route + '/attendance', { id, outcome: 'paid' });
   await rejectForeignId('DELETE', route, { id });
-  await rejectForeignId('DELETE', route + '?id=' + id);
-  assert.equal((await owner.call('DELETE', route + '?id=' + id)).status, 200);
+  assert.equal((await owner.call('DELETE', route, { id })).status, 200);
 });
 
 test('Agendamento recusa serviço, profissional e conversa de outro negócio', async (t) => {
@@ -70,7 +69,6 @@ test('Profissionais rejeitam edição, exclusão e vínculos com serviços de ou
 
   await rejectForeignId('PATCH', route, { id, name: 'Alterado' });
   await rejectForeignId('DELETE', route, { id });
-  await rejectForeignId('DELETE', route + '?id=' + id);
   await rejectForeignId('POST', route, { name: 'Profissional', catalogScope });
   await rejectForeignId('PATCH', route, { id: other.professionalId, catalogScope });
 });

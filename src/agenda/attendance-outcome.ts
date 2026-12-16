@@ -1,3 +1,4 @@
+import type { AttendanceLists, AttendanceOutcome, PendingAttendance } from './agenda-contract';
 import { parseRequiredChannel } from '../channels';
 // Confirmação de atendimento: depois do horário, o negócio diz se o atendimento aconteceu e se foi
 // pago. O Pazo registra a venda com o preço do catálogo, conclui o agendamento e move o lead.
@@ -18,23 +19,7 @@ import { agendaLocalMinute } from './availability';
 
 export { pendingListLimit };
 
-export const attendanceOutcomes = ['paid', 'unpaid', 'done', 'no_show', 'received'] as const;
-export type AttendanceOutcome = (typeof attendanceOutcomes)[number];
-
 export const noShowReason = 'Não compareceu';
-
-export type PendingAttendance = {
-  id: number;
-  name: string;
-  service: string;
-  scheduled_at: string;
-  professional: string | null;
-  /** Preço do serviço no catálogo em centavos de real; `null` quando não há preço em BRL. */
-  value_cents: number | null;
-  free: boolean;
-  /** Sem conversa de origem não há onde registrar a venda (agendamento manual). */
-  has_conversation: boolean;
-};
 
 /** Preço do serviço do agendamento: gratuito, valor em BRL ou desconhecido. */
 export function servicePrice(catalog: readonly CatalogItem[], serviceId: string | null) {
@@ -68,7 +53,7 @@ export async function pendingAttendance(
   tenantId: string,
   catalog: readonly CatalogItem[],
   now = Date.now(),
-) {
+): Promise<AttendanceLists> {
   const { toConfirm, toReceive } = await listPendingAttendanceRows(
     db,
     tenantId,

@@ -7,7 +7,11 @@ import {
 } from '../catalog';
 import { AppError } from '../shared/errors';
 import type { ProfessionalRecord, Tenant } from '../shared/types';
-import type { CreateProfessionalInput, UpdateProfessionalInput } from './agenda-contract';
+import type {
+  CreateProfessionalInput,
+  ProfessionalsListResponse,
+  UpdateProfessionalInput,
+} from './agenda-contract';
 import {
   createBusinessPersonOnly,
   createProfessional,
@@ -108,7 +112,7 @@ export async function listProfessionalsDirectory(
   db: D1Database,
   tenant: Tenant,
   activeOnly: boolean,
-) {
+): Promise<ProfessionalsListResponse> {
   const hasAgenda = parseWorkspaceModules(tenant).agenda;
   const professionals = activeOnly
     ? hasAgenda
@@ -137,7 +141,7 @@ export async function registerProfessional(
   db: D1Database,
   tenant: Tenant,
   input: CreateProfessionalInput,
-) {
+): Promise<{ success: true; id: number }> {
   const name = input.name?.trim();
   if (!name) {
     throw new AppError(400, undefined, 'Informe o nome da pessoa.');
@@ -194,7 +198,7 @@ export async function modifyProfessional(
   db: D1Database,
   tenant: Tenant,
   input: UpdateProfessionalInput,
-) {
+): Promise<{ success: true }> {
   const { id, ...fields } = input;
   if (!id) {
     throw new AppError(400, undefined, 'id obrigatório');
@@ -305,7 +309,12 @@ export async function modifyProfessional(
   return { success: true };
 }
 
-export async function removeProfessional(db: D1Database, tenant: Tenant, id: number) {
+export async function removeProfessional(
+  db: D1Database,
+  tenant: Tenant,
+  id: number | undefined,
+): Promise<{ success: true }> {
+  if (!id) throw new AppError(400, undefined, 'id obrigatório');
   if (!parseWorkspaceModules(tenant).agenda) {
     if (!(await deleteBusinessPersonOnly(db, tenant.id, id))) {
       throw new AppError(404, undefined, 'Pessoa não encontrada.');

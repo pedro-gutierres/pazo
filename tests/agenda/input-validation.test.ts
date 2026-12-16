@@ -19,7 +19,7 @@ test('Agenda responde 400 com o campo inválido antes de escrever no banco', asy
       { id, expectedCatalogScope: { scope: 1 } },
       'expectedCatalogScope.scope',
     ],
-    ['DELETE', professionals + '?id=' + id, { id: {} }, 'id'],
+    ['DELETE', professionals, { id: {} }, 'id'],
     ['POST', appointments, { serviceId: owner.serviceId, professionalId: true }, 'professionalId'],
     ['PATCH', appointments, { id, notes: {} }, 'notes'],
     ['DELETE', appointments, { id: [] }, 'id'],
@@ -44,7 +44,7 @@ test('Agenda limita em bytes o corpo de todas as rotas com JSON', async (t) => {
   for (const [method, path] of [
     ['POST', professionals],
     ['PATCH', professionals],
-    ['DELETE', professionals + '?id=' + owner.professionalId],
+    ['DELETE', professionals],
     ['POST', appointments],
     ['PATCH', appointments],
     ['DELETE', appointments],
@@ -103,8 +103,8 @@ test('Profissionais podem ser cadastrados, editados e excluídos com os dados do
     },
   );
 
-  assert.equal((await owner.call('DELETE', professionals + '?id=' + id + 'x')).status, 400);
-  assert.equal((await owner.call('DELETE', professionals + '?id=' + id)).status, 200);
+  assert.equal((await owner.call('DELETE', professionals, { id: id + 'x' })).status, 400);
+  assert.equal((await owner.call('DELETE', professionals, { id })).status, 200);
 });
 
 test('Agenda mantém os formatos aceitos para agendar, editar, registrar atendimento e excluir', async (t) => {

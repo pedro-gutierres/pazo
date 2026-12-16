@@ -1,5 +1,6 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { apiFetch } from '../core/fetch';
+import { agendaBlockRoutes, type AgendaBlock } from '../../agenda/agenda-contract';
+import { callApi } from '../core/api-client';
 import { effect } from '@preact/signals';
 import { h } from 'preact';
 import { mountScreen } from '../components';
@@ -7,7 +8,6 @@ import { showToast } from '../core/feedback';
 import { currentAccess, currentUser, professionals } from '../core/state';
 import { isSoloWorkspace } from '../core/workspace-permissions';
 import { today } from '../ui/ui';
-import type { AgendaBlock } from './blocks-list';
 import {
   type BlockDraft,
   type BlocksActions,
@@ -94,23 +94,18 @@ export async function loadAgendaBlocks() {
   if (!dashboardMounts.agendaBlocksSection) return;
   const current = ++request;
   renderAgendaBlocks();
-  const response = await apiFetch('/api/agenda/blocks');
-  if (!response.ok) return;
-  const data = await response.json();
-  if (current !== request) return;
-  blocks = data.blocks;
+  const loaded = await callApi(agendaBlockRoutes.list).catch(() => null);
+  if (!loaded || current !== request) return;
+  blocks = loaded.blocks;
   renderAgendaBlocks();
 }
 
 async function removeAgendaBlock(block: AgendaBlock) {
   try {
-    const res = await apiFetch('/api/agenda/blocks', {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: block.id }),
+    await callApi(agendaBlockRoutes.remove, {
+      body: { id: block.id },
+      fallbackError: 'Não foi possível remover o bloqueio.',
     });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.error);
     await loadAgendaBlocks();
   } catch (error) {
     showToast(
@@ -124,17 +119,14 @@ async function saveAgendaBlock() {
   const period = blockPeriod(draft);
   if (!period.valid) return;
   try {
-    const response = await apiFetch('/api/agenda/blocks', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
+    await callApi(agendaBlockRoutes.create, {
+      body: {
         professionalId: Number(draft.professionalId),
         startsAt: period.startsAt,
         endsAt: period.endsAt,
-      }),
+      },
+      fallbackError: 'Não foi possível salvar o bloqueio.',
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
     open = false;
     await loadAgendaBlocks();
     showToast('Horário bloqueado.', 'emerald');

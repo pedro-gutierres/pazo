@@ -1,36 +1,25 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { sidebarPendingAttendance } from '../core/state';
-import { apiFetch } from '../core/fetch';
+import { ApiError } from '../core/fetch';
+import { callApi } from '../core/api-client';
+import {
+  appointmentRoutes,
+  type AttendanceLists,
+  type AttendanceOutcome,
+  type PendingAttendance,
+} from '../../agenda/agenda-contract';
 import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, PartialListNote } from '../components';
 import { agendaHooks } from '../core/agenda-hooks';
 
-export type PendingAttendance = {
-  id: number;
-  name: string;
-  service: string;
-  scheduled_at: string;
-  professional: string | null;
-  value_cents: number | null;
-  free: boolean;
-  has_conversation: boolean;
-};
-
-export type AttendanceLists = {
-  to_confirm: PendingAttendance[];
-  to_confirm_total: number;
-  to_receive: PendingAttendance[];
-  to_receive_total: number;
-};
 const noAttendance: AttendanceLists = {
   to_confirm: [],
   to_confirm_total: 0,
   to_receive: [],
   to_receive_total: 0,
 };
-export type AttendanceOutcome = 'paid' | 'unpaid' | 'done' | 'no_show' | 'received';
 type Answer = (item: PendingAttendance, outcome: AttendanceOutcome, value?: number) => void;
 
 function localDate(offsetDays = 0) {
@@ -243,21 +232,16 @@ function paint(busy: number | null = null, error = '') {
 async function answer(item: PendingAttendance, outcome: AttendanceOutcome, value?: number) {
   paint(item.id);
   try {
-    const response = await apiFetch('/api/appointments/attendance', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: item.id, outcome, value }),
+    await callApi(appointmentRoutes.answerAttendance, {
+      body: { id: item.id, outcome, value },
+      fallbackError: 'Não foi possível salvar. Tente de novo.',
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      paint(null, data.error || 'Não foi possível salvar. Tente de novo.');
-      if (response.status === 409) void refreshAttendance(true);
-      return;
-    }
     await refreshAttendance(true);
     void agendaHooks.loadAppointments();
-  } catch {
-    paint(null, 'Sem conexão. Tente de novo.');
+  } catch (error) {
+    if (!(error instanceof ApiError)) return paint(null, 'Sem conexão. Tente de novo.');
+    paint(null, error.message);
+    if (error.status === 409) void refreshAttendance(true);
   }
 }
 
@@ -274,9 +258,9 @@ export async function refreshAttendance(force = false) {
   loadedTenant = tenantId;
   const current = ++request;
   try {
-    const response = await apiFetch('/api/appointments/attendance');
-    if (!response.ok || current !== request || tenantId !== currentUser.value?.tenantId) return;
-    lists = await response.json();
+    const loaded = await callApi(appointmentRoutes.listAttendance);
+    if (current !== request || tenantId !== currentUser.value?.tenantId) return;
+    lists = loaded;
     paint();
   } catch {
     // A faixa e o número voltam na próxima abertura da Agenda.

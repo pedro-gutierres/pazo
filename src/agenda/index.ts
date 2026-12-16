@@ -44,19 +44,13 @@ export {
 } from './appointment-updates-repo';
 export { pendingAttendanceCountSql, settledAppointmentStatuses } from './attendance-sql';
 export {
-  agendaBlockBody,
-  agendaDeleteBody,
-  agendaModeBody,
-  attendanceOutcomeBody,
-  createAppointmentBody,
-  createProfessionalBody,
+  agendaBlockRoutes,
+  appointmentRoutes,
   parseAppointmentConflictQuery,
   parseAppointmentRange,
-  updateAppointmentBody,
-  updateProfessionalBody,
+  professionalRoutes,
   type AgendaBlockInput,
   type AgendaModeInput,
-  type AppointmentConflictResponse,
   type AppointmentItem,
   type AppointmentsListResponse,
   type AttendanceOutcomeInput,
@@ -87,7 +81,6 @@ export {
   resolveCatalogScope,
 } from './professionals-service';
 export {
-  attendanceOutcomes,
   concludeForgottenAttendance,
   pendingAttendance,
   recordAttendanceOutcome,

@@ -8,8 +8,7 @@ import { loadAgendaBlocks } from './agenda-blocks';
 import { confirmAction, runConfirmedAction } from '../ui/confirmation-ui';
 import { formError, showFieldErrors } from '../ui/form-ui';
 import { refresh as refreshControls, close as closeControls } from '../ui/ui';
-import { apiFetch, apiJson } from '../core/fetch';
-import type { ProfessionalsListResponse } from '../../agenda/agenda-contract';
+import { professionalRoutes } from '../../agenda/agenda-contract';
 import {
   catalogServices,
   professionalOffers,
@@ -231,14 +230,10 @@ export async function loadProfessionals() {
       ]);
     }
     if (!isCurrent()) return;
-    const data = await apiJson<ProfessionalsListResponse>(
-      '/api/professionals',
-      undefined,
-      'Não foi possível carregar os profissionais.',
-    );
+    const data = await callApi(professionalRoutes.list);
     if (!isCurrent()) return;
-    professionals.value = Array.isArray(data.professionals) ? data.professionals : [];
-    agendaServices.value = Array.isArray(data.services) ? data.services : [];
+    professionals.value = data.professionals;
+    agendaServices.value = data.services ?? [];
 
     const badge = dashboardMounts.profCountBadge;
     if (badge) {
@@ -332,15 +327,10 @@ export function closeProfessionalsModal(restoreFocus = true) {
 
 async function toggleProfessionalActive(id: number, nextActive: boolean) {
   try {
-    const res = await apiFetch('/api/professionals', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: Number(id), active: Boolean(nextActive) }),
+    await callApi(professionalRoutes.update, {
+      body: { id, active: nextActive },
+      fallbackError: 'Falha ao atualizar status do profissional.',
     });
-    if (!res.ok)
-      throw new Error(
-        (await res.json().catch(() => ({}))).error || 'Falha ao atualizar status do profissional.',
-      );
     await loadProfessionals();
     showToast(nextActive ? 'Profissional ativado!' : 'Profissional pausado!', 'emerald');
   } catch (err) {
@@ -356,7 +346,7 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
   const showSchedule = hasAgendaSchedule();
   const wasSolo = !id && professionals.value.filter((item) => item.active).length === 1;
   const updateServices = showSchedule && (!previous || values.servicesChanged);
-  const catalogScope = { mode: 'only', ids: values.serviceIds };
+  const catalogScope = { mode: 'only' as const, ids: values.serviceIds };
 
   const issues: Parameters<typeof import('../ui/form-ui').showFieldErrors>[0] = [];
   if (!values.name) {
@@ -439,7 +429,6 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
   try {
     const payload = showSchedule
       ? {
-          id,
           name: values.name,
           croCrm: values.croCrm,
           roles: values.roles,
@@ -454,24 +443,20 @@ async function handleSaveProfessional(values: ProfessionalFormValues) {
           color: values.color,
         }
       : {
-          id,
           name: values.name,
           croCrm: values.croCrm || undefined,
           roles: values.roles,
         };
-    const res = await apiFetch('/api/professionals', {
-      method: id ? 'PATCH' : 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Erro ao salvar pessoa.');
+    const fallbackError = 'Erro ao salvar pessoa.';
+    const savedId =
+      id ?? (await callApi(professionalRoutes.create, { body: payload, fallbackError })).id;
+    if (id) await callApi(professionalRoutes.update, { body: { id, ...payload }, fallbackError });
 
     dialog.saving = false;
     if (activeDialog === dialog) closeProfessionalsModal();
     if (workspace !== currentUser.value?.tenantId) return;
     if (dialog.onCreated) {
-      await dialog.onCreated(data.id);
+      await dialog.onCreated(savedId);
     } else if (document.body.dataset.view === professionalsView) {
       const restoreFocus = document.activeElement?.isSameNode(dialog.opener);
       await loadProfessionals();
@@ -547,9 +532,10 @@ async function handleDeleteProfessional(id: number) {
     },
     async () => {
       try {
-        const res = await apiFetch('/api/professionals?id=' + id, { method: 'DELETE' });
-        if (!res.ok)
-          throw new Error((await res.json().catch(() => ({}))).error || 'Falha ao excluir pessoa.');
+        await callApi(professionalRoutes.remove, {
+          body: { id },
+          fallbackError: 'Falha ao excluir pessoa.',
+        });
 
         await loadProfessionals();
         void loadSidebarWorkspaces();
