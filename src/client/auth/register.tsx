@@ -1,9 +1,11 @@
 import { useSignal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { registrationRoutes } from '../../account/auth-contract';
 import { pub } from '../../shared/public-classes';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import { errorMessage } from '../ui/dom';
 import { validateField, showFieldErrors } from '../ui/form-ui';
-import { authRequest, type AuthResult } from './auth-api';
 import { Password } from './password';
 
 const progress = 'h-1 flex-1 rounded-full bg-pz-line transition-colors [&.is-active]:bg-pz-primary';
@@ -34,10 +36,10 @@ export function Register() {
     const field = email.current;
     if (!field || !validateField(field)) return false;
     const address = field.value.trim();
-    const { response, data } = await authRequest<AuthResult>('/api/auth/register/code', {
-      email: address,
+    await callApi(registrationRoutes.requestCode, {
+      body: { email: address },
+      fallbackError: 'Não foi possível enviar o código.',
     });
-    if (!response.ok) throw new Error(data.error || 'Não foi possível enviar o código.');
     deliveredEmail.value = address;
     if (code.current) code.current.value = '';
     token.current = '';
@@ -69,24 +71,23 @@ export function Register() {
       const field = code.current;
       if (!field || !email.current || !validateField(field)) return;
       const verificationCode = field.value.trim();
-      const { response, data } = await authRequest<AuthResult & { verificationToken?: string }>(
-        '/api/auth/register/verify',
-        { email: email.current.value.trim(), code: verificationCode },
-      );
-      if (!response.ok) {
-        if (response.status === 400) {
-          showFieldErrors([
-            {
-              field,
-              message: data.error || 'Código inválido.',
-              resolved: () => field.value.trim() !== verificationCode,
-            },
-          ]);
-          return;
-        }
-        throw new Error(data.error || 'Não foi possível confirmar o código.');
+      try {
+        const { verificationToken } = await callApi(registrationRoutes.confirmCode, {
+          body: { email: email.current.value.trim(), code: verificationCode },
+          fallbackError: 'Não foi possível confirmar o código.',
+        });
+        token.current = verificationToken;
+      } catch (failure) {
+        if (!(failure instanceof ApiError) || failure.status !== 400) throw failure;
+        showFieldErrors([
+          {
+            field,
+            message: failure.message,
+            resolved: () => field.value.trim() !== verificationCode,
+          },
+        ]);
+        return;
       }
-      token.current = data.verificationToken || '';
       setStep(3);
     } catch (failure) {
       error.value = errorMessage(failure, 'Não foi possível continuar.');
@@ -129,17 +130,15 @@ export function Register() {
     }
     busy.value = 'submit';
     try {
-      const { response, data } = await authRequest<AuthResult & { success?: boolean }>(
-        '/api/auth/register',
-        {
+      const { redirect } = await callApi(registrationRoutes.register, {
+        body: {
           email: email.current.value.trim(),
           verificationToken: token.current,
           password: secret,
         },
-      );
-      if (response.status !== 201 || !data.success)
-        throw new Error(data.error || 'Não foi possível criar a conta.');
-      location.href = data.redirect || '/home';
+        fallbackError: 'Não foi possível criar a conta.',
+      });
+      location.href = redirect;
     } catch (failure) {
       error.value = errorMessage(failure, 'Não foi possível criar a conta.');
       busy.value = null;

@@ -1,6 +1,8 @@
 import { loadOnboarding, renderOnboarding } from '../onboarding/onboarding-page';
 import { runConfirmedAction } from '../ui/confirmation-ui';
-import { apiFetch, handleRevokedResponse } from './fetch';
+import { authRoutes } from '../../account/auth-contract';
+import { callApi } from './api-client';
+import { ApiError, handleRevokedResponse } from './fetch';
 import { dashboardContext } from './context';
 import { agendaHooks } from './agenda-hooks';
 import { clearWorkspaceMemory, currentUser, currentAccess } from './state';
@@ -22,37 +24,30 @@ export const onboardingRefreshIntervalRef: { value: ReturnType<typeof setInterva
 
 // 3. INICIALIZAÇÃO GERAL
 export async function loadCurrentUser() {
+  const { workspaceSlug } = dashboardContext;
   try {
-    const workspaceSlug = dashboardContext?.workspaceSlug;
-    const options =
-      typeof workspaceSlug === 'string'
-        ? { headers: { 'X-Workspace-Slug': workspaceSlug } }
-        : undefined;
-    const res = await apiFetch('/api/auth/me', options);
-    if (res.status === 401 || res.status === 403) {
-      const errData = (await res.json().catch(() => null)) as { code?: string } | null;
+    // Na Conta, o cabeçalho vai vazio de propósito: nenhum negócio está aberto.
+    const { user, portal, access } = await callApi(authRoutes.session, {
+      headers:
+        typeof workspaceSlug === 'string' ? { 'X-Workspace-Slug': workspaceSlug } : undefined,
+      fallbackError: 'Falha ao consultar a conta.',
+    });
+    currentUser.value = user;
+    dashboardContext.portal = portal;
+    currentAccess.value = access;
+    if (access) renderOnboarding();
+    syncWorkspaceGatingUI();
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
       stopPolling();
       clearAllPendingEdits();
       clearWorkspaceMemory();
-      if (handleRevokedResponse(res.status, errData?.code, Boolean(workspaceSlug))) return false;
-      if (res.status === 403 && errData?.code) return false;
+      if (handleRevokedResponse(err.status, err.code, Boolean(workspaceSlug))) return false;
+      if (err.status === 403 && err.code) return false;
       window.location.href = '/login';
       return false;
     }
-    if (!res.ok) throw new Error('Falha ao consultar a conta (' + res.status + ').');
-    const data = await res.json();
-    if (data?.user) {
-      currentUser.value = data.user;
-      if (data.portal && dashboardContext) {
-        dashboardContext.portal = data.portal;
-      }
-      currentAccess.value = data.access || null;
-      if (data.access) renderOnboarding();
-      syncWorkspaceGatingUI();
-      return true;
-    }
-    throw new Error('Resposta inválida ao consultar a conta.');
-  } catch (err) {
     currentUser.value = null;
     connectionCheckFailed.value = true;
     reportError('Erro ao carregar usuário logado:', err);
@@ -111,8 +106,7 @@ export async function handleLogout(opener?: HTMLElement | null) {
     },
     async () => {
       try {
-        const response = await apiFetch('/api/auth/logout', { method: 'POST' });
-        if (!response.ok) throw new Error();
+        await callApi(authRoutes.logout);
         stopPolling();
         clearAllPendingEdits();
         clearWorkspaceMemory();

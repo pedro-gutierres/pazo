@@ -4,11 +4,14 @@ import { logError } from '../shared/log';
 import { generateUserSlug } from '../shared/slug';
 import type { Env } from '../shared/types';
 import { createSessionToken, hasAuthSecret, hashPassword } from './auth';
-import type { RegistrationInput } from './auth-contract';
+import type { LoginResponse, RegistrationInput } from './auth-contract';
 import { registrationTokenValid, validRegistrationEmail } from './registration-verification';
 import { createRegisteredUserAndClearVerification, getUserByEmail } from './users-repo';
 
-export async function registerAccount(body: RegistrationInput, env: Env) {
+export async function registerAccount(
+  body: RegistrationInput,
+  env: Env,
+): Promise<{ sessionToken: string; payload: LoginResponse & { userSlug: string } }> {
   try {
     const email = (body.email ?? '').trim().toLowerCase();
     const password = body.password ?? '';

@@ -12,7 +12,13 @@ import {
   isSuperAdminAuthorized,
   verifyPassword,
 } from './auth';
-import type { AuthEmailInput, LoginInput, PasswordResetInput } from './auth-contract';
+import type {
+  AuthEmailInput,
+  LoginInput,
+  LoginResponse,
+  PasswordResetInput,
+  SessionResponse,
+} from './auth-contract';
 import type { RequestPortalContext } from './portal-host';
 import {
   AUTH_RATE_LIMITS,
@@ -39,17 +45,7 @@ import {
 
 export type LoginResult = {
   sessionToken: string;
-  payload: {
-    success: true;
-    redirect: string;
-    user: {
-      name: string;
-      email: string;
-      role: string;
-      slug: string | undefined;
-      tenantId: string;
-    };
-  };
+  payload: LoginResponse;
 };
 
 async function issueLoginResult(
@@ -421,35 +417,7 @@ export async function inspectAuthSession(
       tenant: import('../shared/types').Tenant,
     ) => Promise<import('./workspace-contract').WorkspaceAccess>;
   },
-): Promise<
-  | { authenticated: false }
-  | {
-      authenticated: true;
-      portal:
-        | {
-            kind: 'team';
-            teamId: string;
-            teamName: string;
-            teamSlug: string;
-            teamRole: import('../shared/types').WorkspaceRole | null;
-          }
-        | { kind: 'main' };
-      user: {
-        userId: number;
-        slug: string | undefined;
-        tenantId: string;
-        name: string;
-        email: string;
-        role: string;
-        accountKind: string;
-        isSuperAdmin: boolean;
-        workspaceRole: import('../shared/types').WorkspaceRole | null;
-        canManageWorkspace: boolean;
-        canManageBilling: boolean;
-      };
-      access: import('./workspace-contract').WorkspaceAccess | null;
-    }
-> {
+): Promise<{ authenticated: false } | SessionResponse> {
   let auth: Awaited<ReturnType<typeof authenticateAccount>>;
   try {
     auth = await authenticateAccount(request, env, portal);

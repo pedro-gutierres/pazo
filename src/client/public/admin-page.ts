@@ -1,29 +1,9 @@
 import { errorMessage, getInput } from '../ui/dom';
+import type { AdminOverviewResponse } from '../../app/workspace/admin-overview-contract';
 import type { DeadLetterOccurrence } from '../../channels/core/dead-letter-contract';
 
-interface AdminTenantOverview {
-  owner_name?: string | null;
-  owner_email?: string | null;
-  name: string;
-  is_test?: number;
-  test_label?: string | null;
-  commercial_status?: string | null;
-  whatsapp_configured?: boolean;
-  training_complete?: boolean;
-  modules?: { agenda?: boolean };
-  schedule_mode?: string | null;
-  appointments_count: number;
-  created_at: string;
-}
-
-interface AdminOverviewResponse {
-  tenants: AdminTenantOverview[];
-  stats: Record<string, number>;
-  dead_letters: DeadLetterOccurrence[];
-}
-
 (() => {
-  let overview: AdminOverviewResponse = { tenants: [], stats: {}, dead_letters: [] };
+  let tenants: AdminOverviewResponse['tenants'] = [];
   const defaultStage = 'Conta gratuita';
   const stages: Record<string, string> = {
     active: 'Assinante ativo',
@@ -78,7 +58,7 @@ interface AdminOverviewResponse {
     if (!body) return;
     body.replaceChildren();
     const query = (getInput('search')?.value || '').toLocaleLowerCase('pt-BR');
-    for (const t of overview.tenants) {
+    for (const t of tenants) {
       const stage = stages[t.commercial_status || ''] ?? defaultStage;
       if (
         ![t.owner_name, t.owner_email, t.name, stage, t.test_label]
@@ -134,9 +114,9 @@ interface AdminOverviewResponse {
         return (await response.json()) as AdminOverviewResponse;
       })
       .then((data) => {
-        overview = data;
+        tenants = data.tenants;
         const statsEl = document.getElementById('stats');
-        const entries: Array<[string, string]> = [
+        const entries: Array<[string, keyof AdminOverviewResponse['stats']]> = [
           ['Total de Contas', 'tenants_total'],
           ['Em Preparação', 'preparing'],
           ['Assinantes Ativos', 'active'],
@@ -150,7 +130,7 @@ interface AdminOverviewResponse {
             const card = document.createElement('p');
             card.className =
               'm-0 rounded-xl border border-pz-line bg-pz-panel p-4 text-sm font-medium';
-            card.textContent = label + ': ' + (overview.stats[key] ?? 0);
+            card.textContent = label + ': ' + data.stats[key];
             statsEl.append(card);
           }
         }

@@ -248,7 +248,7 @@ test('Portal mostra o convite, confirma a senha atual e mantém o vínculo com a
           valid: true,
           hasExistingAccount: true,
           inviterName: 'Ana',
-          invite: { email: 'membro@example.test', role: 'member' },
+          invite: { name: '', email: 'membro@example.test', role: 'member', workspaces: [] },
         });
       }
       assert.equal(path, '/api/team/invite/convite-teste/accept');

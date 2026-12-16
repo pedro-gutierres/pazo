@@ -81,7 +81,7 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     handleAdminRoutes(c.request, c.env, c.url, c.portal),
   ),
   route('register_main_only', 'main', prefix('/api/auth/register'), (c) =>
-    handleRegistrationRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
+    handleRegistrationRoutes(c.request, c.env, c.url, c.isSecure),
   ),
   route(
     'pages_main_only',

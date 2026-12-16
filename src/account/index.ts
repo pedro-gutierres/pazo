@@ -25,11 +25,8 @@ export {
   type SessionUser,
 } from './auth';
 export {
-  authEmailBody,
-  loginBody,
-  passwordResetBody,
-  registrationBody,
-  registrationVerifyBody,
+  authRoutes,
+  registrationRoutes,
   type AuthEmailInput,
   type LoginInput,
   type PasswordResetInput,
@@ -131,7 +128,7 @@ export {
   releaseRateLimit,
   tooManyRequestsError,
 } from './rate-limit';
-export { handleRegistrationVerification } from './registration-verification';
+export { confirmRegistrationCode, requestRegistrationCode } from './registration-verification';
 export {
   findFirstAccessibleWorkspaceSlugInTeam,
   resolvePortalLandingPath,

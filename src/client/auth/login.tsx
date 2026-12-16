@@ -1,9 +1,10 @@
 import { useSignal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { authRoutes } from '../../account/auth-contract';
 import { pub } from '../../shared/public-classes';
+import { callApi } from '../core/api-client';
 import { errorMessage } from '../ui/dom';
 import { showFieldErrors } from '../ui/form-ui';
-import { authRequest, type AuthResult } from './auth-api';
 import { Password } from './password';
 
 type Mode = 'login' | 'forgot' | 'reset';
@@ -56,12 +57,14 @@ export function Login({ teamName }: { teamName: string }) {
     alert.value = null;
     busy.value = 'login';
     try {
-      const { response, data } = await authRequest<AuthResult>('/api/auth/login', {
-        email: email.current?.value.trim() || '',
-        password: password.current?.value || '',
+      const { redirect } = await callApi(authRoutes.login, {
+        body: {
+          email: email.current?.value.trim() || '',
+          password: password.current?.value || '',
+        },
+        fallbackError: 'Não foi possível entrar.',
       });
-      if (!response.ok) throw new Error(data.error || 'Não foi possível entrar.');
-      location.href = data.redirect || '/home';
+      location.href = redirect;
     } catch (error) {
       alert.value = { tone: 'error', message: errorMessage(error, 'Não foi possível entrar.') };
     } finally {
@@ -76,10 +79,10 @@ export function Login({ teamName }: { teamName: string }) {
     busy.value = 'forgot';
     const address = forgotEmail.current?.value.trim() || '';
     try {
-      const { response, data } = await authRequest<AuthResult>('/api/auth/forgot-password', {
-        email: address,
+      await callApi(authRoutes.requestPasswordReset, {
+        body: { email: address },
+        fallbackError: 'Não foi possível enviar o código.',
       });
-      if (!response.ok) throw new Error(data.error || 'Não foi possível enviar o código.');
       recoveryEmail.value = address;
       activeToken.value = '';
       if (code.current) code.current.value = '';
@@ -132,8 +135,10 @@ export function Login({ teamName }: { teamName: string }) {
       : { email: address, code: code.current?.value.trim() || '', newPassword };
     busy.value = 'reset';
     try {
-      const { response, data } = await authRequest<AuthResult>('/api/auth/reset-password', payload);
-      if (!response.ok) throw new Error(data.error || 'Não foi possível alterar a senha.');
+      await callApi(authRoutes.resetPassword, {
+        body: payload,
+        fallbackError: 'Não foi possível alterar a senha.',
+      });
       showLogin();
       if (email.current) email.current.value = address;
       alert.value = {

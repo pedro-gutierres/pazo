@@ -1,27 +1,24 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { teamInviteRoutes, type TeamInviteInspection } from '../../account/team-contract';
 import { pub } from '../../shared/public-classes';
+import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import { errorMessage } from '../ui/dom';
-import { authRequest, type AuthResult } from './auth-api';
 import { Password } from './password';
 
-type InviteData = {
-  valid?: boolean;
-  reason?: string;
-  hasExistingAccount?: boolean;
-  inviterName?: string;
-  invite?: {
-    role?: string;
-    email?: string;
-    name?: string;
-    all_workspaces?: boolean;
-    workspaces?: Array<{ id: string; name: string; capabilities: string[] }>;
-  };
-};
+type ValidInvite = Extract<TeamInviteInspection, { valid: true }>;
+
+function invalidInviteMessage(reason?: string): string {
+  if (reason === 'expired')
+    return 'Este convite expirou. Peça ao administrador da equipe para reenviar o convite.';
+  if (reason === 'scope_empty')
+    return 'Os negócios deste convite não estão mais disponíveis. Peça um novo convite.';
+  return 'Este convite não foi encontrado ou já foi utilizado.';
+}
 
 export function Invite({ teamName, inviteToken }: { teamName: string; inviteToken: string }) {
-  const path = '/api/team/invite/' + encodeURIComponent(inviteToken);
-  const invite = useSignal<InviteData | null>(null);
+  const invite = useSignal<ValidInvite | null>(null);
   const loading = useSignal(true);
   const busy = useSignal(false);
   const invalid = useSignal('');
@@ -33,28 +30,24 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
   useEffect(() => {
     async function loadInvite() {
       try {
-        const { response, data } = await authRequest<InviteData>(path);
-        if (!response.ok || !data.valid || !data.invite) {
-          invalid.value =
-            data.reason === 'expired'
-              ? 'Este convite expirou. Peça ao administrador da equipe para reenviar o convite.'
-              : data.reason === 'scope_empty'
-                ? 'Os negócios deste convite não estão mais disponíveis. Peça um novo convite.'
-                : 'Este convite não foi encontrado ou já foi utilizado.';
-          return;
-        }
-        invite.value = data;
-      } catch {
-        error.value = 'Erro de conexão ao validar o convite. Recarregue a página.';
+        const inspection = await callApi(teamInviteRoutes.inspect, {
+          params: { token: inviteToken },
+        });
+        if (inspection.valid) invite.value = inspection;
+        else invalid.value = invalidInviteMessage(inspection.reason);
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.payload) {
+          invalid.value = invalidInviteMessage((failure.payload as { reason?: string }).reason);
+        } else error.value = 'Erro de conexão ao validar o convite. Recarregue a página.';
       } finally {
         loading.value = false;
       }
     }
     void loadInvite();
-  }, [path]);
+  }, [inviteToken]);
   useLayoutEffect(() => {
     if (invite.value && !loading.value) {
-      if (name.current) name.current.value = invite.value.invite?.name || '';
+      if (name.current) name.current.value = invite.value.invite.name;
       password.current?.focus();
     }
   }, [invite.value, loading.value]);
@@ -79,19 +72,22 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
     }
     busy.value = true;
     try {
-      const { response, data } = await authRequest<AuthResult>(path + '/accept', {
-        password: secret,
-        ...(existing ? {} : { name: name.current?.value.trim() || '' }),
+      const { redirect } = await callApi(teamInviteRoutes.accept, {
+        params: { token: inviteToken },
+        body: {
+          password: secret,
+          ...(existing ? {} : { name: name.current?.value.trim() || '' }),
+        },
+        fallbackError: 'Não foi possível aceitar o convite.',
       });
-      if (!response.ok) throw new Error(data.error || 'Não foi possível aceitar o convite.');
-      location.href = data.redirect || '/home';
+      location.href = redirect;
     } catch (failure) {
       error.value = errorMessage(failure, 'Erro ao aceitar convite.');
       busy.value = false;
     }
   }
   const role =
-    invite.value?.invite?.role === 'admin'
+    invite.value?.invite.role === 'admin'
       ? 'Gestor (opera e configura os negócios liberados)'
       : 'Atendente (acesso a Conversas, Funil e Agenda)';
   const subtitle = invalid.value
@@ -143,14 +139,14 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
             {invite.value && (
               <>
                 <p class="m-0">
-                  {invite.value.inviterName || 'O titular'} convidou você como {role}.
+                  {invite.value.inviterName} convidou você como {role}.
                 </p>
-                {invite.value.invite?.all_workspaces && (
+                {invite.value.invite.all_workspaces && (
                   <p class="m-0 mt-1 text-xs">
                     Inclui todos os negócios da equipe, atuais e futuros.
                   </p>
                 )}
-                {invite.value.invite?.workspaces && invite.value.invite.workspaces.length > 0 && (
+                {invite.value.invite.workspaces.length > 0 && (
                   <ul class="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-xs">
                     {invite.value.invite.workspaces.map((ws) => (
                       <li key={ws.id}>
@@ -169,7 +165,7 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
               type="email"
               readOnly
               class={pub.readonly}
-              value={invite.value?.invite?.email || ''}
+              value={invite.value?.invite.email || ''}
             />
           </label>
           <label

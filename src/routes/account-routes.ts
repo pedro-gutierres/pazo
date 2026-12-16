@@ -1,32 +1,29 @@
 import {
-  authEmailBody,
+  authRoutes,
   confirmPasswordReset,
-  handleRegistrationVerification,
+  confirmRegistrationCode,
   inspectAuthSession,
   loginAccount,
-  loginBody,
   logoutAllSessions,
   makeLogoutCookie,
   makeSessionCookie,
-  passwordResetBody,
   registerAccount,
-  registrationBody,
-  registrationVerifyBody,
+  registrationRoutes,
   requestPasswordReset,
+  requestRegistrationCode,
   requireSuperAdmin,
   type RequestPortalContext,
 } from '../account';
 import { loadWorkspaceAccess } from '../app/workspace/onboarding';
 import { adminOverview } from '../app/workspace/admin-overview';
+import { adminOverviewRoute } from '../app/workspace/admin-overview-contract';
 import { authorizeWorkspace } from '../app/workspace/workspace-session';
-import { jsonResponse, readJsonBody } from '../shared/http';
+import { jsonResponse } from '../shared/http';
 import { logError } from '../shared/log';
 import type { Env } from '../shared/types';
 import { handleAdminBillingRoutes } from './admin-billing-routes';
+import { matchRoute, readRouteBody, routeResponse } from './route-io';
 
-export { runDayBeforeConfirmations } from '../app/runtime/scheduler';
-
-const AUTH_BODY_LIMIT = 32 * 1024;
 const noStore = { 'Cache-Control': 'no-store' };
 
 export async function handleRegistrationRoutes(
@@ -34,31 +31,22 @@ export async function handleRegistrationRoutes(
   env: Env,
   url: URL,
   isSecure: boolean,
-  portal: RequestPortalContext,
 ): Promise<Response | null> {
-  if (request.method !== 'POST') return null;
-
-  if (url.pathname === '/api/auth/register/code' || url.pathname === '/api/auth/register/verify') {
-    if (portal.kind !== 'main') {
-      return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
-    }
-    const schema =
-      url.pathname === '/api/auth/register/verify' ? registrationVerifyBody : authEmailBody;
-    const body = await readJsonBody(request, schema, AUTH_BODY_LIMIT);
-    return jsonResponse(await handleRegistrationVerification(body, env, url.pathname));
+  if (matchRoute(registrationRoutes.requestCode, request, url)) {
+    const body = await readRouteBody(registrationRoutes.requestCode, request);
+    return routeResponse(registrationRoutes.requestCode, await requestRegistrationCode(body, env));
   }
-
-  if (url.pathname === '/api/auth/register') {
-    if (portal.kind !== 'main') {
-      return jsonResponse({ error: 'Cadastro indisponível neste portal.' }, 404);
-    }
-    const body = await readJsonBody(request, registrationBody, AUTH_BODY_LIMIT);
+  if (matchRoute(registrationRoutes.confirmCode, request, url)) {
+    const body = await readRouteBody(registrationRoutes.confirmCode, request);
+    return routeResponse(registrationRoutes.confirmCode, await confirmRegistrationCode(body, env));
+  }
+  if (matchRoute(registrationRoutes.register, request, url)) {
+    const body = await readRouteBody(registrationRoutes.register, request);
     const result = await registerAccount(body, env);
-    return jsonResponse(result.payload, 201, {
+    return routeResponse(registrationRoutes.register, result.payload, 201, {
       'Set-Cookie': makeSessionCookie(result.sessionToken, isSecure),
     });
   }
-
   return null;
 }
 
@@ -69,49 +57,44 @@ export async function handleAuthRoutes(
   isSecure: boolean,
   portal: RequestPortalContext,
 ): Promise<Response | null> {
-  if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+  const signedOut = { 'Set-Cookie': makeLogoutCookie(isSecure) };
+
+  if (matchRoute(authRoutes.login, request, url)) {
     const result = await loginAccount(request, env, portal, () =>
-      readJsonBody(request, loginBody, AUTH_BODY_LIMIT),
+      readRouteBody(authRoutes.login, request),
     );
-    return jsonResponse(result.payload, 200, {
+    return routeResponse(authRoutes.login, result.payload, 200, {
       'Set-Cookie': makeSessionCookie(result.sessionToken, isSecure),
     });
   }
-
-  if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
-    return jsonResponse({ success: true }, 200, { 'Set-Cookie': makeLogoutCookie(isSecure) });
+  if (matchRoute(authRoutes.logout, request, url)) {
+    return routeResponse(authRoutes.logout, { success: true }, 200, signedOut);
   }
-
-  if (url.pathname === '/api/auth/logout-all' && request.method === 'POST') {
+  if (matchRoute(authRoutes.logoutAll, request, url)) {
     const result = await logoutAllSessions(request, env, portal);
-    return jsonResponse(result, 200, { 'Set-Cookie': makeLogoutCookie(isSecure) });
+    return routeResponse(authRoutes.logoutAll, result, 200, signedOut);
   }
-
-  if (url.pathname === '/api/auth/forgot-password' && request.method === 'POST') {
+  if (matchRoute(authRoutes.requestPasswordReset, request, url)) {
     const result = await requestPasswordReset(request, env, url, portal, () =>
-      readJsonBody(request, authEmailBody, AUTH_BODY_LIMIT),
+      readRouteBody(authRoutes.requestPasswordReset, request),
     );
-    return jsonResponse(result);
+    return routeResponse(authRoutes.requestPasswordReset, result);
   }
-
-  if (url.pathname === '/api/auth/reset-password' && request.method === 'POST') {
+  if (matchRoute(authRoutes.resetPassword, request, url)) {
     const result = await confirmPasswordReset(request, env, () =>
-      readJsonBody(request, passwordResetBody, AUTH_BODY_LIMIT),
+      readRouteBody(authRoutes.resetPassword, request),
     );
-    return jsonResponse(result);
+    return routeResponse(authRoutes.resetPassword, result);
   }
-
-  if (url.pathname === '/api/auth/me') {
+  if (matchRoute(authRoutes.session, request, url)) {
     const result = await inspectAuthSession(request, env, portal, {
       authorizeWorkspace,
       loadWorkspaceAccess,
     });
-    if (!result.authenticated) {
-      return jsonResponse(result, 401, { 'Set-Cookie': makeLogoutCookie(isSecure) });
-    }
-    return jsonResponse(result, 200, noStore);
+    return result.authenticated
+      ? routeResponse(authRoutes.session, result, 200, noStore)
+      : jsonResponse(result, 401, signedOut);
   }
-
   return null;
 }
 
@@ -121,10 +104,10 @@ export async function handleAdminRoutes(
   url: URL,
   portal: RequestPortalContext,
 ): Promise<Response | null> {
-  if (url.pathname === '/api/admin/overview' && request.method === 'GET') {
+  if (matchRoute(adminOverviewRoute, request, url)) {
     await requireSuperAdmin(request, env, portal);
     try {
-      return jsonResponse(await adminOverview(env.DB), 200, noStore);
+      return routeResponse(adminOverviewRoute, await adminOverview(env.DB), 200, noStore);
     } catch (err) {
       logError('API_ROUTE_FAILED', {
         error: err,
@@ -143,18 +126,4 @@ export async function handleAdminRoutes(
   }
 
   return null;
-}
-
-export async function handleAccountRoutes(
-  request: Request,
-  env: Env,
-  url: URL,
-  isSecure: boolean,
-  portal: RequestPortalContext,
-): Promise<Response | null> {
-  return (
-    (await handleRegistrationRoutes(request, env, url, isSecure, portal)) ??
-    (await handleAuthRoutes(request, env, url, isSecure, portal)) ??
-    (await handleAdminRoutes(request, env, url, portal))
-  );
 }

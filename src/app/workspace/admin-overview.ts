@@ -2,9 +2,10 @@
 import { isCrucialConfigComplete, parseTenantConfig, parseWorkspaceModules } from '../../account';
 import { parseCatalogItems } from '../../catalog';
 import { summarizeDeadLetters } from '../../channels';
+import type { AdminOverviewResponse } from './admin-overview-contract';
 import { listAdminTenantRows } from './tenant-repo';
 
-export async function adminOverview(db: D1Database) {
+export async function adminOverview(db: D1Database): Promise<AdminOverviewResponse> {
   const [rows, { recent, dlq_24h, dlq_7d }] = await Promise.all([
     listAdminTenantRows(db),
     summarizeDeadLetters(db),
