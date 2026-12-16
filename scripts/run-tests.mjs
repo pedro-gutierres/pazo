@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 // Runner unificado de testes do Pazo: descobre tests/**/*.test.ts, garante Node 24+,
-// gera os recursos do frontend e executa cada suíte em processo isolado.
+// gera os recursos do frontend, compila as suítes de uma vez e roda várias em paralelo, cada uma
+// em processo isolado. Opções: filtros pelo nome do arquivo, --verbose (todos os testes),
+// --skip-build, --watch e PAZO_TEST_JOBS=<n> (quantas suítes ao mesmo tempo).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { build } from 'esbuild';
+
+const OUT_DIR = path.join('.wrangler', 'tmp', 'tests');
+const MEMORY_PER_SUITE = 512 * 1024 * 1024;
 
 async function assertNodeRuntime() {
   const major = Number.parseInt(process.versions.node.split('.')[0] ?? '0', 10);
@@ -57,14 +63,14 @@ function buildFrontend() {
   }
 }
 
-async function runSuite(testFile) {
-  const relWithoutExt = testFile.replace(/^tests\//, '').replace(/\.ts$/, '');
-  const outfile = path.join('.wrangler', 'tmp', 'tests', `${relWithoutExt}.mjs`);
-  fs.mkdirSync(path.dirname(outfile), { recursive: true });
-
+/** Compila todas as suítes de uma vez; cada uma vira um arquivo próprio em .wrangler/tmp/tests. */
+async function bundleSuites(testFiles) {
+  fs.rmSync(OUT_DIR, { recursive: true, force: true });
   await build({
-    entryPoints: [testFile],
-    outfile,
+    entryPoints: testFiles,
+    outdir: OUT_DIR,
+    outbase: 'tests',
+    outExtension: { '.js': '.mjs' },
     bundle: true,
     packages: 'external',
     platform: 'node',
@@ -73,19 +79,64 @@ async function runSuite(testFile) {
     jsxImportSource: 'preact',
     logLevel: 'error',
   });
-
-  const startedAt = Date.now();
-  const res = spawnSync(process.execPath, ['--test', outfile], {
-    stdio: 'inherit',
-  });
-  return {
-    file: testFile,
-    ok: res.status === 0,
-    durationMs: Date.now() - startedAt,
-  };
 }
 
-async function runAll({ filters, skipBuild }) {
+function bundlePath(testFile) {
+  return path.join(OUT_DIR, testFile.replace(/^tests\//, '').replace(/\.ts$/, '.mjs'));
+}
+
+/** Uma vaga por núcleo, menos um, sem passar da memória livre. PAZO_TEST_JOBS fixa o número. */
+function poolSize() {
+  const fixed = Number.parseInt(process.env.PAZO_TEST_JOBS ?? '', 10);
+  if (fixed > 0) return fixed;
+  const byMemory = Math.floor(os.freemem() / MEMORY_PER_SUITE);
+  return Math.max(1, Math.min(os.availableParallelism() - 1, byMemory));
+}
+
+/** Roda a suíte num processo só dela e guarda a saída, para imprimir tudo junto no fim. */
+function runSuite(testFile) {
+  const startedAt = Date.now();
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ['--test-reporter=spec', bundlePath(testFile)], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: process.stdout.isTTY ? { ...process.env, FORCE_COLOR: '1' } : process.env,
+    });
+    const chunks = [];
+    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    child.stderr.on('data', (chunk) => chunks.push(chunk));
+    const finish = (exitCode, extra = '') => {
+      const output = Buffer.concat(chunks).toString('utf8') + extra;
+      const tests = Number(/tests (\d+)/.exec(output)?.[1] ?? 0);
+      resolve({
+        file: testFile,
+        // Arquivo sem nenhum teste é erro: ele passaria calado.
+        ok: exitCode === 0 && tests > 0,
+        tests,
+        output: exitCode === 0 && tests === 0 ? `${output}\nNenhum teste no arquivo.\n` : output,
+        durationMs: Date.now() - startedAt,
+      });
+    };
+    child.on('error', (err) => finish(1, `\n${err.stack}\n`));
+    child.on('close', (code) => finish(code ?? 1));
+  });
+}
+
+async function runPool(testFiles, onResult) {
+  // As maiores primeiro, para nenhuma suíte grande sobrar sozinha no fim.
+  const queue = [...testFiles].sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
+  const results = [];
+  const worker = async () => {
+    for (let file = queue.shift(); file; file = queue.shift()) {
+      const result = await runSuite(file);
+      results.push(result);
+      onResult(result);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(poolSize(), testFiles.length) }, worker));
+  return results;
+}
+
+async function runAll({ filters, skipBuild, verbose }) {
   const allTests = discoverTests(path.resolve('tests'));
   const selected =
     filters.length === 0
@@ -100,27 +151,31 @@ async function runAll({ filters, skipBuild }) {
     return false;
   }
 
+  const startedAt = Date.now();
   if (!skipBuild) buildFrontend();
-
-  const results = [];
-  for (const testFile of selected) {
-    console.log(`\n▶ ${testFile}`);
-    const result = await runSuite(testFile);
-    results.push(result);
-    if (!result.ok) {
-      console.error(`✖ Falhou: ${testFile} (${result.durationMs}ms)`);
-      break;
-    }
+  try {
+    await bundleSuites(selected);
+  } catch {
+    console.error('[Pazo Tests] Falha ao compilar as suítes (erros do esbuild acima).');
+    return false;
   }
 
-  const passed = results.filter((r) => r.ok).length;
-  const failed = results.filter((r) => !r.ok).length;
-  const totalMs = results.reduce((sum, r) => sum + r.durationMs, 0);
+  const showAll = verbose || selected.length === 1;
+  const results = await runPool(selected, (result) => {
+    const line = `${result.file} (${result.tests} testes, ${result.durationMs}ms)`;
+    if (result.ok && !showAll) console.log(`✔ ${line}`);
+    else console.log(`\n${result.ok ? '✔' : '✖'} ${line}\n${result.output}`);
+  });
+
+  const failed = results.filter((r) => !r.ok);
+  const tests = results.reduce((sum, r) => sum + r.tests, 0);
   console.log(`\n────────────────────────────────────────`);
+  if (failed.length > 0)
+    console.error(`✖ Suítes com falha:\n${failed.map((r) => `  - ${r.file}`).join('\n')}`);
   console.log(
-    `Suítes executadas: ${results.length}/${selected.length} | Aprovadas: ${passed} | Falhas: ${failed} | Tempo: ${(totalMs / 1000).toFixed(2)}s`,
+    `Suítes: ${results.length} | Testes: ${tests} | Aprovadas: ${results.length - failed.length} | Falhas: ${failed.length} | Tempo: ${((Date.now() - startedAt) / 1000).toFixed(2)}s`,
   );
-  return failed === 0 && passed === selected.length;
+  return failed.length === 0;
 }
 
 await assertNodeRuntime();
@@ -128,10 +183,11 @@ await assertNodeRuntime();
 const rawArgs = process.argv.slice(2);
 const watchMode = rawArgs.includes('--watch') || rawArgs.includes('-w');
 const skipBuild = rawArgs.includes('--skip-build');
+const verbose = rawArgs.includes('--verbose');
 const filters = rawArgs.filter((arg) => !arg.startsWith('-'));
 
 if (!watchMode) {
-  const ok = await runAll({ filters, skipBuild });
+  const ok = await runAll({ filters, skipBuild, verbose });
   process.exit(ok ? 0 : 1);
 }
 
@@ -146,7 +202,7 @@ async function triggerWatchRun() {
   }
   running = true;
   try {
-    await runAll({ filters, skipBuild });
+    await runAll({ filters, skipBuild, verbose });
   } finally {
     running = false;
     if (rerunQueued) {
@@ -161,7 +217,7 @@ console.log('\n[Pazo Tests] Modo watch ativo em src/ e tests/ (Ctrl+C para sair)
 
 for (const dir of ['src', 'tests']) {
   fs.watch(dir, { recursive: true }, (_event, filename) => {
-    if (!filename?.endsWith('.ts')) return;
+    if (!/\.tsx?$/.test(filename ?? '')) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       console.log(`\n↻ Alteração detectada em ${dir}/${filename}`);

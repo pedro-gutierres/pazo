@@ -47,11 +47,15 @@ npm run build
 # Consistência da documentação, migrações e .dev.vars.example
 npm run check:docs
 
-# Execução de todas as suítes de testes (descoberta automática de tests/**/*.test.ts)
+# Execução de todas as suítes de testes, várias em paralelo (descoberta automática de tests/**/*.test.ts)
 npm test
 
-# Filtrar suítes específicas ou rodar em modo watch
+# Filtrar suítes, listar cada teste ou fixar quantas suítes rodam ao mesmo tempo
 npm test -- whatsapp-connect
+npm test -- --verbose
+PAZO_TEST_JOBS=2 npm test
+
+# Rodar de novo a cada alteração
 npm run test:watch -- overview
 ```
 
