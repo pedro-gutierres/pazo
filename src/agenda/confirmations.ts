@@ -1,5 +1,5 @@
 import { isSupportedChannel, channelCapabilities } from '../channels';
-import { claimAgendaDelivery } from './agenda-delivery-repo';
+import { claimAgendaDelivery, linkUnassignedAppointments } from './agenda-delivery-repo';
 import { appointmentContactPhone } from './appointments-repo';
 import type { Env } from '../shared/types';
 import { resolveTenantAccessToken } from '../account';
@@ -34,6 +34,7 @@ export async function runDayBeforeConfirmations(
     day: '2-digit',
   }).format(tomorrow);
 
+  await linkUnassignedAppointments(env.DB, tomorrowDateStr, tomorrowDateStr, targetTenantId);
   const list = await listAppointmentsForDayBeforeConfirmation(
     env.DB,
     tomorrowDateStr,

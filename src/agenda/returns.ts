@@ -1,5 +1,5 @@
 import { isSupportedChannel, channelCapabilities } from '../channels';
-import { claimAgendaDelivery } from './agenda-delivery-repo';
+import { claimAgendaDelivery, linkUnassignedAppointments } from './agenda-delivery-repo';
 import { appointmentContactPhone } from './appointments-repo';
 import { resolveTenantAccessToken } from '../account';
 import {
@@ -117,6 +117,7 @@ export async function runReturnCheckins(
 ): Promise<{ sent: number; skipped: number }> {
   const today = agendaDay(now);
   await expireReturns(env.DB, today);
+  await linkUnassignedAppointments(env.DB, addDays(today, -3), addDays(today, -1));
   const ready = new Map<string, boolean>();
   let sent = 0;
   let skipped = 0;

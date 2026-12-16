@@ -636,6 +636,55 @@ test('agenda manual só vincula o número escolhido ou o único conectado com te
   );
 });
 
+test('agenda manual sem número definido usa o único WhatsApp conectado na hora do envio', async (t) => {
+  const { db, env, conv, appointment } = await clinic();
+  const sql = db.sqlite;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+    new Date(Date.now() + DAY),
+  );
+  const unlinked = (scheduledAt: string, status: string) => {
+    const id = appointment('limpeza', scheduledAt, status);
+    sql
+      .prepare('UPDATE appointments SET origin_conversation_id=NULL,origin_channel=NULL WHERE id=?')
+      .run(id);
+    return id;
+  };
+  const tomorrow = unlinked(day + ' 10:00', 'scheduled');
+  const done = unlinked('2026-12-11 09:00', 'completed');
+  const noPhone = unlinked(day + ' 12:00', 'scheduled');
+  sql.prepare('UPDATE appointments SET contact_phone=NULL WHERE id=?').run(noPhone);
+  const network = graph();
+  t.after(network.restore);
+
+  // Com dois números, o Pazo não adivinha por qual falar.
+  const second = connectWhatsAppFixture(sql, TENANT, {
+    phone: '1102',
+    waba: 'waba-2',
+    token: await encryptTenantTokenForEnv('dev-token-2', env),
+  });
+  assert.equal((await runDayBeforeConfirmations(env, always, TENANT)).sent, 0);
+
+  sql.prepare("UPDATE channel_accounts SET status='disconnected' WHERE id=?").run(second);
+  assert.equal((await runDayBeforeConfirmations(env, always, TENANT)).sent, 1);
+  assert.equal((await runReturnCheckins(env, NOW, always)).sent, 1);
+  assert.deepEqual(network.senders, ['551199004455', '551199004455']);
+  assert.equal(returnRow(db, done)?.status, 'checkin_sent');
+  await runDayBeforeConfirmations(env, always, TENANT);
+  assert.equal(network.sent.length, 2, 'A confirmação não se repete.');
+
+  // O "SIM" do cliente encontra o horário que recebeu a pergunta.
+  assert.equal(
+    await confirmUpcomingAppointmentForContact(env.DB, TENANT, '5511988887777', '551199004455'),
+    true,
+  );
+  const status = (id: number) =>
+    sql.prepare('SELECT status FROM appointments WHERE id=?').get(id)?.status;
+  assert.equal(status(tomorrow), 'confirmed');
+  assert.equal(status(noPhone), 'scheduled');
+  await recordReturnConsent(env.DB, TENANT, conv.id, true);
+  assert.equal(returnRow(db, done)?.status, 'consented');
+});
+
 test('confirmação da IA só aceita a reserva manual vinculada à conta da conversa', async (t) => {
   const { db, env, conv, professional } = await clinic();
   const sql = db.sqlite;

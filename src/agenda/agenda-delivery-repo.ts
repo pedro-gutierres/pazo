@@ -7,6 +7,29 @@ export const deliveryJoins = `JOIN tenants t ON t.id=a.tenant_id
  AND w.account_id=CASE WHEN a.origin_conversation_id IS NOT NULL THEN c.channel_account_id
  ELSE a.manual_channel_account_id END`;
 
+/**
+ * Reserva manual sem número definido (feita antes de conectar o WhatsApp, por exemplo) passa a ser do
+ * único WhatsApp conectado. Com dois ou mais, continua sem número: o Pazo não adivinha por qual falar.
+ * Grava o vínculo para a resposta do cliente chegar à mesma reserva.
+ */
+export async function linkUnassignedAppointments(
+  db: D1Database,
+  fromDay: string,
+  toDay: string,
+  tenantId?: string,
+) {
+  await db
+    .prepare(`UPDATE appointments SET origin_channel='whatsapp',manual_channel_account_id=(
+ SELECT w.account_id FROM whatsapp_accounts w WHERE w.tenant_id=appointments.tenant_id)
+ WHERE substr(scheduled_at,1,10) BETWEEN ?1 AND ?2 AND (?3 IS NULL OR tenant_id=?3)
+ AND status IN ('scheduled','completed') AND contact_phone<>''
+ AND origin_conversation_id IS NULL AND manual_channel_account_id IS NULL
+ AND COALESCE(origin_channel,'whatsapp')='whatsapp'
+ AND (SELECT count(*) FROM whatsapp_accounts w WHERE w.tenant_id=appointments.tenant_id)=1`)
+    .bind(fromDay, toDay, tenantId ?? null)
+    .run();
+}
+
 export const deliveryFields = `a.id AS appointment_key,a.scheduled_at AS appointment_time,
  w.account_id,w.generation,w.ai_version,w.phone_number_id,w.waba_id,w.access_token_enc,
  w.phone_number_id AS origin_account_id,c.external_contact_id AS origin_contact_id,
