@@ -3,6 +3,7 @@ import {
   DASHBOARD_QUERY_KEYS,
   type DashboardQuery,
   isAccountTab,
+  isBusinessCreationPath,
   isWorkspaceTab,
   readDashboardAddress,
   splitTab,
@@ -118,6 +119,11 @@ export function showAddress(tab: string, options: NavigationOptions = {}) {
         url.searchParams.append(key, value);
     href = url.pathname + url.search;
   }
+  // As perguntas de criação têm endereço próprio e ficam por cima da tela que abriu.
+  if (options.replace && isBusinessCreationPath(location.pathname)) {
+    shown = href;
+    return;
+  }
   if (href && href !== currentAddress()) {
     if (options.replace) history.replaceState(null, '', href);
     else history.pushState(null, '', href);
@@ -127,6 +133,7 @@ export function showAddress(tab: string, options: NavigationOptions = {}) {
 
 /** Atualiza o estado da tela aberta no endereço, sem navegar; `undefined` tira o parâmetro. */
 export function updateAddress(query: DashboardQuery) {
+  if (isBusinessCreationPath(location.pathname)) return;
   const params = new URLSearchParams(location.search);
   for (const [key, value] of Object.entries(query)) {
     if (value) params.set(key, value);

@@ -130,6 +130,16 @@ for (const [label, pattern, allowed] of OUTSIDE_CONTRACT)
     );
   });
 
+test('Nenhuma tela do painel usa endereço com #: só dashboard-location lê os antigos', () => {
+  const reader = path.join('src/client', 'core/dashboard-location.ts');
+  const hits = clientFiles()
+    .filter((file) => file !== reader)
+    .filter((file) =>
+      /\blocation\.hash\b|\bhashchange\b|href=\{?["'`]#/.test(fs.readFileSync(file, 'utf8')),
+    );
+  assert.deepEqual(hits, [], 'Monte o link com dashboardHref, workspacePath ou accountPath.');
+});
+
 test('Páginas públicas que mudam dados mandam o cabeçalho CSRF por conta própria', () => {
   for (const file of ['src/client/public/admin-page.ts']) {
     const code = fs.readFileSync(file, 'utf8');

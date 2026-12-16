@@ -118,6 +118,7 @@ function offerScreen(page: OfferPage, title: string): DashboardScreen {
 const loadSettings = () => import('../business/settings-page');
 /** Depois de abrir: leva ao teste como cliente quando foi ele que pediram, ou ao campo pedido. */
 const focusAttendance = ({ options, focusField }: ScreenEntry) => {
+  if (document.body.dataset.view !== 'atendimento') return;
   if (options?.section === 'simulation') void focusAttendanceSimulation();
   else focusField();
 };

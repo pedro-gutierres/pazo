@@ -18,9 +18,10 @@ async function panel(
   {
     connected = ['whatsapp'],
     canManage = true,
-  }: { connected?: string[]; canManage?: boolean } = {},
+    workspace = 'salao',
+  }: { connected?: string[]; canManage?: boolean; workspace?: string } = {},
 ) {
-  const window = await dom(inboxHtml(undefined, 'ana', 'salao'), [
+  const window = await dom(inboxHtml(undefined, 'ana', workspace), [
     'public/js/inbox/core.js',
     'public/js/inbox/chat.js',
   ]);
@@ -203,6 +204,20 @@ test('Quem só atende cai nas Conversas ao abrir uma tela de quem cuida do negó
     assert.equal(view(window), 'conversas');
     assert.equal(window.location.pathname, '/ana/salao/conversas');
     assert.equal(new URLSearchParams(window.location.search).get('item'), null);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('As perguntas de criação mantêm o endereço delas por cima da Conta', async () => {
+  const { window } = await panel('/ana/novo-negocio', { workspace: '' });
+  try {
+    assert.equal(view(window), 'overview');
+    assert.equal(address(window), '/ana/novo-negocio');
+    const creation = panelModule(window, 'creation/creation-flow');
+    creation.openBusinessCreation();
+    creation.closeBusinessCreation();
+    assert.equal(address(window), '/ana/negocios');
   } finally {
     await window.happyDOM.close();
   }
