@@ -45,6 +45,7 @@ import {
   highestKnownMsgId,
   setActiveChannel,
   setActiveChannelAccountId,
+  viewOnly,
 } from '../core/state';
 import { applyCommercialLocks } from '../onboarding/onboarding-page';
 import type { ClientConversationSummary } from '../core/client-types';
@@ -335,7 +336,7 @@ function handleSearchInput(query: string) {
   clearTimeout(contactSearchTimer);
   draw();
   const normalized = query.toLowerCase().trim();
-  if (activeChatChannel() === 'whatsapp' && normalized.length >= 2) {
+  if (!viewOnly.value && activeChatChannel() === 'whatsapp' && normalized.length >= 2) {
     const revision = channelRevision.value;
     contactSearchTimer = setTimeout(async () => {
       try {

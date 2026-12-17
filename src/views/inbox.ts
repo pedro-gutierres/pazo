@@ -1,3 +1,4 @@
+import { teamEntryTab } from '../shared/team-roles';
 import type { PlanOffer } from '../billing';
 import { PLANS } from '../billing';
 import { safeJsonForScript } from '../shared/http';
@@ -14,7 +15,7 @@ export function inboxHtml(
 ) {
   const effectivePortal: PortalContextSummary = portal ?? { kind: 'main' };
   const initialTitle =
-    effectivePortal.kind === 'team' && effectivePortal.teamRole === 'member'
+    effectivePortal.kind === 'team' && teamEntryTab(effectivePortal.teamRole) === 'conversas'
       ? 'Conversas'
       : workspaceSlug
         ? 'Início'

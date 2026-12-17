@@ -17,6 +17,8 @@ import { OrdersManualForm } from './orders-manual-form';
 export type OrdersFilter = 'active' | 'done' | 'canceled';
 
 export interface OrdersScreenState {
+  /** Só acompanha: vê os pedidos, sem mudar, cobrar nem anotar. */
+  viewOnly?: boolean;
   loading: boolean;
   error: string;
   orders: OrderRecord[];
@@ -55,14 +57,17 @@ function OrderCard({
   order,
   busy,
   canSendLink,
+  viewOnly,
   actions,
 }: {
   order: OrderRecord;
   busy: boolean;
   canSendLink: boolean;
+  viewOnly?: boolean;
   actions: OrdersScreenActions;
 }) {
   const sendLink =
+    !viewOnly &&
     canSendLink &&
     order.payment_status === 'pending' &&
     order.status !== 'done' &&
@@ -185,23 +190,25 @@ function OrderCard({
               ))}
             </ul>
           )}
-          <div class="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              data-confirm-order-payment={order.proof.charge_id}
-              disabled={busy}
-              onClick={() => actions.onConfirmPayment(order.proof!.charge_id, true)}
-            >
-              Confirmar pagamento
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => actions.onConfirmPayment(order.proof!.charge_id, false)}
-            >
-              Não recebi
-            </Button>
-          </div>
+          {!viewOnly && (
+            <div class="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                data-confirm-order-payment={order.proof.charge_id}
+                disabled={busy}
+                onClick={() => actions.onConfirmPayment(order.proof!.charge_id, true)}
+              >
+                Confirmar pagamento
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => actions.onConfirmPayment(order.proof!.charge_id, false)}
+              >
+                Não recebi
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -216,7 +223,7 @@ function OrderCard({
       )}
 
       <div class="mt-auto flex flex-wrap items-center gap-2 pt-1">
-        {nextStatus && nextLabel && (
+        {!viewOnly && nextStatus && nextLabel && (
           <Button
             variant="primary"
             class="min-h-[44px] flex-1 text-sm"
@@ -246,7 +253,7 @@ function OrderCard({
         >
           <PazoIcon name="printer" class="h-4 w-4" />
         </Button>
-        {order.status !== 'done' && order.status !== 'canceled' && (
+        {!viewOnly && order.status !== 'done' && order.status !== 'canceled' && (
           <Button
             variant="ghost"
             class="min-h-[44px] text-pz-danger"
@@ -326,13 +333,15 @@ export function OrdersScreen({
           <Button id="btnRefreshOrders" variant="secondary" onClick={actions.onRefresh}>
             Atualizar
           </Button>
-          <Button
-            id="btnNewManualOrder"
-            variant="primary"
-            onClick={() => setShowNewForm((prev) => !prev)}
-          >
-            Novo pedido
-          </Button>
+          {!state.viewOnly && (
+            <Button
+              id="btnNewManualOrder"
+              variant="primary"
+              onClick={() => setShowNewForm((prev) => !prev)}
+            >
+              Novo pedido
+            </Button>
+          )}
         </div>
       </div>
 
@@ -356,6 +365,8 @@ export function OrdersScreen({
 
       {state.loading && state.orders.length === 0 ? (
         <p class="m-0 py-10 text-center text-sm text-pz-muted">Carregando pedidos…</p>
+      ) : state.orders.length === 0 && state.viewOnly ? (
+        <EmptyState title="Nenhum pedido ainda" />
       ) : state.orders.length === 0 ? (
         <EmptyState
           title="Os pedidos que a IA fechar aparecem aqui"
@@ -394,6 +405,7 @@ export function OrdersScreen({
                     order={order}
                     busy={state.busyOrderId === order.id}
                     canSendLink={state.canSendPaymentLink}
+                    viewOnly={state.viewOnly}
                     actions={actions}
                   />
                 ))}
@@ -431,6 +443,7 @@ export function OrdersScreen({
                       order={order}
                       busy={state.busyOrderId === order.id}
                       canSendLink={state.canSendPaymentLink}
+                      viewOnly={state.viewOnly}
                       actions={actions}
                     />
                   ))
@@ -454,6 +467,7 @@ export function OrdersScreen({
                 order={order}
                 busy={state.busyOrderId === order.id}
                 canSendLink={false}
+                viewOnly={state.viewOnly}
                 actions={actions}
               />
             ))

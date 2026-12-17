@@ -34,6 +34,18 @@ export async function requireWorkspaceManager(
   return context;
 }
 
+/** O Início é de quem cuida do negócio e de quem só acompanha; quem atende entra em Conversas. */
+export async function requireHomeAccess(
+  request: Request,
+  env: Env,
+  portal?: RequestPortalContext,
+): Promise<WorkspaceRouteContext> {
+  const context = await requireWorkspaceAuth(request, env, portal);
+  if (!context.canManageWorkspace && context.workspaceRole !== 'viewer')
+    throw new AppError(403, 'FORBIDDEN', 'Acesso exclusivo à administração do negócio.');
+  return context;
+}
+
 export async function requireBillingOwner(
   request: Request,
   env: Env,

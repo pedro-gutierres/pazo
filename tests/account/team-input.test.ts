@@ -131,7 +131,7 @@ test('Equipe mantém as regras de papel, negócios, nome e aceite de convite', a
 
   const before = totalChanges();
   for (const [body, error] of [
-    [{ role: 'chefe' }, 'Papel inválido. Escolha Atendente ou Gestor.'],
+    [{ role: 'chefe' }, 'Escolha o que a pessoa faz.'],
     [
       { role: 'admin', all_workspaces: false, workspace_ids: [' ', ''] },
       'Selecione pelo menos um negócio ou marque "Todos os negócios".',

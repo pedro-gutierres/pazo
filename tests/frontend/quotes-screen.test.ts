@@ -267,3 +267,33 @@ test('Orçamentos: aviso para copiar quando não chegou, lista parcial e tela va
     dom.cleanup();
   }
 });
+
+test('Quem só acompanha vê os orçamentos, sem dar preço nem responder pelo cliente', () => {
+  const { document, cleanup } = preactDom();
+  try {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const option = { id: 'o1', label: 'Tatuagem', price_cents: 90000 };
+    render(
+      h(QuotesScreen, {
+        state: state({
+          viewOnly: true,
+          quotes: [
+            sampleQuote(),
+            sampleQuote({ id: 'q-2', status: 'sent', options: [option] as any }),
+            sampleQuote({ id: 'q-3', status: 'approved', options: [option] as any }),
+          ],
+          total: 3,
+        }),
+        actions: actions(),
+      }),
+      root,
+    );
+    assert.match(root.textContent!, /Marina Souza/);
+    assert.equal(root.querySelector('form, input, textarea'), null);
+    assert.equal(root.querySelector('[data-approve-quote], [data-complete-quote]'), null);
+    assert.doesNotMatch(root.textContent!, /Mudar valor|Serviço feito|Cliente aprovou/);
+  } finally {
+    cleanup();
+  }
+});

@@ -197,3 +197,39 @@ test('Tela de Pedidos vazia ensina o próximo passo e impressão gera comanda co
     cleanup();
   }
 });
+
+test('Quem só acompanha vê os pedidos, mas não muda nem cobra', () => {
+  const { document, cleanup } = preactDom();
+  try {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const draw = (orders: OrderRecord[]) =>
+      render(
+        h(OrdersScreen, {
+          state: {
+            viewOnly: true,
+            loading: false,
+            error: '',
+            orders,
+            zones: [],
+            filter: 'active',
+            soundEnabled: true,
+            busyOrderId: null,
+            creating: false,
+          },
+          actions: noopActions({ onSendPaymentLink: () => {} } as Partial<OrdersScreenActions>),
+        }),
+        root,
+      );
+    draw([sampleOrder()]);
+    assert.match(root.textContent!, /Ana Souza/);
+    assert.equal(root.querySelector('#btnNewManualOrder'), null);
+    assert.equal(root.querySelector('[data-confirm-order-payment]'), null);
+    assert.doesNotMatch(root.textContent!, /Não recebi|Cancelar|Mandar link/);
+    draw([]);
+    assert.match(root.textContent!, /Nenhum pedido ainda/);
+    assert.doesNotMatch(root.textContent!, /Testar|Cadastrar/);
+  } finally {
+    cleanup();
+  }
+});

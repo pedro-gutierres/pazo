@@ -1,3 +1,4 @@
+import { teamEntryTab } from '../../shared/team-roles';
 import { effect } from '@preact/signals';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
@@ -51,6 +52,7 @@ import {
   currentAccess,
   sidebarPage,
   usesBusinessAttendance,
+  viewOnly,
 } from './state';
 import { confirmPendingEdits, hasPendingEdits, pendingEditPrompt } from './pending-edits';
 import { stopPolling } from './polling';
@@ -143,7 +145,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
   inicio: {
     title: 'Início',
     view: 'viewHome',
-    managerOnly: true,
+    permitted: seesHome,
     loadModule: () => import('../home/home-page'),
   },
   conversas: {
@@ -301,8 +303,12 @@ const conversationChannel =
 export function isTeamPortal() {
   return dashboardContext?.portal?.kind === 'team';
 }
-export function isTeamMember() {
-  return isTeamPortal() && dashboardContext?.portal?.teamRole === 'member';
+/** Entrada de quem não tem Meus negócios (atende ou só acompanha); `null` para os outros. */
+export function teamEntry() {
+  return isTeamPortal() ? teamEntryTab(dashboardContext?.portal?.teamRole) : null;
+}
+function seesHome() {
+  return currentUser.value?.canManageWorkspace === true || viewOnly.value;
 }
 
 function accountTabAllowed(tab: string) {
@@ -322,9 +328,7 @@ conversationChannel?.addEventListener('change', () => {
 /** Abre a tela que o endereço pede; sem uma tela válida nele, a entrada de quem chega. */
 export function openRequestedScreen() {
   const { tab, options } = requestedLocation();
-  const fallback = isWorkspaceSelected()
-    ? defaultWorkspaceTab(currentUser.value?.canManageWorkspace === true)
-    : 'overview';
+  const fallback = isWorkspaceSelected() ? defaultWorkspaceTab(seesHome()) : 'overview';
   return selectNavigationTab(tab ?? fallback, { ...options, replace: true });
 }
 
@@ -344,8 +348,9 @@ export function selectNavigationTab(requestedTab: string, options: NavigationOpt
     const hasWorkspace = isWorkspaceSelected();
     let { page: tabId, channel } = splitTab(requestedTab);
     channel ??= options.returnChannel;
-    // Quem só atende não tem Meus negócios, mas cuida do próprio nome e senha.
-    if (isAccountTab(tabId) && tabId !== 'account' && isTeamMember()) tabId = 'conversas';
+    // Quem atende ou só acompanha não tem Meus negócios, mas cuida do próprio nome e senha.
+    const entry = teamEntry();
+    if (isAccountTab(tabId) && tabId !== 'account' && entry) tabId = entry;
     if (!hasWorkspace && !accountTabAllowed(tabId)) tabId = 'overview';
     if (hasWorkspace && isAccountTab(tabId)) {
       const accountTab = tabId;
@@ -381,7 +386,7 @@ export function selectNavigationTab(requestedTab: string, options: NavigationOpt
       (hasWorkspace && requested.managerOnly && !canManage) ||
       (hasWorkspace && requested.requiredAddon && !hasActiveAddon(requested.requiredAddon))
     ) {
-      tabId = canManage && hasWorkspace ? 'inicio' : 'conversas';
+      tabId = hasWorkspace ? defaultWorkspaceTab(seesHome()) : 'conversas';
       options = { replace: options.replace };
     }
     channel = screenChannel(tabId, channel);

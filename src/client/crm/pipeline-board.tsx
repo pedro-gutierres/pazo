@@ -5,6 +5,7 @@ import { type Card, money, purchaseHistory, type Stage } from './crm-shared';
 export type PipelineTotals = { stage_id: string; count: number; value_cents: number }[];
 
 export type PipelineBoardState = {
+  viewOnly?: boolean;
   mode: 'kanban' | 'list';
   stages: Stage[];
   cards: Card[];
@@ -96,11 +97,11 @@ function OpportunityCard({
   return (
     <article
       data-crm-card={card.id}
-      draggable={state.mode === 'kanban'}
+      draggable={state.mode === 'kanban' && !state.viewOnly}
       onDragStart={(event) => event.dataTransfer?.setData('text/plain', card.id!)}
       class={cx(
         'flex min-w-0 flex-col gap-2.5 rounded-xl border border-pz-line bg-pz-panel p-3.5 transition-colors hover:border-pz-control',
-        state.mode === 'kanban' && 'cursor-grab active:cursor-grabbing',
+        state.mode === 'kanban' && !state.viewOnly && 'cursor-grab active:cursor-grabbing',
       )}
     >
       <div class="flex items-start justify-between gap-2">
@@ -138,13 +139,15 @@ function OpportunityCard({
         </div>
       )}
       <div class="flex flex-wrap gap-2 border-t border-pz-line pt-2.5">
-        <Button
-          variant="secondary"
-          class="min-h-8 px-3 text-[13px]"
-          onClick={() => actions.onEdit(card)}
-        >
-          Editar
-        </Button>
+        {!state.viewOnly && (
+          <Button
+            variant="secondary"
+            class="min-h-8 px-3 text-[13px]"
+            onClick={() => actions.onEdit(card)}
+          >
+            Editar
+          </Button>
+        )}
         {channel && (
           <Button
             variant="ghost"
@@ -179,7 +182,7 @@ function Column({
         event.preventDefault();
         const id = event.dataTransfer?.getData('text/plain');
         const card = state.cards.find((item) => item.id === id);
-        if (card && card.stage_id !== stage.id) actions.onEdit(card, stage.id);
+        if (!state.viewOnly && card && card.stage_id !== stage.id) actions.onEdit(card, stage.id);
       }}
       class="flex min-w-0 flex-col gap-2.5 rounded-xl bg-pz-soft p-2.5"
     >

@@ -213,7 +213,7 @@ export function DailySchedule({
                 type="button"
                 data-agenda-action="details"
                 data-app-id={item.id}
-                title="Ver mais informações e editar"
+                title="Ver mais informações"
                 onClick={() => actions?.onDetails?.(item.id)}
                 class={cx(small, 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
               >
@@ -232,31 +232,33 @@ export function DailySchedule({
                   {item.channel === 'instagram' ? 'Instagram' : 'WhatsApp'}
                 </button>
               )}
-              <button
-                type="button"
-                data-agenda-action="delete"
-                data-app-id={item.id}
-                title="Excluir agendamento"
-                aria-label="Excluir agendamento"
-                onClick={() => actions?.onDelete?.(item.id)}
-                class={cx(
-                  small,
-                  'border-transparent px-2 text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger',
-                )}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  class="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+              {actions?.onDelete && (
+                <button
+                  type="button"
+                  data-agenda-action="delete"
+                  data-app-id={item.id}
+                  title="Excluir agendamento"
+                  aria-label="Excluir agendamento"
+                  onClick={() => actions.onDelete?.(item.id)}
+                  class={cx(
+                    small,
+                    'border-transparent px-2 text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger',
+                  )}
                 >
-                  <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.2a1.5 1.5 0 001.5 1.3h6.4a1.5 1.5 0 001.5-1.3L17.5 7M10 11v6M14 11v6" />
-                </svg>
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    class="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.2a1.5 1.5 0 001.5 1.3h6.4a1.5 1.5 0 001.5-1.3L17.5 7M10 11v6M14 11v6" />
+                  </svg>
+                </button>
+              )}
             </div>
           </article>
         );
@@ -310,7 +312,7 @@ export function AppointmentRows({
               onClick={() => onDetails?.(item.id)}
               class={cx(small, 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft')}
             >
-              Ver mais / Editar
+              Ver mais
             </button>
           </td>
         </tr>

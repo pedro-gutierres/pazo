@@ -1,3 +1,4 @@
+import { isTeamRole, TEAM_ROLE_LABELS } from '../shared/team-roles';
 import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
 import { type UserRecord, getUserByEmail } from './users-repo';
 import {
@@ -6,7 +7,7 @@ import {
   validateWorkspaceScope,
   listOwnerWorkspaces,
 } from './team-repo';
-import { parseWorkspaceIdArray, TeamError, teamRoleLabel } from './team-common';
+import { parseWorkspaceIdArray, TeamError } from './team-common';
 import {
   buildWorkspaceAccessSummary,
   type TeamInviteAcceptInput,
@@ -58,9 +59,9 @@ export async function createTeamInvite(
     throw new TeamError('Esse e-mail já é o seu.', 400);
   }
 
-  const role: TeamRole | null = body.role === 'admin' || body.role === 'member' ? body.role : null;
+  const role = isTeamRole(body.role) ? body.role : null;
   if (!role) {
-    throw new TeamError('Escolha se a pessoa é Atendente ou Gestor.', 400);
+    throw new TeamError('Escolha o que a pessoa faz.', 400);
   }
 
   const scope = await validateWorkspaceScope(db, owner.id, body.all_workspaces, body.workspace_ids);
@@ -134,7 +135,7 @@ export async function createTeamInvite(
     inviteeName: name,
     teamName: team.name,
     inviterName: owner.name || owner.email,
-    roleLabel: teamRoleLabel(role),
+    roleLabel: TEAM_ROLE_LABELS[role],
     inviteUrl,
     portalUrl,
   });
@@ -200,7 +201,7 @@ export async function resendTeamInvite(
     inviteeName: invite.name,
     teamName: team.name,
     inviterName: owner.name || owner.email,
-    roleLabel: teamRoleLabel(invite.role),
+    roleLabel: TEAM_ROLE_LABELS[invite.role],
     inviteUrl,
     portalUrl,
   });
@@ -301,7 +302,7 @@ export async function inspectTeamInvite(
       name: invite.name,
       email: invite.email,
       role: invite.role,
-      roleLabel: teamRoleLabel(invite.role),
+      roleLabel: TEAM_ROLE_LABELS[invite.role],
       all_workspaces: invite.all_workspaces === 1,
       workspaces: authorizedWorkspaces,
       expires_at: invite.expires_at,

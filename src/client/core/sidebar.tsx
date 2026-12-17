@@ -1,3 +1,4 @@
+import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { Fragment } from 'preact';
@@ -12,7 +13,7 @@ import {
   toggleSidebarCollapse,
   toggleVerticalMenu,
 } from './navigation';
-import { isTeamMember, openMenuTab } from './router';
+import { openMenuTab, teamEntry } from './router';
 import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
 import { stopPolling } from './polling';
 import { dashboardContext } from './context';
@@ -28,6 +29,7 @@ import {
   sidebarPage,
   sidebarVisibility,
   sidebarWorkspaceOpen,
+  viewOnly,
 } from './state';
 import {
   availableWorkspaces,
@@ -45,7 +47,8 @@ type SidebarProps = {
   title: string;
   currentTab: string;
   hiddenTabs: ReadonlySet<string>;
-  teamMember: boolean;
+  /** Tela de entrada de quem não tem Meus negócios. */
+  teamEntry: 'inicio' | 'conversas' | null;
   userSlug: string | undefined;
   collapsed: boolean;
   mobileOpen: boolean;
@@ -157,13 +160,13 @@ function Sidebar(props: SidebarProps) {
         <span class="pz-nav-hover" aria-hidden="true" ref={indicator} />
         <a
           class="pz-brand"
-          href={props.teamMember ? dashboardHref('conversas') : accountPath(props.userSlug)}
-          data-nav-brand-tab={props.teamMember ? 'conversas' : undefined}
-          aria-label={props.teamMember ? 'Pazo, Conversas' : 'Pazo, Meus negócios'}
+          href={props.teamEntry ? dashboardHref(props.teamEntry) : accountPath(props.userSlug)}
+          data-nav-brand-tab={props.teamEntry ?? undefined}
+          aria-label={`Pazo, ${props.teamEntry ? TEAM_ENTRY_LABELS[props.teamEntry] : 'Meus negócios'}`}
           onClick={(event) => {
-            if (props.teamMember) {
+            if (props.teamEntry) {
               event.preventDefault();
-              props.onTab('conversas');
+              props.onTab(props.teamEntry);
               return;
             }
             if (hasPendingEdits({ leavingWorkspace: true })) {
@@ -175,7 +178,7 @@ function Sidebar(props: SidebarProps) {
           <span class="pz-brand-mark" aria-hidden="true" />
           <span class="pz-brand-name">pazo</span>
         </a>
-        {!props.teamMember && (
+        {!props.teamEntry && (
           <a
             id="sidebarBackToBusinesses"
             class="pz-nav-item"
@@ -262,7 +265,7 @@ export function mountSidebar() {
       mountScreen(root, null);
       return;
     }
-    const teamMember = isTeamMember();
+    const entry = teamEntry();
     const visibility = sidebarVisibility.value;
     const page = sidebarPage.value;
     const access = currentAccess.value;
@@ -273,6 +276,7 @@ export function mountSidebar() {
       addons: access?.addons,
       modules: access?.modules,
       canManage,
+      viewOnly: viewOnly.value,
     });
     mountScreen(
       root,
@@ -291,10 +295,10 @@ export function mountSidebar() {
           close: closeWorkspaceDropdown,
         }}
         zones={zones}
-        title={page?.title || (teamMember ? 'Conversas' : 'Início')}
+        title={page?.title || TEAM_ENTRY_LABELS[entry ?? 'inicio']}
         currentTab={page?.tab || ''}
         hiddenTabs={visibility?.hiddenTabs || new Set()}
-        teamMember={teamMember}
+        teamEntry={entry}
         userSlug={dashboardContext?.userSlug || currentUser.value?.slug}
         collapsed={sidebarCollapsed.value}
         mobileOpen={sidebarMobileOpen.value}

@@ -106,6 +106,10 @@ Nos agendamentos já vinculados, a conversa ou a conta selecionada define o cana
 
 O arquivo não tem `BEGIN` nem `COMMIT`, porque o D1 recusa transações escritas no SQL: ele mesmo roda o arquivo numa transação e a desfaz no primeiro erro ([importação no D1](https://developers.cloudflare.com/d1/best-practices/import-export-data/)). Por isso a colisão usa `INSERT` simples, sem `OR ROLLBACK`. O ensaio acima e `tests/operations/d1-schema.test.ts` repetem esse comportamento em volta do arquivo. Mantenha `foreign_keys` ligado durante a migração; o `PRAGMA defer_foreign_keys` do início adia a conferência das chaves para o fim da transação.
 
+### Acesso de Cliente (pré-lançamento)
+
+[`prelaunch-viewer-role.sql`](../../scripts/migrations/prelaunch-viewer-role.sql) aceita o acesso `viewer` em `team_members` e `team_invites`. Aplique depois do script de canais, uma única vez e antes de publicar, com backup e ensaio numa cópia. As pessoas, os negócios liberados e os convites são preservados, como confere `tests/operations/d1-schema.test.ts`.
+
 ---
 
 ## Fluxo Remoto

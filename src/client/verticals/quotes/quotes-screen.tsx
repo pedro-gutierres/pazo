@@ -1,6 +1,5 @@
-import type { QuoteRecord } from '../../../shared/quotes-contract';
+import type { QuoteDelivery, QuoteRecord } from '../../../shared/quotes-contract';
 import { Button, cx, EmptyState, PartialListNote } from '../../components';
-import type { QuoteDelivery } from '../../../shared/quotes-contract';
 import { QuoteCard, type QuoteCardActions } from './quotes-card';
 
 export type QuotesFilter = 'active' | 'done' | 'declined';
@@ -13,6 +12,8 @@ export interface QuoteCopyNotice {
 }
 
 export interface QuotesScreenState {
+  /** Só acompanha: vê os orçamentos, sem dar preço nem mudar nada. */
+  viewOnly?: boolean;
   loading: boolean;
   error: string;
   quotes: QuoteRecord[];
@@ -94,6 +95,7 @@ export function QuotesScreen({
       key={quote.id}
       quote={quote}
       busy={state.busyQuoteId === quote.id}
+      viewOnly={state.viewOnly}
       actions={actions}
     />
   );
@@ -148,6 +150,8 @@ export function QuotesScreen({
 
       {state.loading && state.quotes.length === 0 ? (
         <p class="m-0 py-10 text-center text-sm text-pz-muted">Carregando orçamentos…</p>
+      ) : state.quotes.length === 0 && state.viewOnly ? (
+        <EmptyState title="Nenhum orçamento ainda" />
       ) : state.quotes.length === 0 ? (
         <EmptyState
           title="Os pedidos de orçamento aparecem aqui"

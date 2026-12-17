@@ -11,6 +11,7 @@ import { ConversationList } from '../../src/client/chat/conversation-list-view';
 import { MessageLog, type MessageLogState } from '../../src/client/chat/message-log';
 import { buildMessageLogItems } from '../../src/client/chat/messages';
 import { preactDom } from '../helpers/preact-dom';
+import { isVisible } from '../helpers/visibility';
 
 function recorder<T extends object>() {
   const calls: unknown[][] = [];
@@ -326,6 +327,23 @@ test('ChatScreen renderiza canais, busca, envio, detalhes e janela móvel a part
     assert.equal(dom.container.querySelector('#chatTrackingHome #chatTrackingCard'), null);
     assert.equal(dom.container.querySelector<HTMLInputElement>('#messageInput')!.disabled, true);
     assert.match(dom.container.querySelector('#chatAttachmentStatus')!.textContent!, /foto\.jpg/);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Quem só acompanha lê a conversa sem responder nem mexer na IA', () => {
+  const dom = preactDom();
+  const { actions } = recorder<ChatScreenActions>();
+  try {
+    render(
+      h(ChatScreen, { state: { ...sampleChatState(), viewOnly: true }, actions }),
+      dom.container,
+    );
+    assert.equal(dom.container.querySelector('#activeContactName')?.textContent, 'Ana Souza');
+    assert.equal(dom.container.querySelector('#chatSendForm'), null);
+    assert.equal(isVisible(dom.container.querySelector('#toggleAiBtn') as any), false);
+    assert.doesNotMatch(dom.container.textContent!, /Enviando por/);
   } finally {
     dom.cleanup();
   }

@@ -72,20 +72,23 @@ export function buildWorkspaceAccessSummary(
 ): string[] {
   const preset = workspace.preset_id;
   const addons = new Set<GrowthAddonId>(workspace.addons ?? []);
-  const items: string[] = ['Responder conversas'];
+  const sees = role === 'viewer';
+  const items: string[] = sees
+    ? ['Ver os números do dia', 'Ver conversas']
+    : ['Responder conversas'];
   if (preset === 'orders_menu' || preset === 'orders_retail') {
-    items.push('Atualizar pedidos');
+    items.push(sees ? 'Ver pedidos' : 'Atualizar pedidos');
   } else if (preset === 'quotes_services') {
-    items.push('Responder orçamentos');
+    items.push(sees ? 'Ver orçamentos' : 'Responder orçamentos');
   } else if (
     preset === 'agenda_services' ||
     preset === 'agenda_services_products' ||
     preset === 'consultive_leads'
   ) {
-    items.push('Gerenciar horários');
+    items.push(sees ? 'Ver horários' : 'Gerenciar horários');
   }
   if (preset === 'consultive_leads' || addons.has('crm')) {
-    items.push('Acompanhar funil');
+    items.push(sees ? 'Ver funil' : 'Acompanhar funil');
   }
   if (role === 'admin') {
     items.push('Configurar ofertas, atendimento, conexões e equipe do negócio');

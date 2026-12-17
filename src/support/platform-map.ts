@@ -24,7 +24,8 @@ export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['inicio'],
     name: 'Início',
-    where: 'menu lateral > Início (primeiro item dentro do negócio; só para quem cuida do negócio)',
+    where:
+      'menu lateral > Início (primeiro item dentro do negócio; para quem cuida do negócio e, só com os números do dia, para quem entra como cliente)',
     purpose:
       'antes de a IA atender, mostra os 3 ou 4 passos que faltam para este tipo de negócio (por exemplo: horários, serviços, testar como cliente, conectar e ligar a IA), cada um com um botão que leva direto à tela certa. Depois que a IA atende, mostra o que espera o dono agora (Pix para conferir, conversa esperando alguém, canal desconectado, orçamento enviado sem resposta) e os números do dia, com atalhos para as telas do dia a dia.',
     tasks:
@@ -35,7 +36,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Pessoas e acessos',
     where: 'nome da pessoa, no alto da tela > Pessoas e acessos (só para quem criou a conta)',
     purpose:
-      'convidar pessoas para entrar no Pazo, como atendente ou gestor, e escolher os negócios de cada uma. O endereço por onde a equipe entra é criado no primeiro convite e pode ser trocado ali. Para entregar um negócio a um cliente, o cliente cria a conta e convida você: assim a cobrança fica com ele. Quem atende dentro de um negócio, com horários e serviços, fica em Equipe, no menu do negócio.',
+      'convidar pessoas para entrar no Pazo, como cliente (só acompanha os números do dia, as conversas e o dia a dia do negócio, sem responder nem mudar nada), atendente ou gestor, e escolher os negócios de cada uma. O endereço por onde a equipe entra é criado no primeiro convite e pode ser trocado ali. Quem cuida do negócio de um cliente cria o negócio na própria conta e convida a pessoa como cliente. Quem atende dentro de um negócio, com horários e serviços, fica em Equipe, no menu do negócio.',
   },
   {
     tabs: ['conversas'],

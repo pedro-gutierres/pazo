@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import type { ProfessionalsListResponse } from '../../agenda/agenda-contract';
 import type { ProfessionalRecord } from '../../shared/types';
 import type { ClientAppointment } from '../core/client-types';
+import { viewOnly } from '../core/state';
 import type { AgendaItem, AgendaProfessional } from './agenda-views';
 
 export type AgendaService = NonNullable<ProfessionalsListResponse['services']>[number];
@@ -141,8 +142,10 @@ export function buildAgendaItem(
     notes: String(a.notes || ''),
     createdBy: a.created_by_name || 'Não informado',
     professional: professionalOf(a, professionalList, solo),
+    // Sem conversa aberta, só quem atende pode começar uma.
     channel:
-      a.origin_channel === 'instagram' || a.origin_channel === 'whatsapp'
+      (a.origin_conversation_id || !viewOnly.value) &&
+      (a.origin_channel === 'instagram' || a.origin_channel === 'whatsapp')
         ? a.origin_channel
         : undefined,
   };

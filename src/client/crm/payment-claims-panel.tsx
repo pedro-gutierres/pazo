@@ -1,10 +1,9 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { sidebarPendingPayments } from '../core/state';
+import { currentAccess, currentUser, sidebarPendingPayments, viewOnly } from '../core/state';
 import { paymentRoutes, type InformedCharge } from '../../payments/charges-contract';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
 import { resolveCharge } from '../payments/payment-charges';
-import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, PartialListNote } from '../components';
@@ -105,7 +104,7 @@ export function PaymentClaimsPanel({
           Pagamentos informados <span class="tabular-nums text-pz-muted">({total})</span>
         </h2>
         <p class="m-0 text-[13px] text-pz-muted">
-          Confira se o dinheiro entrou. Ao confirmar, o Pazo registra a venda e leva o lead para
+          Confira se o dinheiro entrou. Ao confirmar, o Pazo registra a venda e leva o contato para
           Fechado.
         </p>
         <PartialListNote
@@ -155,7 +154,7 @@ async function resolve(claim: InformedCharge, confirm: boolean, value?: number) 
 /** Busca os pagamentos informados do negócio aberto; sem `force`, só uma vez por negócio. */
 export async function refreshPaymentClaims(force = false) {
   const tenantId = currentUser.value?.tenantId;
-  const enabled = Boolean(tenantId && currentAccess.value);
+  const enabled = Boolean(tenantId && currentAccess.value && !viewOnly.value);
   if (!enabled) {
     claims = [];
     total = 0;

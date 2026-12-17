@@ -64,6 +64,10 @@ export async function requireSession(
     throw new AppError(400, 'NO_WORKSPACE', 'Nenhum negócio selecionado.');
   }
   const context = await authorizeWorkspace(env.DB, identifier, account.user.id, account.portal);
+  // Quem só acompanha nunca grava nada do negócio, seja qual for a rota.
+  if (context.workspaceRole === 'viewer' && !['GET', 'HEAD'].includes(request.method)) {
+    throw new AppError(403, 'VIEW_ONLY', 'Seu acesso é só para acompanhar este negócio.');
+  }
   return { ...account, ...context, session: { ...account.session, tenantId: context.tenant.id } };
 }
 

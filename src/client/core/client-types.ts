@@ -8,6 +8,7 @@ import type {
   TeamInviteSummary,
   TeamMemberSummary,
   WhatsAppConnectionStatus,
+  WorkspaceRole,
   WorkspaceSummary,
 } from '../../shared/types';
 
@@ -31,7 +32,7 @@ export interface ClientCurrentUser {
   role?: string;
   canManageWorkspace?: boolean;
   canManageBilling?: boolean;
-  workspaceRole?: 'owner' | 'admin' | 'member' | null;
+  workspaceRole?: WorkspaceRole | null;
   isOwner?: boolean;
 }
 

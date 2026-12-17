@@ -1,5 +1,6 @@
 // Início do negócio: jornada até a IA atender e, depois, o resumo do dia. Junta Agenda, catálogo,
 // Pedidos, Orçamentos, canais e atendimento, por isso mora na camada de composição.
+
 import {
   BUSINESS_PRESETS,
   catalogItemPage,
@@ -179,11 +180,13 @@ export async function loadWorkspaceHome(
     // Só quem cuida do negócio responde ao que a IA pergunta ao dono.
     canManage ? listOpenOwnerQuestions(db, tenant.id) : [],
   ]);
-  const journey = await Promise.all(
-    recipe.homeJourney.map((id) =>
-      journeyStep(db, id, tenant, presetId, access, Number(facts.tested) === 1),
-    ),
-  );
+  const journey = canManage
+    ? await Promise.all(
+        recipe.homeJourney.map((id) =>
+          journeyStep(db, id, tenant, presetId, access, Number(facts.tested) === 1),
+        ),
+      )
+    : [];
 
   const pending: HomePending[] = [];
   const add = (id: HomePending['id'], count: number | null | undefined, tab: string) => {
@@ -232,16 +235,29 @@ export async function loadWorkspaceHome(
     Object.values(access.channels).some((channel) => channel.connected && channel.ready);
   const pack = resolveNichePack(presetId, tenant.niche_template ?? null);
   const suggestedOffers = unadoptedSuggestedOffers(pack, tenant.catalog);
+  const numbers = pack.homeNumbers.map((id) => ({ id, value: Number(values[id] ?? 0) }));
+  // Quem só acompanha recebe os números; passos, pendências e ajustes são de quem cuida.
+  if (!canManage)
+    return {
+      preset_id: presetId,
+      niche_template: tenant.niche_template ?? null,
+      live: access.can_operate,
+      journey: [],
+      pending: [],
+      numbers,
+      can_rebuild: false,
+      growth: [],
+      product_requests: 0,
+      owner_questions: [],
+      quick_actions: [],
+    };
   return {
     preset_id: presetId,
     niche_template: tenant.niche_template ?? null,
     live: access.can_operate,
     journey,
     pending,
-    numbers: pack.homeNumbers.map((id) => ({
-      id,
-      value: Number(values[id] ?? 0),
-    })),
+    numbers,
     can_rebuild: owner && Number(facts.still_empty) === 1,
     growth: owner ? [...recipe.growsTo] : [],
     product_requests: recipe.growsTo.length ? Number(facts.product_requests) : 0,

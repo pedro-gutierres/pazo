@@ -45,6 +45,8 @@ export type ChatAiUiState = {
 };
 
 export type ChatScreenState = {
+  /** Só acompanha: lê as conversas, sem responder, pausar a IA nem mexer no follow-up. */
+  viewOnly?: boolean;
   channel: SupportedChannel;
   channelReset: boolean;
   accountFilter?: { selected: number | null; options: Array<{ id: number; label: string }> };
@@ -266,7 +268,8 @@ export function ChatScreen({
                 {headerPhone}
                 {state.active?.accountLabel && (
                   <span data-chat-active-account class="ml-2 font-medium text-pz-ink">
-                    · Enviando por {state.active.accountLabel}
+                    · {state.viewOnly ? '' : 'Enviando por '}
+                    {state.active.accountLabel}
                   </span>
                 )}
               </p>
@@ -287,7 +290,8 @@ export function ChatScreen({
             <button
               id="toggleAiBtn"
               type="button"
-              class={state.ai.toggleClass}
+              hidden={state.viewOnly}
+              class={state.viewOnly ? 'hidden' : state.ai.toggleClass}
               disabled={!state.active}
               onClick={actions.onToggleAi}
             >
@@ -369,17 +373,19 @@ export function ChatScreen({
           />
         </div>
 
-        <ChatComposer
-          hasActive={Boolean(state.active)}
-          instagram={instagram}
-          composerAvailable={state.composerAvailable}
-          sending={state.sending}
-          draft={state.draft}
-          attachmentName={state.attachmentName}
-          onDraft={actions.onDraft}
-          onAttachment={actions.onAttachment}
-          onSend={actions.onSend}
-        />
+        {!state.viewOnly && (
+          <ChatComposer
+            hasActive={Boolean(state.active)}
+            instagram={instagram}
+            composerAvailable={state.composerAvailable}
+            sending={state.sending}
+            draft={state.draft}
+            attachmentName={state.attachmentName}
+            onDraft={actions.onDraft}
+            onAttachment={actions.onAttachment}
+            onSend={actions.onSend}
+          />
+        )}
       </section>
 
       <ChatDetailPane
@@ -390,7 +396,8 @@ export function ChatScreen({
         sidePhone={sidePhone}
         sideTextClass={state.ai.sideTextClass}
         sideText={state.ai.sideText}
-        showSideToggle={state.ai.showSideToggle}
+        viewOnly={state.viewOnly}
+        showSideToggle={state.ai.showSideToggle && !state.viewOnly}
         qualification={state.qualification}
         showTrackingCard={state.showTrackingCard}
         trackingVisible={state.trackingVisible}

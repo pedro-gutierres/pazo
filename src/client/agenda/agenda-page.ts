@@ -24,6 +24,7 @@ import {
   currentConfig,
   currentUser,
   professionals,
+  viewOnly,
 } from '../core/state';
 import { isSoloWorkspace } from '../core/workspace-permissions';
 import { applyCommercialLocks } from '../onboarding/onboarding-page';
@@ -146,7 +147,7 @@ function drawCalendarAndDaily() {
         },
         onDetails: (id) => modals.openAppointmentDetailsModal(id),
         onConversation: (id) => modals.openAppointmentConversation(id),
-        onDelete: (id) => void handleDeleteAppointment(id),
+        ...(viewOnly.value ? {} : { onDelete: (id: number) => void handleDeleteAppointment(id) }),
       },
     }),
   );
@@ -257,11 +258,13 @@ if (newAppointmentRoot && readinessRoot) {
     const access = currentAccess.value;
     mountScreen(
       newAppointmentRoot,
-      h(NewAppointmentButton, {
-        enabled: !access || access.modules?.agenda === true,
-        complete: missing.length === 0,
-        onOpen: () => openAppointmentModal(),
-      }),
+      viewOnly.value
+        ? null
+        : h(NewAppointmentButton, {
+            enabled: !access || access.modules?.agenda === true,
+            complete: missing.length === 0,
+            onOpen: () => openAppointmentModal(),
+          }),
     );
     mountScreen(
       readinessRoot,
@@ -285,5 +288,6 @@ effect(() => {
   void appointments.value;
   void professionals.value;
   void agendaServices.value;
+  void viewOnly.value;
   drawAll();
 });

@@ -81,6 +81,7 @@ test('Lista do dia mostra o atendimento com detalhes, conversa e exclusão', () 
     render(
       h(DailySchedule, {
         items: [item(), item({ id: 8, status: 'completed', channel: undefined })],
+        actions: { onDelete: () => {} },
       }),
       dom.container,
     );
@@ -96,6 +97,9 @@ test('Lista do dia mostra o atendimento com detalhes, conversa e exclusão', () 
     assert.deepEqual(actions(cards[0]), ['details', 'conversation', 'delete']);
     assert.deepEqual(actions(cards[1]), ['details', 'delete']);
     assert.equal(cards[0].querySelector('[data-agenda-action]')!.getAttribute('data-app-id'), '7');
+    // Quem só acompanha não recebe a exclusão.
+    render(h(DailySchedule, { items: [item()], actions: {} }), dom.container);
+    assert.deepEqual(actions(dom.container), ['details', 'conversation']);
     render(h(DailySchedule, { items: [] }), dom.container);
     assert.equal(dom.container.textContent, 'Nenhum agendamento neste dia.');
   } finally {
@@ -121,7 +125,7 @@ test('Tabela de agendamentos mostra a situação e o vazio dos filtros', () => {
     const rows = body.querySelectorAll('tr');
     assert.match(
       rows[0].textContent!,
-      /Joana.*Limpeza de peleAna02\/01\/2030 às 10:00ConfirmadoIAVer mais \/ Editar/,
+      /Joana.*Limpeza de peleAna02\/01\/2030 às 10:00ConfirmadoIAVer mais/,
     );
     assert.match(rows[1].textContent!, /Cancelado/);
     render(h(AppointmentRows, { items: [] }), body);

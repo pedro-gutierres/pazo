@@ -9,7 +9,7 @@ import { mountScreen } from '../../components';
 import { showToast } from '../../core/feedback';
 import { selectNavigationTab } from '../../core/router';
 import { registerScreen } from '../../core/screens';
-import { currentAccess, currentConfig } from '../../core/state';
+import { currentAccess, currentConfig, viewOnly } from '../../core/state';
 import { firstOfferTab } from '../../../shared/business-presets';
 import { dashboardMounts } from '../../dashboard/mounts';
 import { confirmAction } from '../../ui/confirmation-ui';
@@ -47,7 +47,7 @@ function paint() {
   mountScreen(
     root,
     h(OrdersScreen, {
-      state,
+      state: { ...state, viewOnly: viewOnly.value },
       actions: {
         onFilter: (filter: OrdersFilter) => {
           state = { ...state, filter };

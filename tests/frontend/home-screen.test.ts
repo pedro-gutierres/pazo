@@ -302,3 +302,20 @@ test('Início mostra completar itens incompletos com itemId, Retomar atendimento
     dom.cleanup();
   }
 });
+
+test('Quem só acompanha vê os números do dia e mais nada', () => {
+  const dom = preactDom();
+  try {
+    draw(dom.container, {
+      viewOnly: true,
+      home: sample({ journey: [] }),
+      shortcuts: [{ tab: 'conversas', label: 'Conversas', icon: 'chat' }] as any,
+    });
+    assert.match(dom.container.textContent!, /Hoje/);
+    assert.match(dom.container.textContent!, /3/);
+    assert.equal(dom.container.querySelectorAll('button').length, 0);
+    assert.doesNotMatch(dom.container.textContent!, /Conversas/);
+  } finally {
+    dom.cleanup();
+  }
+});

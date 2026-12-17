@@ -39,6 +39,8 @@ export type WorkspaceMenuInput = {
     tracking?: boolean;
   } | null;
   canManage: boolean;
+  /** Só acompanha: vê o Início e o dia a dia, sem as telas de quem cuida do negócio. */
+  viewOnly?: boolean;
 };
 
 type DailyTab = 'inicio' | 'agenda' | 'pedidos' | 'orcamentos' | 'crm' | 'conversas';
@@ -92,9 +94,9 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
       .map((item) => ({ ...item, zone: id })),
   });
 
-  // O Início abre o dia de quem cuida do negócio; a equipe entra direto nas Conversas.
+  // O Início abre o dia de quem cuida ou acompanha; quem atende entra direto nas Conversas.
   const daily: readonly DailyTab[] = [
-    ...(input.canManage ? (['inicio'] as const) : []),
+    ...(input.canManage || input.viewOnly ? (['inicio'] as const) : []),
     'conversas',
     ...PRESET_OPERATION[input.presetId],
   ];

@@ -184,9 +184,9 @@ export function readDashboardAddress(address: { pathname: string; search: string
   return { tab: byChannel ? `${tab}/${byChannel}` : tab, query };
 }
 
-/** Entrada padrão dentro de um negócio: Início para gestão, Conversas para atendente. */
-export function defaultWorkspaceTab(canManage: boolean): 'inicio' | 'conversas' {
-  return canManage ? 'inicio' : 'conversas';
+/** Entrada padrão dentro de um negócio: Início para quem o vê, Conversas para quem atende. */
+export function defaultWorkspaceTab(seesHome: boolean): 'inicio' | 'conversas' {
+  return seesHome ? 'inicio' : 'conversas';
 }
 
 /** Normaliza texto para busca sem distinção de caixa nem acentos. */

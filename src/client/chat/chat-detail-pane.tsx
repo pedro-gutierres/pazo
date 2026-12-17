@@ -54,6 +54,7 @@ export function buildAttributionRows(
 }
 
 interface ChatSidePanelsProps {
+  viewOnly?: boolean;
   activeId: string;
   qualification: ChatQualificationItem[];
   showTrackingCard: boolean;
@@ -67,6 +68,7 @@ interface ChatSidePanelsProps {
 }
 
 function ChatSidePanels({
+  viewOnly,
   activeId,
   qualification,
   showTrackingCard,
@@ -131,7 +133,7 @@ function ChatSidePanels({
           hidden={!crmVisible}
           class="flex flex-col gap-2 border-t border-pz-line pt-3"
         >
-          {crmVisible && crm && <ChatOpportunity key={activeId} crm={crm} />}
+          {crmVisible && crm && <ChatOpportunity key={activeId} crm={crm} viewOnly={viewOnly} />}
         </div>
         <div
           id="chatFollowupDetail"
@@ -139,7 +141,12 @@ function ChatSidePanels({
           class="flex flex-col gap-2 border-t border-pz-line pt-3"
         >
           {followupVisible && followup && (
-            <ChatFollowup key={activeId} followup={followup} onSave={onSaveFollowup} />
+            <ChatFollowup
+              key={activeId}
+              followup={followup}
+              viewOnly={viewOnly}
+              onSave={onSaveFollowup}
+            />
           )}
         </div>
       </section>
@@ -148,6 +155,7 @@ function ChatSidePanels({
 }
 
 export interface ChatDetailPaneProps {
+  viewOnly?: boolean;
   hasActive: boolean;
   activeId: string;
   avatarText: string;
@@ -172,6 +180,7 @@ export interface ChatDetailPaneProps {
 
 /** Painel lateral de detalhes da conversa e janela modal equivalente em telas menores. */
 export function ChatDetailPane({
+  viewOnly,
   hasActive,
   activeId,
   avatarText,
@@ -203,6 +212,7 @@ export function ChatDetailPane({
   }, [mobileOpen]);
 
   const panelProps: ChatSidePanelsProps = {
+    viewOnly,
     activeId,
     qualification,
     showTrackingCard,

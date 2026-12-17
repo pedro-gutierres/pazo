@@ -21,7 +21,12 @@ import { workspaceHomeRoute } from '../app/workspace/workspace-home-contract';
 import { AppError } from '../shared/errors';
 import { jsonResponse } from '../shared/http';
 import type { Env } from '../shared/types';
-import { requireAccountAuth, requireBillingOwner, requireWorkspaceManager } from './route-auth';
+import {
+  requireAccountAuth,
+  requireBillingOwner,
+  requireHomeAccess,
+  requireWorkspaceManager,
+} from './route-auth';
 import {
   matchRoute,
   readRouteBody,
@@ -115,12 +120,13 @@ async function handleManager(
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  const context = await requireWorkspaceManager(request, env, portal);
-  const { tenant, user } = context;
   if (matchRoute(managerRoutes.home, request, url)) {
-    const home = await loadWorkspaceHome(env, tenant, user.id, context.canManageWorkspace);
+    const { tenant, user, canManageWorkspace } = await requireHomeAccess(request, env, portal);
+    const home = await loadWorkspaceHome(env, tenant, user.id, canManageWorkspace);
     return routeResponse(managerRoutes.home, home, 200, noStore);
   }
+  const context = await requireWorkspaceManager(request, env, portal);
+  const { tenant, user } = context;
   if (matchRoute(managerRoutes.details, request, url)) {
     const details = await getWorkspaceDetails(env.DB, tenant, context.canManageBilling);
     return routeResponse(managerRoutes.details, details);

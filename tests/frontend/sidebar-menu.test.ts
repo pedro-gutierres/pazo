@@ -147,3 +147,15 @@ test('barbearia antiga continua com o vocabulário de barbearia', () => {
   ]);
   assert.match(simulationClientExample('agenda', 'barbershop').message, /barba/);
 });
+
+test('Quem só acompanha tem o Início e o dia a dia, sem as telas de quem cuida', () => {
+  const tabs = buildWorkspaceSidebarZones({
+    presetId: 'agenda_services',
+    canManage: false,
+    viewOnly: true,
+  }).flatMap((zone) => zone.items.map((item) => item.tab));
+  assert.equal(tabs[0], 'inicio');
+  assert.ok(tabs.includes('conversas') && tabs.includes('agenda'));
+  for (const tab of ['atendimento', 'conexoes', 'workspace-settings', 'servicos'])
+    assert.equal(tabs.includes(tab), false, tab);
+});

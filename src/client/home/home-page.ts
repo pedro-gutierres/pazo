@@ -16,7 +16,7 @@ import { agendaBlockRoutes } from '../../agenda/agenda-contract';
 import { selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
 import { buildWorkspaceSidebarZones } from '../core/sidebar-items';
-import { currentAccess, currentUser, teamStructure } from '../core/state';
+import { currentAccess, currentUser, teamStructure, viewOnly } from '../core/state';
 import { openBusinessRebuild } from '../creation/creation-flow';
 import { dashboardMounts } from '../dashboard/mounts';
 import { growToProducts } from '../business/business-growth';
@@ -30,7 +30,7 @@ import {
 } from './home-screen';
 
 // Início do negócio: o estado mora aqui, a tela (home-screen.tsx) só desenha.
-const state: Omit<HomeScreenState, 'shortcuts'> = {
+const state: Omit<HomeScreenState, 'shortcuts' | 'viewOnly'> = {
   home: null,
   loading: false,
   error: '',
@@ -273,7 +273,13 @@ async function confirmQuick() {
 function draw() {
   const root = dashboardMounts.homeRoot;
   if (root)
-    mountScreen(root, h(HomeScreen, { state: { ...state, shortcuts: shortcuts() }, actions }));
+    mountScreen(
+      root,
+      h(HomeScreen, {
+        state: { ...state, shortcuts: shortcuts(), viewOnly: viewOnly.value },
+        actions,
+      }),
+    );
 }
 
 function update(changes: Partial<typeof state>) {
@@ -316,6 +322,7 @@ if (dashboardMounts.homeRoot) {
   effect(() => {
     void currentAccess.value;
     void teamStructure.value;
+    void viewOnly.value;
     draw();
   });
   setInterval(() => {

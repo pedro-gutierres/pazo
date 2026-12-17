@@ -1,3 +1,4 @@
+import { teamEntryTab } from '../shared/team-roles';
 import { publishedOffers } from '../billing';
 import {
   ACCOUNT_PAGES,
@@ -318,8 +319,9 @@ export async function resolveLegacyInboxRedirect(
     const checkoutPlan = url.searchParams.get('checkout_plan');
     const checkoutCycle = url.searchParams.get('checkout_cycle');
     let target = open();
-    if (portal.kind === 'team' && auth.teamRole === 'member') {
-      target = open('conversas');
+    const teamEntry = portal.kind === 'team' ? teamEntryTab(auth.teamRole) : null;
+    if (teamEntry) {
+      target = open(teamEntry);
     } else if (instagramResult && /^[a-z_]{1,30}$/.test(instagramResult)) {
       target = open(connectionTab('instagram'));
       target.searchParams.set('instagram_connection', instagramResult);
@@ -364,10 +366,11 @@ export async function resolveOverviewPage(
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
-  // Atendente no endereço da equipe vai direto para Conversas do primeiro negócio; da Conta, só
-  // abre os próprios dados.
+  // Quem atende ou só acompanha vai direto para o primeiro negócio; da Conta, só abre os próprios
+  // dados.
   const ownData = url.pathname.split('/')[2] === ACCOUNT_PAGES.account;
-  if (portal.kind === 'team' && auth.teamRole === 'member' && !ownData) {
+  const teamEntry = portal.kind === 'team' ? teamEntryTab(auth.teamRole) : null;
+  if (portal.kind === 'team' && teamEntry && !ownData) {
     const firstWs = await findFirstAccessibleWorkspaceSlugInTeam(
       env.DB,
       portal.team,
@@ -376,7 +379,7 @@ export async function resolveOverviewPage(
     if (firstWs) {
       return {
         kind: 'redirect',
-        location: url.origin + workspacePath(userSlug, firstWs, 'conversas'),
+        location: url.origin + workspacePath(userSlug, firstWs, teamEntry),
       };
     }
     return {
@@ -431,7 +434,7 @@ export async function resolveWorkspacePage(
     const message =
       err.status === 404 ? 'Negócio não encontrado ou inativo' : 'Acesso não autorizado';
     const fallbackHref =
-      portal.kind === 'team' && auth.teamRole === 'member'
+      portal.kind === 'team' && teamEntryTab(auth.teamRole)
         ? await resolvePortalLandingPath(env.DB, auth.dbUser, portal)
         : accountPath(userSlug);
     return {

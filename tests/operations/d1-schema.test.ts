@@ -102,15 +102,15 @@ function legacyChannelDatabase() {
   return database;
 }
 
-function migrationSql() {
-  return readFileSync('scripts/migrations/prelaunch-channel-neutrality.sql', 'utf8');
+function migrationSql(name = 'prelaunch-channel-neutrality') {
+  return readFileSync(`scripts/migrations/${name}.sql`, 'utf8');
 }
 
 // O D1 roda o arquivo inteiro numa transação própria e a desfaz no primeiro erro.
-function applyMigrationLikeD1(database: DatabaseSync) {
+function applyMigrationLikeD1(database: DatabaseSync, name?: string) {
   database.exec('BEGIN');
   try {
-    database.exec(migrationSql());
+    database.exec(migrationSql(name));
     database.exec('COMMIT');
   } catch (error) {
     database.exec('ROLLBACK');
@@ -118,10 +118,12 @@ function applyMigrationLikeD1(database: DatabaseSync) {
   }
 }
 
-test('Migração de canais deixa a transação para o D1', () => {
-  const sql = migrationSql().replace(/--[^\n]*/g, '');
-  assert.doesNotMatch(sql, /^\s*(BEGIN(\s+TRANSACTION)?|COMMIT|END\s+TRANSACTION)\s*;/im);
-  assert.doesNotMatch(sql, /\bOR\s+ROLLBACK\b|\bSAVEPOINT\b|\bRELEASE\b/i);
+test('As migrações pontuais deixam a transação para o D1', () => {
+  for (const name of ['prelaunch-channel-neutrality', 'prelaunch-viewer-role']) {
+    const sql = migrationSql(name).replace(/--[^\n]*/g, '');
+    assert.doesNotMatch(sql, /^\s*(BEGIN(\s+TRANSACTION)?|COMMIT|END\s+TRANSACTION)\s*;/im);
+    assert.doesNotMatch(sql, /\bOR\s+ROLLBACK\b|\bSAVEPOINT\b|\bRELEASE\b/i);
+  }
 });
 
 test('Migração de canais preserva as linhas em cascata, a operação e os contadores', () => {
@@ -158,6 +160,7 @@ test('Migração de canais preserva as linhas em cascata, a operação e os cont
   );
 
   applyMigrationLikeD1(database);
+  applyMigrationLikeD1(database, 'prelaunch-viewer-role');
 
   assert.deepEqual(compareD1Schemas(expectedD1Schema(), database.prepare(D1_SCHEMA_QUERY).all()), {
     missing: [],
@@ -256,4 +259,38 @@ test('Migração de canais preserva a ausência dos contadores sem IDs anteriore
 
   assert.deepEqual(sequences(), originalSequences);
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('Migração do acesso de Cliente preserva pessoas, negócios liberados e convites', () => {
+  using database = legacyChannelDatabase();
+  applyMigrationLikeD1(database);
+  database.exec(`
+    INSERT INTO users(id,tenant_id,email,password_hash,name) VALUES(2,'t','ana@example.com','h','Ana');
+    INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES('team',1,'Equipe','equipe');
+    INSERT INTO team_members(id,team_id,user_id,role) VALUES('m','team',2,'member');
+    INSERT INTO team_member_workspaces VALUES('m','t');
+    INSERT INTO team_invites(id,team_id,name,email,role,workspace_ids_json,token_hash,invited_by_user_id,expires_at)
+      VALUES('i','team','Bia','bia@example.com','admin','["t"]','hash',1,'2031-01-01');
+  `);
+  const setRole = (role: string) =>
+    database.prepare("UPDATE team_members SET role=? WHERE id='m'").run(role);
+  assert.throws(() => setRole('viewer'), /CHECK constraint failed/);
+  const rows = () =>
+    ['team_members', 'team_member_workspaces', 'team_invites'].map((table) =>
+      database.prepare(`SELECT * FROM ${table}`).all(),
+    );
+  const before = rows();
+
+  applyMigrationLikeD1(database, 'prelaunch-viewer-role');
+
+  assert.deepEqual(rows(), before);
+  assert.equal(before[1].length, 1);
+  assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.deepEqual(compareD1Schemas(expectedD1Schema(), database.prepare(D1_SCHEMA_QUERY).all()), {
+    missing: [],
+    changed: [],
+    unexpected: [],
+  });
+  setRole('viewer');
+  assert.throws(() => setRole('chefe'), /CHECK constraint failed/);
 });

@@ -1,5 +1,4 @@
 import { AppError } from '../shared/errors';
-import type { TeamRole } from '../shared/types';
 
 export class TeamError extends AppError {
   constructor(
@@ -10,10 +9,6 @@ export class TeamError extends AppError {
   ) {
     super(status, code || undefined, message);
   }
-}
-
-export function teamRoleLabel(role: TeamRole): string {
-  return role === 'admin' ? 'Gestor' : 'Atendente';
 }
 
 export function parseWorkspaceIdArray(raw: string): string[] {

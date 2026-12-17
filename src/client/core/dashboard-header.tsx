@@ -1,3 +1,4 @@
+import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -6,7 +7,7 @@ import { accountPath, connectionTab, channelNames } from '../../shared/dashboard
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
 import { dashboardContext } from './context';
-import { isTeamPortal, isTeamMember, selectNavigationTab } from './router';
+import { isTeamPortal, selectNavigationTab, teamEntry } from './router';
 import { currentAccess, currentUser, sidebarPage, type ChatChannel } from './state';
 import { closeVerticalMenu } from './navigation';
 import { headerOverlay, connectionCheckFailed, closeHeaderMenus } from './header-state';
@@ -28,7 +29,7 @@ type HeaderProps = {
   title: string;
   /** Seções da Conta que esta pessoa tem. */
   sections: readonly AccountSection[];
-  /** Para onde a Conta volta: os negócios ou, para quem só atende, as Conversas. */
+  /** Para onde a Conta volta: os negócios ou a entrada de quem não os tem. */
   homeLabel: string;
   userSlug: string | undefined;
   name: string;
@@ -340,17 +341,17 @@ export function mountDashboardHeader() {
     const page = sidebarPage.value;
     const user = currentUser.value;
     const teamPortal = isTeamPortal();
+    const entry = teamEntry();
+    const homeLabel = entry ? TEAM_ENTRY_LABELS[entry] : 'Meus negócios';
     const sections = teamPortal
       ? ACCOUNT_SECTIONS.filter(({ tab }) => tab === 'account')
       : ACCOUNT_SECTIONS;
     mountScreen(
       root,
       <DashboardHeader
-        title={
-          page?.title || (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Início' : 'Meus negócios')
-        }
+        title={page?.title || (entry || !hasWorkspace ? homeLabel : TEAM_ENTRY_LABELS.inicio)}
         sections={sections}
-        homeLabel={isTeamMember() ? 'Conversas' : 'Meus negócios'}
+        homeLabel={homeLabel}
         userSlug={dashboardContext.userSlug || user?.slug}
         name={user ? user.name || 'Sua conta' : dashboardContext.userName || ''}
         hasWorkspace={hasWorkspace}

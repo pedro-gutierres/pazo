@@ -99,7 +99,7 @@ test('Os nove cartões produzem modelos permitidos, termos corretos, resposta co
     assert.ok(
       BUSINESS_PRESETS[tenant.preset_id].nicheTemplates.includes(tenant.niche_template ?? ''),
     );
-    const home = await loadWorkspaceHome(env, tenant);
+    const home = await loadWorkspaceHome(env, tenant, Number(tenant.owner_user_id), true);
     assert.ok(home.journey.length >= 3);
     assert.deepEqual(
       home.numbers,

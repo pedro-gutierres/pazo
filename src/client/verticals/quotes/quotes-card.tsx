@@ -226,10 +226,12 @@ function Media({ quote }: { quote: QuoteRecord }) {
 function PaymentBox({
   quote,
   busy,
+  viewOnly,
   actions,
 }: {
   quote: QuoteRecord;
   busy: boolean;
+  viewOnly?: boolean;
   actions: QuoteCardActions;
 }) {
   if (!quote.deposit_cents) return null;
@@ -255,7 +257,8 @@ function PaymentBox({
               : 'Esperando sinal'}
         </Badge>
       </div>
-      {quote.status === 'approved' &&
+      {!viewOnly &&
+        quote.status === 'approved' &&
         quote.payment_status === 'pending' &&
         actions.onSendPaymentLink && (
           <div class="flex justify-end">
@@ -269,7 +272,7 @@ function PaymentBox({
             </Button>
           </div>
         )}
-      {proof && quote.payment_status === 'informed' && (
+      {!viewOnly && proof && quote.payment_status === 'informed' && (
         <div
           data-quote-proof={proof.charge_id}
           class="flex flex-col gap-2 rounded-lg border border-pz-attention/40 bg-pz-attention-soft p-3"
@@ -305,10 +308,12 @@ function PaymentBox({
 export function QuoteCard({
   quote,
   busy,
+  viewOnly,
   actions,
 }: {
   quote: QuoteRecord;
   busy: boolean;
+  viewOnly?: boolean;
   actions: QuoteCardActions;
 }) {
   const [repricing, setRepricing] = useState(false);
@@ -354,7 +359,7 @@ export function QuoteCard({
 
       <Media quote={quote} />
 
-      {quote.status === 'waiting' || repricing ? (
+      {!viewOnly && (quote.status === 'waiting' || repricing) ? (
         <PriceForm
           quote={quote}
           busy={busy}
@@ -390,54 +395,60 @@ export function QuoteCard({
             {quote.valid_until ? `Vale até ${formatQuoteDate(quote.valid_until)}.` : ''}
             {quote.follow_up_sent_at ? ' Já lembrei o cliente uma vez.' : ''}
           </p>
-          <div class="flex flex-wrap items-center gap-2">
-            {quote.options.length > 1 && (
-              <select
-                aria-label="Opção que o cliente aprovou"
-                class={cx(controlClass, 'h-11 w-auto flex-1')}
-                value={option}
-                onChange={(event) => setOption(event.currentTarget.value)}
+          {!viewOnly && (
+            <div class="flex flex-wrap items-center gap-2">
+              {quote.options.length > 1 && (
+                <select
+                  aria-label="Opção que o cliente aprovou"
+                  class={cx(controlClass, 'h-11 w-auto flex-1')}
+                  value={option}
+                  onChange={(event) => setOption(event.currentTarget.value)}
+                >
+                  {quote.options.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button
+                variant="primary"
+                class="min-h-[44px] flex-1"
+                data-approve-quote={quote.id}
+                disabled={busy}
+                onClick={() => act({ action: 'approve', option_id: option || undefined })}
               >
-                {quote.options.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            <Button
-              variant="primary"
-              class="min-h-[44px] flex-1"
-              data-approve-quote={quote.id}
-              disabled={busy}
-              onClick={() => act({ action: 'approve', option_id: option || undefined })}
-            >
-              Cliente aprovou
-            </Button>
-            <Button variant="secondary" class="min-h-[44px]" onClick={() => setRepricing(true)}>
-              Mudar valor
-            </Button>
-          </div>
+                Cliente aprovou
+              </Button>
+              <Button variant="secondary" class="min-h-[44px]" onClick={() => setRepricing(true)}>
+                Mudar valor
+              </Button>
+            </div>
+          )}
         </>
       )}
 
       {quote.status === 'approved' && (
         <>
-          <PaymentBox quote={quote} busy={busy} actions={actions} />
-          <AgreedDate
-            quote={quote}
-            busy={busy}
-            onSave={(agreed_date) => act({ action: 'agreed_date', agreed_date })}
-          />
-          <Button
-            variant="primary"
-            class="min-h-[44px]"
-            data-complete-quote={quote.id}
-            disabled={busy}
-            onClick={() => act({ action: 'done' })}
-          >
-            Serviço feito
-          </Button>
+          <PaymentBox quote={quote} busy={busy} viewOnly={viewOnly} actions={actions} />
+          {!viewOnly && (
+            <>
+              <AgreedDate
+                quote={quote}
+                busy={busy}
+                onSave={(agreed_date) => act({ action: 'agreed_date', agreed_date })}
+              />
+              <Button
+                variant="primary"
+                class="min-h-[44px]"
+                data-complete-quote={quote.id}
+                disabled={busy}
+                onClick={() => act({ action: 'done' })}
+              >
+                Serviço feito
+              </Button>
+            </>
+          )}
         </>
       )}
 
@@ -445,7 +456,7 @@ export function QuoteCard({
         <p class="m-0 text-xs text-pz-muted">Motivo: {quote.decline_reason}</p>
       )}
 
-      {open && (
+      {open && !viewOnly && (
         <button
           type="button"
           class="self-start text-xs text-pz-muted underline underline-offset-2 hover:text-pz-danger"

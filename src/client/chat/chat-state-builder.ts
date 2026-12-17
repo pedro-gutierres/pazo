@@ -12,6 +12,7 @@ import {
   conversations,
   currentAccess,
   currentUser,
+  viewOnly,
 } from '../core/state';
 import type { CrmDetail, FollowupDetail } from '../crm/crm-shared';
 import type { ClientConversationSummary } from '../core/client-types';
@@ -169,7 +170,9 @@ function computeAiUi(
           title: 'A IA ainda não responde neste canal',
           text: canManage
             ? 'Faltam etapas em Atendimento. Enquanto isso, você pode responder por aqui.'
-            : 'Faltam etapas em Atendimento, feitas por quem administra o negócio. Enquanto isso, você pode responder por aqui.',
+            : viewOnly.value
+              ? 'Quem cuida do negócio ainda está preparando o atendimento.'
+              : 'Faltam etapas em Atendimento, feitas por quem administra o negócio. Enquanto isso, você pode responder por aqui.',
           nav: 'atendimento',
           actionLabel: 'Ir para Atendimento',
           canManage,
@@ -279,7 +282,7 @@ export function buildChatScreenState(
       (c.last_body || '').toLowerCase().includes(search),
   );
   const contacts =
-    channel === 'whatsapp' && search && search === ui.contactSearch.query
+    !viewOnly.value && channel === 'whatsapp' && search && search === ui.contactSearch.query
       ? ui.contactSearch.results.filter(
           (contact) => !list.some((row) => row.external_contact_id === contact.contact_id),
         )
@@ -328,6 +331,7 @@ export function buildChatScreenState(
   const composerAvailable = Boolean(target && (channel !== 'instagram' || target.can_send));
 
   return {
+    viewOnly: viewOnly.value,
     channel,
     channelReset: ui.channelReset,
     accountFilter: { selected: activeChannelAccountId.value, options: channelOptions },

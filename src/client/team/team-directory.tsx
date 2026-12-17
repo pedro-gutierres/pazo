@@ -1,3 +1,4 @@
+import { TEAM_ROLE_LABELS } from '../../shared/team-roles';
 import { Badge, cx } from '../components';
 import type { TeamRole } from '../../shared/types';
 
@@ -17,11 +18,7 @@ const secondary = cx(action, 'border border-pz-control bg-pz-panel text-pz-ink h
 const danger = cx(action, 'text-pz-muted hover:bg-pz-danger-soft hover:text-pz-danger');
 
 function RoleBadge({ role }: { role: TeamRole }) {
-  return (
-    <Badge tone={role === 'admin' ? 'ai' : 'neutral'}>
-      {role === 'admin' ? 'Gestor' : 'Atendente'}
-    </Badge>
-  );
+  return <Badge tone={role === 'admin' ? 'ai' : 'neutral'}>{TEAM_ROLE_LABELS[role]}</Badge>;
 }
 
 export type DirectoryAction = 'edit-member' | 'revoke-member' | 'resend-invite' | 'cancel-invite';

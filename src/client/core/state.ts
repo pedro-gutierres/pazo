@@ -1,4 +1,4 @@
-import { batch, effect, type ReadonlySignal, signal } from '@preact/signals';
+import { batch, computed, effect, type ReadonlySignal, signal } from '@preact/signals';
 import type { ProfessionalRecord, StoredCatalogItem } from '../../shared/types';
 import { isVerticalId, verticalUsesChannelRules } from '../../shared/vertical-contract';
 import type {
@@ -124,6 +124,11 @@ export function syncTeamStructure() {
   const next = workspaceTeamStructure();
   if (teamStructure.value !== next) teamStructure.value = next;
 }
+
+/** Acesso de Cliente: vê o negócio sem responder nem mudar nada. O servidor recusa o resto. */
+export const viewOnly = computed(
+  () => (currentUser.value?.workspaceRole ?? dashboardContext?.portal?.teamRole) === 'viewer',
+);
 
 export const screenRevision = signal(0);
 

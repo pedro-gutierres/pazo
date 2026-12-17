@@ -1,3 +1,4 @@
+import { TEAM_ROLE_LABELS, TEAM_ROLES } from '../../shared/team-roles';
 import { useEffect, useState } from 'preact/hooks';
 import { buildWorkspaceAccessSummary, type TeamWorkspaceOption } from '../../account/team-contract';
 import { Button, InputField, cx } from '../components';
@@ -37,6 +38,12 @@ type Props = {
   onAction: (action: DirectoryAction, id: string) => void;
 };
 
+const ROLE_HINTS: Record<TeamRole, string> = {
+  viewer: 'Só acompanha. Não responde nem muda nada.',
+  member: 'Responde os clientes e cuida do dia a dia.',
+  admin: 'Cuida do negócio inteiro. Não convida pessoas nem vê a cobrança.',
+};
+
 function AccessFields({
   edit,
   access,
@@ -55,8 +62,8 @@ function AccessFields({
         <legend class="float-left mb-3 w-full text-sm font-semibold">
           O que a pessoa faz{edit ? '' : ' *'}
         </legend>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {(['member', 'admin'] as const).map((role) => (
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {TEAM_ROLES.map((role) => (
             <label key={role} class={pz.choice}>
               <input
                 type="radio"
@@ -67,12 +74,8 @@ function AccessFields({
                 onChange={() => onChange({ ...access, role })}
               />
               <span>
-                <strong class="block">{role === 'member' ? 'Atendente' : 'Gestor'}</strong>
-                <span class={pz.hint}>
-                  {role === 'member'
-                    ? 'Trabalha em Conversas, no Funil e na Agenda.'
-                    : 'Cuida dos negócios liberados. Não convida pessoas nem vê a cobrança.'}
-                </span>
+                <strong class="block">{TEAM_ROLE_LABELS[role]}</strong>
+                <span class={pz.hint}>{ROLE_HINTS[role]}</span>
               </span>
             </label>
           ))}
@@ -364,10 +367,7 @@ export function TeamScreen(p: Props) {
         </div>
       </section>
       <section id="teamGuidance" class="flex flex-col gap-1 px-1 text-[13px] text-pz-muted">
-        <p class="m-0">
-          Vai entregar para um cliente? Peça que ele crie a conta e convide você. Assim, a cobrança
-          fica com ele.
-        </p>
+        <p class="m-0">Cuida do negócio de um cliente? Convide a pessoa para acompanhar.</p>
         <p class="m-0">
           Horários e serviços de quem atende ficam na{' '}
           {p.origin ? (

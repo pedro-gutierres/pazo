@@ -1,4 +1,6 @@
 // Tipos compartilhados. Descrevem "que formato têm os dados" em cada parte do sistema.
+
+import type { TeamRole, WorkspaceRole } from './team-roles';
 import type { PresetId } from './business-presets';
 import type { CatalogPriceType, GrowthAddonId, VerticalId } from './vertical-contract';
 import type { NicheAnswers } from './niche-pack-contract';
@@ -289,7 +291,7 @@ export type TenantRow = Omit<
   | 'addons_snapshot'
 >;
 
-export type WorkspaceRole = 'owner' | 'admin' | 'member';
+export type { TeamRole, WorkspaceRole };
 
 export interface WorkspaceSummary {
   id: string;
@@ -310,8 +312,6 @@ export interface WorkspaceSummary {
   display_phone?: string | null;
   created_at: string;
 }
-
-export type TeamRole = 'admin' | 'member';
 
 export interface AccountTeamRecord {
   id: string;

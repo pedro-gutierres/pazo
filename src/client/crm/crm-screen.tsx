@@ -17,6 +17,7 @@ export type CrmDialogState =
   | { seq: number; kind: 'loss'; title: string; reasons: string[] };
 
 export type CrmScreenState = {
+  viewOnly?: boolean;
   mode: 'kanban' | 'list';
   page: number;
   stagePages: Map<string, number>;
@@ -133,6 +134,7 @@ export function CrmScreen({
         {state.pipeline && (
           <PipelineBoard
             state={{
+              viewOnly: state.viewOnly,
               mode: state.mode,
               stages: state.pipeline.stages,
               cards: state.pipeline.cards,

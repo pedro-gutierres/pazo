@@ -10,6 +10,7 @@ import {
   syncTeamStructure,
   sidebarSettingsWarning,
   sidebarVisibility,
+  viewOnly,
 } from './state';
 import { selectNavigationTab } from './router';
 import { connectionCheckFailed } from './header-state';
@@ -87,9 +88,9 @@ export function syncWorkspaceGatingUI() {
       (activeTab === 'followup' && !followupEnabled) ||
       (!canManage && activeTab === 'workspace-settings'))
   )
-    selectNavigationTab('conversas', { replace: true });
+    selectNavigationTab(viewOnly.value ? 'inicio' : 'conversas', { replace: true });
   if (hasWs && activeTab === 'pessoas' && !canManage) {
-    selectNavigationTab('conversas', { replace: true });
+    selectNavigationTab(viewOnly.value ? 'inicio' : 'conversas', { replace: true });
   }
   chatHooks.refresh();
   syncSettingsWarningBadge();

@@ -24,6 +24,8 @@ import {
 export type HomeShortcut = { tab: string; label: string };
 
 export type HomeScreenState = {
+  /** Só acompanha: os números do dia, sem passos, pendências nem ajustes. */
+  viewOnly?: boolean;
   home: WorkspaceHome | null;
   loading: boolean;
   error: string;
@@ -497,6 +499,12 @@ export function HomeScreen({
       </div>
     );
   }
+  if (state.viewOnly)
+    return (
+      <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 py-2" data-home-live={home.live}>
+        <Today home={home} actions={actions} />
+      </div>
+    );
   return (
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 py-2" data-home-live={home.live}>
       {!home.live && home.paused_ready && (

@@ -23,6 +23,8 @@ const settledStatusLabels: Record<string, string> = {
 };
 
 export type AppointmentDetailsState = {
+  /** Só acompanha: os campos ficam travados e os botões de mudar somem. */
+  viewOnly?: boolean;
   open: boolean;
   saving: boolean;
   solo: boolean;
@@ -133,8 +135,12 @@ export function AppointmentDetailsModal({
                 <button
                   id="detBtnOpenChat"
                   type="button"
+                  hidden={state.viewOnly}
                   onClick={actions.onOpenChat}
-                  class="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-semibold text-pz-ink hover:bg-pz-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+                  class={cx(
+                    state.viewOnly && 'hidden',
+                    'inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-semibold text-pz-ink hover:bg-pz-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
+                  )}
                 >
                   Conversar
                 </button>
@@ -185,6 +191,7 @@ export function AppointmentDetailsModal({
                 <label for="detProfessional">Profissional responsável</label>
                 <select
                   id="detProfessional"
+                  disabled={state.viewOnly}
                   value={state.professionalId}
                   onChange={(event) =>
                     actions.onChange({ professionalId: event.currentTarget.value })
@@ -204,7 +211,7 @@ export function AppointmentDetailsModal({
                 <select
                   id="detStatus"
                   value={state.status}
-                  disabled={Boolean(settled)}
+                  disabled={state.viewOnly || Boolean(settled)}
                   aria-describedby={settled ? 'detStatusSettled' : undefined}
                   onChange={(event) => actions.onChange({ status: event.currentTarget.value })}
                 >
@@ -230,10 +237,15 @@ export function AppointmentDetailsModal({
               <label for="detNotes">Observações, histórico e anotações</label>
               <textarea
                 id="detNotes"
+                readOnly={state.viewOnly}
                 rows={5}
                 value={state.notes}
                 onInput={(event) => actions.onChange({ notes: event.currentTarget.value })}
-                placeholder="Registre aqui observações do atendimento, preferências de horário ou materiais necessários..."
+                placeholder={
+                  state.viewOnly
+                    ? 'Sem anotações.'
+                    : 'Registre aqui observações do atendimento, preferências de horário ou materiais necessários...'
+                }
                 class={`${textarea} resize-y`}
               />
             </div>
@@ -243,7 +255,8 @@ export function AppointmentDetailsModal({
             <button
               id="btnDeleteAppointmentDetails"
               type="button"
-              class={danger}
+              hidden={state.viewOnly}
+              class={cx(danger, state.viewOnly && 'hidden')}
               onClick={() => actions.onDelete(contentRef.current)}
             >
               <span>Excluir</span>
@@ -260,8 +273,9 @@ export function AppointmentDetailsModal({
               <button
                 type="button"
                 id="btnSaveAppointmentDetails"
+                hidden={state.viewOnly}
                 disabled={state.saving}
-                class={primary}
+                class={cx(primary, state.viewOnly && 'hidden')}
                 onClick={() => actions.onSave(contentRef.current)}
               >
                 <span>{state.saving ? 'Salvando...' : 'Salvar alterações'}</span>

@@ -196,3 +196,24 @@ test('Convite novo começa limitado sem acesso global, pré-seleciona negócio d
     dom.cleanup();
   }
 });
+
+test('O convite oferece Cliente, Atendente e Gestor, e diz para que serve o primeiro', () => {
+  const dom = preactDom();
+  try {
+    render(h(TeamScreen, props().props), dom.container);
+    const form = dom.document.getElementById('teamInviteForm')!;
+    const roles = [...form.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
+      (input) => input.value,
+    );
+    assert.deepEqual(
+      roles.filter((value) => ['viewer', 'member', 'admin'].includes(value)),
+      ['viewer', 'member', 'admin'],
+    );
+    assert.match(form.textContent!, /Cliente\s*Só acompanha\. Não responde nem muda nada\./);
+    const guidance = dom.document.getElementById('teamGuidance')!.textContent!;
+    assert.match(guidance, /Cuida do negócio de um cliente\? Convide a pessoa para acompanhar\./);
+    assert.doesNotMatch(guidance, /cobrança/);
+  } finally {
+    dom.cleanup();
+  }
+});

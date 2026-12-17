@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { mountScreen } from '../components';
 import { openConversation } from '../core/router';
 import { registerScreen } from '../core/screens';
-import { currentUser, currentAccess } from '../core/state';
+import { currentAccess, currentUser, viewOnly } from '../core/state';
 import {
   type CrmDialogState,
   CrmScreen,
@@ -48,6 +48,7 @@ const trackingEnabled = () => currentAccess.value?.modules?.tracking === true;
 
 function screenState(): CrmScreenState {
   return {
+    viewOnly: viewOnly.value,
     mode: state.mode,
     page: state.page,
     stagePages: new Map(state.stagePages),

@@ -86,10 +86,6 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
       busy.value = false;
     }
   }
-  const role =
-    invite.value?.invite.role === 'admin'
-      ? 'Gestor (opera e configura os negócios liberados)'
-      : 'Atendente (acesso a Conversas, Funil e Agenda)';
   const subtitle = invalid.value
     ? 'Este convite não vale mais.'
     : !invite.value
@@ -139,7 +135,7 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
             {invite.value && (
               <>
                 <p class="m-0">
-                  {invite.value.inviterName} convidou você como {role}.
+                  {invite.value.inviterName} convidou você como {invite.value.invite.roleLabel}.
                 </p>
                 {invite.value.invite.all_workspaces && (
                   <p class="m-0 mt-1 text-xs">

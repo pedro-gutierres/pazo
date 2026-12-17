@@ -1,5 +1,5 @@
 import { dashboardMounts } from '../dashboard/mounts';
-import { sidebarPendingAttendance } from '../core/state';
+import { currentAccess, currentUser, sidebarPendingAttendance, viewOnly } from '../core/state';
 import { ApiError } from '../core/fetch';
 import { callApi } from '../core/api-client';
 import {
@@ -8,7 +8,6 @@ import {
   type AttendanceOutcome,
   type PendingAttendance,
 } from '../../agenda/agenda-contract';
-import { currentAccess, currentUser } from '../core/state';
 import { h, render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, PartialListNote } from '../components';
@@ -248,7 +247,8 @@ async function answer(item: PendingAttendance, outcome: AttendanceOutcome, value
 /** Busca as pendências do negócio aberto; sem `force`, só uma vez por negócio. */
 export async function refreshAttendance(force = false) {
   const tenantId = currentUser.value?.tenantId;
-  const enabled = Boolean(tenantId) && currentAccess.value?.modules?.agenda === true;
+  const enabled =
+    Boolean(tenantId) && !viewOnly.value && currentAccess.value?.modules?.agenda === true;
   if (!enabled) {
     lists = noAttendance;
     loadedTenant = undefined;

@@ -1,3 +1,4 @@
+import { isTeamRole } from '../shared/team-roles';
 import type { PresetId } from '../shared/business-presets';
 import type {
   AccountTeamRecord,
@@ -345,8 +346,8 @@ export async function updateTeamMember(
     .first<{ id: string }>();
   if (!member) throw new TeamError('Membro não encontrado.', 404);
 
-  const role = body.role === 'admin' || body.role === 'member' ? body.role : null;
-  if (!role) throw new TeamError('Papel inválido. Escolha Atendente ou Gestor.', 400);
+  const role = isTeamRole(body.role) ? body.role : null;
+  if (!role) throw new TeamError('Escolha o que a pessoa faz.', 400);
 
   const scope = await validateWorkspaceScope(
     db,

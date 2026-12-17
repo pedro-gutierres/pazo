@@ -6,7 +6,7 @@ import { mountScreen } from '../../components';
 import { showToast } from '../../core/feedback';
 import { selectNavigationTab } from '../../core/router';
 import { registerScreen } from '../../core/screens';
-import { currentAccess } from '../../core/state';
+import { currentAccess, viewOnly } from '../../core/state';
 import { dashboardMounts } from '../../dashboard/mounts';
 import { focusAttendanceSimulation } from '../../simulation/simulation-hooks';
 import { confirmAction } from '../../ui/confirmation-ui';
@@ -62,7 +62,7 @@ function paint() {
   mountScreen(
     root,
     h(QuotesScreen, {
-      state,
+      state: { ...state, viewOnly: viewOnly.value },
       actions: {
         onFilter: (filter: QuotesFilter) => set({ filter }),
         onRefresh: () => void fetchQuotes(false),

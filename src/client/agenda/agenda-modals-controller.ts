@@ -13,7 +13,7 @@ import { agendaHooks } from '../core/agenda-hooks';
 import { showToast } from '../core/feedback';
 import { ApiError } from '../core/fetch';
 import { openConversation } from '../core/router';
-import { appointments, currentAccess, currentUser, professionals } from '../core/state';
+import { appointments, currentAccess, currentUser, professionals, viewOnly } from '../core/state';
 import { isSoloWorkspace } from '../core/workspace-permissions';
 import { formError, showFieldErrors } from '../ui/form-ui';
 import { applyCommercialLocks } from '../onboarding/onboarding-page';
@@ -199,6 +199,7 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
         h(AppointmentDetailsModal, {
           state: {
             ...detailsModal,
+            viewOnly: viewOnly.value,
             solo,
             professionals: professionals.value,
             services: agendaServices.value,
@@ -390,7 +391,7 @@ export function createAgendaModalsController(deps: AgendaModalsDeps) {
       (app.origin_channel === 'instagram' || app.origin_channel === 'whatsapp')
     ) {
       void openConversation(app.origin_conversation_id, app.origin_channel);
-    } else if (app.contact_phone) {
+    } else if (app.contact_phone && !viewOnly.value) {
       void goToChatWithContact(app.contact_phone);
     }
   }
