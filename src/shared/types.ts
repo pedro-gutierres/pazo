@@ -410,7 +410,7 @@ export interface CatalogItem {
   fulfillment?: string;
   /** Perguntas de coleta do serviço sob orçamento (vertical `quotes`). */
   questions?: string[];
-  /** Chave estável da sugestão do pacote de ramo quando o item nasceu de uma sugestão. */
+  /** Chave estável da sugestão do pacote de nicho quando o item nasceu de uma sugestão. */
   suggestion_key?: string;
 }
 
@@ -464,7 +464,7 @@ export interface BotConfig {
   holiday_service?: boolean;
   delay_tolerance?: string;
   allow_professional_choice?: boolean;
-  /** Respostas às perguntas do ramo (`src/shared/niche-packs.ts`), limpas pelo pacote. */
+  /** Respostas às perguntas do nicho (`src/shared/niche-packs.ts`), limpas pelo pacote. */
   niche_answers?: NicheAnswers;
 }
 

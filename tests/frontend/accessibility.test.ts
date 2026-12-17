@@ -58,7 +58,7 @@ test('Criação e Meus negócios não usam tabindex positivo e todo botão tem n
       container,
     );
     const nicheButtons = container.querySelectorAll('[data-creation-niche]');
-    assert.equal(nicheButtons.length, 9);
+    assert.equal(nicheButtons.length, 8);
     assert.equal(
       container.querySelector('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])'),
       null,

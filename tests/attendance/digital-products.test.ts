@@ -22,9 +22,8 @@ test('Infoprodutor cria loja digital por link, valida link ausente/inválido/ina
 
   // 1. Criar negócio Infoprodutor via criação curta
   const createRes = await fixture.owner.call('POST', '/api/workspaces', {
-    niche: 'infoproduct',
+    niche: 'online_sales',
     name: 'Bela Cursos',
-    answers: {},
     requestId: crypto.randomUUID(),
   });
   assert.equal(createRes.status, 201, await createRes.clone().text());

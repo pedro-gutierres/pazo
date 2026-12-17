@@ -219,7 +219,7 @@ export async function saveBusinessConfig(focusField?: (id: string) => void): Pro
     config = saved.config;
     profileRevision = saved.profileRevision ?? profileRevision;
     currentConfig.value = saved.config;
-    // A resposta do ramo pode ter feito o negócio crescer (salão que passa a vender produtos).
+    // A resposta do nicho pode ter feito o negócio crescer (salão que passa a vender produtos).
     meta = { ...meta, panelName: sent.panelName.trim() || meta.panelName, presetId: undefined };
     // Volta a ler o salvo, a não ser que a pessoa tenha mexido enquanto salvava.
     if (draft === sent) {

@@ -41,7 +41,7 @@ export const QUOTES_AI_TOOLS: readonly VerticalAiToolSpec[] = [
     schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Termo de busca opcional (ex.: tatuagem, pintura).' },
+        query: { type: 'string', description: 'Termo de busca opcional (ex.: tela, bateria).' },
       },
     },
   },

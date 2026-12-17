@@ -18,7 +18,7 @@ import type {
 
 /**
  * Negócio a criar (ou a remontar enquanto vazio). Só a camada de composição monta isto, a partir
- * do ramo escolhido e das respostas às perguntas dele: o dono nunca escolhe o modelo.
+ * do nicho escolhido e das respostas às perguntas dele: o dono nunca escolhe o modelo.
  */
 export interface WorkspaceCreateInput {
   name: string;
@@ -33,7 +33,7 @@ export interface WorkspaceCreateInput {
     hours?: string;
     service_location_details?: string;
     schedule_days?: ScheduleDayInput[];
-    /** Respostas às perguntas do ramo, já limpas pelo pacote. */
+    /** Respostas às perguntas do nicho, já limpas pelo pacote. */
     niche_answers?: NicheAnswers;
   };
   /** Chave de idempotência opcional (UUID gerado na criação curta). */

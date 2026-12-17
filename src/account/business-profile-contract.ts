@@ -29,7 +29,7 @@ export const businessTextLimits = {
 
 const clearableText = v.nullish(v.string());
 
-/** Respostas às perguntas do ramo: texto ou sim/não, no máximo 40 e cada texto com até 600. */
+/** Respostas às perguntas do nicho: texto ou sim/não, no máximo 40 e cada texto com até 600. */
 const nicheAnswersSchema = v.pipe(
   v.record(v.string(), v.union([v.pipe(v.string(), v.maxLength(600)), v.boolean()])),
   v.check((answers) => Object.keys(answers).length <= 40),

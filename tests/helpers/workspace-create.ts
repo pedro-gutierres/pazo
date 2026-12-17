@@ -34,7 +34,7 @@ export interface TestBusiness {
 }
 
 /**
- * Cria, para a pessoa da sessão, um negócio do modelo pedido. A tela só cria ramos prontos; os
+ * Cria, para a pessoa da sessão, um negócio do modelo pedido. A tela só cria nichos prontos; os
  * testes precisam de negócios de todos os modelos e usam o mesmo caminho do servidor.
  */
 export async function createTestBusiness(
@@ -56,7 +56,7 @@ export async function createTestBusiness(
   const created = await createBusinessForPreset(env, session.userId, {
     name,
     preset_id: PRESET_BY_VERTICAL[vertical],
-    niche_template: shape.health ? 'health_clinic' : null,
+    niche_template: shape.health ? 'dentist' : null,
     addons,
   });
   return created.workspace;
@@ -87,5 +87,5 @@ export function testCreationBody(
   name: string,
   niche: 'dentist' | 'salon' | 'aesthetics' = 'salon',
 ) {
-  return { niche, name, answers: {}, requestId: crypto.randomUUID() };
+  return { niche, name, requestId: crypto.randomUUID() };
 }

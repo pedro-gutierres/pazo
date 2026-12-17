@@ -121,8 +121,8 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   `orders_attendance`, `order_option_groups`, `order_options`, `order_delivery_zones`, `orders`,
   `order_items` e `order_drafts`. Entrega as ferramentas `ver_cardapio`, `montar_pedido`,
   `definir_endereco_pedido` (usando `contact_addresses`), `calcular_total_pedido`, `fechar_pedido`
-  e `registrar_comprovante_pagamento` ao motor único (produção e simulador), com 7 modelos de nicho
-  (pizzaria, hamburgueria, marmitaria, açaiteria, comida japonesa, confeitaria e loja de bairro).
+  e `registrar_comprovante_pagamento` ao motor único (produção e simulador). Atende os
+  nichos Restaurante e delivery e Loja de roupas.
 - A vertical **Orçamentos** (`src/verticals/quotes/`, rotas `/api/quotes*`, contrato puro em
   `src/shared/quotes-contract.ts`, tela `/orcamentos` em `src/client/verticals/quotes/`) é dona de
   `quotes_attendance`, `quote_service_details`, `quotes`, `quote_options` e `quote_media`. O
@@ -169,31 +169,31 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   `WorkspaceAccess.secondary_readiness` sem bloquear o principal. `business_addons` guarda só as
   ferramentas de crescimento (`crm`, `followup`, `tracking`), ligadas em Configurações → Mais
   ferramentas.
-- Ramo pronto: `src/shared/niche-packs.ts` (tipos e ajudantes em `niche-pack-contract.ts`) guarda
-  como dado tudo o que é próprio de cada um dos nove ramos prontos (dentista, salão de beleza,
-  estética, infoprodutor, consultor ou mentor, prestador de serviços, pizzaria, fast-food e loja
-  de produtos): perguntas da
-  criação e das Configurações (com `showIf`), frases que a IA lê (`nicheFacts`), ofertas
-  sugeridas com duração e prazo de retorno, instruções da IA, casos graves, números do Início e
-  conversas de teste. O ramo fica acima do modelo: `resolveNichePack(preset_id, niche_template)`
-  devolve o ramo pronto quando ele combina com o modelo e, senão, o pacote básico do modelo
-  (sem perguntas). As respostas ficam em `business_profile.niche_answers`. Em Configurações, as
+- Nicho: `src/shared/niche-packs.ts` e `niche-packs-extended.ts` (tipos e ajudantes em
+  `niche-pack-contract.ts`) guardam como dado tudo o que é próprio de cada um dos oito nichos:
+  dentista, salão de beleza, estética, restaurante e delivery, loja de roupas, venda por site ou
+  link, assistência técnica de celular e imobiliária. O pacote tem perguntas das Configurações
+  (com `showIf`), frases que a IA lê (`nicheFacts`), ofertas sugeridas com duração e prazo de
+  retorno, instruções da IA, casos graves, números do Início e conversas de teste. O nicho fica
+  acima do modelo: `resolveNichePack(preset_id, niche_template)` devolve o pacote quando ele
+  combina com o modelo (ou com um modelo de `growsTo`) e, senão, o pacote básico do modelo (sem
+  perguntas). As respostas ficam em `business_profile.niche_answers`. Em Configurações, as
   seções do pacote (`settingsSections`) aparecem entre o perfil e "Onde e quando"; o PATCH de
   `/api/business/config` aceita `niche_answers`, limpo pelo pacote em `settleNicheAnswers`
   (`src/account/workspace.ts`). Uma resposta que pede um modelo de `growsTo` (salão que passa a
-  vender produtos) faz o negócio crescer; outra troca de modelo é ignorada. A saúde vem do ramo
+  vender produtos) faz o negócio crescer; outra troca de modelo é ignorada. A saúde vem do nicho
   (`NichePack.health`), sem pergunta na tela.
-- Negócio novo nasce da criação pelo ramo (`src/app/workspace/business-creation.ts`, contrato em
-  `src/app/workspace/business-creation-contract.ts`). O painel mostra só os ramos prontos; o dono escolhe um
-  e responde as perguntas dele, o nome, se trabalha sozinho ou com equipe, o endereço e os
-  horários. Tudo vai de uma vez: `POST /api/workspaces` recebe
-  `{ niche, name, answers, address?, schedule_days?, team_structure }`. Sem IA: o pacote decide o
-  modelo (`presetFor`), as respostas são limpas pelo pacote (`cleanNicheAnswers`) e as ofertas
-  sugeridas nascem no mesmo lote, sem preço (só "sob avaliação" já entra no atendimento). Enquanto
-  o negócio está vazio (sem item na oferta, canal conectado ou conversa), o titular pode contar de
-  novo pelo Início do negócio: `POST /api/workspace/rebuild` recebe o mesmo corpo e remonta no
-  mesmo endereço. `createBusinessForPreset` cria negócios dos modelos sem ramo pronto (usado pelos
-  testes e, depois, pelos próximos ramos).
+- Nicho novo: escolha um modelo que já existe (ou crie um em `business-presets.ts`), inclua o id
+  em `READY_NICHE_IDS`, o pacote, o vocabulário em `vertical-definitions.ts` e o id em
+  `nicheTemplates` do modelo. Não deixe nicho incompleto no código: um teste exige que a lista do
+  modelo e a dos nichos prontos sejam iguais.
+- Negócio novo nasce da criação pelo nicho (`src/app/workspace/business-creation.ts`, contrato em
+  `src/app/workspace/business-creation-contract.ts`). O dono escolhe o nicho e diz o nome; o
+  resto sai do pacote: `POST /api/workspaces` recebe só `{ niche, name, requestId }`. As ofertas
+  sugeridas não são gravadas sozinhas. Enquanto o negócio está vazio (sem item na oferta, canal
+  conectado ou conversa), o titular pode contar de novo pelo Início do negócio:
+  `POST /api/workspace/rebuild` recebe o mesmo corpo e remonta no mesmo endereço.
+  `createBusinessForPreset` cria negócios de um modelo sem nicho (usado pelos testes).
   Depois de criado, o dono cai no Início (`/inicio`).
 - O Início (`GET /api/workspace/home`, `src/app/workspace/workspace-home.ts`, contrato em
   `src/app/workspace/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada
@@ -215,11 +215,11 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   (`POST /api/owner-questions/:id/answer`, em `src/app/workspace/owner-answers.ts`). Com a janela de 24h
   aberta, a resposta vai ao cliente como aviso do negócio e entra no histórico da IA; fechada, a
   pergunta expira e o Início pede para abrir a conversa. Só o pedido de uma pessoa e os casos
-  graves do ramo usam `transferir_para_equipe`, que pausa; com `grave=true`, o dono também
+  graves do nicho usam `transferir_para_equipe`, que pausa; com `grave=true`, o dono também
   recebe o e-mail "Um cliente precisa de você agora" e o caso fica em `attendance_grave_cases`
   (dono: `attendance`) enquanto a conversa segue pausada.
 - O Início mostra essas dúvidas em "Pede você", com resposta ali mesmo, os casos graves como
-  pendência, os números do pacote do ramo (`homeNumbers`) e ajustes rápidos para quem cuida do
+  pendência, os números do pacote do nicho (`homeNumbers`) e ajustes rápidos para quem cuida do
   negócio: bloquear um horário e fechar o dia (`POST /api/agenda/blocks` com `everyone: true`,
   um bloqueio por profissional ativo) e pausar a IA (`POST /api/workspace/operational`).
 - Retorno por serviço (`src/agenda/returns.ts`, tabela `agenda_returns`, dono: `agenda`): o
@@ -418,7 +418,7 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 - Cada grupo da API entra diretamente em `ROUTE_TABLE`. Os handlers usam `route-auth.ts` para exigir acesso à conta, ao negócio, à gestão ou à cobrança conforme a operação. Atendentes podem operar conversas, Agenda, Funil, Pedidos, Orçamentos e Cobranças. Consultam regiões de entrega e bloqueios da Agenda. Só gestores alteram essas listas, configuram o atendimento ou disparam confirmações. Quem entra como Cliente (`viewer`, papéis em `src/shared/team-roles.ts`) vê o Início só com os números (`requireHomeAccess`) e as mesmas telas do dia a dia, e `requireSession` recusa com `VIEW_ONLY` qualquer método que não seja leitura; no painel, `viewOnly` (`src/client/core/state.ts`) esconde as ações. Criar, ampliar ou reconstruir um negócio e gerenciar o plano exige o titular no portal principal. Em `GET /api/overview`, a sessão da equipe vê apenas negócios administrados pela pessoa. Para o atendente, a lista vem vazia e `pool` vale `null`.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O painel e as páginas públicas carregam a fonte Onest em WOFF2 de `public/fonts/`, com licença OFL, e usam ícones SVG do Pazo. A CSP limita estilos e fontes à origem do Pazo. `style-src` ainda permite estilos inline para o fallback de erro do Worker e as páginas de acesso restrito.
-- Navegação: sem negócio aberto, o painel é a Conta (`body.pz-account-level`), sem menu lateral: Meus negócios é a entrada, e a Conta tem três seções (Meus dados, Pessoas e acessos, Plano e cobrança), abertas pelo menu do nome em qualquer tela; essas telas formam `ACCOUNT_PAGES` em `src/shared/dashboard-navigation.ts` e, pedidas de dentro de um negócio, levam à Conta. `/<usuário>/novo-negocio` serve a mesma página e abre as perguntas de criação. No portal principal, login e `/home` levam direto ao negócio quando o titular tem um só (`resolvePortalLandingPath`). `GET /api/overview?period=today` devolve `{ pool, workspaces, archived, other_accounts }` para Meus negócios (os dois últimos só em pazo.dev); o Plano usa como endereço da cobrança qualquer negócio do titular (`billingWorkspaceSlug` em `src/client/core/state.ts`). O menu de cada negócio tem sempre a mesma ordem, e o modelo só diz o que ele tem (`PRESET_OPERATION` em `src/client/core/sidebar-items.ts`). O título das páginas de oferta usa a palavra do ramo (`offerPageVocabulary`).
+- Navegação: sem negócio aberto, o painel é a Conta (`body.pz-account-level`), sem menu lateral: Meus negócios é a entrada, e a Conta tem três seções (Meus dados, Pessoas e acessos, Plano e cobrança), abertas pelo menu do nome em qualquer tela; essas telas formam `ACCOUNT_PAGES` em `src/shared/dashboard-navigation.ts` e, pedidas de dentro de um negócio, levam à Conta. `/<usuário>/novo-negocio` serve a mesma página e abre as perguntas de criação. No portal principal, login e `/home` levam direto ao negócio quando o titular tem um só (`resolvePortalLandingPath`). `GET /api/overview?period=today` devolve `{ pool, workspaces, archived, other_accounts }` para Meus negócios (os dois últimos só em pazo.dev); o Plano usa como endereço da cobrança qualquer negócio do titular (`billingWorkspaceSlug` em `src/client/core/state.ts`). O menu de cada negócio tem sempre a mesma ordem, e o modelo só diz o que ele tem (`PRESET_OPERATION` em `src/client/core/sidebar-items.ts`). O título das páginas de oferta usa a palavra do nicho (`offerPageVocabulary`).
 - Arquivar negócio: `POST /api/overview/workspaces/:slug/archive` e `/restore`, só para quem é dono e fora do endereço da equipe, usam `tenants.active`. Arquivar exige WhatsApp e Instagram desconectados e recusa o último negócio ativo de um plano que ainda renova (a cobrança precisa de um negócio). Trazer de volta confere o limite do plano na própria gravação. Nada é apagado.
 - Equipe da conta: o primeiro convite cria a equipe e o endereço dela (`ensureAccountTeam`), que a pessoa pode trocar depois. Quem só trabalha em equipes e tenta entrar em pazo.dev recebe, depois da senha certa, o erro `TEAM_ONLY_ACCOUNT` com `teams: [{ name, url }]`.
 - Recebimentos: a chave Pix e o Mercado Pago ficam em Configurações. O Pix tem rota própria (`PATCH /api/orders/attendance/pix` e `PATCH /api/quotes/attendance/pix`, `src/shared/pix-contract.ts`), separada dos ajustes do Atendimento, para um não apagar o outro.

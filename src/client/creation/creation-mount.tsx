@@ -2,10 +2,9 @@ import { effect } from '@preact/signals';
 import { mountScreen } from '../components/mount';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
-  answerCreationStep,
   backBusinessCreation,
   changeCreationNiche,
-  changeCreationText,
+  changeCreationName,
   chooseCreationNiche,
   closeBusinessCreation,
   continueBusinessCreation,
@@ -19,8 +18,7 @@ const actions = {
   back: backBusinessCreation,
   changeNiche: changeCreationNiche,
   chooseNiche: chooseCreationNiche,
-  answer: answerCreationStep,
-  changeText: changeCreationText,
+  changeName: changeCreationName,
   openPlan: leaveCreationForPlan,
   next: () => {
     void continueBusinessCreation();

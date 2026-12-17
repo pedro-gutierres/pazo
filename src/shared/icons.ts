@@ -227,6 +227,17 @@ export const lineIcons = {
       attrs: { d: 'M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.1-1.1' },
     },
   ],
+  home: [
+    { tag: 'path', attrs: { d: 'M4 11.5L12 4.5l8 7V20H4v-8.5z' } },
+    { tag: 'path', attrs: { d: 'M9.5 20v-5.5h5V20' } },
+  ],
+  phone: [
+    {
+      tag: 'rect',
+      attrs: { x: '7', y: '3', width: '10', height: '18', rx: '2' },
+    },
+    { tag: 'path', attrs: { d: 'M11 18h2' } },
+  ],
   bag: [
     { tag: 'path', attrs: { d: 'M6 8h12l1 12H5L6 8z' } },
     { tag: 'path', attrs: { d: 'M9 8V6a3 3 0 016 0v2' } },

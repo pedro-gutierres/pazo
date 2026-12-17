@@ -10,24 +10,17 @@ import {
 } from '../../src/app/workspace/orders';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
-import {
-  createBusinessFromNiche,
-  createBusinessForPreset,
-} from '../../src/app/workspace/business-creation';
+import { createBusinessFromNiche } from '../../src/app/workspace/business-creation';
 import { accountOverview } from '../../src/app/workspace/overview-repo';
 import { loadWorkspaceHome } from '../../src/app/workspace/workspace-home';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import {
   cleanNicheAnswers,
-  creationNicheQuestions,
   getReadyNichePack,
-  listReadyNichePacks,
   nicheFacts,
   READY_NICHE_IDS,
   resolveNichePack,
 } from '../../src/shared/niche-packs';
-import { BUSINESS_PRESETS } from '../../src/shared/business-presets';
-import { QUOTE_NICHE_QUESTIONS } from '../../src/shared/quotes-contract';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import type { Env } from '../../src/shared/types';
 import { testDb } from '../helpers/fixtures';
@@ -50,55 +43,31 @@ function setupPortfolioDb() {
   return { db, env };
 }
 
-test('Os nove cartões produzem modelos permitidos, termos corretos, resposta condicional negativa e preservam modelos anteriores', async (t) => {
+test('Os oito cartões criam o negócio só com nicho e nome, no modelo certo', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 
-  const packs = listReadyNichePacks();
-  assert.equal(packs.length, 9);
-  assert.deepEqual(
-    packs.map((p) => p.id),
-    [...READY_NICHE_IDS],
-  );
-
-  // Negativa de pergunta condicional remove fato dependente (ex.: Pizzaria sem meio a meio, Consultor sem reunião).
-  const pizzeria = getReadyNichePack('pizzeria');
-  const pizzaCleaned = cleanNicheAnswers(pizzeria, {
-    half_and_half: false,
-    half_price_rule: 'highest',
-    stuffed_crust: true,
-  });
-  assert.equal('half_price_rule' in pizzaCleaned, false);
-  const pizzaFacts = nicheFacts(pizzeria, pizzaCleaned);
-  assert.ok(pizzaFacts.some((f) => f.includes('não')));
-  assert.ok(!pizzaFacts.some((f) => f.includes('sabor mais caro')));
-
-  const consulting = getReadyNichePack('consulting');
-  const consultCleaned = cleanNicheAnswers(consulting, {
-    offers_meeting: false,
-    meeting_format: 'online',
-    shares_investment: false,
-    investment_note: 'A partir de R$ 2.000',
-  });
-  assert.equal('meeting_format' in consultCleaned, false);
-  assert.equal('investment_note' in consultCleaned, false);
-
-  // Criação por cada um dos 9 cartões (com checkout_mode para Loja de produtos) gera preset permitido e home coerente.
-  for (let i = 0; i < READY_NICHE_IDS.length; i++) {
-    const niche = READY_NICHE_IDS[i]!;
-    const answers = niche === 'neighborhood_store' ? { checkout_mode: 'conversation' } : {};
+  const expected = {
+    dentist: 'agenda_services',
+    salon: 'agenda_services',
+    aesthetics: 'agenda_services',
+    restaurant: 'orders_menu',
+    clothing_store: 'orders_retail',
+    online_sales: 'link_sales',
+    phone_repair: 'quotes_services',
+    real_estate: 'consultive_leads',
+  } as const;
+  for (const niche of READY_NICHE_IDS) {
     const created = await createBusinessFromNiche(env, 1, {
       niche,
       name: `Negócio ${niche}`,
-      answers,
-      requestId: `00000000-0000-4000-8000-00000000000${i + 1}`,
+      requestId: crypto.randomUUID(),
     });
     const tenant = (await getTenantById(env.DB, created.workspace.id))!;
     const pack = getReadyNichePack(niche);
-    assert.ok(pack.presets.includes(tenant.preset_id));
-    assert.ok(
-      BUSINESS_PRESETS[tenant.preset_id].nicheTemplates.includes(tenant.niche_template ?? ''),
-    );
+    assert.equal(tenant.preset_id, expected[niche]);
+    assert.equal(tenant.niche_template, niche);
+    assert.equal(resolveNichePack(tenant.preset_id, niche), pack);
     const home = await loadWorkspaceHome(env, tenant, Number(tenant.owner_user_id), true);
     assert.ok(home.journey.length >= 3);
     assert.deepEqual(
@@ -106,133 +75,34 @@ test('Os nove cartões produzem modelos permitidos, termos corretos, resposta co
       pack.homeNumbers.map((id) => ({ id, value: 0 })),
     );
   }
-
-  // Modelo anterior sem pacote pronto (ex.: barbershop) permanece acessível.
-  const legacy = await createBusinessForPreset(env, 1, {
-    name: 'Barbearia Clássica',
-    preset_id: 'agenda_services',
-    niche_template: 'barbershop',
-  });
-  assert.equal(legacy.workspace.preset_id, 'agenda_services');
-  assert.equal(resolveNichePack('agenda_services', 'barbershop').ready, false);
 });
 
-test('Consultor (repasse vs reunião) e Prestador de serviços (foto e orçamento sem inventar preço)', async (t) => {
+test('Imobiliária só pergunta de financiamento e garantia para quem vende ou aluga', () => {
+  const pack = getReadyNichePack('real_estate');
+  const cleaned = cleanNicheAnswers(pack, {
+    sells: false,
+    financing_help: true,
+    rents: true,
+    rental_guarantees: 'fiador ou caução',
+  });
+  assert.deepEqual(cleaned, { sells: false, rents: true, rental_guarantees: 'fiador ou caução' });
+  const facts = nicheFacts(pack, cleaned);
+  assert.ok(facts.some((fact) => fact.includes('fiador ou caução')));
+  assert.ok(!facts.some((fact) => fact.includes('financiamento')));
+});
+
+test('Restaurante e Loja de roupas executam o cálculo do atendimento e barram pedidos inválidos na simulação', async (t) => {
   const { db, env } = setupPortfolioDb();
   t.after(() => db.sqlite.close());
 
-  // Consultor nasce em consultive_leads (sem exigir agenda quando faz repasse) e com instruções de segurança.
-  const consult = await createBusinessFromNiche(env, 1, {
-    niche: 'consulting',
-    name: 'Mentoria Horizonte',
-    answers: {},
-    requestId: '10000000-0000-4000-8000-000000000001',
-  });
-  assert.equal(consult.workspace.preset_id, 'consultive_leads');
-  const consultPack = resolveNichePack('consultive_leads', consult.workspace.niche_template);
-  assert.equal(consultPack.id, 'consulting');
-  assert.ok(
-    consultPack.aiInstructions.some((line) => line.includes('sem exigir escolha de horário')),
-  );
-  assert.ok(consultPack.aiInstructions.some((line) => line.includes('profissional ativo')));
-
-  // Prestador de serviços usa vocabulário próprio `service_provider` (nunca assistência técnica) e nunca inventa preço.
-  const provider = await createBusinessFromNiche(env, 1, {
-    niche: 'service_provider',
-    name: 'Alfa Serviços',
-    answers: {},
-    requestId: '10000000-0000-4000-8000-000000000002',
-  });
-  assert.equal(provider.workspace.preset_id, 'quotes_services');
-  assert.equal(provider.workspace.niche_template, 'service_provider');
-  assert.ok(QUOTE_NICHE_QUESTIONS.service_provider!.some((q) => q.includes('foto')));
-  const providerPack = resolveNichePack('quotes_services', provider.workspace.niche_template);
-  assert.equal(providerPack.label, 'Prestador de serviços');
-  assert.ok(providerPack.aiInstructions.some((line) => line.includes('Nunca invente')));
-});
-
-test('Pizzaria, Fast-food e Loja de produtos nas duas modalidades (conversa vs site) sem décimo cartão', async (t) => {
-  const { db, env } = setupPortfolioDb();
-  t.after(() => db.sqlite.close());
-
-  // Loja exige checkout_mode na criação.
-  const storePack = getReadyNichePack('neighborhood_store');
-  assert.deepEqual(
-    creationNicheQuestions(storePack, {}).map((q) => q.id),
-    ['checkout_mode'],
-  );
-  await assert.rejects(
-    () =>
-      createBusinessFromNiche(env, 1, {
-        niche: 'neighborhood_store',
-        name: 'Loja Sem Modo',
-        answers: {},
-        requestId: '20000000-0000-4000-8000-000000000001',
-      }),
-    /Como o cliente conclui a compra/,
-  );
-
-  // Modalidade 1: pedido na conversa -> orders_retail + neighborhood_store (mostra pergunta de entrega).
-  const lojaConversa = await createBusinessFromNiche(env, 1, {
-    niche: 'neighborhood_store',
-    name: 'Loja Central',
-    answers: { checkout_mode: 'conversation' },
-    requestId: '20000000-0000-4000-8000-000000000002',
-  });
-  assert.equal(lojaConversa.workspace.preset_id, 'orders_retail');
-  assert.equal(lojaConversa.workspace.niche_template, 'neighborhood_store');
-  assert.equal(resolveNichePack('orders_retail', 'neighborhood_store').id, 'neighborhood_store');
-
-  // Modalidade 2: vai para o site -> link_sales + online_store (mesmo pacote visual, sem pergunta de entrega local).
-  const lojaSite = await createBusinessFromNiche(env, 1, {
-    niche: 'neighborhood_store',
-    name: 'Loja Online',
-    answers: { checkout_mode: 'website' },
-    requestId: '20000000-0000-4000-8000-000000000003',
-  });
-  assert.equal(lojaSite.workspace.preset_id, 'link_sales');
-  assert.equal(lojaSite.workspace.niche_template, 'online_store');
-  assert.equal(resolveNichePack('link_sales', 'online_store').id, 'neighborhood_store');
-  const websiteCleaned = cleanNicheAnswers(storePack, {
-    checkout_mode: 'website',
-    local_delivery: true,
-  });
-  assert.equal('local_delivery' in websiteCleaned, false);
-
-  // Pizzaria e Fast-food nascem em orders_menu com regras de cálculo do cardápio.
-  const pizza = await createBusinessFromNiche(env, 1, {
-    niche: 'pizzeria',
-    name: 'Pizzaria da Praça',
-    answers: {},
-    requestId: '20000000-0000-4000-8000-000000000004',
-  });
-  const burger = await createBusinessFromNiche(env, 1, {
-    niche: 'burger_shop',
-    name: 'Brasa Burger',
-    answers: {},
-    requestId: '20000000-0000-4000-8000-000000000005',
-  });
-  assert.equal(pizza.workspace.preset_id, 'orders_menu');
-  assert.equal(burger.workspace.preset_id, 'orders_menu');
-  assert.ok(getReadyNichePack('pizzeria').aiInstructions.some((l) => l.includes('meio a meio')));
-  assert.ok(
-    getReadyNichePack('burger_shop').aiInstructions.some((l) => l.includes('mínimos e máximos')),
-  );
-});
-
-test('Fast-food e Loja executam o cálculo do atendimento e barram pedidos inválidos na simulação', async (t) => {
-  const { db, env } = setupPortfolioDb();
-  t.after(() => db.sqlite.close());
-
-  for (const niche of ['burger_shop', 'neighborhood_store'] as const) {
-    const burger = niche === 'burger_shop';
+  for (const niche of ['restaurant', 'clothing_store'] as const) {
+    const restaurant = niche === 'restaurant';
     const { workspace } = await createBusinessFromNiche(env, 1, {
       niche,
-      name: burger ? 'Brasa Combo' : 'Loja Central',
-      answers: burger ? {} : { checkout_mode: 'conversation' },
+      name: restaurant ? 'Brasa Combo' : 'Loja Central',
       requestId: crypto.randomUUID(),
     });
-    const itemName = burger ? 'Combo da casa' : 'Cafeteira';
+    const itemName = restaurant ? 'Combo da casa' : 'Vestido';
     db.sqlite
       .prepare(`INSERT INTO catalog_items(id,tenant_id,vertical,kind,name,available,price_cents,currency,price_type)
       VALUES('item',?,'orders','physical',?,1,2800,'BRL','fixed'),
@@ -252,7 +122,7 @@ test('Fast-food e Loja executam o cálculo do atendimento e barram pedidos invá
       estimated_minutes: 30,
       active: true,
     });
-    if (burger) {
+    if (restaurant) {
       await saveMenuOptionGroup(env.DB, workspace.id, {
         catalog_item_id: 'item',
         name: 'Adicionais',
@@ -286,15 +156,15 @@ test('Fast-food e Loja executam o cálculo do atendimento e barram pedidos invá
     const inactive = await run({ ...pickup, items: [{ ...item, item_name: 'Item indisponível' }] });
     assert.equal(inactive?.isError, true);
     const cheese = { group_name: 'Adicionais', option_name: 'Queijo' };
-    if (burger) {
+    if (restaurant) {
       const extra = await run({
         ...pickup,
         items: [{ ...item, selected_options: [cheese, { ...cheese, option_name: 'Molho' }] }],
       });
       assert.equal(extra?.isError, true);
     }
-    const items = [burger ? { ...item, selected_options: [cheese] } : { ...item, quantity: 2 }];
-    const subtotal = burger ? 3350 : 5600;
+    const items = [restaurant ? { ...item, selected_options: [cheese] } : { ...item, quantity: 2 }];
+    const subtotal = restaurant ? 3350 : 5600;
     const pickupResult = await run({ ...pickup, items });
     assert.equal(pickupResult?.payload.total_cents, subtotal);
     const delivery = {
@@ -322,29 +192,23 @@ test('Carteira operacional com dez clientes, homônimos, estado parcial/falha e 
   const specs: Array<{
     niche: (typeof READY_NICHE_IDS)[number];
     name: string;
-    answers?: Record<string, string>;
   }> = [
     { niche: 'salon', name: 'Studio Bela Unidade Centro' },
     { niche: 'salon', name: 'Studio Bela Unidade Jardins' },
-    { niche: 'infoproduct', name: 'Bela Cursos' },
+    { niche: 'online_sales', name: 'Bela Cursos' },
     { niche: 'dentist', name: 'Clínica Sorriso' },
     { niche: 'aesthetics', name: 'Clínica Pele' },
-    { niche: 'consulting', name: 'Mentoria Horizonte' },
-    { niche: 'service_provider', name: 'Alfa Serviços' },
-    { niche: 'pizzeria', name: 'Pizzaria da Praça' },
-    { niche: 'burger_shop', name: 'Brasa Burger' },
-    {
-      niche: 'neighborhood_store',
-      name: 'Loja Central',
-      answers: { checkout_mode: 'conversation' },
-    },
+    { niche: 'real_estate', name: 'Imobiliária Horizonte' },
+    { niche: 'phone_repair', name: 'Central do Celular' },
+    { niche: 'restaurant', name: 'Pizzaria da Praça' },
+    { niche: 'restaurant', name: 'Brasa Burger' },
+    { niche: 'clothing_store', name: 'Ateliê Aurora' },
   ];
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i]!;
     const res = await createBusinessFromNiche(env, 1, {
       niche: spec.niche,
       name: spec.name,
-      answers: spec.answers ?? {},
       requestId: `30000000-0000-4000-8000-0000000000${String(i + 1).padStart(2, '0')}`,
     });
     createdIds.push(res.workspace.id);
@@ -353,7 +217,6 @@ test('Carteira operacional com dez clientes, homônimos, estado parcial/falha e 
   await createBusinessFromNiche(env, 3, {
     niche: 'salon',
     name: 'Studio Bela Unidade Centro',
-    answers: {},
     requestId: '40000000-0000-4000-8000-000000000001',
   });
 

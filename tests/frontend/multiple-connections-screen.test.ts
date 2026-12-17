@@ -154,7 +154,7 @@ test('Conexões, Onde atende e Início exibem controles individuais e coletivos 
       h(QuickActions, {
         home: {
           preset_id: 'link_sales',
-          niche_template: 'infoproduct',
+          niche_template: 'online_sales',
           mode: 'operating',
           journey: [],
           pending: [],

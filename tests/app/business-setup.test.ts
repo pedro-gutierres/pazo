@@ -14,7 +14,7 @@ test('Workspaces persistem nicho e módulos com IA inicialmente pausada', async 
     const workspace = await account(env, { modules: { tracking: false, health } });
     const tenant = (await getTenantById(env.DB, workspace.id))!;
     assert.equal(tenant.vertical, 'agenda');
-    assert.equal(tenant.niche_template, health ? 'health_clinic' : null);
+    assert.equal(tenant.niche_template, health ? 'dentist' : null);
     assert.deepEqual(tenant.addons, ['crm']);
     assert.equal(tenant.whatsapp, null);
   }

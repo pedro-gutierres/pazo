@@ -2,20 +2,19 @@ import type { HomeNumberId, PresetId } from './business-presets';
 import type { IconName } from './icons';
 import type { CatalogPriceType } from './vertical-contract';
 
-// Pacote de ramo: tudo o que é próprio de um ramo (dentista, salão, estética) fica aqui como
-// dado. O modelo (`preset_id`) continua sendo o motor; o ramo fica acima dele e é resolvido
+// Pacote de nicho: tudo o que é próprio de um nicho (dentista, salão, estética) fica aqui como
+// dado. O modelo (`preset_id`) continua sendo o motor; o nicho fica acima dele e é resolvido
 // pelo `niche_template` do negócio. Módulo puro: roda no Worker e no painel.
 
 export const READY_NICHE_IDS = [
   'dentist',
   'salon',
   'aesthetics',
-  'infoproduct',
-  'consulting',
-  'service_provider',
-  'pizzeria',
-  'burger_shop',
-  'neighborhood_store',
+  'restaurant',
+  'clothing_store',
+  'online_sales',
+  'phone_repair',
+  'real_estate',
 ] as const;
 export type ReadyNicheId = (typeof READY_NICHE_IDS)[number];
 
@@ -32,7 +31,6 @@ export interface NicheQuestion {
   showIf?: { question: string; equals: NicheAnswerValue };
   /** Frase que a IA lê; `{value}` recebe a resposta (sim/não, o rótulo da opção ou o texto). */
   fact: string;
-  required?: boolean;
 }
 
 export interface NicheSettingsSection {
@@ -65,14 +63,8 @@ export interface NichePack {
   /** Modelos possíveis; o primeiro é o padrão. */
   presets: readonly PresetId[];
   presetFor(answers: NicheAnswers): PresetId;
-  /** Vocabulário gravado em `niche_template` quando o mesmo cartão atende dois fechamentos. */
-  nicheTemplateFor?(answers: NicheAnswers): string;
-  /** Perguntas exibidas na criação curta apenas quando há mais de um fechamento suportado. */
-  creationQuestions?: readonly string[];
   /** Exemplo exibido no campo "Que nome seus clientes conhecem?". */
   nameExample?: string;
-  /** Resumo curto do resultado principal mostrado nos cartões da criação. */
-  outcomeSummary?: string;
   questions: readonly NicheQuestion[];
   settingsSections: readonly NicheSettingsSection[];
   suggestedOffers: readonly SuggestedOffer[];
@@ -94,16 +86,6 @@ export function visibleNicheQuestions(
   return pack.questions.filter((q) => !q.showIf || answers[q.showIf.question] === q.showIf.equals);
 }
 
-/** Perguntas exibidas na criação curta (somente quando o ramo exige escolher o fechamento). */
-export function creationNicheQuestions(
-  pack: NichePack,
-  answers: NicheAnswers,
-): readonly NicheQuestion[] {
-  const allowed = new Set(pack.creationQuestions ?? []);
-  if (!allowed.size) return [];
-  return visibleNicheQuestions(pack, answers).filter((q) => allowed.has(q.id));
-}
-
 function normalizeOfferSlug(value: string): string {
   return value
     .normalize('NFD')
@@ -113,7 +95,7 @@ function normalizeOfferSlug(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-/** Chave estável para rastrear adoção de uma oferta sugerida pelo pacote de ramo. */
+/** Chave estável para rastrear adoção de uma oferta sugerida pelo pacote de nicho. */
 export function suggestedOfferKey(packId: string, offer: Pick<SuggestedOffer, 'name'>): string {
   return `${packId}:${normalizeOfferSlug(offer.name)}`;
 }

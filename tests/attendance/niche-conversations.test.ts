@@ -10,25 +10,17 @@ import { READY_NICHE_IDS, getReadyNichePack } from '../../src/shared/niche-packs
 import type { Env } from '../../src/shared/types';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-// Conversas de teste de cada ramo pronto: o negócio nasce pelo ramo, o motor roda com a IA falsa
-// e o pedido que chega à IA carrega o jeito do ramo, a Agenda e os casos graves.
-
-const ANSWERS: Record<string, Record<string, unknown>> = {
-  dentist: { insurance: true, insurance_names: 'Amil', urgency: true },
-  salon: { sells_products: true },
-  aesthetics: {},
-  neighborhood_store: { checkout_mode: 'conversation' },
-};
+// Conversas de teste de cada nicho pronto: o negócio nasce pelo nicho, o motor roda com a IA falsa
+// e o pedido que chega à IA carrega o jeito do nicho, a Agenda e os casos graves.
 
 type Fixture = Awaited<ReturnType<typeof tenantAccessFixture>>;
 
-/** Cria o negócio do ramo pela mesma rota da tela de criação e devolve o id. */
+/** Cria o negócio do nicho pela mesma rota da tela de criação e devolve o id. */
 async function createNicheBusiness(fixture: Fixture, niche: string) {
   fixture.db.sqlite.prepare('UPDATE tenants SET active=0').run();
   const res = await fixture.owner.call('POST', '/api/workspaces', {
     niche,
     name: `Negócio ${niche}`,
-    answers: ANSWERS[niche] ?? {},
     requestId: crypto.randomUUID(),
   });
   assert.equal(res.status, 201, await res.clone().text());
@@ -37,7 +29,7 @@ async function createNicheBusiness(fixture: Fixture, niche: string) {
 
 for (const niche of READY_NICHE_IDS) {
   const pack = getReadyNichePack(niche);
-  test(`conversas de teste do ramo ${niche}`, async (t) => {
+  test(`conversas de teste do nicho ${niche}`, async (t) => {
     const fixture = await tenantAccessFixture(t);
     const id = await createNicheBusiness(fixture, niche);
     const tenant = (await getTenantById(fixture.env.DB, id))!;
@@ -100,7 +92,7 @@ for (const niche of READY_NICHE_IDS) {
         typeof first.system === 'string'
           ? first.system
           : (first.system as { text: string }[]).map((block) => block.text).join('\n');
-      assert.match(system, /JEITO DESTE NEGÓCIO/, `${niche}: seção do ramo`);
+      assert.match(system, /JEITO DESTE NEGÓCIO/, `${niche}: seção do nicho`);
       for (const instruction of pack.aiInstructions)
         assert.ok(system.includes(instruction), `${niche}: ${instruction}`);
       const tools = first.tools.map((tool) => tool.name);

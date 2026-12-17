@@ -125,7 +125,7 @@ test('Configurações usam Pessoas e Catálogo e salvam os detalhes num só pedi
     assert.ok(byId('cfgOnlineServiceDetails'));
     assert.equal(byId('cfgAddress').value, 'Rua guardada, 10');
 
-    // Saúde vem do ramo: a tela não pergunta mais, e negócio sem ramo não tem seções do ramo.
+    // Saúde vem do nicho: a tela não pergunta mais, e negócio sem nicho não tem seções do nicho.
     assert.equal(byId('wsStepHealth'), null);
     assert.equal(root.querySelector('[data-niche-section]'), null);
 
@@ -216,7 +216,7 @@ test('workspaceSettingsMissing pede dados obrigatórios do perfil sem exigir des
     ['Nome do negócio / marca', 'Seus horários de atendimento'],
   );
 
-  // Equipe: o nome do negócio. Responsável e registro agora são perguntas do ramo.
+  // Equipe: o nome do negócio. Responsável e registro agora são perguntas do nicho.
   assert.deepEqual(
     workspaceSettingsMissing({
       business_name: '',

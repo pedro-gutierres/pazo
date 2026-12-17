@@ -78,7 +78,7 @@ export function formatProfessionalDailySchedule(
   return `${daysLabel} das ${professional.start_hour} às ${professional.end_hour}`;
 }
 
-/** Resposta de texto do ramo (nome do responsável, registro no conselho). */
+/** Resposta de texto do nicho (nome do responsável, registro no conselho). */
 const answerText = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 export async function syncSoloProfessional(

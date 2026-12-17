@@ -41,7 +41,6 @@ test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem 
   const createRes = await fixture.owner.call('POST', '/api/workspaces', {
     niche: 'salon',
     name: 'Studio Bela',
-    answers: {},
     requestId: crypto.randomUUID(),
   });
   assert.equal(createRes.status, 201, await createRes.clone().text());

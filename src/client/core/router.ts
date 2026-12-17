@@ -276,7 +276,7 @@ function screenChannel(page: string, requested: ChatChannel | undefined) {
   return page === 'conexoes' ? requested : undefined;
 }
 
-/** Título da tela; as páginas de oferta usam a palavra do ramo (Consultas, Cardápio, Imóveis). */
+/** Título da tela; as páginas de oferta usam a palavra do nicho (Consultas, Cardápio, Imóveis). */
 function screenTitle(tab: string): string {
   const access = currentAccess.value;
   for (const [page, offerTab] of Object.entries(OFFER_PAGE_TABS)) {
@@ -286,7 +286,7 @@ function screenTitle(tab: string): string {
   return dashboardScreens[tab]?.title ?? '';
 }
 
-// O ramo pode chegar depois da tela: o título se acerta sozinho.
+// O nicho pode chegar depois da tela: o título se acerta sozinho.
 effect(() => {
   const page = sidebarPage.value;
   if (!page) return;

@@ -1,19 +1,15 @@
 import { createWorkspace, rebuildEmptyWorkspace, type WorkspaceCreateInput } from '../../account';
 import { initAgendaConfigStatement } from '../../agenda';
 import type { PresetId } from '../../shared/business-presets';
-import { getReadyNichePack, type NichePack } from '../../shared/niche-packs';
+import { getReadyNichePack } from '../../shared/niche-packs';
 import type { GrowthAddonId } from '../../shared/vertical-contract';
 import type { Env, Tenant } from '../../shared/types';
-import {
-  canonicalCreationHash,
-  validateCreationAnswers,
-  type CreationBody,
-} from './business-creation-contract';
+import { canonicalCreationHash, type CreationBody } from './business-creation-contract';
 import { seedOrdersAttendanceStatement } from './orders';
 import { seedQuotesAttendanceStatement } from './quotes';
 
-// Criação curta do negócio pelo ramo: o dono escolhe o ramo, responde somente escolhas de
-// fechamento quando houver mais de uma e informa o nome público. As sugestões do pacote não são
+// Criação curta do negócio pelo nicho: o dono escolhe o nicho e informa o nome público;
+// todo o resto sai do pacote do nicho. As sugestões do pacote não são
 // gravadas automaticamente em `catalog_items`; só viram item real quando o dono confirma uma ficha.
 
 /** Opções de entrega dos modelos de pedido (só os negócios montados direto pelo servidor usam). */
@@ -42,29 +38,20 @@ function seedStatements(env: Env, nicheTemplate: string | null, options: PresetS
   ];
 }
 
-async function nicheInput(pack: NichePack, body: CreationBody): Promise<WorkspaceCreateInput> {
-  const answers = validateCreationAnswers(pack, body.answers);
-  const hash = await canonicalCreationHash({
-    niche: body.niche,
-    name: body.name,
-    answers,
-  });
+async function nicheInput(body: CreationBody): Promise<WorkspaceCreateInput> {
+  const pack = getReadyNichePack(body.niche);
   return {
     name: body.name,
-    preset_id: pack.presetFor(answers),
-    niche_template: pack.nicheTemplateFor ? pack.nicheTemplateFor(answers) : pack.id,
-    profile: {
-      ...(Object.keys(answers).length ? { niche_answers: answers } : {}),
-    },
+    preset_id: pack.presetFor({}),
+    niche_template: pack.id,
     creation_request_id: body.requestId,
-    creation_request_hash: hash,
+    creation_request_hash: await canonicalCreationHash(body),
     seed_owner_person: false,
   };
 }
 
 export async function createBusinessFromNiche(env: Env, userId: number, body: CreationBody) {
-  const pack = getReadyNichePack(body.niche);
-  const input = await nicheInput(pack, body);
+  const input = await nicheInput(body);
   return createWorkspace(env.DB, userId, input, seedStatements(env, input.niche_template, {}));
 }
 
@@ -74,8 +61,7 @@ export async function rebuildBusinessFromNiche(
   userId: number,
   body: CreationBody,
 ) {
-  const pack = getReadyNichePack(body.niche);
-  const input = await nicheInput(pack, body);
+  const input = await nicheInput(body);
   return rebuildEmptyWorkspace(
     env.DB,
     tenant,
@@ -86,7 +72,7 @@ export async function rebuildBusinessFromNiche(
 }
 
 /**
- * Cria um negócio de qualquer modelo, sem ramo pronto. A tela de criação só oferece ramos
+ * Cria um negócio de qualquer modelo, sem nicho pronto. A tela de criação só oferece nichos
  * prontos; este caminho existe para os modelos que ainda vão ganhar o pacote deles e para os
  * testes que precisam de negócios desses modelos.
  */

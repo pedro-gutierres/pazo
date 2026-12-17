@@ -73,7 +73,7 @@ test('Ofertas: cada item mora numa página só, e nenhuma página mostra item de
       }
     }
   }
-  // Barbearia com produtos: serviço só em Serviços, produto só em Produtos.
+  // Salão com produtos: serviço só em Serviços, produto só em Produtos.
   assert.equal(
     catalogItemPage('agenda_services_products', { vertical: 'agenda', kind: 'service' }),
     'services',
@@ -124,18 +124,18 @@ test('Ofertas: endereço, campos e palavras de cada página saem do modelo', () 
     ),
     ['link_sales'],
   );
-  assert.equal(offerPageVocabulary('orders_menu', 'menu', 'pizzeria').label, 'Cardápio');
+  assert.equal(offerPageVocabulary('orders_menu', 'menu', 'restaurant').label, 'Cardápio');
   assert.equal(offerPageVocabulary('consultive_leads', 'services', 'real_estate').label, 'Imóveis');
   assert.equal(
-    offerPageVocabulary('agenda_services_products', 'services', 'health_clinic').label,
-    'Consultas e procedimentos',
+    offerPageVocabulary('agenda_services_products', 'services', 'dentist').label,
+    'Consultas',
   );
   assert.equal(
-    offerPageVocabulary('agenda_services_products', 'products', 'barbershop').label,
+    offerPageVocabulary('agenda_services_products', 'products', 'salon').label,
     'Produtos',
   );
   assert.equal(
-    offerPageVocabulary('orders_retail', 'products', 'neighborhood_store').singular,
+    offerPageVocabulary('orders_retail', 'products', 'clothing_store').singular,
     'produto',
   );
 });

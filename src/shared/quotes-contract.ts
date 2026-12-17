@@ -89,50 +89,12 @@ export interface QuoteRecord {
 
 /** Perguntas de coleta de cada nicho: o dono parte delas e ajusta em cada serviço. */
 export const QUOTE_NICHE_QUESTIONS: Record<string, readonly string[]> = {
-  tattoo: [
-    'Tem uma referência ou ideia do desenho?',
-    'Em que parte do corpo?',
-    'Qual o tamanho aproximado, em centímetros?',
-    'Colorida ou preta e cinza?',
-  ],
-  renovation: [
-    'O que precisa ser feito?',
-    'Pode mandar fotos do lugar?',
-    'Quais as medidas aproximadas?',
-    'Em que bairro fica?',
-    'Para quando você precisa?',
-  ],
-  custom_furniture: [
-    'Qual móvel ou ambiente?',
-    'Quais as medidas do espaço?',
-    'Tem uma foto ou referência do que imagina?',
-    'Em que bairro fica?',
-  ],
-  print_shop: [
-    'O que você quer imprimir?',
-    'Qual a quantidade?',
-    'Qual o tamanho e o material?',
-    'Já tem a arte pronta?',
-    'Para quando precisa?',
-  ],
-  service_provider: [
-    'Qual serviço você precisa?',
-    'Em qual bairro ou cidade fica o atendimento?',
-    'Para quando você precisa?',
-    'Pode mandar uma foto ou detalhe para ajudar na cotação?',
-  ],
-  tech_repair: [
-    'Qual o aparelho e o modelo?',
+  phone_repair: [
+    'Qual a marca e o modelo do celular?',
     'O que está acontecendo com ele?',
     'Pode mandar uma foto ou vídeo do problema?',
+    'Ele caiu ou molhou?',
   ],
-  photographer: [
-    'Qual o tipo de evento ou ensaio?',
-    'Qual a data?',
-    'Onde vai ser?',
-    'Quantas horas de cobertura?',
-  ],
-  event_services: ['Qual o tipo de festa?', 'Qual a data?', 'Quantos convidados?', 'Onde vai ser?'],
 };
 
 export const QUOTE_GENERIC_QUESTIONS: readonly string[] = [

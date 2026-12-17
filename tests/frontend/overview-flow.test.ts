@@ -38,7 +38,7 @@ test('Sem negócios, Meus negócios abre as perguntas de criação no endereço 
   }
 });
 
-test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o Plano', async () => {
+test('Criação pelo nicho: passo a passo, envio único e aviso de limite com o Plano', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
   try {
     const own = { id: 'one', slug: 'ws_own', is_owner: true };
@@ -67,7 +67,7 @@ test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o P
     assert.equal(title(), 'Com o que você trabalha?');
     flow.chooseCreationNiche('salon');
     assert.equal(title(), 'Que nome seus clientes conhecem?');
-    flow.changeCreationText('name', 'Studio Bela');
+    flow.changeCreationName('Studio Bela');
     // Nada vai ao servidor antes do último passo: o envio é único com requestId.
     assert.equal(sent.length, 0);
     await flow.continueBusinessCreation();
@@ -75,7 +75,7 @@ test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o P
     assert.equal(sent[0]!.url, '/api/workspaces');
     assert.equal(sent[0]!.body.niche, 'salon');
     assert.equal(sent[0]!.body.name, 'Studio Bela');
-    assert.deepEqual(sent[0]!.body.answers, {});
+    assert.equal('answers' in sent[0]!.body, false);
     assert.match(sent[0]!.body.requestId, /^[0-9a-f-]{36}$/i);
     assert.match(
       window.document.getElementById('businessCreationError')!.textContent!,
@@ -85,7 +85,7 @@ test('Criação pelo ramo: passo a passo, envio único e aviso de limite com o P
     assert.equal(plan.getAttribute('href'), '/u_test/plano');
     assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
 
-    // Voltar conserva o nome digitado e permite trocar o ramo.
+    // Voltar conserva o nome digitado e permite trocar o nicho.
     flow.backBusinessCreation();
     assert.equal(title(), 'Com o que você trabalha?');
     flow.chooseCreationNiche('aesthetics');

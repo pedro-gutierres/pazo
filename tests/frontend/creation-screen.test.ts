@@ -8,7 +8,6 @@ import {
 import {
   closedCreation,
   creationPayload,
-  creationSteps,
   currentStep,
   withNiche,
   type CreationState,
@@ -20,8 +19,7 @@ const noop: CreationScreenActions = {
   back: () => {},
   changeNiche: () => {},
   chooseNiche: () => {},
-  answer: () => {},
-  changeText: () => {},
+  changeName: () => {},
   openPlan: () => {},
   next: () => {},
 };
@@ -36,7 +34,7 @@ function screen(state: CreationState, actions: Partial<CreationScreenActions> = 
   return dom;
 }
 
-test('Primeiro passo mostra ramos prontos com resultado, sem conversa sobre plano ou cobrança', () => {
+test('Primeiro passo mostra só o nome dos oito nichos, sem conversa sobre plano ou cobrança', () => {
   const chosen: string[] = [];
   const dom = screen(open(), {
     chooseNiche: (id) => chosen.push(id),
@@ -49,15 +47,14 @@ test('Primeiro passo mostra ramos prontos com resultado, sem conversa sobre plan
         'dentist',
         'salon',
         'aesthetics',
-        'infoproduct',
-        'consulting',
-        'service_provider',
-        'pizzeria',
-        'burger_shop',
-        'neighborhood_store',
+        'restaurant',
+        'clothing_store',
+        'online_sales',
+        'phone_repair',
+        'real_estate',
       ],
     );
-    assert.match(cards[1]!.textContent!, /Salão de beleza.*Agenda de horários/);
+    assert.equal(cards[1]!.textContent, 'Salão de beleza');
     cards[1]!.click();
     assert.deepEqual(chosen, ['salon']);
 
@@ -67,34 +64,33 @@ test('Primeiro passo mostra ramos prontos com resultado, sem conversa sobre plan
   }
 });
 
-test('Criação do salão tem apenas ramo e nome, conserva nome ao trocar e gera novo requestId', () => {
-  assert.deepEqual(creationSteps('salon', {}), ['niche', 'name']);
+test('Criação tem apenas nicho e nome, conserva nome ao trocar e gera novo requestId', () => {
+  assert.equal(currentStep(open()), 'niche');
+  assert.equal(currentStep(withNiche(open(), 'salon')), 'name');
   const s1 = open({ name: 'Studio Bela', niche: 'salon', step: 1 });
   assert.equal(currentStep(s1), 'name');
   const originalRequestId = s1.requestId;
 
-  // Voltar e escolher outro ramo conserva o nome e gera novo requestId
+  // Voltar e escolher outro nicho conserva o nome e gera novo requestId
   const s2 = withNiche({ ...s1, step: 0 }, 'aesthetics');
   assert.equal(s2.name, 'Studio Bela');
   assert.equal(s2.niche, 'aesthetics');
   assert.notEqual(s2.requestId, originalRequestId);
 });
 
-test('Corpo final estrito { niche, name, answers, requestId } sem campos extras', () => {
+test('Corpo final estrito { niche, name, requestId } sem campos extras', () => {
   const state = open({
     niche: 'salon',
-    answers: {},
     name: '  Studio Bela ',
   });
   const payload = creationPayload(state);
-  assert.deepEqual(Object.keys(payload).sort(), ['answers', 'name', 'niche', 'requestId']);
+  assert.deepEqual(Object.keys(payload).sort(), ['name', 'niche', 'requestId']);
   assert.equal(payload.niche, 'salon');
   assert.equal(payload.name, 'Studio Bela');
-  assert.deepEqual(payload.answers, {});
   assert.match(payload.requestId, /^[0-9a-f-]{36}$/i);
 });
 
-test('Passo do nome exibe resumo do ramo, botão Alterar, erro humano e botão Criar negócio', () => {
+test('Passo do nome exibe resumo do nicho, botão Alterar, erro humano e botão Criar negócio', () => {
   let changed = 0;
   const dom = screen(
     open({
@@ -112,7 +108,7 @@ test('Passo do nome exibe resumo do ramo, botão Alterar, erro humano e botão C
     );
     assert.match(
       dom.document.getElementById('businessCreationSummary')!.textContent!,
-      /Salão de beleza.*Agenda de horários/,
+      /Salão de beleza/,
     );
     dom.document.getElementById('btnChangeCreationNiche')!.click();
     assert.equal(changed, 1);

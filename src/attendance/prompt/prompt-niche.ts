@@ -2,7 +2,7 @@ import { nicheFacts, type NicheAnswers, type NichePack } from '../../shared/nich
 import { resolveNichePack } from '../../shared/niche-packs';
 import type { PresetId } from '../../shared/business-presets';
 
-/** Pacote do ramo do negócio; o mesmo para produção e simulador. */
+/** Pacote do nicho do negócio; o mesmo para produção e simulador. */
 export function tenantNichePack(tenant: {
   preset_id?: string | null;
   niche_template?: string | null;
@@ -11,7 +11,7 @@ export function tenantNichePack(tenant: {
   return resolveNichePack(tenant.preset_id as PresetId, tenant.niche_template ?? null);
 }
 
-/** Fatos das respostas do ramo, o jeito de atender e os casos graves que pedem a equipe. */
+/** Fatos das respostas do nicho, o jeito de atender e os casos graves que pedem a equipe. */
 export function buildNicheSection(pack: NichePack | undefined, answers: NicheAnswers): string[] {
   if (!pack) return [];
   const facts = nicheFacts(pack, answers);

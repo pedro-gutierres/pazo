@@ -166,7 +166,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
       preset_id: 'agenda_services_products',
       ...workspaceAccess({
         vertical: 'agenda',
-        niche_template: 'barbershop',
+        niche_template: 'salon',
         team_structure: 'team',
         addons: ['crm', 'followup'],
         modules: { agenda: true, crm: true, followup: true, tracking: false },

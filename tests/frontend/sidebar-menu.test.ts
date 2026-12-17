@@ -17,20 +17,20 @@ function menu(input: Partial<WorkspaceMenuInput> & Pick<WorkspaceMenuInput, 'pre
 }
 
 test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nicho', () => {
-  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop' }), [
+  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'salon' }), [
     ['operation', ['Início', 'Conversas', 'Agenda']],
     ['business', ['Serviços', 'Equipe', 'Atendimento']],
     ['footer', ['Conexões', 'Configurações']],
   ]);
-  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'health_clinic' })[1], [
+  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'dentist' })[1], [
     'business',
-    ['Consultas e procedimentos', 'Equipe', 'Atendimento'],
+    ['Consultas', 'Equipe', 'Atendimento'],
   ]);
   // Com serviços e produtos, cada página tem o próprio nome.
   assert.deepEqual(
     menu({
       presetId: 'agenda_services_products',
-      nicheTemplate: 'barbershop',
+      nicheTemplate: 'salon',
       addons: ['followup', 'crm', 'tracking'],
     }),
     [
@@ -41,7 +41,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
     ],
   );
   assert.deepEqual(
-    menu({ presetId: 'orders_menu', nicheTemplate: 'pizzeria', addons: ['crm', 'followup'] }),
+    menu({ presetId: 'orders_menu', nicheTemplate: 'restaurant', addons: ['crm', 'followup'] }),
     [
       ['operation', ['Início', 'Conversas', 'Pedidos']],
       ['business', ['Cardápio', 'Equipe', 'Atendimento']],
@@ -49,7 +49,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
-  assert.deepEqual(menu({ presetId: 'orders_retail', nicheTemplate: 'neighborhood_store' })[1], [
+  assert.deepEqual(menu({ presetId: 'orders_retail', nicheTemplate: 'clothing_store' })[1], [
     'business',
     ['Produtos', 'Equipe', 'Atendimento'],
   ]);
@@ -67,7 +67,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
 
 test('Venda por link tem a mesma estrutura, com a Equipe sempre no lugar', () => {
   assert.deepEqual(
-    menu({ presetId: 'link_sales', nicheTemplate: 'infoproduct', addons: ['crm'] }),
+    menu({ presetId: 'link_sales', nicheTemplate: 'online_sales', addons: ['crm'] }),
     [
       ['operation', ['Início', 'Conversas']],
       ['business', ['Produtos', 'Equipe', 'Atendimento']],
@@ -140,12 +140,12 @@ test('fallback de varejo sem nicho diz Produtos e Consultivo sem nicho diz Servi
   ]);
 });
 
-test('barbearia antiga continua com o vocabulário de barbearia', () => {
+test('negócio com nicho que saiu do Pazo usa as palavras gerais do tipo dele', () => {
   assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop' })[1], [
     'business',
     ['Serviços', 'Equipe', 'Atendimento'],
   ]);
-  assert.match(simulationClientExample('agenda', 'barbershop').message, /barba/);
+  assert.match(simulationClientExample('agenda', 'barbershop').message, /horários/);
 });
 
 test('Quem só acompanha tem o Início e o dia a dia, sem as telas de quem cuida', () => {

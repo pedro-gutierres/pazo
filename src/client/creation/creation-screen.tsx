@@ -2,27 +2,19 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import {
   getReadyNichePack,
   listReadyNichePacks,
-  type NicheAnswerValue,
   type ReadyNicheId,
 } from '../../shared/niche-packs';
 import { pz } from '../../shared/pz-classes';
 import { controlClass, cx } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
-import {
-  canContinue,
-  currentStep,
-  isLastStep,
-  stepQuestion,
-  type CreationState,
-} from './creation-steps';
+import { canContinue, currentStep, type CreationState } from './creation-steps';
 
 export type CreationScreenActions = {
   close: () => void;
   back: () => void;
   changeNiche: () => void;
   chooseNiche: (id: ReadyNicheId) => void;
-  answer: (value: NicheAnswerValue) => void;
-  changeText: (field: 'name' | 'answer', value: string) => void;
+  changeName: (name: string) => void;
   openPlan: () => void;
   /** Segue para o próximo passo; no último, cria o negócio e entra no Início. */
   next: () => void;
@@ -35,7 +27,7 @@ const TITLES = {
   name: 'Que nome seus clientes conhecem?',
 } as const;
 
-/** Criação curta do negócio em tela cheia: ramo, fechamento (se houver mais de um) e nome. */
+/** Criação curta do negócio em tela cheia: nicho e nome. */
 export function CreationScreen({ state, actions }: CreationScreenProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -105,10 +97,7 @@ function Title({ children }: { children: string }) {
 
 function Step({ state, actions }: CreationScreenProps) {
   const step = currentStep(state);
-  const question = stepQuestion(state);
-  const answered = question ? state.answers[question.id] : undefined;
   const pack = state.niche ? getReadyNichePack(state.niche) : null;
-  const textField = step === 'name' || question?.kind === 'text';
 
   return (
     <form
@@ -137,63 +126,9 @@ function Step({ state, actions }: CreationScreenProps) {
               >
                 <PazoIcon name={item.icon} class="h-6 w-6" />
                 <span class="text-[15px] font-semibold">{item.label}</span>
-                {item.outcomeSummary && (
-                  <span class="text-xs font-normal text-pz-muted">{item.outcomeSummary}</span>
-                )}
               </button>
             ))}
           </div>
-        </>
-      )}
-
-      {question && (
-        <>
-          <Title>{question.text}</Title>
-          {question.kind === 'yes_no' && (
-            <div class="flex flex-wrap gap-2">
-              {[
-                { label: 'Sim', value: true },
-                { label: 'Não', value: false },
-              ].map((option) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  data-creation-answer
-                  aria-pressed={answered === option.value}
-                  class={answered === option.value ? pz.primary : pz.secondary}
-                  onClick={() => actions.answer(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {question.kind === 'choice' && (
-            <div class="flex flex-col gap-2">
-              {(question.options ?? []).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  data-creation-answer
-                  aria-pressed={answered === option.value}
-                  class={answered === option.value ? pz.primary : pz.secondary}
-                  onClick={() => actions.answer(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {question.kind === 'text' && (
-            <input
-              id="businessCreationAnswer"
-              aria-labelledby="businessCreationTitle"
-              maxLength={300}
-              class={cx(controlClass, 'h-11 text-base')}
-              value={typeof answered === 'string' ? answered : ''}
-              onInput={(event) => actions.changeText('answer', event.currentTarget.value)}
-            />
-          )}
         </>
       )}
 
@@ -207,7 +142,6 @@ function Step({ state, actions }: CreationScreenProps) {
               <div class="flex flex-wrap items-center gap-2">
                 <PazoIcon name={pack.icon} class="h-4 w-4 text-pz-ink" />
                 <strong class="font-semibold text-pz-ink">{pack.label}</strong>
-                {pack.outcomeSummary && <span class="text-pz-muted">· {pack.outcomeSummary}</span>}
               </div>
               <button
                 id="btnChangeCreationNiche"
@@ -228,7 +162,7 @@ function Step({ state, actions }: CreationScreenProps) {
             placeholder={pack?.nameExample ?? 'Ex.: Studio Bela'}
             class={cx(controlClass, 'h-11 text-base')}
             value={state.name}
-            onInput={(event) => actions.changeText('name', event.currentTarget.value)}
+            onInput={(event) => actions.changeName(event.currentTarget.value)}
           />
         </>
       )}
@@ -254,7 +188,7 @@ function Step({ state, actions }: CreationScreenProps) {
         </p>
       )}
 
-      {textField && (
+      {step === 'name' && (
         <div class="flex justify-end">
           <button
             type="submit"
@@ -262,7 +196,7 @@ function Step({ state, actions }: CreationScreenProps) {
             class={pz.primary}
             disabled={state.pending || !canContinue(state)}
           >
-            {state.pending ? 'Criando…' : isLastStep(state) ? 'Criar negócio' : 'Continuar'}
+            {state.pending ? 'Criando…' : 'Criar negócio'}
           </button>
         </div>
       )}

@@ -157,22 +157,22 @@ export interface OrderRecord {
 }
 
 export function defaultOrdersAttendance(nicheTemplate?: string | null): OrdersAttendanceConfig {
-  const isPreOrder = nicheTemplate === 'bakery_confections';
+  const isClothing = nicheTemplate === 'clothing_store';
   return {
     accepts_delivery: true,
     accepts_pickup: true,
     min_order_cents: 0,
-    prep_time_minutes: isPreOrder ? 60 : 40,
-    order_hours: isPreOrder ? '09:00 às 19:00' : '18:00 às 23:00',
+    prep_time_minutes: 40,
+    order_hours: isClothing ? '09:00 às 18:00' : '18:00 às 23:00',
     accepts_cash_change: true,
-    accepts_pay_on_delivery: !isPreOrder,
+    accepts_pay_on_delivery: true,
     pix_key: '',
     pix_recipient_name: '',
     max_concurrent_orders: null,
-    suggest_upsell: nicheTemplate !== 'neighborhood_store',
-    pre_order_enabled: isPreOrder,
-    pre_order_min_hours: isPreOrder ? 48 : 24,
-    pre_order_deposit_percent: isPreOrder ? 50 : 0,
+    suggest_upsell: !isClothing,
+    pre_order_enabled: false,
+    pre_order_min_hours: 24,
+    pre_order_deposit_percent: 0,
     allow_catalog_actions: true,
   };
 }

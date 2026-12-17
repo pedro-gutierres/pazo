@@ -67,10 +67,9 @@ export function parseWorkspaceModules(tenant: {
     crm: vertical === 'consultive' || addons.includes('crm'),
     followup: addons.includes('followup'),
     tracking: addons.includes('tracking'),
+    // Negócio antigo pode chegar sem modelo: sem modelo, não há nicho.
     health:
-      tenant.niche_template === 'health_clinic' ||
-      // Negócio antigo pode chegar sem modelo: sem modelo, não há ramo.
-      (Boolean(tenant.preset_id) &&
-        resolveNichePack(tenant.preset_id, tenant.niche_template ?? null).health),
+      Boolean(tenant.preset_id) &&
+      resolveNichePack(tenant.preset_id, tenant.niche_template ?? null).health,
   };
 }

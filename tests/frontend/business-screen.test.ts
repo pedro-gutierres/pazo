@@ -28,7 +28,7 @@ const draft = (patch: Partial<BusinessDraft> = {}, cfg: BotConfig | null = null)
   ...patch,
 });
 
-test('O rascunho lê o business_profile e volta para ele sem perder as respostas do ramo e a grade', () => {
+test('O rascunho lê o business_profile e volta para ele sem perder as respostas do nicho e a grade', () => {
   const cfg: BotConfig = {
     business_name: 'Dra. Ana',
     business_description: 'Odontologia estética.',
@@ -66,7 +66,7 @@ test('O rascunho lê o business_profile e volta para ele sem perder as respostas
   for (const key of ['health', 'doctor_name', 'doctor_cro', 'insurance', 'clinical_rules'])
     assert.equal(Object.hasOwn(payload, key), false, key);
 
-  // Sem respostas do ramo, nada de niche_answers no envio.
+  // Sem respostas do nicho, nada de niche_answers no envio.
   assert.equal(Object.hasOwn(businessPayload(draft()), 'niche_answers'), false);
 });
 
@@ -157,7 +157,7 @@ test('A tela adapta os campos à pessoa da Agenda e aos itens do Catálogo', () 
   try {
     for (const id of ['wsStepTeam', 'wsStepOfferings', 'wsStepInPerson', 'wsStepDelivery'])
       assert.equal(dom.byId(id), null);
-    assert.equal(dom.byId('wsStepHealth'), null, 'saúde vem do ramo, não de pergunta');
+    assert.equal(dom.byId('wsStepHealth'), null, 'saúde vem do nicho, não de pergunta');
     assert.match(dom.byId('cfgBusinessDescription').placeholder, /Estúdio de pilates/);
     assert.equal(dom.byId('cfgBusinessName'), null, 'marca pessoal não pede nome de marca');
     dom.pick('wsSoloIdentityMode', 'brand');
@@ -216,7 +216,7 @@ test('dentista vê convênio e CRO, salão não vê', () => {
       .byId('niche-council_number')
       .dispatchEvent(new dentist.window.Event('input', { bubbles: true }));
     assert.equal(dentist.value().nicheAnswers.council_number, 'CRO-SP 1');
-    // Ordem: nome no painel, perfil, seções do ramo e só depois a operação.
+    // Ordem: nome no painel, perfil, seções do nicho e só depois a operação.
     const cards = Array.from(dentist.container.querySelectorAll('[data-business-card]'), (el) =>
       el.getAttribute('data-business-card'),
     );
@@ -236,7 +236,7 @@ test('dentista vê convênio e CRO, salão não vê', () => {
 });
 
 test('negócio com niche_template antigo abre com o pacote básico, sem erro', () => {
-  const dom = screen(draft({ team: 'team' }), { nicheTemplate: 'health_clinic' });
+  const dom = screen(draft({ team: 'team' }), { nicheTemplate: 'barbershop' });
   try {
     assert.equal(dom.container.querySelector('[data-niche-section]'), null);
     assert.ok(dom.container.querySelector('[data-business-card="profile"]'));

@@ -76,7 +76,7 @@ export type WorkspaceHome = {
   recommendations?: ReadinessIssue[];
   /** Verdadeiro quando todos os canais estão pausados mas já há atendimento pronto para retomar. */
   paused_ready?: boolean;
-  /** Sugestões do pacote de ramo ainda não adotadas no catálogo (nunca gravadas automaticamente). */
+  /** Sugestões do pacote de nicho ainda não adotadas no catálogo (nunca gravadas automaticamente). */
   suggested_offers?: HomeSuggestedOffer[];
 };
 

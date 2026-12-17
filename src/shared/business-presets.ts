@@ -112,14 +112,7 @@ export interface BusinessPresetRecipe {
   growsTo: readonly PresetId[];
 }
 
-const AGENDA_NICHES = [
-  'dentist',
-  'salon',
-  'barbershop',
-  'health_clinic',
-  'aesthetics',
-  'personal_trainer',
-] as const;
+const AGENDA_NICHES = ['dentist', 'salon', 'aesthetics'] as const;
 
 export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
   agenda_services: {
@@ -150,14 +143,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     vertical: 'orders',
     secondaryVerticals: [],
     offerPages: [{ page: 'menu', vertical: 'orders' }],
-    nicheTemplates: [
-      'pizzeria',
-      'burger_shop',
-      'lunchbox',
-      'acai_shop',
-      'japanese_food',
-      'bakery_confections',
-    ],
+    nicheTemplates: ['restaurant'],
     homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
     homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'orders_prep_minutes'],
     growsTo: [],
@@ -167,7 +153,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     vertical: 'orders',
     secondaryVerticals: [],
     offerPages: [{ page: 'products', vertical: 'orders' }],
-    nicheTemplates: ['neighborhood_store'],
+    nicheTemplates: ['clothing_store'],
     homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
     homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'orders_prep_minutes'],
     growsTo: [],
@@ -177,13 +163,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     vertical: 'store',
     secondaryVerticals: [],
     offerPages: [{ page: 'products', vertical: 'store', requiresCheckoutLink: true }],
-    nicheTemplates: [
-      'infoproduct',
-      'online_store',
-      'clothing_store',
-      'cosmetics_store',
-      'electronics_store',
-    ],
+    nicheTemplates: ['online_sales'],
     homeJourney: ['offers', 'test', 'connect'],
     homeNumbers: ['new_contacts', 'sales_today', 'sales_revenue'],
     growsTo: [],
@@ -194,7 +174,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     // Decisão do titular (07/12/2026): o Consultivo qualifica e já marca a visita ou reunião.
     secondaryVerticals: ['agenda'],
     offerPages: [{ page: 'services', vertical: 'agenda' }],
-    nicheTemplates: ['real_estate', 'law_firm', 'accounting', 'consulting'],
+    nicheTemplates: ['real_estate'],
     homeJourney: ['qualification', 'test', 'connect'],
     homeNumbers: ['new_contacts', 'converted', 'appointments_today'],
     growsTo: [],
@@ -204,16 +184,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     vertical: 'quotes',
     secondaryVerticals: [],
     offerPages: [{ page: 'services', vertical: 'quotes' }],
-    nicheTemplates: [
-      'service_provider',
-      'tattoo',
-      'renovation',
-      'custom_furniture',
-      'print_shop',
-      'tech_repair',
-      'photographer',
-      'event_services',
-    ],
+    nicheTemplates: ['phone_repair'],
     homeJourney: ['offers', 'deposit_pix', 'test', 'connect'],
     homeNumbers: [
       'quotes_waiting',

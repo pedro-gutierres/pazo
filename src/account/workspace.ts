@@ -380,10 +380,10 @@ export async function growWorkspace(
 }
 
 /**
- * Respostas do ramo salvas em Configurações: o pacote limpa o que não é dele ou está escondido.
+ * Respostas do nicho salvas em Configurações: o pacote limpa o que não é dele ou está escondido.
  * Se a resposta pede um modelo que é crescimento previsto (salão passa a vender produtos), o
  * negócio cresce; qualquer outra troca de modelo é ignorada (voltar atrás seria outro negócio).
- * Devolve as respostas limpas, ou `null` quando o ramo não tem perguntas.
+ * Devolve as respostas limpas, ou `null` quando o nicho não tem perguntas.
  */
 export async function settleNicheAnswers(
   db: D1Database,

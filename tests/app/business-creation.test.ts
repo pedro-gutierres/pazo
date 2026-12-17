@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-// Criação curta do negócio pelo ramo:
-// corpo estrito `{ niche, name, answers, requestId }`, idempotência por requestId + hash,
+// Criação curta do negócio pelo nicho:
+// corpo estrito `{ niche, name, requestId }`, idempotência por requestId + hash,
 // zero itens/pessoas semeados automaticamente, limite Free sob concorrência e rebuild seguro.
 
 type Fixture = Awaited<ReturnType<typeof tenantAccessFixture>>;
@@ -12,7 +12,6 @@ function body(overrides: Record<string, unknown> = {}) {
   return {
     niche: 'salon',
     name: 'Studio Bela',
-    answers: {},
     requestId: crypto.randomUUID(),
     ...overrides,
   };
@@ -111,18 +110,9 @@ test('Limite Free bloqueia duas criações concorrentes com requestIds distintos
   assert.equal(((await blocked.json()) as { code?: string }).code, 'WORKSPACE_LIMIT_REACHED');
 });
 
-test('dentista nasce com saúde ligada e descarta respostas fora do pacote', async (t) => {
+test('dentista nasce com saúde ligada', async (t) => {
   const fixture = await tenantAccessFixture(t);
-  const { json } = await create(
-    fixture,
-    body({
-      niche: 'dentist',
-      name: 'Sorriso Leve',
-      answers: { insurance: false, insurance_names: 'Amil', invented: 'x' },
-    }),
-  );
-  const profile = JSON.parse(tenantRow(fixture, json!.workspace.id).business_profile);
-  assert.deepEqual(profile.niche_answers, { insurance: false });
+  const { json } = await create(fixture, body({ niche: 'dentist', name: 'Sorriso Leve' }));
 
   const res = await fixture.owner.call('GET', '/api/workspaces');
   const list = (await res.json()) as { workspaces: { id: string; modules: { health: boolean } }[] };
@@ -130,10 +120,13 @@ test('dentista nasce com saúde ligada e descarta respostas fora do pacote', asy
   assert.equal(created.modules.health, true);
 });
 
-test('recusa campos extras fora do contrato estrito e ramo fora dos prontos', async (t) => {
+test('recusa campos extras fora do contrato estrito e nicho fora dos prontos', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const badNiche = await create(fixture, body({ niche: 'barbershop' }));
   assert.equal(badNiche.res.status, 400);
+
+  const answers = await create(fixture, body({ answers: { sells_products: true } }));
+  assert.equal(answers.res.status, 400, 'a criação não recebe perguntas do nicho');
 
   const extraField = await fixture.owner.call(
     'POST',
@@ -146,7 +139,7 @@ test('recusa campos extras fora do contrato estrito e ramo fora dos prontos', as
 test('Remonta negócio realmente vazio no lugar e bloqueia se houver pessoa/escala/oferta', async (t) => {
   const fixture = await tenantAccessFixture(t);
   const { db, owner, other } = fixture;
-  const payload = body({ niche: 'aesthetics', name: 'Clínica Pele', answers: {} });
+  const payload = body({ niche: 'aesthetics', name: 'Clínica Pele' });
 
   // Com item na oferta e profissional, o negócio já começou: não troca.
   const busy = await owner.call('POST', '/api/workspace/rebuild', payload);

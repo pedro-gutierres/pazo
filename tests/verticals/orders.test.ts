@@ -4,7 +4,6 @@ import { tenantConfig } from '../../src/account';
 import { registeredAttendance } from '../../src/app/attendance/attendance-registration';
 import {
   advanceOrderStatus,
-  getOrdersAttendanceState,
   listWorkspaceOrders,
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
@@ -32,7 +31,7 @@ async function createPizzeriaFixture() {
     id: 'pizza-1',
     name: 'Pizzaria Bella',
     preset: 'orders_menu',
-    niche: 'pizzeria',
+    niche: 'restaurant',
     profile: { business_name: 'Pizzaria Bella', address: 'Rua Central, 10' },
     owner: { email: 'dono@pizzaria.test', name: 'Carlos' },
   });
@@ -43,13 +42,13 @@ async function createPizzeriaFixture() {
     .run(userId);
   connectWhatsAppFixture(db.sqlite, 'pizza-1', { phone: '551199001122' });
 
-  await seedOrdersAttendanceStatement(d1, 'pizza-1', 'pizzeria').run();
+  await seedOrdersAttendanceStatement(d1, 'pizza-1', 'restaurant').run();
   await saveOrdersAttendanceConfig(d1, 'pizza-1', {
-    ...defaultOrdersAttendance('pizzeria'),
+    ...defaultOrdersAttendance('restaurant'),
     min_order_cents: 2500,
     max_concurrent_orders: 10,
   });
-  await saveOrdersPix(d1, 'pizza-1', 'pizzeria', {
+  await saveOrdersPix(d1, 'pizza-1', 'restaurant', {
     pix_key: 'pix@pizzariabella.com.br',
     pix_recipient_name: 'Pizzaria Bella Ltda',
   });
@@ -393,17 +392,9 @@ test('Pedidos no simulador valida e calcula sem gravar pedido real no banco', as
   assert.equal(persisted.total, 0);
 });
 
-test('Padrões de encomenda e leitura de foto com grupos de opções', async () => {
-  const db = testDb();
-  const d1 = db as unknown as D1Database;
-  db.sqlite
-    .prepare(
-      `INSERT INTO tenants(id,name,preset_id,niche_template) VALUES('cake-1','Doces Ana','orders_menu','bakery_confections')`,
-    )
-    .run();
-  const state = await getOrdersAttendanceState(d1, 'cake-1', 'bakery_confections');
-  assert.equal(state.attendance.pre_order_enabled, true);
-  assert.equal(state.attendance.pre_order_deposit_percent, 50);
+test('Loja de roupas nasce com horário de loja; leitura de foto traz os grupos de opções', async () => {
+  assert.equal(defaultOrdersAttendance('clothing_store').order_hours, '09:00 às 18:00');
+  assert.equal(defaultOrdersAttendance('restaurant').order_hours, '18:00 às 23:00');
 
   const drafts = parsePhotoImportDrafts(
     JSON.stringify({

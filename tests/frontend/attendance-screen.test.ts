@@ -297,9 +297,9 @@ test('Agenda escolhe ofertas uma vez, edita preferências comuns e oculta regra 
 test('Simulador oferece exemplo de cliente do nicho para testar a IA com um toque', () => {
   const { container, document, cleanup } = preactDom();
   try {
-    const example = simulationClientExample('agenda', 'barbershop');
-    assert.match(example.personaLabel, /barbearia/i);
-    assert.match(example.message, /cabelo|barba/i);
+    const example = simulationClientExample('agenda', 'salon');
+    assert.match(example.personaLabel, /salão/i);
+    assert.match(example.message, /escova/i);
 
     let used = false;
     render(
@@ -346,7 +346,7 @@ test('Simulador oferece exemplo de cliente do nicho para testar a IA com um toqu
     );
     const starter = document.getElementById('simulationPersonaStarter')!;
     assert.ok(starter);
-    assert.match(starter.textContent!, /barba/i);
+    assert.match(starter.textContent!, /escova/i);
     starter.click();
     assert.equal(used, true);
   } finally {

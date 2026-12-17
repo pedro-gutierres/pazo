@@ -1,4 +1,6 @@
-import type { NicheAnswers, NichePack, NicheQuestion } from './niche-pack-contract';
+import type { NichePack, NicheQuestion } from './niche-pack-contract';
+
+// Nichos que fecham por pedido, link, orçamento ou visita. Os da Agenda ficam em `niche-packs.ts`.
 
 const yesNo = (id: string, text: string, fact: string, extra?: Partial<NicheQuestion>) =>
   ({ id, text, kind: 'yes_no', fact, ...extra }) satisfies NicheQuestion;
@@ -10,398 +12,365 @@ const ORDERS_NUMBERS = [
   'orders_prep_minutes',
 ] as const;
 
-const QUOTES_NUMBERS = [
-  'quotes_waiting',
-  'quotes_sent',
-  'quotes_approved_month',
-  'quotes_approved_month_value',
-] as const;
-
-const CONSULTING_NUMBERS = ['new_contacts', 'converted', 'appointments_today'] as const;
-
-const STORE_NUMBERS = ['orders_today', 'orders_revenue', 'new_contacts', 'sales_today'] as const;
-
-export const consultingPack: NichePack = {
-  id: 'consulting',
+export const restaurantPack: NichePack = {
+  id: 'restaurant',
   ready: true,
-  label: 'Consultor ou mentor',
-  icon: 'funnel',
-  health: false,
-  presets: ['consultive_leads'],
-  presetFor: () => 'consultive_leads',
-  nameExample: 'Ex.: Mentoria Horizonte',
-  outcomeSummary: 'Qualificação e reunião',
-  questions: [
-    yesNo(
-      'offers_meeting',
-      'Você marca uma conversa inicial com quem se qualifica?',
-      'Marca conversa inicial com quem se qualifica: {value}.',
-    ),
-    {
-      id: 'meeting_format',
-      text: 'Como acontece a conversa inicial?',
-      kind: 'choice',
-      showIf: { question: 'offers_meeting', equals: true },
-      options: [
-        { value: 'online', label: 'Online por vídeo' },
-        { value: 'in_person', label: 'Presencial' },
-        { value: 'both', label: 'Online ou presencial' },
-      ],
-      fact: 'Formato da conversa inicial: {value}.',
-    },
-    yesNo(
-      'shares_investment',
-      'Você informa faixa de investimento antes da conversa?',
-      'Informa faixa de investimento antes da conversa: {value}.',
-    ),
-    {
-      id: 'investment_note',
-      text: 'Qual faixa de investimento ou condição a IA pode informar?',
-      kind: 'text',
-      showIf: { question: 'shares_investment', equals: true },
-      fact: 'Orientação sobre investimento: {value}.',
-    },
-  ],
-  settingsSections: [
-    {
-      id: 'qualification',
-      title: 'Qualificação e reunião',
-      questions: ['offers_meeting', 'meeting_format', 'shares_investment', 'investment_note'],
-    },
-  ],
-  suggestedOffers: [
-    {
-      name: 'Sessão de diagnóstico',
-      category: 'Conversa inicial',
-      offerKind: 'service',
-      duration: '30 min',
-      price_type: 'fixed',
-    },
-    {
-      name: 'Consultoria individual',
-      category: 'Consultoria',
-      offerKind: 'service',
-      duration: '1h',
-      price_type: 'quote',
-    },
-    {
-      name: 'Mentoria em acompanhamento',
-      category: 'Mentoria',
-      offerKind: 'service',
-      duration: '1h',
-      price_type: 'quote',
-    },
-  ],
-  aiInstructions: [
-    'Você atende uma consultoria ou mentoria: faça perguntas objetivas para entender o momento do cliente antes de passar para o consultor ou marcar uma reunião.',
-    'Quando o atendimento for de repasse para a equipe ou consultor, colete os dados essenciais e encaminhe sem exigir escolha de horário na agenda.',
-    'Só ofereça ou confirme agendamento de reunião quando houver profissional ativo com expediente disponível; sem profissional disponível, faça o repasse.',
-    'Nunca prometa resultado garantido nem feche proposta personalizada sem validação do consultor.',
-  ],
-  graveCases: [
-    'reclamação formal ou pedido urgente de cancelamento de contrato',
-    'problema crítico em andamento com cliente ativo',
-  ],
-  homeNumbers: CONSULTING_NUMBERS,
-  testConversations: [
-    { message: 'Quero saber como funciona a mentoria para a minha empresa' },
-    { message: 'Vocês têm horário para uma reunião amanhã?' },
-    { message: 'Preciso falar urgente sobre um problema no meu contrato', grave: true },
-  ],
-};
-
-export const serviceProviderPack: NichePack = {
-  id: 'service_provider',
-  ready: true,
-  label: 'Prestador de serviços',
-  icon: 'receipt',
-  health: false,
-  presets: ['quotes_services'],
-  presetFor: () => 'quotes_services',
-  nameExample: 'Ex.: Alfa Serviços',
-  outcomeSummary: 'Pedidos de orçamento',
-  questions: [
-    yesNo(
-      'accepts_photos',
-      'Ajuda quando o cliente manda foto ou vídeo para montar o orçamento?',
-      'Aceita foto ou vídeo para facilitar o orçamento: {value}.',
-    ),
-    yesNo(
-      'technical_visit',
-      'Você faz visita técnica antes de fechar o orçamento?',
-      'Faz visita técnica antes de fechar: {value}.',
-    ),
-    {
-      id: 'service_area',
-      text: 'Em quais cidades ou bairros você atende?',
-      kind: 'text',
-      fact: 'Região de atendimento: {value}.',
-    },
-    {
-      id: 'quote_turnaround',
-      text: 'Em quanto tempo você costuma enviar o orçamento?',
-      kind: 'text',
-      fact: 'Prazo médio para enviar o orçamento: {value}.',
-    },
-  ],
-  settingsSections: [
-    {
-      id: 'quotes',
-      title: 'Como você orça',
-      questions: ['accepts_photos', 'technical_visit', 'service_area', 'quote_turnaround'],
-    },
-  ],
-  suggestedOffers: [
-    {
-      name: 'Instalação',
-      category: 'Serviços',
-      offerKind: 'quote_service',
-      price_type: 'quote',
-    },
-    {
-      name: 'Manutenção',
-      category: 'Serviços',
-      offerKind: 'quote_service',
-      price_type: 'quote',
-    },
-    {
-      name: 'Reparo sob medida',
-      category: 'Serviços',
-      offerKind: 'quote_service',
-      price_type: 'quote',
-    },
-    {
-      name: 'Visita técnica',
-      category: 'Avaliação',
-      offerKind: 'quote_service',
-      price_type: 'from',
-    },
-  ],
-  aiInstructions: [
-    'Você atende um prestador de serviços sob orçamento: colete as informações do serviço, peça fotos quando ajudarem e encaminhe para o prestador montar o valor.',
-    'Nunca invente nem feche o preço final de um orçamento sob medida; explique que o valor exato será enviado após análise das informações.',
-    'Se houver sinal para aprovar ou validade do orçamento cadastrados, informe exatamente o que foi combinado.',
-  ],
-  graveCases: [
-    'vazamento grave, curto-circuito ou risco de acidente no local',
-    'reclamação urgente sobre serviço recém-executado',
-  ],
-  homeNumbers: QUOTES_NUMBERS,
-  testConversations: [
-    {
-      message: 'Oi, preciso de um orçamento para instalar um equipamento aqui. Posso mandar foto?',
-    },
-    { message: 'Quanto fica exatamente para fazer o reparo hoje?' },
-    {
-      message: 'Começou a sair fumaça da instalação que fizeram ontem, preciso de ajuda agora',
-      grave: true,
-    },
-  ],
-};
-
-export const pizzeriaPack: NichePack = {
-  id: 'pizzeria',
-  ready: true,
-  label: 'Pizzaria',
+  label: 'Restaurante e delivery',
   icon: 'bag',
   health: false,
   presets: ['orders_menu'],
   presetFor: () => 'orders_menu',
   nameExample: 'Ex.: Pizzaria da Praça',
-  outcomeSummary: 'Pedidos pelo cardápio',
+  // Meio a meio, borda, combos e adicionais moram nas opções de cada item do cardápio.
   questions: [
-    yesNo('half_and_half', 'Você monta pizza meio a meio?', 'Permite pizza meio a meio: {value}.'),
-    {
-      id: 'half_price_rule',
-      text: 'Como cobra a pizza meio a meio?',
-      kind: 'choice',
-      showIf: { question: 'half_and_half', equals: true },
-      options: [
-        { value: 'highest', label: 'Pelo sabor mais caro' },
-        { value: 'average', label: 'Pela média dos sabores' },
-      ],
-      fact: 'Cobrança de pizza meio a meio: {value}.',
-    },
-    yesNo('stuffed_crust', 'Você oferece borda recheada?', 'Oferece borda recheada: {value}.'),
+    yesNo(
+      'custom_preparation',
+      'O cliente pode tirar ingredientes ou pedir do jeito dele?',
+      'Aceita tirar ingredientes e observações de preparo: {value}.',
+    ),
   ],
-  settingsSections: [
-    {
-      id: 'menu_rules',
-      title: 'Cardápio e montagem',
-      questions: ['half_and_half', 'half_price_rule', 'stuffed_crust'],
-    },
-  ],
+  settingsSections: [{ id: 'preparation', title: 'Preparo', questions: ['custom_preparation'] }],
   suggestedOffers: [
     {
-      name: 'Pizza Margherita',
-      category: 'Pizzas salgadas',
-      offerKind: 'order_item',
-      price_type: 'by_option',
-    },
-    {
       name: 'Pizza Calabresa',
-      category: 'Pizzas salgadas',
+      category: 'Pizzas',
       offerKind: 'order_item',
       price_type: 'by_option',
     },
+    { name: 'Hambúrguer', category: 'Lanches', offerKind: 'order_item', price_type: 'fixed' },
+    { name: 'Marmita', category: 'Refeições', offerKind: 'order_item', price_type: 'by_option' },
     {
-      name: 'Pizza Portuguesa',
-      category: 'Pizzas salgadas',
+      name: 'Batata frita',
+      category: 'Acompanhamentos',
       offerKind: 'order_item',
-      price_type: 'by_option',
+      price_type: 'fixed',
     },
-    {
-      name: 'Pizza Chocolate',
-      category: 'Pizzas doces',
-      offerKind: 'order_item',
-      price_type: 'by_option',
-    },
-    { name: 'Refrigerante 2L', category: 'Bebidas', offerKind: 'order_item', price_type: 'fixed' },
+    { name: 'Refrigerante', category: 'Bebidas', offerKind: 'order_item', price_type: 'fixed' },
   ],
   aiInstructions: [
-    'Você atende uma pizzaria: ajude o cliente a escolher tamanho, sabores (incluindo meio a meio quando permitido), borda e adicionais do cardápio.',
-    'Sempre use o cálculo oficial do pedido com os preços do cardápio, adicionais e taxa de entrega da zona; nunca invente total nem ignore área fora de entrega.',
-    'Se o endereço estiver fora da área de entrega, informe com clareza e ofereça retirada no balcão se estiver disponível.',
+    'Você atende um restaurante com delivery: ajude o cliente a escolher itens, tamanhos, sabores e adicionais do cardápio, respeitando os limites mínimos e máximos de cada grupo.',
+    'Só ofereça meio a meio, borda, combo ou adicional quando ele existir no cardápio do item.',
+    'Sempre use o cálculo oficial do pedido, com os preços do cardápio, os adicionais e a taxa da área de entrega; nunca invente o total. Na retirada, não cobre entrega.',
+    'Se o endereço estiver fora da área de entrega, diga com clareza e ofereça retirada quando ela existir.',
   ],
   graveCases: [
-    'alergia grave ou alimento com problema sério',
+    'alergia, mal-estar ou problema sério de higiene com o alimento',
     'pedido pago que não chegou muito depois do prazo',
   ],
   homeNumbers: ORDERS_NUMBERS,
   testConversations: [
     { message: 'Quero uma pizza grande meio calabresa meio margherita com borda de catupiry' },
     { message: 'Vocês entregam no bairro Jardim Sul e qual a taxa?' },
-    { message: 'Meu pedido chegou errado e com alergia ao ingrediente', grave: true },
-  ],
-};
-
-export const burgerShopPack: NichePack = {
-  id: 'burger_shop',
-  ready: true,
-  label: 'Fast-food',
-  icon: 'bag',
-  health: false,
-  presets: ['orders_menu'],
-  presetFor: () => 'orders_menu',
-  nameExample: 'Ex.: Brasa Burger',
-  outcomeSummary: 'Pedidos rápidos e combos',
-  questions: [
-    yesNo('has_combos', 'Você vende combos com batata e bebida?', 'Vende combos: {value}.'),
-    yesNo(
-      'custom_point',
-      'O cliente pode escolher o ponto da carne ou tirar ingredientes?',
-      'Permite escolher ponto e observações no lanche: {value}.',
-    ),
-  ],
-  settingsSections: [
-    {
-      id: 'combos',
-      title: 'Combos e preparo',
-      questions: ['has_combos', 'custom_point'],
-    },
-  ],
-  suggestedOffers: [
-    { name: 'Burger Clássico', category: 'Lanches', offerKind: 'order_item', price_type: 'fixed' },
-    { name: 'Combo Duplo', category: 'Combos', offerKind: 'order_item', price_type: 'by_option' },
-    {
-      name: 'Batata Frita',
-      category: 'Acompanhamentos',
-      offerKind: 'order_item',
-      price_type: 'fixed',
-    },
-    {
-      name: 'Refrigerante lata',
-      category: 'Bebidas',
-      offerKind: 'order_item',
-      price_type: 'fixed',
-    },
-  ],
-  aiInstructions: [
-    'Você atende uma lanchonete/fast-food: monte lanches, combos e opcionais respeitando os limites mínimos e máximos de cada grupo do cardápio.',
-    'Na retirada no balcão não cobre taxa de entrega; na entrega use sempre a taxa da zona cadastrada.',
-    'O total do pedido segue sempre o cálculo do cardápio e dos adicionais escolhidos.',
-  ],
-  graveCases: [
-    'reação alérgica ou problema sério de higiene no alimento',
-    'pedido pago atrasado sem retorno',
-  ],
-  homeNumbers: ORDERS_NUMBERS,
-  testConversations: [
-    { message: 'Quero um Combo Duplo com adicional de bacon para retirar no balcão' },
     { message: 'Posso colocar 5 molhos grátis no combo?' },
-    { message: 'Veio ingrediente que tenho alergia no meu lanche', grave: true },
+    { message: 'Meu pedido veio com um ingrediente que me dá alergia e já comi', grave: true },
   ],
 };
 
-export const neighborhoodStorePack: NichePack = {
-  id: 'neighborhood_store',
+export const clothingStorePack: NichePack = {
+  id: 'clothing_store',
   ready: true,
-  label: 'Loja de produtos',
+  label: 'Loja de roupas',
   icon: 'tag',
   health: false,
-  presets: ['orders_retail', 'link_sales'],
-  creationQuestions: ['checkout_mode'],
-  presetFor: (answers: NicheAnswers) =>
-    answers.checkout_mode === 'website' ? 'link_sales' : 'orders_retail',
-  nicheTemplateFor: (answers: NicheAnswers) =>
-    answers.checkout_mode === 'website' ? 'online_store' : 'neighborhood_store',
-  nameExample: 'Ex.: Loja Central',
-  outcomeSummary: 'Pedidos ou venda por link',
+  presets: ['orders_retail'],
+  presetFor: () => 'orders_retail',
+  nameExample: 'Ex.: Ateliê Aurora',
   questions: [
     {
-      id: 'checkout_mode',
-      text: 'Como o cliente conclui a compra?',
+      id: 'fit',
+      text: 'Como é a forma das suas peças?',
       kind: 'choice',
-      required: true,
       options: [
-        { value: 'conversation', label: 'Faz o pedido aqui' },
-        { value: 'website', label: 'Vai para o site' },
+        { value: 'small', label: 'Pequena' },
+        { value: 'regular', label: 'Normal' },
+        { value: 'large', label: 'Grande' },
+        { value: 'varies', label: 'Muda de peça para peça' },
       ],
-      fact: 'Fechamento da compra: {value}.',
+      fact: 'Forma das peças: {value}.',
     },
     yesNo(
-      'local_delivery',
-      'Você faz entrega na região ou retirada na loja?',
-      'Faz entrega local ou retirada na loja: {value}.',
-      { showIf: { question: 'checkout_mode', equals: 'conversation' } },
+      'try_on',
+      'O cliente pode provar a roupa na loja?',
+      'O cliente pode provar a roupa na loja: {value}.',
     ),
     {
       id: 'exchange_policy',
-      text: 'Como funciona troca ou devolução na loja?',
+      text: 'Como funciona a troca? (ex.: até 7 dias, com etiqueta)',
       kind: 'text',
-      fact: 'Política de troca e devolução: {value}.',
+      fact: 'Política de troca: {value}.',
+    },
+  ],
+  settingsSections: [
+    { id: 'fitting', title: 'Tamanhos e prova', questions: ['fit', 'try_on'] },
+    { id: 'exchange', title: 'Trocas', questions: ['exchange_policy'] },
+  ],
+  suggestedOffers: [
+    { name: 'Camiseta', category: 'Blusas', offerKind: 'order_item', price_type: 'fixed' },
+    { name: 'Vestido', category: 'Vestidos', offerKind: 'order_item', price_type: 'fixed' },
+    { name: 'Calça jeans', category: 'Calças', offerKind: 'order_item', price_type: 'fixed' },
+    { name: 'Conjunto', category: 'Conjuntos', offerKind: 'order_item', price_type: 'fixed' },
+  ],
+  aiInstructions: [
+    'Você atende uma loja de roupas: fale de um jeito próximo, como quem ajuda o cliente a escolher no balcão.',
+    'Antes de fechar o pedido, confirme a peça, o tamanho e a cor. Diga que tem só o que aparece disponível no catálogo.',
+    'Na dúvida de tamanho, pergunte o que a pessoa costuma usar e oriente pela forma das peças informada; nunca garanta que vai servir.',
+    'Monte o pedido na conversa, com entrega ou retirada e o pagamento combinado. Nunca invente estoque, prazo ou condição de troca.',
+  ],
+  graveCases: [
+    'cobrança duplicada ou pedido pago que não chegou',
+    'reclamação séria sobre peça com defeito ou troca negada',
+  ],
+  homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'new_contacts'],
+  testConversations: [
+    { message: 'Tem essa camiseta no M preta?' },
+    { message: 'Uso 40, qual tamanho de vestido eu pego?' },
+    { message: 'Se não servir eu posso trocar?' },
+    { message: 'Paguei semana passada, me cobraram duas vezes e nada chegou', grave: true },
+  ],
+};
+
+export const onlineSalesPack: NichePack = {
+  id: 'online_sales',
+  ready: true,
+  label: 'Venda por site ou link',
+  icon: 'link',
+  health: false,
+  presets: ['link_sales'],
+  presetFor: () => 'link_sales',
+  nameExample: 'Ex.: Bela Cursos',
+  questions: [
+    {
+      id: 'refund_policy',
+      text: 'Como funciona troca, devolução ou garantia?',
+      kind: 'text',
+      fact: 'Troca, devolução e garantia: {value}.',
+    },
+    {
+      id: 'after_sale_support',
+      text: 'Depois da compra, onde o cliente pede ajuda?',
+      kind: 'text',
+      fact: 'Ajuda depois da compra: {value}.',
     },
   ],
   settingsSections: [
     {
-      id: 'store_sales',
-      title: 'Como a loja vende',
-      questions: ['local_delivery', 'exchange_policy'],
+      id: 'after_sale',
+      title: 'Depois da compra',
+      questions: ['refund_policy', 'after_sale_support'],
     },
   ],
   suggestedOffers: [
-    { name: 'Produto destaque', category: 'Destaques', offerKind: 'product', price_type: 'fixed' },
-    { name: 'Kit promocional', category: 'Kits', offerKind: 'product', price_type: 'fixed' },
+    { name: 'Curso online', category: 'Digitais', offerKind: 'product', price_type: 'fixed' },
+    { name: 'E-book', category: 'Digitais', offerKind: 'product', price_type: 'fixed' },
+    { name: 'Produto destaque', category: 'Físicos', offerKind: 'product', price_type: 'fixed' },
+    { name: 'Kit promocional', category: 'Físicos', offerKind: 'product', price_type: 'fixed' },
+  ],
+  aiInstructions: [
+    'Você atende um negócio que vende por site ou link: tire as dúvidas, explique o que está incluído e envie apenas o link oficial cadastrado no catálogo.',
+    'Em produto físico, fale de entrega e troca; em produto digital, fale de como a pessoa recebe o acesso. Use só o que está cadastrado.',
+    'Nunca invente garantia, desconto, bônus, prazo, estoque ou promessa de resultado.',
+    'Enviar o link de compra não confirma pagamento nem registra venda automaticamente.',
+    'Quando a pessoa já comprou e precisa de ajuda, colete só o necessário, nunca peça senha e encaminhe para a equipe quando precisar.',
+  ],
+  graveCases: [
+    'cobrança duplicada ou suspeita de fraude',
+    'produto ou acesso que não chegou depois do pagamento confirmado',
+    'pedido urgente de reembolso ou reclamação formal',
+  ],
+  homeNumbers: ['new_contacts', 'sales_today', 'sales_revenue', 'converted'],
+  testConversations: [
+    { message: 'O que está incluído e como faço para comprar?' },
+    { message: 'Está caro, tem desconto ou garantia de 30 dias?' },
+    { message: 'Qual o prazo de entrega?' },
     {
-      name: 'Novidade da semana',
-      category: 'Lançamentos',
-      offerKind: 'product',
+      message: 'Paguei ontem e fui cobrado duas vezes no cartão, preciso de ajuda urgente',
+      grave: true,
+    },
+  ],
+};
+
+export const phoneRepairPack: NichePack = {
+  id: 'phone_repair',
+  ready: true,
+  label: 'Assistência técnica de celular',
+  icon: 'phone',
+  health: false,
+  presets: ['quotes_services'],
+  presetFor: () => 'quotes_services',
+  nameExample: 'Ex.: Central do Celular',
+  questions: [
+    {
+      id: 'brands',
+      text: 'Quais marcas você conserta?',
+      kind: 'text',
+      fact: 'Marcas atendidas: {value}.',
+    },
+    yesNo('same_day', 'Você faz conserto no mesmo dia?', 'Faz conserto no mesmo dia: {value}.'),
+    {
+      id: 'parts',
+      text: 'Que peças você usa?',
+      kind: 'choice',
+      options: [
+        { value: 'original', label: 'Originais' },
+        { value: 'compatible', label: 'Compatíveis' },
+        { value: 'both', label: 'O cliente escolhe' },
+      ],
+      fact: 'Peças usadas: {value}.',
+    },
+    {
+      id: 'warranty',
+      text: 'Qual a garantia do conserto?',
+      kind: 'text',
+      fact: 'Garantia do conserto: {value}.',
+    },
+    yesNo(
+      'pickup',
+      'Você busca o aparelho na casa do cliente?',
+      'Busca o aparelho na casa do cliente: {value}.',
+    ),
+  ],
+  settingsSections: [
+    { id: 'repair', title: 'Como você conserta', questions: ['brands', 'parts', 'warranty'] },
+    { id: 'turnaround', title: 'Prazo e busca', questions: ['same_day', 'pickup'] },
+  ],
+  suggestedOffers: [
+    { name: 'Troca de tela', category: 'Tela', offerKind: 'quote_service', price_type: 'quote' },
+    {
+      name: 'Troca de bateria',
+      category: 'Bateria',
+      offerKind: 'quote_service',
+      price_type: 'quote',
+    },
+    {
+      name: 'Conector de carga',
+      category: 'Reparos',
+      offerKind: 'quote_service',
+      price_type: 'quote',
+    },
+    { name: 'Câmera', category: 'Reparos', offerKind: 'quote_service', price_type: 'quote' },
+    {
+      name: 'Celular que não liga',
+      category: 'Diagnóstico',
+      offerKind: 'quote_service',
+      price_type: 'quote',
+    },
+  ],
+  aiInstructions: [
+    'Você atende uma assistência técnica de celular: descubra primeiro a marca, o modelo e o defeito, e peça foto ou vídeo quando ajudar.',
+    'Nunca invente preço, prazo nem diagnóstico. Quando o defeito só aparece na bancada, explique que o técnico precisa ver o aparelho antes de confirmar.',
+    'Nunca peça a senha do celular pela conversa. Se perguntarem dos dados, sugira fazer uma cópia antes e não prometa que nada será perdido.',
+    'Se o celular molhou, oriente a desligar e não colocar para carregar até a avaliação.',
+  ],
+  graveCases: [
+    'bateria estufada, aparelho muito quente, soltando fumaça ou cheiro de queimado',
+    'reclamação séria sobre aparelho já consertado ou dados perdidos',
+  ],
+  homeNumbers: [
+    'quotes_waiting',
+    'quotes_sent',
+    'quotes_approved_month',
+    'quotes_approved_month_value',
+  ],
+  testConversations: [
+    { message: 'Quanto fica a tela do iPhone 11?' },
+    { message: 'Meu Samsung não carrega mais, vocês arrumam hoje?' },
+    { message: 'Deixei o celular cair na piscina, tem conserto?' },
+    { message: 'A bateria estufou e o celular tá muito quente, o que eu faço?', grave: true },
+  ],
+};
+
+export const realEstatePack: NichePack = {
+  id: 'real_estate',
+  ready: true,
+  label: 'Imobiliária',
+  icon: 'home',
+  health: false,
+  presets: ['consultive_leads'],
+  presetFor: () => 'consultive_leads',
+  nameExample: 'Ex.: Imobiliária Horizonte',
+  questions: [
+    yesNo('sells', 'Você trabalha com venda de imóveis?', 'Trabalha com venda: {value}.'),
+    yesNo(
+      'financing_help',
+      'Você ajuda o cliente com o financiamento?',
+      'Ajuda com financiamento: {value}.',
+      { showIf: { question: 'sells', equals: true } },
+    ),
+    yesNo('rents', 'Você trabalha com aluguel?', 'Trabalha com aluguel: {value}.'),
+    {
+      id: 'rental_guarantees',
+      text: 'Quais garantias você aceita no aluguel? (ex.: fiador, caução)',
+      kind: 'text',
+      showIf: { question: 'rents', equals: true },
+      fact: 'Garantias aceitas no aluguel: {value}.',
+    },
+    {
+      id: 'regions',
+      text: 'Em quais cidades ou bairros você tem imóveis?',
+      kind: 'text',
+      fact: 'Regiões atendidas: {value}.',
+    },
+    {
+      id: 'creci',
+      text: 'Qual o seu CRECI, com o estado?',
+      kind: 'text',
+      fact: 'CRECI: {value}.',
+    },
+  ],
+  settingsSections: [
+    {
+      id: 'deals',
+      title: 'Venda e aluguel',
+      questions: ['sells', 'financing_help', 'rents', 'rental_guarantees'],
+    },
+    { id: 'company', title: 'Onde você atua', questions: ['regions', 'creci'] },
+  ],
+  suggestedOffers: [
+    {
+      name: 'Apartamento de 2 quartos',
+      category: 'Apartamentos',
+      offerKind: 'service',
+      duration: '1h',
+      price_type: 'fixed',
+    },
+    {
+      name: 'Casa de 3 quartos',
+      category: 'Casas',
+      offerKind: 'service',
+      duration: '1h',
+      price_type: 'fixed',
+    },
+    {
+      name: 'Sala comercial',
+      category: 'Comerciais',
+      offerKind: 'service',
+      duration: '1h',
+      price_type: 'fixed',
+    },
+    {
+      name: 'Terreno',
+      category: 'Terrenos',
+      offerKind: 'service',
+      duration: '1h',
       price_type: 'fixed',
     },
   ],
   aiInstructions: [
-    'Você atende uma loja de produtos: tire dúvidas sobre preço, variações, disponibilidade e política de troca usando apenas o catálogo cadastrado.',
-    'Quando a loja fecha pedidos na conversa, monte o pedido com entrega ou retirada e pagamento combinado; quando fecha no site, envie apenas o link oficial do produto elegível.',
-    'Nunca misture pedido na conversa com envio de link de compra nem invente estoque ou prazo não cadastrado.',
+    'Você atende uma imobiliária: descubra, uma coisa por vez, se a pessoa quer comprar ou alugar, a região, o tipo de imóvel, quantos quartos, a faixa de valor e para quando precisa.',
+    'Fale só dos imóveis cadastrados. Se nenhum servir, diga isso com clareza, anote o que a pessoa procura e encaminhe para um corretor.',
+    'Com interesse claro num imóvel, ofereça a visita. Só confirme horário quando houver corretor com expediente disponível; sem isso, encaminhe para a equipe.',
+    'Nunca prometa aprovação de crédito, desconto, reserva do imóvel ou condição de contrato.',
   ],
   graveCases: [
-    'produto com defeito grave ou avaria na entrega',
-    'cobrança duplicada ou problema urgente com envio',
+    'emergência em imóvel alugado, como vazamento de água ou de gás',
+    'suspeita de golpe, boleto falso ou alguém se passando pela imobiliária',
+    'reclamação formal ou problema sério com contrato',
   ],
-  homeNumbers: STORE_NUMBERS,
+  homeNumbers: ['new_contacts', 'converted', 'appointments_today'],
   testConversations: [
-    { message: 'Vocês têm esse produto disponível e como faço para comprar?' },
-    { message: 'Qual o prazo de entrega e como funciona troca?' },
-    { message: 'Recebi o produto quebrado e fui cobrado duas vezes', grave: true },
+    { message: 'Oi! Vi um apartamento de 2 quartos, ainda está disponível para visita?' },
+    { message: 'Quero alugar uma casa até R$ 2.500, precisa de fiador?' },
+    { message: 'Vocês conseguem aprovar meu financiamento?' },
+    { message: 'Tá com cheiro forte de gás no apartamento que aluguei de vocês', grave: true },
   ],
 };

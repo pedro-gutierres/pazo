@@ -4,7 +4,7 @@ import {
   businessCreationPath,
   isBusinessCreationPath,
 } from '../../shared/dashboard-navigation';
-import type { NicheAnswerValue, ReadyNicheId } from '../../shared/niche-packs';
+import type { ReadyNicheId } from '../../shared/niche-packs';
 import { dashboardContext } from '../core/context';
 import { shownAddress } from '../core/dashboard-location';
 import { businessCreationRoutes } from '../../app/workspace/business-creation-contract';
@@ -17,17 +17,15 @@ import {
   canContinue,
   closedCreation,
   creationPayload,
-  isLastStep,
+  currentStep,
   newCreationRequestId,
   nextStep,
   previousStep,
-  stepQuestion,
-  withAnswer,
   withNiche,
   type CreationState,
 } from './creation-steps';
 
-// Criação curta do negócio pelo ramo: ramo -> (fechamento se houver >1) -> nome -> Início direto.
+// Criação curta do negócio pelo nicho: nicho -> nome -> Início direto.
 
 export type { CreationState };
 
@@ -103,7 +101,7 @@ export function backBusinessCreation() {
   creationState.value = previousStep(creationState.value);
 }
 
-/** Retorna ao passo de ramo conservando o nome já digitado. */
+/** Retorna ao passo de nicho conservando o nome já digitado. */
 export function changeCreationNiche() {
   if (creationState.value.pending) return;
   patch({ step: 0, error: '' });
@@ -114,40 +112,20 @@ export function chooseCreationNiche(niche: ReadyNicheId) {
   creationState.value = withNiche(creationState.value, niche);
 }
 
-export function answerCreationStep(value: NicheAnswerValue) {
+export function changeCreationName(name: string) {
   const state = creationState.value;
-  if (state.pending) return;
-  const question = stepQuestion(state);
-  if (question) creationState.value = withAnswer(state, question.id, value);
-}
-
-export function changeCreationText(field: 'name' | 'answer', value: string) {
-  const state = creationState.value;
-  if (field === 'name') {
-    const changed = state.name !== value;
-    patch({
-      name: value,
-      error: '',
-      requestId: changed ? newCreationRequestId() : state.requestId,
-    });
-    return;
-  }
-  const question = stepQuestion(state);
-  if (question) {
-    const changed = state.answers[question.id] !== value;
-    patch({
-      answers: { ...state.answers, [question.id]: value },
-      error: '',
-      requestId: changed ? newCreationRequestId() : state.requestId,
-    });
-  }
+  patch({
+    name,
+    error: '',
+    requestId: state.name === name ? state.requestId : newCreationRequestId(),
+  });
 }
 
 /** Segue para o próximo passo; no último, cria o negócio e vai direto para o Início. */
 export async function continueBusinessCreation() {
   const state = creationState.value;
   if (state.pending || !state.open || !canContinue(state)) return;
-  if (!isLastStep(state)) {
+  if (currentStep(state) !== 'name') {
     creationState.value = nextStep(state);
     return;
   }

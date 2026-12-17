@@ -114,7 +114,7 @@ export type ReadinessCopy = {
 };
 
 /**
- * Mensagens em português no cliente usando o vocabulário do ramo.
+ * Mensagens em português no cliente usando o vocabulário do nicho.
  * Nunca sugere adicionar quando já existem itens incompletos para completar.
  */
 export function describeReadinessIssue(

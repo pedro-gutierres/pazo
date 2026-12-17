@@ -12,7 +12,7 @@ import { preactDom } from '../helpers/preact-dom';
 function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
   return {
     preset_id: 'agenda_services',
-    niche_template: 'barbershop',
+    niche_template: 'salon',
     live: false,
     journey: [
       { id: 'hours', done: true, tab: 'agenda' },
@@ -121,7 +121,7 @@ test('Início com a IA atendendo: pendências que existem, números do dia e ata
     const events = draw(dom.container, {
       home: sample({
         preset_id: 'quotes_services',
-        niche_template: 'tattoo',
+        niche_template: 'phone_repair',
         live: true,
         journey: [],
         pending: [

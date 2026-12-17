@@ -60,15 +60,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         },
       },
       {
-        id: 'barbershop',
-        label: 'Barbearia',
-        vertical: 'agenda',
-        simulationExample: {
-          personaLabel: 'Cliente da barbearia',
-          message: 'Oi! Tem horário pra cortar cabelo e fazer a barba amanhã à tarde?',
-        },
-      },
-      {
         id: 'dentist',
         label: 'Dentista',
         vertical: 'agenda',
@@ -85,41 +76,12 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
         },
       },
       {
-        id: 'health_clinic',
-        label: 'Consultório e saúde',
-        vertical: 'agenda',
-        vocabularyOverride: {
-          catalogLabel: 'Consultas e procedimentos',
-          catalogItemSingular: 'consulta',
-          catalogItemPlural: 'consultas',
-          customerSingular: 'paciente',
-          customerPlural: 'pacientes',
-        },
-        simulationExample: {
-          personaLabel: 'Agendamento de consulta',
-          message: 'Olá, gostaria de agendar uma consulta. Quais horários vocês têm essa semana?',
-        },
-      },
-      {
         id: 'aesthetics',
         label: 'Estética',
         vertical: 'agenda',
         simulationExample: {
           personaLabel: 'Cliente de estética',
           message: 'Oi! Quero saber os horários e valores de limpeza de pele.',
-        },
-      },
-      {
-        id: 'personal_trainer',
-        label: 'Personal trainer',
-        vertical: 'agenda',
-        vocabularyOverride: {
-          customerSingular: 'aluno',
-          customerPlural: 'alunos',
-        },
-        simulationExample: {
-          personaLabel: 'Aluno interessado',
-          message: 'Oi, quero começar a treinar essa semana. Quais horários você tem disponíveis?',
         },
       },
     ],
@@ -164,50 +126,6 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
           message: 'Olá! Vi um apartamento de 2 quartos, ainda está disponível para visita?',
         },
       },
-      {
-        id: 'law_firm',
-        label: 'Escritório de advocacia',
-        vertical: 'consultive',
-        vocabularyOverride: {
-          catalogLabel: 'Serviços',
-          catalogItemSingular: 'serviço',
-          catalogItemPlural: 'serviços',
-        },
-        simulationExample: {
-          personaLabel: 'Cliente jurídico',
-          message:
-            'Boa tarde, preciso de orientação sobre um caso e quero saber como agendar uma conversa.',
-        },
-      },
-      {
-        id: 'accounting',
-        label: 'Contabilidade',
-        vertical: 'consultive',
-        vocabularyOverride: {
-          catalogLabel: 'Planos e serviços',
-          catalogItemSingular: 'plano',
-          catalogItemPlural: 'planos',
-        },
-        simulationExample: {
-          personaLabel: 'Empresário interessado',
-          message: 'Oi, quero abrir um CNPJ e saber quanto fica a mensalidade da contabilidade.',
-        },
-      },
-      {
-        id: 'consulting',
-        label: 'Consultoria ou agência',
-        vertical: 'consultive',
-        vocabularyOverride: {
-          catalogLabel: 'Serviços',
-          catalogItemSingular: 'serviço',
-          catalogItemPlural: 'serviços',
-        },
-        simulationExample: {
-          personaLabel: 'Empresa interessada',
-          message:
-            'Olá, quero entender como vocês trabalham e pedir uma proposta para nossa equipe.',
-        },
-      },
     ],
   },
   store: {
@@ -239,45 +157,12 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     },
     nicheTemplates: [
       {
-        id: 'infoproduct',
-        label: 'Curso ou infoproduto',
+        id: 'online_sales',
+        label: 'Venda por site ou link',
         vertical: 'store',
         simulationExample: {
-          personaLabel: 'Aluno interessado',
-          message:
-            'Oi! Quero saber o que vem no curso completo e como faço para garantir minha vaga.',
-        },
-      },
-      {
-        id: 'online_store',
-        label: 'Loja online',
-        vertical: 'store',
-      },
-      {
-        id: 'clothing_store',
-        label: 'Loja de roupas',
-        vertical: 'store',
-        simulationExample: {
-          personaLabel: 'Cliente da loja',
-          message: 'Oi! Vocês têm camiseta básica tamanho M disponível? Fazem entrega?',
-        },
-      },
-      {
-        id: 'cosmetics_store',
-        label: 'Loja de cosméticos',
-        vertical: 'store',
-        simulationExample: {
-          personaLabel: 'Cliente de cosméticos',
-          message: 'Oi, procuro um hidratante facial para pele oleosa. Qual vocês indicam?',
-        },
-      },
-      {
-        id: 'electronics_store',
-        label: 'Loja de eletrônicos',
-        vertical: 'store',
-        simulationExample: {
-          personaLabel: 'Cliente de eletrônicos',
-          message: 'Olá, vocês têm fone Bluetooth à pronta entrega? Qual o valor no Pix?',
+          personaLabel: 'Cliente interessado',
+          message: 'Oi! Quero saber o que está incluído e como faço para comprar.',
         },
       },
     ],
@@ -321,70 +206,18 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     },
     nicheTemplates: [
       {
-        id: 'pizzeria',
-        label: 'Pizzaria',
+        id: 'restaurant',
+        label: 'Restaurante e delivery',
         vertical: 'orders',
         simulationExample: {
-          personaLabel: 'Cliente da pizzaria',
+          personaLabel: 'Cliente com fome',
           message:
             'Oi! Quero uma pizza grande meia calabresa meia frango com catupiry e uma Coca 2L pra entrega.',
         },
       },
       {
-        id: 'burger_shop',
-        label: 'Hamburgueria',
-        vertical: 'orders',
-        simulationExample: {
-          personaLabel: 'Cliente da hamburgueria',
-          message:
-            'Oi! Quero dois X-Bacon com adicional de cheddar e uma batata grande pra entrega.',
-        },
-      },
-      {
-        id: 'lunchbox',
-        label: 'Marmitaria',
-        vertical: 'orders',
-        simulationExample: {
-          personaLabel: 'Cliente de marmita',
-          message:
-            'Boa tarde! Quais opções de marmita têm hoje? Quero uma G sem feijão pra entrega.',
-        },
-      },
-      {
-        id: 'acai_shop',
-        label: 'Açaiteria',
-        vertical: 'orders',
-        simulationExample: {
-          personaLabel: 'Cliente da açaiteria',
-          message: 'Oi! Quero um açaí de 500ml com leite em pó, morango e leite condensado.',
-        },
-      },
-      {
-        id: 'japanese_food',
-        label: 'Comida japonesa',
-        vertical: 'orders',
-        simulationExample: {
-          personaLabel: 'Cliente de japonês',
-          message: 'Olá! Quero um combo de 24 peças e um temaki de salmão completo pra retirada.',
-        },
-      },
-      {
-        id: 'bakery_confections',
-        label: 'Confeitaria e encomendas',
-        vertical: 'orders',
-        vocabularyOverride: {
-          operationLabel: 'Encomendas',
-          catalogLabel: 'Cardápio',
-        },
-        simulationExample: {
-          personaLabel: 'Cliente de encomenda',
-          message:
-            'Oi! Quero encomendar um bolo de chocolate de 2kg para sábado às 15h. Como funciona o sinal?',
-        },
-      },
-      {
-        id: 'neighborhood_store',
-        label: 'Loja de bairro',
+        id: 'clothing_store',
+        label: 'Loja de roupas',
         vertical: 'orders',
         vocabularyOverride: {
           catalogLabel: 'Produtos',
@@ -392,8 +225,8 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
           catalogItemPlural: 'produtos',
         },
         simulationExample: {
-          personaLabel: 'Cliente do bairro',
-          message: 'Oi! Vocês entregam no meu bairro? Quero fazer um pedido pra pagar na entrega.',
+          personaLabel: 'Cliente da loja',
+          message: 'Oi! Vocês têm camiseta básica tamanho M disponível? Fazem entrega?',
         },
       },
     ],
@@ -436,90 +269,17 @@ export const VERTICAL_CLIENT_REGISTRY: Record<VerticalId, VerticalClientDefiniti
     },
     nicheTemplates: [
       {
-        id: 'tattoo',
-        label: 'Estúdio de tatuagem',
+        id: 'phone_repair',
+        label: 'Assistência técnica de celular',
         vertical: 'quotes',
         vocabularyOverride: {
-          catalogLabel: 'Tatuagens',
-          catalogItemSingular: 'tatuagem',
-          catalogItemPlural: 'tatuagens',
+          catalogLabel: 'Consertos',
+          catalogItemSingular: 'conserto',
+          catalogItemPlural: 'consertos',
         },
         simulationExample: {
-          personaLabel: 'Cliente querendo tatuar',
-          message: 'Oi! Quanto fica uma rosa fineline no antebraço, uns 10cm?',
-        },
-      },
-      {
-        id: 'renovation',
-        label: 'Reforma e pintura',
-        vertical: 'quotes',
-        simulationExample: {
-          personaLabel: 'Cliente com obra',
-          message: 'Bom dia! Preciso pintar um apartamento de 2 quartos. Vocês fazem orçamento?',
-        },
-      },
-      {
-        id: 'custom_furniture',
-        label: 'Marcenaria e planejados',
-        vertical: 'quotes',
-        vocabularyOverride: {
-          catalogLabel: 'Móveis',
-          catalogItemSingular: 'móvel',
-          catalogItemPlural: 'móveis',
-        },
-        simulationExample: {
-          personaLabel: 'Cliente de planejados',
-          message: 'Oi! Quero um guarda-roupa planejado pro quarto. Como faço o orçamento?',
-        },
-      },
-      {
-        id: 'print_shop',
-        label: 'Gráfica',
-        vertical: 'quotes',
-        vocabularyOverride: {
-          catalogLabel: 'Produtos gráficos',
-          catalogItemSingular: 'produto',
-          catalogItemPlural: 'produtos',
-        },
-        simulationExample: {
-          personaLabel: 'Cliente da gráfica',
-          message: 'Oi! Quanto sai 500 cartões de visita com verniz?',
-        },
-      },
-      {
-        id: 'service_provider',
-        label: 'Prestador de serviços',
-        vertical: 'quotes',
-        simulationExample: {
-          personaLabel: 'Cliente pedindo orçamento',
-          message: 'Oi! Preciso de um orçamento para um serviço aqui em casa. Como funciona?',
-        },
-      },
-      {
-        id: 'tech_repair',
-        label: 'Assistência técnica e oficina',
-        vertical: 'quotes',
-        simulationExample: {
-          personaLabel: 'Cliente com aparelho quebrado',
-          message: 'Oi, a tela do meu celular quebrou. Vocês trocam? Quanto fica?',
-        },
-      },
-      {
-        id: 'photographer',
-        label: 'Fotografia',
-        vertical: 'quotes',
-        simulationExample: {
-          personaLabel: 'Cliente com evento',
-          message: 'Oi! Vou casar em março e queria saber o valor da cobertura do casamento.',
-        },
-      },
-      {
-        id: 'event_services',
-        label: 'Buffet e festas',
-        vertical: 'quotes',
-        simulationExample: {
-          personaLabel: 'Cliente planejando festa',
-          message: 'Olá! Queria orçamento de buffet para um aniversário de 60 pessoas em maio.',
+          personaLabel: 'Cliente com celular quebrado',
+          message: 'Oi, a tela do meu iPhone 11 quebrou. Vocês trocam? Quanto fica?',
         },
       },
     ],

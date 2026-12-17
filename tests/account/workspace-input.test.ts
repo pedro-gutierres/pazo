@@ -51,7 +51,6 @@ async function workspaceFixture(t: TestContext) {
   const creation = (overrides: Record<string, unknown> = {}) => ({
     niche: 'salon',
     name: 'Studio',
-    answers: {},
     requestId: crypto.randomUUID(),
     ...overrides,
   });
@@ -72,7 +71,7 @@ test('Negócios indicam o campo com tipo inválido sem alterar o banco', async (
 
   for (const [method, route, body, field] of [
     ['POST', workspaces, { niche: 123 }, 'niche'],
-    // O modelo nunca vem escolhido pelo painel: só o ramo pronto escolhido cria.
+    // O modelo nunca vem escolhido pelo painel: só o nicho pronto escolhido cria.
     ['POST', workspaces, { name: 'Clínica', preset_id: 'agenda_services' }, 'niche'],
     ['PATCH', settings, { name: null }, 'name'],
     ['PATCH', settings, { addons: 'crm' }, 'addons'],

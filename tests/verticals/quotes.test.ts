@@ -33,7 +33,7 @@ import { ensureConversation } from '../helpers/conversation-fixtures';
 const HOUR = 60 * 60 * 1000;
 const TENANT = 'tattoo-1';
 
-async function createStudio(niche: 'tattoo' | 'service_provider' = 'tattoo') {
+async function createStudio() {
   const db = testDb();
   const env = {
     DB: db as unknown as D1Database,
@@ -45,7 +45,7 @@ async function createStudio(niche: 'tattoo' | 'service_provider' = 'tattoo') {
     id: TENANT,
     name: 'Tattoo Ink',
     preset: 'quotes_services',
-    niche,
+    niche: 'phone_repair',
     owner: { email: 'dona@tattoo.test', name: 'Lia' },
   });
   connectWhatsAppFixture(db.sqlite, TENANT, {
@@ -321,7 +321,7 @@ test('Orçamentos (produção): a IA coleta, o dono manda o valor, o cliente apr
 });
 
 test('Prestador registra o orçamento com foto e só oferece valor depois da análise', async (t) => {
-  const { db, env } = await createStudio('service_provider');
+  const { db, env } = await createStudio();
   t.after(() => db.sqlite.close());
   db.sqlite.exec(`UPDATE catalog_items SET name='Instalação de luminária' WHERE id='tattoo';
     UPDATE quote_service_details SET questions_json='["Qual é o local da instalação?"]' WHERE item_id='tattoo';`);

@@ -24,7 +24,7 @@ export interface PromptContext {
   modules?: WorkspaceModules;
   agendaEnabled?: boolean;
   professionals?: ProfessionalRecord[];
-  /** Pacote do ramo; as respostas vêm de `niche_answers` da configuração. */
+  /** Pacote do nicho; as respostas vêm de `niche_answers` da configuração. */
   nichePack?: NichePack;
   /** "Como foi?" enviado nos últimos 3 dias nesta conversa, esperando a resposta do cliente. */
   returnCheckin?: { serviceName: string; days: number };

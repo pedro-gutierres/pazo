@@ -1,4 +1,4 @@
-import { BUSINESS_PRESETS, PRESET_IDS, type PresetId } from './business-presets';
+import { BUSINESS_PRESETS, canGrowPreset, PRESET_IDS, type PresetId } from './business-presets';
 import {
   READY_NICHE_IDS,
   isReadyNicheId,
@@ -9,17 +9,17 @@ import {
 } from './niche-pack-contract';
 import type { IconName } from './icons';
 import {
-  burgerShopPack,
-  consultingPack,
-  neighborhoodStorePack,
-  pizzeriaPack,
-  serviceProviderPack,
+  clothingStorePack,
+  onlineSalesPack,
+  phoneRepairPack,
+  realEstatePack,
+  restaurantPack,
 } from './niche-packs-extended';
 
 export * from './niche-pack-contract';
 
-// Conteúdo dos ramos prontos (desenho em ~/Documents/pazo-ramos/desenho.md, seção 8.2, revisado
-// pelo titular) e os pacotes básicos dos modelos que ainda não têm ramo pronto.
+// Conteúdo dos nichos prontos (desenho em ~/Documents/pazo-ramos/desenho.md, seção 8.2, revisado
+// pelo titular) e os pacotes básicos dos modelos que ainda não têm nicho pronto.
 
 const AGENDA_NUMBERS = [
   'appointments_today',
@@ -40,7 +40,6 @@ const dentist: NichePack = {
   presets: ['agenda_services'],
   presetFor: () => 'agenda_services',
   nameExample: 'Ex.: Clínica Sorriso',
-  outcomeSummary: 'Agenda de consultas',
   questions: [
     yesNo('insurance', 'Você atende convênio?', 'Atende convênio: {value}.'),
     {
@@ -173,7 +172,6 @@ const salon: NichePack = {
   presetFor: (answers: NicheAnswers) =>
     answers.sells_products === true ? 'agenda_services_products' : 'agenda_services',
   nameExample: 'Ex.: Studio Bela',
-  outcomeSummary: 'Agenda de horários',
   questions: [
     yesNo(
       'sells_products',
@@ -261,7 +259,6 @@ const aesthetics: NichePack = {
   presets: ['agenda_services'],
   presetFor: () => 'agenda_services',
   nameExample: 'Ex.: Clínica Pele',
-  outcomeSummary: 'Agenda de sessões',
   questions: [
     yesNo(
       'injectables',
@@ -354,58 +351,15 @@ const aesthetics: NichePack = {
   ],
 };
 
-const SALES_NUMBERS = ['new_contacts', 'sales_today', 'sales_revenue', 'converted'] as const;
-
-const infoproduct: NichePack = {
-  id: 'infoproduct',
-  ready: true,
-  label: 'Infoprodutor',
-  icon: 'play',
-  health: false,
-  presets: ['link_sales'],
-  presetFor: () => 'link_sales',
-  nameExample: 'Ex.: Bela Cursos',
-  outcomeSummary: 'Venda por link',
-  questions: [],
-  settingsSections: [],
-  suggestedOffers: [
-    { name: 'Curso online', category: 'Formação', price_type: 'fixed' },
-    { name: 'Mentoria', category: 'Acompanhamento', price_type: 'fixed' },
-    { name: 'Oficina', category: 'Prática', price_type: 'fixed' },
-    { name: 'E-book', category: 'Material', price_type: 'fixed' },
-  ],
-  aiInstructions: [
-    'Você atende um negócio de produtos digitais: explique o que está incluído e envie apenas o link oficial cadastrado no catálogo.',
-    'Nunca invente garantia, desconto, bônus, prazo ou promessa de resultado que não esteja cadastrado.',
-    'Enviar o link de compra não confirma pagamento nem registra venda automaticamente.',
-    'Em dúvidas de acesso ou suporte de aluno, colete só o necessário, nunca peça senha e encaminhe para a equipe quando precisar.',
-  ],
-  graveCases: [
-    'cobrança duplicada ou suspeita de fraude',
-    'problema grave de acesso após pagamento confirmado',
-    'pedido urgente de reembolso ou reclamação formal',
-  ],
-  homeNumbers: SALES_NUMBERS,
-  testConversations: [
-    { message: 'O que está incluído e como faço para comprar?' },
-    {
-      message: 'Paguei ontem e fui cobrado duas vezes no cartão, preciso de ajuda urgente',
-      grave: true,
-    },
-    { message: 'Está caro, tem desconto ou garantia de 30 dias?' },
-  ],
-};
-
 const READY_PACKS: Record<ReadyNicheId, NichePack> = {
   dentist,
   salon,
   aesthetics,
-  infoproduct,
-  consulting: consultingPack,
-  service_provider: serviceProviderPack,
-  pizzeria: pizzeriaPack,
-  burger_shop: burgerShopPack,
-  neighborhood_store: neighborhoodStorePack,
+  restaurant: restaurantPack,
+  clothing_store: clothingStorePack,
+  online_sales: onlineSalesPack,
+  phone_repair: phoneRepairPack,
+  real_estate: realEstatePack,
 };
 
 const BASE_ICONS: Record<PresetId, IconName> = {
@@ -450,13 +404,14 @@ export function listReadyNichePacks(): readonly NichePack[] {
   return READY_NICHE_IDS.map((id) => READY_PACKS[id]);
 }
 
-/** Pacote do negócio: o ramo pronto quando ele combina com o modelo, senão o básico do modelo. */
+/** O nicho vale nos modelos dele e naqueles para os quais eles podem crescer. */
+function packFitsPreset(pack: NichePack, presetId: PresetId): boolean {
+  return pack.presets.some((preset) => preset === presetId || canGrowPreset(preset, presetId));
+}
+
+/** Pacote do negócio: o nicho pronto quando ele combina com o modelo, senão o básico do modelo. */
 export function resolveNichePack(presetId: PresetId, nicheTemplate: string | null): NichePack {
-  // Loja de produtos usa o mesmo pacote visual nos dois fechamentos (orders_retail e link_sales).
-  if (nicheTemplate === 'online_store' && presetId === 'link_sales') {
-    return READY_PACKS.neighborhood_store;
-  }
-  if (isReadyNicheId(nicheTemplate) && READY_PACKS[nicheTemplate].presets.includes(presetId))
+  if (isReadyNicheId(nicheTemplate) && packFitsPreset(READY_PACKS[nicheTemplate], presetId))
     return READY_PACKS[nicheTemplate];
   return BASE_PACKS[presetId];
 }

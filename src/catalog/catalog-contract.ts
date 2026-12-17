@@ -48,7 +48,7 @@ export const catalogItemBody = v.strictObject({
   confirm_incomplete: flag,
   // Serviço sob orçamento
   questions: v.optional(v.array(v.string())),
-  /** Chave estável quando o item nasce de uma sugestão do pacote de ramo. */
+  /** Chave estável quando o item nasce de uma sugestão do pacote de nicho. */
   suggestion_key: v.nullish(v.pipe(v.string(), v.trim(), v.maxLength(120))),
 });
 export type CatalogItemInput = v.InferOutput<typeof catalogItemBody>;

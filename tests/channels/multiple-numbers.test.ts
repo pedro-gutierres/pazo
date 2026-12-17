@@ -13,7 +13,7 @@ import { ensureConversation } from '../helpers/conversation-fixtures';
 
 async function setupBelaCursos(t: TestContext) {
   const { db, env, call } = await signedInStore(t, {
-    niche: 'infoproduct',
+    niche: 'online_sales',
     profile: { business_name: 'Bela Cursos', business_description: 'Escola online' },
   });
 

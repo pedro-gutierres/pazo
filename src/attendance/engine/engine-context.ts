@@ -152,7 +152,7 @@ export interface AttendanceEngineInput {
     lastBooking: unknown;
   };
   professionals?: ProfessionalRecord[];
-  /** Pacote do ramo do negócio (fatos, jeito de atender e casos graves). */
+  /** Pacote do nicho do negócio (fatos, jeito de atender e casos graves). */
   nichePack?: NichePack;
   /** "Como foi?" esperando resposta nesta conversa. */
   returnCheckin?: { serviceName: string; days: number };

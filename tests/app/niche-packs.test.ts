@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { parseWorkspaceModules } from '../../src/account/workspace-modules';
 import { BUSINESS_PRESETS, PRESET_IDS } from '../../src/shared/business-presets';
 import {
   READY_NICHE_IDS,
@@ -10,7 +11,11 @@ import {
   visibleNicheQuestions,
   type NichePack,
 } from '../../src/shared/niche-packs';
-import { resolveVerticalVocabulary } from '../../src/shared/vertical-contract';
+import { QUOTE_NICHE_QUESTIONS } from '../../src/shared/quotes-contract';
+import {
+  resolveNicheTemplate,
+  resolveVerticalVocabulary,
+} from '../../src/shared/vertical-contract';
 
 // Mesmas palavras que a catraca do frontend proíbe na tela: o texto dos pacotes aparece no painel.
 const FORBIDDEN = [
@@ -46,7 +51,7 @@ function screenTexts(pack: NichePack): string[] {
   ];
 }
 
-test('resolveNichePack devolve o ramo pronto pelo niche_template', () => {
+test('resolveNichePack devolve o nicho pronto pelo niche_template', () => {
   assert.equal(resolveNichePack('agenda_services', 'dentist').id, 'dentist');
   assert.equal(resolveNichePack('agenda_services_products', 'salon').id, 'salon');
 });
@@ -58,13 +63,24 @@ test('negócio com nicho antigo cai no pacote básico do modelo e mantém o voca
   assert.equal(resolveVerticalVocabulary('agenda', 'barbershop').catalogLabel, 'Serviços');
 });
 
-test('modelo sem ramo pronto usa o pacote básico', () => {
+test('modelo sem nicho pronto usa o pacote básico', () => {
   const pack = resolveNichePack('orders_menu', null);
   assert.equal(pack.ready, false);
   assert.deepEqual(pack.homeNumbers, BUSINESS_PRESETS.orders_menu.homeNumbers);
 });
 
-test('ramo pronto em modelo que ele não usa cai no pacote básico', () => {
+test('nicho da Agenda continua o mesmo quando o negócio passa a vender produtos', () => {
+  for (const niche of ['dentist', 'salon', 'aesthetics'] as const)
+    assert.equal(resolveNichePack('agenda_services_products', niche), getReadyNichePack(niche));
+  const { health } = parseWorkspaceModules({
+    preset_id: 'agenda_services_products',
+    niche_template: 'dentist',
+    addons: [],
+  });
+  assert.equal(health, true, 'dentista que vende produtos mantém os cuidados de saúde');
+});
+
+test('nicho pronto em modelo que ele não usa cai no pacote básico', () => {
   assert.equal(resolveNichePack('orders_menu', 'dentist').id, 'base:orders_menu');
 });
 
@@ -75,25 +91,32 @@ test('salão decide entre Agenda e Agenda + produtos pela resposta', () => {
   assert.equal(salon.presetFor({}), 'agenda_services');
 });
 
-test('os ramos prontos incluem os nove cartões sem décimo cartão', () => {
+test('só existem os oito nichos prontos, sem nenhum escondido no código', () => {
   const expected = [
     'dentist',
     'salon',
     'aesthetics',
-    'infoproduct',
-    'consulting',
-    'service_provider',
-    'pizzeria',
-    'burger_shop',
-    'neighborhood_store',
+    'restaurant',
+    'clothing_store',
+    'online_sales',
+    'phone_repair',
+    'real_estate',
   ];
   assert.deepEqual([...READY_NICHE_IDS], expected);
   assert.deepEqual(
     listReadyNichePacks().map((p) => p.id),
     expected,
   );
-  assert.equal(resolveNichePack('link_sales', 'online_store').id, 'neighborhood_store');
-  assert.equal(resolveNichePack('orders_retail', 'neighborhood_store').id, 'neighborhood_store');
+  const inPresets = new Set(PRESET_IDS.flatMap((id) => BUSINESS_PRESETS[id].nicheTemplates));
+  assert.deepEqual([...inPresets].sort(), [...expected].sort());
+  assert.deepEqual(Object.keys(QUOTE_NICHE_QUESTIONS), ['phone_repair']);
+});
+
+test('o nicho tem um nome só: o do cartão é o mesmo do atendimento', () => {
+  for (const pack of listReadyNichePacks()) {
+    const { vertical } = BUSINESS_PRESETS[pack.presets[0]!];
+    assert.equal(resolveNicheTemplate(vertical, pack.id)?.label, pack.label);
+  }
 });
 
 test('todo pacote é coerente', () => {
@@ -115,7 +138,7 @@ test('todo pacote é coerente', () => {
   }
 });
 
-test('ramo pronto tem casos graves, ofertas sugeridas e conversa de teste grave', () => {
+test('nicho pronto tem casos graves, ofertas sugeridas e conversa de teste grave', () => {
   for (const pack of listReadyNichePacks()) {
     assert.ok(pack.graveCases.length > 0, pack.id);
     assert.ok(pack.suggestedOffers.length > 0, pack.id);

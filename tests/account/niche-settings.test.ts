@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { tenantAccessFixture } from '../helpers/tenant-access';
 
-// Configurações pelo ramo: as respostas do pacote ficam em `niche_answers`, limpas pelo pacote, e
+// Configurações pelo nicho: as respostas do pacote ficam em `niche_answers`, limpas pelo pacote, e
 // uma resposta que muda o modelo só vale quando é um crescimento previsto (salão → produtos).
 
 type Fixture = Awaited<ReturnType<typeof tenantAccessFixture>>;
@@ -27,7 +27,7 @@ function row(fixture: Fixture) {
 const save = (fixture: Fixture, body: object) =>
   fixture.owner.call('PATCH', '/api/business/config', body);
 
-test('salvar grava niche_answers limpas pelo pacote do ramo', async (t) => {
+test('salvar grava niche_answers limpas pelo pacote do nicho', async (t) => {
   const fixture = await tenantAccessFixture(t);
   asNiche(fixture, 'agenda_services', 'dentist');
   const res = await save(fixture, {
@@ -61,9 +61,9 @@ test('salão com produtos que responde não continua com produtos', async (t) =>
   assert.equal(row(fixture).preset_id, 'agenda_services_products');
 });
 
-test('negócio com ramo antigo salva pelo pacote básico, sem respostas soltas', async (t) => {
+test('negócio com nicho antigo salva pelo pacote básico, sem respostas soltas', async (t) => {
   const fixture = await tenantAccessFixture(t);
-  asNiche(fixture, 'agenda_services', 'health_clinic');
+  asNiche(fixture, 'agenda_services', 'barbershop');
   const res = await save(fixture, { niche_answers: { insurance: true }, address: 'Rua A, 1' });
   assert.equal(res.status, 200, await res.clone().text());
   const after = row(fixture);

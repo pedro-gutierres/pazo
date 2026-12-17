@@ -81,7 +81,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   const ws2Data = (await createWs2.json()) as any;
   assert.ok(ws2Data.workspace.slug.startsWith('ws_'));
   const ws2Slug = ws2Data.workspace.slug;
-  // A criação pelo ramo usa as ferramentas padrão; o Follow-up é ligado depois, só neste negócio.
+  // A criação pelo nicho usa as ferramentas padrão; o Follow-up é ligado depois, só neste negócio.
   await env.DB.prepare("INSERT INTO business_addons(tenant_id,addon) VALUES(?1,'followup')")
     .bind(ws2Data.workspace.id)
     .run();
@@ -162,7 +162,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(getSettings.status, 200);
   const editedWorkspace = ((await getSettings.clone().json()) as any).workspace;
   // O modelo fica travado: a edição renomeia, mas não desliga a Agenda nem troca o tipo.
-  // O dentista nasce com as ferramentas padrão do ramo (sem Funil nem Tráfego).
+  // O dentista nasce com as ferramentas padrão do nicho (sem Funil nem Tráfego).
   assert.equal(editedWorkspace.preset_id, 'agenda_services');
   assert.deepEqual(editedWorkspace.modules, {
     agenda: true,

@@ -35,11 +35,11 @@ export type BusinessDraft = {
   breakEnd: string;
   holiday: boolean;
   delayTolerance: string;
-  /** Respostas às perguntas do ramo (seções do pacote em Configurações). */
+  /** Respostas às perguntas do nicho (seções do pacote em Configurações). */
   nicheAnswers: NicheAnswers;
 };
 
-/** O que vem de fora do `business_profile`: nome no painel, modelo e ramo do negócio. */
+/** O que vem de fora do `business_profile`: nome no painel, modelo e nicho do negócio. */
 export type BusinessMeta = {
   panelName: string;
   presetId?: PresetId | null;

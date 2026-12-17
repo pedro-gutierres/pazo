@@ -7,7 +7,7 @@ import {
 } from '../../shared/niche-pack-contract';
 import { Choices, Question, TextInput } from './business-form-controls';
 
-// Seções do ramo em Configurações: as mesmas perguntas da criação, agrupadas pelo pacote.
+// Seções do nicho em Configurações: as mesmas perguntas da criação, agrupadas pelo pacote.
 
 const YES_NO = [
   { value: 'yes' as const, label: 'Sim' },

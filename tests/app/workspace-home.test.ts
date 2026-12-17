@@ -209,9 +209,7 @@ test('Início: "Conte de novo" só para o titular de um negócio vazio', async (
 test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só uma vez', async (t) => {
   const { db, owner } = await tenantAccessFixture(t);
   db.sqlite
-    .prepare(
-      "UPDATE tenants SET preset_id='agenda_services', niche_template='barbershop' WHERE id=?",
-    )
+    .prepare("UPDATE tenants SET preset_id='agenda_services', niche_template='salon' WHERE id=?")
     .run(owner.id);
   let data = await home(owner.call);
   assert.deepEqual(data.growth, ['agenda_services_products']);
@@ -242,7 +240,7 @@ test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só u
     {
       preset_id: 'agenda_services_products',
       vertical: 'agenda',
-      niche_template: 'barbershop',
+      niche_template: 'salon',
     },
   );
   // O serviço que já existia continua pronto na página Serviços; Produtos vazio vira recomendação sem bloquear.

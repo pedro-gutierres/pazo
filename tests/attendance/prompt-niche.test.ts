@@ -6,7 +6,7 @@ import { buildAttendanceTools } from '../../src/attendance/engine/tools';
 import { resolveNichePack } from '../../src/shared/niche-packs';
 import type { BotConfig } from '../../src/shared/types';
 
-// Seção do ramo no prompt: fatos das respostas, jeito de atender e casos graves, iguais em produção
+// Seção do nicho no prompt: fatos das respostas, jeito de atender e casos graves, iguais em produção
 // e no simulador.
 
 const dentist = resolveNichePack('agenda_services', 'dentist');
@@ -51,7 +51,7 @@ test('prompt do salão não contém nada de saúde', () => {
   assert.doesNotMatch(staticPrompt, /convênio|CRO|diagnóstico|dentista/i);
 });
 
-test('negócio sem ramo pronto não ganha a seção do ramo', () => {
+test('negócio sem nicho pronto não ganha a seção do nicho', () => {
   const base = resolveNichePack('agenda_services', null);
   const { staticPrompt } = buildSystemPromptParts(
     { business_name: 'X' },
@@ -61,7 +61,7 @@ test('negócio sem ramo pronto não ganha a seção do ramo', () => {
   assert.doesNotMatch(staticPrompt, /JEITO DESTE NEGÓCIO/);
 });
 
-test('simulador e produção montam a mesma seção do ramo', () => {
+test('simulador e produção montam a mesma seção do nicho', () => {
   const production = buildSystemPromptParts(
     dentistConfig,
     { nichePack: dentist },
