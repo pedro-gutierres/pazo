@@ -1,3 +1,4 @@
+import { sanitizeSimulationPrompt } from '../../src/attendance/simulation/simulation-ai';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../../src/index';
@@ -256,4 +257,12 @@ test('Simulação escolhe funil do negócio sem vínculo nem prontidão', async 
   } finally {
     network.restore();
   }
+});
+
+test('O simulador mantém a oferta ligada ao item e ainda esconde número de documento', () => {
+  const itemId = '0b8ed53b-03ca-4be8-be66-123456789012';
+  assert.deepEqual(sanitizeSimulationPrompt({ item_id: itemId, notes: 'Doc 123456789012' }), {
+    item_id: itemId,
+    notes: 'Doc [número sensível omitido]',
+  });
 });

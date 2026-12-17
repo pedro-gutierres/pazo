@@ -90,7 +90,11 @@ export function simulationConfig(config: BotConfig): BotConfig {
   };
 }
 
-function sanitizeSimulationPrompt(value: unknown): unknown {
+const RECORD_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Record ids stay intact: one ending only in digits looks like a document number. */
+export function sanitizeSimulationPrompt(value: unknown): unknown {
+  if (typeof value === 'string' && RECORD_ID.test(value)) return value;
   if (typeof value === 'string') return withoutActionTags(redactAssistantText(value));
   if (Array.isArray(value)) return value.map(sanitizeSimulationPrompt);
   if (value && typeof value === 'object')
