@@ -639,7 +639,7 @@ test('A Conta não tem menu lateral, abre as perguntas pelo endereço e o dono d
   );
   assert.equal(wsRes.status, 200);
   const wsHtml = await wsRes.text();
-  assert.match(wsHtml, /<title>Atendimento \| Pazo<\/title>/);
+  assert.match(wsHtml, /<title>Início \| Pazo<\/title>/);
   assert.match(wsHtml, /<body class="pz-dashboard /);
   assert.doesNotMatch(wsHtml, /pz-account-level/);
   assert.match(wsHtml, dashboardRoot);

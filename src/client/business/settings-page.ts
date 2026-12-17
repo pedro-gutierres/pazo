@@ -11,7 +11,9 @@ import { ApiError } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { isTeamPortal, selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
+import { loadReceipts } from './business-receipts';
 import { currentUser } from '../core/state';
+import { setTheme, themeDark } from '../core/theme';
 import '../channels/whatsapp-connect';
 import '../channels/instagram-connect';
 import { reportError } from '../core/report';
@@ -49,6 +51,17 @@ const explain = (error: unknown, offline: string) =>
   error instanceof ApiError ? error : new Error(offline);
 
 const accountActions: AccountActions = {
+  setDark: setTheme,
+  async saveName(name) {
+    const saved = await callApi(profileRoutes.updateName, {
+      body: { name },
+      fallbackError: 'Não foi possível salvar seu nome.',
+    }).catch((error: unknown) => {
+      throw explain(error, 'Sem conexão. Tente salvar de novo.');
+    });
+    if (currentUser.value) currentUser.value = { ...currentUser.value, name: saved.name };
+    showToast('Nome atualizado.', 'emerald');
+  },
   async saveEmail(email) {
     const saved = await callApi(profileRoutes.updateEmail, {
       body: { email },
@@ -76,6 +89,8 @@ function drawAccount() {
     mountScreen(
       account,
       h(AccountScreen, {
+        name: currentUser.value?.name ?? '',
+        dark: themeDark.value,
         email: currentUser.value?.email ?? '',
         canEditEmail: !isTeamPortal(),
         actions: accountActions,
@@ -88,4 +103,5 @@ if (account) {
 }
 registerScreen('workspace-settings', async () => {
   await Promise.all([loadWorkspaceSettingsView(), loadBusinessConfig()]);
+  await loadReceipts();
 });

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { defineRoute, positiveIntegerQuery, responseOf } from '../../shared/api-contract';
+import type { ArchivedWorkspace } from '../../account/workspace-contract';
 import type { PresetId } from '../../shared/business-presets';
 import type { GrowthAddonId, VerticalId } from '../../shared/vertical-contract';
 
@@ -91,7 +92,13 @@ export type Overview = {
   workspace_limit?: number | null;
   can_create_workspace?: boolean;
   can_manage_billing?: boolean;
+  /** Negócios guardados, que podem voltar. Só para quem é dono, fora do endereço da equipe. */
+  archived?: ArchivedWorkspace[];
+  /** Equipes de outras contas em que a pessoa trabalha; cada uma abre no próprio endereço. */
+  other_accounts?: OverviewOtherAccount[];
 };
+
+export type OverviewOtherAccount = { name: string; url: string; workspaces: string[] };
 
 export const overviewRoutes = {
   list: defineRoute({
@@ -112,5 +119,15 @@ export const overviewRoutes = {
     path: '/api/overview/workspaces/:slug/quota',
     body: v.object({ monthly_responses_limit: v.nullable(v.number()) }),
     response: responseOf<{ monthly_responses_limit: number | null }>(),
+  }),
+  archive: defineRoute({
+    method: 'POST',
+    path: '/api/overview/workspaces/:slug/archive',
+    response: responseOf<{ success: true }>(),
+  }),
+  restore: defineRoute({
+    method: 'POST',
+    path: '/api/overview/workspaces/:slug/restore',
+    response: responseOf<{ success: true }>(),
   }),
 };

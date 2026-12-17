@@ -7,7 +7,9 @@ import {
   applyQuoteAction,
   listWorkspaceQuotes,
   runQuoteFollowUps,
+  getQuotesAttendanceState,
   saveQuotesAttendanceConfig,
+  saveQuotesPix,
   seedQuotesAttendanceStatement,
   settleQuoteCharge,
 } from '../../src/app/workspace/quotes';
@@ -52,11 +54,13 @@ async function createStudio(niche: 'tattoo' | 'service_provider' = 'tattoo') {
     token: await encryptTenantTokenForEnv('dev-token', env),
   });
   await seedQuotesAttendanceStatement(env.DB, TENANT).run();
+  await saveQuotesPix(env.DB, TENANT, {
+    pix_key: 'pix@tattooink.com.br',
+    pix_recipient_name: 'Tattoo Ink Ltda',
+  });
   await saveQuotesAttendanceConfig(env.DB, TENANT, {
     ...defaultQuotesAttendance(),
     deposit_percent: 30,
-    pix_key: 'pix@tattooink.com.br',
-    pix_recipient_name: 'Tattoo Ink Ltda',
     conditions: 'Parcelo em até 3x.',
   });
   db.sqlite
@@ -515,14 +519,27 @@ test('Orçamentos no simulador: a IA conversa igual, sem gravar nada', async () 
   assert.equal(count.n, 0);
 });
 
-test('Orçamentos: pedir sinal exige a chave Pix', async () => {
+test('Orçamentos: pedir sinal exige a chave Pix, e salvar um não mexe no outro', async () => {
   const { env } = await createStudio();
+  const noPix = { pix_key: '', pix_recipient_name: '' };
+  const state = async () => (await getQuotesAttendanceState(env.DB, TENANT)).attendance;
+
+  await assert.rejects(saveQuotesPix(env.DB, TENANT, noPix), /tire o sinal/);
+  assert.equal((await state()).pix_key, 'pix@tattooink.com.br');
+
+  await saveQuotesAttendanceConfig(env.DB, TENANT, {
+    ...defaultQuotesAttendance(),
+    deposit_percent: 0,
+  });
+  assert.equal((await state()).pix_key, 'pix@tattooink.com.br');
+
+  await saveQuotesPix(env.DB, TENANT, noPix);
+  assert.equal((await state()).pix_key, '');
   await assert.rejects(
     saveQuotesAttendanceConfig(env.DB, TENANT, {
       ...defaultQuotesAttendance(),
       deposit_percent: 20,
-      pix_key: '  ',
     }),
-    /chave Pix/,
+    /chave Pix em Configurações/,
   );
 });

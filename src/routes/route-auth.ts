@@ -41,7 +41,11 @@ export async function requireBillingOwner(
 ): Promise<WorkspaceRouteContext> {
   const context = await requireWorkspaceAuth(request, env, portal);
   if (context.portal.kind === 'team' || !context.canManageBilling)
-    throw new AppError(403, 'FORBIDDEN', 'Apenas o titular pode fazer isso pelo painel principal.');
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Só quem criou a conta pode fazer isso, entrando por pazo.dev.',
+    );
   return context;
 }
 

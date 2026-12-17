@@ -36,7 +36,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     ]) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.ok(window.document.querySelectorAll('[data-nav-tab]').length >= 4);
+    assert.equal(window.document.querySelectorAll('#accountQuickMenu [data-nav-tab]').length, 3);
   } finally {
     await window.happyDOM.close();
   }
@@ -656,7 +656,6 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     };
     await panelModule(window, 'onboarding/onboarding-page').loadOnboarding();
     assert.equal(window.document.querySelector('[data-nav-tab="agenda"]'), null);
-    assert.equal((window.document.querySelector('[data-nav-tab="plan"]') as any).hidden, true);
     panelModule(window, 'core/state').currentUser.value = {
       ...panelModule(window, 'core/state').currentUser.value,
       workspaceRole: 'member',

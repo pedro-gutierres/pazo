@@ -216,48 +216,20 @@ test('Conexões abre e cancela o editor de webhook dentro de Avançado sem quebr
   }
 });
 
-test('Conexões mostra o Mercado Pago em destaque, com as parcelas quando conectado', () => {
+test('Conexões não mostra o Mercado Pago: ele fica em Configurações', () => {
   const dom = preactDom();
   try {
-    const calls: string[] = [];
-    const mercadoPago = (status: WorkspaceIntegration['status']): WorkspaceIntegration => ({
-      provider: 'mercadopago',
-      status,
-      account: status === 'disconnected' ? null : 'PIZZARIA',
-      settings: status === 'connected' ? { max_installments: 3 } : null,
-    });
-    const draw = (item: WorkspaceIntegration) =>
-      render(
-        h(ConnectionsScreen, {
-          ...baseProps({ vertical: 'orders', calls, integrations: { integrations: [item] } }),
-        }),
-        dom.container,
-      );
-
-    draw(mercadoPago('disconnected'));
-    const card = dom.document.getElementById('integrationCard-mercadopago')!;
-    assert.match(card.textContent!, /Receba Pix e cartão sem conferir comprovante/);
-    const connect = Array.from(card.querySelectorAll('button')).find((button) =>
-      /Conectar Mercado Pago/.test(button.textContent!),
-    )!;
-    connect.click();
-    assert.deepEqual(calls, ['connect:mercadopago']);
-    assert.equal(card.querySelector('[name="max_installments"]'), null);
-
-    draw(mercadoPago('needs_reconnect'));
-    assert.match(dom.container.textContent!, /Atenção/);
-    assert.match(dom.container.textContent!, /Entrar de novo/);
-
-    draw(mercadoPago('connected'));
-    assert.match(dom.container.textContent!, /Conta PIZZARIA/);
-    const installments = dom.container.querySelector<HTMLSelectElement>(
-      '[name="max_installments"]',
-    )!;
-    assert.equal(installments.value, '3');
-    installments.value = '6';
-    installments.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    assert.equal(calls.at(-1), 'settings:6');
-    assert.equal(dom.container.querySelector('[name="order_minutes"]'), null);
+    const integrations: WorkspaceIntegration[] = [
+      { provider: 'mercadopago', status: 'disconnected', account: null, settings: null },
+    ];
+    render(
+      h(ConnectionsScreen, {
+        ...baseProps({ vertical: 'orders', calls: [], integrations: { integrations } }),
+      }),
+      dom.container,
+    );
+    assert.equal(dom.document.getElementById('integrationCard-mercadopago'), null);
+    assert.equal(dom.document.getElementById('connectionsIntegrationsHeading'), null);
   } finally {
     dom.cleanup();
   }

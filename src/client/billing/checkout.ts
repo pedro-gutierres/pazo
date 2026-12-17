@@ -65,7 +65,7 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
     checkoutDialog.value = {
       ...checkoutDialog.value,
       summary: 'Grátis. Sem cobrança.',
-      effective: 'Ativação imediata do plano Free com renovação mensal de cotas.',
+      effective: 'O plano Free começa agora. O uso renova todo mês.',
       status: '',
       canSubmit: true,
       submitLabel: 'Confirmar plano Free',
@@ -96,7 +96,7 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
         ...checkoutDialog.value,
         submitLabel: 'Agendar troca de plano',
         canSubmit: true,
-        status: 'Confira os detalhes e confirme o agendamento para o próximo ciclo.',
+        status: 'Confira os detalhes. A troca vale a partir da próxima cobrança.',
       };
       return;
     }
@@ -127,7 +127,7 @@ export async function openPazoCheckout(plan: string, opener?: HTMLElement | null
       canSubmit: true,
       status:
         session.environment === 'sandbox'
-          ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
+          ? 'Modo de teste: nenhuma cobrança é real.'
           : 'Informe os dados de pagamento para liberar seu plano na hora.',
     };
   } catch (error: unknown) {
@@ -225,7 +225,7 @@ export async function submitBillingCheckout() {
           'Não foi possível concluir o pagamento. Confira os dados informados.',
       );
     }
-    if (activeCheckoutState === checkout) updateStatus('Verificando confirmação na Stripe...');
+    if (activeCheckoutState === checkout) updateStatus('Confirmando seu pagamento…');
     const confirmed = await confirmStripeSessionOnServer(sessionId);
     if (confirmed?.confirmed) {
       if (activeCheckoutState === checkout) closeBillingCheckoutModal(false);

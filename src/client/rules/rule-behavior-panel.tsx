@@ -17,7 +17,7 @@ export type BehaviorPanelActions = {
 const delayHelp =
   'Quanto tempo a IA espera antes de responder. A contagem recomeça a cada nova mensagem, para juntar o que o cliente manda em sequência.\n\nUse 0 para responder na hora ou deixe em branco para o Pazo ajustar a espera sozinho, até 90 segundos.';
 const voiceHelp =
-  'No WhatsApp, quando a primeira mensagem respondida da conversa é um áudio, a IA também responde em áudio, enquanto houver cota.';
+  'No WhatsApp, quando a primeira mensagem respondida da conversa é um áudio, a IA também responde em áudio, enquanto o seu plano tiver áudio disponível.';
 const voiceIdHelp =
   'Se deixar em branco, a IA usa uma voz feminina padrão.\n\nPara usar outra voz, crie ou escolha uma no ElevenLabs (serviço de vozes por IA) e cole aqui o ID da voz.';
 

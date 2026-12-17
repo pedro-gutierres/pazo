@@ -19,7 +19,8 @@ import type {
   PasswordResetInput,
   SessionResponse,
 } from './auth-contract';
-import type { RequestPortalContext } from './portal-host';
+import { teamPortalOrigin, type RequestPortalContext } from './portal-host';
+import { listJoinedTeams } from './team-access-repo';
 import {
   AUTH_RATE_LIMITS,
   MAX_PASSWORD_RESET_ATTEMPTS,
@@ -148,10 +149,20 @@ export async function loginAccount(
 
     if (portal.kind === 'main') {
       if (user.account_kind === 'team_only' && !isSuperAdmin) {
+        // Só depois da senha certa: o endereço da equipe não aparece para quem erra a senha.
+        const url = new URL(request.url);
+        const teams = (await listJoinedTeams(env.DB, user.id)).map((team) => ({
+          name: team.name,
+          url: `${teamPortalOrigin(url, env, team.slug)}/login`,
+        }));
         throw new AppError(
           403,
           'TEAM_ONLY_ACCOUNT',
-          'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
+          teams.length
+            ? 'Você entra pelo endereço da sua equipe.'
+            : 'Você não está em nenhuma equipe agora. Fale com quem convidou você.',
+          undefined,
+          { teams },
         );
       }
       const redirect = isSuperAdmin
@@ -163,13 +174,17 @@ export async function loginAccount(
     if (portal.kind === 'team') {
       const teamRole = await resolveUserTeamRole(env.DB, portal.team, user.id);
       if (!teamRole) {
-        throw new AppError(403, undefined, 'Esta conta não possui acesso ao portal desta equipe.');
+        throw new AppError(
+          403,
+          undefined,
+          'Seu acesso a esta equipe não está ativo. Fale com quem convidou você.',
+        );
       }
       const redirect = await resolvePortalLandingPath(env.DB, user, portal);
       return issueLoginResult(user, redirect, env, portal.team.id);
     }
 
-    throw new AppError(404, undefined, 'Portal de equipe não encontrado.');
+    throw new AppError(404, undefined, 'Este endereço não é de nenhuma equipe.');
   } catch (err) {
     if (err instanceof AppError) throw err;
     logError('API_ROUTE_FAILED', {

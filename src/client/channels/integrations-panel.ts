@@ -12,6 +12,8 @@ export interface IntegrationsState {
   loaded: boolean;
   integrations: WorkspaceIntegration[];
   notice: string;
+  /** De qual serviço é o aviso: cada um aparece na tela do seu serviço. */
+  noticeProvider?: OAuthIntegrationProvider | null;
   busy: OAuthIntegrationProvider | null;
 }
 
@@ -56,29 +58,35 @@ function patch(next: Partial<IntegrationsState>) {
 }
 
 /** Lê o resultado do login que volta na URL e limpa a URL. */
-export function takeLoginResult(): string {
+export function takeLoginResult(): {
+  notice: string;
+  noticeProvider: OAuthIntegrationProvider;
+} | null {
   const url = new URL(window.location.href);
   const result = url.searchParams.get('integration_result');
   const provider = url.searchParams.get('integration');
-  if (!result || (provider !== 'mercadopago' && provider !== 'google_calendar')) return '';
+  if (!result || (provider !== 'mercadopago' && provider !== 'google_calendar')) return null;
   url.searchParams.delete('integration');
   url.searchParams.delete('integration_result');
   window.history.replaceState(null, '', url.pathname + url.search);
-  if (result === 'connected') return connectedNotices[provider];
-  return resultNotices[result] ?? resultNotices.failed!;
+  const notice =
+    result === 'connected'
+      ? connectedNotices[provider]
+      : (resultNotices[result] ?? resultNotices.failed!);
+  return { notice, noticeProvider: provider };
 }
 
 export async function loadIntegrations() {
-  const notice = takeLoginResult();
+  const result = takeLoginResult();
   try {
     const data = await callApi(integrationRoutes.list);
     patch({
       loaded: true,
       integrations: data.integrations,
-      ...(notice ? { notice } : {}),
+      ...result,
     });
   } catch {
-    patch({ loaded: true, integrations: [], notice: notice || '' });
+    patch({ loaded: true, integrations: [], notice: '', ...result });
   }
 }
 
@@ -101,7 +109,11 @@ export async function connectIntegration(
     });
     window.location.assign(data.url);
   } catch (error) {
-    patch({ busy: null, notice: error instanceof Error ? error.message : '' });
+    patch({
+      busy: null,
+      notice: error instanceof Error ? error.message : '',
+      noticeProvider: provider,
+    });
   }
 }
 
@@ -128,11 +140,14 @@ export async function disconnectIntegration(
           body: { person_id: personId },
           fallbackError: 'Não deu para desconectar agora. Tente de novo.',
         });
-        patch({ notice: texts.disconnected });
+        patch({ notice: texts.disconnected, noticeProvider: provider });
         await loadIntegrations();
         await after?.();
       } catch (error) {
-        patch({ notice: error instanceof Error ? error.message : '' });
+        patch({
+          notice: error instanceof Error ? error.message : '',
+          noticeProvider: provider,
+        });
       } finally {
         patch({ busy: null });
       }
@@ -157,6 +172,7 @@ async function saveSettings(settings: MercadoPagoSettingsInput) {
     patch({
       integrations: before,
       notice: error instanceof Error ? error.message : '',
+      noticeProvider: 'mercadopago',
     });
   }
 }

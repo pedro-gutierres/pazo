@@ -306,7 +306,7 @@ export async function sendSubscriptionConfirmedEmail(
     </div>
 
     <p style="margin: 0; font-size: 12px; color: #888; text-align: center;">
-      Você pode gerenciar sua assinatura, ver faturas ou alterar seu plano a qualquer momento no menu <strong>Conta ➔ Plano</strong>.
+      Você pode gerenciar sua assinatura, ver faturas ou alterar seu plano a qualquer momento no menu <strong>Plano e cobrança</strong>, no seu nome no alto do painel.
     </p>
   `;
 
@@ -354,7 +354,7 @@ export async function sendTeamInviteEmail(
   const content = `
     <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Convite para a equipe ${safeTeam}</h1>
     <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #333;">
-      Olá, <strong>${safeInvitee}</strong>! <strong>${safeInviter}</strong> convidou você para acessar o portal da equipe <strong>${safeTeam}</strong> como <strong>${safeRole}</strong>.
+      Olá, <strong>${safeInvitee}</strong>! <strong>${safeInviter}</strong> convidou você para a equipe <strong>${safeTeam}</strong> como <strong>${safeRole}</strong>.
     </p>
     <div style="text-align: center; margin: 28px 0;">
       <a href="${safeInviteUrl}" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
@@ -362,7 +362,7 @@ export async function sendTeamInviteEmail(
       </a>
     </div>
     <p style="margin: 0 0 12px 0; font-size: 13px; color: #666; line-height: 1.5;">
-      Depois de aceitar, seus próximos acessos serão sempre pelo portal exclusivo da equipe: <a href="${safePortalUrl}" style="color: #0c0d0e; font-weight: 600;">${safePortalUrl}</a>.
+      Depois de aceitar, entre sempre pelo endereço da equipe: <a href="${safePortalUrl}" style="color: #0c0d0e; font-weight: 600;">${safePortalUrl}</a>.
     </p>
     <p style="margin: 0; font-size: 12px; color: #888; line-height: 1.5;">
       Este convite expira em <strong>7 dias</strong>. Se você não esperava este convite, basta ignorar este e-mail.

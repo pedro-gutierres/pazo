@@ -53,7 +53,7 @@ test('Team slug derivation, RFC 1123 validation, reserved blocklist, and host re
 
   const notFoundHtml = await worker.fetch(new Request('https://inexistente.pazo.dev/'), env);
   assert.equal(notFoundHtml.status, 404);
-  assert.match(await notFoundHtml.text(), /Portal de equipe não encontrado/);
+  assert.match(await notFoundHtml.text(), /Este endereço não existe/);
 
   const notFoundApi = await worker.fetch(
     new Request('https://inexistente.pazo.dev/api/auth/me'),

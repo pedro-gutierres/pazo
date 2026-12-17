@@ -24,12 +24,14 @@ export type OverviewState = {
   overview: Overview | null;
   status: string;
   error: boolean;
-  /** O titular pode criar negócios (fora do portal de uma equipe). */
+  /** Quem criou a conta pode criar negócios (fora do endereço de uma equipe). */
   canCreate: boolean;
   quota: OverviewQuota | null;
   query: string;
   statusFilter: OverviewStatusFilter;
   page: number;
+  /** Negócio arquivado que está voltando agora. */
+  restoring?: string | null;
 };
 
 export type OverviewActions = {
@@ -39,6 +41,7 @@ export type OverviewActions = {
   onStatusFilter?: (status: OverviewStatusFilter) => void;
   onClearSearch?: () => void;
   onPage?: (page: number) => void;
+  onRestore?: (slug: string) => void;
   onQuota: (slug: string) => void;
   onQuotaInput: (limit: string) => void;
   onQuotaSave: () => void;
@@ -55,6 +58,7 @@ export const initialOverviewState: OverviewState = {
   query: '',
   statusFilter: 'all',
   page: 1,
+  restoring: null,
 };
 
 export const formatNumber = new Intl.NumberFormat('pt-BR');
@@ -63,9 +67,9 @@ export const overviewStates: Record<string, string> = {
   connected: 'Conectado',
   disconnected: 'Desconectado',
   error: 'Falha na conexão',
-  unconfigured: 'Nunca configurado',
+  unconfigured: 'Não conectado',
   unknown: 'Aguardando verificação',
-  exhausted: 'Limite do negócio esgotado',
+  exhausted: 'Chegou ao limite deste mês',
   warning: 'Mais de 80% do limite usado',
 };
 
@@ -90,7 +94,7 @@ export function UsageMeter({
     <span class="flex min-w-[6rem] flex-col gap-1.5">
       <span class="tabular-nums text-pz-ink">
         {formatNumber.format(used)} /{' '}
-        {limit === null ? 'sem limite próprio' : formatNumber.format(limit)}
+        {limit === null ? 'sem limite definido' : formatNumber.format(limit)}
       </span>
       {limit !== null && (
         <span
@@ -127,7 +131,7 @@ export function QuotaButton({ slug, onQuota }: { slug: string; onQuota: (slug: s
       data-overview-quota={slug}
       onClick={() => onQuota(slug)}
     >
-      Editar limite
+      Limite por mês
     </button>
   );
 }

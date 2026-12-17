@@ -162,6 +162,43 @@ test('Login reports invalid credentials and restores its submit button', async (
   }
 });
 
+test('Quem só trabalha em equipes ganha um botão por equipe depois da senha certa', async () => {
+  const window = await dom(LOGIN_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
+  try {
+    (window.document.getElementById('email') as any).value = 'pessoa@example.test';
+    (window.document.getElementById('password') as any).value = 'senha-de-teste';
+    assert.equal(window.document.getElementById('teamEntries'), null);
+    window.fetch = (async () =>
+      new window.Response(
+        JSON.stringify({
+          error: 'Você entra pelo endereço da sua equipe.',
+          code: 'TEAM_ONLY_ACCOUNT',
+          teams: [
+            { name: 'Studio Bela', url: 'https://studio-bela.pazo.dev/login' },
+            { name: 'Ateliê Sol', url: 'https://atelie-sol.pazo.dev/login' },
+          ],
+        }),
+        { status: 403 },
+      )) as any;
+    window.document
+      .getElementById('loginForm')!
+      .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
+    assert.deepEqual(
+      [...window.document.querySelectorAll('#teamEntries a')].map((link) => [
+        link.textContent,
+        link.getAttribute('href'),
+      ]),
+      [
+        ['Entrar em Studio Bela', 'https://studio-bela.pazo.dev/login'],
+        ['Entrar em Ateliê Sol', 'https://atelie-sol.pazo.dev/login'],
+      ],
+    );
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
 test('Login page supports forgot password and reset password transitions and validation', async () => {
   const window = await dom(LOGIN_HTML, ['public/js/ui.js', 'public/js/auth-pages.js']);
   try {

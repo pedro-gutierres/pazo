@@ -96,15 +96,15 @@ function renderWhatsappSettingsCard() {
   );
   const connected = Boolean(wa.configured && !needsReconnect);
   const connectedLabel =
-    wa.connection_mode === 'coexistence' ? 'Conectado com Coexistência' : 'Conectado';
+    wa.connection_mode === 'coexistence' ? 'Conectado, junto com o app do celular' : 'Conectado';
   const notice =
     esNotice ||
     (!canManageWorkspaceState
-      ? 'Somente o responsável pela conta pode conectar ou desconectar o número.'
+      ? 'Só quem criou a conta pode conectar ou desconectar o número.'
       : !canConnectOAuthState && !connected
-        ? 'A conexão inicial do WhatsApp com a Meta deve ser feita pelo titular no painel principal (pazo.dev).'
+        ? 'Só quem criou a conta pode fazer a primeira conexão, entrando por pazo.dev.'
         : !esEnabled && !connected
-          ? 'A conexão com o WhatsApp está indisponível neste ambiente.'
+          ? 'Não dá para conectar o WhatsApp agora. Fale com o suporte.'
           : pending
             ? 'Continue a conexão para concluir a configuração na Meta.'
             : needsReconnect
@@ -357,7 +357,7 @@ async function launchMetaEmbeddedSignup(options?: WhatsAppConnectOptions) {
   if (!canManageWorkspaceState || !canConnectOAuthState || esBusy) return;
   const es = whatsappConnectionState?.embedded_signup;
   if (!es?.enabled || !es.app_id || !es.config_id) {
-    showToast('A conexão com o WhatsApp está indisponível neste ambiente.', 'amber');
+    showToast('Não dá para conectar o WhatsApp agora. Fale com o suporte.', 'amber');
     return;
   }
   if (!options?.intent && whatsappConnectionState?.pending_signup_id) {

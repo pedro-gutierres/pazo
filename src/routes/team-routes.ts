@@ -50,10 +50,7 @@ export async function handleTeamRoutes(
     if (inspected || accepted) {
       // Aceite de convite: público e só no endereço da equipe.
       if (portal.kind !== 'team') {
-        return jsonResponse(
-          { error: 'Abra o link de convite pelo endereço exclusivo da equipe.' },
-          404,
-        );
+        return jsonResponse({ error: 'Abra o convite pelo link que você recebeu.' }, 404);
       }
       if (inspected) {
         const result = await inspectTeamInvite(env.DB, portal.team, inspected.token);
@@ -68,7 +65,7 @@ export async function handleTeamRoutes(
     }
     if (error instanceof AppError) throw error;
     logError('TEAM_ROUTE_ERROR', { request_id: resolveRequestId(request), error });
-    return jsonResponse({ error: 'Não foi possível concluir a operação da equipe.' }, 500);
+    return jsonResponse({ error: 'Não deu certo agora. Tente de novo.' }, 500);
   }
 }
 
@@ -114,7 +111,7 @@ async function manageTeam(
 ): Promise<Response | null> {
   if (portal.kind !== 'main') {
     return jsonResponse(
-      { error: 'A gestão da equipe está disponível apenas no painel principal do titular.' },
+      { error: 'Só quem criou a conta pode cuidar dos acessos, entrando por pazo.dev.' },
       403,
     );
   }

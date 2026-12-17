@@ -7,6 +7,7 @@ import {
 } from '../../../shared/orders-contract';
 import { pz } from '../../../shared/pz-classes';
 import { Button } from '../../components';
+import { dashboardHref } from '../../core/dashboard-location';
 import { showToast } from '../../core/feedback';
 import { ordersApi } from './orders-api';
 
@@ -78,8 +79,6 @@ export function OrdersAttendanceSection({
         order_hours: config.order_hours,
         accepts_cash_change: config.accepts_cash_change,
         accepts_pay_on_delivery: config.accepts_pay_on_delivery,
-        pix_key: config.pix_key,
-        pix_recipient_name: config.pix_recipient_name,
         max_concurrent_orders: config.max_concurrent_orders,
         suggest_upsell: config.suggest_upsell,
         pre_order_enabled: config.pre_order_enabled,
@@ -283,32 +282,16 @@ export function OrdersAttendanceSection({
               Perguntar se precisa de troco
             </label>
           </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label class={pz.field}>
-              Chave Pix
-              <input
-                id="ordersPixKeyInput"
-                type="text"
-                class={pz.control}
-                value={config.pix_key}
-                onInput={(e) => setConfig((prev) => ({ ...prev, pix_key: e.currentTarget.value }))}
-                placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"
-              />
-            </label>
-            <label class={pz.field}>
-              Nome que aparece no Pix
-              <input
-                id="ordersPixRecipientInput"
-                type="text"
-                class={pz.control}
-                value={config.pix_recipient_name}
-                onInput={(e) =>
-                  setConfig((prev) => ({ ...prev, pix_recipient_name: e.currentTarget.value }))
-                }
-                placeholder="Usado para conferir comprovantes"
-              />
-            </label>
-          </div>
+          <p class="m-0 text-[13px] text-pz-muted">
+            A chave Pix e o Mercado Pago ficam em{' '}
+            <a
+              href={dashboardHref('workspace-settings', { foco: 'receiptsPixKey' })}
+              class="text-pz-ink underline underline-offset-4"
+            >
+              Configurações
+            </a>
+            .
+          </p>
         </div>
 
         <div class="border-t border-pz-line pt-4">

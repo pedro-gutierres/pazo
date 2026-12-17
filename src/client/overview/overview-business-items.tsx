@@ -74,27 +74,44 @@ function statusDescriptor(row: OverviewWorkspace): {
   if (hasAnyConfiguredChannel(row) || (row.connections?.connected ?? 0) > 0) {
     return { code: 'paused', label: 'IA pausada' };
   }
-  return { code: 'setup', label: 'Falta pouco para a IA atender' };
+  return { code: 'setup', label: 'Em preparação' };
 }
 
-function pendingAction(row: OverviewWorkspace, userSlug: string): { label: string; href: string } {
+/** O que fazer agora neste negócio; sem nada pendente, só abrir. */
+function pendingAction(
+  row: OverviewWorkspace,
+  userSlug: string,
+): { label: string; href: string; pending: boolean } {
   const broken = brokenChannel(row);
   if (broken) {
     return {
       label: `Reconectar ${channelNames[broken]}`,
       href: connectionPath(userSlug, row.slug, broken),
+      pending: true,
     };
   }
   if ((row.urgent_count ?? 0) > 0) {
-    return { label: 'Ver caso urgente', href: workspacePath(userSlug, row.slug, 'conversas') };
+    return {
+      label: 'Ver caso urgente',
+      href: workspacePath(userSlug, row.slug, 'conversas'),
+      pending: true,
+    };
   }
   if (!row.ai_active && !hasAnyConfiguredChannel(row)) {
-    return { label: 'Continuar de onde parei', href: workspacePath(userSlug, row.slug, 'inicio') };
+    return {
+      label: 'Continuar de onde parei',
+      href: workspacePath(userSlug, row.slug, 'inicio'),
+      pending: true,
+    };
   }
   if (!row.ai_active) {
-    return { label: 'Abrir atendimento', href: workspacePath(userSlug, row.slug, 'atendimento') };
+    return {
+      label: 'Ligar a IA',
+      href: workspacePath(userSlug, row.slug, 'atendimento'),
+      pending: true,
+    };
   }
-  return { label: 'Abrir negócio', href: businessUrl(userSlug, row.slug) };
+  return { label: 'Abrir negócio', href: businessUrl(userSlug, row.slug), pending: false };
 }
 
 function BusinessIdentity({
@@ -144,16 +161,19 @@ export function BusinessCard({
   userSlug,
   actions,
   isHomonym,
+  showLimit,
 }: {
   row: OverviewWorkspace;
   userSlug: string;
   actions: OverviewActions;
   isHomonym: boolean;
+  showLimit: boolean;
 }) {
   const day = row.preset_id ? DAY_NUMBER[row.preset_id] : null;
   const count = day ? row.metrics[day.metric] : 0;
   const live = row.ai_active;
   const status = statusDescriptor(row);
+  const next = pendingAction(row, userSlug);
   const channels = overviewChannels.filter((channel) => row[channel] !== 'unconfigured');
   const quotaAlert = row.quota.state !== 'ok';
   const heading = 'business-card-' + row.slug;
@@ -190,13 +210,9 @@ export function BusinessCard({
         </p>
       )}
 
-      {!live && (
-        <a
-          class={cx(overviewLinkClass, 'self-start text-sm')}
-          href={workspacePath(userSlug, row.slug, 'inicio')}
-          data-business-next
-        >
-          Continuar de onde parei
+      {next.pending && !brokenChannel(row) && (
+        <a class={cx(overviewLinkClass, 'self-start text-sm')} href={next.href} data-business-next>
+          {next.label}
         </a>
       )}
 
@@ -227,7 +243,7 @@ export function BusinessCard({
         </ul>
       )}
 
-      {row.owns && (
+      {row.owns && (quotaAlert || showLimit) && (
         <div
           class={cx(
             'flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]',
@@ -235,7 +251,7 @@ export function BusinessCard({
           )}
         >
           {quotaAlert && <span>{overviewStates[row.quota.state]}</span>}
-          <QuotaButton slug={row.slug} onQuota={actions.onQuota} />
+          {showLimit && <QuotaButton slug={row.slug} onQuota={actions.onQuota} />}
         </div>
       )}
     </li>
@@ -247,11 +263,13 @@ export function BusinessCompactRow({
   userSlug,
   actions,
   isHomonym,
+  showLimit,
 }: {
   row: OverviewWorkspace;
   userSlug: string;
   actions: OverviewActions;
   isHomonym: boolean;
+  showLimit: boolean;
 }) {
   const status = statusDescriptor(row);
   const next = pendingAction(row, userSlug);
@@ -297,7 +315,7 @@ export function BusinessCompactRow({
         >
           {next.label}
         </a>
-        {row.owns && <QuotaButton slug={row.slug} onQuota={actions.onQuota} />}
+        {row.owns && showLimit && <QuotaButton slug={row.slug} onQuota={actions.onQuota} />}
       </div>
     </li>
   );

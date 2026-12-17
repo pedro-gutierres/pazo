@@ -94,3 +94,32 @@ export async function findFirstTeamAccessibleWorkspaceIdentifier(
     .bind(ownerUserId, userId, teamId)
     .first<{ id: string; slug: string | null }>();
 }
+
+export type JoinedTeam = { name: string; slug: string; workspaces: string[] };
+
+/** Equipes de outras contas de que a pessoa participa, com os negócios liberados para ela. */
+export async function listJoinedTeams(db: D1Database, userId: number): Promise<JoinedTeam[]> {
+  const { results } = await db
+    .prepare(`
+      SELECT at.name, at.slug, (
+        SELECT json_group_array(name) FROM (
+          SELECT t.name FROM tenants t
+          WHERE t.owner_user_id = at.owner_user_id AND t.active = 1
+            AND ${teamMemberHasWorkspaceSql('t', '?1', undefined, 'at.id')}
+          ORDER BY t.name COLLATE NOCASE, t.id
+        )
+      ) AS workspaces_json
+      FROM team_members m
+      JOIN account_teams at ON at.id = m.team_id
+      JOIN users o ON o.id = at.owner_user_id AND o.active = 1
+      WHERE m.user_id = ?1 AND at.owner_user_id <> ?1
+      ORDER BY at.name COLLATE NOCASE, at.id
+    `)
+    .bind(userId)
+    .all<{ name: string; slug: string; workspaces_json: string }>();
+  return results.map((row) => ({
+    name: row.name,
+    slug: row.slug,
+    workspaces: JSON.parse(row.workspaces_json) as string[],
+  }));
+}

@@ -8,6 +8,7 @@ import {
   listWorkspaceOrders,
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
+  saveOrdersPix,
   saveOrdersDeliveryZone,
   seedOrdersAttendanceStatement,
   settleOrderCharge,
@@ -45,10 +46,12 @@ async function createPizzeriaFixture() {
   await seedOrdersAttendanceStatement(d1, 'pizza-1', 'pizzeria').run();
   await saveOrdersAttendanceConfig(d1, 'pizza-1', {
     ...defaultOrdersAttendance('pizzeria'),
-    pix_key: 'pix@pizzariabella.com.br',
-    pix_recipient_name: 'Pizzaria Bella Ltda',
     min_order_cents: 2500,
     max_concurrent_orders: 10,
+  });
+  await saveOrdersPix(d1, 'pizza-1', 'pizzeria', {
+    pix_key: 'pix@pizzariabella.com.br',
+    pix_recipient_name: 'Pizzaria Bella Ltda',
   });
 
   db.sqlite

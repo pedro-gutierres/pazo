@@ -199,7 +199,9 @@ function Column({
       {cards.map((card) => (
         <OpportunityCard key={card.id} card={card} state={state} actions={actions} />
       ))}
-      {!count && <p class="m-0 px-1.5 pb-2 text-[13px] text-pz-muted">Nenhum lead nesta etapa</p>}
+      {!count && (
+        <p class="m-0 px-1.5 pb-2 text-[13px] text-pz-muted">Nenhum contato nesta etapa</p>
+      )}
       <Paging
         page={state.stagePages.get(stage.id) ?? 1}
         count={count}

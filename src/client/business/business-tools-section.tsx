@@ -12,6 +12,8 @@ export type BusinessToolsProps = {
   onToggleAddon: (addon: GrowthAddonId, enabled: boolean) => void;
   onOpenAttendance: () => void;
   onOpenConnections: () => void;
+  /** Só quem é dono arquiva. */
+  onArchive?: () => void;
 };
 
 const TOOL_DESCRIPTIONS: Record<GrowthAddonId, string> = {
@@ -26,6 +28,7 @@ export function BusinessToolsSection({
   onToggleAddon,
   onOpenAttendance,
   onOpenConnections,
+  onArchive,
 }: BusinessToolsProps) {
   return (
     <>
@@ -69,13 +72,12 @@ export function BusinessToolsSection({
       </PanelSection>
 
       <details id="businessDangerZone" class={`${pz.panel} p-5`}>
-        <summary class="cursor-pointer list-none text-sm font-semibold text-pz-danger">
-          Zona de perigo
+        <summary class="cursor-pointer list-none text-sm font-semibold text-pz-ink">
+          {onArchive ? 'Pausar ou arquivar' : 'Pausar ou desconectar'}
         </summary>
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-4">
           <p class="m-0 max-w-xl text-[13px] text-pz-muted">
-            Precisa pausar o atendimento automático ou desconectar o WhatsApp e o Instagram? Você
-            pode desligar sem perder o histórico de conversas.
+            Dá para pausar a IA ou desconectar o WhatsApp e o Instagram sem perder as conversas.
           </p>
           <div class="flex flex-wrap gap-2">
             <Button id="btnDangerPauseAi" onClick={onOpenAttendance}>
@@ -86,6 +88,17 @@ export function BusinessToolsSection({
             </Button>
           </div>
         </div>
+        {onArchive && (
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-pz-line pt-4">
+            <p class="m-0 max-w-xl text-[13px] text-pz-muted">
+              Não usa mais este negócio? Arquive. Nada é apagado, e ele pode voltar quando você
+              quiser.
+            </p>
+            <Button id="btnArchiveBusiness" disabled={busy} onClick={onArchive}>
+              Arquivar negócio
+            </Button>
+          </div>
+        )}
       </details>
     </>
   );

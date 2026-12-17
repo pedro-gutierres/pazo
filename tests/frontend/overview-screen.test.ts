@@ -110,7 +110,7 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
 
     // Negócio ainda montando: leva ao Início dele, que mostra o caminho (e o "Conte de novo").
     const sweets = card(root, 'c');
-    assert.match(sweets.textContent!, /Falta pouco para a IA atender/);
+    assert.match(sweets.textContent!, /Em preparação/);
     assert.equal(sweets.querySelector('[data-business-day]'), null);
     assert.equal(sweets.querySelector('[data-business-next]')!.getAttribute('href'), '/u/c/inicio');
     assert.equal(sweets.querySelector('[data-rebuild-business]'), null);
@@ -127,7 +127,79 @@ test('Meus negócios mostra cada negócio em cartão: IA, canais, número do dia
   }
 });
 
-test('Sem negócios, um cartão só pergunta com o que o dono trabalha', () => {
+test('A ação do cartão combina com o estado: preparar, ligar a IA, reconectar ou nada', () => {
+  const dom = preactDom();
+  const base = overview.workspaces[2]!;
+  const action = (changes: object) => {
+    render(
+      screen({
+        overview: { pool: null, workspaces: [{ ...base, ...changes }] } as unknown as Overview,
+      }),
+      dom.container,
+    );
+    const link = card(dom.container, 'c').querySelector('[data-business-next]');
+    return link ? `${link.textContent} ${link.getAttribute('href')}` : null;
+  };
+  try {
+    assert.equal(action({}), 'Continuar de onde parei /u/c/inicio');
+    assert.equal(action({ whatsapp: 'connected' }), 'Ligar a IA /u/c/atendimento');
+    assert.match(dom.container.textContent!, /IA pausada/);
+    assert.equal(action({ whatsapp: 'error' }), null, 'o canal já traz o Reconectar');
+    assert.ok(card(dom.container, 'c').querySelector('[data-business-channel] a'));
+    assert.equal(action({ whatsapp: 'connected', ai_active: true }), null);
+    assert.equal(
+      action({ whatsapp: 'connected', ai_active: true, urgent_count: 1 }),
+      'Ver caso urgente /u/c/conversas',
+    );
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Limite por mês só aparece com mais de um negócio ou quando já foi definido', () => {
+  const dom = preactDom();
+  const only = overview.workspaces[2]!;
+  const button = (changes: object) => {
+    render(
+      screen({
+        overview: { pool: null, workspaces: [{ ...only, ...changes }] } as unknown as Overview,
+      }),
+      dom.container,
+    );
+    return dom.container.querySelector('[data-overview-quota]');
+  };
+  try {
+    assert.equal(button({}), null);
+    assert.ok(button({ quota: { used: 0, limit: 50, state: 'ok' } }));
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('No limite do plano, a tela diz quantos negócios ele inclui', () => {
+  const dom = preactDom();
+  try {
+    render(
+      screen({
+        overview: {
+          ...overview,
+          workspace_limit: 1,
+          can_create_workspace: false,
+          can_manage_billing: true,
+        } as Overview,
+      }),
+      dom.container,
+    );
+    assert.match(
+      dom.container.querySelector('#overviewLimitNotice')!.textContent!,
+      /Seu plano inclui 1 negócio\. Para criar outro, mude de plano\./,
+    );
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Sem negócios, um cartão convida a criar o primeiro', () => {
   const dom = preactDom();
   const events: string[] = [];
   try {
@@ -141,7 +213,7 @@ test('Sem negócios, um cartão só pergunta com o que o dono trabalha', () => {
     const root = dom.container;
     assert.equal(
       root.querySelector('#overviewEmptyTitle')!.textContent,
-      'Com o que você trabalha?',
+      'Crie seu primeiro negócio',
     );
     assert.equal(root.querySelector('#btnNewBusiness'), null);
     assert.equal(root.querySelector('#overviewPoolPanel'), null);
@@ -228,6 +300,38 @@ test('Carteira com 10 negócios usa lista compacta, busca sem acento, filtra est
     );
     dom.container.querySelector<HTMLButtonElement>('#btnClearOverviewSearch')!.click();
     assert.equal(cleared, true);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Arquivados voltam por um botão, e outras contas abrem no endereço delas', () => {
+  const dom = preactDom();
+  const restored: string[] = [];
+  try {
+    const shelves = {
+      ...overview,
+      workspaces: [],
+      archived: [{ slug: 'old', name: 'Loja antiga' }],
+      other_accounts: [
+        { name: 'Studio Bela', url: 'https://studio-bela.pazo.dev', workspaces: ['Salão', 'Spa'] },
+      ],
+    } as unknown as Overview;
+    const actions = { onRestore: (slug: string) => void restored.push(slug) };
+    render(screen({ overview: shelves }, actions), dom.container);
+    assert.equal(
+      dom.document.getElementById('overviewEmptyTitle')!.textContent,
+      'Nenhum negócio ativo agora',
+    );
+    const button = dom.document.querySelector<HTMLButtonElement>('[data-restore-business="old"]')!;
+    button.click();
+    assert.deepEqual(restored, ['old']);
+    const others = dom.document.getElementById('otherAccounts')!;
+    assert.match(others.textContent!, /Salão, Spa/);
+    assert.equal(others.querySelector('a')!.getAttribute('href'), 'https://studio-bela.pazo.dev');
+
+    render(screen({ overview: shelves, restoring: 'old' }, actions), dom.container);
+    assert.equal(button.disabled, true);
   } finally {
     dom.cleanup();
   }

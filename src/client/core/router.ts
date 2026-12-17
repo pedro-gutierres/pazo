@@ -7,7 +7,6 @@ import {
 } from '../simulation/simulation-hooks';
 import { loadBusinessConfig } from '../business/business-page';
 import { loadAttendanceProfiles } from '../attendance/attendance-profiles-state';
-import { attendanceOffersVertical } from '../attendance/attendance-offers';
 import { loadRuleChannels } from '../attendance/attendance-channel-form';
 import {
   loadOnboarding,
@@ -34,7 +33,13 @@ import {
   showAddress,
   updateAddress,
 } from './dashboard-location';
-import { businessVerticals, presetOfferPage, type OfferPage } from '../../shared/business-presets';
+import {
+  businessVerticals,
+  OFFER_PAGE_TABS,
+  offerPageVocabulary,
+  presetOfferPage,
+  type OfferPage,
+} from '../../shared/business-presets';
 import { isVerticalId, type GrowthAddonId, type VerticalId } from '../../shared/vertical-contract';
 import {
   type ChatChannel,
@@ -52,12 +57,7 @@ import { stopPolling } from './polling';
 import { agendaHooks } from './agenda-hooks';
 import { chatHooks } from './chat-hooks';
 import { loadScreen } from './screens';
-import {
-  billingWorkspaceSlug,
-  isWorkspaceSelected,
-  followupAvailable,
-  closeWorkspaceDropdown,
-} from './workspaces';
+import { isWorkspaceSelected, followupAvailable, closeWorkspaceDropdown } from './workspaces';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 import { showToast } from './feedback';
 import { closeVerticalMenu } from './navigation';
@@ -125,9 +125,9 @@ const focusAttendance = ({ options, focusField }: ScreenEntry) => {
 
 const dashboardScreens: Record<string, DashboardScreen> = {
   plan: {
-    title: 'Plano',
+    title: 'Plano e cobrança',
     view: 'viewPlan',
-    permitted: () => !isTeamPortal() && billingWorkspaceSlug() !== null,
+    permitted: () => !isTeamPortal(),
   },
   overview: {
     title: 'Meus negócios',
@@ -135,7 +135,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
     loadModule: () => import('../overview/overview-page'),
   },
   acessos: {
-    title: 'Acessos',
+    title: 'Pessoas e acessos',
     view: 'viewTeam',
     permitted: () => !isTeamPortal(),
     loadModule: () => import('../team/team-page'),
@@ -216,7 +216,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
       void load({ channel: channel ?? null } as NavigationOptions).then(focusField);
     },
   },
-  account: { title: 'Conta', view: 'viewAccount', loadModule: loadSettings },
+  account: { title: 'Meus dados', view: 'viewAccount', loadModule: loadSettings },
   'workspace-settings': {
     title: 'Configurações',
     view: 'viewWorkspaceSettings',
@@ -237,13 +237,7 @@ const dashboardScreens: Record<string, DashboardScreen> = {
           mountAttendanceSimulation('activation'),
         );
         void loadOnboarding()
-          .then(() =>
-            Promise.all([
-              loadRuleChannels(Boolean(attendanceOffersVertical())),
-              loadAttendanceProfiles(),
-              simulation,
-            ]),
-          )
+          .then(() => Promise.all([loadRuleChannels(true), loadAttendanceProfiles(), simulation]))
           .then(() => focusAttendance(entry));
         return;
       }
@@ -279,6 +273,25 @@ function screenChannel(page: string, requested: ChatChannel | undefined) {
   if (page === 'atendimento') return requested ?? defaultChannel(attendanceChannel.value);
   return page === 'conexoes' ? requested : undefined;
 }
+
+/** Título da tela; as páginas de oferta usam a palavra do ramo (Consultas, Cardápio, Imóveis). */
+function screenTitle(tab: string): string {
+  const access = currentAccess.value;
+  for (const [page, offerTab] of Object.entries(OFFER_PAGE_TABS)) {
+    if (offerTab === tab && access?.preset_id)
+      return offerPageVocabulary(access.preset_id, page as OfferPage, access.niche_template).label;
+  }
+  return dashboardScreens[tab]?.title ?? '';
+}
+
+// O ramo pode chegar depois da tela: o título se acerta sozinho.
+effect(() => {
+  const page = sidebarPage.value;
+  if (!page) return;
+  const title = screenTitle(page.tab);
+  if (title !== page.title) sidebarPage.value = { ...page, title };
+  document.title = `${title} | Pazo`;
+});
 
 let isNavigating = false;
 const conversationChannelEl = dashboardMounts.conversationChannel;
@@ -331,7 +344,8 @@ export function selectNavigationTab(requestedTab: string, options: NavigationOpt
     const hasWorkspace = isWorkspaceSelected();
     let { page: tabId, channel } = splitTab(requestedTab);
     channel ??= options.returnChannel;
-    if (isAccountTab(tabId) && isTeamMember()) tabId = 'conversas';
+    // Quem só atende não tem Meus negócios, mas cuida do próprio nome e senha.
+    if (isAccountTab(tabId) && tabId !== 'account' && isTeamMember()) tabId = 'conversas';
     if (!hasWorkspace && !accountTabAllowed(tabId)) tabId = 'overview';
     if (hasWorkspace && isAccountTab(tabId)) {
       const accountTab = tabId;
@@ -374,14 +388,13 @@ export function selectNavigationTab(requestedTab: string, options: NavigationOpt
     const page = dashboardScreens[tabId];
     if (!page) return;
     const visibleView = page.view;
-    const title = page.title;
+    const title = screenTitle(tabId);
     bumpScreenRevision();
     closeHeaderMenus();
     closeVerticalMenu();
     closeWorkspaceDropdown();
     closeControls(previousView === tabId && tabId === 'conversas');
     sidebarPage.value = { title, tab: tabId, view: visibleView };
-    document.title = title + ' | Pazo';
     if (previousView === 'atendimento' && tabId !== 'atendimento') {
       pauseAttendanceSimulation();
       leaveAttendancePage();

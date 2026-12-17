@@ -10,7 +10,7 @@ export function loadStripeJs(): Promise<void> {
       script.onerror = () => {
         script.remove();
         stripeScriptPromise = null;
-        reject(new Error('Não foi possível carregar o formulário seguro da Stripe.'));
+        reject(new Error('Não foi possível abrir o formulário do cartão. Tente de novo.'));
       };
       document.head.append(script);
     });

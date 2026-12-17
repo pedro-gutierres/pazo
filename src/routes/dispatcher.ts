@@ -164,7 +164,12 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
   route(
     'profile',
     'main_and_team',
-    exact('/api/business/profile', '/api/account/email', '/api/account/password'),
+    exact(
+      '/api/business/profile',
+      '/api/account/name',
+      '/api/account/email',
+      '/api/account/password',
+    ),
     (c) => handleProfileRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
   ),
   route(
@@ -275,7 +280,7 @@ async function routeRequest(request: Request, env: Env, ctx?: ExecutionContext):
   if (portal.kind === 'unknown_subdomain') {
     if (url.pathname.startsWith('/api/')) {
       return jsonResponse(
-        { error: 'Portal de equipe não encontrado.', code: 'TEAM_NOT_FOUND' },
+        { error: 'Este endereço não é de nenhuma equipe.', code: 'TEAM_NOT_FOUND' },
         404,
       );
     }

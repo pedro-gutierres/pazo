@@ -109,11 +109,6 @@ export function changeCreationNiche() {
   patch({ step: 0, error: '' });
 }
 
-export function togglePreparingForClient() {
-  if (creationState.value.pending) return;
-  patch({ preparingForClient: !creationState.value.preparingForClient });
-}
-
 export function chooseCreationNiche(niche: ReadyNicheId) {
   if (creationState.value.pending) return;
   creationState.value = withNiche(creationState.value, niche);

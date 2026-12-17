@@ -33,6 +33,23 @@ test('Perfil indica o campo com tipo inválido e preserva os dados da conta', as
   }
 });
 
+test('Nome da conta é limpo, gravado e recusado quando vazio ou longo demais', async (t) => {
+  const { db, owner } = await tenantAccessFixture(t);
+  const stored = () =>
+    db.sqlite
+      .prepare('SELECT u.name FROM users u JOIN tenants t ON t.owner_user_id=u.id WHERE t.id=?')
+      .get(owner.id)?.name;
+  const saved = await owner.call('PATCH', '/api/account/name', { name: '  Ana   Souza ' });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { success: true, name: 'Ana Souza' });
+  for (const name of ['', ' ', 'A', 'a'.repeat(81), undefined]) {
+    const refused = await owner.call('PATCH', '/api/account/name', { name });
+    assert.equal(refused.status, 400);
+    assert.match(((await refused.json()) as { error: string }).error, /2 a 80 letras/);
+  }
+  assert.equal(stored(), 'Ana Souza');
+});
+
 test('Perfil recusa corpos acima de 32 KiB antes de escrever no banco', async (t) => {
   const { db, owner } = await tenantAccessFixture(t);
   const changes = db.sqlite.prepare('SELECT total_changes() AS total');

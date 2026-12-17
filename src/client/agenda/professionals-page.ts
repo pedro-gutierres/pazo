@@ -213,7 +213,7 @@ export async function loadProfessionals() {
 
   try {
     if (management) {
-      const loginNotice = takeLoginResult();
+      const loginNotice = takeLoginResult()?.notice;
       if (loginNotice) showToast(loginNotice);
       await Promise.all([
         loadIntegrations(),

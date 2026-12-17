@@ -26,13 +26,17 @@ import type {
 } from './workspace-contract';
 import type { RequestPortalContext } from './portal-host';
 import {
+  archiveObstacles,
+  archiveWorkspaceRow,
   findFirstOwnedWorkspace,
   findWorkspaceByCreationRequest,
   growWorkspaceRow,
   insertWorkspaceWithinPlanLimit,
+  listArchivedWorkspaces,
   listOwnedWorkspaceRows,
   listTeamMemberWorkspaceRows,
   rebuildWorkspaceRow,
+  restoreWorkspaceRow,
   updateWorkspaceMetadataAndAddons,
   workspaceIsEmpty,
   type ExistingCreationRequestRow,
@@ -461,4 +465,34 @@ export async function updateWorkspace(
 /** Primeiro espaço de trabalho ativo do titular, o mais antigo. */
 export function firstOwnedWorkspace(db: D1Database, userId: number) {
   return findFirstOwnedWorkspace(db, userId);
+}
+
+/** Guarda o negócio sem apagar nada. Exige os canais desligados e a cobrança resolvida. */
+export async function archiveWorkspace(db: D1Database, ownerUserId: number, tenantId: string) {
+  const obstacles = await archiveObstacles(db, tenantId, ownerUserId);
+  if (obstacles?.connected)
+    throw new AppError(
+      409,
+      'WORKSPACE_CONNECTED',
+      'Desconecte o WhatsApp e o Instagram deste negócio antes de arquivar.',
+    );
+  if (obstacles?.renews)
+    throw new AppError(
+      409,
+      'PLAN_RENEWS',
+      'Este é seu único negócio e o plano ainda renova. Cancele a renovação em Plano e cobrança antes de arquivar.',
+    );
+  if (!obstacles || !(await archiveWorkspaceRow(db, tenantId, ownerUserId)))
+    throw new AppError(409, 'ARCHIVE_FAILED', 'Não deu para arquivar agora. Tente de novo.');
+}
+
+/** Traz um negócio arquivado de volta, se couber no plano. */
+export async function restoreWorkspace(db: D1Database, ownerUserId: number, slug: string) {
+  if (await restoreWorkspaceRow(db, slug, ownerUserId)) return;
+  const archived = await listArchivedWorkspaces(db, ownerUserId);
+  if (!archived.some((item) => item.slug === slug))
+    throw new AppError(404, 'WORKSPACE_NOT_FOUND', 'Este negócio não está arquivado.');
+  const offer = await accountOffer(db, ownerUserId);
+  if (offer?.workspaces != null) throw new WorkspaceLimitError(offer.name, offer.workspaces);
+  throw new AppError(409, 'RESTORE_FAILED', 'Não deu para trazer de volta agora. Tente de novo.');
 }

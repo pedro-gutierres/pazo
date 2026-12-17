@@ -195,7 +195,20 @@ const FORBIDDEN_UI_TERMS: [label: string, pattern: RegExp][] = [
   ['configuração salva', /\bconfigura[cç](?:[aã]o|ões)\s+salvas?\b/i],
   ['backend', /\bbackend\b/i],
   ['prompt', /\bprompts?\b/i],
+  ['vaga', /\bvagas?\b/i],
+  ['titular', /\btitular(?:es)?\b/i],
+  ['portal', /\bporta(?:l|is)\b/i],
+  ['cota', /\bcotas?\b/i],
+  ['subdomínio', /\bsubdom[ií]nios?\b/i],
+  ['revogar', /\brevog(?:ar|ado|ada|ados|adas|ou|ue)\b/i],
+  ['coexistência', /\bcoexist[eê]ncia\b/i],
 ];
+
+// `vaga` como horário livre na agenda é palavra do dono; como limite do plano, não.
+const VAGA_ALLOWED_FILES = new Set([
+  'src/client/business/business-operation-section.tsx',
+  'src/views/landing.ts',
+]);
 
 // Termo de conselho profissional na área da saúde (CRM, CRO, CRP), não jargão técnico de sistema.
 const HEALTH_COUNCIL_REGISTRATION =
@@ -213,6 +226,7 @@ function findForbiddenUiWords(code: string, file: string) {
       if (term === 'regra' && REGRA_ALLOWED_PREFIXES.some((prefix) => file.startsWith(prefix)))
         continue;
       if (term === 'webhook' && WEBHOOK_ALLOWED_FILES.has(file)) continue;
+      if (term === 'vaga' && VAGA_ALLOWED_FILES.has(file)) continue;
       if (term === 'registro' && HEALTH_COUNCIL_REGISTRATION.test(text)) continue;
       hits.push({ at: `${file}:${lineNumber}`, term, snippet: text.trim().slice(0, 80) });
     }

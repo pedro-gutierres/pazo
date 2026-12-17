@@ -136,6 +136,24 @@ export const OTHER_EXCEPTIONS: TenantScopeException[] = [
   },
   {
     file: 'src/account/users-repo.ts',
+    snippet: 'UPDATE users SET name = ?1 WHERE id = ?2',
+    category: 'chave globalmente única no schema',
+    reason: 'A própria pessoa troca o nome, pelo users.id PRIMARY KEY da sessão.',
+  },
+  {
+    file: 'src/account/team-access-repo.ts',
+    snippet: 'JOIN users o ON o.id = at.owner_user_id AND o.active = 1 WHERE m.user_id = ?1',
+    category: 'chave globalmente única no schema',
+    reason: 'Equipes em que a pessoa participa; confere só se a conta dona está ativa.',
+  },
+  {
+    file: 'src/account/workspaces-repo.ts',
+    snippet: 'UPDATE tenants SET active=1 WHERE slug=?1 AND owner_user_id=?2 AND active=0',
+    category: 'chave globalmente única no schema',
+    reason: 'Traz de volta o negócio da própria conta; lê o plano dela pelo users.id PRIMARY KEY.',
+  },
+  {
+    file: 'src/account/users-repo.ts',
     snippet: 'SELECT * FROM users WHERE email = ?1',
     category: 'chave globalmente única no schema',
     reason: 'Busca conta de usuário por users.email UNIQUE.',

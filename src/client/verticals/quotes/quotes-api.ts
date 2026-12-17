@@ -23,4 +23,7 @@ export const quotesApi = {
       body,
       fallbackError: 'Não consegui salvar os ajustes de orçamento.',
     }),
+
+  savePix: (body: RouteRequest<typeof quoteRoutes.savePix>['body']) =>
+    callApi(quoteRoutes.savePix, { body, fallbackError: 'Não foi possível salvar o Pix.' }),
 };

@@ -7,6 +7,7 @@ import {
   BusinessCompactRow,
   hasAnyConfiguredChannel,
 } from './overview-business-items';
+import { ArchivedBusinesses, OtherAccounts } from './overview-shelves';
 import { QuotaDialog } from './overview-quota-modal';
 import {
   type Overview,
@@ -99,6 +100,10 @@ export function OverviewScreen({
   const hasFilters = Boolean(state.query.trim()) || state.statusFilter !== 'all';
   const pool = overview?.pool;
   const duplicates = duplicateWorkspaceNames(rows);
+  // Com um negócio só, o limite do plano já é o dele; um limite já definido segue editável.
+  const showLimit = (row: OverviewWorkspace) => totalCount > 1 || row.quota.limit !== null;
+  const archived = overview?.archived ?? [];
+  const otherAccounts = overview?.other_accounts ?? [];
   const limitReached =
     state.canCreate &&
     overview?.can_create_workspace === false &&
@@ -126,9 +131,10 @@ export function OverviewScreen({
           class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-line bg-pz-soft px-4 py-3 text-sm"
         >
           <p class="m-0 text-pz-ink">
-            Você já usa{' '}
-            {overview?.workspace_limit === 1 ? 'a vaga' : `as ${overview?.workspace_limit} vagas`}{' '}
-            do seu plano atual.
+            {overview?.workspace_limit === 1
+              ? 'Seu plano inclui 1 negócio.'
+              : `Seu plano inclui ${overview?.workspace_limit} negócios.`}{' '}
+            Para criar outro, mude de plano.
           </p>
           {overview?.can_manage_billing && actions.onOpenPlan && (
             <button type="button" class={secondary} onClick={actions.onOpenPlan}>
@@ -154,7 +160,11 @@ export function OverviewScreen({
           class="mx-auto mt-[6vh] flex w-full max-w-xl flex-col items-start gap-4 rounded-xl border border-pz-line bg-pz-panel p-6 sm:p-8"
         >
           <h3 id="overviewEmptyTitle" class="m-0 text-2xl font-semibold text-pz-ink">
-            Com o que você trabalha?
+            {!state.canCreate
+              ? 'Nenhum negócio por aqui ainda'
+              : archived.length
+                ? 'Nenhum negócio ativo agora'
+                : 'Crie seu primeiro negócio'}
           </h3>
           {state.canCreate ? (
             <button
@@ -163,7 +173,7 @@ export function OverviewScreen({
               class={primary}
               onClick={actions.onCreate}
             >
-              Criar meu negócio
+              {archived.length ? 'Criar negócio' : 'Começar'}
             </button>
           ) : (
             <p class="m-0 text-[15px] text-pz-muted">
@@ -180,7 +190,7 @@ export function OverviewScreen({
           class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-line bg-pz-panel px-4 py-3 text-sm"
         >
           <h3 id="overviewPoolHeading" class="m-0 text-sm font-semibold text-pz-ink">
-            Respostas da IA neste ciclo
+            Respostas da IA neste mês
           </h3>
           <div id="overviewPool" class="flex min-w-[14rem] flex-col gap-1">
             <UsageMeter used={pool.used} limit={pool.limit} />
@@ -277,6 +287,7 @@ export function OverviewScreen({
               userSlug={state.userSlug}
               actions={actions}
               isHomonym={duplicates.has(normalizeSearchText(row.name))}
+              showLimit={showLimit(row)}
             />
           ))}
         </ul>
@@ -296,6 +307,7 @@ export function OverviewScreen({
               userSlug={state.userSlug}
               actions={actions}
               isHomonym={duplicates.has(normalizeSearchText(row.name))}
+              showLimit={showLimit(row)}
             />
           ))}
         </ul>
@@ -330,6 +342,13 @@ export function OverviewScreen({
           </div>
         </nav>
       )}
+
+      <OtherAccounts accounts={otherAccounts} />
+      <ArchivedBusinesses
+        items={archived}
+        restoring={state.restoring}
+        onRestore={actions.onRestore}
+      />
 
       <QuotaDialog quota={state.quota} actions={actions} />
     </div>

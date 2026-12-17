@@ -48,7 +48,6 @@ function shortcuts(): HomeShortcut[] {
     nicheTemplate: access?.niche_template ?? null,
     addons: access?.addons,
     modules: access?.modules,
-    isTeam: teamStructure.value === 'team',
     canManage: currentUser.value?.canManageWorkspace === true,
   })
     .filter((zone) => zone.id === 'operation' || zone.id === 'business')

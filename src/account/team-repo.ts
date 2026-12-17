@@ -6,7 +6,7 @@ import type {
   TeamInviteSummary,
   TeamRole,
 } from '../shared/types';
-import { validateTeamSlug } from './team-slug';
+import { slugifyTeamName, validateTeamSlug } from './team-slug';
 import { parseWorkspaceIdArray, TeamError } from './team-common';
 import type { TeamMemberInput, TeamPortalInput } from './team-contract';
 import { resolveBaseDomain, teamPortalOrigin } from './portal-host';
@@ -66,7 +66,7 @@ export async function upsertAccountTeam(
   const slugChanged = Boolean(existing && existing.slug !== slug);
   if (slugChanged && input.confirmSlugChange !== true) {
     throw new TeamError(
-      'Ao alterar o subdomínio, o endereço anterior deixará de funcionar imediatamente. Confirme para continuar.',
+      'O endereço antigo para de funcionar na hora. Confirme para continuar.',
       409,
       'SLUG_CHANGE_CONFIRM_REQUIRED',
     );
@@ -111,6 +111,43 @@ export async function upsertAccountTeam(
     }
     throw err;
   }
+}
+
+/** Endereços a tentar para uma equipe nova, do mais parecido com o nome ao que nunca se repete. */
+function teamSlugCandidates(name: string): string[] {
+  const base = slugifyTeamName(name).slice(0, 30).replace(/-+$/, '');
+  const unique = crypto.randomUUID().slice(0, 8);
+  return [base, `${base}-equipe`, `${base}-${unique}`, `equipe-${unique}`]
+    .map(validateTeamSlug)
+    .flatMap((candidate) => (candidate.valid ? [candidate.slug] : []));
+}
+
+/**
+ * Equipe da conta, criada no primeiro convite. Leva o nome do negócio quando há um só, ou o da
+ * pessoa; o dono pode trocar nome e endereço depois. Dois convites ao mesmo tempo ficam com a
+ * mesma equipe.
+ */
+export async function ensureAccountTeam(
+  db: D1Database,
+  owner: { id: number; name: string },
+): Promise<AccountTeamRecord> {
+  const existing = await getTeamByOwner(db, owner.id);
+  if (existing) return existing;
+  const workspaces = await listOwnerWorkspaces(db, owner.id);
+  const only = workspaces.length === 1 ? workspaces[0]?.name : undefined;
+  const name = (only || owner.name.trim() || workspaces[0]?.name || 'Minha equipe').slice(0, 80);
+  const now = new Date().toISOString();
+  for (const slug of teamSlugCandidates(name)) {
+    await db
+      .prepare(
+        'INSERT OR IGNORE INTO account_teams (id, owner_user_id, name, slug, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)',
+      )
+      .bind(`team-${crypto.randomUUID()}`, owner.id, name, slug, now)
+      .run();
+    const team = await getTeamByOwner(db, owner.id);
+    if (team) return team;
+  }
+  throw new TeamError('Não foi possível enviar o convite agora. Tente de novo.', 500);
 }
 
 export async function listOwnerWorkspaces(db: D1Database, ownerUserId: number) {

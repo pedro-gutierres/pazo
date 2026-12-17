@@ -113,7 +113,7 @@ export async function handleInstagramConnect(
       throw new AppError(
         403,
         'MAIN_DOMAIN_REQUIRED',
-        'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).',
+        'Só quem criou a conta pode fazer a primeira conexão, entrando por pazo.dev.',
       );
     const query = readRouteQuery(instagramConnectRoutes.start, url);
     const started = await startInstagramOAuthConnection(env, {

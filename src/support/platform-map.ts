@@ -15,11 +15,11 @@ export const platformScreens: PlatformScreen[] = [
     tabs: ['overview'],
     name: 'Meus negócios',
     where:
-      'barra superior da conta > Meus negócios (ou, dentro de um negócio, "← Meus negócios" no topo do menu lateral)',
+      'logo do Pazo, no alto da tela (ou, dentro de um negócio, "← Meus negócios" no topo do menu lateral)',
     purpose:
-      'os negócios da conta em cartões: se a IA está atendendo, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos, orçamentos esperando preço ou contatos novos). Negócio que ainda não está atendendo mostra "Continuar de onde parei", que leva ao Início dele. Quem tem um negócio só entra direto nele ao fazer login.',
+      'os negócios da conta em cartões: se a IA está atendendo, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos, orçamentos esperando preço ou contatos novos). Negócio em preparação mostra "Continuar de onde parei", que leva ao Início dele; com a IA pausada, mostra "Ligar a IA". Negócios arquivados ficam no fim da página, com "Trazer de volta". Quem também trabalha na equipe de outra conta vê ali o endereço dela. Quem tem um negócio só entra direto nele ao fazer login.',
     tasks:
-      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas e limitar o uso por negócio.',
+      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas no mês e definir um limite por mês para cada negócio (com 2 negócios ou mais).',
   },
   {
     tabs: ['inicio'],
@@ -32,10 +32,10 @@ export const platformScreens: PlatformScreen[] = [
   },
   {
     tabs: ['acessos'],
-    name: 'Acessos',
-    where: 'barra superior da conta > Acessos (só para o titular)',
+    name: 'Pessoas e acessos',
+    where: 'nome da pessoa, no alto da tela > Pessoas e acessos (só para quem criou a conta)',
     purpose:
-      'convidar atendentes e gestores, escolher o papel de cada um e quais negócios cada pessoa pode acessar. Também define o portal da equipe, o endereço próprio onde a equipe faz login. Quem atende dentro de um negócio fica em Equipe, no menu do negócio.',
+      'convidar pessoas para entrar no Pazo, como atendente ou gestor, e escolher os negócios de cada uma. O endereço por onde a equipe entra é criado no primeiro convite e pode ser trocado ali. Para entregar um negócio a um cliente, o cliente cria a conta e convida você: assim a cobrança fica com ele. Quem atende dentro de um negócio, com horários e serviços, fica em Equipe, no menu do negócio.',
   },
   {
     tabs: ['conversas'],
@@ -49,7 +49,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Funil',
     where: 'menu lateral > Funil',
     purpose:
-      'quadro com os contatos organizados em estágios (os padrões são Novo, Qualificando, Agendado, Fechado e Perdido, e dá para personalizar). O Pazo move os leads sozinho: para Qualificando quando o cliente responde a primeira pergunta de qualificação, para Agendado quando a IA agenda, para Fechado quando a venda é registrada e para Perdido quando o cliente não comparece ou passa 15 dias sem responder. Cliente perdido que volta a escrever volta para Novo, e cliente que já comprou e demonstra nova compra (agenda, responde a qualificação ou avisa um pagamento) abre um novo ciclo; as compras anteriores aparecem como "Já comprou". Quando um cliente diz na conversa que pagou um produto, a IA avisa a equipe sem confirmar o pagamento, e o aviso aparece em "Pagamentos informados", no topo do Funil, para alguém conferir e confirmar. Mostra resultados como leads recebidos, agendamentos e vendas registradas.',
+      'quadro com os contatos organizados em estágios (os padrões são Novo, Qualificando, Agendado, Fechado e Perdido, e dá para personalizar). O Pazo move os contatos sozinho: para Qualificando quando o cliente responde a primeira pergunta de qualificação, para Agendado quando a IA agenda, para Fechado quando a venda é registrada e para Perdido quando o cliente não comparece ou passa 15 dias sem responder. Cliente perdido que volta a escrever volta para Novo, e cliente que já comprou e demonstra nova compra (agenda, responde a qualificação ou avisa um pagamento) entra de novo no quadro; as compras anteriores aparecem como "Já comprou". Quando um cliente diz na conversa que pagou um produto, a IA avisa a equipe sem confirmar o pagamento, e o aviso aparece em "Pagamentos informados", no topo do Funil, para alguém conferir e confirmar. Mostra resultados como contatos recebidos, agendamentos e vendas registradas.',
     tasks:
       'mover contatos entre estágios, registrar uma venda, marcar como perdido com motivo e gerenciar os estágios.',
   },
@@ -81,9 +81,9 @@ export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['pessoas'],
     name: 'Equipe',
-    where: 'menu lateral > Equipe (quando o negócio trabalha com mais de uma pessoa)',
+    where: 'menu lateral > Equipe',
     purpose:
-      'cadastro de quem atende no negócio: dias e horários de trabalho, intervalo, papéis e quais serviços cada pessoa faz. A IA usa esses horários para agendar.',
+      'cadastro de quem atende no negócio: dias e horários de trabalho, intervalo, papéis e quais serviços cada pessoa faz. A IA usa esses horários para agendar. Estar na Equipe não dá acesso ao Pazo: para isso, o convite é em Pessoas e acessos.',
   },
   {
     tabs: ['followup'],
@@ -123,34 +123,31 @@ export const platformScreens: PlatformScreen[] = [
     purpose:
       'para quem anuncia: identifica quais conversas vieram de anúncios, envia conversões para a Meta pela CAPI (para os anúncios aprenderem quem compra) e escolhe quais avisos enviar.',
     tasks:
-      'conferir se está funcionando com o botão "Testar envio na Meta" e com o "Histórico de disparos", que mostra cada envio e se deu certo; criar frases de campanha para identificar a origem de contatos. O aviso de contato de anúncio só é enviado para conversas que começaram num anúncio; agendamentos e vendas podem ser enviados também para contatos orgânicos.',
+      'conferir se está funcionando com o botão "Mandar um teste", em Avançado, e com "Eventos enviados", que mostra cada envio e se deu certo; criar frases de campanha para identificar a origem de contatos. O aviso de contato de anúncio só é enviado para conversas que começaram num anúncio; agendamentos e vendas podem ser enviados também para contatos orgânicos.',
   },
   {
     tabs: ['workspace-settings'],
     name: 'Configurações',
-    where: 'último item do menu lateral',
+    where: 'menu lateral > Configurações (último item)',
     purpose:
-      'dados do negócio que a IA usa para responder (nome, apresentação, equipe, endereço, horários, atendimento online e orientações de saúde quando aplicável), liga/desliga de Mais ferramentas (Funil, Follow-up e Tráfego) e troca do tipo do negócio. Um alerta aparece no ícone quando falta algo importante.',
+      'dados do negócio que a IA usa para responder (nome, apresentação, equipe, endereço, horários, atendimento online e orientações de saúde quando aplicável), Recebimentos (chave Pix e Mercado Pago), Mais ferramentas (Funil, Follow-up e Tráfego) e arquivar o negócio. Um alerta aparece no ícone quando falta algo importante.',
   },
   {
     tabs: ['account'],
-    name: 'Conta',
-    where: 'barra superior da conta > Conta',
-    purpose: 'dados pessoais, e-mail e senha de acesso.',
+    name: 'Meus dados',
+    where: 'nome da pessoa, no alto da tela > Meus dados',
+    purpose: 'nome, e-mail, senha e aparência (claro ou escuro).',
   },
   {
     tabs: ['plan'],
-    name: 'Plano',
-    where: 'barra superior da conta > Plano (só para o titular)',
-    purpose: 'assinatura, forma de pagamento, faturas e cotas de uso do plano.',
+    name: 'Plano e cobrança',
+    where: 'nome da pessoa, no alto da tela > Plano e cobrança (só para quem criou a conta)',
+    purpose: 'plano atual, uso do mês, troca de plano, cartão e faturas.',
   },
 ];
 
 export const platformGlossary: [term: string, meaning: string][] = [
-  [
-    'Negócio (às vezes chamado de workspace)',
-    'cada empresa atendida na conta, com canais, conversas e configurações próprias.',
-  ],
+  ['Negócio', 'cada empresa atendida na conta, com canais, conversas e configurações próprias.'],
   ['Regra', 'o "roteiro" que diz à IA o que ela deve buscar na conversa e como falar.'],
   ['Lead', 'pessoa interessada que entrou em contato.'],
   [

@@ -6,6 +6,7 @@ import {
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
+  saveOrdersPix,
 } from '../../src/app/workspace/orders';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
@@ -240,6 +241,8 @@ test('Fast-food e Loja executam o cálculo do atendimento e barram pedidos invá
     await saveOrdersAttendanceConfig(env.DB, workspace.id, {
       ...defaultOrdersAttendance(niche),
       min_order_cents: 3000,
+    });
+    await saveOrdersPix(env.DB, workspace.id, niche, {
       pix_key: 'pix@example.test',
       pix_recipient_name: 'Negócio de homologação',
     });

@@ -80,6 +80,7 @@ export {
 export {
   emptyWorkspaceSql,
   findWorkspaceStatusByIdentifier,
+  listArchivedWorkspaces,
   setMonthlyResponsesLimit,
 } from './workspaces-repo';
 export {
@@ -126,6 +127,7 @@ export {
   resolveUserTeamRole,
   teamMemberHasWorkspaceSql,
 } from './team-access';
+export { listJoinedTeams } from './team-access-repo';
 export { TeamError } from './team-common';
 export { teamInviteRoutes, teamRoutes } from './team-contract';
 export {
@@ -147,6 +149,7 @@ export {
   getUserById,
   resetUserPassword,
   updateUserEmailAndBumpSession,
+  updateUserName,
   revokeUserSessions,
   createPasswordReset,
   findLatestActivePasswordReset,
@@ -159,6 +162,7 @@ export {
   type PasswordResetRecord,
 } from './users-repo';
 export {
+  archiveWorkspace,
   createWorkspace,
   firstOwnedWorkspace,
   getWorkspaceDetails,
@@ -166,6 +170,7 @@ export {
   settleNicheAnswers,
   listUserWorkspaces,
   rebuildEmptyWorkspace,
+  restoreWorkspace,
   updateWorkspace,
 } from './workspace';
 export {

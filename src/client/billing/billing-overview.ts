@@ -1,7 +1,9 @@
 import { h } from 'preact';
 import { mountScreen } from '../components';
+import { businessCreationPath } from '../../shared/dashboard-navigation';
+import { dashboardContext } from '../core/context';
 import { showToast } from '../core/feedback';
-import { billingWorkspaceSlug } from '../core/state';
+import { availableWorkspaces, billingWorkspaceSlug } from '../core/state';
 import { dashboardMounts } from '../dashboard/mounts';
 import {
   acceptPlanOffer,
@@ -26,6 +28,7 @@ export let planCycle: Cycle = 'yearly';
 export const portal = { opening: false };
 
 const actions: BillingScreenActions = {
+  createBusiness: () => window.location.assign(businessCreationPath(dashboardContext?.userSlug)),
   setCycle: (cycle) => setPlanCycle(cycle),
   checkout: (tier, opener) => void openPazoCheckout(tier, opener),
   updatePaymentMethod: (opener) => void openPaymentMethodModal(opener),
@@ -49,6 +52,7 @@ export function renderBilling() {
         cycle: planCycle,
         data: latestBillingData,
         canManage: billingWorkspaceSlug() !== null,
+        needsBusiness: availableWorkspaces.value !== null && billingWorkspaceSlug() === null,
         failed: loadFailed,
         openingPortal: portal.opening,
       },
@@ -70,6 +74,13 @@ function takeSearchParams(...names: string[]) {
 }
 
 export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
+  // Sem negócio ainda não há o que cobrar: a tela mostra os planos e o próximo passo.
+  if (availableWorkspaces.value !== null && billingWorkspaceSlug() === null) {
+    latestBillingData = null;
+    loadFailed = false;
+    renderBilling();
+    return;
+  }
   try {
     const returning = takeSearchParams('checkout_session_id');
     if (returning?.[0]?.startsWith('cs_')) {

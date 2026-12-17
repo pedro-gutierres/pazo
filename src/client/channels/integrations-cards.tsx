@@ -90,7 +90,7 @@ function MercadoPagoSettings({
   );
 }
 
-function IntegrationCard({
+export function IntegrationCard({
   item,
   highlighted,
   busy,
@@ -168,7 +168,10 @@ function IntegrationCard({
   );
 }
 
-/** Serviços do tipo de negócio primeiro e em destaque; os outros embaixo, menores. */
+/**
+ * Serviços do tipo de negócio primeiro e em destaque; os outros embaixo, menores. O Mercado Pago
+ * fica em Configurações → Recebimentos.
+ */
 export function IntegrationsCards({
   state,
   suggested,
@@ -178,20 +181,22 @@ export function IntegrationsCards({
   suggested: readonly SuggestedIntegration[];
   actions: IntegrationsActions;
 }) {
-  if (!state.integrations.length && !state.notice) return null;
+  const items = state.integrations.filter((item) => item.provider !== 'mercadopago');
+  const notice = state.noticeProvider === 'mercadopago' ? '' : state.notice;
+  if (!items.length && !notice) return null;
   const rank = (item: WorkspaceIntegration) => {
     const index = suggested.indexOf(item.provider);
     return index < 0 ? suggested.length : index;
   };
-  const ordered = [...state.integrations].sort((a, b) => rank(a) - rank(b));
+  const ordered = [...items].sort((a, b) => rank(a) - rank(b));
   return (
     <section class="flex flex-col gap-3" aria-labelledby="connectionsIntegrationsHeading">
       <h2 id="connectionsIntegrationsHeading" class="m-0 text-base font-semibold text-pz-ink">
         Outros serviços
       </h2>
-      {state.notice && (
+      {notice && (
         <p id="integrationsNotice" role="status" class={pz.hint}>
-          {state.notice}
+          {notice}
         </p>
       )}
       <div class="grid gap-3 sm:grid-cols-2">

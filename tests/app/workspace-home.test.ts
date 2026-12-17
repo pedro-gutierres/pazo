@@ -37,12 +37,12 @@ test('Início: cada modelo tem jornada que termina em conectar, números própri
     assert.equal(recipe.homeJourney.at(-1), 'connect', id);
     assert.ok(recipe.homeJourney.includes('test'), id);
     assert.ok(recipe.homeNumbers.length >= 3, id);
-    const tabs = buildWorkspaceSidebarZones({ presetId: id, isTeam: true, canManage: true })
+    const tabs = buildWorkspaceSidebarZones({ presetId: id, canManage: true })
       .flatMap((zone) => zone.items)
       .map((item) => item.tab);
     assert.equal(tabs[0], 'inicio', id);
     // Quem não cuida do negócio entra direto nas Conversas, sem Início.
-    const memberTabs = buildWorkspaceSidebarZones({ presetId: id, isTeam: true, canManage: false })
+    const memberTabs = buildWorkspaceSidebarZones({ presetId: id, canManage: false })
       .flatMap((zone) => zone.items)
       .map((item) => item.tab);
     assert.ok(!memberTabs.includes('inicio'), id);
@@ -139,7 +139,8 @@ test('Início: pendências e números de Orçamentos, só quando existem', async
   assert.deepEqual(step(data, 'deposit_pix'), {
     id: 'deposit_pix',
     done: false,
-    tab: 'atendimento',
+    tab: 'workspace-settings',
+    field: 'receiptsPixKey',
     optional: true,
   });
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { pz } from '../../shared/pz-classes';
 import { showFieldErrors, validateField } from '../ui/form-ui';
 import { Button, controlClass, cx, FieldShell } from '../components';
 
@@ -6,19 +7,48 @@ const panel = 'flex flex-col gap-4 rounded-xl border border-pz-line bg-pz-panel 
 const inputClass = cx(controlClass, 'h-11');
 
 export type AccountActions = {
+  saveName: (name: string) => Promise<void>;
+  setDark: (dark: boolean) => void;
   saveEmail: (email: string) => Promise<void>;
   savePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 };
 
 export function AccountScreen({
+  name,
+  dark,
   email,
   canEditEmail,
   actions,
 }: {
+  name: string;
+  dark: boolean;
   email: string;
   canEditEmail: boolean;
   actions: AccountActions;
 }) {
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState('');
+  const shownName = nameDraft ?? name;
+
+  async function saveName() {
+    if (savingName || nameDraft === null) return;
+    setNameError('');
+    if (nameDraft.trim().length < 2) {
+      setNameError('Escreva seu nome, com 2 a 80 letras.');
+      return;
+    }
+    setSavingName(true);
+    try {
+      await actions.saveName(nameDraft);
+      setNameDraft(null);
+    } catch (error) {
+      setNameError(error instanceof Error ? error.message : 'Não foi possível salvar seu nome.');
+    } finally {
+      setSavingName(false);
+    }
+  }
+
   const [emailDraft, setEmailDraft] = useState<string | null>(null);
   const [savingEmail, setSavingEmail] = useState(false);
   const [emailError, setEmailError] = useState('');
@@ -105,6 +135,45 @@ export function AccountScreen({
 
   return (
     <>
+      <form
+        id="accountNameForm"
+        class={panel}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveName();
+        }}
+      >
+        <label for="accountName" class="text-base font-semibold text-pz-ink">
+          Seu nome
+        </label>
+        <div class="flex max-w-lg items-start gap-3">
+          <input
+            id="accountName"
+            type="text"
+            maxLength={80}
+            autoComplete="name"
+            placeholder="Como chamamos você?"
+            disabled={savingName}
+            value={shownName}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? 'accountNameError' : undefined}
+            onInput={(event) => setNameDraft(event.currentTarget.value)}
+            class={cx(inputClass, 'min-w-0 flex-1')}
+          />
+          <Button
+            id="accountNameSave"
+            type="submit"
+            disabled={savingName || nameDraft === null || nameDraft.trim() === name}
+          >
+            Salvar
+          </Button>
+        </div>
+        {nameError && (
+          <p id="accountNameError" role="alert" class="m-0 text-sm text-pz-danger">
+            {nameError}
+          </p>
+        )}
+      </form>
       <section id="accountEmailCard" class={panel}>
         <label for="accountEmail" class="text-base font-semibold text-pz-ink">
           E-mail de acesso
@@ -240,6 +309,27 @@ export function AccountScreen({
           </div>
         </div>
       </form>
+      <fieldset id="accountAppearance" class={cx(panel, 'm-0')}>
+        <legend class="float-left text-base font-semibold text-pz-ink">Aparência</legend>
+        <div class="clear-both flex flex-wrap gap-5">
+          {[
+            { label: 'Claro', value: false },
+            { label: 'Escuro', value: true },
+          ].map((option) => (
+            <label key={option.label} class="inline-flex items-center gap-2 text-sm text-pz-ink">
+              <input
+                type="radio"
+                name="accountTheme"
+                value={option.value ? 'dark' : 'light'}
+                checked={dark === option.value}
+                class={pz.checkbox}
+                onChange={() => actions.setDark(option.value)}
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
     </>
   );
 }

@@ -1,5 +1,10 @@
-import { setMonthlyResponsesLimit, type RequestPortalContext } from '../account';
-import { accountOverview, periodRange } from '../app/workspace/overview';
+import {
+  archiveWorkspace,
+  restoreWorkspace,
+  setMonthlyResponsesLimit,
+  type RequestPortalContext,
+} from '../account';
+import { accountOverview, accountShelves, periodRange } from '../app/workspace/overview';
 import { overviewRoutes } from '../app/workspace/overview-contract';
 import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import { AppError } from '../shared/errors';
@@ -32,15 +37,29 @@ export async function handleOverviewRoutes(
     if (matchRoute(overviewRoutes.list, request, url)) {
       const { period, status, q, page, page_size } = readRouteQuery(overviewRoutes.list, url);
       const now = Date.now();
-      const overview = await accountOverview(
-        env.DB,
-        user.id,
-        periodRange(period, now),
-        now,
-        auth.portal,
-        { q, status, page, pageSize: page_size },
-      );
-      return routeResponse(overviewRoutes.list, overview, 200, noStore);
+      const [overview, shelves] = await Promise.all([
+        accountOverview(env.DB, user.id, periodRange(period, now), now, auth.portal, {
+          q,
+          status,
+          page,
+          pageSize: page_size,
+        }),
+        accountShelves(env, url, user.id, auth.portal),
+      ]);
+      return routeResponse(overviewRoutes.list, { ...overview, ...shelves }, 200, noStore);
+    }
+    const archive = matchRoute(overviewRoutes.archive, request, url);
+    if (archive) {
+      if (auth.portal.kind === 'team') return denied();
+      const { tenant } = await authorizeWorkspace(env.DB, archive.slug, user.id, auth.portal);
+      await archiveWorkspace(env.DB, user.id, tenant.id);
+      return routeResponse(overviewRoutes.archive, { success: true });
+    }
+    const restore = matchRoute(overviewRoutes.restore, request, url);
+    if (restore) {
+      if (auth.portal.kind === 'team') return denied();
+      await restoreWorkspace(env.DB, user.id, restore.slug);
+      return routeResponse(overviewRoutes.restore, { success: true });
     }
     const quota = matchRoute(overviewRoutes.updateQuota, request, url);
     if (!quota || auth.portal.kind === 'team') return denied();
@@ -52,7 +71,7 @@ export async function handleOverviewRoutes(
     );
     if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0))
       return jsonResponse(
-        { error: 'Informe um teto inteiro a partir de zero ou remova o teto.' },
+        { error: 'Use um número inteiro, de zero para cima, ou deixe em branco.' },
         400,
       );
     const saved = await setMonthlyResponsesLimit(env.DB, tenant.id, user.id, limit);

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { defineRoute, responseOf } from './api-contract';
+import { pixReceiptBody } from './pix-contract';
 
 // Contratos, tipos e cálculos puros de Pedidos (vertical `orders`).
 // Roda no Worker e no painel: não importe nada do backend.
@@ -281,8 +282,6 @@ export const ordersAttendanceBody = v.strictObject({
   order_hours: optText(240),
   accepts_cash_change: v.boolean(),
   accepts_pay_on_delivery: v.boolean(),
-  pix_key: optText(200),
-  pix_recipient_name: optText(160),
   max_concurrent_orders: v.nullable(
     v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(500)),
   ),
@@ -398,6 +397,13 @@ export const orderSettingsRoutes = {
     method: 'PUT',
     path: '/api/orders/attendance',
     body: ordersAttendanceBody,
+    bodyLimit,
+    response: responseOf<{ attendance: OrdersAttendanceConfig }>(),
+  }),
+  savePix: defineRoute({
+    method: 'PATCH',
+    path: '/api/orders/attendance/pix',
+    body: pixReceiptBody,
     bodyLimit,
     response: responseOf<{ attendance: OrdersAttendanceConfig }>(),
   }),

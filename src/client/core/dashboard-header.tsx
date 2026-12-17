@@ -1,6 +1,7 @@
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { IconName } from '../../shared/icons';
 import { accountPath, connectionTab, channelNames } from '../../shared/dashboard-navigation';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
@@ -9,33 +10,37 @@ import { isTeamPortal, isTeamMember, selectNavigationTab } from './router';
 import { currentAccess, currentUser, sidebarPage, type ChatChannel } from './state';
 import { closeVerticalMenu } from './navigation';
 import { headerOverlay, connectionCheckFailed, closeHeaderMenus } from './header-state';
-import { themeDark, toggleTheme } from './theme';
 import { handleLogout } from './session';
-import { billingWorkspaceSlug, isWorkspaceSelected } from './workspaces';
+import { isWorkspaceSelected } from './workspaces';
 
 const channels = ['whatsapp', 'instagram'] as const;
 
-type AccountTab = { tab: string; label: string };
+type AccountSection = { tab: string; label: string; icon: IconName };
+
+/** As seções da Conta, iguais no menu do nome e na barra das próprias seções. */
+const ACCOUNT_SECTIONS: readonly AccountSection[] = [
+  { tab: 'account', label: 'Meus dados', icon: 'user' },
+  { tab: 'acessos', label: 'Pessoas e acessos', icon: 'team' },
+  { tab: 'plan', label: 'Plano e cobrança', icon: 'card' },
+];
 
 type HeaderProps = {
   title: string;
-  /** Fora de um negócio: a barra superior da Conta, com as telas dela. */
-  accountTabs: readonly AccountTab[] | null;
+  /** Seções da Conta que esta pessoa tem. */
+  sections: readonly AccountSection[];
+  /** Para onde a Conta volta: os negócios ou, para quem só atende, as Conversas. */
+  homeLabel: string;
   userSlug: string | undefined;
   name: string;
-  email: string;
   hasWorkspace: boolean;
   canOpenConnections: boolean;
-  canManageBilling: boolean;
   status: Partial<Record<ChatChannel, { connected: boolean }>> | null;
   statusError: boolean;
-  dark: boolean;
   activeTab: string | undefined;
   overlay: typeof headerOverlay.value;
   close: () => void;
   open: (overlay: HeaderProps['overlay']) => void;
   select: (tab: string) => void;
-  toggleTheme: () => void;
   logout: (opener?: HTMLElement | null) => void;
 };
 
@@ -86,7 +91,7 @@ function DashboardHeader(props: HeaderProps) {
     const moveFocus = (event: KeyboardEvent) => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const items = menuItems.current.filter((item) => item !== null && !item.hidden);
+      const items = menuItems.current.filter((item) => item != null);
       const index = event.target instanceof HTMLButtonElement ? items.indexOf(event.target) : -1;
       const next =
         event.key === 'Home'
@@ -124,31 +129,44 @@ function DashboardHeader(props: HeaderProps) {
     .slice(0, 2)
     .join(' ')
     .toLocaleUpperCase('pt-BR');
+  const inSection = props.sections.some(({ tab }) => tab === props.activeTab);
   return (
     <>
-      <header class={`pz-dashboard-page-header${props.accountTabs ? ' pz-account-bar' : ''}`}>
-        {props.accountTabs ? (
+      <header
+        class={`pz-dashboard-page-header${props.hasWorkspace ? '' : ' pz-account-bar'}`}
+        data-account-section={inSection || undefined}
+      >
+        {!props.hasWorkspace ? (
           <>
-            <a class="pz-brand" href={accountPath(props.userSlug)} aria-label="Pazo">
-              <span class="pz-brand-mark" aria-hidden="true" />
-              <span class="pz-brand-name">pazo</span>
-            </a>
+            <div class="pz-account-home">
+              <a class="pz-brand" href={accountPath(props.userSlug)} aria-label="Pazo">
+                <span class="pz-brand-mark" aria-hidden="true" />
+                <span class="pz-brand-name">pazo</span>
+              </a>
+              {inSection && (
+                <a id="accountBackLink" class="pz-account-back" href={accountPath(props.userSlug)}>
+                  <span aria-hidden="true">←</span> {props.homeLabel}
+                </a>
+              )}
+            </div>
             <h1 id="dashboardPageHeader" class="sr-only">
               {props.title}
             </h1>
-            <nav id="accountBarNav" class="pz-account-nav" aria-label="Sua conta">
-              {props.accountTabs.map(({ tab, label }) => (
-                <button
-                  key={tab}
-                  type="button"
-                  data-nav-tab={tab}
-                  aria-current={props.activeTab === tab ? 'page' : undefined}
-                  onClick={() => props.select(tab)}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
+            {inSection && props.sections.length > 1 && (
+              <nav id="accountBarNav" class="pz-account-nav" aria-label="Sua conta">
+                {props.sections.map(({ tab, label }) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    data-nav-tab={tab}
+                    aria-current={props.activeTab === tab ? 'page' : undefined}
+                    onClick={() => props.select(tab)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            )}
           </>
         ) : (
           <h1 id="dashboardPageHeader">{props.title}</h1>
@@ -275,27 +293,6 @@ function DashboardHeader(props: HeaderProps) {
               {accountName}
             </span>
           </button>
-          <div class="hidden">
-            <div class="pz-user-details">
-              <p class="pz-field-hint">Titular da Conta (Pessoa Física)</p>
-              <div id="topUserName" class="pz-user-name">
-                {props.name}
-              </div>
-              <div id="topUserEmail" class="pz-user-email">
-                {props.email}
-              </div>
-            </div>
-            <button
-              type="button"
-              data-account-action="logout"
-              class="pz-icon-button"
-              title="Sair da conta"
-              aria-label="Sair da conta"
-              onClick={() => props.logout(accountTrigger.current)}
-            >
-              <PazoIcon name="logout" />
-            </button>
-          </div>
         </div>
       </header>
       <nav
@@ -304,50 +301,26 @@ function DashboardHeader(props: HeaderProps) {
         aria-label="Opções da conta"
         ref={menu}
       >
-        <button
-          type="button"
-          data-nav-tab="account"
-          hidden={Boolean(props.accountTabs)}
-          aria-current={props.activeTab === 'account' ? 'page' : undefined}
-          ref={(el) => {
-            menuItems.current[0] = el;
-          }}
-          onClick={() => props.select('account')}
-        >
-          <PazoIcon name="user" />
-          <span>Conta</span>
-        </button>
-        <button
-          type="button"
-          data-nav-tab="plan"
-          aria-current={props.activeTab === 'plan' ? 'page' : undefined}
-          hidden={Boolean(props.accountTabs) || !props.canManageBilling}
-          ref={(el) => {
-            menuItems.current[1] = el;
-          }}
-          onClick={() => props.select('plan')}
-        >
-          <PazoIcon name="card" />
-          <span>Plano</span>
-        </button>
-        <button
-          type="button"
-          data-account-action="toggle-theme"
-          ref={(el) => {
-            menuItems.current[2] = el;
-          }}
-          onClick={props.toggleTheme}
-        >
-          <span id="themeIcon" aria-hidden="true">
-            <PazoIcon name={props.dark ? 'moon' : 'sun'} />
-          </span>
-          <span id="accountThemeLabel">{props.dark ? 'Modo claro' : 'Modo escuro'}</span>
-        </button>
+        {props.sections.map(({ tab, label, icon }, index) => (
+          <button
+            key={tab}
+            type="button"
+            data-nav-tab={tab}
+            aria-current={props.activeTab === tab ? 'page' : undefined}
+            ref={(el) => {
+              menuItems.current[index] = el;
+            }}
+            onClick={() => props.select(tab)}
+          >
+            <PazoIcon name={icon} />
+            <span>{label}</span>
+          </button>
+        ))}
         <button
           type="button"
           data-account-action="logout"
           ref={(el) => {
-            menuItems.current[3] = el;
+            menuItems.current[props.sections.length] = el;
           }}
           onClick={() => props.logout(accountTrigger.current)}
         >
@@ -367,32 +340,23 @@ export function mountDashboardHeader() {
     const page = sidebarPage.value;
     const user = currentUser.value;
     const teamPortal = isTeamPortal();
-    // Lê a lista de negócios: o efeito redesenha quando ela chega.
-    const planSlug = billingWorkspaceSlug();
-    const accountTabs = hasWorkspace
-      ? null
-      : [
-          { tab: 'overview', label: 'Meus negócios' },
-          ...(teamPortal ? [] : [{ tab: 'acessos', label: 'Acessos' }]),
-          ...(!teamPortal && planSlug ? [{ tab: 'plan', label: 'Plano' }] : []),
-          { tab: 'account', label: 'Conta' },
-        ];
+    const sections = teamPortal
+      ? ACCOUNT_SECTIONS.filter(({ tab }) => tab === 'account')
+      : ACCOUNT_SECTIONS;
     mountScreen(
       root,
       <DashboardHeader
         title={
           page?.title || (isTeamMember() ? 'Conversas' : hasWorkspace ? 'Início' : 'Meus negócios')
         }
-        accountTabs={accountTabs}
+        sections={sections}
+        homeLabel={isTeamMember() ? 'Conversas' : 'Meus negócios'}
         userSlug={dashboardContext.userSlug || user?.slug}
         name={user ? user.name || 'Sua conta' : dashboardContext.userName || ''}
-        email={user?.email || ''}
         hasWorkspace={hasWorkspace}
         canOpenConnections={hasWorkspace && user?.canManageWorkspace === true}
-        canManageBilling={!teamPortal && planSlug !== null}
         status={hasWorkspace ? currentAccess.value?.channels || null : null}
         statusError={connectionCheckFailed.value}
-        dark={themeDark.value}
         activeTab={page?.tab}
         overlay={headerOverlay.value}
         close={closeHeaderMenus}
@@ -404,7 +368,6 @@ export function mountDashboardHeader() {
         select={(tab) => {
           void selectNavigationTab(tab);
         }}
-        toggleTheme={toggleTheme}
         logout={(opener) => {
           closeHeaderMenus();
           void handleLogout(opener);

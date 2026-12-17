@@ -38,37 +38,21 @@ export type WorkspaceMenuInput = {
     followup?: boolean;
     tracking?: boolean;
   } | null;
-  isTeam: boolean;
   canManage: boolean;
 };
 
 type DailyTab = 'inicio' | 'agenda' | 'pedidos' | 'orcamentos' | 'crm' | 'conversas';
 
-interface PresetMenu {
-  /** Dia a dia: o que o dono abre toda hora, na ordem do modelo. */
-  daily: readonly DailyTab[];
-  /** Crescimento: ferramentas na ordem do modelo (só aparecem se ligadas). */
-  growth: readonly GrowthAddonId[];
-  /** `Equipe` só aparece quando o dono já trabalha com alguém. */
-  teamOnly?: boolean;
-}
-
-// Menu de cada modelo (contrato em ~/Documents/pazo-nichos/marco-3-5-presets-e-ux.md, seção 5.2).
-// O Consultivo soma a Agenda para marcar visitas e reuniões (decisão do titular em 07/12/2026).
-const PRESET_MENUS: Record<PresetId, PresetMenu> = {
-  agenda_services: {
-    daily: ['agenda', 'conversas'],
-    growth: ['followup', 'crm', 'tracking'],
-  },
-  agenda_services_products: {
-    daily: ['agenda', 'conversas'],
-    growth: ['followup', 'crm', 'tracking'],
-  },
-  orders_menu: { daily: ['pedidos', 'conversas'], growth: ['followup', 'tracking'] },
-  orders_retail: { daily: ['pedidos', 'conversas'], growth: ['followup', 'tracking'] },
-  link_sales: { daily: ['conversas'], growth: ['crm', 'followup', 'tracking'], teamOnly: true },
-  consultive_leads: { daily: ['crm', 'agenda', 'conversas'], growth: ['followup', 'tracking'] },
-  quotes_services: { daily: ['orcamentos', 'conversas'], growth: ['followup', 'crm', 'tracking'] },
+// A ordem é a mesma em todo negócio: Início, Conversas, o dia a dia do modelo, as ofertas, Equipe e
+// Atendimento. Só muda o que o modelo tem. O Consultivo soma a Agenda para visitas e reuniões.
+const PRESET_OPERATION: Record<PresetId, readonly DailyTab[]> = {
+  agenda_services: ['agenda'],
+  agenda_services_products: ['agenda'],
+  orders_menu: ['pedidos'],
+  orders_retail: ['pedidos'],
+  link_sales: [],
+  consultive_leads: ['crm', 'agenda'],
+  quotes_services: ['orcamentos'],
 };
 
 const DAILY_ITEMS: Record<DailyTab, Omit<SidebarItem, 'zone'>> = {
@@ -99,7 +83,6 @@ function activeAddons(input: WorkspaceMenuInput): Set<GrowthAddonId> {
 export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly SidebarZone[] {
   if (!input.presetId) return [];
   const recipe = BUSINESS_PRESETS[input.presetId];
-  const menu = PRESET_MENUS[input.presetId];
   const addons = activeAddons(input);
   const seen = new Set<string>();
   const zone = (id: SidebarZoneId, items: Omit<SidebarItem, 'zone'>[]): SidebarZone => ({
@@ -110,7 +93,11 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
   });
 
   // O Início abre o dia de quem cuida do negócio; a equipe entra direto nas Conversas.
-  const daily: readonly DailyTab[] = input.canManage ? ['inicio', ...menu.daily] : menu.daily;
+  const daily: readonly DailyTab[] = [
+    ...(input.canManage ? (['inicio'] as const) : []),
+    'conversas',
+    ...PRESET_OPERATION[input.presetId],
+  ];
   const operation = zone(
     'operation',
     daily.map((tab) => DAILY_ITEMS[tab]),
@@ -126,9 +113,7 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
         icon: 'tag',
       });
     }
-    if (!menu.teamOnly || input.isTeam) {
-      business.push({ tab: 'pessoas', label: 'Equipe', icon: 'team' });
-    }
+    business.push({ tab: 'pessoas', label: 'Equipe', icon: 'team' });
     business.push({ tab: 'atendimento', label: 'Atendimento', icon: 'power' });
   }
   const core = [operation, zone('business', business)];
@@ -139,8 +124,7 @@ export function buildWorkspaceSidebarZones(input: WorkspaceMenuInput): readonly 
 
   const tools = zone(
     'tools',
-    menu.growth
-      .filter((id) => addons.has(id))
+    GROWTH_ADDON_IDS.filter((id) => addons.has(id))
       .filter((id) => id === 'crm' || input.canManage)
       .map((id) => ({
         tab: GROWTH_ADDONS[id].tab,
@@ -169,7 +153,6 @@ export const allRegisteredSidebarTabs: readonly string[] = Array.from(
       buildWorkspaceSidebarZones({
         presetId,
         addons: [...GROWTH_ADDON_IDS],
-        isTeam: true,
         canManage: true,
       }).flatMap((entry) => entry.items.map((item) => item.tab)),
     ),

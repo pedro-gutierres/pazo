@@ -1,3 +1,4 @@
+import { AppError } from '../shared/errors';
 import { generateUserSlug } from '../shared/slug';
 
 export interface UserRecord {
@@ -61,6 +62,15 @@ export async function resetUserPassword(
     .bind(passwordHash, userId)
     .first<{ session_version: number }>();
   return row ? row.session_version : null;
+}
+
+/** Nome da pessoa, como ela aparece no painel e nos convites que envia. */
+export async function updateUserName(db: D1Database, userId: number, raw: string): Promise<string> {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 80)
+    throw new AppError(400, 'INVALID_NAME', 'Escreva seu nome, com 2 a 80 letras.');
+  await db.prepare('UPDATE users SET name = ?1 WHERE id = ?2').bind(name, userId).run();
+  return name;
 }
 
 export async function updateUserEmailAndBumpSession(

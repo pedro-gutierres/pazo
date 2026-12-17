@@ -108,6 +108,21 @@ test('Atendimento mostra um cartão por canal, botão Testar como cliente e ids 
   }
 });
 
+test('Pedidos e Orçamentos não escolhem regra por canal', () => {
+  const { container, document, cleanup } = preactDom();
+  try {
+    render(
+      h(AttendanceScreen, { state: state({ usesRules: false }), actions: spy().actions }),
+      container,
+    );
+    assert.equal(document.getElementById('channelRule'), null);
+    assert.equal(document.getElementById('allowCatalogActions'), null);
+    assert.ok(document.getElementById('whatsAppTypingIndicator'));
+  } finally {
+    cleanup();
+  }
+});
+
 test('Atendimento devolve escolhas da regra, troca de aba pelo teclado e botão da IA', () => {
   const { container, document, window, cleanup } = preactDom();
   try {

@@ -86,8 +86,7 @@ export async function loadInstagramStatus() {
       window.history.replaceState(null, '', url.pathname + url.search);
     } else if (!canConnectOAuth && data.instagram.status !== 'connected') {
       patchState({
-        notice:
-          'A conexão inicial do Instagram com a Meta deve ser feita pelo titular no painel principal (pazo.dev).',
+        notice: 'Só quem criou a conta pode fazer a primeira conexão, entrando por pazo.dev.',
       });
     } else if (!data.instagram.configured) {
       patchState({ notice: unavailableMessage });

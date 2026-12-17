@@ -432,7 +432,7 @@ export async function revealWhatsAppPin(
 ) {
   if (tenant.owner_user_id !== user.id)
     throw new WhatsAppSignupError(
-      'Somente o titular pode consultar o PIN.',
+      'Só quem criou a conta pode ver o PIN.',
       403,
       'PIN_OWNER_REQUIRED',
     );

@@ -4,7 +4,6 @@ import { Fragment } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { accountPath } from '../../shared/dashboard-navigation';
 import { dashboardHref } from './dashboard-location';
-import { isVerticalId, resolveNicheTemplate } from '../../shared/vertical-contract';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
 import {
@@ -29,7 +28,6 @@ import {
   sidebarPage,
   sidebarVisibility,
   sidebarWorkspaceOpen,
-  teamStructure,
 } from './state';
 import {
   availableWorkspaces,
@@ -45,7 +43,6 @@ type SidebarProps = {
   workspace: WorkspaceSelectorProps;
   zones: readonly SidebarZone[];
   title: string;
-  businessSubtitle: string;
   currentTab: string;
   hiddenTabs: ReadonlySet<string>;
   teamMember: boolean;
@@ -218,10 +215,6 @@ function Sidebar(props: SidebarProps) {
         >
           {props.notice}
         </p>
-        <div class="hidden">
-          <div id="topBusinessNameBadge">Meu negócio</div>
-          <div id="businessSubtitle">{props.businessSubtitle}</div>
-        </div>
         <div class="pz-sidebar-footer">
           <button
             id="sidebarCollapseTrigger"
@@ -274,19 +267,13 @@ export function mountSidebar() {
     const page = sidebarPage.value;
     const access = currentAccess.value;
     const canManage = visibility?.canManage ?? currentUser.value?.canManageWorkspace === true;
-    const isTeam = teamStructure.value === 'team';
     const zones = buildWorkspaceSidebarZones({
       presetId: access?.preset_id,
       nicheTemplate: access?.niche_template ?? null,
       addons: access?.addons,
       modules: access?.modules,
-      isTeam,
       canManage,
     });
-    const vertical = access?.vertical && isVerticalId(access.vertical) ? access.vertical : null;
-    const template = vertical
-      ? resolveNicheTemplate(vertical, access?.niche_template ?? null)
-      : undefined;
     mountScreen(
       root,
       <Sidebar
@@ -305,9 +292,6 @@ export function mountSidebar() {
         }}
         zones={zones}
         title={page?.title || (teamMember ? 'Conversas' : 'Início')}
-        businessSubtitle={
-          access ? template?.label || (access.modules?.health ? 'Saúde' : 'Negócio') : ''
-        }
         currentTab={page?.tab || ''}
         hiddenTabs={visibility?.hiddenTabs || new Set()}
         teamMember={teamMember}

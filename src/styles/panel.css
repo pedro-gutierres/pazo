@@ -251,17 +251,6 @@ textarea {
 .pz-menu-toggle {
   display: none;
 }
-.pz-user-name {
-  font-size: 12px;
-  font-weight: 600;
-}
-.pz-user-email {
-  font-size: 10px;
-  color: var(--pz-muted);
-  max-width: 185px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .pz-description {
   font-size: 13px;
   line-height: 1.75;
@@ -961,11 +950,6 @@ textarea {
   background: var(--pz-soft)!important;
   color: var(--pz-primary)!important;
   box-shadow: none;
-}
-@media(max-width:1100px) {
-  .pz-user-details {
-    display: none;
-  }
 }
 @media(max-width:860px) {
   .pz-dashboard {
@@ -1988,19 +1972,11 @@ html.pz-entry-revealing body.pz-dashboard {
   background: var(--pz-soft);
   outline: none;
 }
-.pz-account-menu button svg,
-.pz-account-menu #themeIcon {
+.pz-account-menu button svg {
   width: 17px;
   height: 17px;
   flex-shrink: 0;
   color: var(--pz-muted);
-}
-.pz-account-menu #themeIcon {
-  display: flex;
-}
-.pz-account-menu #themeIcon svg {
-  width: 17px;
-  height: 17px;
 }
 .pz-account-menu button:last-child {
   border-top-color: var(--pz-line);
@@ -2160,6 +2136,24 @@ html.pz-entry-revealing body.pz-dashboard {
 .pz-account-bar .pz-brand {
   padding: 0;
 }
+.pz-account-home {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pz-account-back {
+  color: var(--pz-muted);
+  font-size: 13px;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pz-account-back:hover {
+  color: var(--pz-ink);
+}
+.pz-account-bar .pz-header-account {
+  grid-column: 3;
+}
 .pz-account-bar .pz-brand-mark {
   position: relative;
   width: 26px;
@@ -2200,6 +2194,16 @@ html.pz-entry-revealing body.pz-dashboard {
   .pz-account-level .pz-header-account {
     position: static;
     padding-right: 12px;
+  }
+  .pz-account-bar[data-account-section] {
+    height: auto;
+    grid-template-rows: var(--pz-dashboard-header-height) auto;
+  }
+  .pz-account-bar .pz-account-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    padding: 0 12px 8px 0;
   }
   .pz-account-bar {
     gap: 8px;

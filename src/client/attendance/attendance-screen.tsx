@@ -60,6 +60,8 @@ export type AttendanceState = {
   ordersAttendance?: { isSecondary: boolean; isSolo: boolean };
   /** Negócio que fecha por orçamento: validade, condições, sinal e lembrete. */
   quotesAttendance?: boolean;
+  /** Só o Consultivo escolhe uma regra por canal. */
+  usesRules?: boolean;
   secondaryReadiness?: readonly SecondaryVerticalReadiness[];
   teamStructure?: 'solo' | 'team' | null;
   profiles?: AttendanceProfilesState;
@@ -444,7 +446,7 @@ export function AttendanceScreen({
                       <thead class="border-b border-pz-line bg-pz-soft text-[12px] text-pz-muted">
                         <tr>
                           <th scope="col" class="px-4 py-2.5 text-left font-medium">
-                            Requisito
+                            O que precisa
                           </th>
                           <th scope="col" class="px-4 py-2.5 text-left font-medium">
                             Situação
@@ -467,7 +469,7 @@ export function AttendanceScreen({
                     channel={channel}
                     form={view.form}
                     teamMode={state.teamStructure}
-                    sharedOffers={Boolean(state.offers)}
+                    sharedOffers={Boolean(state.offers) || state.usesRules === false}
                     actions={actions}
                   />
                 </section>

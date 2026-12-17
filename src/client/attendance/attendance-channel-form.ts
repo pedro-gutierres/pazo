@@ -201,8 +201,7 @@ async function loadChannelConfig(
     form.status = '';
   } catch {
     if (revision !== form.loadRevision || workspace !== ruleWorkspace()) return;
-    form.status =
-      'Não foi possível carregar o vínculo deste canal. Reabra a página para tentar novamente.';
+    form.status = 'Não deu para abrir este canal agora. Recarregue a página para tentar de novo.';
   }
   changed();
 }

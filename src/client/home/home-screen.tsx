@@ -134,7 +134,7 @@ function stepCopy(step: HomeStep, home: WorkspaceHome): StepCopy {
         action: 'Montar as perguntas',
       };
     case 'deposit_pix':
-      return { title: 'Você cobra sinal para fechar?', action: 'Combinar o sinal' };
+      return { title: 'Você cobra sinal para fechar?', action: 'Colocar a chave Pix' };
     case 'test':
       return {
         title:

@@ -11,6 +11,7 @@ import {
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
+  saveOrdersPix,
 } from '../app/workspace/orders';
 import { businessVerticals } from '../shared/business-presets';
 import { orderRoutes, orderSettingsRoutes } from '../shared/orders-contract';
@@ -93,6 +94,12 @@ async function handleSettings(
     const body = await readRouteBody(routes.saveAttendance, request);
     const attendance = await saveOrdersAttendanceConfig(db, tenant.id, body);
     return routeResponse(routes.saveAttendance, { attendance });
+  }
+
+  if (matchRoute(routes.savePix, request, url)) {
+    const body = await readRouteBody(routes.savePix, request);
+    const attendance = await saveOrdersPix(db, tenant.id, tenant.niche_template, body);
+    return routeResponse(routes.savePix, { attendance });
   }
 
   if (matchRoute(routes.listZones, request, url))

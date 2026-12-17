@@ -17,3 +17,4 @@ export const createManualOrder = ordersOperations.createManualOrder;
 export const advanceOrderStatus = ordersOperations.advanceOrderStatus;
 export const settleOrderCharge = ordersOperations.settleOrderCharge;
 export const seedOrdersAttendanceStatement = ordersOperations.seedAttendanceStatement;
+export const saveOrdersPix = ordersOperations.savePix;

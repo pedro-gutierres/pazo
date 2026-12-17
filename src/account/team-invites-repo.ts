@@ -1,6 +1,11 @@
 import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
 import { type UserRecord, getUserByEmail } from './users-repo';
-import { getTeamByOwner, validateWorkspaceScope, listOwnerWorkspaces } from './team-repo';
+import {
+  ensureAccountTeam,
+  getTeamByOwner,
+  validateWorkspaceScope,
+  listOwnerWorkspaces,
+} from './team-repo';
 import { parseWorkspaceIdArray, TeamError, teamRoleLabel } from './team-common';
 import {
   buildWorkspaceAccessSummary,
@@ -40,15 +45,6 @@ export async function createTeamInvite(
   owner: Pick<UserRecord, 'id' | 'name' | 'email'>,
   body: TeamInviteInput,
 ) {
-  const team = await getTeamByOwner(db, owner.id);
-  if (!team) {
-    throw new TeamError(
-      'Configure o nome e o endereço do portal da equipe antes de enviar convites.',
-      400,
-      'TEAM_NOT_CONFIGURED',
-    );
-  }
-
   const name = body.name?.trim() ?? '';
   if (name.length < 2 || name.length > 80) {
     throw new TeamError('Informe o nome do convidado (entre 2 e 80 caracteres).', 400);
@@ -59,14 +55,16 @@ export async function createTeamInvite(
     throw new TeamError('Informe um e-mail válido.', 400);
   }
   if (email === owner.email.trim().toLowerCase()) {
-    throw new TeamError('Você já é o titular desta conta.', 400);
+    throw new TeamError('Esse e-mail já é o seu.', 400);
   }
 
   const role: TeamRole | null = body.role === 'admin' || body.role === 'member' ? body.role : null;
   if (!role) {
-    throw new TeamError('Escolha o papel do membro: Atendente ou Gestor.', 400);
+    throw new TeamError('Escolha se a pessoa é Atendente ou Gestor.', 400);
   }
 
+  const scope = await validateWorkspaceScope(db, owner.id, body.all_workspaces, body.workspace_ids);
+  const team = await ensureAccountTeam(db, owner);
   const existingUser = await getUserByEmail(db, email);
   if (existingUser) {
     const alreadyMember = await db
@@ -74,11 +72,10 @@ export async function createTeamInvite(
       .bind(team.id, existingUser.id)
       .first();
     if (alreadyMember) {
-      throw new TeamError('Este usuário já faz parte da sua equipe.', 409, 'ALREADY_MEMBER');
+      throw new TeamError('Essa pessoa já tem acesso.', 409, 'ALREADY_MEMBER');
     }
   }
 
-  const scope = await validateWorkspaceScope(db, owner.id, body.all_workspaces, body.workspace_ids);
   const rawToken = generateInviteToken();
   const tokenHash = await hashInviteToken(rawToken);
   const nowIso = new Date().toISOString();

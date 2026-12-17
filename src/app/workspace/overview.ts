@@ -1,6 +1,13 @@
 // Meus negócios (a Conta): junta negócios, métricas do dia e cota de todos os domínios, por isso
 // mora na camada de composição. As rotas importam daqui; a consulta fica em overview-repo.ts.
-import type { OverviewPeriod, OverviewPeriodId } from './overview-contract';
+import {
+  listArchivedWorkspaces,
+  listJoinedTeams,
+  teamPortalOrigin,
+  type RequestPortalContext,
+} from '../../account';
+import type { Env } from '../../shared/types';
+import type { Overview, OverviewPeriod, OverviewPeriodId } from './overview-contract';
 
 export { accountOverview } from './overview-repo';
 
@@ -36,5 +43,27 @@ export function periodRange(period: OverviewPeriodId, now = Date.now()): Overvie
   return {
     start: new Date(starts[period]).toISOString(),
     end: new Date(period === 'last_month' ? month : today + 86_400_000).toISOString(),
+  };
+}
+
+/** Negócios arquivados e equipes de outras contas: só em pazo.dev, nunca no endereço da equipe. */
+export async function accountShelves(
+  env: Env,
+  url: URL,
+  userId: number,
+  portal: RequestPortalContext,
+): Promise<Pick<Overview, 'archived' | 'other_accounts'>> {
+  if (portal.kind !== 'main') return {};
+  const [archived, teams] = await Promise.all([
+    listArchivedWorkspaces(env.DB, userId),
+    listJoinedTeams(env.DB, userId),
+  ]);
+  return {
+    archived,
+    other_accounts: teams.map((team) => ({
+      name: team.name,
+      url: teamPortalOrigin(url, env, team.slug),
+      workspaces: team.workspaces,
+    })),
   };
 }

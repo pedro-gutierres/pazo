@@ -46,12 +46,33 @@ function props(patch: Partial<Props> = {}) {
   return { calls, props: base };
 }
 
-test('Equipe sem portal bloqueia convites e mostra o aviso', () => {
+test('O convite vem primeiro: só pede um negócio, e o endereço aparece depois que existe', () => {
   const dom = preactDom();
+  const visible = (id: string) => isVisible(dom.document.getElementById(id));
   try {
     render(h(TeamScreen, props({ active: false, url: '' }).props), dom.container);
-    assert.equal(isVisible(dom.document.getElementById('teamInviteForm')), false);
-    assert.equal(isVisible(dom.document.getElementById('teamInviteLockNotice')), true);
+    assert.equal(visible('teamInviteForm'), true);
+    assert.equal(dom.document.getElementById('teamPortalCard'), null);
+
+    render(h(TeamScreen, props({ active: false, url: '', workspaces: [] }).props), dom.container);
+    assert.equal(visible('teamInviteForm'), false);
+    assert.match(
+      dom.document.getElementById('teamInviteLockNotice')!.textContent!,
+      /Crie um negócio primeiro/,
+    );
+
+    const origin = { name: 'Loja', href: '/u/loja', teamHref: '/u/loja/equipe' };
+    render(h(TeamScreen, props({ origin }).props), dom.container);
+    const order = [...dom.container.querySelectorAll('section')].map((section) => section.id);
+    assert.ok(order.indexOf('teamPortalCard') > order.indexOf('teamInviteCard'));
+    assert.equal(
+      dom.document.getElementById('teamBackToBusiness')!.getAttribute('href'),
+      '/u/loja',
+    );
+    assert.equal(
+      dom.document.querySelector('#teamGuidance a')!.getAttribute('href'),
+      '/u/loja/equipe',
+    );
   } finally {
     dom.cleanup();
   }

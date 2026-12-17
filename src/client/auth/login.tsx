@@ -1,14 +1,21 @@
 import { useSignal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { authRoutes } from '../../account/auth-contract';
+import { authRoutes, type TeamEntry } from '../../account/auth-contract';
 import { pub } from '../../shared/public-classes';
 import { callApi } from '../core/api-client';
+import { ApiError } from '../core/fetch';
 import { errorMessage } from '../ui/dom';
 import { showFieldErrors } from '../ui/form-ui';
 import { Password } from './password';
 
 type Mode = 'login' | 'forgot' | 'reset';
 type Alert = { tone: 'error' | 'success'; message: string };
+
+/** Equipes que o servidor devolve quando a pessoa entra só pelo endereço delas. */
+function teamEntries(error: unknown): TeamEntry[] {
+  if (!(error instanceof ApiError) || error.code !== 'TEAM_ONLY_ACCOUNT') return [];
+  return (error.payload as { teams?: TeamEntry[] } | undefined)?.teams ?? [];
+}
 
 export function Login({ teamName }: { teamName: string }) {
   const query = new URLSearchParams(location.search);
@@ -21,6 +28,7 @@ export function Login({ teamName }: { teamName: string }) {
   const activeToken = useSignal(startReset ? token : '');
   const recoveryEmail = useSignal(startReset ? query.get('email') || '' : '');
   const alert = useSignal<Alert | null>(null);
+  const teams = useSignal<TeamEntry[]>([]);
   const busy = useSignal<Mode | null>(null);
   const email = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
@@ -44,6 +52,7 @@ export function Login({ teamName }: { teamName: string }) {
   }
 
   function showForgot() {
+    teams.value = [];
     alert.value = null;
     activeToken.value = '';
     if (email.current?.value.trim() && forgotEmail.current)
@@ -55,6 +64,7 @@ export function Login({ teamName }: { teamName: string }) {
     event.preventDefault();
     if (busy.value) return;
     alert.value = null;
+    teams.value = [];
     busy.value = 'login';
     try {
       const { redirect } = await callApi(authRoutes.login, {
@@ -66,6 +76,7 @@ export function Login({ teamName }: { teamName: string }) {
       });
       location.href = redirect;
     } catch (error) {
+      teams.value = teamEntries(error);
       alert.value = { tone: 'error', message: errorMessage(error, 'Não foi possível entrar.') };
     } finally {
       busy.value = null;
@@ -160,7 +171,7 @@ export function Login({ teamName }: { teamName: string }) {
     login: {
       title: teamName ? `Entrar em ${teamName}` : 'Entrar no Pazo',
       subtitle: teamName
-        ? 'Acesse o portal da equipe com seu e-mail e senha.'
+        ? 'Use seu e-mail e senha do Pazo.'
         : 'Acompanhe seus canais, atendimento e conversas em um só lugar.',
     },
     forgot: {
@@ -210,6 +221,15 @@ export function Login({ teamName }: { teamName: string }) {
             {alert.value?.tone === 'success' ? alert.value.message : ''}
           </span>
         </div>
+        {teams.value.length > 0 && (
+          <div id="teamEntries" class="flex flex-col gap-2">
+            {teams.value.map((team) => (
+              <a key={team.url} href={team.url} class={`${pub.secondary} w-full justify-center`}>
+                Entrar em {team.name}
+              </a>
+            ))}
+          </div>
+        )}
         <form
           id="loginForm"
           autoComplete="off"

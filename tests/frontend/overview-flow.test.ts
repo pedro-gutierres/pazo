@@ -22,7 +22,7 @@ test('Sem negócios, Meus negócios abre as perguntas de criação no endereço 
     await panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     const empty = doc.getElementById('overviewEmptyState')!;
-    assert.equal(empty.querySelector('h3')!.textContent, 'Com o que você trabalha?');
+    assert.equal(empty.querySelector('h3')!.textContent, 'Crie seu primeiro negócio');
     empty.querySelector('button')!.click();
     const dialog = doc.querySelector<HTMLDialogElement>('#businessCreation')!;
     assert.equal(dialog.open, true);
@@ -154,10 +154,6 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
     assert.equal(doc.getElementById('connectionStatusTrigger')!.hidden, true);
     assert.equal(doc.title, 'Meus negócios | Pazo');
     assert.equal(doc.querySelector('h1')?.textContent, 'Meus negócios');
-    assert.equal(
-      doc.querySelector('#accountBarNav [aria-current=page]')?.getAttribute('data-nav-tab'),
-      'overview',
-    );
     assert.equal(window.location.pathname, '/u_test/negocios');
     const card = doc.querySelector('[data-business-card="ws_client"]')!;
     assert.match(
@@ -369,7 +365,7 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
     assert.deepEqual(cardLinks(), []);
     assert.equal(
       doc.querySelector('#overviewEmptyState h3')!.textContent,
-      'Com o que você trabalha?',
+      'Crie seu primeiro negócio',
     );
     assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 2);
   } finally {

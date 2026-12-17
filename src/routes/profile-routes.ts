@@ -17,6 +17,7 @@ import {
   updateBusinessProfile,
   resetUserPassword,
   updateUserEmailAndBumpSession,
+  updateUserName,
 } from '../account';
 import { serializeWorkspaceSummary, buildWhatsAppConnectionStatus } from './workspace-common';
 import { logError } from '../shared/log';
@@ -115,11 +116,18 @@ export async function handleProfileRoutes(
     return null;
   }
 
+  if (matchRoute(profileRoutes.updateName, request, url)) {
+    const { user } = await authenticateAccount(request, env, portal);
+    const body = await readRouteBody(profileRoutes.updateName, request);
+    const name = await updateUserName(env.DB, user.id, body.name ?? '');
+    return routeResponse(profileRoutes.updateName, { success: true, name });
+  }
+
   if (matchRoute(profileRoutes.updateEmail, request, url)) {
     const account = await authenticateAccount(request, env, portal);
     if (account.portal.kind === 'team') {
       return jsonResponse(
-        { error: 'A alteração de e-mail é feita pelo titular ou no painel principal.' },
+        { error: 'Para trocar o e-mail, entre por pazo.dev ou fale com quem convidou você.' },
         403,
       );
     }

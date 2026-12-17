@@ -4,6 +4,7 @@ import {
   getQuotesAttendanceState,
   listWorkspaceQuotes,
   saveQuotesAttendanceConfig,
+  saveQuotesPix,
 } from '../app/workspace/quotes';
 import { businessVerticals } from '../shared/business-presets';
 import { quoteRoutes } from '../shared/quotes-contract';
@@ -21,8 +22,9 @@ export async function handleQuotesRoutes(
   if (unmatched) return unmatched;
   const reading = matchRoute(quoteRoutes.attendance, request, url);
   const saving = matchRoute(quoteRoutes.saveAttendance, request, url);
+  const savingPix = matchRoute(quoteRoutes.savePix, request, url);
   const { tenant } =
-    reading || saving
+    reading || saving || savingPix
       ? await requireWorkspaceManager(request, env, portal)
       : await requireWorkspaceAuth(request, env, portal);
   assertModuleEnabled(
@@ -36,6 +38,11 @@ export async function handleQuotesRoutes(
     const body = await readRouteBody(quoteRoutes.saveAttendance, request);
     const attendance = await saveQuotesAttendanceConfig(env.DB, tenant.id, body);
     return routeResponse(quoteRoutes.saveAttendance, { attendance });
+  }
+  if (savingPix) {
+    const body = await readRouteBody(quoteRoutes.savePix, request);
+    const attendance = await saveQuotesPix(env.DB, tenant.id, body);
+    return routeResponse(quoteRoutes.savePix, { attendance });
   }
   const acted = matchRoute(quoteRoutes.act, request, url);
   if (acted) {

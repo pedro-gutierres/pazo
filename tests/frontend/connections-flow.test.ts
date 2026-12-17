@@ -80,7 +80,7 @@ test('A conexão do WhatsApp usa um botão único e encaminha a sessão v5 ao Pa
     });
     assert.match(
       window.document.getElementById('settingsWhatsappStatus')!.textContent!,
-      /Conectado com Coexistência/,
+      /Conectado, junto com o app do celular/,
     );
   } finally {
     await window.happyDOM.close();

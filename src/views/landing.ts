@@ -171,7 +171,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <p class="${intro}">Todas as contas incluem suporte e simulação de atendimento. O plano Free oferece <strong>até 50 respostas automáticas com IA por mês</strong> no WhatsApp e Instagram. Você decide quando ativar.</p>
     </div>
     ${planCards(offers)}
-    <p class="${note} text-center">Escolha cobrança mensal ou anual e configure a renovação automática no checkout. As cotas reiniciam mensalmente, inclusive nos planos anuais.</p>
+    <p class="${note} text-center">Pague por mês ou por ano, e decida na hora se quer renovar sozinho. Os limites recomeçam todo mês, inclusive nos planos anuais.</p>
   </section>
 
   <section id="duvidas" class="${section}" aria-labelledby="faqTitle">
@@ -195,7 +195,7 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
         </details>
         <details class="${faq}">
           <summary class="${faqSummary}">Posso usar no mesmo número de WhatsApp que já tenho hoje?</summary>
-          <p>Sim, desde que o número atenda às condições do WhatsApp Oficial da Meta. Você pode migrar seu número ou usar um número dedicado. Manter o aplicativo WhatsApp Business junto depende da elegibilidade da conta e da coexistência na conexão Meta. Confira essa opção antes de migrar: a migração convencional pode interromper o uso do número no aplicativo.</p>
+          <p>Sim, desde que o número atenda às condições do WhatsApp Oficial da Meta. Você pode migrar seu número ou usar um número dedicado. Em alguns casos, dá para continuar usando o aplicativo WhatsApp Business no celular junto com o Pazo: depende da Meta liberar para a sua conta. Confira antes de migrar, porque a migração comum pode interromper o uso do número no aplicativo.</p>
         </details>
       </div>
     </div>

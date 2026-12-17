@@ -19,7 +19,6 @@ const noop: CreationScreenActions = {
   close: () => {},
   back: () => {},
   changeNiche: () => {},
-  togglePreparingForClient: () => {},
   chooseNiche: () => {},
   answer: () => {},
   changeText: () => {},
@@ -37,12 +36,10 @@ function screen(state: CreationState, actions: Partial<CreationScreenActions> = 
   return dom;
 }
 
-test('Primeiro passo mostra ramos prontos com resultado e nota discreta para cliente', () => {
+test('Primeiro passo mostra ramos prontos com resultado, sem conversa sobre plano ou cobrança', () => {
   const chosen: string[] = [];
-  let toggled = 0;
   const dom = screen(open(), {
     chooseNiche: (id) => chosen.push(id),
-    togglePreparingForClient: () => toggled++,
   });
   try {
     const cards = [...dom.container.querySelectorAll<HTMLButtonElement>('[data-creation-niche]')];
@@ -64,22 +61,9 @@ test('Primeiro passo mostra ramos prontos com resultado e nota discreta para cli
     cards[1]!.click();
     assert.deepEqual(chosen, ['salon']);
 
-    const clientBtn = dom.document.getElementById('btnPreparingForClient')!;
-    assert.equal(dom.document.getElementById('preparingForClientNotice'), null);
-    clientBtn.click();
-    assert.equal(toggled, 1);
+    assert.doesNotMatch(dom.container.textContent!, /cobrança|plano|cliente precisa/i);
   } finally {
     dom.cleanup();
-  }
-
-  const withNotice = screen(open({ preparingForClient: true }));
-  try {
-    assert.match(
-      withNotice.document.getElementById('preparingForClientNotice')!.textContent!,
-      /plano e a cobrança da sua conta atual/,
-    );
-  } finally {
-    withNotice.cleanup();
   }
 });
 

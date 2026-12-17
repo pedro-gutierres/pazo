@@ -25,7 +25,6 @@ test('Os nomes citados nas instruções da Meta continuam na tela', () => {
   const menu = buildWorkspaceSidebarZones({
     presetId: 'agenda_services',
     addons: ['tracking'],
-    isTeam: false,
     canManage: true,
   }).flatMap((zone) => zone.items);
   for (const label of ['Conexões', 'Atendimento', 'Conversas', 'Tráfego'])

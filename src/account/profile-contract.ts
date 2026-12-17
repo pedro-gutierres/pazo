@@ -14,6 +14,8 @@ export const businessProfileBody = v.object({
   contact_email: optionalNullableText,
 });
 
+export const accountNameBody = v.object({ name: optionalText });
+
 export const accountEmailBody = v.object({ email: optionalText });
 
 export const accountPasswordBody = v.object({
@@ -51,6 +53,12 @@ export const profileRoutes = {
     path: '/api/business/profile',
     body: businessProfileBody,
     response: responseOf<{ success: true; business: BusinessRegistrationSummary }>(),
+  }),
+  updateName: defineRoute({
+    method: 'PATCH',
+    path: '/api/account/name',
+    body: accountNameBody,
+    response: responseOf<{ success: true; name: string }>(),
   }),
   updateEmail: defineRoute({
     method: 'PATCH',

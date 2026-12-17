@@ -38,28 +38,27 @@ export function QuotaDialog({
       >
         <div class="flex flex-col gap-1">
           <h2 id="overviewQuotaTitle" class="m-0 text-base font-semibold text-pz-ink">
-            Limite de respostas deste negócio
+            Limite por mês deste negócio
           </h2>
           <p id="overviewQuotaWorkspace" class="m-0 text-[13px] text-pz-muted">
             {quota?.name}
           </p>
         </div>
         <label class="flex flex-col gap-1.5 text-sm font-medium text-pz-ink">
-          Teto mensal de respostas
+          Respostas por mês
           <input
             name="limit"
             type="number"
             min="0"
             step="1"
-            placeholder="Sem limite próprio"
+            placeholder="Sem limite"
             value={quota?.limit ?? ''}
             onInput={(event) => actions.onQuotaInput(event.currentTarget.value)}
             class="h-11 w-full max-w-[13rem] rounded-lg border border-pz-control bg-pz-panel px-3 text-[15px] text-pz-ink placeholder:text-pz-muted focus:border-pz-accent focus:outline-none focus:ring-[3px] focus:ring-pz-accent-soft"
           />
         </label>
         <p class="m-0 text-[13px] text-pz-muted">
-          Deixe em branco para este negócio usar livremente as respostas do seu plano. Use zero para
-          pausar novas respostas da IA neste negócio.
+          Em branco, este negócio usa o que o plano tiver. Com zero, a IA para de responder nele.
         </p>
         <p
           id="overviewQuotaStatus"

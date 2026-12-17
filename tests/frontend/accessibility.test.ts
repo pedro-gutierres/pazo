@@ -48,7 +48,6 @@ test('Criação e Meus negócios não usam tabindex positivo e todo botão tem n
           close: () => {},
           back: () => {},
           changeNiche: () => {},
-          togglePreparingForClient: () => {},
           chooseNiche: () => {},
           answer: () => {},
           changeText: () => {},

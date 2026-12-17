@@ -8,8 +8,8 @@ export function initTheme() {
   themeDark.value = dark;
 }
 
-export function toggleTheme() {
-  const dark = document.documentElement.classList.toggle('dark');
+export function setTheme(dark: boolean) {
+  document.documentElement.classList.toggle('dark', dark);
   localStorage.setItem('pazo_theme', dark ? 'dark' : 'light');
   themeDark.value = dark;
 }

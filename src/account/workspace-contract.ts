@@ -178,3 +178,6 @@ export const workspaceRoutes = {
     response: responseOf<{ success: true; preset_id: PresetId }>(),
   }),
 };
+
+/** Negócio guardado, sem atender, que pode voltar. */
+export type ArchivedWorkspace = { slug: string; name: string };

@@ -21,6 +21,7 @@ import {
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
+  saveOrdersPix,
   seedOrdersAttendanceStatement,
   orderPaymentSubject,
   settleOrderCharge,
@@ -33,6 +34,7 @@ import {
   quotesVertical,
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
+  saveQuotesPix,
   seedQuotesAttendanceStatement,
   quotePaymentSubject,
   settleQuoteCharge,
@@ -50,6 +52,7 @@ export const VERTICALS_REGISTRY: Record<VerticalId, VerticalDefinition> = {
 export const ordersOperations = {
   getAttendanceState: getOrdersAttendanceState,
   saveAttendanceConfig: saveOrdersAttendanceConfig,
+  savePix: saveOrdersPix,
   listDeliveryZones: listOrdersDeliveryZones,
   saveDeliveryZone: saveOrdersDeliveryZone,
   removeDeliveryZone: removeOrdersDeliveryZone,
@@ -67,6 +70,7 @@ export const ordersOperations = {
 export const quotesOperations = {
   getAttendanceState: getQuotesAttendanceState,
   saveAttendanceConfig: saveQuotesAttendanceConfig,
+  savePix: saveQuotesPix,
   listQuotes: listWorkspaceQuotes,
   applyAction: applyQuoteAction,
   summary: quotesSummary,

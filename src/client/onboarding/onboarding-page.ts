@@ -8,6 +8,7 @@ import {
   currentUser,
   sidebarOnboardingNotice,
   teamStructure,
+  usesBusinessAttendance,
 } from '../core/state';
 import { onboardingRoutes } from '../../app/workspace/onboarding-contract';
 import {
@@ -179,7 +180,11 @@ function readinessRows(
     { key: 'business_info', title: 'Configurações' },
     {
       key: 'rule',
-      title: sharedOffers ? 'Ofertas do atendimento' : 'Regra do canal',
+      title: sharedOffers
+        ? 'Ofertas do atendimento'
+        : usesBusinessAttendance()
+          ? 'Como atender'
+          : 'Regra do canal',
       detail: state.rule?.name,
     },
   ];
@@ -236,6 +241,11 @@ function readinessRows(
   const chooseRule = () => {
     if (sharedOffers)
       return { label: 'Escolher ofertas', onClick: () => focusControl('attendanceOffers') };
+    if (usesBusinessAttendance())
+      return {
+        label: 'Ver como atender',
+        onClick: () => focusControl('attendanceSectionTab-how'),
+      };
     const hasRules = hasChannelRules(channel);
     return {
       label: hasRules ? 'Escolher a regra abaixo' : 'Criar uma regra',
@@ -301,7 +311,9 @@ function channelView(channel: SupportedChannel, access: WorkspaceAccess | null):
   };
 }
 
-const activationActions: AttendanceActions = {
+// Montadas só ao desenhar: este módulo e os do Atendimento se importam entre si, e ler as ações
+// deles durante a carga dependeria da ordem em que o navegador avalia cada um.
+const activationActions = (): AttendanceActions => ({
   onSelect: selectAttendanceChannel,
   onOperate: (channel) => void operateChannel(channel),
   onRule: channelFormActions.rule,
@@ -323,7 +335,7 @@ const activationActions: AttendanceActions = {
   onOpenTab: (tab) => selectNavigationTab(tab),
   onTestAsCustomer: focusAttendanceSimulation,
   ...attendanceProfileActions,
-};
+});
 
 /** Desenha o Atendimento inteiro a partir do acesso do negócio e do formulário de cada canal. */
 export function refreshAttendanceControls() {
@@ -354,6 +366,7 @@ export function refreshAttendanceControls() {
             }
           : {}),
         quotesAttendance: access?.vertical === 'quotes',
+        usesRules: !usesBusinessAttendance(),
         secondaryReadiness: access?.secondary_readiness,
         preferences:
           attendanceOffersView()?.selection.updated_at ||
@@ -375,7 +388,7 @@ export function refreshAttendanceControls() {
           instagram: channelView('instagram', access),
         },
       },
-      actions: activationActions,
+      actions: activationActions(),
       refs: activationRefs,
     }),
   );
@@ -444,12 +457,11 @@ async function operateChannel(channel: SupportedChannel) {
       const conflicted = (error.payload as AttendanceActivationConflict | null)?.access;
       applyAccess(conflicted);
       if (error.status !== 409) throw error;
-      if (isCurrent() && !hasPendingRule(channel))
-        void loadRuleChannels(Boolean(attendanceOffersVertical()));
+      if (isCurrent() && !hasPendingRule(channel)) void loadRuleChannels(usesBusinessAttendance());
       throw new Error(
         conflicted?.channels[channel].blockers.length
           ? 'Confira as pendências atualizadas neste quadro antes de ativar a IA.'
-          : 'O canal foi atualizado. Confira a conta e a regra neste quadro e tente novamente.',
+          : 'O canal mudou. Confira este quadro e tente novamente.',
       );
     }
   }

@@ -11,10 +11,10 @@ type ValidInvite = Extract<TeamInviteInspection, { valid: true }>;
 
 function invalidInviteMessage(reason?: string): string {
   if (reason === 'expired')
-    return 'Este convite expirou. Peça ao administrador da equipe para reenviar o convite.';
+    return 'Este convite venceu. Peça um novo convite a quem convidou você.';
   if (reason === 'scope_empty')
     return 'Os negócios deste convite não estão mais disponíveis. Peça um novo convite.';
-  return 'Este convite não foi encontrado ou já foi utilizado.';
+  return 'Este convite não existe ou já foi usado. Peça um novo convite a quem convidou você.';
 }
 
 export function Invite({ teamName, inviteToken }: { teamName: string; inviteToken: string }) {
@@ -38,7 +38,7 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
       } catch (failure) {
         if (failure instanceof ApiError && failure.payload) {
           invalid.value = invalidInviteMessage((failure.payload as { reason?: string }).reason);
-        } else error.value = 'Erro de conexão ao validar o convite. Recarregue a página.';
+        } else error.value = 'Não foi possível abrir o convite. Recarregue a página.';
       } finally {
         loading.value = false;
       }
@@ -67,7 +67,7 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
       return;
     }
     if (existing && !secret) {
-      error.value = 'Informe sua senha atual para confirmar o vínculo.';
+      error.value = 'Digite sua senha do Pazo para entrar na equipe.';
       return;
     }
     busy.value = true;
@@ -91,12 +91,12 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
       ? 'Gestor (opera e configura os negócios liberados)'
       : 'Atendente (acesso a Conversas, Funil e Agenda)';
   const subtitle = invalid.value
-    ? 'Não foi possível validar este convite.'
+    ? 'Este convite não vale mais.'
     : !invite.value
-      ? 'Validando seu convite...'
+      ? 'Abrindo seu convite…'
       : existing
-        ? 'Confirme com sua senha atual para vincular seu acesso a esta equipe.'
-        : 'Defina sua senha para começar a usar o portal da equipe.';
+        ? 'Digite sua senha do Pazo para entrar na equipe.'
+        : 'Crie uma senha para entrar na equipe.';
   return (
     <>
       <div class={pub.intro}>
@@ -115,7 +115,7 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
           id="inviteLoading"
           class={`${pub.hint} py-4 text-center${loading.value ? '' : ' hidden'}`}
         >
-          Verificando detalhes do convite…
+          Abrindo seu convite…
         </div>
         <div
           id="inviteInvalidBox"

@@ -7,16 +7,16 @@ import { pub, publicHead, publicHeader } from './public-page';
 export function teamNotFoundHtml(slug: string, baseDomain: string): string {
   const safeSlug = escapeHtml(slug);
   const safeDomain = escapeHtml(baseDomain);
-  return `${publicHead('Portal não encontrado | Pazo')}
+  return `${publicHead('Endereço não encontrado | Pazo')}
 <body class="${pub.body}">
 ${publicHeader({ home: `https://${safeDomain}` })}
 <main class="${pub.main}">
   <div class="${pub.intro}">
-    <h1 class="${pub.title}">Portal de equipe não encontrado</h1>
-    <p class="${pub.lead}">O endereço <strong class="text-pz-ink">${safeSlug}.${safeDomain}</strong> não corresponde a nenhuma equipe ativa.</p>
+    <h1 class="${pub.title}">Este endereço não existe</h1>
+    <p class="${pub.lead}">O endereço <strong class="text-pz-ink">${safeSlug}.${safeDomain}</strong> não é de nenhuma equipe.</p>
   </div>
   <section class="${pub.card} items-center text-center">
-    <p class="${pub.hint}">Verifique se o endereço foi digitado corretamente ou peça ao responsável da equipe o link atualizado.</p>
+    <p class="${pub.hint}">Confira se digitou certo ou peça o endereço a quem convidou você.</p>
     <a href="https://${safeDomain}" class="${pub.action}">Ir para pazo.dev</a>
   </section>
 </main>

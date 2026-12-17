@@ -10,3 +10,4 @@ export const quotesSummary = quotesOperations.summary;
 export const runQuoteFollowUps = quotesOperations.runFollowUps;
 export const settleQuoteCharge = quotesOperations.settleCharge;
 export const seedQuotesAttendanceStatement = quotesOperations.seedAttendanceStatement;
+export const saveQuotesPix = quotesOperations.savePix;

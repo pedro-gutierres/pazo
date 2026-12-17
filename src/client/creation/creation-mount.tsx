@@ -11,7 +11,6 @@ import {
   continueBusinessCreation,
   creationState,
   leaveCreationForPlan,
-  togglePreparingForClient,
 } from './creation-flow';
 import { CreationScreen } from './creation-screen';
 
@@ -19,7 +18,6 @@ const actions = {
   close: closeBusinessCreation,
   back: backBusinessCreation,
   changeNiche: changeCreationNiche,
-  togglePreparingForClient,
   chooseNiche: chooseCreationNiche,
   answer: answerCreationStep,
   changeText: changeCreationText,

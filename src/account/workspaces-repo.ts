@@ -2,6 +2,7 @@ import { effectiveAccountOfferId } from '../billing';
 import type { Tenant, WorkspaceRole } from '../shared/types';
 import type { PresetId } from '../shared/business-presets';
 import type { GrowthAddonId, VerticalId } from '../shared/vertical-contract';
+import type { ArchivedWorkspace } from './workspace-contract';
 import { teamMemberHasWorkspaceSql } from './team-access-repo';
 import { activePeopleCountSql } from './people-repo';
 import { businessAddonsJsonSql } from './workspace-modules';
@@ -384,4 +385,58 @@ export async function growWorkspaceRow(
     .bind(params.tenantId, params.from, params.to, params.nicheTemplate)
     .run();
   return result.meta.changes === 1;
+}
+
+const CHANNELS_CONNECTED_SQL = `EXISTS (SELECT 1 FROM channel_accounts
+  WHERE tenant_id=tenants.id AND status<>'disconnected')`;
+
+/** Último negócio ativo de uma conta cujo plano ainda renova: a cobrança precisa de um negócio. */
+const LAST_WITH_RENEWAL_SQL = `(NOT EXISTS (SELECT 1 FROM tenants other
+    WHERE other.owner_user_id=tenants.owner_user_id AND other.active=1 AND other.id<>tenants.id)
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id=tenants.owner_user_id
+    AND u.stripe_subscription_id IS NOT NULL AND u.billing_status IN ('active','past_due')
+    AND u.renewal_canceled_at IS NULL))`;
+
+/** O que impede de arquivar o negócio agora; `null` quando ele não está ativo ou não é da pessoa. */
+export async function archiveObstacles(db: D1Database, tenantId: string, ownerUserId: number) {
+  return db
+    .prepare(`SELECT ${CHANNELS_CONNECTED_SQL} AS connected, ${LAST_WITH_RENEWAL_SQL} AS renews
+      FROM tenants WHERE id=?1 AND owner_user_id=?2 AND active=1`)
+    .bind(tenantId, ownerUserId)
+    .first<{ connected: number; renews: number }>();
+}
+
+/** Arquiva só se, na hora da gravação, nada impedir. */
+export async function archiveWorkspaceRow(db: D1Database, tenantId: string, ownerUserId: number) {
+  const write = await db
+    .prepare(`UPDATE tenants SET active=0 WHERE id=?1 AND owner_user_id=?2 AND active=1
+      AND NOT ${CHANNELS_CONNECTED_SQL} AND NOT ${LAST_WITH_RENEWAL_SQL}`)
+    .bind(tenantId, ownerUserId)
+    .run();
+  return write.meta.changes > 0;
+}
+
+/** Traz de volta só se couber no plano na hora da gravação, mesmo com dois pedidos juntos. */
+export async function restoreWorkspaceRow(db: D1Database, slug: string, ownerUserId: number) {
+  const write = await db
+    .prepare(`UPDATE tenants SET active=1 WHERE slug=?1 AND owner_user_id=?2 AND active=0
+      AND EXISTS (SELECT 1 FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
+        WHERE u.id=?2 AND u.active=1 AND (o.workspaces IS NULL OR
+          (SELECT COUNT(*) FROM tenants t WHERE t.owner_user_id=?2 AND t.active=1)<o.workspaces))`)
+    .bind(slug, ownerUserId)
+    .run();
+  return write.meta.changes > 0;
+}
+
+export async function listArchivedWorkspaces(
+  db: D1Database,
+  ownerUserId: number,
+): Promise<ArchivedWorkspace[]> {
+  const { results } = await db
+    .prepare(
+      'SELECT slug, name FROM tenants WHERE owner_user_id=?1 AND active=0 AND slug IS NOT NULL ORDER BY name COLLATE NOCASE, id',
+    )
+    .bind(ownerUserId)
+    .all<ArchivedWorkspace>();
+  return results;
 }

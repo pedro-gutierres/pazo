@@ -1,8 +1,9 @@
+import { workspacePath } from '../../shared/dashboard-navigation';
 import type { NavigationOptions } from '../core/dashboard-location';
 import { dashboardMounts } from '../dashboard/mounts';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
-import { slugifyTeamName, teamRoutes, type TeamDetailsResponse } from '../../account/team-contract';
+import { teamRoutes, type TeamDetailsResponse } from '../../account/team-contract';
 import { h } from 'preact';
 import { mountScreen } from '../components';
 import { TeamScreen, type Access, type InviteDraft } from './team-screen';
@@ -16,7 +17,6 @@ import { registerPendingEdit } from '../core/pending-edits';
 import { dashboardContext } from '../core/context';
 
 let teamState: TeamDetailsResponse | null = null;
-let slugEditedManually = false;
 let slugCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let portalName = '';
 let portalSlug = '';
@@ -56,6 +56,18 @@ const person = (
   expired: entry.expired,
 });
 
+/** Negócio que trouxe a pessoa até aqui (`?negocio=`). */
+function origin() {
+  const from = teamState?.workspaces.find((item) => item.id === preselectedWorkspaceId);
+  const userSlug = dashboardContext.userSlug;
+  if (!from?.slug || !userSlug) return undefined;
+  return {
+    name: from.name,
+    href: workspacePath(userSlug, from.slug),
+    teamHref: workspacePath(userSlug, from.slug, 'pessoas'),
+  };
+}
+
 function draw() {
   const root = dashboardMounts.teamRoot;
   if (!root) return;
@@ -71,6 +83,7 @@ function draw() {
       tone: statusTone,
       invite: lastInvite,
       preselectedWorkspaceId,
+      origin: origin(),
       editing,
       busy,
       workspaces: teamState?.workspaces ?? [],
@@ -81,13 +94,9 @@ function draw() {
       },
       onName: (value) => {
         portalName = value;
-        if (!teamState?.team && !slugEditedManually) {
-          portalSlug = slugifyTeamName(value);
-          scheduleSlugCheck(portalSlug);
-        } else draw();
+        draw();
       },
       onSlug: (value) => {
-        slugEditedManually = true;
         portalSlug = value.toLowerCase().replace(/[^a-z0-9-]/g, '');
         scheduleSlugCheck(portalSlug);
       },
@@ -121,30 +130,24 @@ async function loadTeamView(options?: unknown) {
   preselectedWorkspaceId = (options as NavigationOptions | undefined)?.businessId;
   try {
     teamState = await callApi(teamRoutes.details, {
-      fallbackError: 'Não foi possível carregar os dados da equipe.',
+      fallbackError: 'Não foi possível abrir Pessoas e acessos.',
     });
-    slugEditedManually = Boolean(teamState.team);
     portalName = teamState.team?.name || '';
     portalSlug = teamState.team?.slug || '';
-    setSlugStatus(
-      teamState.team
-        ? `Portal ativo em ${portalSlug}${displaySuffix(teamState.baseDomain)}`
-        : 'O endereço será preenchido automaticamente a partir do nome da equipe.',
-      teamState.team ? 'ok' : 'neutral',
-    );
+    setSlugStatus('');
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       window.location.href = '/login';
       return;
     }
     if (err instanceof ApiError && err.status === 403) {
-      showToast(
-        'A gestão da equipe está disponível apenas para o titular no painel principal.',
-        'amber',
-      );
+      showToast('Só quem criou a conta pode convidar pessoas.', 'amber');
       return;
     }
-    showToast(err instanceof Error ? err.message : 'Erro ao carregar a página Equipe.', 'rose');
+    showToast(
+      err instanceof Error ? err.message : 'Não foi possível abrir Pessoas e acessos.',
+      'rose',
+    );
   }
 }
 
@@ -152,14 +155,14 @@ function scheduleSlugCheck(slug: string) {
   if (slugCheckTimer) clearTimeout(slugCheckTimer);
   const clean = slug.trim().toLowerCase();
   if (!clean) {
-    setSlugStatus('Digite um endereço válido (mínimo 3 caracteres).', 'neutral');
+    setSlugStatus('Escolha um endereço com 3 letras ou mais.', 'neutral');
     return;
   }
   if (teamState?.team && teamState.team.slug === clean) {
-    setSlugStatus(`Portal ativo em ${clean}${displaySuffix(teamState.baseDomain)}`, 'ok');
+    setSlugStatus('');
     return;
   }
-  setSlugStatus('Verificando disponibilidade…', 'neutral');
+  setSlugStatus('Vendo se está livre…', 'neutral');
   slugCheckTimer = setTimeout(async () => {
     try {
       const data = await callApi(teamRoutes.checkSlug, { query: { slug: clean } });
@@ -167,13 +170,13 @@ function scheduleSlugCheck(slug: string) {
       if (currentInput !== clean) return;
       if (data.available) {
         const suffix = displaySuffix(teamState?.baseDomain || 'pazo.dev');
-        setSlugStatus(`Disponível: ${data.slug}${suffix}`, 'ok');
+        setSlugStatus(`Livre: ${data.slug}${suffix}`, 'ok');
       } else {
-        setSlugStatus(data.error || 'Endereço indisponível.', 'error');
+        setSlugStatus(data.error || 'Este endereço não está livre.', 'error');
       }
     } catch {
       if (portalSlug !== clean) return;
-      setSlugStatus('Não foi possível verificar disponibilidade agora.', 'neutral');
+      setSlugStatus('Não deu para ver agora se está livre.', 'neutral');
     }
   }, 260);
 }
@@ -183,17 +186,14 @@ async function submitTeamPortal(name: string, slug: string, confirmSlugChange: b
   busy.portal = true;
   draw();
   try {
-    const data = await callApi(teamRoutes.savePortal, {
+    await callApi(teamRoutes.savePortal, {
       body: { name, slug, confirmSlugChange },
-      fallbackError: 'Não foi possível salvar o portal da equipe.',
+      fallbackError: 'Não foi possível salvar o endereço.',
     });
-    showToast(
-      data.created ? 'Portal da equipe criado!' : 'Portal da equipe atualizado.',
-      'emerald',
-    );
+    showToast('Endereço atualizado.', 'emerald');
     await loadTeamView();
   } catch (err) {
-    showToast(err instanceof Error ? err.message : 'Erro ao salvar portal da equipe.', 'rose');
+    showToast(err instanceof Error ? err.message : 'Não foi possível salvar o endereço.', 'rose');
   } finally {
     busy.portal = false;
     draw();
@@ -204,11 +204,11 @@ async function handleSaveTeamPortal() {
   const name = portalName.trim();
   const slug = portalSlug.trim().toLowerCase();
   if (name.length < 2) {
-    showToast('Informe o nome da equipe (mínimo 2 caracteres).', 'amber');
+    showToast('Dê um nome com 2 letras ou mais.', 'amber');
     return;
   }
   if (slug.length < 3) {
-    showToast('Informe um subdomínio válido (mínimo 3 caracteres).', 'amber');
+    showToast('Escolha um endereço com 3 letras ou mais.', 'amber');
     return;
   }
 
@@ -217,9 +217,9 @@ async function handleSaveTeamPortal() {
     const suffix = displaySuffix(teamState?.baseDomain || 'pazo.dev');
     await runConfirmedAction(
       {
-        title: 'Alterar endereço do portal da equipe?',
-        message: `O endereço antigo (${teamState!.team!.slug}${suffix}) deixará de funcionar imediatamente.\nOs membros deverão acessar pelo novo endereço: ${slug}${suffix}.`,
-        action: 'Confirmar novo endereço',
+        title: 'Trocar o endereço da equipe?',
+        message: `O endereço antigo (${teamState!.team!.slug}${suffix}) para de funcionar na hora.\nAvise a equipe do novo: ${slug}${suffix}. Convites já enviados precisam ser reenviados.`,
+        action: 'Trocar endereço',
         danger: true,
       },
       () => submitTeamPortal(name, slug, true),
@@ -244,8 +244,8 @@ function showGeneratedInviteBanner(email: string, url: string, emailSent: boolea
   lastInvite = {
     url,
     message: emailSent
-      ? `Convite enviado por e-mail para ${email}. Você também pode copiar o link abaixo:`
-      : `Convite criado para ${email}. Copie o link abaixo e envie para o convidado:`,
+      ? `Convite enviado por e-mail para ${email}. Se preferir, copie o link:`
+      : `Convite criado para ${email}. O e-mail não saiu: copie o link e mande para a pessoa.`,
   };
   draw();
 }
@@ -267,7 +267,7 @@ async function submitTeamInvite(draft: InviteDraft): Promise<boolean> {
 
     showGeneratedInviteBanner(email, data.inviteUrl, data.emailSent);
     showToast(
-      data.emailSent ? 'Convite enviado por e-mail!' : 'Convite gerado com sucesso!',
+      data.emailSent ? 'Convite enviado por e-mail!' : 'Convite criado. Falta mandar o link.',
       'emerald',
     );
     inviteDirty = false;
@@ -294,10 +294,9 @@ async function handleSendTeamInvite(draft: InviteDraft) {
     let sent = false;
     await runConfirmedAction(
       {
-        title: 'Liberar todos os negócios da conta?',
-        message:
-          'Esta pessoa terá acesso a todos os negócios atuais e também aos novos negócios que você criar no futuro.',
-        action: 'Enviar convite global',
+        title: 'Liberar todos os seus negócios?',
+        message: 'Esta pessoa vai ver todos os negócios de agora e os que você criar depois.',
+        action: 'Enviar convite',
         danger: true,
       },
       async () => {
@@ -316,7 +315,7 @@ async function handleResendTeamInvite(inviteId: string) {
       fallbackError: 'Não foi possível reenviar o convite.',
     });
     showGeneratedInviteBanner(data.invite.email, data.inviteUrl, data.emailSent);
-    showToast('Novo link de convite gerado e reenviado.', 'emerald');
+    showToast(data.emailSent ? 'Convite reenviado.' : 'Novo link criado. Falta mandar.', 'emerald');
     await loadTeamView();
   } catch (err) {
     showToast(err instanceof Error ? err.message : 'Erro ao reenviar convite.', 'rose');
@@ -327,7 +326,7 @@ async function handleCancelTeamInvite(inviteId: string) {
   await runConfirmedAction(
     {
       title: 'Cancelar convite?',
-      message: 'O link enviado anteriormente deixará de funcionar.',
+      message: 'O link que você enviou para de funcionar.',
       action: 'Cancelar convite',
       danger: true,
     },
@@ -358,13 +357,13 @@ async function submitTeamMemberEdit(memberId: string, access: Access) {
     await callApi(teamRoutes.updateMember, {
       params: { memberId },
       body: { role, all_workspaces: allWorkspaces, workspace_ids: workspaceIds },
-      fallbackError: 'Não foi possível atualizar o membro.',
+      fallbackError: 'Não foi possível atualizar o acesso.',
     });
     editing = undefined;
-    showToast('Permissões do membro atualizadas.', 'emerald');
+    showToast('Acesso atualizado.', 'emerald');
     await loadTeamView();
   } catch (err) {
-    showToast(err instanceof Error ? err.message : 'Erro ao atualizar membro.', 'rose');
+    showToast(err instanceof Error ? err.message : 'Não foi possível atualizar o acesso.', 'rose');
   } finally {
     busy.member = false;
     draw();
@@ -382,9 +381,9 @@ async function handleSaveTeamMemberEdit(memberId: string, access: Access) {
   if (allWorkspaces && !previous?.all_workspaces) {
     await runConfirmedAction(
       {
-        title: 'Liberar todos os negócios da conta?',
-        message: `${previous?.name ?? 'Este membro'} terá acesso a todos os negócios atuais e aos novos negócios criados no futuro.`,
-        action: 'Confirmar acesso global',
+        title: 'Liberar todos os seus negócios?',
+        message: `${previous?.name ?? 'Esta pessoa'} vai ver todos os negócios de agora e os que você criar depois.`,
+        action: 'Liberar todos',
         danger: true,
       },
       () => submitTeamMemberEdit(memberId, access),
@@ -396,28 +395,27 @@ async function handleSaveTeamMemberEdit(memberId: string, access: Access) {
 
 async function handleRevokeTeamMember(memberId: string) {
   const member = teamState?.members.find((m) => m.id === memberId);
-  const scopeLabel = member
-    ? workspaceLabels(member.all_workspaces, member.workspace_ids)
-    : 'a equipe';
-  const roleLabel = member?.role === 'admin' ? 'Gestor' : 'Atendente';
   await runConfirmedAction(
     {
-      title: 'Revogar acesso do membro?',
-      message: `${member ? `${member.name} (${member.email}) — ${roleLabel} em ${scopeLabel}` : 'Este usuário'} perderá acesso imediatamente ao portal da equipe.`,
-      action: 'Revogar acesso',
+      title: `Remover o acesso de ${member?.name || 'esta pessoa'}?`,
+      message: 'A pessoa sai na hora e não entra mais por este endereço.',
+      action: 'Remover acesso',
       danger: true,
     },
     async () => {
       try {
         await callApi(teamRoutes.revokeMember, {
           params: { memberId },
-          fallbackError: 'Não foi possível revogar o acesso.',
+          fallbackError: 'Não foi possível remover o acesso.',
         });
-        showToast('Acesso revogado imediatamente.', 'emerald');
+        showToast('Acesso removido.', 'emerald');
         await loadTeamView();
         void loadSidebarWorkspaces();
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Erro ao revogar membro.', 'rose');
+        showToast(
+          err instanceof Error ? err.message : 'Não foi possível remover o acesso.',
+          'rose',
+        );
       }
     },
   );
@@ -426,7 +424,7 @@ async function handleRevokeTeamMember(memberId: string) {
 registerPendingEdit({
   id: 'team-invite',
   screenKey: 'acessos',
-  sectionLabel: 'Convite de equipe',
+  sectionLabel: 'Convite',
   workspaceSlug: dashboardContext.workspaceSlug || '',
   isDirty: () => inviteDirty,
   isSaving: () => busy.invite,

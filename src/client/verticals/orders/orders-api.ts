@@ -34,6 +34,12 @@ export const ordersApi = {
       fallbackError: 'Não consegui salvar os ajustes de pedidos.',
     }),
 
+  savePix: (body: Body<'savePix'>) =>
+    callApi(orderSettingsRoutes.savePix, {
+      body,
+      fallbackError: 'Não foi possível salvar o Pix.',
+    }),
+
   listZones: () =>
     callApi(orderSettingsRoutes.listZones, {
       fallbackError: 'Não consegui carregar os bairros de entrega.',

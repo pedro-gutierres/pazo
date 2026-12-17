@@ -2,12 +2,15 @@ import { dashboardMounts } from '../dashboard/mounts';
 import { agendaHooks } from '../core/agenda-hooks';
 import { dashboardContext } from '../core/context';
 import { businessConfigRoutes } from '../../account/business-profile-contract';
+import { overviewRoutes } from '../../app/workspace/overview-contract';
+import { accountPath } from '../../shared/dashboard-navigation';
+import { runConfirmedAction } from '../ui/confirmation-ui';
 import { workspaceRoutes } from '../../account/workspace-contract';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
 import { registerPendingEdit } from '../core/pending-edits';
 import { selectNavigationTab } from '../core/router';
-import { currentAccess, currentConfig } from '../core/state';
+import { currentAccess, currentConfig, currentUser } from '../core/state';
 import { loadOnboarding } from '../onboarding/onboarding-page';
 import { showToast } from '../core/feedback';
 import { loadSidebarWorkspaces } from '../core/workspaces';
@@ -25,6 +28,7 @@ import {
   joinPt,
 } from './business-draft';
 import { BusinessSettingsScreen } from './business-screen';
+import { onReceiptsChange, receiptsProps } from './business-receipts';
 import { updateCrucialTrainingLockUI } from './business-readiness';
 import { reportError } from '../core/report';
 
@@ -55,7 +59,16 @@ function draw() {
   mountScreen(
     root,
     h(BusinessSettingsScreen, {
-      state: { draft, meta: effectiveMeta, dirty, saving, conflict, toolsBusy, error },
+      state: {
+        draft,
+        meta: effectiveMeta,
+        dirty,
+        saving,
+        conflict,
+        toolsBusy,
+        error,
+        receipts: receiptsProps(),
+      },
       actions: {
         onChange: (patch) => {
           draft = { ...draft!, ...patch };
@@ -68,17 +81,44 @@ function draw() {
         onToggleAddon: (addon, enabled) => void toggleWorkspaceAddon(addon, enabled),
         onOpenAttendance: () => selectNavigationTab('atendimento'),
         onOpenConnections: () => selectNavigationTab('conexoes'),
-        onAddPerson: (opener) => {
-          agendaHooks.openProfessionalsModal({
-            opener,
-            onCreated: async () => {
-              await loadOnboarding();
-              await loadSidebarWorkspaces();
-            },
-          });
-        },
+        onArchive: currentUser.value?.canManageBilling
+          ? () => void archiveBusiness(effectiveMeta.panelName)
+          : undefined,
       },
     }),
+  );
+}
+
+async function archiveBusiness(name: string) {
+  const slug = dashboardContext.workspaceSlug;
+  if (!slug || toolsBusy) return;
+  await runConfirmedAction(
+    {
+      title: `Arquivar ${name || 'este negócio'}?`,
+      message:
+        'Ele para de atender e sai da sua lista. Conversas e configurações ficam guardadas, e você pode trazer de volta em Meus negócios.',
+      action: 'Arquivar',
+    },
+    async () => {
+      toolsBusy = true;
+      draw();
+      try {
+        await callApi(overviewRoutes.archive, {
+          params: { slug },
+          fallbackError: 'Não deu para arquivar agora. Tente de novo.',
+        });
+        dirty = false;
+        location.assign(accountPath(dashboardContext.userSlug));
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Não deu para arquivar agora. Tente de novo.',
+          'rose',
+        );
+      } finally {
+        toolsBusy = false;
+        draw();
+      }
+    },
   );
 }
 
@@ -206,6 +246,8 @@ export async function saveBusinessConfig(focusField?: (id: string) => void): Pro
   }
   return true;
 }
+
+onReceiptsChange(draw);
 
 registerPendingEdit({
   id: 'business-settings',

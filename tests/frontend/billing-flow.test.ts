@@ -95,7 +95,7 @@ test('Plano pago esconde a própria contratação e o Free, e mantém o Ultra di
     assert.equal(ultraPrice.textContent, '414,17');
     assert.ok(node('billingValidity').textContent.includes('13:30'));
     assert.equal(node('billingNextLabel').textContent, 'Próxima renovação do Pro');
-    assert.equal(node('billingPortal').textContent, 'Gerenciar cobrança na Stripe');
+    assert.equal(node('billingPortal').textContent, 'Ver faturas e pagamentos');
     assert.equal(node('billingUpdatePaymentMethod').textContent, 'Alterar cartão');
     assert.equal(node('billingRenewalAction').textContent, 'Desativar renovação');
     data.pending = { plan: 'ultra', effective_at: data.ends_at, status: 'applied' };

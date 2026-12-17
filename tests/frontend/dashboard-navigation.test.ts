@@ -28,9 +28,8 @@ test('Client sidebar separates operation and account controls without an adminis
     assert.equal(support.closest('#verticalMenuContainer'), null);
     assert.equal(window.document.querySelector('[data-nav-tab="support"], #viewSupport'), null);
     const header = window.document.querySelector('.pz-dashboard-page-header')!;
-    for (const id of ['accountMenuTrigger', 'headerAccountName', 'topUserName', 'topUserEmail'])
+    for (const id of ['accountMenuTrigger', 'headerAccountName'])
       assert.ok(header.querySelector('#' + id), id);
-    assert.ok(window.document.querySelector('#accountQuickMenu #themeIcon'));
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     assert.equal(sidebar.querySelector('.pz-nav-submenu'), null);
     assert.ok(sidebar.querySelector('#verticalMenuDropdown [data-nav-tab="conexoes"]'));
@@ -194,15 +193,15 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
         'sidebarBackToBusinesses',
         'sidebarWorkspaceBtn',
         'inicio',
-        'agenda',
         'conversas',
+        'agenda',
         'separator',
         'servicos',
         'pessoas',
         'atendimento',
         'separator',
-        'followup',
         'crm',
+        'followup',
         'separator',
         'conexoes',
         'workspace-settings',
@@ -232,7 +231,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
   }
 });
 
-test('A Conta não tem menu lateral: barra superior com Meus negócios, Acessos, Plano e Conta', async () => {
+test('A Conta não tem menu lateral: três seções, o mesmo menu no nome e a volta aos negócios', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     const doc = window.document;
@@ -273,20 +272,11 @@ test('A Conta não tem menu lateral: barra superior com Meus negócios, Acessos,
     );
     assert.equal(doc.body.dataset.view, 'overview');
     assert.equal(doc.getElementById('verticalMenuContainer'), null);
-    const bar = doc.getElementById('accountBarNav')!;
-    assert.deepEqual(
-      [...bar.querySelectorAll('[data-nav-tab]')].map((item) => item.textContent),
-      ['Meus negócios', 'Acessos', 'Plano', 'Conta'],
-    );
-    assert.equal(
-      bar.querySelector('[aria-current="page"]')?.getAttribute('data-nav-tab'),
-      'overview',
-    );
-    // Conta e Plano já estão na barra; o menu do perfil fica com tema e Sair.
-    assert.equal(
-      doc.querySelector('#accountQuickMenu [data-nav-tab="plan"]')?.hasAttribute('hidden'),
-      true,
-    );
+    const labels = (id: string) =>
+      [...doc.querySelectorAll(`#${id} [data-nav-tab]`)].map((item) => item.textContent);
+    const sections = ['Meus dados', 'Pessoas e acessos', 'Plano e cobrança'];
+    assert.deepEqual(labels('accountQuickMenu'), sections);
+    assert.equal(doc.getElementById('accountBarNav'), null, 'Meus negócios não é uma seção');
     assert.equal(doc.getElementById('connectionStatusTrigger')!.hidden, true);
 
     for (const tab of [
@@ -312,8 +302,15 @@ test('A Conta não tem menu lateral: barra superior com Meus negócios, Acessos,
     );
     assert.ok(requests.includes('/api/overview?period=today'));
 
-    bar.querySelector<HTMLButtonElement>('[data-nav-tab="account"]')!.click();
+    doc.querySelector<HTMLButtonElement>('#accountQuickMenu [data-nav-tab="account"]')!.click();
     assert.equal(doc.body.dataset.view, 'account');
+    assert.equal(doc.title, 'Meus dados | Pazo');
+    assert.deepEqual(labels('accountBarNav'), sections);
+    assert.equal(
+      doc.querySelector('#accountBarNav [aria-current="page"]')?.getAttribute('data-nav-tab'),
+      'account',
+    );
+    assert.equal(doc.getElementById('accountBackLink')!.getAttribute('href'), '/u_test/negocios');
     assert.equal(window.location.pathname, '/u_test/conta');
     await panelModule(window, 'core/session').init();
     assert.equal(doc.body.dataset.view, 'account');
@@ -511,7 +508,7 @@ test('Atualização automática remove os dados da aba quando o portal revoga ac
   }
 });
 
-test('Account popover opens below the header button and contains the theme control', async () => {
+test('O menu do nome abre abaixo do botão e deixa a aparência em Meus dados', async () => {
   const window = await dom(INBOX_HTML, []);
   try {
     loadScripts(window, ['inbox/core']);
@@ -522,15 +519,17 @@ test('Account popover opens below the header button and contains the theme contr
     assert.equal(menu.style.top, '50px');
     assert.equal(menu.style.right, '12px');
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
-    assert.ok(menu.querySelector('[data-account-action="toggle-theme"]'));
-    assert.ok(
-      !window.document.querySelector('.pz-sidebar-footer [data-account-action="toggle-theme"]'),
+    assert.deepEqual(
+      [...menu.querySelectorAll('button')].map((item: Element) => item.textContent),
+      ['Meus dados', 'Pessoas e acessos', 'Plano e cobrança', 'Sair'],
     );
     window.localStorage.setItem('pazo_theme', 'light');
-    panelModule(window, 'core/theme').initTheme();
-    assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo escuro');
-    (menu.querySelector('[data-account-action="toggle-theme"]') as HTMLButtonElement).click();
-    assert.equal(window.document.getElementById('accountThemeLabel')!.textContent, 'Modo claro');
+    const theme = panelModule(window, 'core/theme');
+    theme.initTheme();
+    assert.equal(theme.themeDark.value, false);
+    theme.setTheme(true);
+    assert.equal(window.localStorage.getItem('pazo_theme'), 'dark');
+    assert.ok(window.document.documentElement.classList.contains('dark'));
   } finally {
     await window.happyDOM.close();
   }

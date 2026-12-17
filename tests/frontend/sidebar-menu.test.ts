@@ -10,21 +10,18 @@ import { simulationClientExample } from '../../src/client/simulation/simulation-
 import { MAX_WORKSPACE_MENU_ITEMS } from '../../src/shared/vertical-contract';
 
 function menu(input: Partial<WorkspaceMenuInput> & Pick<WorkspaceMenuInput, 'presetId'>) {
-  return buildWorkspaceSidebarZones({ isTeam: false, canManage: true, ...input }).map((zone) => [
+  return buildWorkspaceSidebarZones({ canManage: true, ...input }).map((zone) => [
     zone.id,
     zone.items.map((item) => item.label),
   ]);
 }
 
 test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nicho', () => {
-  assert.deepEqual(
-    menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop', isTeam: true }),
-    [
-      ['operation', ['Início', 'Agenda', 'Conversas']],
-      ['business', ['Serviços', 'Equipe', 'Atendimento']],
-      ['footer', ['Conexões', 'Configurações']],
-    ],
-  );
+  assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'barbershop' }), [
+    ['operation', ['Início', 'Conversas', 'Agenda']],
+    ['business', ['Serviços', 'Equipe', 'Atendimento']],
+    ['footer', ['Conexões', 'Configurações']],
+  ]);
   assert.deepEqual(menu({ presetId: 'agenda_services', nicheTemplate: 'health_clinic' })[1], [
     'business',
     ['Consultas e procedimentos', 'Equipe', 'Atendimento'],
@@ -37,18 +34,18 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
       addons: ['followup', 'crm', 'tracking'],
     }),
     [
-      ['operation', ['Início', 'Agenda', 'Conversas']],
+      ['operation', ['Início', 'Conversas', 'Agenda']],
       ['business', ['Serviços', 'Produtos', 'Equipe', 'Atendimento']],
-      ['tools', ['Follow-up', 'Funil', 'Tráfego']],
+      ['tools', ['Funil', 'Follow-up', 'Tráfego']],
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
   assert.deepEqual(
     menu({ presetId: 'orders_menu', nicheTemplate: 'pizzeria', addons: ['crm', 'followup'] }),
     [
-      ['operation', ['Início', 'Pedidos', 'Conversas']],
+      ['operation', ['Início', 'Conversas', 'Pedidos']],
       ['business', ['Cardápio', 'Equipe', 'Atendimento']],
-      ['tools', ['Follow-up']],
+      ['tools', ['Funil', 'Follow-up']],
       ['footer', ['Conexões', 'Configurações']],
     ],
   );
@@ -60,7 +57,7 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
   assert.deepEqual(
     menu({ presetId: 'consultive_leads', nicheTemplate: 'real_estate', addons: ['followup'] }),
     [
-      ['operation', ['Início', 'Funil', 'Agenda', 'Conversas']],
+      ['operation', ['Início', 'Conversas', 'Funil', 'Agenda']],
       ['business', ['Imóveis', 'Equipe', 'Atendimento']],
       ['tools', ['Follow-up']],
       ['footer', ['Conexões', 'Configurações']],
@@ -68,25 +65,20 @@ test('Menu de cada modelo segue a tabela do contrato, com o vocabulário do nich
   );
 });
 
-test('Venda por link: Equipe só aparece quando o dono já trabalha com alguém', () => {
-  const solo = menu({ presetId: 'link_sales', nicheTemplate: 'infoproduct', addons: ['crm'] });
-  assert.deepEqual(solo, [
-    ['operation', ['Início', 'Conversas']],
-    ['business', ['Produtos', 'Atendimento']],
-    ['tools', ['Funil']],
-    ['footer', ['Conexões', 'Configurações']],
-  ]);
-  assert.deepEqual(menu({ presetId: 'link_sales', isTeam: true })[1], [
-    'business',
-    ['Produtos', 'Equipe', 'Atendimento'],
-  ]);
+test('Venda por link tem a mesma estrutura, com a Equipe sempre no lugar', () => {
+  assert.deepEqual(
+    menu({ presetId: 'link_sales', nicheTemplate: 'infoproduct', addons: ['crm'] }),
+    [
+      ['operation', ['Início', 'Conversas']],
+      ['business', ['Produtos', 'Equipe', 'Atendimento']],
+      ['tools', ['Funil']],
+      ['footer', ['Conexões', 'Configurações']],
+    ],
+  );
 });
 
 test('Sem o modelo do negócio o menu fica vazio, e quem não gerencia vê só o dia a dia', () => {
-  assert.deepEqual(
-    buildWorkspaceSidebarZones({ presetId: null, isTeam: true, canManage: true }),
-    [],
-  );
+  assert.deepEqual(buildWorkspaceSidebarZones({ presetId: null, canManage: true }), []);
   assert.deepEqual(
     menu({
       presetId: 'agenda_services',
@@ -94,7 +86,7 @@ test('Sem o modelo do negócio o menu fica vazio, e quem não gerencia vê só o
       addons: ['crm', 'followup', 'tracking'],
     }),
     [
-      ['operation', ['Agenda', 'Conversas']],
+      ['operation', ['Conversas', 'Agenda']],
       ['tools', ['Funil']],
     ],
   );
@@ -102,24 +94,21 @@ test('Sem o modelo do negócio o menu fica vazio, e quem não gerencia vê só o
 
 test('Nenhum modelo passa de 8 itens em Dia a dia e Do negócio, e o rodapé é sempre o mesmo', () => {
   for (const presetId of PRESET_IDS) {
-    for (const isTeam of [false, true]) {
-      const zones = buildWorkspaceSidebarZones({
-        presetId,
-        addons: ['crm', 'followup', 'tracking'],
-        isTeam,
-        canManage: true,
-      });
-      const core = zones
-        .filter((zone) => zone.id === 'operation' || zone.id === 'business')
-        .flatMap((zone) => zone.items);
-      assert.ok(core.length <= MAX_WORKSPACE_MENU_ITEMS, `${presetId} passou do teto`);
-      const tabs = zones.flatMap((zone) => zone.items.map((item) => item.tab));
-      assert.equal(new Set(tabs).size, tabs.length, `${presetId} repetiu uma tela`);
-      assert.deepEqual(
-        zones.at(-1)?.items.map((item) => item.tab),
-        ['conexoes', 'workspace-settings'],
-      );
-    }
+    const zones = buildWorkspaceSidebarZones({
+      presetId,
+      addons: ['crm', 'followup', 'tracking'],
+      canManage: true,
+    });
+    const core = zones
+      .filter((zone) => zone.id === 'operation' || zone.id === 'business')
+      .flatMap((zone) => zone.items);
+    assert.ok(core.length <= MAX_WORKSPACE_MENU_ITEMS, `${presetId} passou do teto`);
+    const tabs = zones.flatMap((zone) => zone.items.map((item) => item.tab));
+    assert.equal(new Set(tabs).size, tabs.length, `${presetId} repetiu uma tela`);
+    assert.deepEqual(
+      zones.at(-1)?.items.map((item) => item.tab),
+      ['conexoes', 'workspace-settings'],
+    );
   }
   for (const tab of ['pedidos', 'agenda', 'crm', 'pessoas', 'conexoes', 'workspace-settings'])
     assert.ok(allRegisteredSidebarTabs.includes(tab), tab);

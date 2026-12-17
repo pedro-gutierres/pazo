@@ -5,6 +5,7 @@ import {
 } from '../../../shared/quotes-contract';
 import { pz } from '../../../shared/pz-classes';
 import { Button } from '../../components';
+import { dashboardHref } from '../../core/dashboard-location';
 import { showToast } from '../../core/feedback';
 import { quotesApi } from './quotes-api';
 
@@ -40,8 +41,6 @@ export function QuotesAttendanceSection({ onSaved }: { onSaved?: () => void }) {
         validity_days: config.validity_days,
         conditions: config.conditions,
         deposit_percent: config.deposit_percent,
-        pix_key: config.pix_key,
-        pix_recipient_name: config.pix_recipient_name,
         follow_up: config.follow_up,
       });
       setConfig(attendance);
@@ -138,30 +137,17 @@ export function QuotesAttendanceSection({ onSaved }: { onSaved?: () => void }) {
               }
             />
           </label>
-          <label class={pz.field}>
-            Chave Pix
-            <input
-              id="quotesPixKeyInput"
-              type="text"
-              maxLength={140}
-              class={pz.control}
-              value={config.pix_key}
-              onInput={(event) => set({ pix_key: event.currentTarget.value })}
-              placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"
-            />
-          </label>
-          <label class={pz.field}>
-            Nome que aparece no Pix
-            <input
-              id="quotesPixNameInput"
-              type="text"
-              maxLength={160}
-              class={pz.control}
-              value={config.pix_recipient_name}
-              onInput={(event) => set({ pix_recipient_name: event.currentTarget.value })}
-            />
-          </label>
         </div>
+        <p class="m-0 text-[13px] text-pz-muted">
+          A chave Pix e o Mercado Pago ficam em{' '}
+          <a
+            href={dashboardHref('workspace-settings', { foco: 'receiptsPixKey' })}
+            class="text-pz-ink underline underline-offset-4"
+          >
+            Configurações
+          </a>
+          .
+        </p>
         <p class="m-0 text-xs text-pz-muted">
           Com 0%, o cliente aprova e você combina o pagamento direto com ele.
         </p>

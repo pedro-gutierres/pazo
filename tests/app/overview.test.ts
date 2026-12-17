@@ -161,7 +161,7 @@ test('overview is account-scoped, uses a constant number of queries, and separat
     for (let i = current; i < size; i++) addWorkspace('extra' + i, 1);
     queries = 0;
     const payload = (await (await api(env, '/api/overview', owner)).json()) as any;
-    assert.equal(queries, 5);
+    assert.equal(queries, 7);
     assert.equal(payload.workspaces.length, size);
     assert.equal(payload.pool.allocated, 2);
     assert.equal(payload.pool.used, 2);
@@ -397,12 +397,12 @@ test('Teto mensal confere o formato do corpo e mantém a regra de número inteir
     [
       json({ monthly_responses_limit: 1.5 }),
       400,
-      { error: 'Informe um teto inteiro a partir de zero ou remova o teto.' },
+      { error: 'Use um número inteiro, de zero para cima, ou deixe em branco.' },
     ],
     [
       json({ monthly_responses_limit: -1 }),
       400,
-      { error: 'Informe um teto inteiro a partir de zero ou remova o teto.' },
+      { error: 'Use um número inteiro, de zero para cima, ou deixe em branco.' },
     ],
   ] as const) {
     const response = await patch(body);
@@ -544,4 +544,97 @@ test('Duas conexões preservam cartões, cota, escopo da equipe e IA do primeiro
   assert.equal(after.length, 1);
   assert.deepEqual(after[0].quota, before.quota);
   assert.equal(after[0].ai_active, true);
+});
+
+test('Arquivar guarda o negócio, exige canais desligados e é só de quem é dono', async () => {
+  const { db, env } = setup();
+  const owner = { cookie: await cookie(env, 1) };
+  const act = (slug: string, action: string, headers: HeadersInit = owner, origin?: string) =>
+    api(env, `/api/overview/workspaces/${slug}/${action}`, headers, 'POST', undefined, origin);
+  const list = async () =>
+    (await (await api(env, '/api/overview', owner)).json()) as {
+      workspaces: { slug: string }[];
+      archived: { slug: string; name: string }[];
+    };
+  const active = (id: string) =>
+    db.sqlite.prepare('SELECT active FROM tenants WHERE id=?').get(id)?.active;
+
+  db.sqlite.exec(`INSERT INTO channel_accounts(tenant_id,channel,external_account_id,status)
+    VALUES('clienta','instagram','ig-1','connected')`);
+  const connected = await act('clienta', 'archive');
+  assert.equal(connected.status, 409);
+  assert.match(((await connected.json()) as { error: string }).error, /Desconecte o WhatsApp/);
+  assert.equal(active('clienta'), 1);
+
+  db.sqlite.exec("UPDATE channel_accounts SET status='disconnected' WHERE tenant_id='clienta'");
+  assert.equal((await act('clienta', 'archive', { cookie: await cookie(env, 3) })).status, 403);
+  const teamAdmin = { cookie: await cookie(env, 2, 'team-1') };
+  assert.equal(
+    (await act('clienta', 'archive', teamAdmin, 'https://equipe-1.pazo.dev')).status,
+    403,
+  );
+  assert.equal(active('clienta'), 1);
+
+  assert.equal((await act('clienta', 'archive')).status, 200);
+  const after = await list();
+  assert.deepEqual(
+    after.workspaces.map((row) => row.slug),
+    ['clientb'],
+  );
+  assert.deepEqual(after.archived, [{ slug: 'clienta', name: 'Negócio clienta' }]);
+  assert.equal((await act('clienta', 'archive')).status, 404, 'já arquivado');
+  assert.equal((await act('clienta', 'restore', { cookie: await cookie(env, 3) })).status, 404);
+});
+
+test('O único negócio de um plano que ainda renova não é arquivado', async () => {
+  const { db, env } = setup();
+  const headers = { cookie: await cookie(env, 3) };
+  const archive = () => api(env, '/api/overview/workspaces/other/archive', headers, 'POST');
+  db.sqlite.exec(`UPDATE users SET stripe_subscription_id='sub_1',billing_status='active',
+    auto_renew=1,renewal_canceled_at=NULL WHERE id=3`);
+  const refused = await archive();
+  assert.equal(refused.status, 409);
+  assert.match(((await refused.json()) as { error: string }).error, /Plano e cobrança/);
+  db.sqlite.exec("UPDATE users SET renewal_canceled_at=datetime('now') WHERE id=3");
+  assert.equal((await archive()).status, 200);
+});
+
+test('Trazer de volta respeita o limite do plano, mesmo com dois pedidos juntos', async () => {
+  const { db, env } = setup();
+  const headers = { cookie: await cookie(env, 1) };
+  const restore = (slug: string) =>
+    api(env, `/api/overview/workspaces/${slug}/restore`, headers, 'POST');
+  db.sqlite.exec("UPDATE tenants SET active=0 WHERE id IN ('clienta','clientb')");
+  db.sqlite.exec("UPDATE plan_offers SET workspaces=1 WHERE id='free-v1'");
+  const answers = await Promise.all([restore('clienta'), restore('clientb')]);
+  assert.deepEqual(answers.map((response) => response.status).sort(), [200, 403]);
+  const refused = answers.find((response) => response.status === 403)!;
+  assert.equal(((await refused.json()) as { code: string }).code, 'WORKSPACE_LIMIT_REACHED');
+  assert.equal(
+    db.sqlite.prepare('SELECT count(*) AS n FROM tenants WHERE owner_user_id=1 AND active=1').get()
+      ?.n,
+    1,
+  );
+});
+
+test('Meus negócios mostra as equipes de outras contas, com os negócios liberados', async () => {
+  const { env } = setup();
+  const overview = async (userId: number, teamId?: string, origin = 'https://pazo.test') =>
+    (await (
+      await api(
+        env,
+        '/api/overview',
+        { cookie: await cookie(env, userId, teamId) },
+        'GET',
+        undefined,
+        origin,
+      )
+    ).json()) as { other_accounts?: unknown; archived?: unknown };
+  assert.deepEqual((await overview(2)).other_accounts, [
+    { name: 'Equipe 1', url: 'https://equipe-1.pazo.dev', workspaces: ['Negócio clienta'] },
+  ]);
+  assert.deepEqual((await overview(1)).other_accounts, [], 'a própria equipe não é outra conta');
+  const inTeam = await overview(2, 'team-1', 'https://equipe-1.pazo.dev');
+  assert.equal(inTeam.other_accounts, undefined);
+  assert.equal(inTeam.archived, undefined);
 });

@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { defineRoute, responseOf } from './api-contract';
 import { formatBrlCents } from './orders-contract';
+import { pixReceiptBody } from './pix-contract';
 
 // Contratos, tipos e textos puros de Orçamentos (vertical `quotes`).
 // Roda no Worker e no painel: não importe nada do backend.
@@ -247,8 +248,6 @@ export const quotesAttendanceBody = v.strictObject({
   validity_days: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(90)),
   conditions: trimmed(500),
   deposit_percent: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)),
-  pix_key: trimmed(140),
-  pix_recipient_name: trimmed(160),
   follow_up: v.boolean(),
 });
 export type QuotesAttendanceInput = v.InferOutput<typeof quotesAttendanceBody>;
@@ -304,6 +303,12 @@ export const quoteRoutes = {
     method: 'PUT',
     path: '/api/quotes/attendance',
     body: quotesAttendanceBody,
+    response: responseOf<{ attendance: QuotesAttendanceConfig }>(),
+  }),
+  savePix: defineRoute({
+    method: 'PATCH',
+    path: '/api/quotes/attendance/pix',
+    body: pixReceiptBody,
     response: responseOf<{ attendance: QuotesAttendanceConfig }>(),
   }),
   act: defineRoute({

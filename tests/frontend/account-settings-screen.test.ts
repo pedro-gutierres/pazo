@@ -27,9 +27,14 @@ test('Conta preserva o e-mail em edição após erro, permite tentar novamente e
         draw();
       },
       async savePassword() {},
+      async saveName() {},
+      setDark() {},
     };
     const draw = (canEditEmail = true) =>
-      render(h(AccountScreen, { email, canEditEmail, actions }), container);
+      render(
+        h(AccountScreen, { name: 'Ana', dark: false, email, canEditEmail, actions }),
+        container,
+      );
     draw();
     const button = document.getElementById('accountEmailEdit')!;
     const field = document.getElementById('accountEmail') as unknown as HTMLInputElement;
@@ -62,11 +67,22 @@ test('Conta mantém a troca de senha aberta quando a confirmação diverge e apa
     const saved: string[][] = [];
     const actions: AccountActions = {
       async saveEmail() {},
+      async saveName() {},
+      setDark() {},
       async savePassword(current, next) {
         saved.push([current, next]);
       },
     };
-    render(h(AccountScreen, { email: 'ana@example.com', canEditEmail: true, actions }), container);
+    render(
+      h(AccountScreen, {
+        name: 'Ana',
+        dark: false,
+        email: 'ana@example.com',
+        canEditEmail: true,
+        actions,
+      }),
+      container,
+    );
     const toggle = document.getElementById('togglePasswordFields')!;
     await settle(() => toggle.click());
     assert.equal(toggle.getAttribute('aria-expanded'), 'true');
@@ -95,6 +111,56 @@ test('Conta mantém a troca de senha aberta quando a confirmação diverge e apa
     assert.equal(field('spCurrentPassword').value, '');
     assert.equal(field('spNewPassword').value, '');
     assert.equal(field('spConfirmPassword').value, '');
+  } finally {
+    cleanup();
+  }
+});
+
+test('Meus dados salva o nome, recusa nome curto e troca a aparência', async () => {
+  const { container, document, window, cleanup } = preactDom();
+  try {
+    const saved: unknown[] = [];
+    const actions: AccountActions = {
+      async saveName(name) {
+        saved.push(name);
+      },
+      setDark: (dark) => saved.push(dark),
+      async saveEmail() {},
+      async savePassword() {},
+    };
+    render(
+      h(AccountScreen, {
+        name: '',
+        dark: false,
+        email: 'ana@example.com',
+        canEditEmail: true,
+        actions,
+      }),
+      container,
+    );
+    const field = document.getElementById('accountName') as unknown as HTMLInputElement;
+    const save = document.getElementById('accountNameSave') as unknown as HTMLButtonElement;
+    assert.equal(save.disabled, true, 'sem mudança, nada a salvar');
+    const type = (value: string) =>
+      settle(() => {
+        field.value = value;
+        field.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
+      });
+    const submit = () =>
+      settle(() =>
+        document
+          .getElementById('accountNameForm')!
+          .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })),
+      );
+    await type('A');
+    await submit();
+    assert.deepEqual(saved, []);
+    assert.match(document.getElementById('accountNameError')!.textContent, /2 a 80 letras/);
+    await type('Ana Souza');
+    await submit();
+    const dark = document.querySelector('#accountAppearance input[value="dark"]')!;
+    await settle(() => dark.dispatchEvent(new window.Event('change', { bubbles: true })));
+    assert.deepEqual(saved, ['Ana Souza', true]);
   } finally {
     cleanup();
   }

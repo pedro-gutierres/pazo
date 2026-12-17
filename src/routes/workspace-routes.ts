@@ -79,7 +79,7 @@ async function handleAccountLevel(
   }
   if (activePortal.kind === 'team') {
     return jsonResponse(
-      { error: 'Novos negócios só podem ser criados pelo titular no painel principal.' },
+      { error: 'Só quem criou a conta pode criar negócios, entrando por pazo.dev.' },
       403,
     );
   }

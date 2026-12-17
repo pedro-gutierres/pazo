@@ -223,8 +223,7 @@ export function SimulationPanel({
             id="simulationChannelHint"
             class="m-0 text-[12px] leading-snug text-pz-muted sm:max-w-sm sm:text-right"
           >
-            O canal escolhido apenas contextualiza a simulação e não indica qual regra está em uso
-            no atendimento real.
+            É só um teste: nada muda no atendimento de verdade.
           </p>
         </div>
       </header>

@@ -113,16 +113,16 @@ export function validateTeamSlug(
 ): { valid: true; slug: string } | { valid: false; slug: string; error: string } {
   const slug = raw.trim().toLowerCase();
   if (!slug || slug.length < 3) {
-    return { valid: false, slug, error: 'O subdomínio deve ter pelo menos 3 caracteres.' };
+    return { valid: false, slug, error: 'Escolha um endereço com 3 letras ou mais.' };
   }
   if (slug.length > 40) {
-    return { valid: false, slug, error: 'O subdomínio pode ter no máximo 40 caracteres.' };
+    return { valid: false, slug, error: 'Escolha um endereço com até 40 letras.' };
   }
   if (slug.includes('.')) {
-    return { valid: false, slug, error: 'O subdomínio não pode conter pontos.' };
+    return { valid: false, slug, error: 'O endereço não pode ter pontos.' };
   }
   if (slug.includes('--')) {
-    return { valid: false, slug, error: 'O subdomínio não pode conter hífens consecutivos.' };
+    return { valid: false, slug, error: 'O endereço não pode ter dois hífens seguidos.' };
   }
   if (!TEAM_SLUG_PATTERN.test(slug)) {
     return {
@@ -135,7 +135,7 @@ export function validateTeamSlug(
     return {
       valid: false,
       slug,
-      error: 'Este endereço é reservado pela plataforma. Escolha outro.',
+      error: 'Este endereço não está disponível. Escolha outro.',
     };
   }
   return { valid: true, slug };

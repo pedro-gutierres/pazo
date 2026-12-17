@@ -41,6 +41,7 @@ const paidPro = {
 function actionsSpy() {
   const calls: Array<[string, ...unknown[]]> = [];
   const actions: BillingScreenActions = {
+    createBusiness: () => calls.push(['createBusiness']),
     setCycle: (cycle) => calls.push(['setCycle', cycle]),
     checkout: (tier) => calls.push(['checkout', tier]),
     updatePaymentMethod: () => calls.push(['updatePaymentMethod']),
@@ -58,9 +59,35 @@ const state = (patch: Partial<BillingScreenState> = {}): BillingScreenState => (
   cycle: 'yearly',
   data: null,
   canManage: true,
+  needsBusiness: false,
   failed: false,
   openingPortal: false,
   ...patch,
+});
+
+test('Plano sem negócio mostra os planos e leva à criação, sem inventar um plano atual', () => {
+  const dom = preactDom();
+  const spy = actionsSpy();
+  try {
+    render(
+      h(BillingScreen, {
+        state: state({ needsBusiness: true, canManage: false }),
+        actions: spy.actions,
+      }),
+      dom.container,
+    );
+    const notice = dom.document.getElementById('billingNeedsBusiness')!;
+    assert.match(notice.textContent!, /crie um negócio primeiro/);
+    assert.equal(dom.document.getElementById('billingCurrentPlan'), null);
+    assert.equal(
+      dom.document.querySelector<HTMLButtonElement>('#checkout-pro button')!.disabled,
+      true,
+    );
+    notice.querySelector('button')!.click();
+    assert.deepEqual(spy.calls, [['createBusiness']]);
+  } finally {
+    dom.cleanup();
+  }
 });
 
 test('Plano antes da carga mostra os planos com as ações desabilitadas', () => {

@@ -8,6 +8,9 @@ const optionalText = v.optional(v.string());
 export const loginBody = v.object({ email: optionalText, password: optionalText });
 export type LoginInput = v.InferOutput<typeof loginBody>;
 
+/** Vai junto do erro `TEAM_ONLY_ACCOUNT`: por onde a pessoa entra. */
+export type TeamEntry = { name: string; url: string };
+
 export const authEmailBody = v.object({ email: optionalText });
 export type AuthEmailInput = v.InferOutput<typeof authEmailBody>;
 

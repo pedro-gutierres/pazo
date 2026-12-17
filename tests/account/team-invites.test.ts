@@ -307,7 +307,21 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     env,
   );
   assert.equal(mainLoginBlocked.status, 403);
-  assert.equal(((await mainLoginBlocked.json()) as any).code, 'TEAM_ONLY_ACCOUNT');
+  const blocked = (await mainLoginBlocked.json()) as any;
+  assert.equal(blocked.code, 'TEAM_ONLY_ACCOUNT');
+  assert.ok(blocked.teams.some((team: any) => team.url === 'https://grupo-alpha.pazo.dev/login'));
+
+  // Com a senha errada, nada revela que a conta é de equipe nem o endereço dela.
+  const wrongPassword = await worker.fetch(
+    new Request('https://pazo.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'marina@equipe.com', password: 'senha-errada-1' }),
+    }),
+    env,
+  );
+  assert.equal(wrongPassword.status, 401);
+  assert.doesNotMatch(await wrongPassword.text(), /grupo-alpha|TEAM_ONLY|equipe/i);
 
   // Atendente hitting /:userSlug/negocios on team portal is redirected straight to /conversas
   const dashRedirect = await worker.fetch(
@@ -700,4 +714,53 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     ownerAWsAfter.workspaces.some((w: any) => w.id === wsA1.id && w.team_structure === 'team'),
     true,
   );
+});
+
+test('O primeiro convite cria a equipe e desvia de endereço ocupado, vazio ou reservado', async (t) => {
+  const db = testDb(t);
+  const env = teamEnv(db);
+  const invite = async (
+    email: string,
+    business: string,
+    scope: object = { all_workspaces: true },
+  ) => {
+    const owner = await registerOwner(env, email);
+    await createWorkspace(env, owner.cookie, business);
+    const send = (guest: string) =>
+      worker.fetch(
+        new Request('https://pazo.dev/api/team/invites', {
+          method: 'POST',
+          headers: {
+            'X-Requested-With': 'Pazo',
+            'content-type': 'application/json',
+            cookie: owner.cookie,
+          },
+          body: JSON.stringify({ name: 'Rafa', email: guest, role: 'member', ...scope }),
+        }),
+        env,
+      );
+    return { send };
+  };
+  const host = async (response: Response) => {
+    assert.equal(response.status, 201);
+    return new URL(((await response.json()) as { inviteUrl: string }).inviteUrl).hostname;
+  };
+  const teams = () => db.sqlite.prepare('SELECT count(*) AS n FROM account_teams').get()?.n;
+
+  const refused = await invite('sem-escopo@pazo.dev', 'Ateliê Sol', { all_workspaces: false });
+  assert.equal((await refused.send('a@pazo.dev')).status, 400);
+  assert.equal(teams(), 0, 'convite recusado não cria equipe');
+
+  const first = await invite('um@pazo.dev', 'Studio Bela');
+  const [a, b] = await Promise.all([first.send('b@pazo.dev'), first.send('c@pazo.dev')]);
+  assert.equal(await host(a), 'studio-bela.pazo.dev');
+  assert.equal(await host(b), 'studio-bela.pazo.dev', 'dois convites juntos usam a mesma equipe');
+  assert.equal(teams(), 1);
+
+  const second = await invite('dois@pazo.dev', 'Studio Bela');
+  assert.equal(await host(await second.send('b@pazo.dev')), 'studio-bela-equipe.pazo.dev');
+  const reserved = await invite('tres@pazo.dev', 'Suporte');
+  assert.equal(await host(await reserved.send('b@pazo.dev')), 'suporte-equipe.pazo.dev');
+  const symbols = await invite('quatro@pazo.dev', '★★★');
+  assert.match(await host(await symbols.send('b@pazo.dev')), /^equipe-[0-9a-f]{8}\.pazo\.dev$/);
 });

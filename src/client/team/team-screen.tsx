@@ -19,6 +19,8 @@ type Props = {
   url: string;
   invite?: { url: string; message: string };
   preselectedWorkspaceId?: string;
+  /** Negócio de onde a pessoa veio, para voltar a ele e à Equipe dele. */
+  origin?: { name: string; href: string; teamHref: string };
   workspaces: Workspace[];
   members: TeamPerson[];
   invites: TeamPerson[];
@@ -51,7 +53,7 @@ function AccessFields({
     <>
       <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
         <legend class="float-left mb-3 w-full text-sm font-semibold">
-          {edit ? 'Papel' : 'Papel na equipe *'}
+          O que a pessoa faz{edit ? '' : ' *'}
         </legend>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {(['member', 'admin'] as const).map((role) => (
@@ -68,12 +70,8 @@ function AccessFields({
                 <strong class="block">{role === 'member' ? 'Atendente' : 'Gestor'}</strong>
                 <span class={pz.hint}>
                   {role === 'member'
-                    ? edit
-                      ? 'Conversas, Funil e Agenda'
-                      : 'Acessa apenas Conversas, Funil e Agenda dos negócios liberados.'
-                    : edit
-                      ? 'Gestão dos negócios liberados'
-                      : 'Configura e opera os negócios liberados. Sem Acessos nem Plano.'}
+                    ? 'Trabalha em Conversas, no Funil e na Agenda.'
+                    : 'Cuida dos negócios liberados. Não convida pessoas nem vê a cobrança.'}
                 </span>
               </span>
             </label>
@@ -92,9 +90,7 @@ function AccessFields({
             class={pz.checkbox}
             onChange={(e) => onChange({ ...access, all_workspaces: e.currentTarget.checked })}
           />
-          {edit
-            ? 'Todos os negócios (inclui futuros)'
-            : 'Todos os negócios (inclui novos negócios criados no futuro)'}
+          Todos os negócios, inclusive os que você criar depois
         </label>
         <div
           id={prefix + 'WorkspacesList'}
@@ -107,11 +103,6 @@ function AccessFields({
             onChange={(workspace_ids) => onChange({ ...access, workspace_ids })}
           />
         </div>
-        {access.all_workspaces && (
-          <p class="m-0 rounded-lg border border-pz-line bg-pz-soft px-3 py-2 text-[13px] text-pz-ink">
-            Este acesso libera todos os negócios da conta, inclusive novos negócios criados depois.
-          </p>
-        )}
         {(() => {
           const selectedWorkspaces = access.all_workspaces
             ? workspaces
@@ -156,7 +147,7 @@ function Directory({
       class={cx('flex flex-col gap-3', !members && !people.length && 'hidden')}
     >
       <h3 class="m-0 flex items-center gap-2 border-b border-pz-line pb-3 text-base font-semibold">
-        {members ? 'Membros da equipe' : 'Convites pendentes'}
+        {members ? 'Pessoas com acesso' : 'Convites pendentes'}
         <span id={prefix + 'Count'} class="rounded bg-pz-soft px-2 text-xs text-pz-muted">
           {people.length}
         </span>
@@ -165,13 +156,11 @@ function Directory({
         <table class="w-full border-collapse text-left text-[13px]">
           <thead class="border-b border-pz-line bg-pz-soft text-[12px] text-pz-muted">
             <tr>
-              {[members ? 'Membro' : 'Convidado', 'Papel', 'Negócios liberados', 'Ações'].map(
-                (label) => (
-                  <th key={label} class="px-4 py-2.5 font-medium last:text-right">
-                    {label}
-                  </th>
-                ),
-              )}
+              {['Pessoa', 'O que faz', 'Negócios liberados', 'Ações'].map((label) => (
+                <th key={label} class="px-4 py-2.5 font-medium last:text-right">
+                  {label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody id={prefix + 'TableBody'} class="divide-y divide-pz-line">
@@ -219,7 +208,7 @@ function EditMember({
         <div class={pz.dialogHead}>
           <div>
             <h3 id="teamEditMemberTitle" class={pz.dialogTitle}>
-              Editar acesso do membro
+              Editar acesso
             </h3>
             <p id="teamEditMemberSubtitle" class={pz.hint}>
               {member.name} · {member.email}
@@ -285,126 +274,30 @@ export function TeamScreen(p: Props) {
   };
   return (
     <>
-      <section id="teamPortalCard" class={cx(pz.panel, 'flex flex-col gap-5 p-5')}>
-        <div class="border-b border-pz-line pb-3">
-          <h3 class={pz.dialogTitle}>Portal da equipe</h3>
-          <p class={pz.hint}>
-            Defina o nome da equipe e o endereço exclusivo onde seus atendentes e gestores farão
-            login.
-          </p>
-        </div>
-        <form
-          id="teamPortalForm"
-          class="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            p.onPortal();
-          }}
+      {p.origin && (
+        <a
+          id="teamBackToBusiness"
+          href={p.origin.href}
+          class="self-start text-sm font-medium text-pz-muted no-underline hover:text-pz-ink"
         >
-          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <InputField
-              label="Nome da equipe *"
-              id="teamNameInput"
-              required
-              minLength={2}
-              maxLength={80}
-              placeholder="Ex: Equipe Viva"
-              value={p.name}
-              onInput={(e) => p.onName(e.currentTarget.value)}
-            />
-            <div class={pz.field}>
-              <label for="teamSlugInput">Endereço do portal *</label>
-              <div class="flex items-center overflow-hidden rounded-lg border border-pz-control">
-                <input
-                  id="teamSlugInput"
-                  required
-                  minLength={3}
-                  maxLength={40}
-                  pattern="[a-z0-9-]+"
-                  placeholder="equipe-viva"
-                  autoComplete="off"
-                  spellcheck={false}
-                  class={pz.control}
-                  value={p.slug}
-                  onInput={(e) => p.onSlug(e.currentTarget.value)}
-                />
-                <span id="teamDomainSuffix" class="px-3 text-sm text-pz-muted">
-                  {p.suffix}
-                </span>
-              </div>
-              <p
-                id="teamSlugStatus"
-                role="status"
-                aria-live="polite"
-                class={cx(
-                  'm-0 text-[13px]',
-                  p.tone === 'ok'
-                    ? 'text-pz-success'
-                    : p.tone === 'error'
-                      ? 'text-pz-danger'
-                      : 'text-pz-muted',
-                )}
-              >
-                {p.status}
-              </p>
-            </div>
-          </div>
-          <div>
-            <Button id="btnSaveTeamPortal" type="submit" disabled={p.busy.portal} variant="primary">
-              <span id="btnSaveTeamPortalText">
-                {p.active ? 'Salvar alterações' : 'Criar portal da equipe'}
-              </span>
-            </Button>
-          </div>
-        </form>
-        <div
-          id="teamPortalLinkBar"
-          class={cx(
-            'flex flex-wrap items-center gap-3 rounded-lg bg-pz-soft p-3.5',
-            !p.active && 'hidden',
-          )}
-        >
-          <div class="min-w-0 flex-1">
-            <p class={pz.hint}>Endereço de acesso da equipe</p>
-            <p id="teamPortalUrlText" class="m-0 truncate font-semibold">
-              {p.url}
-            </p>
-          </div>
-          <Button
-            id="btnCopyTeamPortalUrl"
-            onClick={() => p.onCopy(p.url, 'Link do portal copiado!')}
-          >
-            Copiar link
-          </Button>
-          <a
-            id="teamPortalOpenLink"
-            href={p.url || '#'}
-            target="_blank"
-            rel="noopener noreferrer"
-            class={pz.secondary}
-          >
-            Abrir
-          </a>
-        </div>
-      </section>
+          <span aria-hidden="true">←</span> Voltar para {p.origin.name}
+        </a>
+      )}
       <section id="teamInviteCard" class={cx(pz.panel, 'flex flex-col gap-5 p-5')}>
         <div class="border-b border-pz-line pb-3">
-          <h3 class={pz.dialogTitle}>Convidar membro</h3>
+          <h3 class={pz.dialogTitle}>Convidar para usar o Pazo</h3>
           <p class={pz.hint}>
-            Enviaremos um link de convite por e-mail para o convidado criar sua senha e acessar
-            apenas o que você liberar.
+            A pessoa recebe o convite por e-mail e vê só os negócios que você liberar.
           </p>
         </div>
-        <div
-          id="teamInviteLockNotice"
-          class={cx('rounded-lg bg-pz-soft p-3.5 text-sm', p.active && 'hidden')}
-        >
-          Configure e salve o <strong>Portal da equipe</strong> acima para começar a enviar
-          convites.
-        </div>
+        {!p.workspaces.length && (
+          <p id="teamInviteLockNotice" class="m-0 rounded-lg bg-pz-soft p-3.5 text-sm">
+            Crie um negócio primeiro. Depois, convide quem vai cuidar dele com você.
+          </p>
+        )}
         <form
           id="teamInviteForm"
-          class={cx('flex flex-col gap-5', !p.active && 'hidden')}
+          class={cx('flex flex-col gap-5', !p.workspaces.length && 'hidden')}
           onSubmit={(e) => {
             e.preventDefault();
             void submitInvite();
@@ -470,10 +363,124 @@ export function TeamScreen(p: Props) {
           </p>
         </div>
       </section>
+      <section id="teamGuidance" class="flex flex-col gap-1 px-1 text-[13px] text-pz-muted">
+        <p class="m-0">
+          Vai entregar para um cliente? Peça que ele crie a conta e convide você. Assim, a cobrança
+          fica com ele.
+        </p>
+        <p class="m-0">
+          Horários e serviços de quem atende ficam na{' '}
+          {p.origin ? (
+            <a href={p.origin.teamHref} class="text-pz-ink underline underline-offset-4">
+              Equipe de {p.origin.name}
+            </a>
+          ) : (
+            'Equipe, dentro de cada negócio'
+          )}
+          .
+        </p>
+      </section>
       <section id="teamDirectoryCard" class={cx(pz.panel, 'flex flex-col gap-6 p-5')}>
         <Directory kind="member" people={p.members} onAction={p.onAction} />
         <Directory kind="invite" people={p.invites} onAction={p.onAction} />
       </section>
+      {p.active && (
+        <section id="teamPortalCard" class={cx(pz.panel, 'flex flex-col gap-5 p-5')}>
+          <div class="border-b border-pz-line pb-3">
+            <h3 class={pz.dialogTitle}>Endereço de entrada da equipe</h3>
+            <p class={pz.hint}>Quem você convida entra no Pazo por aqui.</p>
+          </div>
+          <form
+            id="teamPortalForm"
+            class="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              p.onPortal();
+            }}
+          >
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <InputField
+                label="Nome da equipe *"
+                id="teamNameInput"
+                required
+                minLength={2}
+                maxLength={80}
+                placeholder="Ex: Equipe Viva"
+                value={p.name}
+                onInput={(e) => p.onName(e.currentTarget.value)}
+              />
+              <div class={pz.field}>
+                <label for="teamSlugInput">Endereço *</label>
+                <div class="flex items-center overflow-hidden rounded-lg border border-pz-control">
+                  <input
+                    id="teamSlugInput"
+                    required
+                    minLength={3}
+                    maxLength={40}
+                    pattern="[a-z0-9-]+"
+                    placeholder="equipe-viva"
+                    autoComplete="off"
+                    spellcheck={false}
+                    class={pz.control}
+                    value={p.slug}
+                    onInput={(e) => p.onSlug(e.currentTarget.value)}
+                  />
+                  <span id="teamDomainSuffix" class="px-3 text-sm text-pz-muted">
+                    {p.suffix}
+                  </span>
+                </div>
+                <p
+                  id="teamSlugStatus"
+                  role="status"
+                  aria-live="polite"
+                  class={cx(
+                    'm-0 text-[13px]',
+                    p.tone === 'ok'
+                      ? 'text-pz-success'
+                      : p.tone === 'error'
+                        ? 'text-pz-danger'
+                        : 'text-pz-muted',
+                  )}
+                >
+                  {p.status}
+                </p>
+              </div>
+            </div>
+            <div>
+              <Button
+                id="btnSaveTeamPortal"
+                type="submit"
+                disabled={p.busy.portal}
+                variant="primary"
+              >
+                Salvar
+              </Button>
+            </div>
+          </form>
+          <div
+            id="teamPortalLinkBar"
+            class="flex flex-wrap items-center gap-3 rounded-lg bg-pz-soft p-3.5"
+          >
+            <div class="min-w-0 flex-1">
+              <p id="teamPortalUrlText" class="m-0 truncate font-semibold">
+                {p.url}
+              </p>
+            </div>
+            <Button id="btnCopyTeamPortalUrl" onClick={() => p.onCopy(p.url, 'Endereço copiado!')}>
+              Copiar link
+            </Button>
+            <a
+              id="teamPortalOpenLink"
+              href={p.url || '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              class={pz.secondary}
+            >
+              Abrir
+            </a>
+          </div>
+        </section>
+      )}
       {p.editing && (
         <EditMember
           key={p.editing.id}

@@ -7,7 +7,7 @@ como testar sem dinheiro de verdade.
 
 - **Uma aplicação só, a do Pazo.** Ela não recebe dinheiro: é a "porta" pela qual cada negócio
   autoriza o Pazo a cobrar em nome dele.
-- **Cada negócio conecta a própria conta** em Conexões (login do Mercado Pago, OAuth com PKCE).
+- **Cada negócio conecta a própria conta** em Configurações → Recebimentos (login do Mercado Pago, OAuth com PKCE).
   O Pazo guarda o acesso dessa conta criptografado e renova sozinho. O dinheiro cai direto na
   conta do negócio; o Pazo não cobra taxa por venda.
 - **Cobrança:** com o token do negócio, o Pazo cria uma order na API de Orders:

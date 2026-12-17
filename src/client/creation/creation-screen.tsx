@@ -20,7 +20,6 @@ export type CreationScreenActions = {
   close: () => void;
   back: () => void;
   changeNiche: () => void;
-  togglePreparingForClient: () => void;
   chooseNiche: (id: ReadyNicheId) => void;
   answer: (value: NicheAnswerValue) => void;
   changeText: (field: 'name' | 'answer', value: string) => void;
@@ -144,31 +143,6 @@ function Step({ state, actions }: CreationScreenProps) {
               </button>
             ))}
           </div>
-          {state.mode === 'create' && (
-            <div class="flex flex-col items-start gap-2 pt-1">
-              <button
-                id="btnPreparingForClient"
-                type="button"
-                aria-expanded={state.preparingForClient}
-                class="border-0 bg-transparent p-0 text-[13px] font-medium text-pz-muted underline underline-offset-4 hover:text-pz-ink"
-                onClick={actions.togglePreparingForClient}
-              >
-                Estou preparando para um cliente
-              </button>
-              {state.preparingForClient && (
-                <div
-                  id="preparingForClientNotice"
-                  class="rounded-xl border border-pz-line bg-pz-panel p-3.5 text-[13px] leading-relaxed text-pz-muted"
-                >
-                  <p class="m-0">
-                    Criar por aqui usa o plano e a cobrança da sua conta atual. Se o seu cliente
-                    precisa ser o titular da conta e da cobrança, crie o negócio na conta dele e
-                    peça acesso pela equipe.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
         </>
       )}
 

@@ -98,14 +98,16 @@ async function journeyStep(
       );
       const delivery = !attendance.accepts_delivery || zones.some((zone) => zone.active);
       const payment = Boolean(attendance.pix_key.trim()) || attendance.accepts_pay_on_delivery;
-      return { id, done: delivery && payment, tab: 'atendimento' };
+      return delivery && !payment
+        ? { id, done: false, ...PIX_FIELD }
+        : { id, done: delivery && payment, tab: 'atendimento' };
     }
     case 'deposit_pix': {
       const { attendance } = await quotesOperations.getAttendanceState(db, tenant.id);
       return {
         id,
         done: Boolean(attendance.pix_key.trim()),
-        tab: 'atendimento',
+        ...PIX_FIELD,
         optional: true,
       };
     }
@@ -123,6 +125,9 @@ async function journeyStep(
     }
   }
 }
+
+/** Onde a chave Pix é preenchida: Configurações → Recebimentos. */
+const PIX_FIELD = { tab: 'workspace-settings', field: 'receiptsPixKey' } as const;
 
 function pendingTab(presetId: PresetId): string {
   const vertical = BUSINESS_PRESETS[presetId].vertical;
@@ -191,7 +196,7 @@ export async function loadWorkspaceHome(
   add('channel_down', facts.whatsapp_down, 'conexoes/whatsapp');
   add('channel_down', facts.instagram_down, 'conexoes/instagram');
   add('stalled_quotes', quotes?.stalled, 'orcamentos');
-  add('online_payments', manualPix, 'conexoes');
+  add('online_payments', manualPix, 'workspace-settings');
 
   const values: Record<HomeNumberId, number> = {
     appointments_today: metrics.appointments,

@@ -22,8 +22,6 @@ export interface CreationState {
   niche: ReadyNicheId | null;
   answers: NicheAnswers;
   name: string;
-  /** Preferência local: abre a nota discreta de titularidade e cobrança para agências. */
-  preparingForClient: boolean;
   /** UUID de idempotência da submissão atual; preservado em nova tentativa de rede. */
   requestId: string;
   /** Posição em `creationSteps`. */
@@ -45,7 +43,6 @@ export function closedCreation(): CreationState {
     niche: null,
     answers: {},
     name: '',
-    preparingForClient: false,
     requestId: newCreationRequestId(),
     step: 0,
     pending: false,

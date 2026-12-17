@@ -17,11 +17,14 @@ export interface BillingScreenState {
   cycle: Cycle;
   data: BillingSummary | null;
   canManage: boolean;
+  /** A conta ainda não tem negócio: dá para ver os planos, não para escolher. */
+  needsBusiness: boolean;
   failed: boolean;
   openingPortal: boolean;
 }
 
 export interface BillingScreenActions {
+  createBusiness: () => void;
   setCycle: (cycle: Cycle) => void;
   checkout: (tier: string, opener: HTMLButtonElement) => void;
   updatePaymentMethod: (opener: HTMLButtonElement) => void;
@@ -59,19 +62,22 @@ export function nextCharge(data: BillingSummary): { label: string; details: stri
   if (data.canceling_change)
     return {
       label: 'Renovação desativada',
-      details: 'A Stripe está confirmando o cancelamento da troca para o ' + nextPlan + '.',
+      details: 'Estamos cancelando a troca para o ' + nextPlan + '. Pode levar alguns minutos.',
     };
   if (data.pending?.status === 'undoing')
-    return { label: 'Desfazendo troca', details: 'Aguardando a confirmação da Stripe.' };
+    return {
+      label: 'Desfazendo troca',
+      details: 'Estamos confirmando a mudança. Pode levar alguns minutos.',
+    };
   if (data.pending?.status === 'prepared')
     return {
       label: 'Troca em confirmação',
-      details: 'Aguardando a confirmação da troca para o ' + nextPlan + '.',
+      details: 'Estamos confirmando a troca para o ' + nextPlan + '. Pode levar alguns minutos.',
     };
   if (data.usage?.grace_until || data.status === 'past_due')
     return {
       label: 'Pagamento pendente',
-      details: 'Atualize seu cartão ou confira a cobrança na Stripe.',
+      details: 'Atualize seu cartão ou veja a cobrança em aberto.',
     };
   if (data.plan !== 'free' && data.renewal_canceled)
     return {
@@ -96,7 +102,10 @@ export function nextCharge(data: BillingSummary): { label: string; details: stri
       details: planDate(data.next_charge_at || data.ends_at),
     };
   if (data.plan !== 'free' && data.has_subscription)
-    return { label: 'Renovação em confirmação', details: 'Aguardando a atualização da Stripe.' };
+    return {
+      label: 'Renovação em confirmação',
+      details: 'Estamos confirmando a renovação. Pode levar alguns minutos.',
+    };
   return { label: '', details: '' };
 }
 
@@ -105,9 +114,7 @@ function availability(state: BillingScreenState) {
   const data = state.data;
   if (!data) return '';
   if (!data.enabled) return 'Pagamento temporariamente indisponível.';
-  return data.environment === 'sandbox'
-    ? 'Ambiente de testes da Stripe. Nenhuma cobrança real.'
-    : '';
+  return data.environment === 'sandbox' ? 'Modo de teste: nenhuma cobrança é real.' : '';
 }
 
 function CurrentPlan({
@@ -180,7 +187,7 @@ function CurrentPlan({
           disabled={!data?.can_open_portal || state.openingPortal || state.failed}
           onClick={actions.openPortal}
         >
-          Gerenciar cobrança na Stripe
+          Ver faturas e pagamentos
         </button>
       </div>
     </section>
@@ -197,7 +204,7 @@ function describeOffer(offer: PlanOffer, cycle: Cycle) {
 
 function migrationDates(migration: OfferMigration) {
   if (migration.status === 'accepted')
-    return 'Aceite registrado. Renovação prevista para ' + planDate(migration.effective_at) + '.';
+    return 'Tudo certo. Renovação prevista para ' + planDate(migration.effective_at) + '.';
   if (migration.status === 'review') return 'A atualização está em análise.';
   return `Mudança prevista para ${planDate(migration.effective_at)}. Aceite até ${planDate(migration.accept_by)}. Sem aceite, o plano passa ao Free ao fim do período pago.`;
 }
@@ -261,12 +268,12 @@ function Quota({ data }: { data: BillingSummary }) {
     >
       <div class="flex flex-col gap-1">
         <h3 id="billingQuotaTitle" class="m-0 text-base font-semibold text-pz-ink">
-          Cotas de uso
+          Uso deste mês
         </h3>
         <p id="billingQuotaReset" class={label}>
           {usage.reset_at
-            ? 'Próxima reposição das cotas em ' + planDate(usage.reset_at)
-            : 'Reposição após confirmação do pagamento. Tolerância até ' +
+            ? 'Renova em ' + planDate(usage.reset_at)
+            : 'Renova quando o pagamento for confirmado. Você pode usar até ' +
               planDate(usage.grace_until ?? '') +
               '.'}
         </p>
@@ -424,7 +431,19 @@ export function BillingScreen({
   return (
     <>
       <h2 class="m-0 text-xl font-semibold text-pz-ink">Seu plano</h2>
-      <CurrentPlan state={state} actions={actions} />
+      {state.needsBusiness ? (
+        <section
+          id="billingNeedsBusiness"
+          class={`${pz.panel} flex flex-wrap items-center justify-between gap-3 p-5`}
+        >
+          <p class={value}>Para escolher um plano, crie um negócio primeiro.</p>
+          <button type="button" class={pz.primary} onClick={actions.createBusiness}>
+            Criar negócio
+          </button>
+        </section>
+      ) : (
+        <CurrentPlan state={state} actions={actions} />
+      )}
       {showUndo && (
         <section id="billingChangeActions">
           <button
@@ -439,7 +458,7 @@ export function BillingScreen({
       )}
       {data?.review && (
         <section id="billingReview" class={pz.notice} role="status">
-          Há uma alteração de cobrança em análise. Confira os detalhes na Stripe ou fale com o
+          Há uma alteração de cobrança em análise. Veja em faturas e pagamentos ou fale com o
           suporte.
         </section>
       )}
@@ -484,8 +503,8 @@ export function BillingScreen({
           {availability(state)}
         </p>
         <p class={pz.hint}>
-          O saldo expira na reposição. Ao trocar de plano, o uso já registrado no ciclo conta no
-          novo limite.
+          O que sobrar não passa para o mês seguinte. Se trocar de plano, o que já usou continua
+          contando.
         </p>
       </section>
       <BillingDialogs />

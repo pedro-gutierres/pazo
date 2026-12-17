@@ -58,12 +58,10 @@ test('Registro de verticais: todo tipo declarado em VERTICAL_IDS cumpre o contra
 
     // Instruções da IA respondem tanto para sozinho quanto para equipe
     const soloPrompt = def.buildPromptInstructions({
-      isTeam: false,
       vocabulary: def.vocabulary,
       attendanceConfig: {},
     });
     const teamPrompt = def.buildPromptInstructions({
-      isTeam: true,
       vocabulary: def.vocabulary,
       attendanceConfig: {},
     });

@@ -4,7 +4,7 @@ import { h, render } from 'preact';
 import { BusinessToolsSection } from '../../src/client/business/business-tools-section';
 import { preactDom } from '../helpers/preact-dom';
 
-test('Mais ferramentas liga/desliga ferramentas, não troca o tipo do negócio e expõe Zona de perigo', async () => {
+test('Mais ferramentas liga/desliga ferramentas, não troca o tipo do negócio e só mostra Arquivar a quem é dono', async () => {
   const dom = preactDom();
   try {
     const calls: unknown[][] = [];
@@ -32,11 +32,26 @@ test('Mais ferramentas liga/desliga ferramentas, não troca o tipo do negócio e
     dom.document.getElementById('btnDangerPauseAi')!.click();
     dom.document.getElementById('btnDangerConnections')!.click();
 
+    assert.equal(dom.document.getElementById('btnArchiveBusiness'), null);
+    render(
+      h(BusinessToolsSection, {
+        addons: ['crm'],
+        busy: false,
+        onToggleAddon: () => {},
+        onOpenAttendance: () => {},
+        onOpenConnections: () => {},
+        onArchive: () => calls.push(['archive']),
+      }),
+      dom.container,
+    );
+    dom.document.getElementById('btnArchiveBusiness')!.click();
+
     assert.deepEqual(calls, [
       ['addon', 'followup', true],
       ['addon', 'crm', false],
       ['attendance'],
       ['connections'],
+      ['archive'],
     ]);
   } finally {
     dom.cleanup();

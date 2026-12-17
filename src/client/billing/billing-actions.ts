@@ -90,11 +90,11 @@ export async function openBillingPortal() {
   try {
     const data = await callBilling(billingRoutes.openPortal, {
       body: {},
-      fallbackError: 'Não foi possível abrir o gerenciamento na Stripe.',
+      fallbackError: 'Não foi possível abrir suas faturas.',
     });
     window.location.assign(data.url);
   } catch (error: unknown) {
-    showToast(errorMessage(error, 'Não foi possível abrir o gerenciamento na Stripe.'), 'rose');
+    showToast(errorMessage(error, 'Não foi possível abrir suas faturas.'), 'rose');
   } finally {
     portal.opening = false;
     renderBilling();

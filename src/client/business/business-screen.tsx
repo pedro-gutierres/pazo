@@ -5,6 +5,7 @@ import type { BusinessScreenActions, BusinessScreenState } from './business-form
 import { BusinessNicheSections } from './business-niche-section';
 import { BusinessOperationSection } from './business-operation-section';
 import { BusinessProfileSection } from './business-profile-section';
+import { BusinessReceiptsSection } from './business-receipts-section';
 import { BusinessToolsSection } from './business-tools-section';
 
 export type { BusinessScreenActions, BusinessScreenState };
@@ -109,23 +110,7 @@ export function BusinessSettingsScreen({
         />
       )}
       <BusinessOperationSection state={state} actions={actions} />
-      {meta.presetId === 'link_sales' && draft.team !== 'team' && actions.onAddPerson && (
-        <PanelSection
-          title="Equipe"
-          help="Trabalha com mais alguém neste negócio? Adicione a primeira pessoa para liberar a aba Equipe."
-          data-business-card="add-person"
-        >
-          <div>
-            <Button
-              id="btnAddFirstPersonFromSettings"
-              type="button"
-              onClick={(event) => actions.onAddPerson?.(event.currentTarget)}
-            >
-              Adicionar pessoa
-            </Button>
-          </div>
-        </PanelSection>
-      )}
+      {state.receipts && <BusinessReceiptsSection {...state.receipts} />}
       {actions.onToggleAddon && (
         <BusinessToolsSection
           addons={state.meta.addons ?? []}
@@ -133,6 +118,7 @@ export function BusinessSettingsScreen({
           onToggleAddon={actions.onToggleAddon}
           onOpenAttendance={() => actions.onOpenAttendance?.()}
           onOpenConnections={() => actions.onOpenConnections?.()}
+          onArchive={actions.onArchive}
         />
       )}
       <SaveBar state={state} onReload={actions.onReload} />

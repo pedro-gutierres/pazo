@@ -9,6 +9,7 @@ import {
   type SelectOption,
 } from '../components';
 import type { GrowthAddonId } from '../../shared/vertical-contract';
+import type { BusinessReceiptsProps } from './business-receipts-section';
 import type { BusinessDraft, BusinessMeta } from './business-draft';
 
 export type BusinessScreenState = {
@@ -20,6 +21,8 @@ export type BusinessScreenState = {
   conflict?: boolean;
   toolsBusy?: boolean;
   error: string;
+  /** Pix e Mercado Pago, com gravação própria. */
+  receipts?: BusinessReceiptsProps;
 };
 
 export type BusinessScreenActions = {
@@ -29,7 +32,7 @@ export type BusinessScreenActions = {
   onToggleAddon?: (addon: GrowthAddonId, enabled: boolean) => void;
   onOpenAttendance?: () => void;
   onOpenConnections?: () => void;
-  onAddPerson?: (opener: HTMLElement) => void;
+  onArchive?: () => void;
 };
 
 export const choiceClass = cx(

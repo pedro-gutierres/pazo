@@ -37,7 +37,7 @@ export function TeamRows({ people, kind, onAction }: Rows) {
     return (
       <tr>
         <td colSpan={4} class="p-6 text-center text-[13px] text-pz-muted">
-          {kind === 'member' ? 'Nenhum membro ativo na equipe ainda.' : 'Nenhum convite pendente.'}
+          {kind === 'member' ? 'Só você tem acesso por enquanto.' : 'Nenhum convite pendente.'}
         </td>
       </tr>
     );
@@ -54,7 +54,7 @@ export function TeamRows({ people, kind, onAction }: Rows) {
           <td class="px-4 py-3">
             <div class="flex items-center gap-2 font-semibold text-pz-ink">
               <span>{person.name || '—'}</span>
-              {person.expired && <Badge tone="attention">Expirado</Badge>}
+              {person.expired && <Badge tone="attention">Venceu</Badge>}
             </div>
             <div class="text-[12px] text-pz-muted">{person.email}</div>
           </td>
@@ -80,7 +80,7 @@ export function TeamRows({ people, kind, onAction }: Rows) {
                 data-team-action={second}
                 {...data(person)}
               >
-                {kind === 'member' ? 'Revogar' : 'Cancelar'}
+                {kind === 'member' ? 'Remover' : 'Cancelar'}
               </button>
             </span>
           </td>
@@ -104,9 +104,7 @@ export function WorkspaceChecks({
 }) {
   if (!workspaces.length)
     return (
-      <p class="col-span-full m-0 text-[13px] text-pz-muted">
-        Nenhum negócio ativo cadastrado ainda.
-      </p>
+      <p class="col-span-full m-0 text-[13px] text-pz-muted">Nenhum negócio por aqui ainda.</p>
     );
   return (
     <>

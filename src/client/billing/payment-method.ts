@@ -44,7 +44,7 @@ export async function openPaymentMethodModal(opener?: HTMLElement | null) {
   paymentMethodDialog.value = {
     ...emptyPaymentMethod,
     open: true,
-    status: 'Preparando formulário seguro da Stripe...',
+    status: 'Abrindo o formulário do cartão…',
   };
   paymentMethodBusy = true;
 
@@ -71,7 +71,7 @@ export async function openPaymentMethodModal(opener?: HTMLElement | null) {
       canSubmit: true,
       status:
         data.environment === 'sandbox'
-          ? 'Ambiente de testes da Stripe. Informe um cartão de teste.'
+          ? 'Modo de teste: use um cartão de teste.'
           : 'Informe o novo cartão para futuras cobranças.',
     };
   } catch (error: unknown) {

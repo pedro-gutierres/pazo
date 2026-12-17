@@ -1,5 +1,6 @@
 import { publishedOffers } from '../billing';
 import {
+  ACCOUNT_PAGES,
   accountPath,
   connectionTab,
   tabForPage,
@@ -363,8 +364,10 @@ export async function resolveOverviewPage(
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
-  // Atendente no portal da equipe não acessa Visão geral: vai direto para Conversas do primeiro negócio
-  if (portal.kind === 'team' && auth.teamRole === 'member') {
+  // Atendente no endereço da equipe vai direto para Conversas do primeiro negócio; da Conta, só
+  // abre os próprios dados.
+  const ownData = url.pathname.split('/')[2] === ACCOUNT_PAGES.account;
+  if (portal.kind === 'team' && auth.teamRole === 'member' && !ownData) {
     const firstWs = await findFirstAccessibleWorkspaceSlugInTeam(
       env.DB,
       portal.team,

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import manifest from '../../public/asset-manifest.json';
 import { ADMIN_HTML } from '../../src/views/admin';
@@ -138,4 +140,32 @@ test('HTML público e painel referenciam somente arquivos de build presentes no 
       headers.includes(`/${directory}/*\n  Cache-Control: public, max-age=31536000, immutable`),
     );
   }
+});
+
+test('O painel pronto carrega inteiro no navegador, na ordem em que o build juntou os módulos', () => {
+  const runtime = fs.readdirSync(chunksDir).find((name) => name.startsWith('runtime-'))!;
+  const files = [
+    path.join('public', manifest['js/inbox/dashboard.js']),
+    path.join(chunksDir, runtime),
+  ].map((file) => pathToFileURL(path.resolve(file)).href);
+  // Processo separado: o painel liga relógios e guarda estado que não podem vazar para outros testes.
+  const script = `
+    import { Window } from 'happy-dom';
+    const window = new Window({ url: 'https://pazo.dev/ana/negocios' });
+    window.document.write(process.env.PANEL_HTML);
+    window.fetch = () => new Promise(() => {});
+    for (const key of Object.getOwnPropertyNames(window))
+      if (!(key in globalThis)) globalThis[key] = window[key];
+    Object.assign(globalThis, { window, document: window.document, location: window.location,
+      fetch: window.fetch, Event: window.Event, CustomEvent: window.CustomEvent });
+    for (const file of ${JSON.stringify(files)}) await import(file);
+    console.log('carregou');
+    process.exit(0);`;
+  const html = INBOX_HTML.replace(/<script\b[^>]*\bsrc=[^>]*><\/script>/g, '');
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    env: { ...process.env, PANEL_HTML: html },
+    timeout: 20_000,
+  });
+  assert.match(run.stdout, /carregou/, run.stderr);
 });

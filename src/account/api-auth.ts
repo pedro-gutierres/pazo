@@ -24,7 +24,7 @@ export async function authenticateAccount(
 ): Promise<AuthenticatedAccount> {
   const portal = portalArg ?? (await resolvePortalHost(new URL(request.url), env.DB, env));
   if (portal.kind === 'unknown_subdomain') {
-    throw new AppError(404, 'TEAM_NOT_FOUND', 'Portal de equipe não encontrado.');
+    throw new AppError(404, 'TEAM_NOT_FOUND', 'Este endereço não é de nenhuma equipe.');
   }
 
   const session = await getSessionFromRequest(request, env.AUTH_SECRET);
@@ -38,11 +38,7 @@ export async function authenticateAccount(
       throw new AppError(401, undefined, 'Sessão inválida para este endereço.');
     }
     if (user.account_kind === 'team_only' && !isSuperAdminAuthorized(user.email, user.role, env)) {
-      throw new AppError(
-        403,
-        'TEAM_ONLY_ACCOUNT',
-        'Esta conta pertence a uma equipe. Acesse pelo endereço exclusivo da sua equipe.',
-      );
+      throw new AppError(403, 'TEAM_ONLY_ACCOUNT', 'Você entra pelo endereço da sua equipe.');
     }
     return { session, user, portal, teamRole: null };
   }
@@ -53,11 +49,7 @@ export async function authenticateAccount(
 
   const teamRole = await resolveUserTeamRole(env.DB, portal.team, user.id);
   if (!teamRole) {
-    throw new AppError(
-      401,
-      'TEAM_ACCESS_REVOKED',
-      'Seu acesso a esta equipe foi revogado ou não está ativo.',
-    );
+    throw new AppError(401, 'TEAM_ACCESS_REVOKED', 'Seu acesso a esta equipe não está mais ativo.');
   }
 
   return { session, user, portal, teamRole };

@@ -69,13 +69,13 @@ export function ProfessionalsScreen({
             Quem atende por aqui?
           </h2>
           <p class="m-0 text-[13px] text-pz-muted">
-            Pessoas, papéis e horários disponíveis para a IA encaminhar ou agendar.
+            Quem faz o serviço, com os horários de cada um.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           {state.showAccountTeamLink && actions.onOpenAccountTeam && (
             <Button id="btnPeopleAccountTeam" onClick={actions.onOpenAccountTeam}>
-              Acessos da conta
+              Convidar para usar o Pazo
             </Button>
           )}
           <button

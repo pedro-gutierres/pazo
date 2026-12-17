@@ -7,7 +7,9 @@ import {
   type OrderOption,
   type OrderOptionGroup,
   type OrdersAttendanceConfig,
+  type OrdersAttendanceInput,
 } from '../../shared/orders-contract';
+import type { PixReceipt } from '../../shared/pix-contract';
 
 // Persistência SQL/D1 de configuração, bairros de entrega e grupos de opções de Pedidos (`orders`).
 
@@ -98,16 +100,16 @@ export async function getOrdersAttendance(
 export async function upsertOrdersAttendance(
   db: D1Database,
   tenantId: string,
-  input: OrdersAttendanceConfig,
+  input: OrdersAttendanceInput,
 ): Promise<OrdersAttendanceConfig> {
   await db
     .prepare(
       `INSERT INTO orders_attendance (
          tenant_id,accepts_delivery,accepts_pickup,min_order_cents,prep_time_minutes,order_hours,
-         accepts_cash_change,accepts_pay_on_delivery,pix_key,pix_recipient_name,
+         accepts_cash_change,accepts_pay_on_delivery,
          max_concurrent_orders,suggest_upsell,pre_order_enabled,pre_order_min_hours,
          pre_order_deposit_percent,allow_catalog_actions,updated_at
-       ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
        ON CONFLICT(tenant_id) DO UPDATE SET
          accepts_delivery=excluded.accepts_delivery,
          accepts_pickup=excluded.accepts_pickup,
@@ -116,8 +118,6 @@ export async function upsertOrdersAttendance(
          order_hours=excluded.order_hours,
          accepts_cash_change=excluded.accepts_cash_change,
          accepts_pay_on_delivery=excluded.accepts_pay_on_delivery,
-         pix_key=excluded.pix_key,
-         pix_recipient_name=excluded.pix_recipient_name,
          max_concurrent_orders=excluded.max_concurrent_orders,
          suggest_upsell=excluded.suggest_upsell,
          pre_order_enabled=excluded.pre_order_enabled,
@@ -135,8 +135,6 @@ export async function upsertOrdersAttendance(
       input.order_hours.trim() || null,
       input.accepts_cash_change ? 1 : 0,
       input.accepts_pay_on_delivery ? 1 : 0,
-      input.pix_key.trim() || null,
-      input.pix_recipient_name.trim() || null,
       input.max_concurrent_orders,
       input.suggest_upsell ? 1 : 0,
       input.pre_order_enabled ? 1 : 0,
@@ -463,4 +461,21 @@ export async function deleteOptionGroup(
     .bind(tenantId, groupId)
     .run();
   return Boolean(result.meta.changes);
+}
+
+/** Grava só o Pix; os outros ajustes de Pedidos ficam como estão. */
+export async function saveOrdersPix(
+  db: D1Database,
+  tenantId: string,
+  nicheTemplate: string | null | undefined,
+  pix: PixReceipt,
+): Promise<OrdersAttendanceConfig> {
+  await db.batch([
+    seedOrdersAttendanceStatement(db, tenantId, nicheTemplate),
+    db
+      .prepare(`UPDATE orders_attendance SET pix_key=?2,pix_recipient_name=?3,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE tenant_id=?1`)
+      .bind(tenantId, pix.pix_key || null, pix.pix_recipient_name || null),
+  ]);
+  return (await getOrdersAttendance(db, tenantId)).config;
 }

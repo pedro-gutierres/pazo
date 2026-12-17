@@ -54,7 +54,7 @@ import { settleChargeSubject } from './payments-settlement';
 import { getTenantById } from '../workspace/tenant-repo';
 import { ordersOperations, quotesOperations } from '../runtime/verticals-registry';
 
-/** Ajustes do cartão do Mercado Pago em Conexões: parcelas do checkout (Orçamentos e Agenda). */
+/** Ajustes do cartão do Mercado Pago em Configurações: parcelas do checkout (Orçamentos e Agenda). */
 export type MercadoPagoSettings = MercadoPagoSettingsInput;
 
 export const MP_DEFAULT_SETTINGS: MercadoPagoSettings = { max_installments: 1 };
@@ -510,7 +510,11 @@ export async function sendPaymentLink(
 ): Promise<{ url: string; sent: boolean }> {
   const connection = await connectedMercadoPago(env, tenantId);
   if (!connection)
-    throw new AppError(409, 'INTEGRATION_NOT_CONNECTED', 'Conecte o Mercado Pago em Conexões.');
+    throw new AppError(
+      409,
+      'INTEGRATION_NOT_CONNECTED',
+      'Conecte o Mercado Pago em Configurações.',
+    );
   const operations = input.subject_type === 'order' ? ordersOperations : quotesOperations;
   const subject = await operations.paymentSubject(env.DB, tenantId, input.subject_id);
   if (!subject)

@@ -11,6 +11,8 @@ import {
   type OverviewState,
 } from './overview-screen';
 import { dashboardContext } from '../core/context';
+import { showToast } from '../core/feedback';
+import { loadSidebarWorkspaces } from '../core/workspaces';
 import { openBusinessCreation } from '../creation/creation-flow';
 import { isTeamPortal, selectNavigationTab } from '../core/router';
 
@@ -51,6 +53,7 @@ const actions: OverviewActions = {
     update({ page: Math.max(1, page) });
     void loadOverviewView();
   },
+  onRestore: (slug) => void restoreBusiness(slug),
   onQuota: (slug) => {
     const row = state.overview?.workspaces.find((item) => item.slug === slug);
     if (!row?.owns) return;
@@ -100,6 +103,23 @@ export async function loadOverviewView(background = false) {
       update({ status: message(error), error: true });
   } finally {
     if (overviewRequest === controller) overviewRequest = null;
+  }
+}
+
+async function restoreBusiness(slug: string) {
+  if (state.restoring) return;
+  update({ restoring: slug, status: '', error: false });
+  try {
+    await callApi(overviewRoutes.restore, {
+      params: { slug },
+      fallbackError: 'Não deu para trazer de volta agora. Tente de novo.',
+    });
+    showToast('Negócio de volta. Conecte os canais para atender.', 'emerald');
+    await Promise.all([loadOverviewView(), loadSidebarWorkspaces()]);
+  } catch (error) {
+    showToast(message(error), 'rose');
+  } finally {
+    update({ restoring: null });
   }
 }
 
