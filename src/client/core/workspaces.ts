@@ -1,3 +1,4 @@
+import { batch } from '@preact/signals';
 import { workspacePath } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
 import { workspaceRoutes } from '../../account/workspace-contract';
@@ -5,7 +6,7 @@ import { callApi } from './api-client';
 import { confirmPendingEdits, hasPendingEdits } from './pending-edits';
 import { stopPolling } from './polling';
 import { reportError } from './report';
-import { availableWorkspaces, currentUser, sidebarWorkspaceOpen } from './state';
+import { availableWorkspaces, currentUser, sidebarWorkspaceOpen, workspaceLimit } from './state';
 import { syncWorkspaceGatingUI } from './workspace-permissions';
 
 // =========================================================================
@@ -32,7 +33,10 @@ export function isWorkspaceSelected() {
 export async function loadSidebarWorkspaces() {
   try {
     const data = await callApi(workspaceRoutes.list);
-    availableWorkspaces.value = data.workspaces;
+    batch(() => {
+      availableWorkspaces.value = data.workspaces;
+      workspaceLimit.value = data.workspaceLimit ?? null;
+    });
     if (data.userSlug && dashboardContext) {
       dashboardContext.userSlug = data.userSlug;
     }

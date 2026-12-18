@@ -38,7 +38,7 @@ test('Sem negócios, Meus negócios abre as perguntas de criação no endereço 
   }
 });
 
-test('Criação pelo nicho: passo a passo, envio único e aviso de limite com o Plano', async () => {
+test('Criação pelo nicho: tudo numa tela, envio único e aviso de limite com o Plano', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js']);
   try {
     const own = { id: 'one', slug: 'ws_own', is_owner: true };
@@ -59,40 +59,38 @@ test('Criação pelo nicho: passo a passo, envio único e aviso de limite com o 
           { status: 403 },
         );
       }
-      return window.Response.json({ workspaces: [own], userSlug: 'u_test' });
+      return window.Response.json({
+        workspaces: [own, { id: 'two', slug: 'ws_two', is_owner: true }],
+        userSlug: 'u_test',
+        workspaceLimit: 2,
+      });
     }) as any;
     const flow = panelModule(window, 'creation/creation-flow');
     const title = () => window.document.getElementById('businessCreationTitle')!.textContent;
     flow.openBusinessCreation();
     assert.equal(title(), 'Com o que você trabalha?');
     flow.chooseCreationNiche('salon');
-    assert.equal(title(), 'Que nome seus clientes conhecem?');
     flow.changeCreationName('Studio Bela');
-    // Nada vai ao servidor antes do último passo: o envio é único com requestId.
-    assert.equal(sent.length, 0);
-    await flow.continueBusinessCreation();
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0]!.url, '/api/workspaces');
-    assert.equal(sent[0]!.body.niche, 'salon');
-    assert.equal(sent[0]!.body.name, 'Studio Bela');
-    assert.equal('answers' in sent[0]!.body, false);
-    assert.match(sent[0]!.body.requestId, /^[0-9a-f-]{36}$/i);
-    assert.match(
-      window.document.getElementById('businessCreationError')!.textContent!,
-      /Free.*2 negócios ativos/,
-    );
-    const plan = window.document.querySelector('#businessCreationError a')!;
-    assert.equal(plan.getAttribute('href'), '/u_test/plano');
-    assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
-
-    // Voltar conserva o nome digitado e permite trocar o nicho.
-    flow.backBusinessCreation();
-    assert.equal(title(), 'Com o que você trabalha?');
+    // Trocar o nicho mantém o nome.
     flow.chooseCreationNiche('aesthetics');
     assert.equal(
       (window.document.getElementById('businessCreationName') as HTMLInputElement).value,
       'Studio Bela',
     );
+    // Nada vai ao servidor antes de criar: o envio é único com requestId.
+    assert.equal(sent.length, 0);
+    await flow.createBusiness();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.url, '/api/workspaces');
+    assert.equal(sent[0]!.body.niche, 'aesthetics');
+    assert.equal(sent[0]!.body.name, 'Studio Bela');
+    assert.equal('answers' in sent[0]!.body, false);
+    assert.match(sent[0]!.body.requestId, /^[0-9a-f-]{36}$/i);
+    // O último negócio do plano foi criado em outra aba: a tela passa a avisar do limite.
+    assert.equal(title(), 'Seu plano tem 2 negócios');
+    const plan = window.document.querySelector('#businessCreationLimit a')!;
+    assert.equal(plan.getAttribute('href'), '/u_test/plano');
+    assert.equal(window.document.querySelector<HTMLDialogElement>('#businessCreation')!.open, true);
   } finally {
     await window.happyDOM.close();
   }

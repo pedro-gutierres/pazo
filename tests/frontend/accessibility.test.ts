@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { h, render } from 'preact';
 import { CreationScreen } from '../../src/client/creation/creation-screen';
-import { closedCreation } from '../../src/client/creation/creation-steps';
+import { closedCreation } from '../../src/client/creation/creation-state';
 import { ChatComposer } from '../../src/client/chat/chat-composer';
 import { OverviewScreen } from '../../src/client/overview/overview-screen';
 import { preactDom } from '../helpers/preact-dom';
@@ -44,15 +44,13 @@ test('Criação e Meus negócios não usam tabindex positivo e todo botão tem n
     render(
       h(CreationScreen, {
         state: { ...closedCreation(), open: true },
+        limit: null,
         actions: {
           close: () => {},
-          back: () => {},
-          changeNiche: () => {},
           chooseNiche: () => {},
-          answer: () => {},
-          changeText: () => {},
+          changeName: () => {},
           openPlan: () => {},
-          next: () => {},
+          create: () => {},
         },
       }),
       container,

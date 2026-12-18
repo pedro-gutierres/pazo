@@ -101,6 +101,10 @@ test('Limite Free bloqueia duas criações concorrentes com requestIds distintos
   );
   const blocked = r1.status === 403 ? r1 : r2;
   assert.equal(((await blocked.json()) as { code?: string }).code, 'WORKSPACE_LIMIT_REACHED');
+
+  // A lista já diz o limite, para a tela avisar antes de perguntar qualquer coisa.
+  const listed = await fixture.owner.call('GET', '/api/workspaces');
+  assert.equal(((await listed.json()) as { workspaceLimit: number }).workspaceLimit, 2);
 });
 
 test('dentista nasce com saúde ligada', async (t) => {

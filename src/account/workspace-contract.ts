@@ -158,7 +158,12 @@ export const workspaceRoutes = {
   list: defineRoute({
     method: 'GET',
     path: '/api/workspaces',
-    response: responseOf<{ workspaces: WorkspaceSummary[]; userSlug?: string }>(),
+    response: responseOf<{
+      workspaces: WorkspaceSummary[];
+      userSlug?: string;
+      /** Negócios ativos que o plano permite; `null` sem limite ou na equipe de outra conta. */
+      workspaceLimit?: number | null;
+    }>(),
   }),
   details: defineRoute({
     method: 'GET',

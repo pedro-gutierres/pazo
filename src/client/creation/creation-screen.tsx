@@ -7,43 +7,46 @@ import {
 import { pz } from '../../shared/pz-classes';
 import { controlClass, cx } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
-import { canContinue, currentStep, type CreationState } from './creation-steps';
+import { canCreate, type CreationState } from './creation-state';
 
 export type CreationScreenActions = {
   close: () => void;
-  back: () => void;
-  changeNiche: () => void;
   chooseNiche: (id: ReadyNicheId) => void;
   changeName: (name: string) => void;
   openPlan: () => void;
-  /** Segue para o próximo passo; no último, cria o negócio e entra no Início. */
-  next: () => void;
+  /** Cria o negócio e entra no Início dele. */
+  create: () => void;
 };
 
-export type CreationScreenProps = { state: CreationState; actions: CreationScreenActions };
+/** Conta que já tem todos os negócios do plano. */
+export type CreationLimit = { workspaces: number; planUrl: string };
 
-const TITLES = {
-  niche: 'Com o que você trabalha?',
-  name: 'Que nome seus clientes conhecem?',
-} as const;
+export type CreationScreenProps = {
+  state: CreationState;
+  limit: CreationLimit | null;
+  actions: CreationScreenActions;
+};
 
-/** Criação curta do negócio em tela cheia: nicho e nome. */
-export function CreationScreen({ state, actions }: CreationScreenProps) {
+/** Criação do negócio em tela cheia: o nicho e, depois da escolha, o nome. */
+export function CreationScreen({ state, limit, actions }: CreationScreenProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (state.open && !dialog.open) dialog.showModal?.();
+    if (state.open && !dialog.open) {
+      dialog.showModal?.();
+      // Sem isto, o navegador destaca o botão de fechar.
+      dialog.focus();
+    }
     if (!state.open && dialog.open) dialog.close();
   }, [state.open]);
-
-  const showBack = state.step > 0;
 
   return (
     <dialog
       id="businessCreation"
       aria-labelledby="businessCreationTitle"
-      class="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-pz-bg p-0 text-pz-ink"
+      tabIndex={-1}
+      class="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-pz-bg p-0 text-pz-ink outline-none"
       ref={ref}
       onCancel={(event) => {
         event.preventDefault();
@@ -51,20 +54,7 @@ export function CreationScreen({ state, actions }: CreationScreenProps) {
       }}
     >
       <div class="pz-root flex h-full flex-col font-pz text-pz-ink">
-        <header class="flex items-center justify-between gap-3 px-5 py-4">
-          {showBack ? (
-            <button
-              type="button"
-              data-creation-back
-              class={pz.ghost}
-              disabled={state.pending}
-              onClick={actions.back}
-            >
-              ← Voltar
-            </button>
-          ) : (
-            <span />
-          )}
+        <header class="flex justify-end px-5 py-4">
           <button
             type="button"
             data-creation-close
@@ -77,9 +67,13 @@ export function CreationScreen({ state, actions }: CreationScreenProps) {
           </button>
         </header>
 
-        <main class="flex flex-1 items-start justify-center overflow-y-auto px-5 pb-10 pt-[8vh]">
-          <div class="flex w-full max-w-xl flex-col gap-6">
-            <Step state={state} actions={actions} />
+        <main class="flex flex-1 items-start justify-center overflow-y-auto px-5 pb-10 pt-[4vh] sm:pt-[8vh]">
+          <div class="w-full max-w-3xl">
+            {limit ? (
+              <PlanLimit limit={limit} onOpenPlan={actions.openPlan} />
+            ) : (
+              <CreationForm state={state} actions={actions} />
+            )}
           </div>
         </main>
       </div>
@@ -87,119 +81,116 @@ export function CreationScreen({ state, actions }: CreationScreenProps) {
   );
 }
 
-function Title({ children }: { children: string }) {
+const titleClass = 'm-0 text-2xl font-semibold leading-snug text-pz-ink';
+
+function PlanLimit({ limit, onOpenPlan }: { limit: CreationLimit; onOpenPlan: () => void }) {
+  const one = limit.workspaces === 1;
   return (
-    <h2 id="businessCreationTitle" class="m-0 text-2xl font-semibold leading-snug text-pz-ink">
-      {children}
-    </h2>
+    <div id="businessCreationLimit" class="flex flex-col items-start gap-3">
+      <h2 id="businessCreationTitle" class={titleClass}>
+        Seu plano tem {limit.workspaces} {one ? 'negócio' : 'negócios'}
+      </h2>
+      <p class="m-0 text-[15px] text-pz-muted">
+        Para criar outro, mude de plano ou arquive {one ? 'o que você tem' : 'um deles'}.
+      </p>
+      <a
+        href={limit.planUrl}
+        class={cx(pz.primary, 'mt-2 no-underline')}
+        onClick={(event) => {
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey) onOpenPlan();
+        }}
+      >
+        Ver planos
+      </a>
+    </div>
   );
 }
 
-function Step({ state, actions }: CreationScreenProps) {
-  const step = currentStep(state);
-  const pack = state.niche ? getReadyNichePack(state.niche) : null;
-
+function CreationForm({ state, actions }: Omit<CreationScreenProps, 'limit'>) {
   return (
     <form
       id="businessCreationForm"
-      class="flex flex-col gap-5"
+      class="flex flex-col gap-10"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canContinue(state)) actions.next();
+        actions.create();
       }}
     >
-      {step === 'niche' && (
-        <>
-          <Title>
-            {state.mode === 'rebuild' ? 'Conte de novo: com o que você trabalha?' : TITLES.niche}
-          </Title>
-          <div class="grid gap-3 sm:grid-cols-3">
-            {listReadyNichePacks().map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                data-creation-niche={item.id}
-                aria-pressed={state.niche === item.id}
-                disabled={state.pending}
-                class="flex flex-col items-start gap-2 rounded-xl border border-pz-line bg-pz-panel p-4 text-left text-pz-ink hover:border-pz-ink aria-pressed:border-pz-ink"
-                onClick={() => actions.chooseNiche(item.id as ReadyNicheId)}
-              >
-                <PazoIcon name={item.icon} class="h-6 w-6" />
-                <span class="text-[15px] font-semibold">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-
-      {step === 'name' && (
-        <>
-          {pack && (
-            <div
-              id="businessCreationSummary"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pz-line bg-pz-panel px-4 py-3 text-sm"
+      <div class="flex flex-col gap-5">
+        <h2 id="businessCreationTitle" class={titleClass}>
+          {state.mode === 'rebuild'
+            ? 'Conte de novo: com o que você trabalha?'
+            : 'Com o que você trabalha?'}
+        </h2>
+        <div class="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-4">
+          {listReadyNichePacks().map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              data-creation-niche={item.id}
+              aria-pressed={state.niche === item.id}
+              disabled={state.pending}
+              class="flex flex-col items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 text-left text-pz-ink transition-colors hover:border-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent aria-pressed:border-pz-primary aria-pressed:ring-1 aria-pressed:ring-pz-primary"
+              onClick={() => actions.chooseNiche(item.id as ReadyNicheId)}
             >
-              <div class="flex flex-wrap items-center gap-2">
-                <PazoIcon name={pack.icon} class="h-4 w-4 text-pz-ink" />
-                <strong class="font-semibold text-pz-ink">{pack.label}</strong>
-              </div>
-              <button
-                id="btnChangeCreationNiche"
-                type="button"
-                disabled={state.pending}
-                class="border-0 bg-transparent p-0 text-[13px] font-medium text-pz-muted underline underline-offset-4 hover:text-pz-ink"
-                onClick={actions.changeNiche}
-              >
-                Alterar
-              </button>
-            </div>
-          )}
-          <Title>{TITLES.name}</Title>
-          <input
-            id="businessCreationName"
-            aria-labelledby="businessCreationTitle"
-            maxLength={120}
-            placeholder={pack?.nameExample ?? 'Ex.: Studio Bela'}
-            class={cx(controlClass, 'h-11 text-base')}
-            value={state.name}
-            onInput={(event) => actions.changeName(event.currentTarget.value)}
-          />
-        </>
-      )}
+              <PazoIcon name={item.icon} class="h-6 w-6" />
+              <span class="text-[15px] font-semibold leading-snug">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
+      {state.niche && <NameField state={state} niche={state.niche} actions={actions} />}
+    </form>
+  );
+}
+
+/** Aparece com a escolha do nicho, já com o cursor no campo; trocar de nicho mantém o nome. */
+function NameField({
+  state,
+  niche,
+  actions,
+}: Omit<CreationScreenProps, 'limit'> & { niche: ReadyNicheId }) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    input.current?.focus();
+  }, [niche]);
+
+  return (
+    <div class="flex flex-col gap-4 motion-safe:animate-[pz-pop-in_.2s_ease-out]">
+      <label for="businessCreationName" class="text-lg font-semibold leading-snug text-pz-ink">
+        Que nome seus clientes conhecem?
+      </label>
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <input
+          ref={input}
+          id="businessCreationName"
+          maxLength={120}
+          autoComplete="off"
+          placeholder={getReadyNichePack(niche).nameExample ?? 'Ex.: Studio Bela'}
+          class={cx(controlClass, 'h-11 min-w-0 text-base sm:flex-1')}
+          value={state.name}
+          readOnly={state.pending}
+          onInput={(event) => actions.changeName(event.currentTarget.value)}
+        />
+        <button
+          type="submit"
+          id="businessCreationSubmit"
+          class={cx(pz.primary, 'min-h-11 shrink-0')}
+          disabled={state.pending || !canCreate(state)}
+        >
+          {state.pending ? 'Criando…' : 'Criar negócio'}
+        </button>
+      </div>
       {state.error && (
         <p
           id="businessCreationError"
           role="alert"
           class="m-0 rounded-lg bg-pz-danger-soft p-3 text-[13px] text-pz-danger"
         >
-          {state.error}{' '}
-          {state.planUrl && (
-            <a
-              href={state.planUrl}
-              class="font-semibold underline"
-              onClick={(event) => {
-                if (!event.ctrlKey && !event.metaKey && !event.shiftKey) actions.openPlan();
-              }}
-            >
-              Ver meu plano
-            </a>
-          )}
+          {state.error}
         </p>
       )}
-
-      {step === 'name' && (
-        <div class="flex justify-end">
-          <button
-            type="submit"
-            id="businessCreationNext"
-            class={pz.primary}
-            disabled={state.pending || !canContinue(state)}
-          >
-            {state.pending ? 'Criando…' : 'Criar negócio'}
-          </button>
-        </div>
-      )}
-    </form>
+    </div>
   );
 }

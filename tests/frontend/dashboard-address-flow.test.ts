@@ -300,21 +300,17 @@ test('Voltar do catálogo para o Atendimento pergunta antes de recarregar a regr
   }
 });
 
-test('Ver meu plano fecha as perguntas de criação, e Voltar e Avançar as reabrem', async () => {
+test('Ver planos fecha as perguntas de criação, e Voltar e Avançar as reabrem', async () => {
   const { window } = await panel('/ana/novo-negocio', { workspace: '' });
   try {
     panelModule(window, 'core/state').availableWorkspaces.value = [
       { id: 'salao', slug: 'salao', name: 'Salão', is_owner: true },
     ];
     const creation = panelModule(window, 'creation/creation-flow');
+    panelModule(window, 'core/state').workspaceLimit.value = 1;
     creation.openBusinessCreation();
-    creation.creationState.value = {
-      ...creation.creationState.value,
-      error: 'Seu plano permite um negócio.',
-      planUrl: '/ana/plano',
-    };
     await window.happyDOM.whenAsyncComplete();
-    const link = window.document.querySelector('#businessCreationError a')!;
+    const link = window.document.querySelector('#businessCreationLimit a')!;
     link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
     await window.happyDOM.whenAsyncComplete();
     assert.equal(address(window), '/ana/plano');

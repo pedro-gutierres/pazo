@@ -16,6 +16,7 @@ import {
   rebuildBusinessFromNiche,
 } from '../app/workspace/business-creation';
 import { businessCreationRoutes } from '../app/workspace/business-creation-contract';
+import { accountOffer } from '../billing';
 import { loadWorkspaceHome } from '../app/workspace/workspace-home';
 import { workspaceHomeRoute } from '../app/workspace/workspace-home-contract';
 import { AppError } from '../shared/errors';
@@ -79,8 +80,16 @@ async function handleAccountLevel(
   if (url.pathname !== workspaceRoutes.list.path) return null;
   const { user, portal: activePortal } = await requireAccountAuth(request, env, portal);
   if (matchRoute(accountLevelRoutes.list, request, url)) {
-    const workspaces = await listUserWorkspaces(env.DB, user.id, activePortal);
-    return routeResponse(accountLevelRoutes.list, { workspaces, userSlug: user.slug });
+    const [workspaces, offer] = await Promise.all([
+      listUserWorkspaces(env.DB, user.id, activePortal),
+      // Na equipe de outra conta ninguém cria negócio: não há limite a mostrar.
+      activePortal.kind === 'team' ? null : accountOffer(env.DB, user.id),
+    ]);
+    return routeResponse(accountLevelRoutes.list, {
+      workspaces,
+      userSlug: user.slug,
+      workspaceLimit: offer?.workspaces ?? null,
+    });
   }
   if (activePortal.kind === 'team') {
     return jsonResponse(

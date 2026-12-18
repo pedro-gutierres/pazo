@@ -18,6 +18,9 @@ export type SidebarWorkspace = Pick<
 /** Negócios da conta, como `GET /api/workspaces` devolve. */
 export const availableWorkspaces = signal<SidebarWorkspace[] | null>(null);
 
+/** Quantos negócios ativos o plano permite; `null` quando não há limite. */
+export const workspaceLimit = signal<number | null>(null);
+
 /**
  * Negócio que responde pelo Plano: o aberto, quando é do titular, ou o primeiro dele na Conta.
  * O plano é do titular; qualquer negócio dele serve de endereço para a cobrança.

@@ -10,22 +10,19 @@ import { shownAddress } from '../core/dashboard-location';
 import { businessCreationRoutes } from '../../app/workspace/business-creation-contract';
 import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
-import { currentUser } from '../core/state';
+import { availableWorkspaces, currentUser, workspaceLimit } from '../core/state';
 import { reportError } from '../core/report';
 import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHref } from '../core/workspaces';
 import {
-  canContinue,
+  canCreate,
   closedCreation,
   creationPayload,
-  currentStep,
   newCreationRequestId,
-  nextStep,
-  previousStep,
   withNiche,
   type CreationState,
-} from './creation-steps';
+} from './creation-state';
 
-// Criação curta do negócio pelo nicho: nicho -> nome -> Início direto.
+// Criação curta do negócio: nicho e nome na mesma tela, e direto para o Início.
 
 export type { CreationState };
 
@@ -77,7 +74,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** "Ver meu plano": sai das perguntas e deixa o link abrir o Plano. */
+/** "Ver planos": sai das perguntas e deixa o link abrir o Plano. */
 export function leaveCreationForPlan() {
   pushedCreationUrl = false;
   creationState.value = closedCreation();
@@ -96,17 +93,6 @@ export function closeBusinessCreation() {
   if (mode === 'create') leaveCreationUrl();
 }
 
-export function backBusinessCreation() {
-  if (creationState.value.pending) return;
-  creationState.value = previousStep(creationState.value);
-}
-
-/** Retorna ao passo de nicho conservando o nome já digitado. */
-export function changeCreationNiche() {
-  if (creationState.value.pending) return;
-  patch({ step: 0, error: '' });
-}
-
 export function chooseCreationNiche(niche: ReadyNicheId) {
   if (creationState.value.pending) return;
   creationState.value = withNiche(creationState.value, niche);
@@ -121,26 +107,29 @@ export function changeCreationName(name: string) {
   });
 }
 
-/** Segue para o próximo passo; no último, cria o negócio e vai direto para o Início. */
-export async function continueBusinessCreation() {
-  const state = creationState.value;
-  if (state.pending || !state.open || !canContinue(state)) return;
-  if (currentStep(state) !== 'name') {
-    creationState.value = nextStep(state);
-    return;
-  }
-  await finishBusinessCreation();
+/** Conta que já tem todos os negócios do plano: a tela avisa antes de perguntar qualquer coisa. */
+export function creationLimit() {
+  const { mode, pending } = creationState.value;
+  const workspaces = workspaceLimit.value;
+  // Enquanto cria, a lista já pode trazer o negócio novo, que completa o plano.
+  if (mode !== 'create' || pending || workspaces === null) return null;
+  const owned = (availableWorkspaces.value ?? []).filter((workspace) => workspace.is_owner).length;
+  return owned < workspaces
+    ? null
+    : { workspaces, planUrl: accountPath(creationUserSlug(), 'plan') };
 }
 
-function stepError(error: unknown): string {
+function creationError(error: unknown): string {
   if (error instanceof ApiError && error.status !== 500) return error.message;
   return 'Não consegui continuar agora. Tente de novo em instantes.';
 }
 
-async function finishBusinessCreation() {
+/** Cria o negócio e vai direto para o Início dele. */
+export async function createBusiness() {
   const state = creationState.value;
+  if (state.pending || !state.open || !canCreate(state)) return;
   const rebuild = state.mode === 'rebuild';
-  patch({ pending: true, error: '', planUrl: '' });
+  patch({ pending: true, error: '' });
   try {
     const body = creationPayload(state);
     const created = rebuild
@@ -153,12 +142,10 @@ async function finishBusinessCreation() {
     if (rebuild) location.assign(workspaceHref(slug, 'inicio'));
     else navigateToWorkspace(slug, 'inicio');
   } catch (error) {
-    let planUrl = '';
-    if (error instanceof ApiError && error.code === 'WORKSPACE_LIMIT_REACHED') {
+    // Outra aba pode ter criado o último negócio do plano: a lista nova mostra o aviso do limite.
+    if (error instanceof ApiError && error.code === 'WORKSPACE_LIMIT_REACHED')
       await loadSidebarWorkspaces();
-      planUrl = accountPath(creationUserSlug(), 'plan');
-    }
     reportError('[BUSINESS_CREATION_FINISH]', error, 'warn');
-    patch({ pending: false, error: stepError(error), planUrl });
+    patch({ pending: false, error: creationError(error) });
   }
 }
