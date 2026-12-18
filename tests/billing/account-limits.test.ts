@@ -88,9 +88,9 @@ test('Subscription and plan quotas aggregate to the workspace creator', async ()
         cookie: ownerCookie,
       },
       body: JSON.stringify({
-        name: 'Atendente',
-        email: 'atendente@clinica.com',
-        role: 'member',
+        name: 'Carla',
+        email: 'carla@clinica.com',
+        role: 'viewer',
         all_workspaces: false,
         workspace_ids: [wsAId],
       }),

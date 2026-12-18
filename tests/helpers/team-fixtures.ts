@@ -50,7 +50,7 @@ export async function inviteFixture(t: TestContext, slug: string) {
     const response = await api('/api/team/invites', 'POST', {
       name: 'Convidada',
       email,
-      role: 'member',
+      role: 'viewer',
       all_workspaces: true,
     });
     assert.equal(response.status, 201);

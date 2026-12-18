@@ -323,7 +323,8 @@ export interface TeamInviteEmailOptions {
   inviteeName: string;
   teamName: string;
   inviterName: string;
-  roleLabel: string;
+  /** Ex.: "para acompanhar Clínica Viva". */
+  purpose: string;
   inviteUrl: string;
   portalUrl: string;
 }
@@ -347,14 +348,14 @@ export async function sendTeamInviteEmail(
   const safeInvitee = escapeEmailHtml(options.inviteeName);
   const safeTeam = escapeEmailHtml(options.teamName);
   const safeInviter = escapeEmailHtml(options.inviterName);
-  const safeRole = escapeEmailHtml(options.roleLabel);
+  const safePurpose = escapeEmailHtml(options.purpose);
   const safeInviteUrl = escapeEmailHtml(options.inviteUrl);
   const safePortalUrl = escapeEmailHtml(options.portalUrl);
 
   const content = `
     <h1 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 700; color: #0c0d0e;">Convite para a equipe ${safeTeam}</h1>
     <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6; color: #333;">
-      Olá, <strong>${safeInvitee}</strong>! <strong>${safeInviter}</strong> convidou você para a equipe <strong>${safeTeam}</strong> como <strong>${safeRole}</strong>.
+      Olá, <strong>${safeInvitee}</strong>! <strong>${safeInviter}</strong> convidou você <strong>${safePurpose}</strong> no Pazo.
     </p>
     <div style="text-align: center; margin: 28px 0;">
       <a href="${safeInviteUrl}" style="display: inline-block; background-color: #0c0d0e; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 10px;">
@@ -373,6 +374,6 @@ export async function sendTeamInviteEmail(
     to: options.to,
     subject: `Convite para a equipe ${options.teamName} · Pazo`,
     html: renderEmailLayout(`Convite para ${safeTeam}`, content, 'Convite'),
-    text: `Olá ${options.inviteeName}! ${options.inviterName} convidou você para a equipe ${options.teamName} como ${options.roleLabel}. Aceite seu convite em: ${options.inviteUrl} (válido por 7 dias).`,
+    text: `Olá ${options.inviteeName}! ${options.inviterName} convidou você ${options.purpose} no Pazo. Aceite seu convite em: ${options.inviteUrl} (válido por 7 dias).`,
   });
 }

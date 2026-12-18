@@ -336,11 +336,11 @@ test('builds Meta business messaging payloads and falls back when the click is e
   );
 });
 
-test('workspace API encrypts the own pixel key, enforces roles and records member purchases once per key', async (t) => {
+test('workspace API encrypts the own pixel key, enforces roles and records manager purchases once per key', async (t) => {
   const { db, env } = setup();
   seedWorkspace(db, 'b');
   const owner = await roleSession(db, env, 'owner');
-  const member = await roleSession(db, env, 'member');
+  const viewer = await roleSession(db, env, 'viewer');
   const admin = await roleSession(db, env, 'admin');
   const outsider = await roleSession(db, env, 'owner', 'b');
   const pixels: Record<string, string> = { '456': 'test-meta-token', '457': 'other-test-token' };
@@ -374,8 +374,8 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
     timestamp: second(),
   });
   const post = chats + '/' + id + '/conversion';
-  assert.equal((await member(events)).status, 403);
-  assert.equal((await member(hooks, 'POST', {})).status, 403);
+  assert.equal((await viewer(events)).status, 403);
+  assert.equal((await viewer(hooks, 'POST', {})).status, 403);
   await assertNotFoundWithoutChanges(
     db,
     () => outsider(post, 'POST', { value: 10 }, 'separate'),
@@ -412,16 +412,16 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
   assert.equal(storedKey(), token);
 
   const payload = { value: 125.1, notes: 'Venda fechada' };
-  assert.equal((await member(post, 'POST', payload)).status, 400);
-  assert.equal((await member(post, 'POST', payload, 'bad key')).status, 400);
+  assert.equal((await admin(post, 'POST', payload)).status, 400);
+  assert.equal((await admin(post, 'POST', payload, 'bad key')).status, 400);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 0);
   const attempts = await Promise.all([
-    member(post, 'POST', payload, 'key'),
-    member(post, 'POST', payload, 'key'),
+    admin(post, 'POST', payload, 'key'),
+    admin(post, 'POST', payload, 'key'),
   ]);
   assert.deepEqual(attempts.map((res) => res.status).sort(), [200, 201]);
-  assert.equal((await member(post, 'POST', { value: 1 }, 'key')).status, 409);
-  const details = (await (await member(chats + '/' + id + '/messages')).json()) as any;
+  assert.equal((await admin(post, 'POST', { value: 1 }, 'key')).status, 409);
+  const details = (await (await admin(chats + '/' + id + '/messages')).json()) as any;
   assert.equal(details.attribution.has_ctwa_clid, true);
   assert.equal(details.conversions.total_cents, 12510);
   assert.equal(details.conversions.recent.length, 1);
@@ -489,7 +489,7 @@ test('workspace API encrypts the own pixel key, enforces roles and records membe
     200,
   );
   await owner(events, 'PATCH', { meta_whatsapp_enabled: false });
-  assert.equal((await member(post, 'POST', { value: 20 }, 'second-sale')).status, 201);
+  assert.equal((await admin(post, 'POST', { value: 20 }, 'second-sale')).status, 201);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 2);
   assert.equal(requests.length, 4);
 });

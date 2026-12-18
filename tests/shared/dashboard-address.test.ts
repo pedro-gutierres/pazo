@@ -5,7 +5,6 @@ import {
   accountPath,
   connectionTab,
   conversationTab,
-  defaultWorkspaceTab,
   readDashboardAddress,
   WORKSPACE_PAGES,
   workspacePath,
@@ -82,9 +81,4 @@ test('As páginas da Conta não podem ser nome de negócio', () => {
   for (const page of [...Object.values(ACCOUNT_PAGES), 'novo-negocio', 'dashboard', 'Negocios'])
     assert.equal(isReservedWorkspaceSlug(page), true, page);
   assert.equal(isReservedWorkspaceSlug('ws_ks6zwy0f'), false);
-});
-
-test('Quem cuida do negócio entra pelo Início; quem atende, pelas Conversas', () => {
-  assert.equal(defaultWorkspaceTab(true), 'inicio');
-  assert.equal(defaultWorkspaceTab(false), 'conversas');
 });

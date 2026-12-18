@@ -51,7 +51,7 @@ test('Unified Login protects state, binds the initiating workspace and stores on
         (2,'a','member@example.test','hash','Member','user','member');
     UPDATE tenants SET owner_user_id=1;
     INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES ('team-a',1,'Equipe A','equipe-a');
-    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES ('tm-a','team-a',2,'member',0);
+    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES ('tm-a','team-a',2,'viewer',0);
     INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-a','a');`);
   const env = {
     DB: db,

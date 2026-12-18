@@ -30,7 +30,7 @@ test('Suporte pertence à conta desde o cadastro até a troca de negócio', asyn
       .run();
     await db
       .prepare(
-        "INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-sup',?1,?2,'member',1)",
+        "INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-sup',?1,?2,'viewer',1)",
       )
       .bind(teamId, user.userId)
       .run();
@@ -388,7 +388,7 @@ test('Suporte expira somente a proteção temporária, atravessa 30 respostas e 
       .run();
     await db
       .prepare(
-        "INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-sim',?1,?2,'member',1)",
+        "INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-sim',?1,?2,'viewer',1)",
       )
       .bind(teamId, user.userId)
       .run();

@@ -114,6 +114,10 @@ O arquivo não tem `BEGIN` nem `COMMIT`, porque o D1 recusa transações escrita
 
 [`prelaunch-business-deletion.sql`](../../scripts/migrations/prelaunch-business-deletion.sql) acrescenta `tenants.deleted_at`, a marca do negócio excluído de vez. Aplique depois do script do acesso de Cliente, uma única vez e antes de publicar a versão que exclui negócios, com backup. Nenhuma linha muda.
 
+### Dois acessos (pré-lançamento)
+
+[`prelaunch-two-roles.sql`](../../scripts/migrations/prelaunch-two-roles.sql) deixa só `admin` e `viewer` em `team_members` e `team_invites`. Quem era `member` passa a `viewer`, e os negócios liberados e os links dos convites são preservados, como confere `tests/operations/d1-schema.test.ts`. Aplique depois do script de excluir negócio, uma única vez e junto da publicação da versão com dois acessos, com backup e ensaio numa cópia.
+
 ---
 
 ## Fluxo Remoto

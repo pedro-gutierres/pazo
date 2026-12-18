@@ -123,6 +123,7 @@ test('As migrações pontuais deixam a transação para o D1', () => {
     'prelaunch-channel-neutrality',
     'prelaunch-viewer-role',
     'prelaunch-business-deletion',
+    'prelaunch-two-roles',
   ]) {
     const sql = migrationSql(name).replace(/--[^\n]*/g, '');
     assert.doesNotMatch(sql, /^\s*(BEGIN(\s+TRANSACTION)?|COMMIT|END\s+TRANSACTION)\s*;/im);
@@ -166,6 +167,7 @@ test('Migração de canais preserva as linhas em cascata, a operação e os cont
   applyMigrationLikeD1(database);
   applyMigrationLikeD1(database, 'prelaunch-viewer-role');
   applyMigrationLikeD1(database, 'prelaunch-business-deletion');
+  applyMigrationLikeD1(database, 'prelaunch-two-roles');
 
   assert.deepEqual(compareD1Schemas(expectedD1Schema(), database.prepare(D1_SCHEMA_QUERY).all()), {
     missing: [],
@@ -266,37 +268,50 @@ test('Migração de canais preserva a ausência dos contadores sem IDs anteriore
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
-test('Migração do acesso de Cliente preserva pessoas, negócios liberados e convites', () => {
+test('Migrações dos acessos preservam pessoas, negócios liberados e convites e deixam dois papéis', () => {
   using database = legacyChannelDatabase();
   applyMigrationLikeD1(database);
   database.exec(`
-    INSERT INTO users(id,tenant_id,email,password_hash,name) VALUES(2,'t','ana@example.com','h','Ana');
+    INSERT INTO users(id,tenant_id,email,password_hash,name) VALUES
+      (2,'t','ana@example.com','h','Ana'),(3,'t','leo@example.com','h','Leo');
     INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES('team',1,'Equipe','equipe');
-    INSERT INTO team_members(id,team_id,user_id,role) VALUES('m','team',2,'member');
-    INSERT INTO team_member_workspaces VALUES('m','t');
+    INSERT INTO team_members(id,team_id,user_id,role) VALUES
+      ('m','team',2,'member'),('g','team',3,'admin');
+    INSERT INTO team_member_workspaces VALUES('m','t'),('g','t');
     INSERT INTO team_invites(id,team_id,name,email,role,workspace_ids_json,token_hash,invited_by_user_id,expires_at)
-      VALUES('i','team','Bia','bia@example.com','admin','["t"]','hash',1,'2031-01-01');
+      VALUES('i','team','Bia','bia@example.com','admin','["t"]','hash',1,'2031-01-01'),
+            ('j','team','Rui','rui@example.com','member','["t"]','hash-2',1,'2031-01-01');
   `);
   const setRole = (role: string) =>
     database.prepare("UPDATE team_members SET role=? WHERE id='m'").run(role);
   assert.throws(() => setRole('viewer'), /CHECK constraint failed/);
   const rows = () =>
     ['team_members', 'team_member_workspaces', 'team_invites'].map((table) =>
-      database.prepare(`SELECT * FROM ${table}`).all(),
+      database
+        .prepare(`SELECT * FROM ${table} ORDER BY 1`)
+        .all()
+        .map((row) => ({ ...row })),
     );
   const before = rows();
 
   applyMigrationLikeD1(database, 'prelaunch-viewer-role');
   applyMigrationLikeD1(database, 'prelaunch-business-deletion');
-
   assert.deepEqual(rows(), before);
-  assert.equal(before[1].length, 1);
+
+  applyMigrationLikeD1(database, 'prelaunch-two-roles');
+  const onlyWatches = (row: Record<string, unknown>) =>
+    row.role === 'member' ? { ...row, role: 'viewer' } : row;
+  assert.deepEqual(
+    rows(),
+    before.map((table) => table.map(onlyWatches)),
+  );
+  assert.equal(before[1]!.length, 2);
   assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
   assert.deepEqual(compareD1Schemas(expectedD1Schema(), database.prepare(D1_SCHEMA_QUERY).all()), {
     missing: [],
     changed: [],
     unexpected: [],
   });
-  setRole('viewer');
-  assert.throws(() => setRole('chefe'), /CHECK constraint failed/);
+  assert.throws(() => setRole('member'), /CHECK constraint failed/);
+  setRole('admin');
 });

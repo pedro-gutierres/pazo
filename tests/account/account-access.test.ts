@@ -156,6 +156,8 @@ test('Staff access is restricted and appointments retain their creator', async (
       403,
     );
   }
+  // Quem atende passa a cuidar do negócio: só assim grava na agenda.
+  db.sqlite.exec("UPDATE team_members SET role='admin' WHERE id='tm-recepcao'");
   const professionalId = await db
     .prepare("SELECT id FROM business_people WHERE tenant_id='clinica-a'")
     .first('id');

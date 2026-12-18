@@ -3,217 +3,173 @@ import assert from 'node:assert/strict';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
 import { TeamScreen } from '../../src/client/team/team-screen';
+import type { TeamActions, TeamPerson, TeamState } from '../../src/client/team/team-view';
 import { preactDom } from '../helpers/preact-dom';
-import { isVisible } from '../helpers/visibility';
 
-type Props = Parameters<typeof TeamScreen>[0];
-
-const member = {
+const person = (patch: Partial<TeamPerson> = {}): TeamPerson => ({
   id: 'm1',
-  name: 'Marina',
+  kind: 'member',
+  name: 'Marina Costa',
   email: 'marina@example.com',
-  role: 'member' as const,
+  role: 'admin',
   workspaces: 'Todos os negócios',
+  ...patch,
+});
+const draft = {
+  name: '',
+  email: '',
+  role: 'viewer' as const,
+  all_workspaces: false,
+  workspace_ids: ['w1'],
 };
 
-function props(patch: Partial<Props> = {}) {
-  const calls: Array<[string, ...unknown[]]> = [];
-  const base: Props = {
-    active: true,
-    name: 'Estúdio',
-    slug: 'estudio',
-    suffix: '.pazo.dev',
-    status: '',
-    tone: 'neutral',
-    url: 'https://estudio.pazo.dev',
-    workspaces: [{ id: 'w1', name: 'Loja' }],
-    members: [member],
-    invites: [],
-    busy: { portal: false, invite: false, member: false },
-    onName: (value) => calls.push(['name', value]),
-    onSlug: (value) => calls.push(['slug', value]),
-    onPortal: () => calls.push(['portal']),
-    onCopy: (url) => calls.push(['copy', url]),
-    onInvite: async (draft) => {
-      calls.push(['invite', draft.name, draft.email]);
-      return true;
-    },
-    onEdit: (id) => calls.push(['edit', id]),
-    onClose: () => calls.push(['close']),
-    onAction: (action, id) => calls.push([action, id]),
-    ...patch,
-  };
-  return { calls, props: base };
+function screen(t: { after: (done: () => void) => void }) {
+  const dom = preactDom();
+  t.after(() => {
+    act(() => render(null, dom.container));
+    dom.cleanup();
+  });
+  const calls: unknown[][] = [];
+  const actions = new Proxy({} as TeamActions, {
+    get:
+      (_, name) =>
+      (...args: unknown[]) =>
+        calls.push([name, ...args]),
+  });
+  const show = (patch: Partial<TeamState> = {}) =>
+    act(() =>
+      render(
+        h(TeamScreen, {
+          state: {
+            people: [person()],
+            businesses: [{ id: 'w1', name: 'Clínica Viva' }],
+            suffix: '.pazo.dev',
+            ...patch,
+          },
+          actions,
+        }),
+        dom.container,
+      ),
+    );
+  const get = (selector: string) => dom.container.querySelector<HTMLElement>(selector)!;
+  const press = (selector: string) => act(() => get(selector).click());
+  return { dom, calls, show, get, press };
 }
 
-test('O convite vem primeiro: só pede um negócio, e o endereço aparece depois que existe', () => {
-  const dom = preactDom();
-  const visible = (id: string) => isVisible(dom.document.getElementById(id));
-  try {
-    render(h(TeamScreen, props({ active: false, url: '' }).props), dom.container);
-    assert.equal(visible('teamInviteForm'), true);
-    assert.equal(dom.document.getElementById('teamPortalCard'), null);
+test('Pessoas e convites ficam numa lista só, com o que cada um pode fazer', (t) => {
+  const { dom, calls, show, get, press } = screen(t);
+  show({
+    address: 'viva.pazo.dev',
+    people: [
+      person(),
+      person({ id: 'm2', name: 'Rui', role: 'viewer', workspaces: 'Nenhum negócio ativo' }),
+      person({ id: 'i1', kind: 'invite', name: 'João', role: 'viewer', workspaces: 'Viva' }),
+      person({ id: 'i2', kind: 'invite', name: 'Bia', role: 'viewer', expired: true }),
+    ],
+  });
+  const row = (id: string) => get(`[data-team-person="${id}"]`).textContent!;
+  assert.match(row('m1'), /Marina Costa.*Todos os negócios.*Cuida do negócio/);
+  assert.match(row('m2'), /Nenhum negócio ativo.*Só acompanha/);
+  assert.match(row('i1'), /Viva · Convite enviado/);
+  assert.match(row('i2'), /Convite venceu/);
+  assert.doesNotMatch(row('m1'), /marina@example\.com|Convite/);
+  const last = get('#teamPeople').lastElementChild!;
+  assert.match(last.textContent!, /Convidar pessoa/);
+  assert.doesNotMatch(dom.container.textContent!, /Atendente|Gestor|Cliente/);
 
-    render(h(TeamScreen, props({ active: false, url: '', workspaces: [] }).props), dom.container);
-    assert.equal(visible('teamInviteForm'), false);
-    assert.match(
-      dom.document.getElementById('teamInviteLockNotice')!.textContent!,
-      /Crie um negócio primeiro/,
-    );
-
-    const origin = { name: 'Loja', href: '/u/loja', teamHref: '/u/loja/equipe' };
-    render(h(TeamScreen, props({ origin }).props), dom.container);
-    const order = [...dom.container.querySelectorAll('section')].map((section) => section.id);
-    assert.ok(order.indexOf('teamPortalCard') > order.indexOf('teamInviteCard'));
-    assert.equal(
-      dom.document.getElementById('teamBackToBusiness')!.getAttribute('href'),
-      '/u/loja',
-    );
-    assert.equal(
-      dom.document.querySelector('#teamGuidance a')!.getAttribute('href'),
-      '/u/loja/equipe',
-    );
-  } finally {
-    dom.cleanup();
-  }
+  for (const [id, action] of [
+    ['m1', 'edit'],
+    ['m1', 'remove'],
+    ['i1', 'resend'],
+    ['i1', 'cancel'],
+  ])
+    press(`[data-team-person="${id}"] [data-team-action="${action}"]`);
+  press('#btnInvitePerson');
+  press('#btnCopyTeamAddress');
+  press('#btnChangeTeamAddress');
+  assert.deepEqual(
+    calls.map((call) => call.slice(0, 3)).map((call) => (call[0] === 'onPerson' ? call : call[0])),
+    [
+      ['onPerson', 'edit', 'm1'],
+      ['onPerson', 'remove', 'm1'],
+      ['onPerson', 'resend', 'i1'],
+      ['onPerson', 'cancel', 'i1'],
+      'onInvite',
+      'onAddressCopy',
+      'onAddressOpen',
+    ],
+  );
 });
 
-test('Equipe envia o convite pelo formulário e limpa os campos depois', async () => {
-  const dom = preactDom();
-  try {
-    const { calls, props: base } = props();
-    render(h(TeamScreen, base), dom.container);
-    const field = (id: string) => dom.document.getElementById(id) as unknown as HTMLInputElement;
-    const type = (id: string, value: string) => {
-      field(id).value = value;
-      field(id).dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
-    };
-    await act(() => {
-      type('teamInviteName', 'Rafa');
-      type('teamInviteEmail', 'rafa@example.com');
-    });
-    await act(async () => {
-      dom.document
-        .getElementById('teamInviteForm')!
-        .dispatchEvent(
-          new dom.window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
-        );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    assert.deepEqual(calls, [['invite', 'Rafa', 'rafa@example.com']]);
-    assert.equal(field('teamInviteName').value, '');
-    assert.equal(field('teamInviteEmail').value, '');
-  } finally {
-    dom.cleanup();
-  }
+test('Nomes iguais mostram o e-mail de cada um', (t) => {
+  const { show, get } = screen(t);
+  show({ people: [person(), person({ id: 'm2', name: 'marina costa', email: 'outra@b.co' })] });
+  assert.match(get('[data-team-person="m1"]').textContent!, /marina@example\.com/);
+  assert.match(get('[data-team-person="m2"]').textContent!, /outra@b\.co/);
 });
 
-test('Equipe devolve as ações da lista e abre a edição do membro', () => {
-  const dom = preactDom();
-  try {
-    const { calls, props: base } = props();
-    render(h(TeamScreen, base), dom.container);
-    dom.document.querySelector<HTMLButtonElement>('[data-team-action="edit-member"]')!.click();
-    (dom.document.getElementById('btnCopyTeamPortalUrl') as HTMLButtonElement).click();
-    assert.deepEqual(calls, [
-      ['edit-member', 'm1'],
-      ['copy', 'https://estudio.pazo.dev'],
-    ]);
-    assert.equal(dom.document.getElementById('teamEditMemberModal'), null);
-    const editing = {
-      id: 'm1',
-      name: 'Marina',
-      email: 'marina@example.com',
-      role: 'member',
-      all_workspaces: true,
-      workspace_ids: [],
-    } as unknown as NonNullable<Props['editing']>;
-    render(h(TeamScreen, { ...base, editing }), dom.container);
-    assert.ok(dom.document.getElementById('teamEditMemberModal'));
-    assert.match(dom.document.getElementById('teamEditMemberSubtitle')!.textContent!, /Marina/);
-  } finally {
-    dom.cleanup();
-  }
+test('Sem negócio pede para criar um; sem convite ainda não há endereço', (t) => {
+  const { calls, show, get, press } = screen(t);
+  show({ people: [], businesses: [] });
+  assert.equal(get('#btnInvitePerson'), null);
+  assert.equal(get('#teamPeople'), null);
+  press('#btnTeamCreateBusiness');
+  assert.equal(calls[0]![0], 'onCreateBusiness');
+  show({ people: [] });
+  assert.equal(get('#teamNeedsBusiness'), null);
+  assert.equal(get('#teamAddress'), null);
+  assert.ok(get('#btnInvitePerson'));
 });
 
-test('Convite novo começa limitado sem acesso global, pré-seleciona negócio de origem e resume permissões por modelo', async () => {
-  const dom = preactDom();
-  try {
-    const workspaces = [
-      { id: 'w-agenda', name: 'Studio Bela', preset_id: 'agenda_services' as const, addons: [] },
-      { id: 'w-pedidos', name: 'Pizzaria Centro', preset_id: 'orders_menu' as const, addons: [] },
-      {
-        id: 'w-orc',
-        name: 'Reforma Certa',
-        preset_id: 'quotes_services' as const,
-        addons: ['crm' as const],
-      },
-    ];
-    // Pelo painel da conta: começa sem acesso global e sem negócios marcados
-    render(h(TeamScreen, props({ workspaces }).props), dom.container);
-    const allCheckbox = dom.document.getElementById('teamInviteAllWorkspaces') as HTMLInputElement;
-    assert.equal(allCheckbox.checked, false);
-    const checkedBoxes = dom.container.querySelectorAll<HTMLInputElement>(
-      'input[name="teamInviteWorkspaceIds"]:checked',
-    );
-    assert.equal(checkedBoxes.length, 0);
+test('A janela do convite oferece dois acessos e depois entrega o link', (t) => {
+  const { calls, show, get, press } = screen(t);
+  show();
+  const dialog = get('#teamInviteDialog') as HTMLDialogElement;
+  assert.equal(dialog.open, false);
+  show({ invite: { draft } });
+  assert.equal(dialog.open, true);
+  const roles = [...dialog.querySelectorAll<HTMLInputElement>('[name="teamRole"]')];
+  assert.deepEqual(
+    roles.map((input) => [input.value, input.checked]),
+    [
+      ['viewer', true],
+      ['admin', false],
+    ],
+  );
+  assert.match(dialog.textContent!, /Só acompanhar.*Não muda nada\..*Cuidar do negócio/);
+  press('[name="teamRole"][value="admin"]');
+  assert.deepEqual(calls.at(-1), [
+    'onInviteChange',
+    { role: 'admin', all_workspaces: false, workspace_ids: ['w1'] },
+  ]);
 
-    // Abrindo a partir de um negócio: pré-seleciona somente ele e resume capacidades
-    await act(() => {
-      render(
-        h(TeamScreen, props({ workspaces, preselectedWorkspaceId: 'w-pedidos' }).props),
-        dom.container,
-      );
-    });
-    const selectedAfter = dom.container.querySelectorAll<HTMLInputElement>(
-      'input[name="teamInviteWorkspaceIds"]:checked',
-    );
-    assert.equal(selectedAfter.length, 1);
-    assert.equal(selectedAfter[0]!.value, 'w-pedidos');
-    assert.match(
-      dom.document.getElementById('teamInviteCapabilitiesSummary')!.textContent!,
-      /Atualizar pedidos/,
-    );
+  show({ invite: { draft, saving: true } });
+  assert.equal((get('#btnSendTeamInvite') as HTMLButtonElement).disabled, true);
+  show({ invite: { draft, error: 'Essa pessoa já tem acesso.' } });
+  assert.match(get('#teamInviteDialog [role="alert"]').textContent!, /já tem acesso/);
 
-    // Ao marcar também o negócio de orçamentos e agenda, mostra o resumo de cada modelo
-    const orcBox = dom.container.querySelector<HTMLInputElement>(
-      'input[name="teamInviteWorkspaceIds"][value="w-orc"]',
-    )!;
-    const agendaBox = dom.container.querySelector<HTMLInputElement>(
-      'input[name="teamInviteWorkspaceIds"][value="w-agenda"]',
-    )!;
-    await act(() => {
-      orcBox.click();
-    });
-    await act(() => {
-      agendaBox.click();
-    });
-    const summaryText = dom.document.getElementById('teamInviteCapabilitiesSummary')!.textContent!;
-    assert.match(summaryText, /Responder orçamentos/);
-    assert.match(summaryText, /Acompanhar funil/);
-    assert.match(summaryText, /Gerenciar horários/);
-  } finally {
-    dom.cleanup();
-  }
+  const sent = { email: 'rui@b.co', url: 'https://viva.pazo.dev/convite/abc', emailSent: true };
+  show({ invite: { draft, sent } });
+  assert.match(dialog.textContent!, /Convite enviado.*rui@b\.co.*convite\/abc/);
+  press('#btnCopyInviteLink');
+  assert.equal(calls.at(-1)![0], 'onInviteCopy');
+  show({ invite: { draft, sent: { ...sent, emailSent: false } } });
+  assert.match(dialog.textContent!, /Falta mandar o link.*não saiu/);
+  show();
+  assert.equal(dialog.open, false);
 });
 
-test('O convite oferece Cliente, Atendente e Gestor, e diz para que serve o primeiro', () => {
-  const dom = preactDom();
-  try {
-    render(h(TeamScreen, props().props), dom.container);
-    const form = dom.document.getElementById('teamInviteForm')!;
-    const roles = [...form.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-      (input) => input.value,
-    );
-    assert.deepEqual(
-      roles.filter((value) => ['viewer', 'member', 'admin'].includes(value)),
-      ['viewer', 'member', 'admin'],
-    );
-    assert.match(form.textContent!, /Cliente\s*Só acompanha\. Não responde nem muda nada\./);
-    const guidance = dom.document.getElementById('teamGuidance')!.textContent!;
-    assert.match(guidance, /Cuida do negócio de um cliente\? Convide a pessoa para acompanhar\./);
-    assert.doesNotMatch(guidance, /cobrança/);
-  } finally {
-    dom.cleanup();
-  }
+test('Todos os negócios recolhe a lista; trocar o endereço avisa que o antigo para', (t) => {
+  const { show, get } = screen(t);
+  const editing = { id: 'm1', name: 'Marina', email: 'marina@example.com' };
+  show({ editing: { ...editing, access: { ...draft, all_workspaces: true } } });
+  assert.match(get('#teamAccessDialog').textContent!, /Marina.*marina@example\.com/);
+  assert.equal(get('[name="teamBusiness"]'), null);
+  show({ editing: { ...editing, access: draft } });
+  assert.equal((get('[name="teamBusiness"]') as HTMLInputElement).checked, true);
+
+  show({ changingAddress: { name: 'Viva', slug: 'viva', current: 'viva' } });
+  assert.equal(get('#teamAddressWarning'), null);
+  show({ changingAddress: { name: 'Viva', slug: 'nova', current: 'viva' } });
+  assert.match(get('#teamAddressWarning').textContent!, /viva\.pazo\.dev para de funcionar/);
 });

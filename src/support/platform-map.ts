@@ -36,7 +36,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Pessoas e acessos',
     where: 'botão Conta, no alto da tela > Pessoas e acessos (só para quem criou a conta)',
     purpose:
-      'convidar pessoas para entrar no Pazo, como cliente (só acompanha os números do dia, as conversas e o dia a dia do negócio, sem responder nem mudar nada), atendente ou gestor, e escolher os negócios de cada uma. O endereço por onde a equipe entra é criado no primeiro convite e pode ser trocado ali. Quem cuida do negócio de um cliente cria o negócio na própria conta e convida a pessoa como cliente. Quem atende dentro de um negócio, com horários e serviços, fica em Equipe, no menu do negócio.',
+      'ver quem entra no Pazo e, em "Convidar pessoa", convidar alguém para "Só acompanhar" (vê os números do dia, as conversas e o dia a dia, sem responder nem mudar nada) ou "Cuidar do negócio", escolhendo os negócios liberados. No botão de três pontos ao lado de cada nome dá para mudar o acesso, remover a pessoa, reenviar ou cancelar o convite. O endereço por onde a equipe entra é criado no primeiro convite e pode ser trocado embaixo da lista. Quem cuida do negócio de outra empresa cria o negócio na própria conta e convida a pessoa para só acompanhar. Quem atende dentro de um negócio, com horários e serviços, fica em Equipe, no menu do negócio.',
   },
   {
     tabs: ['conversas'],

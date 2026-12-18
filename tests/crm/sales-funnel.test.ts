@@ -56,16 +56,17 @@ test('seeds default CRM stages on new workspaces and keeps conversations without
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM followup_jobs').get()?.n, 0);
 });
 
-test('members can move cards and register sales with tracking disabled, while stage management is transactional', async () => {
+test('managers can move cards and register sales with tracking disabled, while stage management is transactional', async () => {
   const { db, env } = setup();
   await tenant(db, env, 'a', false);
   await tenant(db, env, 'b');
   const owner = await roleSession(db, env, 'owner');
-  const member = await roleSession(db, env, 'member');
+  const manager = await roleSession(db, env, 'admin');
+  const viewer = await roleSession(db, env, 'viewer');
   const other = await roleSession(db, env, 'owner', 'b');
   const { conversationId } = await inbound(env, 'deal');
   const path = conversations + '/' + conversationId;
-  const pipeline = await member(crm + '/pipeline');
+  const pipeline = await manager(crm + '/pipeline');
   assert.equal(pipeline.status, 200);
   const state = (await pipeline.json()) as any;
   const initial = state.stages.find((s: any) => s.is_default_initial);
@@ -73,15 +74,15 @@ test('members can move cards and register sales with tracking disabled, while st
   const won = state.stages.find((s: any) => s.kind === 'won');
   const lost = state.stages.find((s: any) => s.kind === 'lost');
   assert.equal(state.cards[0].stage_id, initial.id);
-  assert.equal((await member(crm + '/stages', 'PUT', {})).status, 403);
-  assert.equal((await member(follow + '/config', 'GET')).status, 403);
-  assert.equal((await member(path + '/crm', 'PATCH', { followup_paused: true })).status, 200);
+  assert.equal((await viewer(crm + '/stages', 'PUT', {})).status, 403);
+  assert.equal((await viewer(follow + '/config', 'GET')).status, 403);
+  assert.equal((await manager(path + '/crm', 'PATCH', { followup_paused: true })).status, 200);
   await assertNotFoundWithoutChanges(
     db,
     () => other(path + '/crm', 'PATCH', { stage_id: won.id }),
     'PATCH ' + path + '/crm',
   );
-  assert.equal((await member(path + '/crm', 'PATCH', { stage_id: lost.id })).status, 400);
+  assert.equal((await manager(path + '/crm', 'PATCH', { stage_id: lost.id })).status, 400);
   const stages = state.stages
     .filter((stage: any) => stage.id !== initial.id)
     .map((stage: any) => ({
@@ -102,30 +103,30 @@ test('members can move cards and register sales with tracking disabled, while st
     200,
   );
   const results = await Promise.all([
-    member(
+    manager(
       path + '/crm',
       'PATCH',
       { stage_id: won.id, record_sale: true, sale_value: 50, tags: ['Lead'] },
       'kanban-sale',
     ),
-    member(path + '/conversion', 'POST', { value: 50, expected_count: 0 }, 'chat-sale'),
+    manager(path + '/conversion', 'POST', { value: 50, expected_count: 0 }, 'chat-sale'),
   ]);
   assert.ok(results.some((response) => response.ok));
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM conversation_conversions').get()?.n, 1);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM integration_deliveries').get()?.n, 0);
   assert.equal(
-    (await member(path + '/conversion', 'POST', { value: 25, expected_count: 1 }, 'another-sale'))
+    (await manager(path + '/conversion', 'POST', { value: 25, expected_count: 1 }, 'another-sale'))
       .status,
     201,
   );
-  const details = (await (await member(path + '/messages')).json()) as any;
+  const details = (await (await manager(path + '/messages')).json()) as any;
   assert.equal(details.crm.stage_kind, 'won');
   assert.equal(details.crm.sales_total_cents, 7500);
   assert.equal(details.conversions.count, 2);
   assert.equal(details.attribution, null);
   assert.equal(
     (
-      await member(path + '/crm', 'PATCH', {
+      await manager(path + '/crm', 'PATCH', {
         stage_id: lost.id,
         lost_reason: 'Preço',
         lost_notes: 'Orçamento',
@@ -134,11 +135,11 @@ test('members can move cards and register sales with tracking disabled, while st
     200,
   );
   assert.equal(
-    (await member(path + '/conversion', 'POST', { value: 5, expected_count: 2 }, 'third-sale'))
+    (await manager(path + '/conversion', 'POST', { value: 5, expected_count: 2 }, 'third-sale'))
       .status,
     201,
   );
-  assert.equal(((await (await member(path + '/messages')).json()) as any).crm.stage_kind, 'lost');
+  assert.equal(((await (await manager(path + '/messages')).json()) as any).crm.stage_kind, 'lost');
 });
 
 test('Funil rejeita estágios de outro negócio nos cartões e na edição de estágios', async (t) => {
@@ -250,7 +251,7 @@ test('an appointment promotes an open opportunity and reopens a lost one as a ne
 test('one Kanban purchase creates one CAPI and webhook delivery and is idempotent', async () => {
   const { db, env } = setup();
   await tenant(db, env);
-  const member = await roleSession(db, env, 'member');
+  const manager = await roleSession(db, env, 'admin');
   const secret = await encryptTenantTokenForEnv('meta-token', env);
   db.sqlite
     .prepare(`INSERT OR REPLACE INTO workspace_tracking_configs(tenant_id,meta_custom_dataset_id,meta_custom_token_enc)
@@ -264,9 +265,12 @@ test('one Kanban purchase creates one CAPI and webhook delivery and is idempoten
     .get()?.id;
   const path = conversations + '/' + incoming.conversationId + '/crm';
   const sale = { stage_id: won, record_sale: true, sale_value: 79.9 };
-  assert.equal((await member(path, 'PATCH', sale, 'same-sale')).status, 200);
-  assert.equal((await member(path, 'PATCH', sale, 'same-sale')).status, 200);
-  assert.equal((await member(path, 'PATCH', { ...sale, sale_value: 80 }, 'same-sale')).status, 409);
+  assert.equal((await manager(path, 'PATCH', sale, 'same-sale')).status, 200);
+  assert.equal((await manager(path, 'PATCH', sale, 'same-sale')).status, 200);
+  assert.equal(
+    (await manager(path, 'PATCH', { ...sale, sale_value: 80 }, 'same-sale')).status,
+    409,
+  );
   assert.deepEqual(
     db.sqlite
       .prepare('SELECT event_name FROM integration_deliveries ORDER BY event_name')

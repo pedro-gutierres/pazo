@@ -258,7 +258,7 @@ test('A Conta não tem menu lateral: o botão Conta leva às telas dela', async 
       return window.Response.json({
         workspaces: [
           { id: 'a', slug: 'consultorio', name: 'Consultório', role: 'owner', is_owner: true },
-          { id: 'b', slug: 'estudio', name: 'Estúdio Sul', role: 'member', is_owner: false },
+          { id: 'b', slug: 'estudio', name: 'Estúdio Sul', role: 'viewer', is_owner: false },
         ],
       });
     }) as any;
@@ -350,7 +350,7 @@ test('Dentro de um negócio, as telas da Conta abrem na própria Conta', async (
   }
 });
 
-test('Seletor troca de negócio para a entrada segura do papel sem levar a tela aberta', async () => {
+test('Seletor troca de negócio para o Início dele sem levar a tela aberta', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'consultorio'), [
     'public/js/inbox/core.js',
   ]);
@@ -375,14 +375,14 @@ test('Seletor troca de negócio para a entrada segura do papel sem levar a tela 
       window.Response.json({
         workspaces: [
           { id: 'a', slug: 'consultorio', name: 'Consultório', role: 'owner' },
-          { id: 'b', slug: 'estudio', name: 'Estúdio', role: 'member' },
+          { id: 'b', slug: 'estudio', name: 'Estúdio', role: 'viewer' },
           { id: 'c', slug: 'filial', name: 'Filial', role: 'owner' },
         ],
       })) as any;
     await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
 
     const selector = doc.getElementById('sidebarWorkspaceBtn')!;
-    const memberTarget = doc.querySelector<HTMLButtonElement>(
+    const viewerTarget = doc.querySelector<HTMLButtonElement>(
       '#sidebarWorkspacesList [data-workspace-slug="estudio"]',
     )!;
     const ownerTarget = doc.querySelector<HTMLButtonElement>(
@@ -391,8 +391,8 @@ test('Seletor troca de negócio para a entrada segura do papel sem levar a tela 
     for (const tab of ['conversas', 'conversas/instagram', 'agenda', 'followup']) {
       panelModule(window, 'core/router').selectNavigationTab(tab);
       selector.click();
-      memberTarget.click();
-      assert.equal(destinations.at(-1), '/u_test/estudio/conversas');
+      viewerTarget.click();
+      assert.equal(destinations.at(-1), '/u_test/estudio/inicio');
       selector.click();
       ownerTarget.click();
       assert.equal(destinations.at(-1), '/u_test/filial/inicio');
@@ -610,6 +610,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
         });
       }
       if (url === '/api/workspaces') return window.Response.json({ workspaces: [] });
+      if (url === '/api/workspace/home') return window.Response.json({}, { status: 500 });
       if (url.endsWith('/conversations')) return window.Response.json({ conversations: [] });
       throw new Error('Requisição inesperada: ' + url);
     }) as any;
@@ -620,24 +621,23 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
     for (const tab of ['agenda', 'followup']) {
       window.history.replaceState(null, '', '/u_test/estudio#' + tab);
       await panelModule(window, 'core/session').init();
-      assert.equal(doc.body.dataset.view, 'conversas');
-      assert.equal(window.location.pathname, '/u_test/estudio/conversas');
+      assert.equal(doc.body.dataset.view, 'inicio');
+      assert.equal(window.location.pathname, '/u_test/estudio/inicio');
       assert.equal(doc.querySelector<HTMLButtonElement>('[data-nav-tab="' + tab + '"]'), null);
     }
+    window.history.replaceState(null, '', '/u_test/estudio#conversas/whatsapp');
+    await panelModule(window, 'core/session').init();
     await window.happyDOM.whenAsyncComplete();
     assert.ok(requests.includes('/api/channels/whatsapp/conversations'));
 
     assert.equal(doc.querySelector('[data-nav-tab="reports"]'), null);
-    for (const [canManage, section] of [
-      [false, 'conversas'],
-      [true, 'inicio'],
-    ] as const) {
+    for (const canManage of [false, true]) {
       canManageWorkspace = canManage;
       window.history.replaceState(null, '', '/u_test/estudio?origem=atalho#reports');
       await panelModule(window, 'core/session').init();
       assert.equal(
         window.location.pathname + window.location.search + window.location.hash,
-        `/u_test/estudio/${section}?${canManage ? '' : 'canal=whatsapp&'}origem=atalho`,
+        '/u_test/estudio/inicio?origem=atalho',
       );
     }
 
@@ -652,7 +652,7 @@ test('Negócio de destino carrega o canal solicitado e aplica as permissões del
   }
 });
 
-test('Links antigos de Parâmetros abrem o Atendimento de quem cuida e as Conversas de quem atende', async () => {
+test('Links antigos de Parâmetros abrem o Atendimento de quem cuida e o Início de quem só acompanha', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'test'), [
     'public/js/inbox/core.js',
     'public/js/inbox/rules.js',
@@ -666,13 +666,17 @@ test('Links antigos de Parâmetros abrem o Atendimento de quem cuida e as Conver
       'funis/whatsapp',
       'funis/instagram',
     ];
-    window.fetch = (async () => window.Response.json({ rules: [], conversations: [] })) as any;
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    window.fetch = (async (url: string) =>
+      url === '/api/workspace/home'
+        ? window.Response.json({}, { status: 500 })
+        : window.Response.json({ rules: [], conversations: [] })) as any;
     for (const canManageWorkspace of [true, false]) {
       panelModule(window, 'core/state').currentUser.value = {
         tenantId: 'test',
         canManageWorkspace,
       };
-      const page = canManageWorkspace ? 'atendimento' : 'conversas';
+      const page = canManageWorkspace ? 'atendimento' : 'inicio';
       for (const tab of tabs) {
         window.history.replaceState(null, '', '/u_test/test?origem=atalho#' + tab);
         window.dispatchEvent(new window.PopStateEvent('popstate'));

@@ -367,7 +367,7 @@ export async function resolveOverviewPage(
   }
   const userSlug = await ensureUserSlug(env.DB, auth.dbUser);
 
-  // Quem atende ou só acompanha vai direto para o primeiro negócio; da Conta, só abre os próprios
+  // Quem só acompanha vai direto para o primeiro negócio; da Conta, só abre os próprios
   // dados.
   const ownData = url.pathname.split('/')[2] === ACCOUNT_PAGES.account;
   const teamEntry = portal.kind === 'team' ? teamEntryTab(auth.teamRole) : null;

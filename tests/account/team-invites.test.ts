@@ -38,7 +38,7 @@ test('Aceite de convite limita verificações de senha por conta, mesmo entre eq
         body: JSON.stringify({
           name: 'Convidada',
           email: invitedEmail,
-          role: 'member',
+          role: 'viewer',
           all_workspaces: true,
         }),
       }),
@@ -166,7 +166,7 @@ test('Editar o acesso de um membro removido no meio da edição responde 404 e n
   assert.equal(count('SELECT count(*) AS n FROM team_member_workspaces'), 0);
 });
 
-test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gestor permissions, Opção A, all_workspaces, multi-team isolation & instant revocation', async () => {
+test('Magic-link invite lifecycle, team_only lock on pazo.dev, viewer & admin permissions, Opção A, all_workspaces, multi-team isolation & instant revocation', async () => {
   const db = testDb();
   const env = teamEnv(db);
 
@@ -214,8 +214,8 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     env,
   );
 
-  // 1. Invite new Atendente (only wsA1)
-  const invAtendente = await worker.fetch(
+  // 1. Invite new viewer (only wsA1)
+  const invViewer = await worker.fetch(
     new Request('https://pazo.dev/api/team/invites', {
       method: 'POST',
       headers: {
@@ -224,17 +224,17 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
         cookie: ownerA.cookie,
       },
       body: JSON.stringify({
-        name: 'Marina Atendente',
+        name: 'Marina',
         email: 'marina@equipe.com',
-        role: 'member',
+        role: 'viewer',
         all_workspaces: false,
         workspace_ids: [wsA1.id],
       }),
     }),
     env,
   );
-  assert.equal(invAtendente.status, 201);
-  const invAtData = (await invAtendente.json()) as any;
+  assert.equal(invViewer.status, 201);
+  const invAtData = (await invViewer.json()) as any;
   const oldToken = String(invAtData.inviteUrl).split('/convite/')[1];
 
   // Raw token must never be stored in DB (only SHA-256 hash)
@@ -276,9 +276,9 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   const inspectData = (await inspectRes.json()) as any;
   assert.equal(inspectData.valid, true);
   assert.equal(inspectData.hasExistingAccount, false);
-  assert.equal(inspectData.invite.role, 'member');
+  assert.equal(inspectData.invite.role, 'viewer');
 
-  // Accept invite creates team_only user and redirects Atendente directly to /conversas
+  // Accept invite creates team_only user and leva quem só acompanha direto ao Início
   const acceptAt = await worker.fetch(
     new Request(`https://grupo-alpha.pazo.dev/api/team/invite/${newToken}/accept`, {
       method: 'POST',
@@ -289,8 +289,8 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   );
   assert.equal(acceptAt.status, 200);
   const acceptAtData = (await acceptAt.json()) as any;
-  assert.match(acceptAtData.redirect, new RegExp(`/${wsA1.slug}/conversas$`));
-  const atendenteCookie = acceptAt.headers.get('set-cookie')!.split(';')[0];
+  assert.match(acceptAtData.redirect, new RegExp(`/${wsA1.slug}/inicio$`));
+  const viewerCookie = acceptAt.headers.get('set-cookie')!.split(';')[0];
 
   // Verify account_kind = 'team_only' and blocked from logging in on pazo.dev
   const marinaRow = await db
@@ -323,21 +323,21 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(wrongPassword.status, 401);
   assert.doesNotMatch(await wrongPassword.text(), /grupo-alpha|TEAM_ONLY|equipe/i);
 
-  // Atendente hitting /:userSlug/negocios on team portal is redirected straight to /conversas
+  // Viewer hitting /:userSlug/negocios on team portal is redirected straight to /inicio
   const dashRedirect = await worker.fetch(
     new Request(`https://grupo-alpha.pazo.dev/${marinaRow!.slug}/negocios`, {
-      headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
+      headers: { 'X-Requested-With': 'Pazo', cookie: viewerCookie },
     }),
     env,
   );
   assert.equal(dashRedirect.status, 302);
-  assert.match(dashRedirect.headers.get('location') || '', new RegExp(`/${wsA1.slug}/conversas$`));
+  assert.match(dashRedirect.headers.get('location') || '', new RegExp(`/${wsA1.slug}/inicio$`));
 
-  // Atendente sees only wsA1, allowed daily ops, blocked on overview/followup/rules/settings/team/billing
+  // Viewer sees only wsA1, reads daily screens, blocked on overview/followup/rules/settings/team/billing
   const atWorkspaces = (await (
     await worker.fetch(
       new Request('https://grupo-alpha.pazo.dev/api/workspaces', {
-        headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
+        headers: { 'X-Requested-With': 'Pazo', cookie: viewerCookie },
       }),
       env,
     )
@@ -353,7 +353,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
         new Request('https://grupo-alpha.pazo.dev/api/channels/whatsapp/conversations', {
           headers: {
             'X-Requested-With': 'Pazo',
-            cookie: atendenteCookie,
+            cookie: viewerCookie,
             'X-Workspace-Slug': wsA1.slug,
           },
         }),
@@ -368,7 +368,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
         new Request('https://grupo-alpha.pazo.dev/api/appointments?from=2030-01-01&to=2030-02-01', {
           headers: {
             'X-Requested-With': 'Pazo',
-            cookie: atendenteCookie,
+            cookie: viewerCookie,
             'X-Workspace-Slug': wsA1.slug,
           },
         }),
@@ -383,7 +383,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
         new Request('https://grupo-alpha.pazo.dev/api/workspace/crm/pipeline', {
           headers: {
             'X-Requested-With': 'Pazo',
-            cookie: atendenteCookie,
+            cookie: viewerCookie,
             'X-Workspace-Slug': wsA1.slug,
           },
         }),
@@ -395,7 +395,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
 
   const memberOverview = await worker.fetch(
     new Request('https://grupo-alpha.pazo.dev/api/overview', {
-      headers: { cookie: atendenteCookie },
+      headers: { cookie: viewerCookie },
     }),
     env,
   );
@@ -411,7 +411,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   const quota = await worker.fetch(
     new Request('https://grupo-alpha.pazo.dev/api/overview/workspaces/' + wsA1.slug + '/quota', {
       method: 'PATCH',
-      headers: { cookie: atendenteCookie, 'X-Requested-With': 'Pazo' },
+      headers: { cookie: viewerCookie, 'X-Requested-With': 'Pazo' },
     }),
     env,
   );
@@ -429,13 +429,13 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
       new Request('https://grupo-alpha.pazo.dev' + blockedPath, {
         headers: {
           'X-Requested-With': 'Pazo',
-          cookie: atendenteCookie,
+          cookie: viewerCookie,
           'X-Workspace-Slug': wsA1.slug,
         },
       }),
       env,
     );
-    assert.equal(res.status, 403, `Atendente must get 403 on ${blockedPath}`);
+    assert.equal(res.status, 403, `Viewer must get 403 on ${blockedPath}`);
   }
 
   // Cookie from grupo-alpha is rejected on pazo.dev and on grupo-beta
@@ -443,7 +443,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     (
       await worker.fetch(
         new Request('https://pazo.dev/api/workspaces', {
-          headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
+          headers: { 'X-Requested-With': 'Pazo', cookie: viewerCookie },
         }),
         env,
       )
@@ -454,7 +454,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     (
       await worker.fetch(
         new Request('https://grupo-beta.pazo.dev/api/workspaces', {
-          headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
+          headers: { 'X-Requested-With': 'Pazo', cookie: viewerCookie },
         }),
         env,
       )
@@ -462,8 +462,8 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     401,
   );
 
-  // 2. Invite SAME email (marina@equipe.com) to Team B as Gestor (all_workspaces = true)
-  const invGestorB = await worker.fetch(
+  // 2. Invite SAME email (marina@equipe.com) to Team B as admin (all_workspaces = true)
+  const invManagerB = await worker.fetch(
     new Request('https://pazo.dev/api/team/invites', {
       method: 'POST',
       headers: {
@@ -472,7 +472,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
         cookie: ownerB.cookie,
       },
       body: JSON.stringify({
-        name: 'Marina Gestora',
+        name: 'Marina',
         email: 'marina@equipe.com',
         role: 'admin',
         all_workspaces: true,
@@ -481,8 +481,8 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     }),
     env,
   );
-  assert.equal(invGestorB.status, 201);
-  const tokenB = String(((await invGestorB.json()) as any).inviteUrl).split('/convite/')[1];
+  assert.equal(invManagerB.status, 201);
+  const tokenB = String(((await invManagerB.json()) as any).inviteUrl).split('/convite/')[1];
 
   const inspectB = (await (
     await worker.fetch(new Request(`https://grupo-beta.pazo.dev/api/team/invite/${tokenB}`), env)
@@ -515,13 +515,13 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   assert.equal(acceptB.status, 200);
   const acceptBData = (await acceptB.json()) as any;
   assert.match(acceptBData.redirect, /\/negocios$/);
-  const gestorBCookie = acceptB.headers.get('set-cookie')!.split(';')[0];
+  const managerBCookie = acceptB.headers.get('set-cookie')!.split(';')[0];
 
   // Multi-team isolation: on grupo-beta she sees ONLY wsB1; on grupo-alpha she still sees ONLY wsA1
   const betaWs = (await (
     await worker.fetch(
       new Request('https://grupo-beta.pazo.dev/api/workspaces', {
-        headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie },
+        headers: { 'X-Requested-With': 'Pazo', cookie: managerBCookie },
       }),
       env,
     )
@@ -531,10 +531,10 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     [wsB1.id],
   );
 
-  // Gestor accesses Overview filtered to wsB1, rules, catalog, settings
+  // Admin accesses Overview filtered to wsB1, rules, catalog, settings
   const betaOverview = await worker.fetch(
     new Request('https://grupo-beta.pazo.dev/api/overview', {
-      headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie },
+      headers: { 'X-Requested-With': 'Pazo', cookie: managerBCookie },
     }),
     env,
   );
@@ -552,7 +552,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
         new Request('https://grupo-beta.pazo.dev/api/workspace/settings', {
           headers: {
             'X-Requested-With': 'Pazo',
-            cookie: gestorBCookie,
+            cookie: managerBCookie,
             'X-Workspace-Slug': wsB1.slug,
           },
         }),
@@ -565,7 +565,11 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   // Opção A: Meta OAuth start/embedded-signup blocked on team portal with MAIN_DOMAIN_REQUIRED, while status works
   const waStatus = await worker.fetch(
     new Request('https://grupo-beta.pazo.dev/api/channels/whatsapp/status', {
-      headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie, 'X-Workspace-Slug': wsB1.slug },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: managerBCookie,
+        'X-Workspace-Slug': wsB1.slug,
+      },
     }),
     env,
   );
@@ -578,7 +582,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
       headers: {
         'X-Requested-With': 'Pazo',
         'content-type': 'application/json',
-        cookie: gestorBCookie,
+        cookie: managerBCookie,
         'X-Workspace-Slug': wsB1.slug,
       },
       body: JSON.stringify({ code: 'abc' }),
@@ -590,7 +594,11 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
 
   const igStatus = await worker.fetch(
     new Request('https://grupo-beta.pazo.dev/api/channels/instagram/status', {
-      headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie, 'X-Workspace-Slug': wsB1.slug },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: managerBCookie,
+        'X-Workspace-Slug': wsB1.slug,
+      },
     }),
     env,
   );
@@ -599,7 +607,11 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
 
   const igConnectBlocked = await worker.fetch(
     new Request('https://grupo-beta.pazo.dev/api/channels/instagram/connect/start', {
-      headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie, 'X-Workspace-Slug': wsB1.slug },
+      headers: {
+        'X-Requested-With': 'Pazo',
+        cookie: managerBCookie,
+        'X-Workspace-Slug': wsB1.slug,
+      },
     }),
     env,
   );
@@ -634,7 +646,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
   const alphaWsAfter = (await (
     await worker.fetch(
       new Request('https://grupo-alpha.pazo.dev/api/workspaces', {
-        headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
+        headers: { 'X-Requested-With': 'Pazo', cookie: viewerCookie },
       }),
       env,
     )
@@ -659,7 +671,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     (
       await worker.fetch(
         new Request('https://grupo-alpha.pazo.dev/api/workspaces', {
-          headers: { 'X-Requested-With': 'Pazo', cookie: atendenteCookie },
+          headers: { 'X-Requested-With': 'Pazo', cookie: viewerCookie },
         }),
         env,
       )
@@ -670,7 +682,7 @@ test('Magic-link invite lifecycle, team_only lock on pazo.dev, Atendente & Gesto
     (
       await worker.fetch(
         new Request('https://grupo-beta.pazo.dev/api/workspaces', {
-          headers: { 'X-Requested-With': 'Pazo', cookie: gestorBCookie },
+          headers: { 'X-Requested-With': 'Pazo', cookie: managerBCookie },
         }),
         env,
       )
@@ -735,7 +747,7 @@ test('O primeiro convite cria a equipe e desvia de endereço ocupado, vazio ou r
             'content-type': 'application/json',
             cookie: owner.cookie,
           },
-          body: JSON.stringify({ name: 'Rafa', email: guest, role: 'member', ...scope }),
+          body: JSON.stringify({ name: 'Rafa', email: guest, role: 'viewer', ...scope }),
         }),
         env,
       );

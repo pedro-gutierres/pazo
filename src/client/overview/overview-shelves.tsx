@@ -2,9 +2,8 @@ import type { ArchivedWorkspace } from '../../account/workspace-contract';
 import type { OverviewOtherAccount } from '../../app/workspace/overview-contract';
 import { Button, cx } from '../components';
 import { ChevronIcon } from '../components/icons';
+import { listClass } from '../components/row-list';
 
-const list =
-  'm-0 flex list-none flex-col divide-y divide-pz-line rounded-xl border border-pz-line bg-pz-panel p-0';
 const item = 'flex flex-wrap items-center justify-between gap-3 px-5 py-3';
 
 /** Equipes de outras contas: cada uma abre no próprio endereço, com o próprio login. */
@@ -15,7 +14,7 @@ export function OtherAccounts({ accounts }: { accounts: OverviewOtherAccount[] }
       <h2 id="otherAccountsTitle" class="m-0 text-sm font-semibold text-pz-ink">
         Você também trabalha em
       </h2>
-      <ul class={list}>
+      <ul class={listClass}>
         {accounts.map((account) => (
           <li key={account.url} class={item}>
             <div class="flex min-w-0 flex-col">
@@ -66,7 +65,7 @@ export function ArchivedBusinesses({
           <ChevronIcon />
         </span>
       </summary>
-      <ul class={cx(list, 'mt-3')}>
+      <ul class={cx(listClass, 'mt-3')}>
         {items.map((business) => (
           <li key={business.slug} class={item}>
             <span class="min-w-0 text-sm text-pz-ink">{business.name}</span>

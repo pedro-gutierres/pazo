@@ -1,4 +1,4 @@
-import { defaultWorkspaceTab, workspacePath } from '../../shared/dashboard-navigation';
+import { workspacePath } from '../../shared/dashboard-navigation';
 import { dashboardContext } from './context';
 import { workspaceRoutes } from '../../account/workspace-contract';
 import { callApi } from './api-client';
@@ -54,13 +54,7 @@ export function closeWorkspaceDropdown() {
 }
 
 function performWorkspaceNavigation(targetSlug: string, tab: string): boolean {
-  const workspace = availableWorkspaces.value?.find(
-    (item) => item.slug === targetSlug || item.id === targetSlug,
-  );
-  const target = workspaceHref(
-    targetSlug,
-    tab || defaultWorkspaceTab(workspace?.role !== 'member'),
-  );
+  const target = workspaceHref(targetSlug, tab || 'inicio');
   if (!target) return false;
   stopPolling();
   location.assign(target);

@@ -135,13 +135,8 @@ export function Invite({ teamName, inviteToken }: { teamName: string; inviteToke
             {invite.value && (
               <>
                 <p class="m-0">
-                  {invite.value.inviterName} convidou você como {invite.value.invite.roleLabel}.
+                  {invite.value.inviterName} convidou você {invite.value.invite.purpose}.
                 </p>
-                {invite.value.invite.all_workspaces && (
-                  <p class="m-0 mt-1 text-xs">
-                    Inclui todos os negócios da equipe, atuais e futuros.
-                  </p>
-                )}
                 {invite.value.invite.workspaces.length > 0 && (
                   <ul class="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-xs">
                     {invite.value.invite.workspaces.map((ws) => (

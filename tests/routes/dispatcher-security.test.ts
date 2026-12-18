@@ -443,7 +443,7 @@ test('Portal de equipe separa operação, administração e titular por endpoint
   await seedOwnerAndTeam(db);
   db.sqlite.exec(`
  INSERT INTO users(tenant_id,id,slug,email,password_hash,name,role) VALUES('ws-main',2,'u-member','member@pazo.test','hash','Ana','user');
- INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm','team-alpha',2,'member',1);
+ INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm','team-alpha',2,'admin',1);
  INSERT INTO business_addons(tenant_id,addon) VALUES('ws-main','crm');
  INSERT INTO orders(id,tenant_id,order_number,status,total_cents,subtotal_cents,payment_method) VALUES('o1','ws-main',1,'awaiting_payment',4590,4590,'link');
  INSERT INTO quotes(id,tenant_id,quote_number,service_name,status) VALUES('q1','ws-main',1,'Arte','waiting');
@@ -528,12 +528,12 @@ test('Portal de equipe separa operação, administração e titular por endpoint
     preset('agenda_services');
     await check('GET', 'appointments/attendance');
     await check('GET', 'agenda/blocks');
-    await check('DELETE', 'agenda/blocks', 403);
     await check('POST', 'appointments/attendance', 200, { id: 1, outcome: 'no_show' });
     await check('GET', 'workspace/crm/pipeline');
     await check('GET', 'onboarding');
   });
-  await t.test('Gestão', async () => {
+  await t.test('Quem só acompanha', async () => {
+    db.sqlite.exec("UPDATE team_members SET role='viewer' WHERE id='tm'");
     preset('orders_menu');
     await check('PUT', 'orders/attendance', 403);
     for (const collection of ['orders/options', 'orders/zones']) {
@@ -556,7 +556,6 @@ test('Portal de equipe separa operação, administração e titular por endpoint
     ])
       await check('POST', path, 403);
     for (const path of [
-      'workspace/home',
       'workspace/settings',
       'billing/summary',
       'catalog',

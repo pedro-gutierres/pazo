@@ -1,4 +1,3 @@
-import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -365,8 +364,8 @@ export function mountDashboardHeader() {
     const page = sidebarPage.value;
     const user = currentUser.value;
     const entry = teamEntry();
-    const homeLabel = entry ? TEAM_ENTRY_LABELS[entry] : 'Meus negócios';
-    // No endereço da equipe, pessoas e plano são de quem é dono da conta. Quem só atende ou
+    const homeLabel = entry ? 'Início' : 'Meus negócios';
+    // No endereço da equipe, pessoas e plano são de quem é dono da conta. Quem só
     // acompanha volta, no lugar de Meus negócios, à própria tela de trabalho.
     const items = !isTeamPortal()
       ? ACCOUNT_ITEMS
@@ -376,7 +375,7 @@ export function mountDashboardHeader() {
     mountScreen(
       root,
       <DashboardHeader
-        title={page?.title || (entry || !hasWorkspace ? homeLabel : TEAM_ENTRY_LABELS.inicio)}
+        title={page?.title || (entry || !hasWorkspace ? homeLabel : 'Início')}
         items={items}
         userSlug={dashboardContext.userSlug || user?.slug}
         hasWorkspace={hasWorkspace}

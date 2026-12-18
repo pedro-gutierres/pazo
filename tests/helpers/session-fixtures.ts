@@ -121,13 +121,13 @@ export async function signedInStore(t: TestContext, business: Partial<BusinessFi
 }
 
 /**
- * Pessoa nova no negócio, já com a sessão aberta. Admin e membro entram pela equipe do dono, no
+ * Pessoa nova no negócio, já com a sessão aberta. Quem cuida e quem só acompanha entram pela equipe do dono, no
  * endereço dela, com acesso só a este negócio.
  */
 export async function roleSession(
   db: MockD1Database,
   env: Env,
-  role: 'owner' | 'admin' | 'member',
+  role: 'owner' | 'admin' | 'viewer',
   workspaceId = 'a',
 ) {
   const { sqlite } = db;

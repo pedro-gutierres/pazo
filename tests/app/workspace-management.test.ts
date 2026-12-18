@@ -231,7 +231,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
       body: JSON.stringify({
         name: 'Dra. Carla',
         email: 'dra.carla@parceira.com',
-        role: 'member',
+        role: 'viewer',
         all_workspaces: false,
         workspace_ids: [ws1Id],
       }),
@@ -297,7 +297,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(u2WsList.length, 1);
   assert.equal(u2WsList[0].slug, ws1Slug);
   assert.equal(u2WsList[0].is_owner, false);
-  assert.equal(u2WsList[0].role, 'member');
+  assert.equal(u2WsList[0].role, 'viewer');
 
   const user2Access = await worker.fetch(
     new Request(`${teamOrigin}/${user2Slug}/${ws1Slug}`, {
@@ -369,7 +369,7 @@ test('Multi-workspace creation, isolation, settings and member management', asyn
   assert.equal(user2RevokedApi.status, 401);
 });
 
-test('Gestor accepted via team portal manages granted workspaces without billing, team management or creating workspaces', async () => {
+test('Admin accepted via team portal manages granted workspaces without billing, team management or creating workspaces', async () => {
   const db = testDb();
   const env = createTestEnv(db);
   async function register(email: string) {
@@ -423,7 +423,7 @@ test('Gestor accepted via team portal manages granted workspaces without billing
         cookie: ownerCookie,
       },
       body: JSON.stringify({
-        name: 'Bruno Gestor',
+        name: 'Bruno',
         email: 'admin-invites@test.com',
         role: 'admin',
         all_workspaces: false,

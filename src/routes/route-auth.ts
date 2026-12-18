@@ -34,7 +34,7 @@ export async function requireWorkspaceManager(
   return context;
 }
 
-/** O Início é de quem cuida do negócio e de quem só acompanha; quem atende entra em Conversas. */
+/** O Início é de quem cuida do negócio e de quem só acompanha. */
 export async function requireHomeAccess(
   request: Request,
   env: Env,

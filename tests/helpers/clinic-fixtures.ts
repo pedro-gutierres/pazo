@@ -38,7 +38,7 @@ export async function seedWorkspacesAndUsers(db: MockD1Database) {
     INSERT INTO account_teams(id,owner_user_id,name,slug)
     SELECT 'team-alpha',id,'Clínica Alpha','alpha' FROM users WHERE email='admin@alpha.com';
     INSERT INTO team_members(id,team_id,user_id,role,all_workspaces)
-    SELECT 'tm-recepcao','team-alpha',id,'member',0 FROM users WHERE email='recepcao@alpha.com';
+    SELECT 'tm-recepcao','team-alpha',id,'viewer',0 FROM users WHERE email='recepcao@alpha.com';
     INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-recepcao','clinica-a');
     INSERT INTO business_people(tenant_id,name) VALUES ('clinica-a','Equipe');
     INSERT INTO agenda_schedules(person_id,tenant_id,working_days,start_hour,end_hour)

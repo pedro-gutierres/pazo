@@ -240,9 +240,9 @@ test('Seletor de negócios busca a partir de 4, diferencia homônimos e fecha co
   }
 });
 
-test('Quem só atende um negócio vê o nome dele como título, sem menu que abre', () => {
+test('Quem só acompanha um negócio vê o nome dele como título, sem menu que abre', () => {
   const dom = preactDom();
-  const only = { id: 'w1', slug: 'ws_a', name: 'Studio Bela', role: 'member' as const };
+  const only = { id: 'w1', slug: 'ws_a', name: 'Studio Bela', role: 'viewer' as const };
   const selector = (homeHref?: string) =>
     h(WorkspaceSelector, {
       workspaces: [only],

@@ -300,7 +300,7 @@ test('Meus negócios mostra um cartão por negócio, com o menu só do titular',
       if (url === '/api/workspaces')
         return window.Response.json({
           workspaces: onlyMember
-            ? [{ slug: 'ws_c', name: 'Negócio C', role: 'member' }]
+            ? [{ slug: 'ws_c', name: 'Negócio C', role: 'viewer' }]
             : [
                 { slug: 'ws_a', name: 'Negócio A', role: 'admin' },
                 { slug: 'ws_b', name: 'Negócio B', role: 'owner', is_owner: true },

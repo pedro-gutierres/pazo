@@ -307,7 +307,7 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
     .run();
   await db
     .prepare(
-      "INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-act',?1,?2,'member',1)",
+      "INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-act',?1,?2,'viewer',1)",
     )
     .bind(wsTeamId, member.userId)
     .run();
@@ -317,7 +317,7 @@ test('Ativação é isolada por canal e exige revisar a conta e a configuração
       tenantId: workspace.id,
       teamId: wsTeamId,
       email: 'member-act@test.com',
-      name: 'Atendente',
+      name: 'Convidada',
       role: 'user',
     },
     env.AUTH_SECRET,

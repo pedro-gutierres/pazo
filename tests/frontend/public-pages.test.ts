@@ -289,8 +289,8 @@ test('Portal mostra o convite, confirma a senha atual e mantém o vínculo com a
           invite: {
             name: '',
             email: 'membro@example.test',
-            role: 'member',
-            roleLabel: 'Atendente',
+            role: 'viewer',
+            purpose: 'para acompanhar Studio Bela',
             workspaces: [],
           },
         });
@@ -304,7 +304,10 @@ test('Portal mostra o convite, confirma a senha atual e mantém o vínculo com a
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     assert.equal(doc.getElementById('inviteTitle')!.textContent, 'Convite para Equipe Teste');
-    assert.match(doc.getElementById('inviteSummaryBox')!.textContent!, /Ana.*Atendente/);
+    assert.match(
+      doc.getElementById('inviteSummaryBox')!.textContent!,
+      /Ana convidou você para acompanhar Studio Bela\./,
+    );
     assert.equal(isVisible(doc.getElementById('inviteNameWrap')), false);
     const password = doc.querySelector<HTMLInputElement>('#invitePassword')!;
     password.value = 'senha-de-teste';

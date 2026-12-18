@@ -491,7 +491,7 @@ test('Agenda leva à página Profissionais e o formulário permite remover a pau
       canManageWorkspace: false,
     };
     panelModule(window, 'core/router').selectNavigationTab('pessoas');
-    assert.equal(document.body.dataset.view, 'conversas');
+    assert.equal(document.body.dataset.view, 'inicio');
     assert.equal(isVisible(field('agendaProfessionalsLink')), false);
     panelModule(window, 'core/state').currentUser.value.canManageWorkspace = true;
     panelModule(window, 'core/state').currentAccess.value.modules.agenda = false;

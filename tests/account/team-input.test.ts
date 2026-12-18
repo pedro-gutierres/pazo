@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createSessionToken } from '../../src/account/auth';
+import { invitePurpose } from '../../src/account/team-contract';
 import { hashInviteToken } from '../../src/account/team-invites-repo';
 import worker from '../../src/index';
 import type { Env } from '../../src/shared/types';
@@ -23,12 +24,12 @@ async function teamFixture(t: TestContext) {
       ('clienta','clienta','Negócio A',1),
       ('clientb','clientb','Negócio B',1);
     INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES('team-1',1,'Equipe Um','equipe-um');
-    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-2','team-1',2,'member',1);
+    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES('tm-2','team-1',2,'viewer',1);
   `);
   db.sqlite
     .prepare(
       `INSERT INTO team_invites(id,team_id,name,email,role,all_workspaces,token_hash,invited_by_user_id,expires_at)
-       VALUES('inv-1','team-1','Convidada','convidada@pazo.example','member',1,?,1,?)`,
+       VALUES('inv-1','team-1','Convidada','convidada@pazo.example','viewer',1,?,1,?)`,
     )
     .run(await hashInviteToken(inviteToken), new Date(Date.now() + 86_400_000).toISOString());
 
@@ -132,6 +133,7 @@ test('Equipe mantém as regras de papel, negócios, nome e aceite de convite', a
   const before = totalChanges();
   for (const [body, error] of [
     [{ role: 'chefe' }, 'Escolha o que a pessoa faz.'],
+    [{ role: 'member' }, 'Escolha o que a pessoa faz.'],
     [
       { role: 'admin', all_workspaces: false, workspace_ids: [' ', ''] },
       'Selecione pelo menos um negócio ou marque "Todos os negócios".',
@@ -194,4 +196,11 @@ test('Equipe mantém as regras de papel, negócios, nome e aceite de convite', a
     { ...db.sqlite.prepare('SELECT name FROM users WHERE email=?').get('convidada@pazo.example') },
     { name: 'Carla' },
   );
+});
+
+test('O convite diz para que a pessoa foi chamada', () => {
+  assert.equal(invitePurpose('viewer', ['Clínica Viva'], false), 'para acompanhar Clínica Viva');
+  assert.equal(invitePurpose('admin', ['A', 'B'], false), 'para cuidar de A e B');
+  assert.equal(invitePurpose('admin', ['A', 'B', 'C'], false), 'para cuidar de 3 negócios');
+  assert.equal(invitePurpose('viewer', ['A'], true), 'para acompanhar todos os negócios');
 });

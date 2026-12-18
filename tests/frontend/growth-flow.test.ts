@@ -8,6 +8,8 @@ import { isVisible } from '../helpers/visibility';
 test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para contar duas vezes', async () => {
   const window = await dom(INBOX_HTML, ['public/js/inbox/core.js', 'public/js/inbox/tracking.js']);
   try {
+    // O Início só recebe quem não pode abrir a tela; o conteúdo dele tem testes próprios.
+    panelModule(window, 'core/screens').registerScreen('inicio', () => {});
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
       userSlug: 'u_test',
       workspaceSlug: 'ws_test',
@@ -19,7 +21,7 @@ test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para 
     };
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: false };
     panelModule(window, 'core/router').selectNavigationTab('tracking');
-    assert.equal(window.document.body.dataset.view, 'conversas');
+    assert.equal(window.document.body.dataset.view, 'inicio');
     assert.equal(nav(), null);
 
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
@@ -102,20 +104,22 @@ test('Tráfego respeita a função e o módulo, mostra cada canal e alerta para 
       modules: { tracking: false },
     };
     panelModule(window, 'core/workspace-permissions').syncWorkspaceGatingUI();
-    assert.equal(window.document.body.dataset.view, 'conversas');
+    assert.equal(window.document.body.dataset.view, 'inicio');
     assert.equal(nav(), null);
   } finally {
     await window.happyDOM.close();
   }
 });
 
-test('Funil fica acessível a member e administradores podem ativar e desativar o Follow-up', async () => {
+test('Funil fica acessível a quem só acompanha, e quem cuida pode ativar e desativar o Follow-up', async () => {
   const window = await dom(INBOX_HTML, [
     'public/js/inbox/core.js',
     'public/js/inbox/crm.js',
     'public/js/inbox/followup.js',
   ]);
   try {
+    // O Início só recebe quem não pode abrir a tela; o conteúdo dele tem testes próprios.
+    panelModule(window, 'core/screens').registerScreen('inicio', () => {});
     Object.assign(panelModule(window, 'core/context').dashboardContext, {
       userSlug: 'u_test',
       workspaceSlug: 'ws_test',
@@ -154,7 +158,7 @@ test('Funil fica acessível a member e administradores podem ativar e desativar 
     assert.equal(nav('followup'), null);
     assert.equal(isVisible(window.document.getElementById('crmManageStages')), false);
     panelModule(window, 'core/router').selectNavigationTab('followup');
-    assert.equal(window.document.body.dataset.view, 'conversas');
+    assert.equal(window.document.body.dataset.view, 'inicio');
     panelModule(window, 'core/state').currentUser.value = { canManageWorkspace: true };
     panelModule(window, 'core/router').selectNavigationTab('followup');
     await window.happyDOM.whenAsyncComplete();

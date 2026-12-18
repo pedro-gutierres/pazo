@@ -1,4 +1,3 @@
-import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { Fragment } from 'preact';
@@ -168,7 +167,7 @@ function Sidebar(props: SidebarProps) {
           class="pz-brand"
           href={props.teamEntry ? dashboardHref(props.teamEntry) : accountPath(props.userSlug)}
           data-nav-brand-tab={props.teamEntry ?? undefined}
-          aria-label={`Pazo, ${props.teamEntry ? TEAM_ENTRY_LABELS[props.teamEntry] : 'Meus negócios'}`}
+          aria-label={`Pazo, ${props.teamEntry ? 'Início' : 'Meus negócios'}`}
           onClick={(event) => {
             if (props.teamEntry) {
               event.preventDefault();
@@ -285,7 +284,7 @@ export function mountSidebar() {
           close: closeWorkspaceDropdown,
         }}
         zones={zones}
-        title={page?.title || TEAM_ENTRY_LABELS[entry ?? 'inicio']}
+        title={page?.title || 'Início'}
         currentTab={page?.tab || ''}
         hiddenTabs={visibility?.hiddenTabs || new Set()}
         teamEntry={entry}

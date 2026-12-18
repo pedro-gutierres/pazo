@@ -198,11 +198,11 @@ test('Link para outra tela do mesmo negócio abre sem recarregar; de outro negó
   }
 });
 
-test('Quem só atende cai nas Conversas ao abrir uma tela de quem cuida do negócio', async () => {
+test('Quem só acompanha cai no Início ao abrir uma tela de quem cuida do negócio', async () => {
   const { window } = await panel('/ana/salao/configuracoes?item=x', { canManage: false });
   try {
-    assert.equal(view(window), 'conversas');
-    assert.equal(window.location.pathname, '/ana/salao/conversas');
+    assert.equal(view(window), 'inicio');
+    assert.equal(window.location.pathname, '/ana/salao/inicio');
     assert.equal(new URLSearchParams(window.location.search).get('item'), null);
   } finally {
     await window.happyDOM.close();

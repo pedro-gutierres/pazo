@@ -1,5 +1,6 @@
 import { duplicateWorkspaceNames, normalizeSearchText } from '../../shared/dashboard-navigation';
 import { controlClass, cx } from '../components';
+import { listClass } from '../components/row-list';
 import { BusinessRow, NewBusinessRow } from './overview-business-items';
 import { ArchivedBusinesses, OtherAccounts } from './overview-shelves';
 import { DeleteBusinessDialog } from './overview-delete-dialog';
@@ -118,11 +119,7 @@ export function OverviewScreen({
       )}
 
       {rows.length > 0 && (
-        <ul
-          id="businessCards"
-          aria-label="Meus negócios"
-          class="m-0 flex list-none flex-col divide-y divide-pz-line rounded-xl border border-pz-line bg-pz-panel p-0"
-        >
+        <ul id="businessCards" aria-label="Meus negócios" class={listClass}>
           {long && create}
           {rows.map((row) => (
             <BusinessRow

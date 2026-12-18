@@ -1,4 +1,4 @@
-import { isTeamRole, TEAM_ROLE_LABELS } from '../shared/team-roles';
+import { isTeamRole } from '../shared/team-roles';
 import type { Env, TeamRole, AccountTeamRecord } from '../shared/types';
 import { type UserRecord, getUserByEmail } from './users-repo';
 import {
@@ -10,6 +10,7 @@ import {
 import { parseWorkspaceIdArray, TeamError } from './team-common';
 import {
   buildWorkspaceAccessSummary,
+  invitePurpose,
   type TeamInviteAcceptInput,
   type TeamInviteAuthorizedWorkspace,
   type TeamInviteInspection,
@@ -37,6 +38,23 @@ function generateInviteToken(): string {
 export async function hashInviteToken(token: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function purposeFor(
+  db: D1Database,
+  ownerUserId: number,
+  role: TeamRole,
+  all: boolean,
+  workspaceIds: string[],
+) {
+  const allowed = new Set(workspaceIds);
+  const names = all
+    ? []
+    : (await listOwnerWorkspaces(db, ownerUserId))
+        .filter((ws) => allowed.has(ws.id))
+        .map((ws) => ws.name);
+  // Reenvio de convite cujos negócios foram arquivados: sobra a equipe.
+  return invitePurpose(role, names.length || all ? names : ['a equipe'], all);
 }
 
 export async function createTeamInvite(
@@ -135,7 +153,7 @@ export async function createTeamInvite(
     inviteeName: name,
     teamName: team.name,
     inviterName: owner.name || owner.email,
-    roleLabel: TEAM_ROLE_LABELS[role],
+    purpose: await purposeFor(db, owner.id, role, scope.allWorkspaces, scope.workspaceIds),
     inviteUrl,
     portalUrl,
   });
@@ -201,7 +219,13 @@ export async function resendTeamInvite(
     inviteeName: invite.name,
     teamName: team.name,
     inviterName: owner.name || owner.email,
-    roleLabel: TEAM_ROLE_LABELS[invite.role],
+    purpose: await purposeFor(
+      db,
+      owner.id,
+      invite.role,
+      invite.all_workspaces === 1,
+      parseWorkspaceIdArray(invite.workspace_ids_json),
+    ),
     inviteUrl,
     portalUrl,
   });
@@ -302,7 +326,11 @@ export async function inspectTeamInvite(
       name: invite.name,
       email: invite.email,
       role: invite.role,
-      roleLabel: TEAM_ROLE_LABELS[invite.role],
+      purpose: invitePurpose(
+        invite.role,
+        authorizedWorkspaces.map((ws) => ws.name),
+        invite.all_workspaces === 1,
+      ),
       all_workspaces: invite.all_workspaces === 1,
       workspaces: authorizedWorkspaces,
       expires_at: invite.expires_at,

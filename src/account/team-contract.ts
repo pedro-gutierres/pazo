@@ -96,6 +96,16 @@ export function buildWorkspaceAccessSummary(
   return items;
 }
 
+/** Para que a pessoa foi convidada, no e-mail e na página do convite. */
+export function invitePurpose(role: TeamRole, names: string[], all: boolean): string {
+  const target = all
+    ? 'todos os negócios'
+    : names.length > 2
+      ? `${names.length} negócios`
+      : names.join(' e ');
+  return `${role === 'viewer' ? 'para acompanhar' : 'para cuidar de'} ${target}`;
+}
+
 export interface TeamDetailsResponse {
   team: AccountTeamRecord | null;
   portalUrl: string | null;
@@ -139,7 +149,7 @@ export type TeamInviteInspection =
         name: string;
         email: string;
         role: TeamRole;
-        roleLabel: string;
+        purpose: string;
         all_workspaces: boolean;
         workspaces: TeamInviteAuthorizedWorkspace[];
         expires_at: string;

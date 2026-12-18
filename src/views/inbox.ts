@@ -1,4 +1,3 @@
-import { teamEntryTab } from '../shared/team-roles';
 import type { PlanOffer } from '../billing';
 import { PLANS } from '../billing';
 import { safeJsonForScript } from '../shared/http';
@@ -14,12 +13,7 @@ export function inboxHtml(
   portal?: PortalContextSummary,
 ) {
   const effectivePortal: PortalContextSummary = portal ?? { kind: 'main' };
-  const initialTitle =
-    effectivePortal.kind === 'team' && teamEntryTab(effectivePortal.teamRole) === 'conversas'
-      ? 'Conversas'
-      : workspaceSlug
-        ? 'Início'
-        : 'Meus negócios';
+  const initialTitle = workspaceSlug ? 'Início' : 'Meus negócios';
   const billingOffers = Object.entries(offers ?? PLANS).map(([tier, plan]) => ({
     tier,
     name: plan.name,

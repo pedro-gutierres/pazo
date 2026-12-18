@@ -59,7 +59,7 @@ function setup(t: TestContext, expected: ExpectedCall[] = []) {
   db.sqlite.prepare('UPDATE tenants SET owner_user_id=? WHERE id=?').run(ownerId, 't1');
   db.sqlite.exec(`
     INSERT INTO account_teams(id,owner_user_id,name,slug) VALUES ('team-1',${ownerId},'Equipe','equipe');
-    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES ('tm-1','team-1',${memberId},'member',0);
+    INSERT INTO team_members(id,team_id,user_id,role,all_workspaces) VALUES ('tm-1','team-1',${memberId},'viewer',0);
     INSERT INTO team_member_workspaces(team_member_id,workspace_id) VALUES ('tm-1','t1');`);
   const personId = Number(
     db.sqlite

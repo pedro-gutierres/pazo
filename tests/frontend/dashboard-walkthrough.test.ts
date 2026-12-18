@@ -658,15 +658,15 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(window.document.querySelector('[data-nav-tab="agenda"]'), null);
     panelModule(window, 'core/state').currentUser.value = {
       ...panelModule(window, 'core/state').currentUser.value,
-      workspaceRole: 'member',
+      workspaceRole: 'viewer',
       canManageWorkspace: false,
     };
     panelModule(window, 'onboarding/onboarding-page').renderOnboarding();
     panelModule(window, 'core/router').selectNavigationTab('atendimento');
-    assert.equal(window.document.body.dataset.view, 'conversas');
+    assert.equal(window.document.body.dataset.view, 'inicio');
     panelModule(window, 'core/router').selectNavigationTab('atendimento');
-    assert.equal(window.document.body.dataset.view, 'conversas');
-    assert.equal(window.location.pathname, '/u_test/test/conversas');
+    assert.equal(window.document.body.dataset.view, 'inicio');
+    assert.equal(window.location.pathname, '/u_test/test/inicio');
     assert.equal(simulator.hidden, true);
     assert.equal(doc.querySelector<HTMLElement>('[data-nav-tab="conversas"]')!.hidden, false);
     assert.ok(
