@@ -508,14 +508,18 @@ test('Atualização automática remove os dados da aba quando o portal revoga ac
   }
 });
 
-test('O menu do nome abre abaixo do botão e deixa a aparência em Meus dados', async () => {
+test('O menu Conta abre abaixo do botão e deixa a aparência em Meus dados', async () => {
   const window = await dom(INBOX_HTML, []);
   try {
     loadScripts(window, ['inbox/core']);
     const menu = window.document.getElementById('accountQuickMenu') as any,
       trigger = window.document.getElementById('accountMenuTrigger') as any;
     trigger.getBoundingClientRect = () => new window.DOMRect(window.innerWidth - 60, 6, 48, 36);
+    assert.equal(window.document.getElementById('headerAccountName')!.textContent, 'Conta');
+    assert.equal(menu.dataset.open, 'false', 'fechado, o menu fica no lugar para sair com efeito');
+    assert.equal(menu.hasAttribute('inert'), true);
     trigger.click();
+    assert.equal(menu.dataset.open, 'true');
     assert.equal(menu.style.top, '50px');
     assert.equal(menu.style.right, '12px');
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');

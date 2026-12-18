@@ -1174,7 +1174,20 @@ html.pz-entry-revealing body.pz-dashboard {
 }
 .pz-account-menu {
   transform-origin: top right;
-  animation: pz-account-unfold 150ms ease-out both;
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out,
+    visibility 0s linear 150ms;
+}
+/* Fechado, o menu continua no lugar e some com o mesmo efeito com que entrou. */
+.pz-account-menu[data-open='false'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-4px) scale(.97);
+  pointer-events: none;
+}
+.pz-account-menu[data-open='true'] {
+  transition-delay: 0s;
 }
 .pz-account-menu button {
   display: flex;
@@ -1195,7 +1208,7 @@ html.pz-entry-revealing body.pz-dashboard {
 }
 @media(prefers-reduced-motion:reduce) {
   .pz-account-menu {
-    animation: none;
+    transition: none;
   }
 }
 .pz-toast {
@@ -2027,7 +2040,6 @@ html.pz-entry-revealing body.pz-dashboard {
   line-height: 16px;
 }
 @keyframes pz-pop-in {from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
-@keyframes pz-account-unfold {from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 
 /*
  * Seletores de data, hora e lista (src/client/ui.ts): o campo nativo guarda o valor e o

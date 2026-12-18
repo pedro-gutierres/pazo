@@ -32,7 +32,6 @@ type HeaderProps = {
   /** Para onde a Conta volta: os negócios ou a entrada de quem não os tem. */
   homeLabel: string;
   userSlug: string | undefined;
-  name: string;
   hasWorkspace: boolean;
   canOpenConnections: boolean;
   status: Partial<Record<ChatChannel, { connected: boolean }>> | null;
@@ -124,12 +123,6 @@ function DashboardHeader(props: HeaderProps) {
     : props.statusError
       ? 'Não foi possível verificar as conexões.'
       : 'Verificando conexões…';
-  const accountName = props.name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .join(' ')
-    .toLocaleUpperCase('pt-BR');
   const inSection = props.sections.some(({ tab }) => tab === props.activeTab);
   return (
     <>
@@ -291,14 +284,16 @@ function DashboardHeader(props: HeaderProps) {
               <PazoIcon name="user" />
             </span>
             <span id="headerAccountName" class="pz-account-name">
-              {accountName}
+              Conta
             </span>
           </button>
         </div>
       </header>
       <nav
         id="accountQuickMenu"
-        class={`pz-account-menu${accountOpen ? '' : ' hidden'}`}
+        class="pz-account-menu"
+        data-open={accountOpen}
+        inert={!accountOpen}
         aria-label="Opções da conta"
         ref={menu}
       >
@@ -353,7 +348,6 @@ export function mountDashboardHeader() {
         sections={sections}
         homeLabel={homeLabel}
         userSlug={dashboardContext.userSlug || user?.slug}
-        name={user ? user.name || 'Sua conta' : dashboardContext.userName || ''}
         hasWorkspace={hasWorkspace}
         canOpenConnections={hasWorkspace && user?.canManageWorkspace === true}
         status={hasWorkspace ? currentAccess.value?.channels || null : null}

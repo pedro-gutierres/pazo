@@ -66,6 +66,8 @@ function BusinessMenu({
   showLimit: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Ao lado direito do ⋯; perto da borda da tela, do lado esquerdo dele.
+  const [toLeft, setToLeft] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -91,29 +93,35 @@ function BusinessMenu({
     action();
   };
   return (
-    <div ref={box} class="shrink-0">
+    <div ref={box} class="relative z-10 shrink-0">
       <button
         ref={trigger}
         type="button"
         data-business-menu-trigger
-        class="relative z-10 grid h-9 w-9 place-items-center rounded-lg text-pz-muted hover:bg-pz-soft hover:text-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+        class="grid h-9 w-9 place-items-center rounded-lg text-pz-muted hover:bg-pz-soft hover:text-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
         aria-label={`Opções de ${row.name}`}
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open)
+            setToLeft(window.innerWidth - (box.current?.getBoundingClientRect().right ?? 0) < 190);
+          setOpen(!open);
+        }}
       >
         <PazoIcon name="more" class="h-5 w-5" />
       </button>
-      {/* Abre logo abaixo do cartão, do lado de fora, com um efeito curto de abrir e fechar. */}
+      {/* Abre colado ao ⋯, com o mesmo efeito curto ao abrir e ao fechar. */}
       <div
         id={menuId}
         data-open={open}
         inert={!open}
         class={cx(
           'absolute z-20 flex w-max flex-col rounded-lg border border-pz-line bg-pz-panel p-1 shadow-md',
-          'transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
-          'right-3 top-full mt-2 origin-top-right',
+          'transition-[opacity,transform,visibility] duration-150 ease-out motion-reduce:transition-none',
+          toLeft
+            ? 'right-full top-0 mr-1 origin-top-right'
+            : 'left-full top-0 ml-1 origin-top-left',
           open ? 'visible scale-100 opacity-100' : 'invisible scale-95 opacity-0',
         )}
       >
