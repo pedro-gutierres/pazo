@@ -286,6 +286,7 @@ export async function findTenantOwnerUserId(db: D1Database, tenantId: string) {
     .first<number>('owner_user_id');
 }
 
+/** Uso do período por negócio e por cota; `planUsage` soma a conta inteira. */
 export async function listPlanUsageTotals(
   db: D1Database,
   params: {
@@ -297,13 +298,14 @@ export async function listPlanUsageTotals(
   },
 ) {
   const { results } = await db
-    .prepare(`SELECT metric,
-    SUM(CASE WHEN reserved_at>=?4 THEN amount ELSE 0 END) AS grace_used,SUM(amount) AS used
-    FROM plan_usage WHERE (
-      (?1 IS NOT NULL AND (user_id = ?1 OR tenant_id = ?5))
-      OR (?1 IS NULL AND tenant_id = ?5)
-    ) AND status!='released'
-      AND (month IN (?2,?3) OR (length(month)=7 AND reserved_at>=?2) OR reserved_at>=?4) GROUP BY metric`)
+    .prepare(`SELECT p.metric,p.tenant_id,t.name,
+    SUM(CASE WHEN p.reserved_at>=?4 THEN p.amount ELSE 0 END) AS grace_used,SUM(p.amount) AS used
+    FROM plan_usage p LEFT JOIN tenants t ON t.id=p.tenant_id WHERE (
+      (?1 IS NOT NULL AND (p.user_id = ?1 OR p.tenant_id = ?5))
+      OR (?1 IS NULL AND p.tenant_id = ?5)
+    ) AND p.status!='released'
+      AND (p.month IN (?2,?3) OR (length(p.month)=7 AND p.reserved_at>=?2) OR p.reserved_at>=?4)
+    GROUP BY p.tenant_id,p.metric`)
     .bind(
       params.targetUserId,
       params.paidWindowKey,
@@ -311,7 +313,13 @@ export async function listPlanUsageTotals(
       params.graceFrom,
       params.tenantId,
     )
-    .all<{ metric: PlanMetric; used: number; grace_used: number }>();
+    .all<{
+      metric: PlanMetric;
+      tenant_id: string;
+      name: string | null;
+      used: number;
+      grace_used: number;
+    }>();
   return results;
 }
 

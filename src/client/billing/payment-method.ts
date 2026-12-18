@@ -72,7 +72,7 @@ export async function openPaymentMethodModal(opener?: HTMLElement | null) {
       status:
         data.environment === 'sandbox'
           ? 'Modo de teste: use um cartão de teste.'
-          : 'Informe o novo cartão para futuras cobranças.',
+          : 'As próximas cobranças vão nesse cartão.',
     };
   } catch (error: unknown) {
     if (request === revision)
@@ -92,7 +92,7 @@ export async function submitPaymentMethodModal() {
   paymentMethodDialog.value = {
     ...paymentMethodDialog.value,
     canSubmit: false,
-    status: 'Validando meio de pagamento...',
+    status: 'Conferindo o cartão…',
   };
   try {
     const { stripe, elements, setupIntentId } = activeSetupState;
@@ -108,7 +108,7 @@ export async function submitPaymentMethodModal() {
       fallbackError: 'Não foi possível salvar o cartão.',
     });
     if (request === revision) closePaymentMethodModal(false);
-    showToast('Meio de pagamento atualizado.');
+    showToast('Cartão adicionado.');
     await loadBilling();
   } catch (error: unknown) {
     if (request === revision)

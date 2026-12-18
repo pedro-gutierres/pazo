@@ -2,9 +2,12 @@ import {
   acceptNewOffer,
   type BillingOwner,
   billingRoutes,
+  changeMainPaymentMethod,
   checkoutPlan,
   confirmPaymentMethodChange,
   confirmPlanCheckout,
+  deletePaymentMethod,
+  getBillingPayments,
   getBillingSummary,
   openStripePortal,
   previewNewOffer,
@@ -38,6 +41,8 @@ export async function handleBillingRoutes({
 
   if (matchRoute(routes.summary, request, url))
     return reply(routes.summary, await getBillingSummary(env, tenant, owner.userId));
+  if (matchRoute(routes.payments, request, url))
+    return reply(routes.payments, await getBillingPayments(env, tenant));
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))
     throw new AppError(415, undefined, 'Envie os dados em JSON.');
 
@@ -59,6 +64,14 @@ export async function handleBillingRoutes({
       routes.confirmPaymentMethod,
       await confirmPaymentMethodChange(owner, setup_intent_id),
     );
+  }
+  if (matchRoute(routes.setMainPaymentMethod, request, url)) {
+    const { id } = await readRouteBody(routes.setMainPaymentMethod, request);
+    return reply(routes.setMainPaymentMethod, await changeMainPaymentMethod(owner, id));
+  }
+  if (matchRoute(routes.removePaymentMethod, request, url)) {
+    const { id } = await readRouteBody(routes.removePaymentMethod, request);
+    return reply(routes.removePaymentMethod, await deletePaymentMethod(owner, id));
   }
   if (matchRoute(routes.setRenewal, request, url)) {
     const { enabled } = await readRouteBody(routes.setRenewal, request);

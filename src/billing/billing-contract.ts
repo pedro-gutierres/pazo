@@ -37,6 +37,36 @@ export interface BillingUsage {
   limits: PlanLimits;
   used: Partial<Record<PlanMetric, number>>;
   available: Record<PlanMetric, number | null>;
+  /** Quanto cada negócio da conta gastou no mesmo período; a soma bate com `used`. */
+  businesses: Array<{ id: string; name: string; used: Partial<Record<PlanMetric, number>> }>;
+}
+
+export interface SavedPaymentMethod {
+  id: string;
+  kind: 'card' | 'link' | 'other';
+  brand: string | null;
+  last4: string | null;
+  exp_month: number | null;
+  exp_year: number | null;
+  /** Usado nas próximas cobranças. */
+  main: boolean;
+  /** O principal fica enquanto houver renovação, para a cobrança não falhar. */
+  removable: boolean;
+}
+
+export interface BillingInvoice {
+  id: string;
+  created_at: string;
+  /** Em centavos. */
+  amount: number;
+  status: 'paid' | 'open' | 'uncollectible';
+  /** Página da fatura na Stripe, com pagamento e recibo. */
+  url: string | null;
+}
+
+export interface BillingPayments {
+  methods: SavedPaymentMethod[];
+  invoices: BillingInvoice[];
 }
 
 export interface BillingSummary {
@@ -163,6 +193,23 @@ export const billingRoutes = {
     method: 'POST',
     path: '/api/billing/payment-method/confirm',
     body: v.object({ setup_intent_id: v.string() }),
+    response: responseOf<Done>(),
+  }),
+  payments: defineRoute({
+    method: 'GET',
+    path: '/api/billing/payments',
+    response: responseOf<BillingPayments>(),
+  }),
+  setMainPaymentMethod: defineRoute({
+    method: 'POST',
+    path: '/api/billing/payment-method/default',
+    body: v.object({ id: v.string() }),
+    response: responseOf<Done>(),
+  }),
+  removePaymentMethod: defineRoute({
+    method: 'POST',
+    path: '/api/billing/payment-method/remove',
+    body: v.object({ id: v.string() }),
     response: responseOf<Done>(),
   }),
   openPortal: defineRoute({

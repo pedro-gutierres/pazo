@@ -8,18 +8,30 @@ import { dashboardMounts } from '../dashboard/mounts';
 import {
   acceptPlanOffer,
   openBillingPortal,
+  removeCard,
+  setMainCard,
   toggleBillingRenewal,
   undoPlanChange,
 } from './billing-actions';
 import { type BillingSummary, billingRoutes } from '../../billing/billing-contract';
 import { callBilling } from './billing-api';
-import { BillingScreen, type BillingScreenActions } from './billing-screen';
-import type { BillingErrorLike, Cycle, PlanCard } from './billing-types';
+import { BillingScreen } from './billing-screen';
+import type {
+  BillingErrorLike,
+  BillingScreenActions,
+  Cycle,
+  PaymentsView,
+  PlanCard,
+} from './billing-types';
 import { confirmStripeSessionOnServer, openPazoCheckout } from './checkout';
 import { openPaymentMethodModal } from './payment-method';
 
 let cards: PlanCard[] | undefined;
 let loadFailed = false;
+let payments: PaymentsView = { status: 'none' };
+let paymentsRevision = 0;
+let plansOpener: HTMLButtonElement | null = null;
+let plansOpen = false;
 let planPriceFrame: number | undefined;
 let prices: Record<string, number> = {};
 export let latestBillingData: BillingSummary | null = null;
@@ -29,14 +41,38 @@ export const portal = { opening: false };
 
 const actions: BillingScreenActions = {
   createBusiness: () => window.location.assign(businessCreationPath(dashboardContext?.userSlug)),
+  reload: () => void loadBilling(),
+  openPlans: (opener) => {
+    plansOpener = opener;
+    plansOpen = true;
+    // A janela abre na frequência que a pessoa já paga, para comparar igual com igual.
+    planCycle = latestBillingData?.billing_cycle ?? planCycle;
+    prices = {};
+    renderBilling();
+  },
+  closePlans,
   setCycle: (cycle) => setPlanCycle(cycle),
-  checkout: (tier, opener) => void openPazoCheckout(tier, opener),
-  updatePaymentMethod: (opener) => void openPaymentMethodModal(opener),
-  toggleRenewal: (button) => void toggleBillingRenewal(button),
+  checkout: (tier, opener) => {
+    // O pagamento abre no lugar da janela de planos e devolve o foco ao botão que a abriu.
+    const origin = plansOpen ? plansOpener : opener;
+    closePlans();
+    void openPazoCheckout(tier, origin);
+  },
+  addCard: (opener) => void openPaymentMethodModal(opener),
+  setMainCard: (method) => void setMainCard(method),
+  removeCard: (method) => void removeCard(method),
+  reloadPayments: () => void loadBillingPayments(),
+  toggleRenewal: () => void toggleBillingRenewal(),
   openPortal: () => void openBillingPortal(),
   undoPlanChange: (button) => void undoPlanChange(button),
   acceptOffer: (button) => void acceptPlanOffer(button),
 };
+
+function closePlans() {
+  if (!plansOpen) return;
+  plansOpen = false;
+  renderBilling();
+}
 
 /** Desenha a aba Plano a partir do estado atual. A moldura `#billingRoot` vem do servidor. */
 export function renderBilling() {
@@ -51,6 +87,8 @@ export function renderBilling() {
         prices,
         cycle: planCycle,
         data: latestBillingData,
+        payments,
+        plansOpen,
         canManage: billingWorkspaceSlug() !== null,
         needsBusiness: availableWorkspaces.value !== null && billingWorkspaceSlug() === null,
         failed: loadFailed,
@@ -59,6 +97,29 @@ export function renderBilling() {
       actions,
     }),
   );
+}
+
+/** Cartões e faturas vêm da Stripe: carregam à parte para não segurar o plano e o uso. */
+export async function loadBillingPayments({ signal }: { signal?: AbortSignal } = {}) {
+  const revision = ++paymentsRevision;
+  if (!latestBillingData?.can_manage_payment_method) {
+    payments = { status: 'none' };
+    renderBilling();
+    return;
+  }
+  if (payments.status !== 'ready') {
+    payments = { status: 'loading' };
+    renderBilling();
+  }
+  let loaded: PaymentsView;
+  try {
+    loaded = { status: 'ready', data: await callBilling(billingRoutes.payments, { signal }) };
+  } catch {
+    loaded = { status: 'failed' };
+  }
+  if (signal?.aborted || revision !== paymentsRevision) return;
+  payments = loaded;
+  renderBilling();
 }
 
 /** Tira um parâmetro da barra de endereço sem recarregar a página. */
@@ -77,6 +138,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
   // Sem negócio ainda não há o que cobrar: a tela mostra os planos e o próximo passo.
   if (availableWorkspaces.value !== null && billingWorkspaceSlug() === null) {
     latestBillingData = null;
+    payments = { status: 'none' };
     loadFailed = false;
     renderBilling();
     return;
@@ -97,6 +159,7 @@ export async function loadBilling({ signal }: { signal?: AbortSignal } = {}) {
     latestBillingData = data;
     loadFailed = false;
     renderBilling();
+    void loadBillingPayments({ signal });
 
     const requested = takeSearchParams('checkout_plan', 'checkout_cycle');
     if (requested?.[0]) {

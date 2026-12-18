@@ -36,6 +36,8 @@ test('Plano indica o campo com tipo inválido e recusa corpo malformado sem alte
     ['/api/billing/renewal', { enabled: 'sim' }, 'enabled'],
     ['/api/billing/confirm', { session_id: 5 }, 'session_id'],
     ['/api/billing/payment-method/confirm', { setup_intent_id: null }, 'setup_intent_id'],
+    ['/api/billing/payment-method/default', { id: 3 }, 'id'],
+    ['/api/billing/payment-method/remove', {}, 'id'],
     ['/api/billing/accept-offer', { id: 'm1', offer_id: 'pro-v2', fingerprint: [] }, 'fingerprint'],
     ['/api/billing/preview-offer', { id: 7 }, 'id'],
   ] as const) {

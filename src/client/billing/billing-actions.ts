@@ -1,9 +1,16 @@
 import { showToast } from '../core/feedback';
 import { confirmAction } from '../ui/confirmation-ui';
 import { errorMessage } from '../ui/dom';
-import { billingRoutes } from '../../billing/billing-contract';
+import { billingRoutes, type SavedPaymentMethod } from '../../billing/billing-contract';
 import { callBilling } from './billing-api';
-import { latestBillingData, loadBilling, portal, renderBilling } from './billing-overview';
+import {
+  latestBillingData,
+  loadBilling,
+  loadBillingPayments,
+  portal,
+  renderBilling,
+} from './billing-overview';
+import { methodName } from './billing-payments';
 import { planDate, planMoney } from './format';
 
 async function changeBilling(
@@ -64,7 +71,7 @@ export async function acceptPlanOffer(button: HTMLButtonElement) {
   }
 }
 
-export async function toggleBillingRenewal(button: HTMLButtonElement) {
+export async function toggleBillingRenewal(button: HTMLButtonElement | null = null) {
   const enable = Boolean(latestBillingData?.renewal_canceled);
   if (!enable) {
     const confirmed = await confirmAction({
@@ -80,6 +87,37 @@ export async function toggleBillingRenewal(button: HTMLButtonElement) {
     button,
     () => callBilling(billingRoutes.setRenewal, { body: { enabled: enable } }),
     enable ? 'Renovação automática reativada.' : 'Renovação automática desativada.',
+  );
+}
+
+async function changeSavedCard(change: () => Promise<unknown>, message: string) {
+  try {
+    await change();
+    showToast(message);
+  } catch (error: unknown) {
+    showToast(errorMessage(error, 'Não foi possível mudar seus cartões.'), 'rose');
+  } finally {
+    await loadBillingPayments();
+  }
+}
+
+export function setMainCard(method: SavedPaymentMethod) {
+  return changeSavedCard(
+    () => callBilling(billingRoutes.setMainPaymentMethod, { body: { id: method.id } }),
+    'Pronto. As próximas cobranças vão nesse cartão.',
+  );
+}
+
+export async function removeCard(method: SavedPaymentMethod) {
+  const confirmed = await confirmAction({
+    title: `Remover ${methodName(method)}?`,
+    action: 'Remover',
+    danger: true,
+  });
+  if (!confirmed) return;
+  await changeSavedCard(
+    () => callBilling(billingRoutes.removePaymentMethod, { body: { id: method.id } }),
+    'Cartão removido.',
   );
 }
 

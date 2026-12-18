@@ -1604,6 +1604,13 @@ html.pz-entry-revealing body.pz-dashboard {
   margin: auto;
   overflow-y: auto;
 }
+.pz-plans-dialog {
+  width: min(100% - 2rem, 60rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow-y: auto;
+}
+.pz-plans-dialog::backdrop,
 .pz-tracking-dialog::backdrop {
   background: rgb(0 0 0 / 0.55);
 }

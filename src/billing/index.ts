@@ -9,9 +9,11 @@ export {
   acceptNewOffer,
   type BillingOwner,
   billingEnabled,
+  changeMainPaymentMethod,
   checkoutPlan,
   confirmPaymentMethodChange,
   confirmPlanCheckout,
+  deletePaymentMethod,
   getBillingSummary,
   previewNewOffer,
   previewPlan,
@@ -20,6 +22,7 @@ export {
   startPaymentMethodChange,
   undoScheduledChange,
 } from './plan-billing';
+export { getBillingPayments } from './stripe-payments';
 export { openStripePortal } from './stripe-sessions';
 export {
   accountOffer,

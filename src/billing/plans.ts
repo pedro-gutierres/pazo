@@ -315,12 +315,19 @@ export async function planUsage(env: Env, tenant: Tenant, userId?: number): Prom
     graceFrom,
     tenantId: tenant.id,
   });
-  const used = Object.fromEntries(
-    results.map((row) => [
-      row.metric,
-      graceEnd && limits[row.metric] === null ? row.grace_used : row.used,
-    ]),
-  );
+  const used: BillingUsage['used'] = {};
+  const businesses = new Map<string, BillingUsage['businesses'][number]>();
+  for (const row of results) {
+    const amount = graceEnd && limits[row.metric] === null ? row.grace_used : row.used;
+    used[row.metric] = (used[row.metric] ?? 0) + amount;
+    const business = businesses.get(row.tenant_id) ?? {
+      id: row.tenant_id,
+      name: row.name || 'Negócio excluído',
+      used: {},
+    };
+    business.used[row.metric] = amount;
+    businesses.set(row.tenant_id, business);
+  }
   const available = Object.fromEntries(
     usageMetrics.map((metric) => {
       const limit = graceEnd && limits[metric] === null ? PLANS.free[metric] : limits[metric];
@@ -334,5 +341,6 @@ export async function planUsage(env: Env, tenant: Tenant, userId?: number): Prom
     limits,
     used,
     available,
+    businesses: [...businesses.values()],
   };
 }

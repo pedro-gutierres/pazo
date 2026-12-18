@@ -5,7 +5,6 @@ import {
   stripeCheckoutAvailable,
   stripeRequest,
   type StripeBillingPortalSession,
-  type StripeSetupIntent,
   stripeEnvironment,
   stripeId,
   type StripeCheckoutSession,
@@ -45,10 +44,10 @@ function stripePortalUrl(value: unknown) {
   return null;
 }
 
-const noStore = { 'Cache-Control': 'no-store' };
+export const noStore = { 'Cache-Control': 'no-store' };
 
 /** O que a tela precisa para montar o formulário seguro da Stripe. */
-function stripeFormAccess(env: Env, clientSecret: string | null | undefined) {
+export function stripeFormAccess(env: Env, clientSecret: string | null | undefined) {
   const publishableKey = env.STRIPE_PUBLISHABLE_KEY;
   if (!clientSecret || !publishableKey) throw new Error('INVALID_TRANSACTION');
   return { clientSecret, publishableKey, environment: stripeEnvironment(env) };
@@ -113,80 +112,6 @@ export async function confirmCheckout(
     plan: effectivePlan(updated),
     ends_at: updated.subscription_ends_at ?? null,
   };
-}
-
-export async function startPaymentMethodSetup(env: Env, tenant: Tenant, userId?: number) {
-  if (!tenant.stripe_customer_id) {
-    throw new AppError(
-      404,
-      undefined,
-      'Ainda não há cobranças vinculadas a este negócio.',
-      noStore,
-    );
-  }
-  const targetUserId = userId || tenant.owner_user_id;
-  const setupIntent = await stripeRequest<StripeSetupIntent>(
-    env,
-    '/setup_intents',
-    {
-      customer: tenant.stripe_customer_id,
-      usage: 'off_session',
-      metadata: { tenant_id: tenant.id, user_id: targetUserId ? String(targetUserId) : '' },
-    },
-    'POST',
-  );
-  if (!setupIntent.id) throw new Error('INVALID_TRANSACTION');
-  return {
-    setupIntentId: setupIntent.id,
-    ...stripeFormAccess(env, setupIntent.client_secret),
-  };
-}
-
-export async function confirmPaymentMethod(
-  env: Env,
-  tenant: Tenant,
-  setupIntentId: string,
-): Promise<{ success: true }> {
-  if (!tenant.stripe_customer_id || !setupIntentId.startsWith('seti_')) {
-    throw new AppError(400, undefined, 'Atualização de pagamento inválida.');
-  }
-  const setupIntent = await stripeRequest<StripeSetupIntent>(
-    env,
-    `/setup_intents/${encodeURIComponent(setupIntentId)}`,
-    undefined,
-    'GET',
-  );
-  const pmId = stripeId(setupIntent?.payment_method);
-  if (
-    setupIntent?.status !== 'succeeded' ||
-    stripeId(setupIntent?.customer) !== tenant.stripe_customer_id ||
-    !pmId
-  ) {
-    throw new AppError(
-      409,
-      undefined,
-      'A confirmação do meio de pagamento ainda não foi concluída.',
-    );
-  }
-  await stripeRequest(
-    env,
-    `/customers/${encodeURIComponent(tenant.stripe_customer_id)}`,
-    {
-      invoice_settings: { default_payment_method: pmId },
-    },
-    'POST',
-  );
-  if (tenant.stripe_subscription_id && tenant.billing_status !== 'canceled') {
-    await stripeRequest(
-      env,
-      `/subscriptions/${encodeURIComponent(tenant.stripe_subscription_id)}`,
-      {
-        default_payment_method: pmId,
-      },
-      'POST',
-    );
-  }
-  return { success: true };
 }
 
 /** Confere se a troca pode acontecer e calcula a cobrança mostrada antes do pagamento. */

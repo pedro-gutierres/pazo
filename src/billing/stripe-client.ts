@@ -97,11 +97,23 @@ export interface StripeSubscription {
   status?: string;
   customer?: StripeExpandableId;
   metadata?: StripeMetadata;
+  default_payment_method?: StripeExpandableId;
   cancel_at_period_end?: boolean;
   current_period_start?: number | null;
   current_period_end?: number | null;
   schedule?: StripeExpandableId<StripeSubscriptionSchedule>;
   items?: { data?: StripeSubscriptionItem[] };
+}
+
+export interface StripeCustomer {
+  id: string;
+  invoice_settings?: { default_payment_method?: StripeExpandableId };
+}
+
+export interface StripePaymentMethod {
+  id: string;
+  type?: string;
+  card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number };
 }
 
 export interface StripeInvoiceLine {
@@ -125,6 +137,9 @@ export interface StripeInvoice {
     };
   };
   amount_paid?: number | null;
+  total?: number | null;
+  created?: number | null;
+  hosted_invoice_url?: string | null;
   currency?: string;
   period_start?: number | null;
   period_end?: number | null;

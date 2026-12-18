@@ -72,7 +72,7 @@ function DashboardShell({
               id="billingRoot"
               ref={dashboardRefs.billingRoot}
               data-offers={offers}
-              class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-6xl flex-col gap-4"
+              class="pz-view-content pz-root font-pz text-pz-ink mx-auto flex max-w-5xl flex-col gap-8"
             ></div>
           </section>
           <section

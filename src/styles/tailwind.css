@@ -145,12 +145,19 @@
   }
 }
 
-/* Preço dos planos: o painel troca `data-cycle` entre anual e mensal (src/client/billing/overview.ts). */
+/* Medidor de uso do Plano: a barra enche ao aparecer. */
 @layer components {
-  #planOffers[data-cycle='yearly'] [data-plan-cycle='monthly'] {
-    visibility: hidden;
+  .pz-meter-fill {
+    animation: pz-meter-fill 600ms ease-out;
   }
-  #planOffers[data-cycle='monthly'] [data-plan-cycle='yearly'] {
-    display: none;
+  @keyframes pz-meter-fill {
+    from {
+      width: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pz-meter-fill {
+      animation: none;
+    }
   }
 }

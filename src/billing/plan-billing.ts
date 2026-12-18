@@ -33,12 +33,12 @@ import {
   withBillingLock,
 } from './stripe-client';
 import {
-  confirmCheckout,
   confirmPaymentMethod,
-  previewCheckout,
-  startCheckout,
+  removePaymentMethod,
+  setMainPaymentMethod,
   startPaymentMethodSetup,
-} from './stripe-sessions';
+} from './stripe-payments';
+import { confirmCheckout, previewCheckout, startCheckout } from './stripe-sessions';
 
 export { stripeCheckoutAvailable };
 
@@ -257,6 +257,20 @@ export function confirmPaymentMethodChange(owner: BillingOwner, setupIntentId: s
   const { env } = owner;
   return changeBilling(owner, stripeCheckoutAvailable(env), (tenant) =>
     confirmPaymentMethod(env, tenant, setupIntentId),
+  );
+}
+
+export function changeMainPaymentMethod(owner: BillingOwner, id: string) {
+  const { env } = owner;
+  return changeBilling(owner, stripeCheckoutAvailable(env), (tenant) =>
+    setMainPaymentMethod(env, tenant, id),
+  );
+}
+
+export function deletePaymentMethod(owner: BillingOwner, id: string) {
+  const { env } = owner;
+  return changeBilling(owner, stripeCheckoutAvailable(env), (tenant) =>
+    removePaymentMethod(env, tenant, id),
   );
 }
 

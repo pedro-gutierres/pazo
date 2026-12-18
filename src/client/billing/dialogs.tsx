@@ -71,7 +71,7 @@ function PaymentDialog(props: PaymentDialogProps) {
           </div>
           <button
             type="button"
-            aria-label={checkout ? 'Fechar pagamento' : 'Fechar atualização de cartão'}
+            aria-label={checkout ? 'Fechar pagamento' : 'Fechar cartão'}
             data-billing-close={props.kind}
             class={pz.iconButton}
             onClick={close}
@@ -168,7 +168,7 @@ export function BillingDialogs() {
       <PaymentDialog
         kind="payment-method"
         open={method.open}
-        title="Atualizar meio de pagamento"
+        title="Adicionar cartão"
         status={method.status}
         showElement={method.showElement}
         submitLabel="Salvar cartão"
