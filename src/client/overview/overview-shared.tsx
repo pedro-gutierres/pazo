@@ -1,12 +1,8 @@
-import type {
-  Overview,
-  OverviewStatusFilter,
-  OverviewWorkspace,
-} from '../../app/workspace/overview-contract';
+import type { Overview, OverviewWorkspace } from '../../app/workspace/overview-contract';
 import { connectionTab, workspacePath } from '../../shared/dashboard-navigation';
 import type { SupportedChannel } from '../../shared/types';
 
-export type { Overview, OverviewStatusFilter, OverviewWorkspace };
+export type { Overview, OverviewWorkspace };
 
 /** Limite mensal de respostas sendo editado; `null` com a janela fechada. */
 export type OverviewQuota = {
@@ -27,7 +23,6 @@ export type OverviewState = {
   canCreate: boolean;
   quota: OverviewQuota | null;
   query: string;
-  statusFilter: OverviewStatusFilter;
   page: number;
   /** Negócio arquivado que está voltando agora. */
   restoring?: string | null;
@@ -47,7 +42,6 @@ export type OverviewDeletion = {
 export type OverviewActions = {
   onCreate: () => void;
   onSearch?: (query: string) => void;
-  onStatusFilter?: (status: OverviewStatusFilter) => void;
   onClearSearch?: () => void;
   onPage?: (page: number) => void;
   onRestore?: (slug: string) => void;
@@ -70,13 +64,10 @@ export const initialOverviewState: OverviewState = {
   canCreate: false,
   quota: null,
   query: '',
-  statusFilter: 'all',
   page: 1,
   restoring: null,
   deleting: null,
 };
-
-export const overviewChannels = ['whatsapp', 'instagram'] as const;
 
 export const connectionPath = (userSlug: string, slug: string, channel: SupportedChannel) =>
   workspacePath(userSlug, slug, connectionTab(channel));

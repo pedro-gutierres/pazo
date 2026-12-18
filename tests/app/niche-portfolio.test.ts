@@ -11,6 +11,7 @@ import {
 import { loadBusinessAttendance } from '../../src/attendance';
 import { defaultOrdersAttendance } from '../../src/shared/orders-contract';
 import { createBusinessFromNiche } from '../../src/app/workspace/business-creation';
+import { businessStatus } from '../../src/app/workspace/overview-contract';
 import { accountOverview } from '../../src/app/workspace/overview-repo';
 import { loadWorkspaceHome } from '../../src/app/workspace/workspace-home';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
@@ -252,7 +253,7 @@ test('Carteira operacional com dez clientes, homônimos, estado parcial/falha e 
   // Negócio com falha aparece antes dos negócios normais (prioridade 0).
   assert.equal(ownerView.workspaces[0]!.name, 'Clínica Sorriso');
   assert.equal(ownerView.workspaces[0]!.connections?.attention, 1);
-  assert.equal(ownerView.workspaces[0]!.status_group, 'attention');
+  assert.equal(businessStatus(ownerView.workspaces[0]!), 'attention');
 
   const belaRow = ownerView.workspaces.find((w) => w.name === 'Bela Cursos')!;
   assert.equal(belaRow.connections?.connected, 3);

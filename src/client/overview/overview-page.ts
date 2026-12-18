@@ -40,13 +40,9 @@ const actions: OverviewActions = {
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void loadOverviewView(), 180);
   },
-  onStatusFilter: (statusFilter) => {
-    update({ statusFilter, page: 1 });
-    void loadOverviewView();
-  },
   onClearSearch: () => {
     if (searchTimer) clearTimeout(searchTimer);
-    update({ query: '', statusFilter: 'all', page: 1 });
+    update({ query: '', page: 1 });
     void loadOverviewView();
   },
   onPage: (page) => {
@@ -102,7 +98,6 @@ export async function loadOverviewView(background = false) {
       query: {
         period: 'today',
         q: state.query.trim() || undefined,
-        status: state.statusFilter === 'all' ? undefined : state.statusFilter,
         page: state.page > 1 ? String(state.page) : undefined,
       },
       signal: controller.signal,

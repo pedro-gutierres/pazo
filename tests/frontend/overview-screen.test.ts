@@ -67,7 +67,7 @@ const screen = (state: Partial<OverviewState>, actions: Partial<OverviewActions>
 const card = (root: Element, slug: string) =>
   root.querySelector<HTMLElement>(`[data-business-card="${slug}"]`)!;
 
-test('O cartão do negócio mostra só nome e estado, e o menu é de quem é dono', () => {
+test('A linha do negócio mostra só nome e estado, e o menu é de quem é dono', () => {
   const dom = preactDom();
   const events: string[][] = [];
   try {
@@ -83,20 +83,24 @@ test('O cartão do negócio mostra só nome e estado, e o menu é de quem é don
       dom.container,
     );
     const root = dom.container;
-    assert.equal(root.querySelector('#businessesHeading')!.textContent, 'Meus negócios');
+    assert.equal(root.querySelector('#overviewSearch'), null, 'poucos negócios dispensam busca');
+    assert.equal(
+      root.querySelector('#businessCards')!.lastElementChild!.textContent,
+      'Novo negócio',
+    );
 
     // Canal com falha: o cartão leva direto para reconectar.
     const salon = card(root, 'a');
     assert.equal(
-      salon.querySelector('h3 a')!.getAttribute('href'),
+      salon.querySelector('h2 a')!.getAttribute('href'),
       '/u/a/conexoes?canal=instagram',
     );
     assert.match(salon.textContent!, /Precisa de atenção/);
     assert.equal(salon.querySelector('[data-business-menu-trigger]'), null, 'convidado sem menu');
 
     const pizza = card(root, 'b');
-    assert.equal(pizza.querySelector('h3 a')!.getAttribute('href'), '/u/b');
-    assert.equal(pizza.querySelector('h3')!.textContent, 'Pizzaria Bella');
+    assert.equal(pizza.querySelector('h2 a')!.getAttribute('href'), '/u/b');
+    assert.equal(pizza.querySelector('h2')!.textContent, 'Pizzaria Bella');
     assert.match(pizza.textContent!, /Atendendo/);
     assert.doesNotMatch(pizza.textContent!, /pedido hoje|WhatsApp|Instagram|80%/);
     const press = (selector: string) =>
@@ -112,7 +116,7 @@ test('O cartão do negócio mostra só nome e estado, e o menu é de quem é don
     // Negócio ainda montando: leva ao Início dele, que mostra o caminho.
     const sweets = card(root, 'c');
     assert.match(sweets.textContent!, /Em preparação/);
-    assert.equal(sweets.querySelector('h3 a')!.getAttribute('href'), '/u/c/inicio');
+    assert.equal(sweets.querySelector('h2 a')!.getAttribute('href'), '/u/c/inicio');
 
     assert.equal(root.querySelector('#overviewPoolPanel'), null, 'sem faixa de respostas');
     root.querySelector<HTMLButtonElement>('#btnNewBusiness')!.click();
@@ -123,7 +127,7 @@ test('O cartão do negócio mostra só nome e estado, e o menu é de quem é don
   }
 });
 
-test('O cartão leva para onde o negócio precisa: preparar, ligar a IA, reconectar ou abrir', () => {
+test('A linha leva para onde o negócio precisa: preparar, ligar a IA, reconectar ou abrir', () => {
   const dom = preactDom();
   const base = overview.workspaces[2]!;
   const target = (changes: object) => {
@@ -135,7 +139,7 @@ test('O cartão leva para onde o negócio precisa: preparar, ligar a IA, reconec
     );
     const item = card(dom.container, 'c');
     return `${item.querySelector('[data-business-status]')!.textContent} ${item
-      .querySelector('h3 a')!
+      .querySelector('h2 a')!
       .getAttribute('href')}`;
   };
   try {
@@ -252,7 +256,7 @@ test('Meus negócios mostra o carregamento antes dos dados e o erro sem os cart�
   }
 });
 
-test('Carteira com 10 negócios usa lista compacta, busca sem acento, filtra estado e diferencia homônimos', () => {
+test('Carteira com 10 negócios ganha busca, sobe Novo negócio e diferencia homônimos', () => {
   const dom = preactDom();
   try {
     const ten = Array.from({ length: 10 }, (_, idx) => ({
@@ -282,7 +286,8 @@ test('Carteira com 10 negócios usa lista compacta, busca sem acento, filtra est
 
     render(screen({ overview: largeOverview }), dom.container);
     const list = dom.container.querySelector('#businessCards')!;
-    assert.equal(list.getAttribute('data-overview-layout'), 'compact');
+    assert.equal(list.firstElementChild!.textContent, 'Novo negócio');
+    assert.equal(list.children.length, 11);
     assert.ok(dom.container.querySelector('#overviewSearch'));
     // Homônimos exibem um identificador curto estável sem depender de hover
     assert.match(card(dom.container, 'ws_cli_01').textContent!, /#cli01/);
@@ -328,6 +333,11 @@ test('Arquivados voltam por um botão, e outras contas abrem no endereço delas'
     const button = dom.document.querySelector<HTMLButtonElement>('[data-restore-business="old"]')!;
     button.click();
     assert.deepEqual(restored, ['old']);
+    const shelf = dom.document.getElementById(
+      'archivedBusinesses',
+    ) as unknown as HTMLDetailsElement;
+    assert.equal(shelf.open, true, 'sem negócio ativo, já aparece aberta');
+    assert.match(shelf.textContent!, /Arquivados \(1\)/);
     const others = dom.document.getElementById('otherAccounts')!;
     assert.match(others.textContent!, /Salão, Spa/);
     assert.equal(others.querySelector('a')!.getAttribute('href'), 'https://studio-bela.pazo.dev');
@@ -359,6 +369,11 @@ test('Excluir um arquivado pede o nome digitado e avisa que tudo será apagado',
       error: '',
     });
     render(screen({ overview: shelves }, actions), dom.container);
+    assert.equal(
+      dom.container.querySelector<HTMLDetailsElement>('#archivedBusinesses')!.open,
+      false,
+      'com negócio ativo, fica recolhida',
+    );
     dom.container.querySelector<HTMLButtonElement>('[data-delete-business="old"]')!.click();
     assert.deepEqual(events, [['delete', 'old']]);
 

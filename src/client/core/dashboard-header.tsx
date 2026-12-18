@@ -148,13 +148,7 @@ function DashboardHeader(props: HeaderProps) {
               <span class="pz-brand-mark" aria-hidden="true" />
               <span class="pz-brand-name">pazo</span>
             </a>
-            {/* Meus negócios já tem o título na própria tela, ao lado de Novo negócio. */}
-            <h1
-              id="dashboardPageHeader"
-              class={props.activeTab === 'overview' ? 'sr-only' : undefined}
-            >
-              {props.title}
-            </h1>
+            <h1 id="dashboardPageHeader">{props.title}</h1>
           </>
         ) : (
           <h1 id="dashboardPageHeader">{props.title}</h1>

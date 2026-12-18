@@ -36,12 +36,11 @@ export async function handleOverviewRoutes(
     const auth = await requireAccountAuth(request, env, portal);
     const { user } = auth;
     if (matchRoute(overviewRoutes.list, request, url)) {
-      const { period, status, q, page, page_size } = readRouteQuery(overviewRoutes.list, url);
+      const { period, q, page, page_size } = readRouteQuery(overviewRoutes.list, url);
       const now = Date.now();
       const [overview, shelves] = await Promise.all([
         accountOverview(env.DB, user.id, periodRange(period, now), now, auth.portal, {
           q,
-          status,
           page,
           pageSize: page_size,
         }),

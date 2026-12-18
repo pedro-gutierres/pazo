@@ -17,9 +17,9 @@ export const platformScreens: PlatformScreen[] = [
     where:
       'botão Conta, no alto da tela > Meus negócios (ou, dentro de um negócio, clicar no nome dele, no topo do menu lateral, e em "Ver todos os negócios")',
     purpose:
-      'os negócios da conta em cartões, com o nome e como cada um está: Atendendo, Pausado, Em preparação ou Precisa de atenção. Negócios arquivados ficam no fim da página, com "Trazer de volta" e "Excluir", que apaga tudo de vez e pede o nome do negócio para confirmar. Quem também trabalha na equipe de outra conta vê ali o endereço dela. Quem tem um negócio só entra direto nele ao fazer login.',
+      'os negócios da conta em lista (quem precisa de atenção vem primeiro), com o nome e como cada um está: Atendendo, Pausado, Em preparação ou Precisa de atenção. Negócios arquivados ficam no fim da página, em "Arquivados", com "Trazer de volta" e "Excluir", que apaga tudo de vez e pede o nome do negócio para confirmar. Quem também trabalha na equipe de outra conta vê ali o endereço dela. Quem tem um negócio só entra direto nele ao fazer login.',
     tasks:
-      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), arquivar um negócio e definir um limite de respostas da IA por mês para cada um (com 2 negócios ou mais), pelos três pontinhos do cartão.',
+      'criar um novo negócio pela linha "Novo negócio" da lista (ou pelo endereço /novo-negocio), arquivar um negócio e definir um limite de respostas da IA por mês para cada um (com 2 negócios ou mais), pelos três pontinhos do negócio.',
   },
   {
     tabs: ['inicio'],

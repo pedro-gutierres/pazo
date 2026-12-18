@@ -22,7 +22,7 @@ test('Sem negócios, Meus negócios abre as perguntas de criação no endereço 
     await panelModule(window, 'core/router').selectNavigationTab('overview');
     await window.happyDOM.whenAsyncComplete();
     const empty = doc.getElementById('overviewEmptyState')!;
-    assert.equal(empty.querySelector('h3')!.textContent, 'Crie seu primeiro negócio');
+    assert.equal(empty.querySelector('h2')!.textContent, 'Crie seu primeiro negócio');
     empty.querySelector('button')!.click();
     const dialog = doc.querySelector<HTMLDialogElement>('#businessCreation')!;
     assert.equal(dialog.open, true);
@@ -160,7 +160,7 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
     // Teto de respostas e arquivar só para o titular do negócio.
     assert.equal(doc.querySelector('[data-business-menu-trigger]'), null);
     assert.equal(
-      card.querySelector('h3 a')?.getAttribute('href'),
+      card.querySelector('h2 a')?.getAttribute('href'),
       '/u_test/ws_client/conexoes?canal=whatsapp',
     );
     assert.equal(doc.querySelector('#businessCards a[href$="/reports"]'), null);
@@ -341,7 +341,7 @@ test('Meus negócios mostra um cartão por negócio, com o menu só do titular',
     await window.happyDOM.whenAsyncComplete();
     const doc = window.document;
     const cardLinks = () =>
-      [...doc.querySelectorAll('#businessCards h3 a')].map((link) => link.getAttribute('href'));
+      [...doc.querySelectorAll('#businessCards h2 a')].map((link) => link.getAttribute('href'));
     // Cada cartão leva ao canal que precisa de reconexão.
     assert.deepEqual(cardLinks(), [
       '/u_test/ws_a/conexoes?canal=instagram',
@@ -367,7 +367,7 @@ test('Meus negócios mostra um cartão por negócio, com o menu só do titular',
     await window.happyDOM.whenAsyncComplete();
     assert.deepEqual(cardLinks(), []);
     assert.equal(
-      doc.querySelector('#overviewEmptyState h3')!.textContent,
+      doc.querySelector('#overviewEmptyState h2')!.textContent,
       'Crie seu primeiro negócio',
     );
     assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 2);

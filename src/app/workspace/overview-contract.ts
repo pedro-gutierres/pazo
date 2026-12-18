@@ -35,11 +35,6 @@ export type OverviewWorkspaceQuota = {
   state: 'ok' | 'warning' | 'exhausted';
 };
 
-export const OVERVIEW_STATUS_FILTERS = ['all', 'attention', 'setup', 'live', 'paused'] as const;
-export type OverviewStatusFilter = (typeof OVERVIEW_STATUS_FILTERS)[number];
-
-export type OverviewWorkspaceStatusGroup = 'attention' | 'setup' | 'live' | 'paused';
-
 export type OverviewConnectionsSummary = {
   total: number;
   connected: number;
@@ -68,9 +63,36 @@ export type OverviewWorkspace = {
   /** A IA está ligada em pelo menos um canal. O caminho até lá fica no Início do negócio. */
   ai_active: boolean;
   connections?: OverviewConnectionsSummary;
-  status_group?: OverviewWorkspaceStatusGroup;
   quota: OverviewWorkspaceQuota;
 };
+
+export type BusinessStatus = 'attention' | 'live' | 'paused' | 'setup';
+
+type ChannelStates = Pick<OverviewWorkspace, 'whatsapp' | 'instagram'>;
+
+export const brokenChannel = (row: ChannelStates) =>
+  (['whatsapp', 'instagram'] as const).find(
+    (channel) => row[channel] === 'error' || row[channel] === 'disconnected',
+  );
+
+export const hasConfiguredChannel = (row: ChannelStates) =>
+  (['whatsapp', 'instagram'] as const).some(
+    (channel) => row[channel] !== undefined && row[channel] !== 'unconfigured',
+  );
+
+/** Estado do negócio em Meus negócios: o que a linha mostra e o que define quem vem primeiro. */
+export function businessStatus(row: OverviewWorkspace): BusinessStatus {
+  if (
+    (row.urgent_count ?? 0) > 0 ||
+    (row.connections?.attention ?? 0) > 0 ||
+    brokenChannel(row) ||
+    row.quota.state === 'exhausted'
+  )
+    return 'attention';
+  if (row.ai_active) return 'live';
+  if (hasConfiguredChannel(row) || (row.connections?.connected ?? 0) > 0) return 'paused';
+  return 'setup';
+}
 
 export type OverviewPool = {
   used: number;
@@ -105,7 +127,6 @@ export const overviewRoutes = {
     path: '/api/overview',
     query: v.object({
       period: v.optional(v.picklist(OVERVIEW_PERIODS), '30d'),
-      status: v.optional(v.picklist(OVERVIEW_STATUS_FILTERS), 'all'),
       q: v.optional(v.string()),
       page: v.optional(positiveIntegerQuery),
       page_size: v.optional(positiveIntegerQuery),

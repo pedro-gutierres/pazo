@@ -11,13 +11,12 @@ import {
 } from '../../account';
 import { normalizeSearchText } from '../../shared/dashboard-navigation';
 import type { TenantRow } from '../../shared/types';
+import { businessStatus } from './overview-contract';
 import type {
   Overview,
   OverviewMetrics,
   OverviewPeriod,
-  OverviewStatusFilter,
   OverviewWorkspace,
-  OverviewWorkspaceStatusGroup,
 } from './overview-contract';
 
 type Period = OverviewPeriod;
@@ -188,67 +187,9 @@ type OverviewTenant = TenantRow & {
 
 export type OverviewQueryOptions = {
   q?: string;
-  status?: OverviewStatusFilter;
   page?: number;
   pageSize?: number;
 };
-
-function hasBrokenChannel(row: Pick<OverviewWorkspace, 'whatsapp' | 'instagram'>) {
-  return (
-    row.whatsapp === 'error' ||
-    row.whatsapp === 'disconnected' ||
-    row.instagram === 'error' ||
-    row.instagram === 'disconnected'
-  );
-}
-
-function hasConfiguredChannel(row: Pick<OverviewWorkspace, 'whatsapp' | 'instagram'>) {
-  return (
-    (row.whatsapp !== undefined && row.whatsapp !== 'unconfigured') ||
-    row.instagram !== 'unconfigured'
-  );
-}
-
-function workspaceStatusGroup(row: OverviewWorkspace): OverviewWorkspaceStatusGroup {
-  if (
-    (row.urgent_count ?? 0) > 0 ||
-    hasBrokenChannel(row) ||
-    row.pending_attendance > 0 ||
-    row.pending_claims > 0 ||
-    row.quota.state !== 'ok'
-  ) {
-    return 'attention';
-  }
-  if (row.ai_active) return 'live';
-  if (hasConfiguredChannel(row)) return 'paused';
-  return 'setup';
-}
-
-function workspaceSortPriority(row: OverviewWorkspace): number {
-  if ((row.urgent_count ?? 0) > 0 || hasBrokenChannel(row)) return 0;
-  if (row.pending_attendance > 0 || row.pending_claims > 0 || row.quota.state !== 'ok') return 1;
-  if (!row.ai_active && !hasConfiguredChannel(row)) return 2;
-  return 3;
-}
-
-function matchesStatusFilter(row: OverviewWorkspace, status: OverviewStatusFilter): boolean {
-  if (status === 'all') return true;
-  if (status === 'attention') {
-    return (
-      (row.urgent_count ?? 0) > 0 ||
-      hasBrokenChannel(row) ||
-      row.pending_attendance > 0 ||
-      row.pending_claims > 0 ||
-      row.quota.state !== 'ok'
-    );
-  }
-  if (status === 'live') return row.ai_active;
-  if (status === 'paused') {
-    return !row.ai_active && hasConfiguredChannel(row) && !hasBrokenChannel(row);
-  }
-  if (status === 'setup') return !row.ai_active && !hasConfiguredChannel(row);
-  return true;
-}
 
 export async function accountOverview(
   db: D1Database,
@@ -345,7 +286,7 @@ export async function accountOverview(
     // Sem conta do WhatsApp, o número nunca foi conectado; uma conta antiga mostra a última saúde.
     const health = tenant.whatsapp_health ?? ('unconfigured' as const);
     const rowMetrics = metrics.get(tenant.id) ?? emptyMetrics();
-    const baseRow: OverviewWorkspace = {
+    return {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
       preset_id: tenant.preset_id,
@@ -392,20 +333,18 @@ export async function accountOverview(
                 : ('ok' as const),
       },
     };
-    return { ...baseRow, status_group: workspaceStatusGroup(baseRow) };
   });
 
   const queryText = normalizeSearchText(options?.q ?? '');
-  const statusFilter: OverviewStatusFilter = options?.status ?? 'all';
   const filtered = allRows
-    .filter((row) => matchesStatusFilter(row, statusFilter))
     .filter((row) => {
       if (!queryText) return true;
       const haystacks = [row.name, row.slug].map(normalizeSearchText);
       return haystacks.some((text) => text.includes(queryText));
     })
     .sort((a, b) => {
-      const prio = workspaceSortPriority(a) - workspaceSortPriority(b);
+      const prio =
+        Number(businessStatus(b) === 'attention') - Number(businessStatus(a) === 'attention');
       if (prio !== 0) return prio;
       const nameCmp = normalizeSearchText(a.name).localeCompare(normalizeSearchText(b.name));
       if (nameCmp !== 0) return nameCmp;

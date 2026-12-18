@@ -1,12 +1,6 @@
 import { duplicateWorkspaceNames, normalizeSearchText } from '../../shared/dashboard-navigation';
-import { cx } from '../components';
-import { PazoIcon } from '../components/pazo-icon';
-import {
-  brokenChannel,
-  BusinessCard,
-  BusinessCompactRow,
-  hasAnyConfiguredChannel,
-} from './overview-business-items';
+import { controlClass, cx } from '../components';
+import { BusinessRow, NewBusinessRow } from './overview-business-items';
 import { ArchivedBusinesses, OtherAccounts } from './overview-shelves';
 import { DeleteBusinessDialog } from './overview-delete-dialog';
 import { QuotaDialog } from './overview-quota-modal';
@@ -15,20 +9,12 @@ import {
   type OverviewActions,
   type OverviewQuota,
   type OverviewState,
-  type OverviewStatusFilter,
   type OverviewWorkspace,
   initialOverviewState,
 } from './overview-shared';
 
 export { initialOverviewState };
-export type {
-  Overview,
-  OverviewActions,
-  OverviewQuota,
-  OverviewState,
-  OverviewStatusFilter,
-  OverviewWorkspace,
-};
+export type { Overview, OverviewActions, OverviewQuota, OverviewState, OverviewWorkspace };
 
 const primary =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-pz-primary bg-pz-primary px-4 text-sm font-semibold text-pz-on-primary hover:bg-pz-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
@@ -36,48 +22,10 @@ const primary =
 const secondary =
   'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-pz-control bg-pz-panel px-3 text-sm font-medium text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 
-const STATUS_FILTERS: ReadonlyArray<{ id: OverviewStatusFilter; label: string }> = [
-  { id: 'all', label: 'Todos' },
-  { id: 'attention', label: 'Precisam de atenção' },
-  { id: 'setup', label: 'Em preparação' },
-  { id: 'live', label: 'Atendendo' },
-  { id: 'paused', label: 'Pausados' },
-];
+/** A partir daqui, a busca aparece e "Novo negócio" sobe para o começo da lista. */
+const SEARCH_FROM = 8;
 
-function localFilterRows(
-  rows: OverviewWorkspace[],
-  query: string,
-  statusFilter: OverviewStatusFilter,
-): OverviewWorkspace[] {
-  const normalized = normalizeSearchText(query);
-  return rows
-    .filter((row) => {
-      if (statusFilter === 'all') return true;
-      const broken = Boolean(brokenChannel(row));
-      const hasChannel = hasAnyConfiguredChannel(row);
-      if (statusFilter === 'attention') {
-        return (
-          (row.urgent_count ?? 0) > 0 ||
-          broken ||
-          row.pending_attendance > 0 ||
-          row.pending_claims > 0 ||
-          row.quota.state !== 'ok'
-        );
-      }
-      if (statusFilter === 'live') return row.ai_active;
-      if (statusFilter === 'paused') return !row.ai_active && hasChannel && !broken;
-      if (statusFilter === 'setup') return !row.ai_active && !hasChannel;
-      return true;
-    })
-    .filter((row) => {
-      if (!normalized) return true;
-      return [row.name, row.slug]
-        .map(normalizeSearchText)
-        .some((text) => text.includes(normalized));
-    });
-}
-
-/** Meus negócios: até 3 em cartões, a partir de 4 em lista compacta com busca e filtros. */
+/** Meus negócios: uma lista só, com um negócio por linha e "Novo negócio" junto. */
 export function OverviewScreen({
   state,
   actions,
@@ -86,37 +34,22 @@ export function OverviewScreen({
   actions: OverviewActions;
 }) {
   const { overview } = state;
-  const serverPaged = overview?.total !== undefined;
-  const rawRows = overview?.workspaces ?? [];
-  const rows = serverPaged ? rawRows : localFilterRows(rawRows, state.query, state.statusFilter);
-  const totalCount = overview?.total ?? rawRows.length;
+  const rows = overview?.workspaces ?? [];
+  const totalCount = overview?.total ?? rows.length;
   const filteredTotal = overview?.filtered_total ?? rows.length;
-  const page = overview?.page ?? state.page ?? 1;
-  const pageSize = overview?.page_size ?? 50;
-  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / (overview?.page_size ?? 50)));
+  const page = overview?.page ?? state.page;
   const empty = Boolean(overview) && totalCount === 0;
-  const compactMode = totalCount >= 4;
-  const hasFilters = Boolean(state.query.trim()) || state.statusFilter !== 'all';
+  const long = totalCount >= SEARCH_FROM;
   const duplicates = duplicateWorkspaceNames(rows);
-  // Com um negócio só, o limite do plano já é o dele; um limite já definido segue editável.
-  const showLimit = (row: OverviewWorkspace) => totalCount > 1 || row.quota.limit !== null;
   const archived = overview?.archived ?? [];
   const otherAccounts = overview?.other_accounts ?? [];
+  const create = state.canCreate && !state.query.trim() && (
+    <NewBusinessRow onCreate={actions.onCreate} />
+  );
 
   return (
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="businessesHeading" class="m-0 text-xl font-semibold text-pz-ink">
-          Meus negócios
-        </h2>
-        {state.canCreate && totalCount > 0 && (
-          <button type="button" id="btnNewBusiness" class={primary} onClick={actions.onCreate}>
-            <PazoIcon name="plus" class="h-4 w-4" />
-            Novo negócio
-          </button>
-        )}
-      </div>
-
+    <div class="mx-auto flex w-full max-w-xl flex-col gap-5">
       <p
         id="overviewStatus"
         role="status"
@@ -132,13 +65,13 @@ export function OverviewScreen({
           aria-labelledby="overviewEmptyTitle"
           class="mx-auto mt-[6vh] flex w-full max-w-xl flex-col items-start gap-4 rounded-xl border border-pz-line bg-pz-panel p-6 sm:p-8"
         >
-          <h3 id="overviewEmptyTitle" class="m-0 text-2xl font-semibold text-pz-ink">
+          <h2 id="overviewEmptyTitle" class="m-0 text-2xl font-semibold text-pz-ink">
             {!state.canCreate
               ? 'Nenhum negócio por aqui ainda'
               : archived.length
                 ? 'Nenhum negócio ativo agora'
                 : 'Crie seu primeiro negócio'}
-          </h3>
+          </h2>
           {state.canCreate ? (
             <button
               id="btnCreateFirstWorkspace"
@@ -156,113 +89,53 @@ export function OverviewScreen({
         </section>
       )}
 
-      {compactMode && (
-        <section
-          id="overviewControls"
-          aria-label="Filtrar negócios"
-          class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4"
-        >
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="min-w-[14rem] flex-1">
-              <label for="overviewSearch" class="sr-only">
-                Buscar negócio
-              </label>
-              <input
-                id="overviewSearch"
-                type="search"
-                value={state.query}
-                placeholder="Buscar por nome…"
-                onInput={(event) => actions.onSearch?.(event.currentTarget.value)}
-                class="h-10 w-full rounded-lg border border-pz-control bg-pz-surface px-3 text-sm text-pz-ink placeholder:text-pz-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-pz-accent"
-              />
-            </div>
-            <p id="overviewFilteredCount" role="status" class="m-0 text-[13px] text-pz-muted">
-              {filteredTotal === totalCount
-                ? `${totalCount} negócios`
-                : `${filteredTotal} de ${totalCount} negócios`}
-            </p>
-          </div>
-          <fieldset class="m-0 flex flex-wrap gap-2 border-0 p-0">
-            <legend class="sr-only">Estado do negócio</legend>
-            {STATUS_FILTERS.map((filter) => {
-              const active = state.statusFilter === filter.id;
-              return (
-                <button
-                  key={filter.id}
-                  type="button"
-                  data-overview-filter={filter.id}
-                  aria-pressed={active}
-                  onClick={() => actions.onStatusFilter?.(filter.id)}
-                  class={cx(
-                    'min-h-9 rounded-lg border px-3 text-[13px] font-medium transition-colors',
-                    active
-                      ? 'border-pz-primary bg-pz-primary text-pz-on-primary'
-                      : 'border-pz-control bg-pz-panel text-pz-ink hover:bg-pz-soft',
-                  )}
-                >
-                  {filter.label}
-                </button>
-              );
-            })}
-          </fieldset>
+      {long && (
+        <input
+          id="overviewSearch"
+          type="search"
+          aria-label="Buscar negócio"
+          value={state.query}
+          placeholder="Buscar negócio"
+          onInput={(event) => actions.onSearch?.(event.currentTarget.value)}
+          class={cx(controlClass, 'h-11')}
+        />
+      )}
+
+      {totalCount > 0 && rows.length === 0 && (
+        <section id="overviewNoResults" class="flex flex-col items-start gap-3 px-5">
+          <p role="status" class="m-0 text-sm text-pz-muted">
+            Nenhum negócio com esse nome.
+          </p>
+          <button
+            id="btnClearOverviewSearch"
+            type="button"
+            class={secondary}
+            onClick={actions.onClearSearch}
+          >
+            Limpar busca
+          </button>
         </section>
       )}
 
-      {totalCount > 0 && rows.length === 0 && hasFilters && (
-        <section
-          id="overviewNoResults"
-          class="flex flex-col items-start gap-3 rounded-xl border border-pz-line bg-pz-panel p-6"
-        >
-          <p class="m-0 text-sm text-pz-muted">Nenhum negócio combina com essa busca.</p>
-          {actions.onClearSearch && (
-            <button
-              id="btnClearOverviewSearch"
-              type="button"
-              class={secondary}
-              onClick={actions.onClearSearch}
-            >
-              Limpar busca
-            </button>
-          )}
-        </section>
-      )}
-
-      {rows.length > 0 && !compactMode && (
+      {rows.length > 0 && (
         <ul
           id="businessCards"
-          aria-labelledby="businessesHeading"
-          class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-3 p-0"
-        >
-          {rows.map((row) => (
-            <BusinessCard
-              key={row.slug}
-              row={row}
-              userSlug={state.userSlug}
-              actions={actions}
-              isHomonym={duplicates.has(normalizeSearchText(row.name))}
-              showLimit={showLimit(row)}
-            />
-          ))}
-        </ul>
-      )}
-
-      {rows.length > 0 && compactMode && (
-        <ul
-          id="businessCards"
-          data-overview-layout="compact"
-          aria-labelledby="businessesHeading"
+          aria-label="Meus negócios"
           class="m-0 flex list-none flex-col divide-y divide-pz-line rounded-xl border border-pz-line bg-pz-panel p-0"
         >
+          {long && create}
           {rows.map((row) => (
-            <BusinessCompactRow
+            <BusinessRow
               key={row.slug}
               row={row}
               userSlug={state.userSlug}
               actions={actions}
               isHomonym={duplicates.has(normalizeSearchText(row.name))}
-              showLimit={showLimit(row)}
+              // Com um negócio só, o limite do plano já é o dele; um já definido segue editável.
+              showLimit={totalCount > 1 || row.quota.limit !== null}
             />
           ))}
+          {!long && create}
         </ul>
       )}
 
@@ -299,6 +172,7 @@ export function OverviewScreen({
       <OtherAccounts accounts={otherAccounts} />
       <ArchivedBusinesses
         items={archived}
+        open={empty}
         restoring={state.restoring}
         onRestore={actions.onRestore}
         onDelete={actions.onDelete}

@@ -1,52 +1,34 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { workspacePath, workspaceShortId } from '../../shared/dashboard-navigation';
-import { cx, Diamond } from '../components';
+import { Avatar, cx, Diamond } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
 import {
-  type OverviewActions,
-  type OverviewWorkspace,
-  connectionPath,
-  overviewChannels,
-} from './overview-shared';
+  brokenChannel,
+  businessStatus,
+  type BusinessStatus,
+  hasConfiguredChannel,
+} from '../../app/workspace/overview-contract';
+import { type OverviewActions, type OverviewWorkspace, connectionPath } from './overview-shared';
 
-export function brokenChannel(row: OverviewWorkspace) {
-  return overviewChannels.find((ch) => row[ch] === 'error' || row[ch] === 'disconnected');
-}
+const STATUS_LABELS: Record<BusinessStatus, string> = {
+  attention: 'Precisa de atenção',
+  live: 'Atendendo',
+  paused: 'Pausado',
+  setup: 'Em preparação',
+};
 
-export function hasAnyConfiguredChannel(row: OverviewWorkspace) {
-  return overviewChannels.some((ch) => row[ch] !== undefined && row[ch] !== 'unconfigured');
-}
-
-/** Estado do negócio em uma palavra. O que precisa de atenção leva direto para resolver. */
-function statusDescriptor(row: OverviewWorkspace): {
-  code: 'live' | 'paused' | 'setup' | 'attention';
-  label: string;
-} {
-  if (
-    (row.urgent_count ?? 0) > 0 ||
-    (row.connections?.attention ?? 0) > 0 ||
-    brokenChannel(row) ||
-    row.quota.state === 'exhausted'
-  )
-    return { code: 'attention', label: 'Precisa de atenção' };
-  if (row.ai_active) return { code: 'live', label: 'Atendendo' };
-  if (hasAnyConfiguredChannel(row) || (row.connections?.connected ?? 0) > 0)
-    return { code: 'paused', label: 'Pausado' };
-  return { code: 'setup', label: 'Em preparação' };
-}
-
-/** Para onde o cartão leva: o que está quebrado primeiro; sem nada pendente, o negócio. */
+/** Para onde a linha leva: o que está quebrado primeiro; sem nada pendente, o negócio. */
 function nextHref(row: OverviewWorkspace, userSlug: string) {
   const broken = brokenChannel(row);
   if (broken) return connectionPath(userSlug, row.slug, broken);
   if ((row.urgent_count ?? 0) > 0) return workspacePath(userSlug, row.slug, 'conversas');
-  if (!row.ai_active && hasAnyConfiguredChannel(row))
+  if (!row.ai_active && hasConfiguredChannel(row))
     return workspacePath(userSlug, row.slug, 'atendimento');
   if (!row.ai_active) return workspacePath(userSlug, row.slug, 'inicio');
   return '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(row.slug);
 }
 
-/** Menu ⋯ do cartão: o que o dono faz com o negócio sem abrir. */
+/** Menu ⋯ da linha: o que o dono faz com o negócio sem abrir. */
 function BusinessMenu({
   row,
   actions,
@@ -143,121 +125,103 @@ const menuItem =
   'rounded-md px-2.5 py-1.5 text-left text-[13px] leading-5 text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-pz-accent';
 
 function StatusMark({ row }: { row: OverviewWorkspace }) {
-  const status = statusDescriptor(row);
+  const status = businessStatus(row);
   return (
     <span
       class={cx(
         'inline-flex items-center gap-2 text-[13px]',
-        status.code === 'attention'
+        status === 'attention'
           ? 'font-medium text-pz-danger'
-          : status.code === 'live'
+          : status === 'live'
             ? 'text-pz-ink'
             : 'text-pz-muted',
       )}
-      data-business-status={status.code}
+      data-business-status={status}
     >
-      {status.code === 'live' ? (
+      {status === 'live' ? (
         <Diamond size={7} class="text-pz-accent" />
       ) : (
         <span
           aria-hidden="true"
           class={cx(
             'h-1.5 w-1.5 rounded-full',
-            status.code === 'attention' ? 'bg-pz-danger' : 'bg-pz-control',
+            status === 'attention' ? 'bg-pz-danger' : 'bg-pz-control',
           )}
         />
       )}
-      {status.label}
+      {STATUS_LABELS[status]}
     </span>
   );
 }
 
-/** Nome do negócio como link que cobre o cartão todo; o menu fica por cima. */
-function BusinessName({
-  row,
-  userSlug,
-  headingId,
-  isHomonym,
-}: {
-  row: OverviewWorkspace;
-  userSlug: string;
-  headingId: string;
-  isHomonym: boolean;
-}) {
-  return (
-    <h3 id={headingId} class="m-0 min-w-0 flex-1 truncate text-base font-semibold text-pz-ink">
-      <a
-        class="text-pz-ink no-underline after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none"
-        href={nextHref(row, userSlug)}
-      >
-        {row.name}
-      </a>
-      {isHomonym && (
-        <span
-          data-business-short-id={workspaceShortId(row.slug)}
-          class="ml-2 rounded bg-pz-soft px-1.5 py-0.5 font-mono text-[11px] font-normal text-pz-muted"
-        >
-          #{workspaceShortId(row.slug)}
-        </span>
-      )}
-    </h3>
-  );
-}
-
-type BusinessItemProps = {
-  row: OverviewWorkspace;
-  userSlug: string;
-  actions: OverviewActions;
-  isHomonym: boolean;
-  showLimit: boolean;
-};
-
-const itemFocus =
-  'focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-pz-accent';
-
-export function BusinessCard({ row, userSlug, actions, isHomonym, showLimit }: BusinessItemProps) {
-  const heading = 'business-card-' + row.slug;
-  return (
-    <li
-      class={cx(
-        'relative flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-5 transition-colors hover:border-pz-control',
-        itemFocus,
-      )}
-      data-business-card={row.slug}
-      aria-labelledby={heading}
-    >
-      <div class="flex items-center justify-between gap-3">
-        <BusinessName row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
-        {row.owns && <BusinessMenu row={row} actions={actions} showLimit={showLimit} />}
-      </div>
-      <StatusMark row={row} />
-    </li>
-  );
-}
-
-export function BusinessCompactRow({
+/** Um negócio por linha: iniciais, nome e estado. O nome é um link que cobre a linha toda. */
+export function BusinessRow({
   row,
   userSlug,
   actions,
   isHomonym,
   showLimit,
-}: BusinessItemProps) {
-  const heading = 'business-card-' + row.slug;
+}: {
+  row: OverviewWorkspace;
+  userSlug: string;
+  actions: OverviewActions;
+  isHomonym: boolean;
+  showLimit: boolean;
+}) {
+  const heading = 'business-' + row.slug;
   return (
-    <li
-      class={cx(
-        'relative flex items-center justify-between gap-4 px-4 py-3 hover:bg-pz-soft',
-        itemFocus,
-      )}
-      data-business-card={row.slug}
-      data-business-compact-row
-      aria-labelledby={heading}
-    >
-      <BusinessName row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
-      <div class="flex shrink-0 items-center gap-2">
+    <li class={rowClass} data-business-card={row.slug} aria-labelledby={heading}>
+      <span aria-hidden="true" class="flex">
+        <Avatar name={row.name} tone="panel" />
+      </span>
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <h2 id={heading} class="m-0 truncate text-[15px] font-semibold text-pz-ink">
+          <a
+            class="text-pz-ink no-underline after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+            href={nextHref(row, userSlug)}
+          >
+            {row.name}
+          </a>
+          {isHomonym && (
+            <span
+              data-business-short-id={workspaceShortId(row.slug)}
+              class="ml-2 rounded bg-pz-soft px-1.5 py-0.5 font-mono text-[11px] font-normal text-pz-muted"
+            >
+              #{workspaceShortId(row.slug)}
+            </span>
+          )}
+        </h2>
         <StatusMark row={row} />
-        {row.owns && <BusinessMenu row={row} actions={actions} showLimit={showLimit} />}
       </div>
+      {row.owns && <BusinessMenu row={row} actions={actions} showLimit={showLimit} />}
     </li>
   );
 }
+
+/** Criar negócio é mais uma linha da lista, com o losango ainda vazio. */
+export function NewBusinessRow({ onCreate }: { onCreate: () => void }) {
+  return (
+    <li class={rowClass}>
+      <span
+        aria-hidden="true"
+        class="grid h-9 w-9 shrink-0 rotate-45 place-items-center rounded-[30%] border border-dashed border-pz-control text-pz-muted"
+      >
+        <PazoIcon name="plus" class="h-4 w-4 -rotate-45" />
+      </span>
+      <button
+        type="button"
+        id="btnNewBusiness"
+        class="flex-1 text-left text-[15px] font-medium text-pz-ink after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+        onClick={onCreate}
+      >
+        Novo negócio
+      </button>
+    </li>
+  );
+}
+
+const rowClass = cx(
+  'relative flex min-h-[76px] items-center gap-5 px-5 py-3 transition-colors hover:bg-pz-soft',
+  'first:rounded-t-xl last:rounded-b-xl',
+  'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-pz-accent',
+);

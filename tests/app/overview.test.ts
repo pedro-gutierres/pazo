@@ -487,12 +487,14 @@ test('Carteira ordena por urgência/falha, busca sem acento, filtra, pagina no s
     ['ws-hom2'],
   );
 
-  // 4) Filtro por estado
-  const paused = await api(env, '/api/overview?period=today&status=paused', owner);
-  const pausedBody = (await paused.json()) as { workspaces: Array<{ slug: string }> };
+  // 4) Depois de quem precisa de atenção, a ordem é só o nome, qualquer que seja o estado.
+  const all = await api(env, '/api/overview?period=today', owner);
+  const names = ((await all.json()) as { workspaces: Array<{ name: string }> }).workspaces.map(
+    (w) => w.name,
+  );
   assert.deepEqual(
-    pausedBody.workspaces.map((w) => w.slug),
-    ['ws-pausa'],
+    names.slice(1),
+    names.slice(1).sort((a, b) => a.localeCompare(b, 'pt-BR')),
   );
 
   // 5) Admin delegado não recebe dados reservados de cobrança

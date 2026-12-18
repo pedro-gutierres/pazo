@@ -4,7 +4,7 @@ export type AvatarTone = 'neutral' | 'panel' | 'ai' | 'whatsapp' | 'instagram';
 
 const tones: Record<AvatarTone, string> = {
   neutral: 'bg-pz-soft text-pz-ink',
-  /** Fora de um cartão, direto no fundo da tela. */
+  /** Direto no fundo da tela ou em linha que escurece sob o mouse. */
   panel: 'border border-pz-line bg-pz-panel text-pz-ink',
   ai: 'bg-pz-accent-soft text-pz-accent',
   whatsapp: 'bg-pz-whatsapp-soft text-pz-whatsapp',
