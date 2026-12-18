@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { BillingUsage, PlanMetric } from '../../billing/billing-contract';
 import { pz } from '../../shared/pz-classes';
 import { cx } from '../components';
+import { ChevronIcon } from '../components/icons';
 import { planDate, planDay, planMetrics, quotaAmount } from './format';
 
 const NEAR_END = 0.8;
@@ -65,10 +66,12 @@ function QuotaRow({
   usage,
   metric,
   name,
+  manyBusinesses,
 }: {
   usage: BillingUsage;
   metric: PlanMetric;
   name: string;
+  manyBusinesses: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const meter = quotaMeter(usage, metric);
@@ -77,20 +80,35 @@ function QuotaRow({
   const spenders = usage.businesses
     .filter((business) => business.used[metric])
     .sort((a, b) => (b.used[metric] ?? 0) - (a.used[metric] ?? 0));
+  // Com um negócio só, a divisão repetiria a barra.
+  const divisible = spenders.length > 0 && (manyBusinesses || spenders.length > 1);
   const summary = (
     <>
-      <span class="flex items-baseline justify-between gap-3">
+      <span class="flex items-center justify-between gap-3">
         <span class="text-sm font-medium text-pz-ink">{name}</span>
-        <span class={cx('text-[13px] tabular-nums', texts[meter.level] ?? 'text-pz-ink')}>
+        <span
+          class={cx(
+            'flex items-center gap-1.5 text-[13px] tabular-nums',
+            texts[meter.level] ?? 'text-pz-ink',
+          )}
+        >
           {meter.level === 'near' ? `Perto do fim · ${meter.text}` : meter.text}
+          {divisible && (
+            <ChevronIcon
+              class={cx(
+                'h-4 w-4 text-pz-muted transition-transform motion-reduce:transition-none',
+                open && 'rotate-180',
+              )}
+            />
+          )}
         </span>
       </span>
       {measured && <Bar share={meter.share} fill={fills[meter.level]} />}
     </>
   );
-  if (meter.level === 'excluded')
+  if (!divisible)
     return (
-      <li class="flex flex-col gap-2 px-5 py-4" data-quota={metric}>
+      <li class="flex flex-col gap-2.5 px-5 py-4" data-quota={metric}>
         {summary}
       </li>
     );
@@ -105,34 +123,36 @@ function QuotaRow({
       >
         {summary}
       </button>
-      <div id={detail} hidden={!open} class="px-5 pb-4">
-        <p class="m-0 text-[13px] tabular-nums text-pz-muted">
-          {measured
-            ? `Usou ${quotaAmount(metric, meter.used)} de ${quotaAmount(metric, meter.limit)}`
-            : `Usou ${quotaAmount(metric, meter.used)}`}
-        </p>
-        {spenders.length > 1 && (
-          <ul class="m-0 mt-3 flex list-none flex-col gap-2.5 p-0">
-            {spenders.map((business) => (
-              <li key={business.id} class="flex flex-col gap-1.5 text-[13px]">
-                <span class="flex justify-between gap-3">
-                  <span class="min-w-0 truncate text-pz-ink">{business.name}</span>
-                  <span class="shrink-0 tabular-nums text-pz-muted">
-                    {quotaAmount(metric, business.used[metric] ?? 0)}
-                  </span>
-                </span>
-                <Bar thin share={(business.used[metric] ?? 0) / meter.used} fill="bg-pz-muted" />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <ul
+        id={detail}
+        hidden={!open}
+        aria-label={`${name} por negócio`}
+        class={cx('m-0 list-none flex-col gap-2.5 px-5 pb-4 pt-1', open && 'flex')}
+      >
+        {spenders.map((business) => (
+          <li key={business.id} class="flex flex-col gap-1.5 text-[13px]">
+            <span class="flex justify-between gap-3">
+              <span class="min-w-0 truncate text-pz-ink">{business.name}</span>
+              <span class="shrink-0 tabular-nums text-pz-muted">
+                {quotaAmount(metric, business.used[metric] ?? 0)}
+              </span>
+            </span>
+            <Bar thin share={(business.used[metric] ?? 0) / meter.used} fill="bg-pz-muted" />
+          </li>
+        ))}
+      </ul>
     </li>
   );
 }
 
-/** Uso do mês: uma barra por cota; tocar mostra o número exato e o gasto de cada negócio. */
-export function UsageSection({ usage }: { usage: BillingUsage }) {
+/** Uso do mês: uma barra por cota; com mais de um negócio, tocar mostra quanto cada um gastou. */
+export function UsageSection({
+  usage,
+  manyBusinesses,
+}: {
+  usage: BillingUsage;
+  manyBusinesses: boolean;
+}) {
   return (
     <section id="billingQuota" class="flex flex-col gap-3" aria-labelledby="billingQuotaTitle">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -150,7 +170,13 @@ export function UsageSection({ usage }: { usage: BillingUsage }) {
         class={`${pz.panel} m-0 grid list-none grid-cols-1 divide-y divide-pz-line overflow-hidden p-0`}
       >
         {planMetrics.map(([metric, name]) => (
-          <QuotaRow key={metric} usage={usage} metric={metric} name={name} />
+          <QuotaRow
+            key={metric}
+            usage={usage}
+            metric={metric}
+            name={name}
+            manyBusinesses={manyBusinesses}
+          />
         ))}
       </ul>
     </section>

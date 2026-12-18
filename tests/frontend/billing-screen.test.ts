@@ -99,6 +99,7 @@ function screen(patch: Partial<BillingScreenState> = {}) {
     plansOpen: false,
     canManage: true,
     needsBusiness: false,
+    manyBusinesses: false,
     failed: false,
     openingPortal: false,
     ...patch,
@@ -142,13 +143,16 @@ test('Plano antes da carga só avisa que está abrindo, e na falha oferece tenta
   }
 });
 
-test('Free escolhe o plano na própria página, sem cartões nem faturas', () => {
+test('Free escolhe o plano na própria página, com pagamento e faturas ainda vazios', () => {
   const { dom, calls, node, quota } = screen({ data: free });
   try {
     assert.equal(node('billingCurrentPlan')!.textContent, 'Plano Free');
     assert.equal(node('billingCurrentPrice')!.textContent, 'Sem cobrança');
     assert.equal(node('billingChangePlan'), null);
-    assert.equal(node('billingPayments'), null);
+    assert.match(node('billingCards')!.textContent!, /quando você escolher um plano pago/);
+    assert.match(node('billingInvoices')!.textContent!, /Nenhuma fatura ainda/);
+    assert.equal(node('billingAddCard'), null);
+    assert.equal(node('billingPortal'), null);
     assert.equal(node('checkout-free'), null);
     node('checkout-ultra')!.click();
     assert.deepEqual(calls, [['checkout', 'ultra']]);
@@ -160,7 +164,7 @@ test('Free escolhe o plano na própria página, sem cartões nem faturas', () =>
   }
 });
 
-test('Cada cota diz quanto resta e, ao tocar, mostra o número e o gasto por negócio', async () => {
+test('Cada cota diz quanto resta, e só abre quando há gasto a dividir entre negócios', async () => {
   const { dom, quota } = screen({ data: paidPro });
   try {
     assert.match(quota('responses').textContent!, /Perto do fim · Restam 500/);
@@ -175,9 +179,20 @@ test('Cada cota diz quanto resta e, ao tocar, mostra o número e o gasto por neg
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(detail.hidden, false);
-    assert.match(detail.textContent!, /Usou 2\.500 de 3\.000.*Ateliê Sol2\.000Clínica Viva500/);
+    assert.match(detail.textContent!, /^Ateliê Sol2\.000Clínica Viva500/);
     // Com um negócio só, a divisão repetiria o total.
-    assert.equal(quota('images').querySelector('ul'), null);
+    assert.equal(quota('images').querySelector('button'), null);
+    assert.equal(quota('voice').querySelector('button'), null);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Com vários negócios, a cota mostra até quando só um deles gastou', () => {
+  const { dom, quota } = screen({ data: paidPro, manyBusinesses: true });
+  try {
+    assert.match(quota('images').querySelector('ul')!.textContent!, /Clínica Viva300/);
+    assert.equal(quota('voice').querySelector('button'), null);
   } finally {
     dom.cleanup();
   }

@@ -36,6 +36,8 @@ export interface BillingScreenState {
   canManage: boolean;
   /** A conta ainda não tem negócio: dá para ver os planos, não para escolher. */
   needsBusiness: boolean;
+  /** Com mais de um negócio, o uso mostra quanto cada um gastou. */
+  manyBusinesses: boolean;
   failed: boolean;
   openingPortal: boolean;
 }

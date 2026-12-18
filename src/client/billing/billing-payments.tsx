@@ -141,6 +141,10 @@ const Placeholder = () => (
   </div>
 );
 
+const Empty = ({ children }: { children: ComponentChildren }) => (
+  <p class={`${pz.panel} m-0 p-5 text-sm text-pz-muted`}>{children}</p>
+);
+
 const textLink =
   'rounded text-[13px] font-medium text-pz-ink underline underline-offset-4 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent';
 
@@ -153,7 +157,6 @@ export function PaymentsSection({
   actions: BillingScreenActions;
 }) {
   const { payments } = state;
-  if (payments.status === 'none') return null;
   if (payments.status === 'failed')
     return (
       <section
@@ -167,7 +170,12 @@ export function PaymentsSection({
         </button>
       </section>
     );
-  const data = payments.status === 'ready' ? payments.data : null;
+  const data =
+    payments.status === 'ready'
+      ? payments.data
+      : payments.status === 'none'
+        ? { methods: [], invoices: [] }
+        : null;
   return (
     <div
       id="billingPayments"
@@ -175,7 +183,9 @@ export function PaymentsSection({
       aria-busy={!data}
     >
       <Column id="billingCards" title="Pagamento">
-        {data ? (
+        {payments.status === 'none' ? (
+          <Empty>O cartão entra quando você escolher um plano pago.</Empty>
+        ) : data ? (
           <ul class={listClass}>
             {data.methods.map((method) => (
               <CardRow key={method.id} method={method} actions={actions} />
@@ -216,7 +226,7 @@ export function PaymentsSection({
             ))}
           </ul>
         ) : (
-          <p class={`${pz.panel} m-0 p-5 text-sm text-pz-muted`}>Nenhuma fatura ainda.</p>
+          <Empty>Nenhuma fatura ainda.</Empty>
         )}
       </Column>
     </div>

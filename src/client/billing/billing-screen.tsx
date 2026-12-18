@@ -153,9 +153,9 @@ export function BillingScreen({
       {data?.migration && (
         <Migration migration={data.migration} canManage={canManage} actions={actions} />
       )}
-      {data?.usage && <UsageSection usage={data.usage} />}
+      {data?.usage && <UsageSection usage={data.usage} manyBusinesses={state.manyBusinesses} />}
       {(free || state.needsBusiness) && <PlanPicker state={state} actions={actions} />}
-      <PaymentsSection state={state} actions={actions} />
+      {data && <PaymentsSection state={state} actions={actions} />}
       <p id="billingAvailability" class={`${pz.hint} empty:hidden`} role="status">
         {availability(state)}
       </p>

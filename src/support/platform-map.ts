@@ -147,7 +147,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Plano e cobrança',
     where: 'botão Conta, no alto da tela > Plano e cobrança (só para quem criou a conta)',
     purpose:
-      'plano atual e próxima cobrança, uso do mês (tocar numa barra mostra o gasto por negócio), botão Mudar de plano, cartões salvos (adicionar, escolher o principal, remover) e faturas. Desativar a renovação fica no menu ⋯ ao lado de Mudar de plano.',
+      'plano atual e próxima cobrança, uso do mês (com mais de um negócio, tocar numa barra mostra quanto cada um gastou), botão Mudar de plano, cartões salvos (adicionar, escolher o principal, remover) e faturas. Desativar a renovação fica no menu ⋯ ao lado de Mudar de plano.',
   },
 ];
 

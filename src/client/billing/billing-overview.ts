@@ -91,6 +91,8 @@ export function renderBilling() {
         plansOpen,
         canManage: billingWorkspaceSlug() !== null,
         needsBusiness: availableWorkspaces.value !== null && billingWorkspaceSlug() === null,
+        manyBusinesses:
+          (availableWorkspaces.value ?? []).filter((business) => business.is_owner).length > 1,
         failed: loadFailed,
         openingPortal: portal.opening,
       },
