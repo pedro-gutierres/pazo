@@ -91,12 +91,12 @@ function BusinessMenu({
     action();
   };
   return (
-    <div ref={box} class="relative z-10 shrink-0">
+    <div ref={box} class="shrink-0">
       <button
         ref={trigger}
         type="button"
         data-business-menu-trigger
-        class="grid h-9 w-9 place-items-center rounded-lg text-pz-muted hover:bg-pz-soft hover:text-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+        class="relative z-10 grid h-9 w-9 place-items-center rounded-lg text-pz-muted hover:bg-pz-soft hover:text-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
         aria-label={`Opções de ${row.name}`}
         aria-haspopup="true"
         aria-expanded={open}
@@ -105,37 +105,43 @@ function BusinessMenu({
       >
         <PazoIcon name="more" class="h-5 w-5" />
       </button>
-      {open && (
-        <div
-          id={menuId}
-          class="absolute right-0 top-10 flex min-w-[12rem] flex-col rounded-lg border border-pz-line bg-pz-panel p-1 shadow-lg"
-        >
-          {showLimit && (
-            <button
-              type="button"
-              class={menuItem}
-              data-overview-quota={row.slug}
-              onClick={() => choose(() => actions.onQuota(row.slug))}
-            >
-              Limite de respostas
-            </button>
-          )}
+      {/* Abre logo abaixo do cartão, do lado de fora, com um efeito curto de abrir e fechar. */}
+      <div
+        id={menuId}
+        data-open={open}
+        inert={!open}
+        class={cx(
+          'absolute z-20 flex w-max flex-col rounded-lg border border-pz-line bg-pz-panel p-1 shadow-md',
+          'transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+          'right-3 top-full mt-2 origin-top-right',
+          open ? 'visible scale-100 opacity-100' : 'invisible scale-95 opacity-0',
+        )}
+      >
+        {showLimit && (
           <button
             type="button"
             class={menuItem}
-            data-archive-business={row.slug}
-            onClick={() => choose(() => actions.onArchive?.(row.slug))}
+            data-overview-quota={row.slug}
+            onClick={() => choose(() => actions.onQuota(row.slug))}
           >
-            Arquivar
+            Limite de respostas
           </button>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          class={menuItem}
+          data-archive-business={row.slug}
+          onClick={() => choose(() => actions.onArchive?.(row.slug))}
+        >
+          Arquivar
+        </button>
+      </div>
     </div>
   );
 }
 
 const menuItem =
-  'rounded-md px-3 py-2 text-left text-sm text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-pz-accent';
+  'rounded-md px-2.5 py-1.5 text-left text-[13px] leading-5 text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-pz-accent';
 
 function StatusMark({ row }: { row: OverviewWorkspace }) {
   const status = statusDescriptor(row);

@@ -115,7 +115,9 @@ test('O cartão do negócio mostra só nome, nicho e estado, e o menu é de quem
       act(() => pizza.querySelector<HTMLButtonElement>(selector)!.click());
     press('[data-business-menu-trigger]');
     press('[data-overview-quota]');
-    assert.equal(pizza.querySelector('[data-archive-business]'), null, 'o menu fecha');
+    const menu = () => pizza.querySelector('[data-business-menu-trigger]')!.nextElementSibling!;
+    assert.equal(menu().getAttribute('data-open'), 'false', 'o menu fecha');
+    assert.equal(menu().hasAttribute('inert'), true);
     press('[data-business-menu-trigger]');
     press('[data-archive-business]');
 
