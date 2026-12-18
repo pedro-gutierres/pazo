@@ -4,7 +4,7 @@ import { encryptTenantTokenForEnv } from '../../src/account/auth';
 import { answerOwnerQuestion } from '../../src/app/workspace/owner-answers';
 import { runAttendanceEngine } from '../../src/attendance/engine/engine';
 import { notifyGraveCase, recordOwnerQuestion } from '../../src/attendance/owner/owner-questions';
-import { countOpenOwnerQuestions } from '../../src/attendance/owner/owner-questions-repo';
+import { listOpenOwnerQuestions } from '../../src/attendance/owner/owner-questions-repo';
 import type { Env } from '../../src/shared/types';
 import type { MockD1Database } from '../helpers/d1-mock';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
@@ -142,7 +142,11 @@ test('perguntar_ao_dono grava a pergunta e não pausa a conversa', async () => {
   const { db, env, conv } = await createClinic();
   await recordOwnerQuestion(env.DB, TENANT, conv.id, 'Aceita Unimed?');
   await recordOwnerQuestion(env.DB, TENANT, conv.id, 'Aceita Unimed?');
-  assert.equal(await countOpenOwnerQuestions(env.DB, TENANT), 1, 'a mesma pergunta não repete');
+  assert.equal(
+    (await listOpenOwnerQuestions(env.DB, TENANT)).length,
+    1,
+    'a mesma pergunta não repete',
+  );
   assert.equal(questionRow(db).status, 'open');
 });
 
@@ -163,7 +167,7 @@ test('resposta dentro da janela chega ao cliente com o texto do dono', async () 
     { ...questionRow(db) },
     { status: 'answered', answer: 'Sim, aceitamos Unimed.' },
   );
-  assert.equal(await countOpenOwnerQuestions(env.DB, TENANT), 0);
+  assert.equal((await listOpenOwnerQuestions(env.DB, TENANT)).length, 0);
 });
 
 test('resposta fora da janela marca expirada e devolve delivered=false', async () => {

@@ -15,6 +15,7 @@ import { openReturnCheckin } from '../../src/agenda/returns-repo';
 import type { Env } from '../../src/shared/types';
 import { businessAttendanceId } from '../../src/shared/vertical-contract';
 import type { MockD1Database } from '../helpers/d1-mock';
+import { aiAnswered } from '../helpers/usage-fixtures';
 import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
 import { seedBusiness, testDb } from '../helpers/fixtures';
 import { ensureConversation } from '../helpers/conversation-fixtures';
@@ -321,13 +322,14 @@ test('Início conta quem marcou depois do aviso de retorno', async () => {
          datetime('now','-1 day'))`,
     )
     .run(TENANT, first, conv.id);
-  const numbers = async () =>
-    (await loadWorkspaceHome(env, (await getTenantById(env.DB, TENANT))!, 1, true)).numbers.find(
-      (number) => number.id === 'returns_booked',
-    )?.value;
-  assert.equal(await numbers(), 0);
+  aiAnswered(db, TENANT, conv.id);
+  const booked = async () =>
+    (await loadWorkspaceHome(env, (await getTenantById(env.DB, TENANT))!, 1, true)).charts.find(
+      (chart) => chart.id === 'returns_booked',
+    )?.total;
+  assert.equal(await booked(), undefined);
   appointment('limpeza', '2026-12-20 09:00', 'scheduled');
-  assert.equal(await numbers(), 1);
+  assert.equal(await booked(), 1);
 });
 
 test('lote cheio não deixa ninguém para trás', async () => {

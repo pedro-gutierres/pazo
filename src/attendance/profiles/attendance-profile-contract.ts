@@ -140,35 +140,6 @@ export const putProfileRuleBody = v.strictObject({
 
 export type PutProfileRuleInput = v.InferOutput<typeof putProfileRuleBody>;
 
-const pauseTargetSchema = v.strictObject({
-  channelAccountId: positiveInt('Conexão'),
-  expectedConnectionVersion: nonNegInt('Versão da conexão'),
-  expectedAiVersion: nonNegInt('Versão da IA'),
-});
-
-export const pauseAllAttendanceBody = v.pipe(
-  v.strictObject({
-    targets: v.pipe(
-      v.array(pauseTargetSchema, 'Informe as conexões a pausar.'),
-      v.minLength(1, 'Informe pelo menos uma conexão.'),
-      v.maxLength(100, 'Limite de conexões excedido.'),
-    ),
-    impactId: v.pipe(
-      v.string('Prévia de impacto obrigatória.'),
-      v.transform((value) => value.trim()),
-      v.minLength(1, 'Prévia de impacto obrigatória.'),
-      v.maxLength(128),
-    ),
-  }),
-  v.check(
-    (data) =>
-      new Set(data.targets.map((item) => item.channelAccountId)).size === data.targets.length,
-    'Lista de conexões contém duplicatas.',
-  ),
-);
-
-export type PauseAllAttendanceInput = v.InferOutput<typeof pauseAllAttendanceBody>;
-
 export const attendanceImpactBody = v.variant('action', [
   v.strictObject({
     action: v.literal('profile_patch'),
@@ -207,14 +178,6 @@ export const attendanceImpactBody = v.variant('action', [
       v.maxLength(80),
     ),
     changes: v.record(v.string(), v.unknown()),
-  }),
-  v.strictObject({
-    action: v.literal('pause_all'),
-    targets: v.pipe(
-      v.array(pauseTargetSchema),
-      v.minLength(1, 'Informe pelo menos uma conexão.'),
-      v.maxLength(100),
-    ),
   }),
 ]);
 
@@ -357,12 +320,5 @@ export const attendanceProfileRoutes = {
     body: attendanceImpactBody,
     bodyLimit: profileBodyLimit,
     response: responseOf<AttendanceImpactPreview>(),
-  }),
-  pauseAll: defineRoute({
-    method: 'POST',
-    path: '/api/attendance/pause-all',
-    body: pauseAllAttendanceBody,
-    bodyLimit: profileBodyLimit,
-    response: responseOf<{ success: true; pausedAccountIds: number[] }>(),
   }),
 };

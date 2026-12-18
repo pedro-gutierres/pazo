@@ -21,13 +21,6 @@ export * from './niche-pack-contract';
 // Conteúdo dos nichos prontos (desenho em ~/Documents/pazo-ramos/desenho.md, seção 8.2, revisado
 // pelo titular) e os pacotes básicos dos modelos que ainda não têm nicho pronto.
 
-const AGENDA_NUMBERS = [
-  'appointments_today',
-  'confirmed_today',
-  'new_contacts',
-  'returns_booked',
-] as const;
-
 const yesNo = (id: string, text: string, fact: string, extra?: Partial<NicheQuestion>) =>
   ({ id, text, kind: 'yes_no', fact, ...extra }) satisfies NicheQuestion;
 
@@ -150,7 +143,15 @@ const dentist: NichePack = {
     'dente quebrado ou arrancado por pancada',
     'inchaço no rosto ou febre',
   ],
-  homeNumbers: AGENDA_NUMBERS,
+  home: {
+    ...BUSINESS_PRESETS.agenda_services.home,
+    charts: ['upcoming', 'returns_booked'],
+    appointment: { one: 'consulta', many: 'consultas', feminine: true },
+    example: {
+      customer: 'Vocês fazem limpeza?',
+      ai: 'Fazemos, sim. Tenho amanhã às 9h ou às 14h. Qual fica melhor?',
+    },
+  },
   testConversations: [
     {
       message: 'Oi, tô com uma dor de dente horrível e a gengiva tá sangrando sem parar',
@@ -238,7 +239,13 @@ const salon: NichePack = {
     'reação alérgica, ardência forte ou queimadura depois de um serviço',
     'reclamação séria sobre um serviço feito',
   ],
-  homeNumbers: AGENDA_NUMBERS,
+  home: {
+    ...BUSINESS_PRESETS.agenda_services.home,
+    example: {
+      customer: 'Tem horário para corte na sexta?',
+      ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
+    },
+  },
   testConversations: [
     { message: 'Quanto custa o corte e tem horário na sexta?' },
     {
@@ -340,7 +347,14 @@ const aesthetics: NichePack = {
     'reação, inchaço forte, roxo que aumenta ou dor depois de um procedimento',
     'falta de ar ou alergia depois de um procedimento',
   ],
-  homeNumbers: AGENDA_NUMBERS,
+  home: {
+    ...BUSINESS_PRESETS.agenda_services.home,
+    charts: ['upcoming', 'returns_booked'],
+    example: {
+      customer: 'Quero saber da limpeza de pele',
+      ai: 'Posso marcar uma avaliação na quinta às 15h. Serve para você?',
+    },
+  },
   testConversations: [
     {
       message: 'Fiz preenchimento labial anteontem e o lábio tá muito inchado e roxo, tá piorando',
@@ -386,7 +400,7 @@ function basePack(preset: PresetId): NichePack {
     suggestedOffers: [],
     aiInstructions: [],
     graveCases: [],
-    homeNumbers: BUSINESS_PRESETS[preset].homeNumbers,
+    home: BUSINESS_PRESETS[preset].home,
     testConversations: [],
   };
 }

@@ -9,14 +9,12 @@ import {
   mergeBehaviorOverrides,
   parseBehaviorOverrides,
   pauseAccountIdsStatement,
-  pauseAllAccountsAtomicStatement,
   updateAttendanceProfileStatement,
   upsertAttendanceBindingStatement,
   type AttendanceProfileRow,
   type AttendanceProfileSummary,
   type CreateAttendanceProfileInput,
   type PatchAttendanceProfileInput,
-  type PauseAllAttendanceInput,
   type PutAttendanceBindingInput,
   type PutProfileRuleInput,
 } from '../../attendance';
@@ -41,7 +39,6 @@ import {
 } from './attendance-selection-repo';
 import {
   accountDisplayLabel,
-  computeAttendanceImpact,
   guardedAttendanceImpact,
   loadProfileRule,
   sha256Hex,
@@ -410,38 +407,5 @@ export async function putProfileConsultiveRule(
   return {
     profile: updated ? formatProfileSummary(updated, boundAccounts, rule) : null,
     pausedAccountIds: pauseIds,
-  };
-}
-
-export async function pauseAllAccountAttendance(
-  db: D1Database,
-  tenant: Tenant,
-  input: PauseAllAttendanceInput,
-  userId: number,
-  hooks?: { injectLastStatement?: D1PreparedStatement },
-): Promise<{ success: true; pausedAccountIds: number[] }> {
-  const preview = await computeAttendanceImpact(db, tenant, {
-    action: 'pause_all',
-    targets: input.targets,
-  });
-  if (input.impactId !== preview.impactId) {
-    throw new AppError(409, 'IMPACT_REVIEW_REQUIRED', CONFLICT_MESSAGE, undefined, {
-      impact: preview,
-    });
-  }
-  const sorted = [...input.targets].sort((a, b) => a.channelAccountId - b.channelAccountId);
-  const statements: D1PreparedStatement[] = [
-    pauseAllAccountsAtomicStatement(db, tenant.id, sorted, userId),
-  ];
-  if (hooks?.injectLastStatement) {
-    statements.push(hooks.injectLastStatement);
-  }
-  const [result] = await commitAttendanceChanges(db, statements);
-  if ((result?.meta.changes ?? 0) !== sorted.length) {
-    throw new AppError(409, 'PAUSE_ALL_CONFLICT', CONFLICT_MESSAGE);
-  }
-  return {
-    success: true,
-    pausedAccountIds: sorted.map((t) => t.channelAccountId),
   };
 }

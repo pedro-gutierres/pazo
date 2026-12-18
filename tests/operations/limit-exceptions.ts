@@ -6,6 +6,18 @@ export const LIMIT_EXCEPTIONS: ReadonlyArray<{
   reason: string;
 }> = [
   {
+    file: 'src/app/workspace/home-charts-repo.ts',
+    limit: 3,
+    occurrences: 2,
+    reason: 'Os três mais pedidos no Início: é um ranking, não uma lista.',
+  },
+  {
+    file: 'src/attendance/owner/owner-questions-repo.ts',
+    limit: 10,
+    occurrences: 1,
+    reason: 'Casos graves no Início, do mais antigo; ao resolver um, o próximo aparece.',
+  },
+  {
     file: 'src/integrations/integration-connections-repo.ts',
     limit: 20,
     occurrences: 1,

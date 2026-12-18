@@ -46,9 +46,8 @@ test('Cliente convidado só acompanha: vê o negócio e nenhuma gravação passa
     assert.equal(response.status, 200, `${route} ${await response.clone().text()}`);
   }
   const home = (await (await call('GET', '/api/workspace/home')).json()) as Record<string, any>;
-  assert.ok(home.numbers.length > 0);
-  for (const key of ['journey', 'pending', 'growth', 'owner_questions', 'quick_actions'])
-    assert.deepEqual(home[key], [], key);
+  assert.equal(home.day.kind, 'agenda');
+  for (const key of ['journey', 'suggested_offers', 'needs']) assert.deepEqual(home[key], [], key);
 
   const changes = () => Number(db.sqlite.prepare('SELECT total_changes() n').get()?.n);
   for (const [method, route] of [

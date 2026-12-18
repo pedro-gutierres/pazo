@@ -198,7 +198,7 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     (url) =>
       isPathOrPrefix(url.pathname, '/api/attendance/profiles') ||
       isPathOrPrefix(url.pathname, '/api/attendance/bindings') ||
-      exact('/api/attendance/impact', '/api/attendance/pause-all')(url),
+      exact('/api/attendance/impact')(url),
     (c) => handleAttendanceProfilesRoutes(c.request, c.env, c.url, c.portal),
   ),
   route('connections', 'main_and_team', exact('/api/connections'), (c) =>

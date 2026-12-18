@@ -63,7 +63,7 @@ export async function createAgendaBlock(
   const ends = endsAt.replace('T', ' ');
 
   if (body.everyone) {
-    // Fechar o dia: um bloqueio para cada profissional ativo (no solo, o próprio dono).
+    // "Todos" na Agenda: um bloqueio para cada profissional ativo (no solo, o próprio dono).
     const soloId =
       tenantConfig(tenant).team_structure === 'solo'
         ? await ensureSoloProfessionalId(db, tenant.id)

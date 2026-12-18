@@ -3,6 +3,7 @@ import { h } from 'preact';
 import { firstOfferTab } from '../../../shared/business-presets';
 import type { QuoteActionInput, QuoteRecord } from '../../../shared/quotes-contract';
 import { mountScreen } from '../../components';
+import type { NavigationOptions } from '../../core/dashboard-location';
 import { showToast } from '../../core/feedback';
 import { selectNavigationTab } from '../../core/router';
 import { registerScreen } from '../../core/screens';
@@ -27,6 +28,7 @@ let state: QuotesScreenState = {
   total: 0,
   filter: 'active',
   busyQuoteId: null,
+  openQuoteId: null,
   copyNotice: null,
 };
 /** Mercado Pago ligado: o sinal pendente ganha o botão "Mandar link". */
@@ -64,7 +66,7 @@ function paint() {
     h(QuotesScreen, {
       state: { ...state, viewOnly: viewOnly.value },
       actions: {
-        onFilter: (filter: QuotesFilter) => set({ filter }),
+        onFilter: (filter: QuotesFilter) => set({ filter, openQuoteId: null }),
         onRefresh: () => void fetchQuotes(false),
         onAct: act,
         onConfirmPayment: (chargeId, confirm) => void resolvePayment(chargeId, confirm),
@@ -199,11 +201,15 @@ function startPolling() {
   }, POLL_INTERVAL_MS);
 }
 
-export async function loadQuotesPage(): Promise<void> {
+export async function loadQuotesPage(openQuoteId?: string): Promise<void> {
+  // O Início só aponta orçamentos em andamento.
+  set(openQuoteId ? { openQuoteId, filter: 'active' } : { openQuoteId: null });
   seenWaiting = null;
   startPolling();
   canSendPaymentLink = await paymentLinksAvailable();
   await fetchQuotes(false);
 }
 
-registerScreen('orcamentos', () => loadQuotesPage());
+registerScreen('orcamentos', (options) =>
+  loadQuotesPage((options as NavigationOptions | undefined)?.itemId),
+);

@@ -3,7 +3,6 @@ import {
   createAttendanceProfile,
   listProfilesWithBindings,
   patchAttendanceProfile,
-  pauseAllAccountAttendance,
   putAttendanceBinding,
   putProfileConsultiveRule,
 } from '../app/attendance/attendance-profiles';
@@ -57,11 +56,6 @@ export async function handleAttendanceProfilesRoutes(
     const body = await readRouteBody(routes.previewImpact, request);
     const preview = await computeAttendanceImpact(env.DB, tenant, body);
     return routeResponse(routes.previewImpact, preview, 200, noStore);
-  }
-  if (matchRoute(routes.pauseAll, request, url)) {
-    const body = await readRouteBody(routes.pauseAll, request);
-    const paused = await pauseAllAccountAttendance(env.DB, tenant, body, user.id);
-    return routeResponse(routes.pauseAll, paused, 200, noStore);
   }
   return null;
 }

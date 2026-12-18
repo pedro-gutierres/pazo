@@ -21,6 +21,8 @@ export interface QuotesScreenState {
   total: number;
   filter: QuotesFilter;
   busyQuoteId: string | null;
+  /** Orçamento que o Início mandou abrir. */
+  openQuoteId?: string | null;
   copyNotice: QuoteCopyNotice | null;
 }
 
@@ -96,6 +98,7 @@ export function QuotesScreen({
       quote={quote}
       busy={state.busyQuoteId === quote.id}
       viewOnly={state.viewOnly}
+      highlighted={state.openQuoteId === quote.id}
       actions={actions}
     />
   );

@@ -1,4 +1,4 @@
-import type { HomeNumberId, PresetId } from './business-presets';
+import type { HomePieces, PresetId } from './business-presets';
 import type { IconName } from './icons';
 import type { CatalogPriceType } from './vertical-contract';
 
@@ -70,7 +70,8 @@ export interface NichePack {
   suggestedOffers: readonly SuggestedOffer[];
   aiInstructions: readonly string[];
   graveCases: readonly string[];
-  homeNumbers: readonly HomeNumberId[];
+  /** O dia, os gráficos e a conversa de exemplo do Início. */
+  home: HomePieces;
   testConversations: readonly NicheTestConversation[];
 }
 

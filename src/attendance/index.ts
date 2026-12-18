@@ -19,7 +19,6 @@ export {
   type BehaviorOverridesPatch,
   type CreateAttendanceProfileInput,
   type PatchAttendanceProfileInput,
-  type PauseAllAttendanceInput,
   type PutAttendanceBindingInput,
   type PutProfileRuleInput,
 } from './profiles/attendance-profile-contract';
@@ -32,7 +31,6 @@ export {
   listAttendanceProfiles,
   listBoundAccountsForTenant,
   pauseAccountIdsStatement,
-  pauseAllAccountsAtomicStatement,
   updateAttendanceProfileStatement,
   upsertAttendanceBindingStatement,
   type AttendanceBindingRow,
@@ -99,11 +97,11 @@ export {
 export { prepareVoice } from './reply/reply-voice';
 export {
   closeOwnerQuestion,
-  countOpenOwnerQuestions,
   getOwnerQuestion,
   graveCasesSql,
+  graveConversationSql,
+  listGraveCases,
   listOpenOwnerQuestions,
-  openOwnerQuestionsSql,
 } from './owner/owner-questions-repo';
 export { notifyGraveCase, recordOwnerQuestion } from './owner/owner-questions';
 export { ownerQuestionRoutes } from './owner/owner-questions-contract';

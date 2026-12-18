@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
-import { pauseAllAccountAttendance } from '../../src/app/attendance/attendance-profiles';
 import {
   guardedAttendanceImpact,
   resolveSimulationProfile,
@@ -148,36 +147,19 @@ test('Ofertas exigem confirmação exata e pausam apenas o atendimento afetado',
   assert.deepEqual(active(), [1103]);
 });
 
-test('Revisão vencida e falha final não deixam pausas parciais', async (t) => {
-  const { call, env, sql, tenant, active, bind } = await pilot(t);
+test('Revisão vencida não pausa nenhuma conexão', async (t) => {
+  const { call, sql, active, bind } = await pilot(t);
   const preview = await json(
     await call('POST', impact, { action: 'binding_put', channelAccountId: 1101, ...bind }),
   );
+  // Reconectou (o que pausa a conexão) e a IA foi ligada de novo depois da prévia.
   sql.exec('UPDATE channel_accounts SET connection_version=2 WHERE id=1101');
+  sql.exec('UPDATE channel_accounts SET ai_enabled=1 WHERE id=1101');
   await json(
     await call('PUT', '/api/attendance/bindings/1101', { ...bind, impactId: preview.impactId }),
     409,
   );
-  sql.exec('UPDATE channel_accounts SET ai_enabled=1 WHERE id=1101');
-  const targets = sql
-    .prepare(
-      'SELECT id AS channelAccountId,connection_version AS expectedConnectionVersion,ai_version AS expectedAiVersion FROM channel_accounts WHERE ai_enabled=1',
-    )
-    .all() as any[];
-  const all = await json(await call('POST', impact, { action: 'pause_all', targets }));
-  await assert.rejects(
-    pauseAllAccountAttendance(
-      env.DB,
-      tenant,
-      { targets, impactId: all.impactId },
-      tenant.owner_user_id!,
-      { injectLastStatement: env.DB.prepare('UPDATE attendance_profiles SET revision=0') },
-    ),
-    /CHECK/,
-  );
   assert.deepEqual(active(), [1101, 1103]);
-  await json(await call('POST', '/api/attendance/pause-all', { targets, impactId: all.impactId }));
-  assert.deepEqual(active(), []);
 });
 
 test('Teste e produção respeitam vínculo e exceções de comportamento', async (t) => {

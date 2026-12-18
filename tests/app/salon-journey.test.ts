@@ -359,5 +359,5 @@ test('Simulador consulta sexta (14h ocupada, 16h livre), não grava reserva/cobr
   const liveHomeRes = await fixture.owner.call('GET', '/api/workspace/home');
   assert.equal(liveHomeRes.status, 200);
   const liveHome = (await liveHomeRes.json()) as WorkspaceHome;
-  assert.equal(liveHome.live, true, 'Início muda para modo operacional após ativação revisada');
+  assert.equal(liveHome.moment, 'live', 'Início muda para modo operacional após ativação revisada');
 });

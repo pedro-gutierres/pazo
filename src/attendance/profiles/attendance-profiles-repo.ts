@@ -1,4 +1,3 @@
-import { teamMemberHasWorkspaceSql } from '../../account';
 import type { RuleBehavior } from '../../rules';
 
 export interface AttendanceProfileRow {
@@ -256,33 +255,4 @@ export function pauseAccountIdsStatement(
          ${requirePriorChanges ? 'AND changes()=1' : ''}`,
     )
     .bind(tenantId, ...accountIds);
-}
-
-/**
- * Pausa em massa atômica: só altera as contas se TODAS as contas ligadas do negócio
- * coincidirem exatamente com os alvos e versões revisadas (sem efeito parcial em corrida).
- */
-export function pauseAllAccountsAtomicStatement(
-  db: D1Database,
-  tenantId: string,
-  targets: ReadonlyArray<{
-    channelAccountId: number;
-    expectedConnectionVersion: number;
-    expectedAiVersion: number;
-  }>,
-  userId: number,
-) {
-  const expected = targets.map((t) => [
-    t.channelAccountId,
-    t.expectedConnectionVersion,
-    t.expectedAiVersion,
-  ]);
-  return db
-    .prepare(`UPDATE channel_accounts SET ai_enabled=0,ai_version=ai_version+1
-   WHERE tenant_id=?1 AND status='connected' AND ai_enabled=1
-   AND (SELECT json_group_array(json_array(c.id,c.connection_version,c.ai_version) ORDER BY c.id)
-   FROM channel_accounts c WHERE c.tenant_id=?1 AND c.status='connected' AND c.ai_enabled=1)=?2
-   AND EXISTS (SELECT 1 FROM tenants t WHERE t.id=?1 AND t.active=1
-     AND (t.owner_user_id=?3 OR ${teamMemberHasWorkspaceSql('t', '?3', "'admin'")}))`)
-    .bind(tenantId, JSON.stringify(expected), userId);
 }

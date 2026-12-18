@@ -204,17 +204,6 @@ export async function markReturn(
     .run();
 }
 
-/** Expressão SQL: horários marcados até 14 dias depois de um aviso de retorno, nos últimos 30 dias. */
-export const returnsBookedSql = (tenantExpr: string) =>
-  `(SELECT count(*) FROM agenda_returns rr JOIN appointments ra ON ra.tenant_id = rr.tenant_id
-     AND ra.id <> rr.appointment_id AND ra.service_id = rr.service_id
-     AND ra.status <> 'canceled'
-     AND (ra.contact_id = rr.contact_id OR ra.origin_conversation_id = rr.conversation_id)
-     AND julianday(ra.created_at) >= julianday(rr.reminded_at)
-     AND julianday(ra.created_at) <= julianday(rr.reminded_at) + 14
-   WHERE rr.tenant_id = ${tenantExpr} AND rr.status = 'reminded'
-     AND julianday(rr.reminded_at) >= julianday('now') - 30)`;
-
 /**
  * Limpeza diária de todos os negócios: "como foi?" sem resposta em 3 dias e retorno aceito que não
  * saiu em 14 dias do prazo (modelo recusado, negócio parado) deixam de valer.

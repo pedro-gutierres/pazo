@@ -66,7 +66,7 @@ test('negócio com nicho antigo cai no pacote básico do modelo e mantém o voca
 test('modelo sem nicho pronto usa o pacote básico', () => {
   const pack = resolveNichePack('orders_menu', null);
   assert.equal(pack.ready, false);
-  assert.deepEqual(pack.homeNumbers, BUSINESS_PRESETS.orders_menu.homeNumbers);
+  assert.deepEqual(pack.home, BUSINESS_PRESETS.orders_menu.home);
 });
 
 test('nicho da Agenda continua o mesmo quando o negócio passa a vender produtos', () => {

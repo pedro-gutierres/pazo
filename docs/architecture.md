@@ -71,8 +71,6 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   item do catálogo retorna 409 com `IMPACT_REVIEW_REQUIRED`. Reenvia a proposta com
   o `impactId` recebido só após o gesto do usuário. A asserção `attendance_assert`
   compara o estado e a permissão dentro do lote D1. Divergência cancela a gravação.
-  Para pausa coletiva, o Início consulta `POST /api/attendance/impact` com `pause_all`
-  e envia a lista revisada de contas e versões a `POST /api/attendance/pause-all`.
 - Cada tarefa em `followup_jobs` guarda a conexão da conversa e as versões da conexão e da IA.
   O agendador confere a origem, o consentimento e as versões antes de enviar. Uma pausa
   individual interrompe somente os trabalhos daquele número, inclusive em WABA compartilhada.
@@ -174,7 +172,7 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   dentista, salão de beleza, estética, restaurante e delivery, loja de roupas, venda por site ou
   link, assistência técnica de celular e imobiliária. O pacote tem perguntas das Configurações
   (com `showIf`), frases que a IA lê (`nicheFacts`), ofertas sugeridas com duração e prazo de
-  retorno, instruções da IA, casos graves, números do Início e conversas de teste. O nicho fica
+  retorno, instruções da IA, casos graves, gráficos do Início e conversas de teste. O nicho fica
   acima do modelo: `resolveNichePack(preset_id, niche_template)` devolve o pacote quando ele
   combina com o modelo (ou com um modelo de `growsTo`) e, senão, o pacote básico do modelo (sem
   perguntas). As respostas ficam em `business_profile.niche_answers`. Em Configurações, as
@@ -196,14 +194,21 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   `createBusinessForPreset` cria negócios de um modelo sem nicho (usado pelos testes).
   Depois de criado, o dono cai no Início (`/inicio`).
 - O Início (`GET /api/workspace/home`, `src/app/workspace/workspace-home.ts`, contrato em
-  `src/app/workspace/workspace-home-contract.ts`) tem dois momentos. Antes de a IA atender, mostra a jornada
-  do modelo (`homeJourney` na receita de `src/shared/business-presets.ts`: horários, ofertas,
-  entrega e pagamento, perguntas de qualificação, sinal, teste como cliente e conectar), cada
-  passo com a aba que o resolve; o teste como cliente fica guardado em `attendance_milestones`
-  (dono: `attendance`), porque as tentativas do simulador são apagadas. Depois, mostra as
-  pendências que existem (Pix para conferir, conversa esperando alguém, canal que caiu e
-  orçamento enviado há mais de um dia sem resposta) e os números do dia do modelo
-  (`homeNumbers`). É a entrada padrão de quem cuida do negócio; a equipe entra em Conversas.
+  `src/app/workspace/workspace-home-contract.ts`) tem três momentos (`moment`). Em `setup`, antes de
+  a IA atender pela primeira vez, mostra a jornada do modelo (`homeJourney` na receita de
+  `src/shared/business-presets.ts`: horários, ofertas, entrega e pagamento, perguntas de
+  qualificação, sinal, teste como cliente e conectar), cada passo com a aba que o resolve; o teste
+  como cliente fica guardado em `attendance_milestones` (dono: `attendance`), porque as tentativas
+  do simulador são apagadas. Em `live`, mostra o dia (`day`, o gráfico grande), o que precisa do dono
+  (`needs`) e até três gráficos pequenos (`charts`). Em `paused` (a IA já atendeu, mas nenhuma
+  conexão está ligada), é a mesma tela com "A IA está pausada" no alto de `needs`. É a entrada padrão
+  de quem cuida do negócio; a equipe entra em Conversas.
+- O que cada nicho vê no Início é dado: `home` (`HomePieces`) no modelo ou no pacote do nicho diz o
+  gráfico do dia (`day`), os gráficos pequenos em ordem (`charts`) e o exemplo de conversa. Um
+  gráfico sem dado não aparece e "Conversas que a IA atendeu hoje" completa o espaço. Para acrescentar um:
+  o id em `HOME_CHART_IDS`, a consulta em `home-charts-repo.ts`, a montagem em `home-charts.ts` e a
+  frase em `chartCopy` (`src/client/home/home-copy.ts`). O servidor manda dados e as frases ficam no
+  painel. Dias e horas são sempre os de Brasília (`homeClock`).
 - Crescer é só acréscimo, pelos caminhos da receita (`growsTo`): hoje, `agenda_services` passa a
   `agenda_services_products` (`POST /api/workspace/grow`, só o titular). A página Serviços
   oferece o caminho a qualquer hora; o Início, só quando clientes pediram produto. Para isso, em
@@ -218,10 +223,11 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   graves do nicho usam `transferir_para_equipe`, que pausa; com `grave=true`, o dono também
   recebe o e-mail "Um cliente precisa de você agora" e o caso fica em `attendance_grave_cases`
   (dono: `attendance`) enquanto a conversa segue pausada.
-- O Início mostra essas dúvidas em "Pede você", com resposta ali mesmo, os casos graves como
-  pendência, os números do pacote do nicho (`homeNumbers`) e ajustes rápidos para quem cuida do
-  negócio: bloquear um horário e fechar o dia (`POST /api/agenda/blocks` com `everyone: true`,
-  um bloqueio por profissional ativo) e pausar a IA (`POST /api/workspace/operational`).
+- "Precisa de você" (`src/app/workspace/home-needs.ts`) vem em ordem de urgência: IA pausada, casos
+  graves, dúvidas da IA (com resposta ali mesmo), conversas esperando, Pix para conferir,
+  orçamentos esperando preço, canal que caiu, orçamentos sem resposta e sugestões. Com um caso só,
+  o botão abre a conversa ou o orçamento dele. Na Agenda, "Todos" em Horários bloqueados fecha o
+  período para a equipe inteira (`POST /api/agenda/blocks` com `everyone: true`).
 - Retorno por serviço (`src/agenda/returns.ts`, tabela `agenda_returns`, dono: `agenda`): o
   serviço guarda `return_after_days` em `agenda_service_details`. No cron de hora em hora, às 10h
   de Brasília, quem teve atendimento concluído vindo do WhatsApp recebe no dia seguinte o modelo
@@ -235,8 +241,8 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   rodada (o "como foi?" olha até 3 dias para trás); modelo recusado ou pausado pela Meta fica no
   log `PAZO_TEMPLATE_NOT_APPROVED`. Quem pediu para não receber mensagens não ganha o "como foi?".
   O cron percorre tudo em páginas; "como foi?" sem resposta em 3 dias e retorno aceito que não saiu
-  em 14 dias do prazo deixam de valer. O Início conta em `returns_booked` quem marcou até 14 dias
-  depois do aviso; "Pede você" aparece só para quem cuida do negócio.
+  em 14 dias do prazo deixam de valer. O gráfico `returns_booked` do Início conta quem marcou até 14 dias
+  depois do aviso; "Precisa de você" aparece só para quem cuida do negócio.
 - A prontidão (`src/app/workspace/workspace-readiness.ts`) pede ao menos uma oferta da própria vertical em
   Pedidos e Orçamentos (`offer_catalog`); a ação leva à página de oferta do modelo.
 - `/api/workspace/webhooks` expõe gestão de webhooks de saída para qualquer gestor do negócio
@@ -415,7 +421,7 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 
 - `src/index.ts` delega requisições HTTP a `src/routes/dispatcher.ts` (tabela declarativa com isolamento por portal e proteção CSRF via `src/routes/csrf.ts`), filas a `src/app/runtime/queue.ts` e crons (`* * * * *`, `0 * * * *` com checkpoint auto-recuperável em D1 e `0 23 * * *`) a `src/app/runtime/scheduler.ts`. Cada domínio expõe sua fronteira pública pelo próprio `index.ts`.
 - As rotas HTTP ficam organizadas por domínio em `src/routes/` (`pages-routes.ts`, `account-routes.ts`, `workspace-routes.ts`, `route-auth.ts`, `onboarding-routes.ts`, `team-routes.ts`, `profile-routes.ts`, `whatsapp-connect-routes.ts`, `instagram-connect-routes.ts`, `whatsapp-webhook-routes.ts`, `instagram-webhook-routes.ts`, `stripe-webhook-routes.ts`, `integrations-webhook-routes.ts`, `billing-routes.ts`, `admin-billing-routes.ts`, `agenda-routes.ts`, `catalog-routes.ts`, `rules-routes.ts`, `attendance-selection-routes.ts`, `simulation-routes.ts`, `support-routes.ts`, `config-routes.ts`, `conversations-routes.ts`, `payments-routes.ts`, `crm-routes.ts`, `tracking-routes.ts`, `overview-routes.ts`, `media-routes.ts`, `integrations-routes.ts`), sempre delegando à camada `src/app/` e aos domínios (pirâmide estrita `routes → app → domínios/verticais → shared`, com `domainImportsRoutes = 0`, `domainImportsApp = 0`, `symbolCycles = 0` e `httpResponseInDomains = 0`). `dispatcher.ts`, `csrf.ts` e `workspace-common.ts` são a tabela de rotas, o middleware CSRF e os auxiliares comuns. Só `src/routes/` constrói respostas HTTP; domínios e `src/app/` devolvem dados ou lançam `AppError`.
-- Cada grupo da API entra diretamente em `ROUTE_TABLE`. Os handlers usam `route-auth.ts` para exigir acesso à conta, ao negócio, à gestão ou à cobrança conforme a operação. Há dois acessos para outras pessoas (`src/shared/team-roles.ts`). Quem cuida do negócio (`admin`) opera e configura tudo nele. Quem só acompanha (`viewer`) vê o Início só com os números (`requireHomeAccess`) e as mesmas telas do dia a dia, e `requireSession` recusa com `VIEW_ONLY` qualquer método que não seja leitura; no painel, `viewOnly` (`src/client/core/state.ts`) esconde as ações. Criar, ampliar ou reconstruir um negócio e gerenciar o plano exige o titular no portal principal. Em `GET /api/overview`, a sessão da equipe vê apenas negócios administrados pela pessoa. Para o atendente, a lista vem vazia e `pool` vale `null`.
+- Cada grupo da API entra diretamente em `ROUTE_TABLE`. Os handlers usam `route-auth.ts` para exigir acesso à conta, ao negócio, à gestão ou à cobrança conforme a operação. Há dois acessos para outras pessoas (`src/shared/team-roles.ts`). Quem cuida do negócio (`admin`) opera e configura tudo nele. Quem só acompanha (`viewer`) vê o Início só com os gráficos (`requireHomeAccess`) e as mesmas telas do dia a dia, e `requireSession` recusa com `VIEW_ONLY` qualquer método que não seja leitura; no painel, `viewOnly` (`src/client/core/state.ts`) esconde as ações. Criar, ampliar ou reconstruir um negócio e gerenciar o plano exige o titular no portal principal. Em `GET /api/overview`, a sessão da equipe vê apenas negócios administrados pela pessoa. Para o atendente, a lista vem vazia e `pool` vale `null`.
 - Os dados que as rotas recebem seguem a convenção de [Dados recebidos pela API](#dados-recebidos-pela-api).
 - O painel e as páginas públicas carregam a fonte Onest em WOFF2 de `public/fonts/`, com licença OFL, e usam ícones SVG do Pazo. A CSP limita estilos e fontes à origem do Pazo. `style-src` ainda permite estilos inline para o fallback de erro do Worker e as páginas de acesso restrito.
 - Navegação: sem negócio aberto, o painel é a Conta (`body.pz-account-level`), sem menu lateral: Meus negócios é a entrada, e o botão Conta leva a todas as telas dela, de qualquer lugar (Meus negócios, Meus dados, Pessoas e acessos, Plano e cobrança). Quem só atende ou acompanha vê ali a sua tela de trabalho e Meus dados. Essas telas formam `ACCOUNT_PAGES` em `src/shared/dashboard-navigation.ts` e, pedidas de dentro de um negócio, levam à Conta. `/<usuário>/novo-negocio` serve a mesma página e abre as perguntas de criação. No portal principal, login e `/home` levam direto ao negócio quando o titular tem um só (`resolvePortalLandingPath`). `GET /api/overview?period=today` devolve `{ pool, workspaces, archived, other_accounts }` para Meus negócios (os dois últimos só em pazo.dev); o Plano usa como endereço da cobrança qualquer negócio do titular (`billingWorkspaceSlug` em `src/client/core/state.ts`). O menu de cada negócio tem sempre a mesma ordem, e o modelo só diz o que ele tem (`PRESET_OPERATION` em `src/client/core/sidebar-items.ts`). O título das páginas de oferta usa a palavra do nicho (`offerPageVocabulary`).

@@ -427,82 +427,43 @@ async function calculateImpact(
     return { impactId, action: input.action, requiresPause, affectedAccounts: affected };
   }
 
-  if (input.action === 'catalog_item_patch') {
-    const item = tenant.catalog.find((entry) => entry.id === input.itemId);
-    if (!item) {
-      throw new AppError(404, 'CATALOG_ITEM_NOT_FOUND', 'Item do catálogo não encontrado.');
-    }
-    const commercialChange = Object.keys(input.changes).some((key) =>
-      COMMERCIAL_CATALOG_FIELDS.has(key),
-    );
-    const profiles = await listAttendanceProfiles(db, tenant.id, false);
-    const affectedProfileIds = new Set<string>();
-    for (const profile of profiles) {
-      const rule = await loadProfileRule(db, tenant, profile.id);
-      if (!rule) continue;
-      const selected = catalogSelection(rule) ?? [];
-      if (selected.includes(item.id) || rule.allow_catalog_actions === true) {
-        affectedProfileIds.add(profile.id);
-      }
-    }
-    const matchingAccounts = boundAccounts.filter(
-      (acc) => acc.attendance_id !== null && affectedProfileIds.has(acc.attendance_id),
-    );
-    const affected = mapBoundImpacts(matchingAccounts, commercialChange);
-    const requiresPause = affected.some((a) => a.willPause);
-    const impactId = await sha256Hex([
-      tenant.id,
-      input.action,
-      item.id,
-      tenant.catalog_snapshot,
-      commercialChange,
-      input.changes,
-      affected.map((a) => [
-        a.channelAccountId,
-        a.connectionVersion,
-        a.aiVersion,
-        a.bindingRevision,
-        a.willPause,
-      ]),
-    ]);
-    return { impactId, action: input.action, requiresPause, affectedAccounts: affected };
+  // catalog_item_patch
+  const item = tenant.catalog.find((entry) => entry.id === input.itemId);
+  if (!item) {
+    throw new AppError(404, 'CATALOG_ITEM_NOT_FOUND', 'Item do catálogo não encontrado.');
   }
-
-  // pause_all
-  const enabledConnected = boundAccounts
-    .filter((acc) => acc.status === 'connected' && acc.ai_enabled === 1)
-    .sort((a, b) => a.channel_account_id - b.channel_account_id);
-  const sortedTargets = [...input.targets].sort((a, b) => a.channelAccountId - b.channelAccountId);
-  if (sortedTargets.length !== enabledConnected.length) {
-    throw new AppError(409, 'PAUSE_ALL_CONFLICT', CONFLICT_MESSAGE);
-  }
-  const matched: BoundAccountRow[] = [];
-  for (let i = 0; i < sortedTargets.length; i++) {
-    const target = sortedTargets[i]!;
-    const acc = enabledConnected[i]!;
-    if (
-      acc.channel_account_id !== target.channelAccountId ||
-      acc.connection_version !== target.expectedConnectionVersion ||
-      acc.ai_version !== target.expectedAiVersion
-    ) {
-      throw new AppError(409, 'PAUSE_ALL_CONFLICT', CONFLICT_MESSAGE);
+  const commercialChange = Object.keys(input.changes).some((key) =>
+    COMMERCIAL_CATALOG_FIELDS.has(key),
+  );
+  const profiles = await listAttendanceProfiles(db, tenant.id, false);
+  const affectedProfileIds = new Set<string>();
+  for (const profile of profiles) {
+    const rule = await loadProfileRule(db, tenant, profile.id);
+    if (!rule) continue;
+    const selected = catalogSelection(rule) ?? [];
+    if (selected.includes(item.id) || rule.allow_catalog_actions === true) {
+      affectedProfileIds.add(profile.id);
     }
-    matched.push(acc);
   }
-  const affected = mapBoundImpacts(matched, true);
+  const matchingAccounts = boundAccounts.filter(
+    (acc) => acc.attendance_id !== null && affectedProfileIds.has(acc.attendance_id),
+  );
+  const affected = mapBoundImpacts(matchingAccounts, commercialChange);
+  const requiresPause = affected.some((a) => a.willPause);
   const impactId = await sha256Hex([
     tenant.id,
-    'pause_all',
-    sortedTargets.map((t) => [
-      t.channelAccountId,
-      t.expectedConnectionVersion,
-      t.expectedAiVersion,
+    input.action,
+    item.id,
+    tenant.catalog_snapshot,
+    commercialChange,
+    input.changes,
+    affected.map((a) => [
+      a.channelAccountId,
+      a.connectionVersion,
+      a.aiVersion,
+      a.bindingRevision,
+      a.willPause,
     ]),
   ]);
-  return {
-    impactId,
-    action: 'pause_all',
-    requiresPause: affected.length > 0,
-    affectedAccounts: affected,
-  };
+  return { impactId, action: input.action, requiresPause, affectedAccounts: affected };
 }

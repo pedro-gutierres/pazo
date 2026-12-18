@@ -4,9 +4,8 @@ import { h, render } from 'preact';
 import { preactDom } from '../helpers/preact-dom';
 import { ConnectionsListPanel } from '../../src/client/channels/connections-list-panel';
 import { AttendanceConnectionsPanel } from '../../src/client/attendance/attendance-connections-panel';
-import { QuickActions } from '../../src/client/home/home-owner';
 
-test('Conexões, Onde atende e Início exibem controles individuais e coletivos para múltiplas conexões', () => {
+test('Conexões e Onde atende exibem controles individuais para múltiplas conexões', () => {
   const { document, container, cleanup } = preactDom();
   try {
     // 1. ConnectionsListPanel com 2 WhatsApp e 1 Instagram.
@@ -147,64 +146,6 @@ test('Conexões, Onde atende e Início exibem controles individuais e coletivos 
     const toggle2 = container.querySelector('[data-connection-toggle-ai="2"]') as HTMLButtonElement;
     assert.equal(toggle2.disabled, true, 'conexão sem atendimento não pode ligar IA');
     assert.deepEqual(switched, ['1->adv']);
-
-    // 3. Início QuickActions distingue "Pausar esta conexão" de "Pausar todas (2)".
-    const paused: string[] = [];
-    render(
-      h(QuickActions, {
-        home: {
-          preset_id: 'link_sales',
-          niche_template: 'online_sales',
-          mode: 'operating',
-          journey: [],
-          pending: [],
-          numbers: [],
-          owner_questions: [],
-          quick_actions: ['pause_ai'],
-          recommendations: [],
-        } as any,
-        quick: {
-          action: 'pause_ai',
-          day: '2026-12-13',
-          start: '',
-          end: '',
-          busy: false,
-          error: '',
-          pause: {
-            workspaceSlug: 'bela',
-            labels: ['+55 11 90000-1101', '+55 11 90000-1103'],
-            impactId: 'imp-1',
-            targets: [
-              {
-                channelAccountId: 1,
-                label: '+55 11 90000-1101',
-                expectedConnectionVersion: 1,
-                expectedAiVersion: 1,
-              },
-              {
-                channelAccountId: 3,
-                label: '+55 11 90000-1103',
-                expectedConnectionVersion: 1,
-                expectedAiVersion: 1,
-              },
-            ],
-          },
-        },
-        actions: {
-          onOpen: () => {},
-          onAnswerInput: () => {},
-          onAnswer: () => {},
-          onQuick: () => {},
-          onQuickInput: () => {},
-          onQuickConfirm: () => paused.push('all'),
-          onQuickPauseOne: (id) => paused.push(`one-${id}`),
-        },
-      }),
-      container,
-    );
-    assert.ok(container.textContent?.includes('Pausar todas (2)'));
-    (container.querySelector('[data-home-pause-one="1"]') as HTMLButtonElement).click();
-    assert.deepEqual(paused, ['one-1']);
   } finally {
     cleanup();
   }

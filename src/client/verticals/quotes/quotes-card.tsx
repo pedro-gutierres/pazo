@@ -1,5 +1,5 @@
 import { mediaUrl } from '../../chat/messages';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { parseCatalogPriceToCents } from '../../../catalog/catalog-contract';
 import { formatBrlCents } from '../../../shared/orders-contract';
 import {
@@ -309,13 +309,22 @@ export function QuoteCard({
   quote,
   busy,
   viewOnly,
+  highlighted,
   actions,
 }: {
   quote: QuoteRecord;
   busy: boolean;
   viewOnly?: boolean;
+  /** Aberto a partir do Início: rola até ele e recebe o foco. */
+  highlighted?: boolean;
   actions: QuoteCardActions;
 }) {
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!highlighted) return;
+    card.current?.scrollIntoView({ block: 'center' });
+    card.current?.focus({ preventScroll: true });
+  }, [highlighted]);
   const [repricing, setRepricing] = useState(false);
   const [option, setOption] = useState(quote.options[0]?.id ?? '');
   const act = (input: QuoteActionInput) => void actions.onAct(quote.id, input);
@@ -324,9 +333,14 @@ export function QuoteCard({
 
   return (
     <article
+      ref={card}
+      tabIndex={highlighted ? -1 : undefined}
       data-quote-id={quote.id}
       data-quote-status={quote.status}
-      class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4"
+      class={cx(
+        'flex flex-col gap-3 rounded-xl border bg-pz-panel p-4 focus:outline-none',
+        highlighted ? 'border-pz-ink' : 'border-pz-line',
+      )}
     >
       <header class="flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">

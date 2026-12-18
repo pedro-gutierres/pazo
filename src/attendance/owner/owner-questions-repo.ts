@@ -1,6 +1,8 @@
 // Perguntas da IA ao dono (dona: attendance). A conversa não pausa: o dono responde no Início e
 // a resposta vai ao cliente como aviso do negócio.
 
+import type { SupportedChannel } from '../../shared/types';
+
 export type OwnerQuestionStatus = 'open' | 'answered' | 'expired';
 
 export interface OwnerQuestionRecord {
@@ -65,16 +67,6 @@ export async function closeOwnerQuestion(
   return Boolean(result.meta.changes);
 }
 
-export async function countOpenOwnerQuestions(db: D1Database, tenantId: string): Promise<number> {
-  const row = await db
-    .prepare(
-      `SELECT count(*) AS total FROM attendance_owner_questions WHERE tenant_id=?1 AND status='open'`,
-    )
-    .bind(tenantId)
-    .first<{ total: number }>();
-  return row?.total ?? 0;
-}
-
 /** E-mail e endereço do painel do dono, para o aviso de caso grave. */
 export function graveNoticeTarget(db: D1Database, tenantId: string) {
   return db
@@ -91,27 +83,30 @@ export function graveNoticeTarget(db: D1Database, tenantId: string) {
     }>();
 }
 
-/** Pede você: as dúvidas abertas mais antigas primeiro. */
+/** Precisa de você: as dúvidas abertas mais antigas primeiro. */
 export const OWNER_QUESTIONS_SHOWN = 10;
 
 export async function listOpenOwnerQuestions(db: D1Database, tenantId: string) {
-  // LIMIT: o Início mostra só as primeiras; a contagem completa vem de countOpenOwnerQuestions.
+  // LIMIT: o Início mostra as primeiras; ao responder uma, a próxima aparece.
   const { results } = await db
     .prepare(
-      `SELECT q.id, q.question,
+      `SELECT q.id, q.question, q.conversation_id, c.channel, q.created_at,
          COALESCE(ct.name, c.contact_username, c.external_contact_id, '') AS contact_name
        FROM attendance_owner_questions q JOIN conversations c ON c.id=q.conversation_id
        LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=q.tenant_id
        WHERE q.tenant_id=?1 AND q.status='open' ORDER BY q.created_at, q.id LIMIT ${OWNER_QUESTIONS_SHOWN}`,
     )
     .bind(tenantId)
-    .all<{ id: string; question: string; contact_name: string }>();
+    .all<{
+      id: string;
+      question: string;
+      conversation_id: string;
+      channel: SupportedChannel;
+      created_at: string;
+      contact_name: string;
+    }>();
   return results;
 }
-
-/** Expressão SQL: dúvidas abertas esperando o dono. */
-export const openOwnerQuestionsSql = (tenantExpr: string) =>
-  `(SELECT count(*) FROM attendance_owner_questions oq WHERE oq.tenant_id=${tenantExpr} AND oq.status='open')`;
 
 /** Guarda o caso grave da conversa (o último vale). */
 export async function insertGraveCase(
@@ -130,8 +125,37 @@ export async function insertGraveCase(
     .run();
 }
 
-/** Expressão SQL: conversas pausadas por caso grave que ainda esperam alguém. */
+/** Condição SQL: a conversa segue pausada por um caso grave que ainda espera alguém. */
+export const graveConversationSql = (conversation: string) =>
+  `${conversation}.ai_paused=1 AND ${conversation}.handoff_at IS NOT NULL
+    AND EXISTS (SELECT 1 FROM attendance_grave_cases g WHERE g.tenant_id=${conversation}.tenant_id
+      AND g.conversation_id=${conversation}.id
+      AND julianday(g.created_at) >= julianday(${conversation}.handoff_at) - 0.01)`;
+
+/** Expressão SQL: quantas conversas do negócio estão em caso grave. */
 export const graveCasesSql = (tenantExpr: string) =>
-  `(SELECT count(*) FROM attendance_grave_cases g JOIN conversations gc ON gc.id=g.conversation_id
-    WHERE g.tenant_id=${tenantExpr} AND gc.ai_paused=1 AND gc.handoff_at IS NOT NULL
-      AND julianday(g.created_at) >= julianday(gc.handoff_at) - 0.01)`;
+  `(SELECT count(*) FROM conversations gc WHERE gc.tenant_id=${tenantExpr}
+    AND ${graveConversationSql('gc')})`;
+
+/** Os casos graves que esperam alguém, do mais antigo ao mais novo. */
+export async function listGraveCases(db: D1Database, tenantId: string) {
+  // LIMIT: o Início mostra os primeiros; ao resolver um, o próximo aparece.
+  const { results } = await db
+    .prepare(
+      `SELECT c.id AS conversation_id, c.channel, gr.reason, gr.created_at,
+         COALESCE(ct.name, c.contact_username, c.external_contact_id, '') AS contact_name
+       FROM attendance_grave_cases gr JOIN conversations c ON c.id=gr.conversation_id
+       LEFT JOIN contacts ct ON ct.id=c.contact_id AND ct.tenant_id=gr.tenant_id
+       WHERE gr.tenant_id=?1 AND ${graveConversationSql('c')}
+       ORDER BY gr.created_at, c.id LIMIT 10`,
+    )
+    .bind(tenantId)
+    .all<{
+      conversation_id: string;
+      channel: SupportedChannel;
+      reason: string;
+      created_at: string;
+      contact_name: string;
+    }>();
+  return results;
+}

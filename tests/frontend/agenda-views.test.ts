@@ -770,6 +770,9 @@ test('Seção de bloqueios troca o término de um dia para vários, trava sem pe
     assert.equal(field('blockEndTime').disabled, true);
     assert.equal(field('blockEndDayTime').required, true);
     assert.equal(field('blockEnd').value, '');
+    assert.equal(field('blockProfessional').textContent, 'Ana', 'uma pessoa só: sem Todos');
+    draw({ professionals: [...base.professionals, { id: 8, name: 'Bia' }] });
+    assert.equal(field('blockProfessional').textContent, 'TodosAnaBia');
     draw({ solo: true, locked: true });
     assert.equal(field('blockProfessionalField').hidden, true);
     assert.equal(field('blockDate').disabled, true);

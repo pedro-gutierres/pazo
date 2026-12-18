@@ -3,6 +3,9 @@ import { ChevronIcon, PlusIcon } from '../components/icons';
 import type { AgendaBlock } from '../../agenda/agenda-contract';
 import { BlockList } from './blocks-list';
 
+/** Valor de "Todos" no campo Profissional: fecha o período para a equipe inteira. */
+export const EVERYONE = 'everyone';
+
 /** Rascunho do bloqueio, como o titular digita nos campos. */
 export type BlockDraft = {
   professionalId: string;
@@ -149,6 +152,7 @@ export function BlocksSection({ state, actions }: { state: BlocksState; actions:
                 value={draft.professionalId}
                 onChange={change('professionalId')}
               >
+                {state.professionals.length > 1 && <option value={EVERYONE}>Todos</option>}
                 {state.professionals.map((professional) => (
                   <option key={professional.id} value={String(professional.id)}>
                     {professional.name}

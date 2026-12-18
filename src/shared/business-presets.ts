@@ -74,26 +74,43 @@ export const HOME_STEP_IDS = [
 ] as const;
 export type HomeStepId = (typeof HOME_STEP_IDS)[number];
 
-/** Números do dia no Início, depois que a IA já atende. */
-export const HOME_NUMBER_IDS = [
-  'appointments_today',
-  'confirmed_today',
-  'new_contacts',
-  'sales_today',
-  'sales_revenue',
-  'converted',
-  'orders_today',
-  'orders_open',
-  'orders_revenue',
-  'orders_prep_minutes',
-  'quotes_waiting',
-  'quotes_sent',
-  'quotes_approved_month',
-  'quotes_approved_month_value',
-  /** Retornos que viraram horário (Tarefa de retorno). */
-  'returns_booked',
+/** O gráfico grande do Início: o dia do negócio, do jeito que ele trabalha. */
+export const HOME_DAY_IDS = [
+  'agenda',
+  'orders_hours',
+  'orders_week',
+  'link_week',
+  'quotes',
+  'funnel',
 ] as const;
-export type HomeNumberId = (typeof HOME_NUMBER_IDS)[number];
+export type HomeDayId = (typeof HOME_DAY_IDS)[number];
+
+/** Gráficos pequenos do Início. O das conversas da IA entra em todo negócio. */
+export const HOME_CHART_IDS = [
+  'upcoming',
+  'returns_booked',
+  'no_shows',
+  'top_items_today',
+  'top_items_week',
+  'sales_week',
+  'new_contacts',
+  'contact_to_sale',
+  'contact_sources',
+  'quotes_approved',
+  'quotes_services',
+  'ai_conversations',
+] as const;
+export type HomeChartId = (typeof HOME_CHART_IDS)[number];
+
+/** O que o Início mostra. Para mudar o de um nicho, troque as peças no pacote dele. */
+export interface HomePieces {
+  day: HomeDayId;
+  charts: readonly HomeChartId[];
+  /** Como o nicho chama um horário marcado; sem isto, "horário". */
+  appointment?: { one: string; many: string; feminine: boolean };
+  /** Conversa de exemplo, enquanto a IA ainda não atende. */
+  example: { customer: string; ai: string };
+}
 
 export interface BusinessPresetRecipe {
   id: PresetId;
@@ -106,8 +123,8 @@ export interface BusinessPresetRecipe {
   nicheTemplates: readonly string[];
   /** Jornada do Início até a IA atender, na ordem. */
   homeJourney: readonly HomeStepId[];
-  /** Números do dia no Início. */
-  homeNumbers: readonly HomeNumberId[];
+  /** O dia e os gráficos do Início. */
+  home: HomePieces;
   /** Caminhos de crescimento: só acréscimos, nunca troca do jeito de fechar. */
   growsTo: readonly PresetId[];
 }
@@ -122,7 +139,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: AGENDA_NICHES,
     homeJourney: ['hours', 'offers', 'test', 'connect'],
-    homeNumbers: ['appointments_today', 'confirmed_today', 'new_contacts'],
+    home: {
+      day: 'agenda',
+      charts: ['upcoming', 'no_shows'],
+      example: {
+        customer: 'Tem horário na sexta?',
+        ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
+      },
+    },
     growsTo: ['agenda_services_products'],
   },
   agenda_services_products: {
@@ -135,7 +159,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     ],
     nicheTemplates: AGENDA_NICHES,
     homeJourney: ['hours', 'offers', 'test', 'connect'],
-    homeNumbers: ['appointments_today', 'confirmed_today', 'new_contacts'],
+    home: {
+      day: 'agenda',
+      charts: ['upcoming', 'no_shows'],
+      example: {
+        customer: 'Tem horário na sexta?',
+        ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
+      },
+    },
     growsTo: [],
   },
   orders_menu: {
@@ -145,7 +176,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     offerPages: [{ page: 'menu', vertical: 'orders' }],
     nicheTemplates: ['restaurant'],
     homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
-    homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'orders_prep_minutes'],
+    home: {
+      day: 'orders_hours',
+      charts: ['top_items_today', 'sales_week'],
+      example: {
+        customer: 'Quero fazer um pedido para entrega',
+        ai: 'Claro! O que vai ser hoje, e qual é o endereço?',
+      },
+    },
     growsTo: [],
   },
   orders_retail: {
@@ -155,7 +193,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     offerPages: [{ page: 'products', vertical: 'orders' }],
     nicheTemplates: ['clothing_store'],
     homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
-    homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'orders_prep_minutes'],
+    home: {
+      day: 'orders_week',
+      charts: ['top_items_week', 'new_contacts'],
+      example: {
+        customer: 'Ainda tem esse produto?',
+        ai: 'Tem, sim. Quer que eu separe para você?',
+      },
+    },
     growsTo: [],
   },
   link_sales: {
@@ -165,7 +210,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     offerPages: [{ page: 'products', vertical: 'store', requiresCheckoutLink: true }],
     nicheTemplates: ['online_sales'],
     homeJourney: ['offers', 'test', 'connect'],
-    homeNumbers: ['new_contacts', 'sales_today', 'sales_revenue'],
+    home: {
+      day: 'link_week',
+      charts: ['contact_to_sale', 'contact_sources'],
+      example: {
+        customer: 'Como faço para comprar?',
+        ai: 'É por aqui mesmo. Vou te mandar o link.',
+      },
+    },
     growsTo: [],
   },
   consultive_leads: {
@@ -176,7 +228,15 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: ['real_estate'],
     homeJourney: ['qualification', 'test', 'connect'],
-    homeNumbers: ['new_contacts', 'converted', 'appointments_today'],
+    home: {
+      day: 'funnel',
+      charts: ['new_contacts', 'upcoming'],
+      appointment: { one: 'visita', many: 'visitas', feminine: true },
+      example: {
+        customer: 'Queria saber mais sobre o serviço',
+        ai: 'Claro! Me conta o que você precisa e para quando?',
+      },
+    },
     growsTo: [],
   },
   quotes_services: {
@@ -186,12 +246,14 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     offerPages: [{ page: 'services', vertical: 'quotes' }],
     nicheTemplates: ['phone_repair'],
     homeJourney: ['offers', 'deposit_pix', 'test', 'connect'],
-    homeNumbers: [
-      'quotes_waiting',
-      'quotes_sent',
-      'quotes_approved_month',
-      'quotes_approved_month_value',
-    ],
+    home: {
+      day: 'quotes',
+      charts: ['quotes_approved', 'quotes_services'],
+      example: {
+        customer: 'Quanto fica para arrumar?',
+        ai: 'Me conta o que aconteceu? Se puder, manda uma foto.',
+      },
+    },
     growsTo: [],
   },
 };

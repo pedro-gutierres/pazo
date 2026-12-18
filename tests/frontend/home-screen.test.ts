@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { h, render } from 'preact';
-import type { WorkspaceHome } from '../../src/app/workspace/workspace-home-contract';
+import type {
+  HomeAppointment,
+  HomeChart,
+  HomeDay,
+  HomeNeed,
+  WorkspaceHome,
+} from '../../src/app/workspace/workspace-home-contract';
+import { ago, chartCopy, dayCopy, money, needCopy } from '../../src/client/home/home-copy';
 import {
   HomeScreen,
   type HomeScreenActions,
@@ -9,313 +16,415 @@ import {
 } from '../../src/client/home/home-screen';
 import { preactDom } from '../helpers/preact-dom';
 
+/** Sexta-feira. */
+const TODAY = '2026-12-18';
+const NEXT = {
+  day: TODAY,
+  start: '14:30',
+  contact: 'Marina',
+  service: 'Limpeza',
+  person: 'Ana',
+  first: false,
+};
+
+const slot = (
+  id: number,
+  person: number,
+  start: string,
+  end: string,
+  state: HomeAppointment['state'],
+): HomeAppointment => ({
+  id,
+  person,
+  start,
+  end,
+  contact: 'Cliente ' + id,
+  service: 'Corte',
+  state,
+});
+
+function agenda(overrides: Partial<Extract<HomeDay, { kind: 'agenda' }>> = {}): HomeDay {
+  return {
+    kind: 'agenda',
+    now: '13:00',
+    from: 8,
+    to: 18,
+    people: [
+      { id: 1, name: 'Ana' },
+      { id: 2, name: 'Bia' },
+    ],
+    appointments: [
+      slot(1, 1, '09:00', '10:00', 'confirmed'),
+      slot(2, 1, '10:00', '11:00', 'open'),
+      slot(3, 2, '14:30', '15:00', 'open'),
+      slot(4, 2, '11:00', '12:00', 'missed'),
+    ],
+    next: NEXT,
+    ...overrides,
+  };
+}
+
+const days = (...values: number[]) =>
+  values.map((value, index) => ({
+    label: `2026-12-${12 + index}`,
+    value,
+  }));
+
 function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
   return {
     preset_id: 'agenda_services',
     niche_template: 'salon',
-    live: false,
+    moment: 'live',
+    today: TODAY,
+    journey: [],
+    suggested_offers: [],
+    can_rebuild: false,
+    needs: [],
+    day: agenda(),
+    charts: [{ id: 'ai_conversations', total: 31, outside_hours: 12, points: [] }],
+    ...overrides,
+  };
+}
+
+const setup = (overrides: Partial<WorkspaceHome> = {}) =>
+  sample({
+    moment: 'setup',
+    day: null,
+    charts: [],
     journey: [
       { id: 'hours', done: true, tab: 'agenda' },
       { id: 'offers', done: false, tab: 'servicos' },
       { id: 'test', done: false, tab: 'atendimento' },
       { id: 'connect', done: false, tab: 'conexoes/whatsapp' },
     ],
-    pending: [],
-    numbers: [
-      { id: 'appointments_today', value: 3 },
-      { id: 'confirmed_today', value: 1 },
-      { id: 'new_contacts', value: 0 },
-    ],
-    can_rebuild: false,
-    growth: [],
-    product_requests: 0,
-    owner_questions: [],
-    quick_actions: [],
     ...overrides,
-  };
-}
+  });
 
-function draw(
-  container: Element,
-  state: Partial<HomeScreenState>,
-  events: string[][] = [],
-): string[][] {
+function screen(t: TestContext) {
+  const dom = preactDom();
+  t.after(() => {
+    render(null, dom.container);
+    dom.cleanup();
+  });
+  const events: unknown[][] = [];
   const actions: HomeScreenActions = {
-    onOpen: (tab) => events.push(['open', tab]),
+    onOpen: (tab, target) => events.push(['open', tab, ...(target?.itemId ? [target.itemId] : [])]),
     onRebuild: () => events.push(['rebuild']),
-    onGrow: (presetId) => events.push(['grow', presetId]),
     onRetry: () => events.push(['retry']),
-    onAnswerInput: (id, text) => events.push(['answer-input', id, text]),
-    onAnswer: (id) => events.push(['answer', id]),
-    onQuick: (action) => events.push(['quick', action ?? '']),
-    onQuickInput: (patch) => events.push(['quick-input', JSON.stringify(patch)]),
-    onQuickConfirm: () => events.push(['quick-confirm']),
+    onNeed: (need) => events.push(['need', need.id]),
+    onShowAll: () => events.push(['all']),
+    onAnswerInput: (text) => events.push(['input', text]),
+    onAnswer: () => events.push(['answer']),
+    onAnswerClose: () => events.push(['close']),
+    onOpenConversation: (need) => events.push(['conversation', need.conversation?.id]),
   };
-  render(
-    h(HomeScreen, {
-      state: {
-        home: null,
-        loading: false,
-        error: '',
-        shortcuts: [],
-        growing: false,
-        answers: {},
-        quick: null,
-        ...state,
-      },
-      actions,
-    }),
-    container,
-  );
-  return events;
+  const all = (selector: string) => [...dom.container.querySelectorAll<HTMLElement>(selector)];
+  return {
+    ...dom,
+    events,
+    all,
+    text: () => dom.container.textContent ?? '',
+    find: (selector: string) => {
+      const found = dom.container.querySelector<HTMLElement>(selector);
+      assert.ok(found, selector);
+      return found;
+    },
+    draw: (home: WorkspaceHome | null, state: Partial<HomeScreenState> = {}) =>
+      render(
+        h(HomeScreen, {
+          state: {
+            home,
+            loading: false,
+            error: '',
+            growing: false,
+            showAll: false,
+            answer: null,
+            ...state,
+          },
+          actions,
+        }),
+        dom.container,
+      ),
+  };
 }
 
-test('Início antes da IA atender: jornada do modelo, próximo passo em destaque e botão direto', () => {
-  const dom = preactDom();
-  try {
-    const events = draw(dom.container, {
-      home: sample({
-        can_rebuild: true,
-        growth: ['agenda_services_products'],
-        product_requests: 3,
-      }),
-    });
-    const root = dom.container;
-    assert.match(
-      root.querySelector('[data-home-growth]')!.textContent!,
-      /3 clientes quiseram comprar produtos/,
-    );
-    assert.equal(
-      root.querySelector('#homeJourneyTitle')!.textContent,
-      'Falta pouco para a IA atender',
-    );
-    assert.equal(root.querySelector('[data-home-progress]')!.textContent, '1 de 4');
-    const hours = root.querySelector('[data-home-step="hours"]')!;
-    assert.equal(hours.getAttribute('data-done'), 'true');
-    assert.equal(hours.querySelector('button'), null, 'passo feito não tem botão');
-    const offers = root.querySelector('[data-home-step="offers"]')!;
-    assert.match(offers.textContent!, /O que você vende\?/);
-    assert.match(offers.textContent!, /Abrir Serviços/);
-    offers.querySelector<HTMLButtonElement>('button')!.click();
-    root.querySelector<HTMLButtonElement>('[data-home-step="connect"] button')!.click();
-    assert.match(root.textContent!, /Conecte seu WhatsApp/);
-    // Antes de atender não há números do dia.
-    assert.equal(root.querySelector('[data-home-numbers]'), null);
-    root.querySelector<HTMLButtonElement>('#btnHomeGrowProducts')!.click();
-    root.querySelector<HTMLButtonElement>('#btnHomeRebuild')!.click();
-    assert.deepEqual(events, [
-      ['open', 'servicos'],
-      ['open', 'conexoes/whatsapp'],
-      ['grow', 'agenda_services_products'],
-      ['rebuild'],
-    ]);
-    assert.doesNotMatch(root.textContent!, /modelo|vertical|módulo|configurar|workspace/i);
-  } finally {
-    dom.cleanup();
-  }
+test('Antes de a IA atender: passos que faltam, botão só no próximo e exemplo do nicho', (t) => {
+  const view = screen(t);
+  view.draw(
+    setup({
+      can_rebuild: true,
+      suggested_offers: [{ key: 'corte', name: 'Corte', duration: '1h' }] as never,
+    }),
+  );
+  assert.match(view.text(), /Faltam 3 passos para a IA atender/);
+  assert.deepEqual(
+    view.all('[data-home-step]').map((step) => step.dataset.homeStep),
+    ['offers', 'test', 'connect'],
+    'o passo pronto sai da lista',
+  );
+  assert.equal(view.all('[data-home-open]').length, 1);
+  view.find('[data-home-open="servicos"]').click();
+  view.find('[data-home-suggestion="corte"]').click();
+  view.find('#homeCreateOtherOffer').click();
+  view.find('#btnHomeRebuild').click();
+  assert.deepEqual(view.events, [
+    ['open', 'servicos'],
+    ['open', 'servicos'],
+    ['open', 'servicos'],
+    ['rebuild'],
+  ]);
+  assert.ok(view.find('[data-home-example]').textContent!.length > 40);
+  assert.equal(view.all('[data-home-needs], [data-home-charts]').length, 0);
 });
 
-test('Início com a IA atendendo: pendências que existem, números do dia e atalhos', () => {
-  const dom = preactDom();
-  try {
-    const events = draw(dom.container, {
-      home: sample({
-        preset_id: 'quotes_services',
-        niche_template: 'phone_repair',
-        live: true,
-        journey: [],
-        pending: [
-          { id: 'pix_to_check', count: 2, tab: 'orcamentos' },
-          { id: 'channel_down', count: 1, tab: 'conexoes/instagram' },
-          { id: 'stalled_quotes', count: 1, tab: 'orcamentos' },
-        ],
-        numbers: [
-          { id: 'quotes_waiting', value: 1 },
-          { id: 'quotes_sent', value: 2 },
-          { id: 'quotes_approved_month', value: 1 },
-          { id: 'quotes_approved_month_value', value: 45000 },
-        ],
-      }),
-      shortcuts: [
-        { tab: 'orcamentos', label: 'Orçamentos' },
-        { tab: 'servicos', label: 'Serviços' },
+test('Um passo só fica no singular, o opcional mantém o botão e o item incompleto abre nele', (t) => {
+  const view = screen(t);
+  view.draw(
+    setup({
+      journey: [
+        { id: 'hours', done: true, tab: 'agenda' },
+        { id: 'deposit_pix', done: false, optional: true, tab: 'configuracoes' },
+        { id: 'offers', done: false, tab: 'servicos', itemId: 'corte', incompleteCount: 1 },
       ],
-    });
-    const root = dom.container;
-    assert.equal(root.querySelector('[data-home-journey]'), null);
-    const pending = [...root.querySelectorAll('[data-home-pending-item]')].map(
-      (item) => item.textContent,
-    );
-    assert.deepEqual(pending, [
-      '2 Pix para conferirConferir',
-      'O Instagram desconectouReconectar',
-      '1 orçamento enviado ficou sem respostaVer orçamentos',
-    ]);
-    assert.match(
-      root.querySelector('[data-home-number="quotes_approved_month_value"]')!.textContent!,
-      /R\$\s*450,00/,
-    );
-    assert.match(
-      root.querySelector('[data-home-number="quotes_sent"]')!.textContent!,
-      /2\s*enviados sem resposta/,
-    );
-    root
-      .querySelector<HTMLButtonElement>('[data-home-pending-item="channel_down"] button')!
-      .click();
-    root.querySelector<HTMLButtonElement>('[data-home-shortcut="servicos"]')!.click();
-    assert.deepEqual(events, [
-      ['open', 'conexoes/instagram'],
-      ['open', 'servicos'],
-    ]);
-    assert.equal(root.querySelector('#btnHomeRebuild'), null);
-    assert.equal(root.querySelector('[data-home-growth]'), null);
-    // Pode crescer, mas nenhum cliente pediu produto: o convite fica só na página Serviços.
-    draw(dom.container, { home: sample({ growth: ['agenda_services_products'] }) });
-    assert.equal(dom.container.querySelector('[data-home-growth]'), null);
-  } finally {
-    dom.cleanup();
-  }
+    }),
+  );
+  assert.match(view.text(), /Falta 1 passo para a IA atender/);
+  assert.match(view.text(), /Complete 1 serviço para testar/);
+  view.find('[data-home-open="servicos"]').click();
+  view.find('[data-home-open="configuracoes"]').click();
+  assert.deepEqual(view.events, [
+    ['open', 'servicos', 'corte'],
+    ['open', 'configuracoes'],
+  ]);
 });
 
-test('Início sem dados: carregando e, no erro, um jeito de tentar de novo', () => {
-  const dom = preactDom();
-  try {
-    draw(dom.container, { loading: true });
-    assert.match(dom.container.textContent!, /Carregando/);
-    const events = draw(dom.container, { error: 'Sem conexão agora.' });
-    assert.match(dom.container.querySelector('[role="alert"]')!.textContent!, /Sem conexão/);
-    dom.container.querySelector<HTMLButtonElement>('button')!.click();
-    assert.deepEqual(events, [['retry']]);
-  } finally {
-    dom.cleanup();
-  }
+test('Agenda: uma faixa por pessoa, o agora marcado e o gráfico escrito para leitor de tela', (t) => {
+  const view = screen(t);
+  view.draw(sample());
+  assert.match(view.find('#homeDayTitle').textContent!, /^4 horários hoje, 1 sem confirmar$/);
+  assert.match(view.text(), /O próximo é Marina, às 14h30 \(Limpeza, com Ana\)\./);
+  assert.deepEqual(
+    view
+      .all('[data-home-lane]')
+      .map((lane) => [
+        lane.dataset.homeLane,
+        [...lane.querySelectorAll<HTMLElement>('[data-home-slot]')].map(
+          (item) => item.dataset.homeSlot,
+        ),
+      ]),
+    [
+      ['Ana', ['solid', 'outline']],
+      ['Bia', ['outline', 'missed']],
+    ],
+  );
+  assert.equal(view.all('[data-home-now]').length, 2);
+  const label = view.find('[data-home-day] [role="img"]').getAttribute('aria-label')!;
+  assert.match(label, /Ana: 10h · Cliente 2 · Corte · sem confirmar/);
+  assert.match(label, /Bia: 11h · Cliente 4 · Corte · faltou/);
+  view.draw(sample({ day: agenda({ now: '21:00' }) }));
+  assert.equal(view.all('[data-home-now]').length, 0, 'fora do horário não há traço');
 });
 
-test('responder fora da janela mostra a frase de abrir a conversa', () => {
-  const dom = preactDom();
-  try {
-    const events = draw(dom.container, {
-      home: sample({
-        live: true,
-        owner_questions: [{ id: 'q1', question: 'Aceita Unimed?', contact_name: 'Marina' }],
-        pending: [{ id: 'owner_questions', count: 1, tab: 'inicio' }],
-      }),
-      answers: { q1: { draft: 'Sim.', sending: false, outcome: 'expired' } },
-    });
-    const block = dom.container.querySelector('[data-home-owner-question="q1"]')!;
-    assert.match(block.textContent!, /Marina/);
-    assert.match(block.textContent!, /Aceita Unimed\?/);
-    assert.match(
-      block.textContent!,
-      /Essa pessoa não fala com a gente há mais de um dia\. Abra a conversa para responder\./,
+test('A dica aparece sobre a marca e some fora dela', async (t) => {
+  const view = screen(t);
+  view.draw(sample());
+  const move = async (target: HTMLElement) => {
+    target.dispatchEvent(
+      new view.window.Event('pointermove', { bubbles: true }) as unknown as Event,
     );
-    (block.querySelector('[data-home-open="conversas"]') as HTMLButtonElement).click();
-    assert.deepEqual(events.at(-1), ['open', 'conversas']);
-  } finally {
-    dom.cleanup();
-  }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+  await move(view.find('[data-home-slot]'));
+  assert.match(view.text(), /9h · Cliente 1 · Corte/);
+  await move(view.find('#homeDayTitle'));
+  assert.doesNotMatch(view.text(), /9h · Cliente 1 · Corte/);
 });
 
-test('ajustes rápidos aparecem para quem cuida do negócio e abrem a janela', () => {
-  const dom = preactDom();
-  try {
-    const events = draw(dom.container, {
-      home: sample({ live: true, quick_actions: ['block_time', 'close_day', 'pause_ai'] }),
-    });
-    const buttons = [...dom.container.querySelectorAll('[data-home-quick]')].map((node) =>
-      node.getAttribute('data-home-quick'),
-    );
-    assert.deepEqual(buttons, ['block_time', 'close_day', 'pause_ai']);
-    (dom.container.querySelector('[data-home-quick="close_day"]') as HTMLButtonElement).click();
-    assert.deepEqual(events.at(-1), ['quick', 'close_day']);
-    draw(dom.container, { home: sample({ live: true, quick_actions: [] }) });
-    assert.equal(dom.container.querySelector('[data-home-quick]'), null);
-  } finally {
-    dom.cleanup();
-  }
+test('Frases do dia em cada nicho, com plural, dia vazio e primeira vez', () => {
+  const title = (day: HomeDay, home: Partial<WorkspaceHome> = {}) => {
+    const copy = dayCopy(day, sample(home));
+    return `${copy.title} | ${copy.text}`;
+  };
+  const dentist = { niche_template: 'dentist' } as const;
+  const empty = { appointments: [], next: null };
+  assert.equal(
+    title(agenda({ appointments: [slot(1, 1, '09:00', '10:00', 'confirmed')] }), dentist),
+    '1 consulta hoje | A próxima é Marina, às 14h30 (Limpeza, com Ana).',
+  );
+  assert.equal(title(agenda(empty)), 'O dia está livre | Nada marcado para os próximos dias.');
+  assert.equal(
+    title(agenda({ ...empty, next: { ...NEXT, day: '2026-12-21', start: '09:00' } })),
+    'O dia está livre | O próximo é Marina, segunda às 9h (Limpeza, com Ana).',
+  );
+  assert.equal(
+    title(agenda({ ...empty, next: { ...NEXT, day: '2026-12-19', first: true } }), dentist),
+    'Sua primeira consulta é amanhã | Marina, às 14h30 (Limpeza).',
+  );
+
+  const orders: HomeDay = {
+    kind: 'orders_hours',
+    count: 23,
+    cents: 184000,
+    first: false,
+    stages: { new: 2, preparing: 4, ready: 0, out: 3 },
+    hours: [],
+  };
+  const menu = { preset_id: 'orders_menu', niche_template: 'restaurant' } as const;
+  assert.equal(
+    title(orders, menu),
+    'R$ 1.840 em 23 pedidos hoje | Agora: 2 pedidos novos, 4 em preparo e 3 a caminho.',
+  );
+  assert.equal(
+    title({ ...orders, count: 0, stages: { new: 0, preparing: 0, ready: 0, out: 0 } }, menu),
+    'Nenhum pedido hoje ainda | Nenhum pedido em aberto agora.',
+  );
+
+  const sales: HomeDay = {
+    kind: 'sales_week',
+    source: 'link',
+    count: 3,
+    cents: 89100,
+    first: false,
+    to_prepare: 0,
+    days: days(0, 0, 59400, 0, 0, 0, 89100),
+  };
+  assert.equal(title(sales), 'R$ 891 em 3 vendas hoje | É o melhor dia dos últimos 7.');
+  assert.equal(
+    title({ ...sales, source: 'orders', to_prepare: 1, count: 1, cents: 18990 }),
+    '1 pedido para separar | Hoje entraram R$ 189,90 em 1 pedido.',
+  );
+  assert.equal(
+    title({ ...sales, count: 0, cents: 0, days: days(0, 0, 59400, 0, 0, 0, 0) }),
+    'Nenhuma venda hoje ainda | O melhor dia da semana foi segunda, com R$ 594.',
+  );
+
+  assert.equal(
+    title({ kind: 'quotes', waiting: 2, sent: 3, approved: 1, approved_cents: 35000 }),
+    '6 orçamentos em andamento | 1 já aprovado, de R$ 350.',
+  );
+  assert.equal(
+    title(
+      { kind: 'funnel', new_contacts: 1, visits: 2, next: { ...NEXT }, stages: [] },
+      { preset_id: 'consultive_leads', niche_template: 'real_estate' },
+    ),
+    '1 contato novo e 2 visitas hoje | A próxima visita é Marina, às 14h30 (Limpeza).',
+  );
 });
 
-test('Início mostra completar itens incompletos com itemId, Retomar atendimento quando pausado e recomendações separadas', () => {
-  const dom = preactDom();
-  try {
-    const opened: Array<[string, unknown]> = [];
-    render(
-      h(HomeScreen, {
-        state: {
-          home: sample({
-            live: false,
-            paused_ready: true,
-            journey: [
-              {
-                id: 'offers',
-                done: false,
-                tab: 'servicos',
-                itemId: 'svc-corte',
-                incompleteCount: 7,
-              },
-              { id: 'connect', done: false, tab: 'conexoes' },
-            ],
-            recommendations: [
-              {
-                code: 'description',
-                blocks: [],
-                scope: 'business',
-                target: {
-                  tab: 'workspace-settings',
-                  section: 'identity',
-                  field: 'cfgBusinessDesc',
-                },
-              },
-            ],
-          }),
-          loading: false,
-          error: '',
-          shortcuts: [],
-          growing: false,
-          answers: {},
-          quick: null,
-        },
-        actions: {
-          onOpen: (tab, target) => opened.push([tab, target]),
-          onRebuild: () => {},
-          onGrow: () => {},
-          onRetry: () => {},
-          onAnswerInput: () => {},
-          onAnswer: () => {},
-          onQuick: () => {},
-          onQuickInput: () => {},
-          onQuickConfirm: () => {},
-        },
-      }),
-      dom.container,
-    );
-    assert.match(dom.container.textContent!, /Complete um dos 7 serviços/);
-    assert.match(dom.container.textContent!, /Conecte WhatsApp ou Instagram/);
-    assert.match(dom.container.textContent!, /Retomar atendimento/);
-    assert.ok(dom.container.querySelector('[data-home-recommendations]'));
-    dom.container.querySelector<HTMLButtonElement>('[data-home-step="offers"] button')!.click();
-    assert.deepEqual(opened[0], [
-      'servicos',
-      { itemId: 'svc-corte', section: undefined, field: undefined },
-    ]);
-  } finally {
-    dom.cleanup();
-  }
+test('Gráficos: conclusão só quando há o que comparar', () => {
+  const copy = (chart: HomeChart, home: Partial<WorkspaceHome> = {}) =>
+    chartCopy(chart, sample(home));
+  assert.equal(
+    copy({ id: 'sales_week', total: 11200, previous: 10000 }).note,
+    '12% acima da semana anterior',
+  );
+  assert.equal(copy({ id: 'sales_week', total: 11200 }).note, undefined);
+  assert.equal(
+    copy({ id: 'upcoming', total: 5, points: days(2, 0, 3) }).note,
+    'Domingo é o dia mais livre',
+  );
+  assert.equal(
+    copy({ id: 'upcoming', total: 2, points: days(2, 0, 0) }).note,
+    undefined,
+    'empate não destaca dia nenhum',
+  );
+  assert.equal(copy({ id: 'no_shows', total: 1, of: 40 }).note, 'de 40 horários');
+  assert.equal(
+    copy({ id: 'quotes_approved', total: 1250050, of: 1 }).title,
+    'Aprovados em dezembro',
+  );
+  assert.equal(money(1250050), 'R$ 12.500,50');
 });
 
-test('Quem só acompanha vê os números do dia e mais nada', () => {
-  const dom = preactDom();
-  try {
-    draw(dom.container, {
-      viewOnly: true,
-      home: sample({ journey: [] }),
-      shortcuts: [{ tab: 'conversas', label: 'Conversas', icon: 'chat' }] as any,
-    });
-    assert.match(dom.container.textContent!, /Hoje/);
-    assert.match(dom.container.textContent!, /3/);
-    assert.equal(dom.container.querySelectorAll('button').length, 0);
-    assert.doesNotMatch(dom.container.textContent!, /Conversas/);
-  } finally {
-    dom.cleanup();
-  }
+test('Precisa de você: até quatro, com a ação de cada um, e o resto em Ver todas', (t) => {
+  const view = screen(t);
+  const needs: HomeNeed[] = [
+    { id: 'ai_paused', count: 1, tab: 'atendimento' },
+    { id: 'grave_case', count: 1, tab: 'conversas', who: 'Carla', about: 'Dor forte' },
+    { id: 'owner_question', count: 1, tab: 'conversas', questionId: 'q1', about: 'Tem vaga?' },
+    { id: 'waiting_conversations', count: 3, tab: 'conversas' },
+    { id: 'pix_to_check', count: 1, tab: 'crm', cents: 5000 },
+  ];
+  view.draw(sample({ moment: 'paused', needs }));
+  const shown = () => view.all('[data-home-need]').map((need) => need.dataset.homeNeed);
+  assert.deepEqual(shown(), ['ai_paused', 'grave_case', 'owner_question', 'waiting_conversations']);
+  assert.ok(view.find('[data-home-day]'), 'com a IA pausada, o dia continua na tela');
+  view.find('[data-home-need="ai_paused"] button').click();
+  view.find('[data-home-all]').click();
+  assert.deepEqual(view.events, [['need', 'ai_paused'], ['all']]);
+  view.draw(sample({ needs }), { showAll: true });
+  assert.equal(shown().length, 5);
+  view.draw(sample());
+  assert.match(view.text(), /Nada esperando você/);
+});
+
+test('Frases do que espera o dono: um caso tem nome; vários, a contagem', () => {
+  const now = Date.now();
+  const since = new Date(now - 130 * 60_000).toISOString();
+  const one = needCopy({
+    id: 'quotes_waiting',
+    count: 1,
+    tab: 'orcamentos',
+    who: 'Rafael',
+    about: 'Tela do iPhone 12',
+    since,
+  });
+  assert.deepEqual(one, {
+    title: 'Rafael espera seu preço',
+    detail: 'Tela do iPhone 12, há 2 h',
+    action: 'Colocar preço',
+  });
+  assert.equal(
+    needCopy({ id: 'quotes_waiting', count: 4, tab: 'orcamentos', since }).title,
+    '4 orçamentos esperando seu preço',
+  );
+  assert.equal(ago(new Date(now - 10_000).toISOString(), now), 'agora');
+  assert.equal(ago(new Date(now - 26 * 3_600_000).toISOString(), now), 'há 1 dia');
+});
+
+test('Responder à dúvida da IA na janela; fora do prazo, abre a conversa', (t) => {
+  const view = screen(t);
+  const need: HomeNeed = {
+    id: 'owner_question',
+    count: 1,
+    tab: 'conversas',
+    questionId: 'q1',
+    who: 'Júlia',
+    about: 'Vocês atendem convênio?',
+    conversation: { id: 'c1', channel: 'whatsapp' },
+  };
+  const answer = { need, draft: '', sending: false, error: '', expired: false };
+  view.draw(sample({ needs: [need] }), { answer });
+  const submit = () => view.find('#homeAnswerDialog button[type="submit"]') as HTMLButtonElement;
+  assert.match(
+    view.find('#homeAnswerDialog').textContent!,
+    /Júlia perguntouVocês atendem convênio\?/,
+  );
+  assert.equal(submit().disabled, true, 'sem texto não envia');
+  view.draw(sample({ needs: [need] }), {
+    answer: { ...answer, draft: 'Sim', error: 'Não consegui enviar agora.' },
+  });
+  assert.equal(submit().disabled, false);
+  assert.match(view.find('#homeAnswerDialog [role="alert"]').textContent!, /Não consegui/);
+  view.draw(sample(), { answer: { ...answer, expired: true } });
+  assert.equal(view.all('#homeAnswerDialog textarea').length, 0);
+  view.all('#homeAnswerDialog button').at(-1)!.click();
+  assert.deepEqual(view.events, [['conversation', 'c1']]);
+});
+
+test('Sem dados: carregando e, no erro, um jeito de tentar de novo', (t) => {
+  const view = screen(t);
+  view.draw(null, { loading: true });
+  assert.match(view.text(), /Carregando/);
+  view.draw(null, { error: 'Não consegui abrir o Início agora.' });
+  view.find('[data-home-status] button').click();
+  assert.deepEqual(view.events, [['retry']]);
+});
+
+test('Quem só acompanha vê o dia e os gráficos, sem nada que peça ação', (t) => {
+  const view = screen(t);
+  view.draw(sample(), { viewOnly: true });
+  assert.ok(view.find('[data-home-chart="ai_conversations"]'));
+  assert.match(view.text(), /12 fora do seu horário/);
+  assert.equal(view.all('[data-home-needs], button').length, 0);
 });

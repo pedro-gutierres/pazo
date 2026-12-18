@@ -12,6 +12,7 @@ import {
   type BlockDraft,
   type BlocksActions,
   BlocksSection,
+  EVERYONE,
   blockPeriod,
   emptyBlockDraft,
   updateBlockDraft,
@@ -31,6 +32,7 @@ function activeProfessionals() {
 
 /** Mantém o profissional escolhido se ainda estiver ativo; senão, o primeiro da lista. */
 function pickProfessional(list: { id: number }[]) {
+  if (draft.professionalId === EVERYONE && list.length > 1) return;
   if (list.some((professional) => String(professional.id) === draft.professionalId)) return;
   const first = list[0];
   draft = { ...draft, professionalId: first ? String(first.id) : '' };
@@ -121,7 +123,9 @@ async function saveAgendaBlock() {
   try {
     await callApi(agendaBlockRoutes.create, {
       body: {
-        professionalId: Number(draft.professionalId),
+        ...(draft.professionalId === EVERYONE
+          ? { everyone: true }
+          : { professionalId: Number(draft.professionalId) }),
         startsAt: period.startsAt,
         endsAt: period.endsAt,
       },

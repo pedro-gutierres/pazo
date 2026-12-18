@@ -1,271 +1,96 @@
-import { h } from 'preact';
 import { effect } from '@preact/signals';
-import { attendanceProfileRoutes } from '../../attendance/profiles/attendance-profile-contract';
+import { h } from 'preact';
 import { ownerQuestionRoutes } from '../../attendance/owner/owner-questions-contract';
-import { connectionRoutes } from '../../channels/core/connection-contract';
-import { attendanceActivationRoutes } from '../../attendance/profiles/activation-contract';
-import {
-  workspaceHomeRoute,
-  type HomeQuickAction,
-} from '../../app/workspace/workspace-home-contract';
-import { callApi } from '../core/api-client';
-import type { PresetId } from '../../shared/business-presets';
+import { type HomeNeed, workspaceHomeRoute } from '../../app/workspace/workspace-home-contract';
+import { growToProducts } from '../business/business-growth';
 import { mountScreen } from '../components';
+import { callApi } from '../core/api-client';
 import { dashboardContext } from '../core/context';
-import { agendaBlockRoutes } from '../../agenda/agenda-contract';
-import { selectNavigationTab } from '../core/router';
+import { showToast } from '../core/feedback';
+import { openConversation, selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
-import { buildWorkspaceSidebarZones } from '../core/sidebar-items';
-import { currentAccess, currentUser, teamStructure, viewOnly } from '../core/state';
+import { viewOnly } from '../core/state';
 import { openBusinessRebuild } from '../creation/creation-flow';
 import { dashboardMounts } from '../dashboard/mounts';
-import { growToProducts } from '../business/business-growth';
-import { showToast } from '../core/feedback';
-import { blockTimeBody, closeDayBlock } from './home-actions';
-import {
-  HomeScreen,
-  type HomeScreenActions,
-  type HomeScreenState,
-  type HomeShortcut,
-} from './home-screen';
+import { HomeScreen, type HomeScreenActions, type HomeScreenState } from './home-screen';
 
 // Início do negócio: o estado mora aqui, a tela (home-screen.tsx) só desenha.
-const state: Omit<HomeScreenState, 'shortcuts' | 'viewOnly'> = {
+const state: Omit<HomeScreenState, 'viewOnly'> = {
   home: null,
   loading: false,
   error: '',
   growing: false,
-  answers: {},
-  quick: null,
+  showAll: false,
+  answer: null,
 };
 let request: AbortController | null = null;
 
-/** Atalhos do Início: as telas do dia a dia e do negócio, como o menu as mostra. */
-function shortcuts(): HomeShortcut[] {
-  const access = currentAccess.value;
-  return buildWorkspaceSidebarZones({
-    presetId: access?.preset_id,
-    nicheTemplate: access?.niche_template ?? null,
-    addons: access?.addons,
-    modules: access?.modules,
-    canManage: currentUser.value?.canManageWorkspace === true,
-  })
-    .filter((zone) => zone.id === 'operation' || zone.id === 'business')
-    .flatMap((zone) => zone.items)
-    .filter((item) => item.tab !== 'inicio')
-    .map((item) => ({ tab: item.tab, label: item.label }));
-}
-
 const actions: HomeScreenActions = {
   onOpen: (tab, target) =>
-    selectNavigationTab(
-      tab,
-      target
-        ? {
-            ...(target.itemId ? { itemId: target.itemId } : {}),
-            ...(target.section ? { section: target.section } : {}),
-            ...(target.field ? { focus: target.field } : {}),
-            ...(target.createCatalogItem ? { createCatalogItem: true } : {}),
-            ...(target.prefillOffer ? { prefillOffer: target.prefillOffer } : {}),
-            returnTo: 'inicio',
-          }
-        : undefined,
-    ),
+    selectNavigationTab(tab, {
+      ...(target?.itemId ? { itemId: target.itemId } : {}),
+      ...(target?.section ? { section: target.section } : {}),
+      ...(target?.field ? { focus: target.field } : {}),
+      ...(target?.createCatalogItem ? { createCatalogItem: true } : {}),
+      ...(target?.prefillOffer ? { prefillOffer: target.prefillOffer } : {}),
+      returnTo: 'inicio',
+    }),
+  onNeed: (need) => openNeed(need),
+  onOpenConversation: (need) => {
+    update({ answer: null });
+    openCase(need);
+  },
+  onShowAll: () => update({ showAll: true }),
+  onAnswerInput: (draft) =>
+    state.answer && update({ answer: { ...state.answer, draft, error: '' } }),
+  onAnswer: () => void answer(),
+  onAnswerClose: () => update({ answer: null }),
   onRebuild: () => openBusinessRebuild(dashboardContext.workspaceSlug ?? ''),
-  onGrow: (presetId) => void grow(presetId),
   onRetry: () => void loadHome(),
-  onAnswerInput: (id, text) =>
-    update({ answers: { ...state.answers, [id]: { draft: text, sending: false } } }),
-  onAnswer: (id) => void answer(id),
-  onQuick: (action) => void openQuick(action),
-  onQuickInput: (patch) =>
-    state.quick && update({ quick: { ...state.quick, ...patch, error: '' } }),
-  onQuickConfirm: () => void confirmQuick(),
-  onQuickPauseOne: (channelAccountId) => void pauseSingleConnection(channelAccountId),
 };
 
-/** Hoje no fuso da Agenda (Brasília), como AAAA-MM-DD. */
-function today() {
-  return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+function openNeed(need: HomeNeed) {
+  if (need.questionId)
+    update({ answer: { need, draft: '', sending: false, error: '', expired: false } });
+  else if (need.id === 'grow_products') void grow();
+  else openCase(need);
 }
 
-async function openQuick(action: HomeQuickAction | null) {
-  if (!action) {
-    update({ quick: null });
-    return;
-  }
-  const quick = {
-    action,
-    day: today(),
-    start: '',
-    end: '',
-    busy: action === 'pause_ai',
-    error: '',
+/** Com um caso só, a conversa ou o orçamento dele; com vários, a tela onde eles estão. */
+function openCase(need: HomeNeed) {
+  if (need.conversation) return openConversation(need.conversation.id, need.conversation.channel);
+  return selectNavigationTab(need.tab, {
+    ...(need.itemId ? { itemId: need.itemId } : {}),
+    // O Mercado Pago fica em Recebimentos, junto da chave Pix.
+    ...(need.id === 'online_payments' ? { focus: 'receiptsPixKey' } : {}),
+  });
+}
+
+async function answer() {
+  const current = state.answer;
+  const id = current?.need.questionId;
+  if (!current || !id || current.sending || !current.draft.trim()) return;
+  const sending = { ...current, sending: true, error: '' };
+  update({ answer: sending });
+  // A janela pode ter sido fechada ou trocada enquanto a resposta ia.
+  const settle = (next: typeof current | null) => {
+    if (state.answer?.need.questionId === id) update({ answer: next });
   };
-  update({ quick });
-  if (action !== 'pause_ai') return;
-  const workspaceSlug = dashboardContext.workspaceSlug ?? '';
-  const current = () =>
-    state.quick === quick && workspaceSlug === (dashboardContext.workspaceSlug ?? '');
-  try {
-    const { connections } = await callApi(connectionRoutes.list, { workspaceSlug });
-    if (!current()) return;
-    const targets = connections
-      .filter((c) => c.status === 'connected' && c.aiEnabled)
-      .map((c) => ({
-        channelAccountId: c.id,
-        label: c.label,
-        expectedConnectionVersion: c.connectionVersion,
-        expectedAiVersion: c.aiVersion,
-      }));
-    if (!targets.length) throw new Error('A IA já está pausada.');
-    const impactTargets = targets.map(
-      ({ channelAccountId, expectedConnectionVersion, expectedAiVersion }) => ({
-        channelAccountId,
-        expectedConnectionVersion,
-        expectedAiVersion,
-      }),
-    );
-    const preview = await callApi(attendanceProfileRoutes.previewImpact, {
-      workspaceSlug,
-      body: { action: 'pause_all', targets: impactTargets },
-    });
-    if (current())
-      update({
-        quick: {
-          ...quick,
-          busy: false,
-          pause: {
-            workspaceSlug,
-            targets,
-            impactId: preview.impactId,
-            labels: preview.affectedAccounts.map((a) => a.label),
-          },
-        },
-      });
-  } catch (error) {
-    if (current())
-      update({
-        quick: {
-          ...quick,
-          busy: false,
-          error: error instanceof Error ? error.message : 'Confira as conexões e tente novamente.',
-        },
-      });
-  }
-}
-
-async function answer(id: string) {
-  const current = state.answers[id];
-  if (!current?.draft.trim()) return;
-  update({ answers: { ...state.answers, [id]: { ...current, sending: true, error: '' } } });
   try {
     const result = await callApi(ownerQuestionRoutes.answer, {
       params: { id },
       body: { answer: current.draft.trim() },
     });
     if (result.delivered) {
-      const { [id]: _sent, ...rest } = state.answers;
-      update({ answers: rest });
+      settle(null);
       showToast('Resposta enviada.', 'emerald');
-      await loadHome(true);
-      return;
-    }
-    update({
-      answers: { ...state.answers, [id]: { ...current, sending: false, outcome: 'expired' } },
-    });
-  } catch (error) {
-    update({
-      answers: {
-        ...state.answers,
-        [id]: {
-          ...current,
-          sending: false,
-          error: error instanceof Error ? error.message : 'Não consegui enviar agora.',
-        },
-      },
-    });
-  }
-}
-
-async function pauseSingleConnection(channelAccountId: number) {
-  const quick = state.quick;
-  if (!quick?.pause || quick.busy) return;
-  const target = quick.pause.targets.find((item) => item.channelAccountId === channelAccountId);
-  if (!target) return;
-  update({ quick: { ...quick, busy: true, error: '' } });
-  try {
-    await callApi(attendanceActivationRoutes.toggle, {
-      workspaceSlug: quick.pause.workspaceSlug,
-      body: {
-        channelAccountId: target.channelAccountId,
-        enabled: false,
-        expectedConnectionVersion: target.expectedConnectionVersion,
-        expectedAiVersion: target.expectedAiVersion,
-      },
-    });
-    update({ quick: null });
-    showToast('Conexão pausada.', 'emerald');
+    } else settle({ ...current, sending: false, expired: true });
     await loadHome(true);
   } catch (error) {
-    update({
-      quick: {
-        ...quick,
-        busy: false,
-        error: error instanceof Error ? error.message : 'Não deu certo agora. Tente de novo.',
-      },
-    });
-  }
-}
-
-async function confirmQuick() {
-  const quick = state.quick;
-  if (!quick || quick.busy || (quick.action === 'pause_ai' && !quick.pause)) return;
-  if (quick.action === 'block_time' && (!quick.start || !quick.end || quick.end <= quick.start)) {
-    update({ quick: { ...quick, error: 'Escolha um início e um término depois dele.' } });
-    return;
-  }
-  update({ quick: { ...quick, busy: true, error: '' } });
-  try {
-    if (quick.action === 'pause_ai') {
-      const { workspaceSlug, targets, impactId } = quick.pause!;
-      if (workspaceSlug !== (dashboardContext.workspaceSlug ?? ''))
-        throw new Error('Reabra o negócio para conferir as conexões.');
-      const pauseTargets = targets.map(
-        ({ channelAccountId, expectedConnectionVersion, expectedAiVersion }) => ({
-          channelAccountId,
-          expectedConnectionVersion,
-          expectedAiVersion,
-        }),
-      );
-      await callApi(attendanceProfileRoutes.pauseAll, {
-        workspaceSlug,
-        body: { targets: pauseTargets, impactId },
-      });
-    } else {
-      const body =
-        quick.action === 'close_day'
-          ? closeDayBlock(quick.day)
-          : blockTimeBody(quick.day, quick.start, quick.end);
-      await callApi(agendaBlockRoutes.create, { body });
-    }
-    update({ quick: null });
-    showToast(
-      quick.action === 'pause_ai'
-        ? 'A IA pausou.'
-        : quick.action === 'close_day'
-          ? 'Dia fechado.'
-          : 'Horário bloqueado.',
-      'emerald',
-    );
-    await loadHome(true);
-  } catch (error) {
-    update({
-      quick: {
-        ...quick,
-        busy: false,
-        error: error instanceof Error ? error.message : 'Não deu certo agora. Tente de novo.',
-      },
+    settle({
+      ...current,
+      sending: false,
+      error: error instanceof Error ? error.message : 'Não consegui enviar agora.',
     });
   }
 }
@@ -273,13 +98,7 @@ async function confirmQuick() {
 function draw() {
   const root = dashboardMounts.homeRoot;
   if (root)
-    mountScreen(
-      root,
-      h(HomeScreen, {
-        state: { ...state, shortcuts: shortcuts(), viewOnly: viewOnly.value },
-        actions,
-      }),
-    );
+    mountScreen(root, h(HomeScreen, { state: { ...state, viewOnly: viewOnly.value }, actions }));
 }
 
 function update(changes: Partial<typeof state>) {
@@ -295,9 +114,7 @@ export async function loadHome(background = false) {
   if (!state.home) update({ loading: true, error: '' });
   try {
     const home = await callApi(workspaceHomeRoute, { signal: controller.signal });
-    if (controller.signal.aborted) return;
-    if (JSON.stringify(home) !== JSON.stringify(state.home) || state.error)
-      update({ home, loading: false, error: '' });
+    if (!controller.signal.aborted) update({ home, loading: false, error: '' });
   } catch (error) {
     if (controller.signal.aborted || background) return;
     update({
@@ -309,22 +126,22 @@ export async function loadHome(background = false) {
   }
 }
 
-async function grow(presetId: PresetId) {
-  if (presetId !== 'agenda_services_products') return;
+async function grow() {
   update({ growing: true });
   const grown = await growToProducts();
   update({ growing: false, ...(grown ? { home: null } : {}) });
 }
 
 if (dashboardMounts.homeRoot) {
-  registerScreen('inicio', (options) => loadHome(options === true));
-  // O menu e os atalhos mudam quando o acesso do negócio chega ou muda.
+  registerScreen('inicio', (options) => {
+    update({ showAll: false });
+    return loadHome(options === true);
+  });
   effect(() => {
-    void currentAccess.value;
-    void teamStructure.value;
     void viewOnly.value;
     draw();
   });
+  // Também mantém certos o traço de agora e o tempo de espera.
   setInterval(() => {
     if (!document.hidden && document.body.dataset.view === 'inicio') void loadHome(true);
   }, 30_000);

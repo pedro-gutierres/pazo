@@ -10,7 +10,6 @@ import {
   quotesConfiguredSql,
   quoteServiceDetailStatements,
   quotesSelectionJsonSql,
-  quotesSummary,
 } from './quotes-repo';
 import {
   applyQuoteAction,
@@ -29,7 +28,6 @@ export {
   applyQuoteAction,
   getQuotesAttendanceState,
   listWorkspaceQuotes,
-  quotesSummary,
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
   saveQuotesPix,

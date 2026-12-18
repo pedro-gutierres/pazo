@@ -1,6 +1,6 @@
 import { defineRoute, responseOf } from '../../shared/api-contract';
-import type { HomeNumberId, HomeStepId, PresetId } from '../../shared/business-presets';
-import type { ReadinessIssue } from '../../shared/readiness-contract';
+import type { HomeChartId, HomeStepId, PresetId } from '../../shared/business-presets';
+import type { SupportedChannel } from '../../shared/types';
 import type { CatalogPriceType } from '../../shared/vertical-contract';
 
 export type HomeSuggestedOffer = {
@@ -29,55 +29,137 @@ export type HomeStep = {
   field?: string;
 };
 
-export const HOME_PENDING_IDS = [
-  'pix_to_check',
-  'waiting_conversations',
-  'channel_down',
-  'stalled_quotes',
-  'online_payments',
-  'owner_questions',
-  'grave_cases',
-] as const;
-export type HomePendingId = (typeof HOME_PENDING_IDS)[number];
+export type HomeNeedId =
+  | 'ai_paused'
+  | 'grave_case'
+  | 'owner_question'
+  | 'waiting_conversations'
+  | 'pix_to_check'
+  | 'quotes_waiting'
+  | 'channel_down'
+  | 'stalled_quotes'
+  | 'online_payments'
+  | 'grow_products';
 
-/** Algo que espera o dono agora. Só aparece quando existe. */
-export type HomePending = { id: HomePendingId; count: number; tab: string };
+/** Algo que espera o dono agora. Só vem quando existe, já na ordem de mostrar. */
+export type HomeNeed = {
+  id: HomeNeedId;
+  /** Quantos casos o item junta. */
+  count: number;
+  /** Aba do painel que resolve. */
+  tab: string;
+  /** O caso, ou o mais antigo deles: quem é, do que se trata e desde quando (ISO). */
+  who?: string;
+  about?: string;
+  since?: string;
+  cents?: number;
+  /** Com um caso só, a conversa ou o orçamento que abre direto. */
+  conversation?: { id: string; channel: SupportedChannel };
+  itemId?: string;
+  /** Dúvida da IA, respondida sem sair do Início. */
+  questionId?: string;
+};
 
-export type HomeNumber = { id: HomeNumberId; value: number };
+export type HomeAppointment = {
+  id: number;
+  person: number;
+  /** `HH:MM`; o fim vai até `24:00`. */
+  start: string;
+  end: string;
+  contact: string;
+  service: string;
+  state: 'confirmed' | 'open' | 'missed';
+};
 
-/** Dúvida que a IA não soube e espera a resposta do dono. */
-export type HomeOwnerQuestion = { id: string; question: string; contact_name: string };
+export type HomeNextAppointment = {
+  /** `AAAA-MM-DD` */
+  day: string;
+  start: string;
+  contact: string;
+  service: string;
+  person: string;
+  /** É o único horário que o negócio já teve. */
+  first: boolean;
+};
 
-export const HOME_QUICK_ACTIONS = ['block_time', 'close_day', 'pause_ai'] as const;
-export type HomeQuickAction = (typeof HOME_QUICK_ACTIONS)[number];
+/** O gráfico grande, conforme o jeito de trabalhar do negócio. */
+export type HomeDay =
+  | {
+      kind: 'agenda';
+      /** Agora, `HH:MM`. */
+      now: string;
+      /** Primeira e última hora da linha do dia. */
+      from: number;
+      to: number;
+      people: { id: number; name: string }[];
+      appointments: HomeAppointment[];
+      next: HomeNextAppointment | null;
+    }
+  | {
+      kind: 'orders_hours';
+      count: number;
+      cents: number;
+      /** É o primeiro pedido do negócio. */
+      first: boolean;
+      stages: { new: number; preparing: number; out: number; ready: number };
+      /** `usual` só com 3 semanas de histórico no mesmo dia da semana. */
+      hours: { hour: number; value: number; usual?: number }[];
+    }
+  | {
+      kind: 'sales_week';
+      source: 'orders' | 'link';
+      count: number;
+      cents: number;
+      first: boolean;
+      to_prepare: number;
+      days: HomePoint[];
+    }
+  | { kind: 'quotes'; waiting: number; sent: number; approved: number; approved_cents: number }
+  | {
+      kind: 'funnel';
+      new_contacts: number;
+      visits: number;
+      next: HomeNextAppointment | null;
+      stages: { name: string; count: number }[];
+    };
 
-/** Início do negócio: jornada até a IA atender e, depois, o resumo do dia. */
+/** Um ponto por dia (`AAAA-MM-DD`) ou por trecho do mês (`1 a 7`). */
+export type HomePoint = { label: string; value: number; count?: number };
+
+/** Gráfico pequeno. Só vem quando tem o que mostrar. */
+export type HomeChart = {
+  id: HomeChartId;
+  total: number;
+  points?: HomePoint[];
+  rows?: { label: string; value: number }[];
+  /** O todo de que `total` faz parte (faltas de quantos horários, valor de quantos orçamentos). */
+  of?: number;
+  /** A semana anterior, só com 3 semanas de histórico. */
+  previous?: number;
+  /** Contatos novos que já compraram. */
+  bought?: number;
+  /** Conversas atendidas fora do horário cadastrado. */
+  outside_hours?: number;
+};
+
+/** Início do negócio: os passos até a IA atender e, depois, o dia. */
 export type WorkspaceHome = {
   preset_id: PresetId;
   niche_template: string | null;
-  /** A IA já atende em pelo menos um canal. */
-  live: boolean;
+  /** `setup`: a IA nunca atendeu; `paused`: já atendeu e está desligada. */
+  moment: 'setup' | 'live' | 'paused';
+  /** Dia de hoje em Brasília, `AAAA-MM-DD`. */
+  today: string;
+  /** Passos até a IA atender; vazio fora de `setup` e para quem só acompanha. */
   journey: HomeStep[];
-  pending: HomePending[];
-  numbers: HomeNumber[];
+  /** Sugestões do pacote de nicho ainda não adotadas no catálogo (nunca gravadas sozinhas). */
+  suggested_offers: HomeSuggestedOffer[];
   /** Titular de um negócio ainda vazio: pode contar de novo e remontar no lugar. */
   can_rebuild: boolean;
-  /** Modelos para onde o negócio pode crescer (só para o titular). */
-  growth: PresetId[];
-  /** Conversas em que clientes pediram produto, num negócio que ainda não vende. */
-  product_requests: number;
-  /** Pede você: dúvidas que a IA perguntou ao dono. */
-  owner_questions: HomeOwnerQuestion[];
-  /** Ajustes rápidos; vazio para quem não cuida do negócio. */
-  quick_actions: HomeQuickAction[];
-  /** Pendências bloqueantes calculadas pela fonte única de prontidão. */
-  issues?: ReadinessIssue[];
-  /** Recomendações opcionais (nunca bloqueiam teste nem ativação). */
-  recommendations?: ReadinessIssue[];
-  /** Verdadeiro quando todos os canais estão pausados mas já há atendimento pronto para retomar. */
-  paused_ready?: boolean;
-  /** Sugestões do pacote de nicho ainda não adotadas no catálogo (nunca gravadas automaticamente). */
-  suggested_offers?: HomeSuggestedOffer[];
+  /** Precisa de você; vazio para quem só acompanha. */
+  needs: HomeNeed[];
+  day: HomeDay | null;
+  charts: HomeChart[];
 };
 
 export const workspaceHomeRoute = defineRoute({

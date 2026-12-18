@@ -27,9 +27,9 @@ export const platformScreens: PlatformScreen[] = [
     where:
       'menu lateral > Início (primeiro item dentro do negócio; para quem cuida do negócio e, só com os números do dia, para quem entra como cliente)',
     purpose:
-      'antes de a IA atender, mostra os 3 ou 4 passos que faltam para este tipo de negócio (por exemplo: horários, serviços, testar como cliente, conectar e ligar a IA), cada um com um botão que leva direto à tela certa. Depois que a IA atende, mostra o que espera o dono agora (Pix para conferir, conversa esperando alguém, canal desconectado, orçamento enviado sem resposta) e os números do dia, com atalhos para as telas do dia a dia.',
+      'antes de a IA atender, mostra os 3 ou 4 passos que faltam para este tipo de negócio (por exemplo: horários, serviços, testar como cliente, conectar e ligar a IA), cada um com um botão que leva direto à tela certa. Depois que a IA atende, mostra o dia em gráfico (os horários, os pedidos por hora, as vendas da semana, os orçamentos ou os contatos, conforme o negócio), "Precisa de você" (caso urgente, dúvida que a IA não soube responder, conversa esperando alguém, Pix para conferir, orçamento esperando preço, canal desconectado, IA pausada), com um botão em cada um, e os gráficos da semana.',
     tasks:
-      'seguir o próximo passo até a IA atender, ver as pendências e os números do dia. Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas e monta o negócio de novo. Quem só trabalha com horário marcado pode passar a vender produtos por "Quer vender produtos por aqui também?" (também na página Serviços).',
+      'seguir o próximo passo até a IA atender, responder às dúvidas da IA ali mesmo e ver como está o dia. Para pausar ou ligar a IA, use Atendimento; para fechar a agenda de todos num dia, use Horários bloqueados, na Agenda, com "Todos". Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas e monta o negócio de novo. Quem só trabalha com horário marcado pode passar a vender produtos por "Quer vender produtos por aqui também?" (também na página Serviços).',
   },
   {
     tabs: ['acessos'],

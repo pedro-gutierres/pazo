@@ -297,3 +297,21 @@ test('Quem só acompanha vê os orçamentos, sem dar preço nem responder pelo c
     cleanup();
   }
 });
+
+test('Orçamento aberto pelo Início recebe o foco entre os outros', async () => {
+  const dom = preactDom();
+  try {
+    const quotes = [sampleQuote(), sampleQuote({ id: 'q-2', quote_number: 8 })];
+    render(
+      h(QuotesScreen, {
+        state: state({ quotes, total: 2, openQuoteId: 'q-2' }),
+        actions: actions(),
+      }),
+      dom.container,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(dom.document.activeElement?.getAttribute('data-quote-id'), 'q-2');
+  } finally {
+    dom.cleanup();
+  }
+});

@@ -77,6 +77,13 @@ function professionalWorkingDays(professional: ProfessionalRecord): number[] {
   return [1, 2, 3, 4, 5];
 }
 
+/** Horário de trabalho da pessoa em um dia da semana (0 é domingo), ou `null` na folga. */
+export function professionalShift(professional: ProfessionalRecord, weekday: number) {
+  return professionalWorkingDays(professional).includes(weekday)
+    ? dayShiftForProfessional(professional, weekday)
+    : null;
+}
+
 export async function checkAppointmentConflict(
   db: D1Database,
   tenantId: string,

@@ -1,16 +1,10 @@
+import { BUSINESS_PRESETS } from './business-presets';
 import type { NichePack, NicheQuestion } from './niche-pack-contract';
 
 // Nichos que fecham por pedido, link, orçamento ou visita. Os da Agenda ficam em `niche-packs.ts`.
 
 const yesNo = (id: string, text: string, fact: string, extra?: Partial<NicheQuestion>) =>
   ({ id, text, kind: 'yes_no', fact, ...extra }) satisfies NicheQuestion;
-
-const ORDERS_NUMBERS = [
-  'orders_today',
-  'orders_open',
-  'orders_revenue',
-  'orders_prep_minutes',
-] as const;
 
 export const restaurantPack: NichePack = {
   id: 'restaurant',
@@ -57,7 +51,10 @@ export const restaurantPack: NichePack = {
     'alergia, mal-estar ou problema sério de higiene com o alimento',
     'pedido pago que não chegou muito depois do prazo',
   ],
-  homeNumbers: ORDERS_NUMBERS,
+  home: {
+    ...BUSINESS_PRESETS.orders_menu.home,
+    example: { customer: 'Quero uma parmegiana para entrega', ai: 'Anotado! Qual é o endereço?' },
+  },
   testConversations: [
     { message: 'Quero uma pizza grande meio calabresa meio margherita com borda de catupiry' },
     { message: 'Vocês entregam no bairro Jardim Sul e qual a taxa?' },
@@ -120,7 +117,13 @@ export const clothingStorePack: NichePack = {
     'cobrança duplicada ou pedido pago que não chegou',
     'reclamação séria sobre peça com defeito ou troca negada',
   ],
-  homeNumbers: ['orders_today', 'orders_open', 'orders_revenue', 'new_contacts'],
+  home: {
+    ...BUSINESS_PRESETS.orders_retail.home,
+    example: {
+      customer: 'Tem o vestido midi no M?',
+      ai: 'Tem, sim. Quer que eu separe para você?',
+    },
+  },
   testConversations: [
     { message: 'Tem essa camiseta no M preta?' },
     { message: 'Uso 40, qual tamanho de vestido eu pego?' },
@@ -177,7 +180,13 @@ export const onlineSalesPack: NichePack = {
     'produto ou acesso que não chegou depois do pagamento confirmado',
     'pedido urgente de reembolso ou reclamação formal',
   ],
-  homeNumbers: ['new_contacts', 'sales_today', 'sales_revenue', 'converted'],
+  home: {
+    ...BUSINESS_PRESETS.link_sales.home,
+    example: {
+      customer: 'Como faço para comprar o curso?',
+      ai: 'É por aqui mesmo. Vou te mandar o link.',
+    },
+  },
   testConversations: [
     { message: 'O que está incluído e como faço para comprar?' },
     { message: 'Está caro, tem desconto ou garantia de 30 dias?' },
@@ -265,12 +274,13 @@ export const phoneRepairPack: NichePack = {
     'bateria estufada, aparelho muito quente, soltando fumaça ou cheiro de queimado',
     'reclamação séria sobre aparelho já consertado ou dados perdidos',
   ],
-  homeNumbers: [
-    'quotes_waiting',
-    'quotes_sent',
-    'quotes_approved_month',
-    'quotes_approved_month_value',
-  ],
+  home: {
+    ...BUSINESS_PRESETS.quotes_services.home,
+    example: {
+      customer: 'Quebrei a tela do meu iPhone 13',
+      ai: 'Entendi. O toque ainda funciona? Pode me mandar uma foto?',
+    },
+  },
   testConversations: [
     { message: 'Quanto fica a tela do iPhone 11?' },
     { message: 'Meu Samsung não carrega mais, vocês arrumam hoje?' },
@@ -366,7 +376,13 @@ export const realEstatePack: NichePack = {
     'suspeita de golpe, boleto falso ou alguém se passando pela imobiliária',
     'reclamação formal ou problema sério com contrato',
   ],
-  homeNumbers: ['new_contacts', 'converted', 'appointments_today'],
+  home: {
+    ...BUSINESS_PRESETS.consultive_leads.home,
+    example: {
+      customer: 'Procuro um apê de 2 quartos',
+      ai: 'Legal! Em qual bairro, e até que valor?',
+    },
+  },
   testConversations: [
     { message: 'Oi! Vi um apartamento de 2 quartos, ainda está disponível para visita?' },
     { message: 'Quero alugar uma casa até R$ 2.500, precisa de fiador?' },
