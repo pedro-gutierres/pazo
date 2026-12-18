@@ -43,10 +43,12 @@ export function ArchivedBusinesses({
   items,
   restoring,
   onRestore,
+  onDelete,
 }: {
   items: ArchivedWorkspace[];
   restoring?: string | null;
   onRestore?: (slug: string) => void;
+  onDelete?: (slug: string) => void;
 }) {
   if (!items.length) return null;
   return (
@@ -62,14 +64,27 @@ export function ArchivedBusinesses({
         {items.map((business) => (
           <li key={business.slug} class={item}>
             <span class="min-w-0 text-sm text-pz-ink">{business.name}</span>
-            <Button
-              data-restore-business={business.slug}
-              disabled={Boolean(restoring)}
-              onClick={() => onRestore?.(business.slug)}
-            >
-              {restoring === business.slug ? 'Trazendo…' : 'Trazer de volta'}
-              <span class="sr-only"> {business.name}</span>
-            </Button>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                data-restore-business={business.slug}
+                disabled={Boolean(restoring)}
+                onClick={() => onRestore?.(business.slug)}
+              >
+                {restoring === business.slug ? 'Trazendo…' : 'Trazer de volta'}
+                <span class="sr-only"> {business.name}</span>
+              </Button>
+              {onDelete && (
+                <Button
+                  variant="danger"
+                  data-delete-business={business.slug}
+                  disabled={Boolean(restoring)}
+                  onClick={() => onDelete(business.slug)}
+                >
+                  Excluir
+                  <span class="sr-only"> {business.name}</span>
+                </Button>
+              )}
+            </div>
           </li>
         ))}
       </ul>

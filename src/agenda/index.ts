@@ -121,3 +121,4 @@ export {
 } from './calendar-changes-repo';
 export { recordReturnConsent, runDueReturns, runReturnCheckins } from './returns';
 export { openReturnCheckin, returnsBookedSql } from './returns-repo';
+export { eraseAgendaBusiness } from './agenda-erase-repo';

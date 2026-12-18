@@ -40,3 +40,4 @@ export {
   type ProviderChargeRow,
   type ProviderName,
 } from './provider-charges-repo';
+export { erasePaymentsBusiness } from './payments-erase-repo';

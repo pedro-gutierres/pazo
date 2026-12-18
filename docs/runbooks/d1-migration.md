@@ -110,6 +110,10 @@ O arquivo não tem `BEGIN` nem `COMMIT`, porque o D1 recusa transações escrita
 
 [`prelaunch-viewer-role.sql`](../../scripts/migrations/prelaunch-viewer-role.sql) aceita o acesso `viewer` em `team_members` e `team_invites`. Aplique depois do script de canais, uma única vez e antes de publicar, com backup e ensaio numa cópia. As pessoas, os negócios liberados e os convites são preservados, como confere `tests/operations/d1-schema.test.ts`.
 
+### Excluir negócio (pré-lançamento)
+
+[`prelaunch-business-deletion.sql`](../../scripts/migrations/prelaunch-business-deletion.sql) acrescenta `tenants.deleted_at`, a marca do negócio excluído de vez. Aplique depois do script do acesso de Cliente, uma única vez e antes de publicar a versão que exclui negócios, com backup. Nenhuma linha muda.
+
 ---
 
 ## Fluxo Remoto

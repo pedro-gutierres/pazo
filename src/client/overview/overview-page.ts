@@ -12,6 +12,7 @@ import {
 } from './overview-screen';
 import { dashboardContext } from '../core/context';
 import { showToast } from '../core/feedback';
+import { confirmAction, runConfirmedAction } from '../ui/confirmation-ui';
 import { loadSidebarWorkspaces } from '../core/workspaces';
 import { openBusinessCreation } from '../creation/creation-flow';
 import { isTeamPortal, selectNavigationTab } from '../core/router';
@@ -33,8 +34,7 @@ function update(changes: Partial<OverviewState>) {
 }
 
 const actions: OverviewActions = {
-  onCreate: () => openBusinessCreation(),
-  onOpenPlan: () => selectNavigationTab('plan'),
+  onCreate: () => void createBusiness(),
   onSearch: (query) => {
     update({ query, page: 1 });
     if (searchTimer) clearTimeout(searchTimer);
@@ -54,6 +54,19 @@ const actions: OverviewActions = {
     void loadOverviewView();
   },
   onRestore: (slug) => void restoreBusiness(slug),
+  onArchive: (slug) => void archiveBusiness(slug),
+  onDelete: (slug) => {
+    const business = state.overview?.archived?.find((item) => item.slug === slug);
+    if (business)
+      update({ deleting: { slug, name: business.name, typed: '', saving: false, error: '' } });
+  },
+  onDeleteInput: (typed) => {
+    if (state.deleting) update({ deleting: { ...state.deleting, typed, error: '' } });
+  },
+  onDeleteClose: () => {
+    if (!state.deleting?.saving) update({ deleting: null });
+  },
+  onDeleteConfirm: () => void deleteBusiness(),
   onQuota: (slug) => {
     const row = state.overview?.workspaces.find((item) => item.slug === slug);
     if (!row?.owns) return;
@@ -77,15 +90,14 @@ function draw() {
 }
 
 export async function loadOverviewView(background = false) {
-  // A atualização automática não atropela um carregamento em curso nem a janela de limite.
-  if (background && (overviewRequest || state.quota)) return;
+  // A atualização automática não atropela um carregamento em curso nem uma janela aberta.
+  if (background && (overviewRequest || state.quota || state.deleting)) return;
   overviewRequest?.abort();
   const controller = new AbortController();
   const requestRevision = ++overviewRevision;
   overviewRequest = controller;
   if (!state.overview) update({ status: 'Carregando negócios…' });
   try {
-    // Os cartões mostram o número do dia de cada negócio.
     const result = await callApi(overviewRoutes.list, {
       query: {
         period: 'today',
@@ -103,6 +115,70 @@ export async function loadOverviewView(background = false) {
       update({ status: message(error), error: true });
   } finally {
     if (overviewRequest === controller) overviewRequest = null;
+  }
+}
+
+/** No limite do plano, o botão continua lá e explica o que fazer, em vez de sumir. */
+async function createBusiness() {
+  const overview = state.overview;
+  const limit = overview?.workspace_limit;
+  if (overview?.can_create_workspace !== false || limit === null || limit === undefined) {
+    openBusinessCreation();
+    return;
+  }
+  const canUpgrade = Boolean(overview.can_manage_billing);
+  const upgrade = await confirmAction({
+    title: limit === 1 ? 'Seu plano tem 1 negócio' : `Seu plano tem ${limit} negócios`,
+    message: canUpgrade
+      ? 'Para criar outro, mude de plano.'
+      : 'Para criar outro, peça a quem cuida do plano para mudar de plano.',
+    action: canUpgrade ? 'Ver planos' : 'Entendi',
+    cancel: 'Agora não',
+  });
+  if (upgrade && canUpgrade) selectNavigationTab('plan');
+}
+
+async function archiveBusiness(slug: string) {
+  const row = state.overview?.workspaces.find((item) => item.slug === slug);
+  if (!row?.owns) return;
+  await runConfirmedAction(
+    {
+      title: `Arquivar ${row.name}?`,
+      message:
+        'Ele para de atender e sai da sua lista. Nada é apagado, e você pode trazer de volta quando quiser.',
+      action: 'Arquivar',
+    },
+    async () => {
+      try {
+        await callApi(overviewRoutes.archive, {
+          params: { slug },
+          fallbackError: 'Não deu para arquivar agora. Tente de novo.',
+        });
+        showToast(`${row.name} foi arquivado.`, 'emerald');
+        await Promise.all([loadOverviewView(), loadSidebarWorkspaces()]);
+      } catch (error) {
+        showToast(message(error), 'rose');
+      }
+    },
+  );
+}
+
+async function deleteBusiness() {
+  const deletion = state.deleting;
+  if (!deletion || deletion.saving) return;
+  update({ deleting: { ...deletion, saving: true, error: '' } });
+  try {
+    await callApi(overviewRoutes.remove, {
+      params: { slug: deletion.slug },
+      body: { name: deletion.typed },
+      fallbackError: 'Não deu para excluir agora. Tente de novo.',
+    });
+    update({ deleting: null });
+    showToast(`${deletion.name} foi excluído.`, 'emerald');
+    await loadOverviewView();
+  } catch (error) {
+    if (state.deleting)
+      update({ deleting: { ...state.deleting, saving: false, error: message(error) } });
   }
 }
 

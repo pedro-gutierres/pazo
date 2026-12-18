@@ -93,3 +93,4 @@ export const quotesVertical: VerticalDefinition = {
   },
   executeTool: executeQuotesTool,
 };
+export { eraseQuotesBusiness } from './quotes-erase-repo';

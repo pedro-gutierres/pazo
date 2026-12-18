@@ -119,7 +119,11 @@ function applyMigrationLikeD1(database: DatabaseSync, name?: string) {
 }
 
 test('As migrações pontuais deixam a transação para o D1', () => {
-  for (const name of ['prelaunch-channel-neutrality', 'prelaunch-viewer-role']) {
+  for (const name of [
+    'prelaunch-channel-neutrality',
+    'prelaunch-viewer-role',
+    'prelaunch-business-deletion',
+  ]) {
     const sql = migrationSql(name).replace(/--[^\n]*/g, '');
     assert.doesNotMatch(sql, /^\s*(BEGIN(\s+TRANSACTION)?|COMMIT|END\s+TRANSACTION)\s*;/im);
     assert.doesNotMatch(sql, /\bOR\s+ROLLBACK\b|\bSAVEPOINT\b|\bRELEASE\b/i);
@@ -161,6 +165,7 @@ test('Migração de canais preserva as linhas em cascata, a operação e os cont
 
   applyMigrationLikeD1(database);
   applyMigrationLikeD1(database, 'prelaunch-viewer-role');
+  applyMigrationLikeD1(database, 'prelaunch-business-deletion');
 
   assert.deepEqual(compareD1Schemas(expectedD1Schema(), database.prepare(D1_SCHEMA_QUERY).all()), {
     missing: [],
@@ -282,6 +287,7 @@ test('Migração do acesso de Cliente preserva pessoas, negócios liberados e co
   const before = rows();
 
   applyMigrationLikeD1(database, 'prelaunch-viewer-role');
+  applyMigrationLikeD1(database, 'prelaunch-business-deletion');
 
   assert.deepEqual(rows(), before);
   assert.equal(before[1].length, 1);

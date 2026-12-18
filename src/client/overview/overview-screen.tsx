@@ -8,6 +8,7 @@ import {
   hasAnyConfiguredChannel,
 } from './overview-business-items';
 import { ArchivedBusinesses, OtherAccounts } from './overview-shelves';
+import { DeleteBusinessDialog } from './overview-delete-dialog';
 import { QuotaDialog } from './overview-quota-modal';
 import {
   type Overview,
@@ -16,9 +17,7 @@ import {
   type OverviewState,
   type OverviewStatusFilter,
   type OverviewWorkspace,
-  formatDate,
   initialOverviewState,
-  UsageMeter,
 } from './overview-shared';
 
 export { initialOverviewState };
@@ -72,7 +71,7 @@ function localFilterRows(
     })
     .filter((row) => {
       if (!normalized) return true;
-      return [row.name, row.public_name ?? '', row.slug]
+      return [row.name, row.slug]
         .map(normalizeSearchText)
         .some((text) => text.includes(normalized));
     });
@@ -98,17 +97,11 @@ export function OverviewScreen({
   const empty = Boolean(overview) && totalCount === 0;
   const compactMode = totalCount >= 4;
   const hasFilters = Boolean(state.query.trim()) || state.statusFilter !== 'all';
-  const pool = overview?.pool;
   const duplicates = duplicateWorkspaceNames(rows);
   // Com um negócio só, o limite do plano já é o dele; um limite já definido segue editável.
   const showLimit = (row: OverviewWorkspace) => totalCount > 1 || row.quota.limit !== null;
   const archived = overview?.archived ?? [];
   const otherAccounts = overview?.other_accounts ?? [];
-  const limitReached =
-    state.canCreate &&
-    overview?.can_create_workspace === false &&
-    overview?.workspace_limit !== null &&
-    overview?.workspace_limit !== undefined;
 
   return (
     <div class="mx-auto flex w-full max-w-5xl flex-col gap-5">
@@ -116,33 +109,13 @@ export function OverviewScreen({
         <h2 id="businessesHeading" class="m-0 text-xl font-semibold text-pz-ink">
           Meus negócios
         </h2>
-        {state.canCreate && totalCount > 0 && !limitReached && (
+        {state.canCreate && totalCount > 0 && (
           <button type="button" id="btnNewBusiness" class={primary} onClick={actions.onCreate}>
             <PazoIcon name="plus" class="h-4 w-4" />
             Novo negócio
           </button>
         )}
       </div>
-
-      {limitReached && (
-        <section
-          id="overviewLimitNotice"
-          role="status"
-          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-line bg-pz-soft px-4 py-3 text-sm"
-        >
-          <p class="m-0 text-pz-ink">
-            {overview?.workspace_limit === 1
-              ? 'Seu plano inclui 1 negócio.'
-              : `Seu plano inclui ${overview?.workspace_limit} negócios.`}{' '}
-            Para criar outro, mude de plano.
-          </p>
-          {overview?.can_manage_billing && actions.onOpenPlan && (
-            <button type="button" class={secondary} onClick={actions.onOpenPlan}>
-              Ver plano
-            </button>
-          )}
-        </section>
-      )}
 
       <p
         id="overviewStatus"
@@ -180,26 +153,6 @@ export function OverviewScreen({
               Peça a quem cuida da equipe para liberar um negócio para você.
             </p>
           )}
-        </section>
-      )}
-
-      {pool && totalCount > 0 && (
-        <section
-          id="overviewPoolPanel"
-          aria-labelledby="overviewPoolHeading"
-          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pz-line bg-pz-panel px-4 py-3 text-sm"
-        >
-          <h3 id="overviewPoolHeading" class="m-0 text-sm font-semibold text-pz-ink">
-            Respostas da IA neste mês
-          </h3>
-          <div id="overviewPool" class="flex min-w-[14rem] flex-col gap-1">
-            <UsageMeter used={pool.used} limit={pool.limit} />
-            {pool.reset_at && (
-              <span class="text-[12px] text-pz-muted">
-                Renova em {formatDate.format(new Date(pool.reset_at))}
-              </span>
-            )}
-          </div>
         </section>
       )}
 
@@ -348,9 +301,11 @@ export function OverviewScreen({
         items={archived}
         restoring={state.restoring}
         onRestore={actions.onRestore}
+        onDelete={actions.onDelete}
       />
 
       <QuotaDialog quota={state.quota} actions={actions} />
+      <DeleteBusinessDialog deletion={state.deleting ?? null} actions={actions} />
     </div>
   );
 }

@@ -45,3 +45,19 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   }
   return btoa(parts.join(''));
 }
+
+/** Pasta onde ficam os arquivos de um negócio (fotos, áudios e documentos das conversas). */
+export function businessMediaPrefix(tenantId: string) {
+  return `tenants/${tenantId}/`;
+}
+
+/** Apaga todos os arquivos guardados sob um prefixo, em lotes de mil. */
+export async function deleteStoredPrefix(bucket: R2Bucket, prefix: string) {
+  let cursor: string | undefined;
+  for (let round = 0; round < 500; round++) {
+    const page = await bucket.list({ prefix, cursor, limit: 1000 });
+    if (page.objects.length) await bucket.delete(page.objects.map((object) => object.key));
+    if (!page.truncated) return;
+    cursor = page.cursor;
+  }
+}

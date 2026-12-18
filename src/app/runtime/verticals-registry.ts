@@ -15,6 +15,7 @@ import {
   listMenuOptionGroups,
   listOrdersDeliveryZones,
   listWorkspaceOrders,
+  eraseOrdersBusiness,
   ordersVertical,
   removeMenuOptionGroup,
   removeOrdersDeliveryZone,
@@ -31,6 +32,7 @@ import {
   getQuotesAttendanceState,
   listWorkspaceQuotes,
   quotesSummary,
+  eraseQuotesBusiness,
   quotesVertical,
   runQuoteFollowUps,
   saveQuotesAttendanceConfig,
@@ -39,7 +41,7 @@ import {
   quotePaymentSubject,
   settleQuoteCharge,
 } from '../../verticals/quotes';
-import { storeVertical } from '../../verticals/store';
+import { eraseStoreBusiness, storeVertical } from '../../verticals/store';
 
 export const VERTICALS_REGISTRY: Record<VerticalId, VerticalDefinition> = {
   agenda: agendaVertical,
@@ -79,6 +81,13 @@ export const quotesOperations = {
   paymentSubject: quotePaymentSubject,
   seedAttendanceStatement: seedQuotesAttendanceStatement,
 };
+
+/** O que cada vertical apaga de um negócio excluído de vez. */
+export const verticalBusinessErasers = [
+  eraseOrdersBusiness,
+  eraseQuotesBusiness,
+  eraseStoreBusiness,
+] as const;
 
 export function getVertical(id: VerticalId): VerticalDefinition {
   return VERTICALS_REGISTRY[id];

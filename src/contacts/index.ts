@@ -13,3 +13,4 @@ export {
   type EnsureContactInput,
 } from './contacts-repo';
 export { normalizeContactEmail } from './contact-email';
+export { eraseContactsBusiness } from './contacts-erase-repo';

@@ -236,3 +236,6 @@ export {
   sendPazoTemplate,
   type PazoTemplateName,
 } from './whatsapp/whatsapp-templates';
+export { eraseChannelsBusiness } from './core/channels-erase-repo';
+export { eraseWhatsAppBusiness } from './whatsapp/whatsapp-erase-repo';
+export { whatsAppImportPrefix } from './whatsapp/whatsapp-coexistence';

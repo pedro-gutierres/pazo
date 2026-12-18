@@ -156,13 +156,13 @@ test('Meus negócios abre na conta e preserva permissões de teto', async () => 
     assert.equal(doc.querySelector('h1')?.textContent, 'Meus negócios');
     assert.equal(window.location.pathname, '/u_test/negocios');
     const card = doc.querySelector('[data-business-card="ws_client"]')!;
-    assert.match(
-      card.querySelector('[data-business-channel="whatsapp"]')!.textContent!,
-      /Desconectado/,
+    assert.match(card.textContent!, /Precisa de atenção/);
+    // Teto de respostas e arquivar só para o titular do negócio.
+    assert.equal(doc.querySelector('[data-business-menu-trigger]'), null);
+    assert.equal(
+      card.querySelector('h3 a')?.getAttribute('href'),
+      '/u_test/ws_client/conexoes?canal=whatsapp',
     );
-    // Teto de respostas só para o titular do negócio.
-    assert.equal(doc.querySelector('[data-overview-quota]'), null);
-    assert.equal(card.querySelector('h3 a')?.getAttribute('href'), '/u_test/ws_client');
     assert.equal(doc.querySelector('#businessCards a[href$="/reports"]'), null);
     assert.equal(doc.getElementById('viewReports'), null);
     assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 1);
@@ -237,7 +237,17 @@ test('Meus negócios edita o teto de um negócio pela janela e recarrega a lista
         .dispatchEvent(new window.Event('submit', { cancelable: true }));
     assert.equal(dialog().open, false);
 
-    doc.querySelector<HTMLButtonElement>('#businessCards [data-overview-quota="ws_own"]')!.click();
+    const openQuota = async () => {
+      doc
+        .querySelector<HTMLButtonElement>(
+          '[data-business-card="ws_own"] [data-business-menu-trigger]',
+        )!
+        .click();
+      await window.happyDOM.whenAsyncComplete();
+      doc.querySelector<HTMLButtonElement>('[data-overview-quota="ws_own"]')!.click();
+      await window.happyDOM.whenAsyncComplete();
+    };
+    await openQuota();
     assert.equal(dialog().open, true);
     assert.equal(doc.getElementById('overviewQuotaWorkspace')!.textContent, 'Meu negócio');
     assert.equal(input().value, '10');
@@ -251,7 +261,7 @@ test('Meus negócios edita o teto de um negócio pela janela e recarrega a lista
       '/api/overview?period=today',
     ]);
 
-    doc.querySelector<HTMLButtonElement>('#businessCards [data-overview-quota="ws_own"]')!.click();
+    await openQuota();
     assert.equal(input().value, '25');
     input().value = '';
     input().dispatchEvent(new window.Event('input'));
@@ -272,7 +282,7 @@ test('Meus negócios edita o teto de um negócio pela janela e recarrega a lista
   }
 });
 
-test('Meus negócios mostra um cartão por negócio, com canais e teto só do titular', async () => {
+test('Meus negócios mostra um cartão por negócio, com o menu só do titular', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     window.setInterval = (() => 1) as typeof window.setInterval;
@@ -332,28 +342,21 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
     const doc = window.document;
     const cardLinks = () =>
       [...doc.querySelectorAll('#businessCards h3 a')].map((link) => link.getAttribute('href'));
-    assert.deepEqual(cardLinks(), ['/u_test/ws_a', '/u_test/ws_b']);
-    const first = doc.querySelector('[data-business-card="ws_a"]')!;
-    assert.match(first.textContent!, /Instagram · Falha na conexão/);
-    assert.equal(
-      first.querySelector('[data-business-channel="instagram"] a')?.getAttribute('href'),
+    // Cada cartão leva ao canal que precisa de reconexão.
+    assert.deepEqual(cardLinks(), [
       '/u_test/ws_a/conexoes?canal=instagram',
-    );
-    assert.match(
-      first.querySelector('[data-business-day]')!.textContent!,
-      /2\s*horários marcados hoje/,
-    );
-    assert.match(
-      doc.querySelector('[data-business-card="ws_b"] [data-business-day]')!.textContent!,
-      /5\s*contatos novos hoje/,
-    );
-    assert.equal(
-      doc
-        .querySelector('#businessCards [data-overview-quota]')
-        ?.getAttribute('data-overview-quota'),
-      'ws_b',
-    );
-    assert.ok(doc.getElementById('overviewPoolPanel'));
+      '/u_test/ws_b/conexoes?canal=whatsapp',
+    ]);
+    const first = doc.querySelector('[data-business-card="ws_a"]')!;
+    assert.match(first.textContent!, /Precisa de atenção/);
+    assert.doesNotMatch(doc.getElementById('businessCards')!.textContent!, /hoje|Instagram/);
+    assert.equal(first.querySelector('[data-business-menu-trigger]'), null);
+    doc
+      .querySelector<HTMLButtonElement>('[data-business-card="ws_b"] [data-business-menu-trigger]')!
+      .click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(doc.querySelector('[data-overview-quota="ws_b"]'));
+    assert.equal(doc.getElementById('overviewPoolPanel'), null);
     assert.ok(doc.getElementById('btnNewBusiness'));
     assert.equal(window.location.href, 'https://unit.invalid/u_test/negocios');
 
@@ -368,6 +371,84 @@ test('Meus negócios mostra um cartão por negócio, com canais e teto só do ti
       'Crie seu primeiro negócio',
     );
     assert.equal(requests.filter((url) => url.startsWith('/api/overview')).length, 2);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+test('No limite, criar explica o plano; um arquivado é excluído com o nome digitado', async () => {
+  const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
+  try {
+    window.setInterval = (() => 1) as typeof window.setInterval;
+    Object.assign(panelModule(window, 'core/context').dashboardContext, {
+      userSlug: 'u_test',
+      workspaceSlug: '',
+    });
+    window.history.replaceState(null, '', '/u_test/negocios');
+    loadScripts(window, ['inbox/overview']);
+    const requests: string[] = [];
+    let archived = [{ slug: 'old', name: 'Loja Antiga' }];
+    window.fetch = (async (url: string, init?: RequestInit) => {
+      requests.push(`${init?.method ?? 'GET'} ${url} ${init?.body ?? ''}`.trim());
+      if (url === '/api/workspaces')
+        return window.Response.json({
+          workspaces: [{ slug: 'ws_b', name: 'Negócio B', role: 'owner', is_owner: true }],
+        });
+      if (url.endsWith('/delete')) {
+        archived = [];
+        return window.Response.json({ success: true });
+      }
+      return window.Response.json({
+        pool: null,
+        workspace_limit: 1,
+        can_create_workspace: false,
+        can_manage_billing: true,
+        archived,
+        workspaces: [
+          {
+            slug: 'ws_b',
+            name: 'Negócio B',
+            preset_id: 'agenda_services',
+            owns: true,
+            whatsapp: 'unconfigured',
+            instagram: 'unconfigured',
+            metrics: {},
+            quota: { limit: null, used: 0, state: 'ok' },
+            ai_active: false,
+          },
+        ],
+      });
+    }) as any;
+    await panelModule(window, 'core/workspaces').loadSidebarWorkspaces();
+    panelModule(window, 'core/router').selectNavigationTab('overview');
+    await window.happyDOM.whenAsyncComplete();
+    const doc = window.document;
+
+    assert.equal(doc.getElementById('overviewLimitNotice'), null);
+    doc.getElementById('btnNewBusiness')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(doc.getElementById('pazoConfirmTitle')!.textContent, 'Seu plano tem 1 negócio');
+    assert.equal(doc.querySelector('[data-confirm-accept]')!.textContent, 'Ver planos');
+    doc.querySelector<HTMLButtonElement>('[data-confirm-accept]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(window.location.pathname, '/u_test/plano');
+    assert.equal(doc.getElementById('businessCreation')?.hasAttribute('open') ?? false, false);
+
+    panelModule(window, 'core/router').selectNavigationTab('overview');
+    await window.happyDOM.whenAsyncComplete();
+    doc.querySelector<HTMLButtonElement>('[data-delete-business="old"]')!.click();
+    await window.happyDOM.whenAsyncComplete();
+    const dialog = doc.getElementById('overviewDeleteDialog') as HTMLDialogElement;
+    assert.equal(dialog.open, true);
+    const input = dialog.querySelector<HTMLInputElement>('[name="business-name"]')!;
+    input.value = 'Loja Antiga';
+    input.dispatchEvent(new window.Event('input'));
+    await window.happyDOM.whenAsyncComplete();
+    dialog.querySelector('form')!.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await window.happyDOM.whenAsyncComplete();
+    assert.ok(requests.includes('POST /api/overview/workspaces/old/delete {"name":"Loja Antiga"}'));
+    assert.equal(dialog.open, false);
+    assert.equal(doc.querySelector('[data-delete-business="old"]'), null);
   } finally {
     await window.happyDOM.close();
   }

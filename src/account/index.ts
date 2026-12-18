@@ -193,3 +193,9 @@ export {
   parseWorkspaceModules,
   type WorkspaceModules,
 } from './workspace-modules';
+export {
+  eraseAccountBusiness,
+  findArchivedWorkspace,
+  markWorkspaceDeleted,
+  unmarkWorkspaceDeleted,
+} from './workspace-erase-repo';

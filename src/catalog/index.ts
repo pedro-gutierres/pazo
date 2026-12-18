@@ -72,3 +72,4 @@ export {
   type SaveCatalogItemParams,
   type SaveCatalogItemResult,
 } from './catalog-service';
+export { eraseCatalogBusiness } from './catalog-erase-repo';

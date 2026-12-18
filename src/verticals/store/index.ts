@@ -84,3 +84,4 @@ export const storeVertical: VerticalDefinition = {
     },
   },
 };
+export { eraseStoreBusiness } from './store-erase-repo';

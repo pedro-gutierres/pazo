@@ -141,3 +141,4 @@ export const ordersVertical: VerticalDefinition = {
   },
   executeTool: executeOrdersTool,
 };
+export { eraseOrdersBusiness } from './orders-erase-repo';

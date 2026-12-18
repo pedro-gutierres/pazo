@@ -41,6 +41,11 @@ const hour = 3600_000;
 const idPattern = /^\d{1,32}$/;
 const importPrefix = 'whatsapp-sync/';
 
+/** Pasta da importação do histórico do WhatsApp de um negócio. */
+export function whatsAppImportPrefix(tenantId: string) {
+  return `${importPrefix}${tenantId}/`;
+}
+
 type Connection = WhatsAppCoexistenceConnection;
 type ImportField = WhatsAppImportField;
 

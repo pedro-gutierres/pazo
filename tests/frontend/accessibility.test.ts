@@ -144,7 +144,11 @@ test('Criação e Meus negócios não usam tabindex positivo e todo botão tem n
       }),
       container,
     );
-    assert.ok(container.textContent?.includes('2 de 3 com IA ligada'), 'Status parcial ausente');
+    assert.ok(container.textContent?.includes('Atendendo'), 'Estado do negócio ausente');
+    assert.equal(
+      container.querySelector('[data-business-menu-trigger]')?.getAttribute('aria-haspopup'),
+      'true',
+    );
     // Nenhum botão sem texto ou aria-label.
     for (const button of container.querySelectorAll('button')) {
       const accessible =

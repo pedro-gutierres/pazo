@@ -78,7 +78,7 @@ CREATE TABLE tenants (
     CHECK(monthly_responses_limit IS NULL OR (typeof(monthly_responses_limit)='integer' AND monthly_responses_limit>=0)),
   creation_request_id TEXT,
   creation_request_hash TEXT
-);
+, deleted_at TEXT);
 CREATE UNIQUE INDEX idx_tenants_owner_creation_request
   ON tenants(owner_user_id, creation_request_id)
   WHERE creation_request_id IS NOT NULL;

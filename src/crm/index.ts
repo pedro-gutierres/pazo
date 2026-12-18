@@ -115,3 +115,4 @@ export {
   markConversationLostStatement,
   type TrackedConversation,
 } from './crm-writes-repo';
+export { eraseCrmBusiness } from './crm-erase-repo';

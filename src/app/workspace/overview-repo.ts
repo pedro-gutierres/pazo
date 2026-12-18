@@ -169,7 +169,6 @@ type InstagramHealth = {
   updated_at: string | null;
 };
 type OverviewTenant = TenantRow & {
-  public_name: string | null;
   addons_json: string | null;
   whatsapp_health: 'unknown' | 'connected' | 'disconnected' | 'error' | null;
   whatsapp_health_updated_at: string | null;
@@ -262,7 +261,7 @@ export async function accountOverview(
   const scope = managedScope('tenants', '?1', portal, 2);
   const [workspaces, metrics] = await Promise.all([
     db
-      .prepare(`SELECT ${tenantOfferSelect}, json_extract(tenants.business_profile, '$.business_name') AS public_name,
+      .prepare(`SELECT ${tenantOfferSelect},
       ${businessAddonsJsonSql('tenants.id')} AS addons_json,
       coalesce(wa_err.health_status, wa.health_status) AS whatsapp_health,
       coalesce(wa_err.health_updated_at, wa.health_updated_at) AS whatsapp_health_updated_at,
@@ -346,14 +345,10 @@ export async function accountOverview(
     // Sem conta do WhatsApp, o número nunca foi conectado; uma conta antiga mostra a última saúde.
     const health = tenant.whatsapp_health ?? ('unconfigured' as const);
     const rowMetrics = metrics.get(tenant.id) ?? emptyMetrics();
-    const publicName =
-      typeof tenant.public_name === 'string' && tenant.public_name.trim()
-        ? tenant.public_name.trim()
-        : null;
     const baseRow: OverviewWorkspace = {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
-      public_name: publicName,
+      niche_template: tenant.niche_template ?? null,
       preset_id: tenant.preset_id,
       vertical: tenant.vertical,
       addons: parseBusinessAddons(tenant.addons_json),
@@ -407,7 +402,7 @@ export async function accountOverview(
     .filter((row) => matchesStatusFilter(row, statusFilter))
     .filter((row) => {
       if (!queryText) return true;
-      const haystacks = [row.name, row.public_name ?? '', row.slug].map(normalizeSearchText);
+      const haystacks = [row.name, row.slug].map(normalizeSearchText);
       return haystacks.some((text) => text.includes(queryText));
     })
     .sort((a, b) => {

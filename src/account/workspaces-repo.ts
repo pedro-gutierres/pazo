@@ -419,7 +419,7 @@ export async function archiveWorkspaceRow(db: D1Database, tenantId: string, owne
 /** Traz de volta só se couber no plano na hora da gravação, mesmo com dois pedidos juntos. */
 export async function restoreWorkspaceRow(db: D1Database, slug: string, ownerUserId: number) {
   const write = await db
-    .prepare(`UPDATE tenants SET active=1 WHERE slug=?1 AND owner_user_id=?2 AND active=0
+    .prepare(`UPDATE tenants SET active=1 WHERE slug=?1 AND owner_user_id=?2 AND active=0 AND deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM users u JOIN plan_offers o ON o.id=${effectiveAccountOfferId}
         WHERE u.id=?2 AND u.active=1 AND (o.workspaces IS NULL OR
           (SELECT COUNT(*) FROM tenants t WHERE t.owner_user_id=?2 AND t.active=1)<o.workspaces))`)
@@ -434,7 +434,7 @@ export async function listArchivedWorkspaces(
 ): Promise<ArchivedWorkspace[]> {
   const { results } = await db
     .prepare(
-      'SELECT slug, name FROM tenants WHERE owner_user_id=?1 AND active=0 AND slug IS NOT NULL ORDER BY name COLLATE NOCASE, id',
+      'SELECT slug, name FROM tenants WHERE owner_user_id=?1 AND active=0 AND deleted_at IS NULL AND slug IS NOT NULL ORDER BY name COLLATE NOCASE, id',
     )
     .bind(ownerUserId)
     .all<ArchivedWorkspace>();

@@ -1,52 +1,15 @@
-import type { PresetId } from '../../shared/business-presets';
-import {
-  channelNames,
-  normalizeSearchText,
-  workspacePath,
-  workspaceShortId,
-} from '../../shared/dashboard-navigation';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { workspacePath, workspaceShortId } from '../../shared/dashboard-navigation';
+import { isReadyNicheId } from '../../shared/niche-pack-contract';
+import { resolveNichePack } from '../../shared/niche-packs';
 import { cx, Diamond } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
 import {
   type OverviewActions,
   type OverviewWorkspace,
   connectionPath,
-  formatNumber,
   overviewChannels,
-  overviewLinkClass,
-  overviewStates,
-  QuotaButton,
 } from './overview-shared';
-
-/** Número do dia de cada modelo: o que o dono quer saber ao abrir a conta. */
-const DAY_NUMBER: Record<
-  PresetId,
-  { metric: 'appointments' | 'orders' | 'leads' | 'quotes_waiting'; one: string; many: string }
-> = {
-  agenda_services: {
-    metric: 'appointments',
-    one: 'horário marcado hoje',
-    many: 'horários marcados hoje',
-  },
-  agenda_services_products: {
-    metric: 'appointments',
-    one: 'horário marcado hoje',
-    many: 'horários marcados hoje',
-  },
-  orders_menu: { metric: 'orders', one: 'pedido hoje', many: 'pedidos hoje' },
-  orders_retail: { metric: 'orders', one: 'pedido hoje', many: 'pedidos hoje' },
-  link_sales: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
-  consultive_leads: { metric: 'leads', one: 'contato novo hoje', many: 'contatos novos hoje' },
-  quotes_services: {
-    metric: 'quotes_waiting',
-    one: 'orçamento esperando preço',
-    many: 'orçamentos esperando preço',
-  },
-};
-
-function businessUrl(userSlug: string, slug: string) {
-  return '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(slug);
-}
 
 export function brokenChannel(row: OverviewWorkspace) {
   return overviewChannels.find((ch) => row[ch] === 'error' || row[ch] === 'disconnected');
@@ -56,65 +19,156 @@ export function hasAnyConfiguredChannel(row: OverviewWorkspace) {
   return overviewChannels.some((ch) => row[ch] !== undefined && row[ch] !== 'unconfigured');
 }
 
+/** Estado do negócio em uma palavra. O que precisa de atenção leva direto para resolver. */
 function statusDescriptor(row: OverviewWorkspace): {
   code: 'live' | 'paused' | 'setup' | 'attention';
   label: string;
 } {
-  if ((row.urgent_count ?? 0) > 0) return { code: 'attention', label: 'Caso urgente aberto' };
-  if ((row.connections?.attention ?? 0) > 0 || brokenChannel(row)) {
-    return { code: 'attention', label: 'Conexão precisa de atenção' };
-  }
-  if (row.ai_active) {
-    const conn = row.connections;
-    if (conn && conn.connected > 1 && conn.ai_enabled > 0 && conn.ai_enabled < conn.connected) {
-      return { code: 'live', label: `${conn.ai_enabled} de ${conn.connected} com IA ligada` };
-    }
-    return { code: 'live', label: 'IA atendendo' };
-  }
-  if (hasAnyConfiguredChannel(row) || (row.connections?.connected ?? 0) > 0) {
-    return { code: 'paused', label: 'IA pausada' };
-  }
+  if (
+    (row.urgent_count ?? 0) > 0 ||
+    (row.connections?.attention ?? 0) > 0 ||
+    brokenChannel(row) ||
+    row.quota.state === 'exhausted'
+  )
+    return { code: 'attention', label: 'Precisa de atenção' };
+  if (row.ai_active) return { code: 'live', label: 'Atendendo' };
+  if (hasAnyConfiguredChannel(row) || (row.connections?.connected ?? 0) > 0)
+    return { code: 'paused', label: 'Pausado' };
   return { code: 'setup', label: 'Em preparação' };
 }
 
-/** O que fazer agora neste negócio; sem nada pendente, só abrir. */
-function pendingAction(
-  row: OverviewWorkspace,
-  userSlug: string,
-): { label: string; href: string; pending: boolean } {
+/** Para onde o cartão leva: o que está quebrado primeiro; sem nada pendente, o negócio. */
+function nextHref(row: OverviewWorkspace, userSlug: string) {
   const broken = brokenChannel(row);
-  if (broken) {
-    return {
-      label: `Reconectar ${channelNames[broken]}`,
-      href: connectionPath(userSlug, row.slug, broken),
-      pending: true,
-    };
-  }
-  if ((row.urgent_count ?? 0) > 0) {
-    return {
-      label: 'Ver caso urgente',
-      href: workspacePath(userSlug, row.slug, 'conversas'),
-      pending: true,
-    };
-  }
-  if (!row.ai_active && !hasAnyConfiguredChannel(row)) {
-    return {
-      label: 'Continuar de onde parei',
-      href: workspacePath(userSlug, row.slug, 'inicio'),
-      pending: true,
-    };
-  }
-  if (!row.ai_active) {
-    return {
-      label: 'Ligar a IA',
-      href: workspacePath(userSlug, row.slug, 'atendimento'),
-      pending: true,
-    };
-  }
-  return { label: 'Abrir negócio', href: businessUrl(userSlug, row.slug), pending: false };
+  if (broken) return connectionPath(userSlug, row.slug, broken);
+  if ((row.urgent_count ?? 0) > 0) return workspacePath(userSlug, row.slug, 'conversas');
+  if (!row.ai_active && hasAnyConfiguredChannel(row))
+    return workspacePath(userSlug, row.slug, 'atendimento');
+  if (!row.ai_active) return workspacePath(userSlug, row.slug, 'inicio');
+  return '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(row.slug);
 }
 
-function BusinessIdentity({
+/** Nicho do negócio: nome e ícone do cartão. Sem nicho pronto, só o nome do negócio. */
+function businessNiche(row: OverviewWorkspace) {
+  if (!row.preset_id || !isReadyNicheId(row.niche_template)) return null;
+  const pack = resolveNichePack(row.preset_id, row.niche_template);
+  return pack.ready ? { label: pack.label, icon: pack.icon } : null;
+}
+
+/** Menu ⋯ do cartão: o que o dono faz com o negócio sem abrir. */
+function BusinessMenu({
+  row,
+  actions,
+  showLimit,
+}: {
+  row: OverviewWorkspace;
+  actions: OverviewActions;
+  showLimit: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const menuId = 'business-menu-' + row.slug;
+  const choose = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+  return (
+    <div ref={box} class="relative z-10 shrink-0">
+      <button
+        ref={trigger}
+        type="button"
+        data-business-menu-trigger
+        class="grid h-9 w-9 place-items-center rounded-lg text-pz-muted hover:bg-pz-soft hover:text-pz-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
+        aria-label={`Opções de ${row.name}`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen(!open)}
+      >
+        <PazoIcon name="more" class="h-5 w-5" />
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          class="absolute right-0 top-10 flex min-w-[12rem] flex-col rounded-lg border border-pz-line bg-pz-panel p-1 shadow-lg"
+        >
+          {showLimit && (
+            <button
+              type="button"
+              class={menuItem}
+              data-overview-quota={row.slug}
+              onClick={() => choose(() => actions.onQuota(row.slug))}
+            >
+              Limite de respostas
+            </button>
+          )}
+          <button
+            type="button"
+            class={menuItem}
+            data-archive-business={row.slug}
+            onClick={() => choose(() => actions.onArchive?.(row.slug))}
+          >
+            Arquivar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const menuItem =
+  'rounded-md px-3 py-2 text-left text-sm text-pz-ink hover:bg-pz-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-pz-accent';
+
+function StatusMark({ row }: { row: OverviewWorkspace }) {
+  const status = statusDescriptor(row);
+  return (
+    <span
+      class={cx(
+        'inline-flex items-center gap-2 text-[13px]',
+        status.code === 'attention'
+          ? 'font-medium text-pz-danger'
+          : status.code === 'live'
+            ? 'text-pz-ink'
+            : 'text-pz-muted',
+      )}
+      data-business-status={status.code}
+    >
+      {status.code === 'live' ? (
+        <Diamond size={7} class="text-pz-accent" />
+      ) : (
+        <span
+          aria-hidden="true"
+          class={cx(
+            'h-1.5 w-1.5 rounded-full',
+            status.code === 'attention' ? 'bg-pz-danger' : 'bg-pz-control',
+          )}
+        />
+      )}
+      {status.label}
+    </span>
+  );
+}
+
+/** Nome do negócio como link que cobre o cartão todo; o menu fica por cima. */
+function BusinessName({
   row,
   userSlug,
   headingId,
@@ -125,135 +179,66 @@ function BusinessIdentity({
   headingId: string;
   isHomonym: boolean;
 }) {
-  const publicName =
-    row.public_name && normalizeSearchText(row.public_name) !== normalizeSearchText(row.name)
-      ? row.public_name
-      : null;
+  const niche = businessNiche(row);
   return (
-    <div class="min-w-0 flex-1">
-      <h3 id={headingId} class="m-0 break-words text-base font-semibold text-pz-ink">
-        <a
-          class="text-pz-ink no-underline hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent"
-          href={businessUrl(userSlug, row.slug)}
-        >
-          {row.name}
-        </a>
-      </h3>
-      {(publicName || isHomonym) && (
-        <p class="m-0 mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-pz-muted">
-          {publicName && <span data-business-public-name>{publicName}</span>}
+    <div class="flex min-w-0 flex-1 items-center gap-3">
+      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-pz-soft text-pz-ink">
+        {niche ? <PazoIcon name={niche.icon} class="h-5 w-5" /> : <Diamond size={10} />}
+      </span>
+      <div class="min-w-0">
+        <h3 id={headingId} class="m-0 truncate text-base font-semibold text-pz-ink">
+          <a
+            class="text-pz-ink no-underline after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none"
+            href={nextHref(row, userSlug)}
+          >
+            {row.name}
+          </a>
           {isHomonym && (
             <span
               data-business-short-id={workspaceShortId(row.slug)}
-              class="rounded bg-pz-soft px-1.5 py-0.5 font-mono text-[11px] text-pz-muted"
+              class="ml-2 rounded bg-pz-soft px-1.5 py-0.5 font-mono text-[11px] font-normal text-pz-muted"
             >
               #{workspaceShortId(row.slug)}
             </span>
           )}
-        </p>
-      )}
+        </h3>
+        {niche && (
+          <p class="m-0 truncate text-[13px] text-pz-muted" data-business-niche>
+            {niche.label}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
 
-export function BusinessCard({
-  row,
-  userSlug,
-  actions,
-  isHomonym,
-  showLimit,
-}: {
+type BusinessItemProps = {
   row: OverviewWorkspace;
   userSlug: string;
   actions: OverviewActions;
   isHomonym: boolean;
   showLimit: boolean;
-}) {
-  const day = row.preset_id ? DAY_NUMBER[row.preset_id] : null;
-  const count = day ? row.metrics[day.metric] : 0;
-  const live = row.ai_active;
-  const status = statusDescriptor(row);
-  const next = pendingAction(row, userSlug);
-  const channels = overviewChannels.filter((channel) => row[channel] !== 'unconfigured');
-  const quotaAlert = row.quota.state !== 'ok';
+};
+
+const itemFocus =
+  'focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-pz-accent';
+
+export function BusinessCard({ row, userSlug, actions, isHomonym, showLimit }: BusinessItemProps) {
   const heading = 'business-card-' + row.slug;
   return (
     <li
-      class="flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-4 sm:p-5"
+      class={cx(
+        'relative flex flex-col gap-5 rounded-xl border border-pz-line bg-pz-panel p-5 transition-colors hover:border-pz-control',
+        itemFocus,
+      )}
       data-business-card={row.slug}
       aria-labelledby={heading}
     >
       <div class="flex items-start justify-between gap-3">
-        <BusinessIdentity row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
-        <span
-          class={cx(
-            'inline-flex shrink-0 items-center gap-1.5 text-[13px]',
-            status.code === 'attention'
-              ? 'font-medium text-pz-danger'
-              : live
-                ? 'text-pz-ink'
-                : 'text-pz-muted',
-          )}
-          data-business-status={live ? 'live' : status.code}
-        >
-          {live && <Diamond size={6} class="text-pz-accent" />}
-          {status.label}
-        </span>
+        <BusinessName row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
+        {row.owns && <BusinessMenu row={row} actions={actions} showLimit={showLimit} />}
       </div>
-
-      {live && day && (
-        <p class="m-0 text-sm text-pz-muted" data-business-day>
-          <strong class="mr-1 text-[22px] font-semibold tabular-nums text-pz-ink">
-            {formatNumber.format(count)}
-          </strong>
-          {count === 1 ? day.one : day.many}
-        </p>
-      )}
-
-      {next.pending && !brokenChannel(row) && (
-        <a class={cx(overviewLinkClass, 'self-start text-sm')} href={next.href} data-business-next>
-          {next.label}
-        </a>
-      )}
-
-      {channels.length > 0 && (
-        <ul class="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
-          {channels.map((channel) => {
-            const state = row[channel] ?? 'unknown';
-            const broken = state === 'disconnected' || state === 'error';
-            return (
-              <li
-                key={channel}
-                class="flex flex-wrap items-center gap-x-2"
-                data-business-channel={channel}
-                data-state={state}
-              >
-                <PazoIcon name={channel} class="h-3.5 w-3.5" />
-                <span class={broken ? 'text-pz-danger' : 'text-pz-muted'}>
-                  {channelNames[channel]} · {overviewStates[state] ?? overviewStates.unknown}
-                </span>
-                {broken && (
-                  <a class={overviewLinkClass} href={connectionPath(userSlug, row.slug, channel)}>
-                    Reconectar
-                  </a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {row.owns && (quotaAlert || showLimit) && (
-        <div
-          class={cx(
-            'flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]',
-            quotaAlert ? 'text-pz-attention' : 'text-pz-muted',
-          )}
-        >
-          {quotaAlert && <span>{overviewStates[row.quota.state]}</span>}
-          {showLimit && <QuotaButton slug={row.slug} onQuota={actions.onQuota} />}
-        </div>
-      )}
+      <StatusMark row={row} />
     </li>
   );
 }
@@ -264,58 +249,22 @@ export function BusinessCompactRow({
   actions,
   isHomonym,
   showLimit,
-}: {
-  row: OverviewWorkspace;
-  userSlug: string;
-  actions: OverviewActions;
-  isHomonym: boolean;
-  showLimit: boolean;
-}) {
-  const status = statusDescriptor(row);
-  const next = pendingAction(row, userSlug);
+}: BusinessItemProps) {
   const heading = 'business-card-' + row.slug;
-  const quotaAlert = row.quota.state !== 'ok';
-  const day = row.preset_id ? DAY_NUMBER[row.preset_id] : null;
-  const count = day ? row.metrics[day.metric] : 0;
   return (
     <li
-      class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+      class={cx(
+        'relative flex items-center justify-between gap-4 px-4 py-3 hover:bg-pz-soft',
+        itemFocus,
+      )}
       data-business-card={row.slug}
       data-business-compact-row
       aria-labelledby={heading}
     >
-      <BusinessIdentity row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px]">
-        <span
-          class={cx(
-            'inline-flex items-center gap-1.5',
-            status.code === 'attention'
-              ? 'font-medium text-pz-danger'
-              : row.ai_active
-                ? 'text-pz-ink'
-                : 'text-pz-muted',
-          )}
-          data-business-status={row.ai_active ? 'live' : status.code}
-        >
-          {row.ai_active && <Diamond size={6} class="text-pz-accent" />}
-          {status.label}
-        </span>
-        {row.ai_active && day && (
-          <span class="text-pz-muted tabular-nums" data-business-day>
-            {formatNumber.format(count)} {count === 1 ? day.one : day.many}
-          </span>
-        )}
-        {quotaAlert && <span class="text-pz-attention">{overviewStates[row.quota.state]}</span>}
-      </div>
-      <div class="flex flex-wrap items-center gap-3 text-sm">
-        <a
-          class={cx(overviewLinkClass, 'inline-flex min-h-10 items-center')}
-          href={next.href}
-          data-business-next
-        >
-          {next.label}
-        </a>
-        {row.owns && showLimit && <QuotaButton slug={row.slug} onQuota={actions.onQuota} />}
+      <BusinessName row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
+      <div class="flex shrink-0 items-center gap-2">
+        <StatusMark row={row} />
+        {row.owns && <BusinessMenu row={row} actions={actions} showLimit={showLimit} />}
       </div>
     </li>
   );

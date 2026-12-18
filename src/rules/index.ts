@@ -66,3 +66,4 @@ export {
   validateRuleDefinition,
   validRuleName,
 } from './rule-validation-contract';
+export { eraseRulesBusiness } from './rules-erase-repo';

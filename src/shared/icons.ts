@@ -157,6 +157,7 @@ export const lineIcons = {
     { tag: 'path', attrs: { d: 'M12 9.5v4M12 17h.01' } },
   ],
   menu: [{ tag: 'path', attrs: { d: 'M4.5 7h15M4.5 12h15M4.5 17h15' } }],
+  more: [{ tag: 'path', attrs: { d: 'M6 12h.01M12 12h.01M18 12h.01', 'stroke-width': '2.6' } }],
   user: [
     { tag: 'circle', attrs: { cx: '12', cy: '8.5', r: '3.7' } },
     { tag: 'path', attrs: { d: 'M5 20a7 7 0 0114 0' } },

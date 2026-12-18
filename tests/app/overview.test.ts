@@ -462,7 +462,7 @@ test('Carteira ordena por urgência/falha, busca sem acento, filtra, pagina no s
     filtered_total: number;
     page: number;
     page_size: number;
-    workspaces: Array<{ slug: string; public_name?: string | null }>;
+    workspaces: Array<{ slug: string }>;
     workspace_limit?: number | null;
   };
   assert.equal(body1.total, 10);
@@ -479,8 +479,8 @@ test('Carteira ordena por urgência/falha, busca sem acento, filtra, pagina no s
     ['ws-acai'],
   );
 
-  // 3) Busca por nome público diferencia homônimos
-  const homSearch = await api(env, '/api/overview?period=today&q=unidade%20sul', owner);
+  // 3) Busca pelo endereço diferencia homônimos
+  const homSearch = await api(env, '/api/overview?period=today&q=ws-hom2', owner);
   const homBody = (await homSearch.json()) as { workspaces: Array<{ slug: string }> };
   assert.deepEqual(
     homBody.workspaces.map((w) => w.slug),

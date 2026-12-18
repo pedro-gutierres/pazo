@@ -4,6 +4,7 @@ import {
   setMonthlyResponsesLimit,
   type RequestPortalContext,
 } from '../account';
+import { deleteArchivedBusiness } from '../app/workspace/business-deletion';
 import { accountOverview, accountShelves, periodRange } from '../app/workspace/overview';
 import { overviewRoutes } from '../app/workspace/overview-contract';
 import { authorizeWorkspace } from '../app/workspace/workspace-session';
@@ -60,6 +61,13 @@ export async function handleOverviewRoutes(
       if (auth.portal.kind === 'team') return denied();
       await restoreWorkspace(env.DB, user.id, restore.slug);
       return routeResponse(overviewRoutes.restore, { success: true });
+    }
+    const remove = matchRoute(overviewRoutes.remove, request, url);
+    if (remove) {
+      if (auth.portal.kind === 'team') return denied();
+      const { name } = await readRouteBody(overviewRoutes.remove, request);
+      await deleteArchivedBusiness(env, user.id, remove.slug, name);
+      return routeResponse(overviewRoutes.remove, { success: true });
     }
     const quota = matchRoute(overviewRoutes.updateQuota, request, url);
     if (!quota || auth.portal.kind === 'team') return denied();

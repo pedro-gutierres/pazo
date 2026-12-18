@@ -107,3 +107,4 @@ export {
 } from './owner/owner-questions-repo';
 export { notifyGraveCase, recordOwnerQuestion } from './owner/owner-questions';
 export { ownerQuestionRoutes } from './owner/owner-questions-contract';
+export { eraseAttendanceBusiness } from './profiles/attendance-erase-repo';

@@ -52,7 +52,7 @@ export type OverviewConnectionsSummary = {
 export type OverviewWorkspace = {
   slug: string;
   name: string;
-  public_name?: string | null;
+  niche_template?: string | null;
   owns: boolean;
   preset_id?: PresetId;
   vertical?: VerticalId;
@@ -128,6 +128,13 @@ export const overviewRoutes = {
   restore: defineRoute({
     method: 'POST',
     path: '/api/overview/workspaces/:slug/restore',
+    response: responseOf<{ success: true }>(),
+  }),
+  /** Exclui de vez um negócio arquivado; `name` é o nome digitado para confirmar. */
+  remove: defineRoute({
+    method: 'POST',
+    path: '/api/overview/workspaces/:slug/delete',
+    body: v.object({ name: v.pipe(v.string(), v.maxLength(200)) }),
     response: responseOf<{ success: true }>(),
   }),
 };
