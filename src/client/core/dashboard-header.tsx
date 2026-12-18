@@ -2,6 +2,7 @@ import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { IconName } from '../../shared/icons';
 import { accountPath, connectionTab, channelNames } from '../../shared/dashboard-navigation';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
@@ -15,19 +16,20 @@ import { isWorkspaceSelected } from './workspaces';
 
 const channels = ['whatsapp', 'instagram'] as const;
 
-/** Menu fixo da Conta: o que é da empresa. O que é da pessoa fica no botão Conta. */
-const ACCOUNT_NAV = [
-  { tab: 'overview', label: 'Negócios' },
-  { tab: 'acessos', label: 'Pessoas e acessos' },
-  { tab: 'plan', label: 'Plano e cobrança' },
-] as const;
+type AccountItem = { tab: string; label: string; icon: IconName };
+
+/** Telas da Conta, todas no botão Conta, em qualquer tela. */
+const ACCOUNT_ITEMS: readonly AccountItem[] = [
+  { tab: 'overview', label: 'Meus negócios', icon: 'overview' },
+  { tab: 'account', label: 'Meus dados', icon: 'user' },
+  { tab: 'acessos', label: 'Pessoas e acessos', icon: 'team' },
+  { tab: 'plan', label: 'Plano e cobrança', icon: 'card' },
+];
 
 type HeaderProps = {
   title: string;
   /** Telas da Conta que esta pessoa tem. */
-  accountNav: readonly { tab: string; label: string }[];
-  /** Tela de trabalho de quem não tem Meus negócios. */
-  entryLabel: string | null;
+  items: readonly AccountItem[];
   userSlug: string | undefined;
   hasWorkspace: boolean;
   canOpenConnections: boolean;
@@ -129,26 +131,13 @@ function DashboardHeader(props: HeaderProps) {
               <span class="pz-brand-mark" aria-hidden="true" />
               <span class="pz-brand-name">pazo</span>
             </a>
-            <h1 id="dashboardPageHeader" class="sr-only">
+            {/* Meus negócios já tem o título na própria tela, ao lado de Novo negócio. */}
+            <h1
+              id="dashboardPageHeader"
+              class={props.activeTab === 'overview' ? 'sr-only' : undefined}
+            >
               {props.title}
             </h1>
-            <nav id="accountBarNav" class="pz-account-nav" aria-label="Menu da conta">
-              {props.entryLabel ? (
-                <a href={accountPath(props.userSlug)}>{props.entryLabel}</a>
-              ) : (
-                props.accountNav.map(({ tab, label }) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    data-nav-tab={tab}
-                    aria-current={props.activeTab === tab ? 'page' : undefined}
-                    onClick={() => props.select(tab)}
-                  >
-                    {label}
-                  </button>
-                ))
-              )}
-            </nav>
           </>
         ) : (
           <h1 id="dashboardPageHeader">{props.title}</h1>
@@ -285,23 +274,26 @@ function DashboardHeader(props: HeaderProps) {
         aria-label="Opções da conta"
         ref={menu}
       >
-        <button
-          type="button"
-          data-nav-tab="account"
-          aria-current={props.activeTab === 'account' ? 'page' : undefined}
-          ref={(el) => {
-            menuItems.current[0] = el;
-          }}
-          onClick={() => props.select('account')}
-        >
-          <PazoIcon name="user" />
-          <span>Meus dados</span>
-        </button>
+        {props.items.map(({ tab, label, icon }, index) => (
+          <button
+            key={tab}
+            type="button"
+            data-nav-tab={tab}
+            aria-current={props.activeTab === tab ? 'page' : undefined}
+            ref={(el) => {
+              menuItems.current[index] = el;
+            }}
+            onClick={() => props.select(tab)}
+          >
+            <PazoIcon name={icon} />
+            <span>{label}</span>
+          </button>
+        ))}
         <button
           type="button"
           data-account-action="logout"
           ref={(el) => {
-            menuItems.current[1] = el;
+            menuItems.current[props.items.length] = el;
           }}
           onClick={() => props.logout(accountTrigger.current)}
         >
@@ -322,16 +314,18 @@ export function mountDashboardHeader() {
     const user = currentUser.value;
     const entry = teamEntry();
     const homeLabel = entry ? TEAM_ENTRY_LABELS[entry] : 'Meus negócios';
-    // No endereço da equipe, pessoas e plano são de quem é dono da conta.
-    const accountNav = isTeamPortal()
-      ? ACCOUNT_NAV.filter(({ tab }) => tab === 'overview')
-      : ACCOUNT_NAV;
+    // No endereço da equipe, pessoas e plano são de quem é dono da conta. Quem só atende ou
+    // acompanha volta, no lugar de Meus negócios, à própria tela de trabalho.
+    const items = !isTeamPortal()
+      ? ACCOUNT_ITEMS
+      : ACCOUNT_ITEMS.filter(({ tab }) => tab === 'overview' || tab === 'account').map((item) =>
+          entry && item.tab === 'overview' ? { ...item, label: homeLabel } : item,
+        );
     mountScreen(
       root,
       <DashboardHeader
         title={page?.title || (entry || !hasWorkspace ? homeLabel : TEAM_ENTRY_LABELS.inicio)}
-        accountNav={accountNav}
-        entryLabel={entry ? homeLabel : null}
+        items={items}
         userSlug={dashboardContext.userSlug || user?.slug}
         hasWorkspace={hasWorkspace}
         canOpenConnections={hasWorkspace && user?.canManageWorkspace === true}
@@ -346,7 +340,10 @@ export function mountDashboardHeader() {
           if (open && open !== 'account') closeVerticalMenu();
         }}
         select={(tab) => {
-          void selectNavigationTab(tab);
+          // Fora de um negócio, quem não tem Meus negócios volta pelo endereço da conta.
+          if (tab === 'overview' && entry && !hasWorkspace)
+            location.assign(accountPath(dashboardContext.userSlug || user?.slug));
+          else void selectNavigationTab(tab);
         }}
         logout={(opener) => {
           closeHeaderMenus();

@@ -229,7 +229,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
   }
 });
 
-test('A Conta não tem menu lateral: o menu do topo é o mesmo em todas as telas dela', async () => {
+test('A Conta não tem menu lateral: o botão Conta leva às telas dela', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     const doc = window.document;
@@ -272,11 +272,10 @@ test('A Conta não tem menu lateral: o menu do topo é o mesmo em todas as telas
     assert.equal(doc.getElementById('verticalMenuContainer'), null);
     const labels = (id: string) =>
       [...doc.querySelectorAll(`#${id} [data-nav-tab]`)].map((item) => item.textContent);
-    const accountNav = ['Negócios', 'Pessoas e acessos', 'Plano e cobrança'];
+    const items = ['Meus negócios', 'Meus dados', 'Pessoas e acessos', 'Plano e cobrança'];
     const current = () =>
-      doc.querySelector('#accountBarNav [aria-current="page"]')?.getAttribute('data-nav-tab');
-    assert.deepEqual(labels('accountQuickMenu'), ['Meus dados'], 'só o que é da pessoa');
-    assert.deepEqual(labels('accountBarNav'), accountNav);
+      doc.querySelector('#accountQuickMenu [aria-current="page"]')?.getAttribute('data-nav-tab');
+    assert.deepEqual(labels('accountQuickMenu'), items);
     assert.equal(current(), 'overview');
     assert.equal(doc.getElementById('connectionStatusTrigger')!.hidden, true);
 
@@ -306,8 +305,8 @@ test('A Conta não tem menu lateral: o menu do topo é o mesmo em todas as telas
     doc.querySelector<HTMLButtonElement>('#accountQuickMenu [data-nav-tab="account"]')!.click();
     assert.equal(doc.body.dataset.view, 'account');
     assert.equal(doc.title, 'Meus dados | Pazo');
-    assert.deepEqual(labels('accountBarNav'), accountNav, 'o menu não muda de uma tela para outra');
-    assert.equal(current(), undefined, 'Meus dados fica no botão Conta');
+    assert.deepEqual(labels('accountQuickMenu'), items, 'o menu não muda de uma tela para outra');
+    assert.equal(current(), 'account');
     assert.equal(window.location.pathname, '/u_test/conta');
     await panelModule(window, 'core/session').init();
     assert.equal(doc.body.dataset.view, 'account');
@@ -522,7 +521,7 @@ test('O menu Conta abre abaixo do botão e deixa a aparência em Meus dados', as
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
     assert.deepEqual(
       [...menu.querySelectorAll('button')].map((item: Element) => item.textContent),
-      ['Meus dados', 'Sair'],
+      ['Meus negócios', 'Meus dados', 'Pessoas e acessos', 'Plano e cobrança', 'Sair'],
     );
     window.localStorage.setItem('pazo_theme', 'light');
     const theme = panelModule(window, 'core/theme');

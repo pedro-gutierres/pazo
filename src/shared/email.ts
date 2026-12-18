@@ -306,7 +306,7 @@ export async function sendSubscriptionConfirmedEmail(
     </div>
 
     <p style="margin: 0; font-size: 12px; color: #888; text-align: center;">
-      Você pode gerenciar sua assinatura, ver faturas ou alterar seu plano a qualquer momento no menu <strong>Plano e cobrança</strong>, no alto da tela de Meus negócios.
+      Você pode gerenciar sua assinatura, ver faturas ou alterar seu plano a qualquer momento no menu <strong>Plano e cobrança</strong>, no botão Conta, no alto da tela.
     </p>
   `;
 

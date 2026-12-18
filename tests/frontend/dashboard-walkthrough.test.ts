@@ -36,7 +36,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     ]) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('#accountQuickMenu [data-nav-tab]').length, 1);
+    assert.equal(window.document.querySelectorAll('#accountQuickMenu [data-nav-tab]').length, 4);
   } finally {
     await window.happyDOM.close();
   }
