@@ -600,7 +600,7 @@ Contratos existentes:
 | Contrato | Rotas |
 |---|---|
 | `src/account/auth-contract.ts` | Login, cadastro, verificação de e-mail, recuperação e redefinição de senha. Login, recuperação e redefinição verificam as tentativas por IP antes da leitura. Toda senha ou código só é conferido depois de reservar a tentativa (`consumeRateLimit` ou o contador do próprio código), para pedidos simultâneos não furarem o limite; quem acerta devolve a reserva (`releaseRateLimit`). |
-| `src/account/profile-contract.ts` | Dados cadastrais do negócio, e-mail e senha da conta. |
+| `src/account/profile-contract.ts` | Dados cadastrais do negócio, nome, e-mail e senha da conta. Trocar o e-mail pede a senha atual e um código enviado ao endereço novo (`src/account/account-credentials.ts`); o código fica em `registration_verifications`, amarrado à conta que o pediu, e não serve ao cadastro. |
 | `src/account/business-profile-contract.ts` (`businessConfigPatchBody`) | Configurações do negócio, com `v.strictObject`. Limites de texto, opções e horários ficam em `validateBusinessPatch`. |
 | `src/channels/core/channel-config-contract.ts` | Vínculo de regra e opções do canal em Atendimento, com `v.strictObject`. |
 | `src/channels/core/conversation-contract.ts` | Abertura de contato no WhatsApp, situação do cliente, pausa da IA e envio de texto (64 KiB). A mídia do Instagram segue por `multipart/form-data`. |

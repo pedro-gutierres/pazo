@@ -184,6 +184,10 @@ export const lineIcons = {
       },
     },
   ],
+  monitor: [
+    { tag: 'rect', attrs: { x: '3.5', y: '4.5', width: '17', height: '11.5', rx: '2' } },
+    { tag: 'path', attrs: { d: 'M12 16v3.5M8.5 19.5h7' } },
+  ],
   logout: [
     { tag: 'path', attrs: { d: 'M14.5 4.5h3a2 2 0 012 2v11a2 2 0 01-2 2h-3' } },
     { tag: 'path', attrs: { d: 'M10 8l-4 4 4 4M6 12h9.5' } },

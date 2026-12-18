@@ -14,6 +14,8 @@ test('Perfil indica o campo com tipo inválido e preserva os dados da conta', as
   for (const [method, route, body, field] of [
     ['PATCH', businessProfile, { name: 'Nome novo', legal_name: 123 }, 'legal_name'],
     ['PATCH', accountEmail, { email: { address: 'nova@pazo.example' } }, 'email'],
+    ['PATCH', accountEmail, { email: 'nova@pazo.example', code: 123456 }, 'code'],
+    ['POST', `${accountEmail}/code`, { currentPassword: 123 }, 'currentPassword'],
     [
       'POST',
       accountPassword,
@@ -59,6 +61,7 @@ test('Perfil recusa corpos acima de 32 KiB antes de escrever no banco', async (t
   for (const [method, route] of [
     ['PATCH', businessProfile],
     ['PATCH', accountEmail],
+    ['POST', `${accountEmail}/code`],
     ['POST', accountPassword],
   ]) {
     const response = await owner.call(method, route, oversized);

@@ -11,7 +11,6 @@ import { revealAccountEntry } from './navigation';
 import { connectionCheckFailed } from './header-state';
 import { isWorkspaceSelected, loadSidebarWorkspaces } from './workspaces';
 import { showToast } from './feedback';
-import { initTheme } from './theme';
 import { openRequestedScreen } from './router';
 import { startServerClockSync } from './clock';
 import { startPolling, stopPolling } from './polling';
@@ -60,8 +59,6 @@ export async function loadCurrentUser() {
 }
 
 export async function init() {
-  initTheme();
-
   const ok = await loadCurrentUser();
   if (!ok) return;
   startServerClockSync();
@@ -91,30 +88,37 @@ export async function init() {
 }
 
 // 7. LOGOUT
-export async function handleLogout(opener?: HTMLElement | null) {
-  await runConfirmedAction(
-    {
-      title: 'Sair da conta?',
-      action: 'Sair da conta',
-      opener,
-    },
-    async () => {
-      try {
-        await callApi(authRoutes.logout);
-        stopPolling();
-        clearAllPendingEdits();
-        clearWorkspaceMemory();
-        const accountSlug = dashboardContext?.userSlug;
-        if (accountSlug) {
-          try {
-            sessionStorage.removeItem('pazo_support_open:' + accountSlug);
-            sessionStorage.removeItem('pazo_support_selection:' + accountSlug);
-          } catch {}
-        }
-        window.location.href = '/login';
-      } catch {
-        showToast('Não foi possível sair da conta. Tente novamente.', 'rose');
+async function leave(
+  route: typeof authRoutes.logout | typeof authRoutes.logoutAll,
+  confirmation: Parameters<typeof runConfirmedAction>[0],
+) {
+  await runConfirmedAction(confirmation, async () => {
+    try {
+      await callApi(route);
+      stopPolling();
+      clearAllPendingEdits();
+      clearWorkspaceMemory();
+      const accountSlug = dashboardContext?.userSlug;
+      if (accountSlug) {
+        try {
+          sessionStorage.removeItem('pazo_support_open:' + accountSlug);
+          sessionStorage.removeItem('pazo_support_selection:' + accountSlug);
+        } catch {}
       }
-    },
-  );
+      window.location.href = '/login';
+    } catch {
+      showToast('Não foi possível sair da conta. Tente novamente.', 'rose');
+    }
+  });
 }
+
+export const handleLogout = (opener?: HTMLElement | null) =>
+  leave(authRoutes.logout, { title: 'Sair da conta?', action: 'Sair da conta', opener });
+
+export const handleLogoutEverywhere = (opener?: HTMLElement | null) =>
+  leave(authRoutes.logoutAll, {
+    title: 'Sair de todos os aparelhos?',
+    message: 'Você vai precisar entrar de novo em cada um, inclusive neste.',
+    action: 'Sair de todos',
+    opener,
+  });

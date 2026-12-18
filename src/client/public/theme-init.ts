@@ -1,67 +1,23 @@
-(() => {
-  const contextEl = document.getElementById('pazo-context');
-  if (contextEl) {
-    try {
-      if (!localStorage.getItem('pazo_theme')) localStorage.setItem('pazo_theme', 'light');
-      document.documentElement.classList.toggle(
-        'dark',
-        localStorage.getItem('pazo_theme') !== 'light',
-      );
-      if (sessionStorage.getItem('pazo_entry_reveal') === '1') {
-        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          document.documentElement.classList.add('pz-entry-pending');
-        }
-        window.setTimeout(() => {
-          document.documentElement.classList.remove('pz-entry-pending', 'pz-entry-revealing');
-          sessionStorage.removeItem('pazo_entry_reveal');
-        }, 12000);
-      }
-    } catch {
-      /* Storage may be unavailable in restricted contexts. */
-    }
-    return;
-  }
+import { onSystemAppearanceChange, paintAppearance, readAppearance } from '../core/appearance';
 
+// Roda antes da primeira pintura. O painel usa a escolha feita no menu Conta (e a acompanha em
+// `core/theme.ts`); as páginas públicas seguem sempre o aparelho da pessoa.
+if (document.getElementById('pazo-context')) {
+  paintAppearance(readAppearance());
   try {
-    document.documentElement.classList.toggle(
-      'dark',
-      localStorage.getItem('pazo_theme') === 'dark',
-    );
+    if (sessionStorage.getItem('pazo_entry_reveal') === '1') {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('pz-entry-pending');
+      }
+      window.setTimeout(() => {
+        document.documentElement.classList.remove('pz-entry-pending', 'pz-entry-revealing');
+        sessionStorage.removeItem('pazo_entry_reveal');
+      }, 12000);
+    }
   } catch {
     /* Storage may be unavailable in restricted contexts. */
   }
-
-  function syncPublicThemeToggle() {
-    const isDark = document.documentElement.classList.contains('dark');
-    const button = document.getElementById('publicThemeToggle');
-    if (!button) return;
-    button.setAttribute('aria-pressed', String(isDark));
-    button.setAttribute('aria-label', isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro');
-    button.title = isDark ? 'Tema claro' : 'Tema escuro';
-  }
-
-  function togglePublicTheme() {
-    const isDark = document.documentElement.classList.toggle('dark');
-    try {
-      localStorage.setItem('pazo_theme', isDark ? 'dark' : 'light');
-    } catch {
-      /* Ignore storage failure. */
-    }
-    syncPublicThemeToggle();
-  }
-
-  function bindPublicThemeToggle() {
-    syncPublicThemeToggle();
-    const button = document.getElementById('publicThemeToggle');
-    if (button && !button.dataset.themeBound) {
-      button.dataset.themeBound = '1';
-      button.addEventListener('click', togglePublicTheme);
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindPublicThemeToggle);
-  } else {
-    bindPublicThemeToggle();
-  }
-})();
+} else {
+  paintAppearance('system');
+  onSystemAppearanceChange(() => paintAppearance('system'));
+}

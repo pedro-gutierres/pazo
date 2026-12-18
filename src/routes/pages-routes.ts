@@ -22,6 +22,7 @@ import {
 import { authorizeWorkspace } from '../app/workspace/workspace-session';
 import { AppError } from '../shared/errors';
 import { SECURITY_HEADERS, htmlResponse } from '../shared/http';
+import { noticePage } from '../shared/notice-page';
 import type { Env } from '../shared/types';
 import { ADMIN_HTML } from '../views/admin';
 import { inboxHtml } from '../views/inbox';
@@ -34,10 +35,7 @@ import { teamInviteHtml, teamLoginHtml } from '../views/team-auth';
 
 function toPageResponse(action: PageAction, isSecure: boolean): Response {
   if (action.kind === 'not_found') {
-    return htmlResponse(
-      '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
-      404,
-    );
+    return htmlResponse(noticePage({ title: 'Página não encontrada' }), 404);
   }
   if (action.kind === 'html') return htmlResponse(action.html, action.status);
   if (action.clearCookie) {
@@ -96,7 +94,11 @@ export async function handleMainOnlyPageRoutes(
         if (error.status === 401) return Response.redirect(`${url.origin}/login`, 302);
         if (error.status === 403) {
           return htmlResponse(
-            `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center"><div><h2>Acesso restrito ao Super Admin</h2><p style="color:#94a3b8">Sua conta não possui permissão administrativa global.</p><a href="/home" style="color:#34d399">Voltar ao Painel</a></div></body></html>`,
+            noticePage({
+              title: 'Acesso restrito ao Super Admin',
+              text: 'Sua conta não tem permissão para abrir esta página.',
+              link: { href: '/home', label: 'Voltar ao painel' },
+            }),
             403,
           );
         }
@@ -137,10 +139,7 @@ export async function handlePageRoutes(
   const inviteMatch = url.pathname.match(/^\/convite\/([^/]+)\/?$/);
   if (inviteMatch?.[1]) {
     if (portal.kind !== 'team') {
-      return htmlResponse(
-        '<!DOCTYPE html><html lang="pt-BR"><body><h2>Link de convite inválido</h2></body></html>',
-        404,
-      );
+      return htmlResponse(noticePage({ title: 'Link de convite inválido' }), 404);
     }
     return htmlResponse(teamInviteHtml(portal.team, decodeURIComponent(inviteMatch[1])));
   }

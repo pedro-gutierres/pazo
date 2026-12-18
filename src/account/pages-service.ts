@@ -9,6 +9,7 @@ import {
   workspacePath,
 } from '../shared/dashboard-navigation';
 import { AppError } from '../shared/errors';
+import { noticePage } from '../shared/notice-page';
 import { isReservedWorkspaceSlug } from '../shared/slug';
 import type {
   AccountTeamRecord,
@@ -385,7 +386,10 @@ export async function resolveOverviewPage(
     return {
       kind: 'html',
       status: 200,
-      html: `<!DOCTYPE html><html lang="pt-BR"><body style="font-family:sans-serif;background:#0b0f17;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:2rem;"><div><h2>Nenhum negócio liberado no momento</h2><p style="color:#94a3b8">Peça ao responsável da equipe para liberar acesso a pelo menos um negócio.</p></div></body></html>`,
+      html: noticePage({
+        title: 'Nenhum negócio liberado no momento',
+        text: 'Peça ao responsável da equipe para liberar acesso a pelo menos um negócio.',
+      }),
     };
   }
 
@@ -440,7 +444,10 @@ export async function resolveWorkspacePage(
     return {
       kind: 'html',
       status: err.status,
-      html: `<!DOCTYPE html><html lang="pt-BR"><body><h2>${message}</h2><a href="${fallbackHref}">Voltar ao painel</a></body></html>`,
+      html: noticePage({
+        title: message,
+        link: { href: fallbackHref, label: 'Voltar ao painel' },
+      }),
     };
   }
   const activeWorkspaceSlug = workspace.slug || workspace.id;

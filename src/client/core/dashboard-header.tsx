@@ -1,17 +1,20 @@
 import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IconName } from '../../shared/icons';
 import { accountPath, connectionTab, channelNames } from '../../shared/dashboard-navigation';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
+import { ChevronIcon } from '../components/icons';
+import type { Appearance } from './appearance';
 import { dashboardContext } from './context';
 import { isTeamPortal, selectNavigationTab, teamEntry } from './router';
 import { currentAccess, currentUser, sidebarPage, type ChatChannel } from './state';
 import { closeVerticalMenu } from './navigation';
 import { headerOverlay, connectionCheckFailed, closeHeaderMenus } from './header-state';
 import { handleLogout } from './session';
+import { appearance, setAppearance } from './theme';
 import { isWorkspaceSelected } from './workspaces';
 
 const channels = ['whatsapp', 'instagram'] as const;
@@ -26,6 +29,12 @@ const ACCOUNT_ITEMS: readonly AccountItem[] = [
   { tab: 'plan', label: 'Plano e cobrança', icon: 'card' },
 ];
 
+const APPEARANCES: readonly { value: Appearance; label: string; icon: IconName }[] = [
+  { value: 'system', label: 'Sistema', icon: 'monitor' },
+  { value: 'light', label: 'Claro', icon: 'sun' },
+  { value: 'dark', label: 'Escuro', icon: 'moon' },
+];
+
 type HeaderProps = {
   title: string;
   /** Telas da Conta que esta pessoa tem. */
@@ -36,6 +45,8 @@ type HeaderProps = {
   status: Partial<Record<ChatChannel, { connected: boolean }>> | null;
   statusError: boolean;
   activeTab: string | undefined;
+  appearance: Appearance;
+  setAppearance: (appearance: Appearance) => void;
   overlay: typeof headerOverlay.value;
   close: () => void;
   open: (overlay: HeaderProps['overlay']) => void;
@@ -51,6 +62,7 @@ function DashboardHeader(props: HeaderProps) {
   const notifications = useRef<HTMLElement>(null);
   const connections = useRef<HTMLElement>(null);
   const menuItems = useRef<(HTMLButtonElement | null)[]>([]);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   useLayoutEffect(() => {
     const trigger =
       props.overlay === 'account'
@@ -64,6 +76,7 @@ function DashboardHeader(props: HeaderProps) {
         : props.overlay === 'notifications'
           ? notifications.current
           : connections.current;
+    if (props.overlay !== 'account') setAppearanceOpen(false);
     if (!props.overlay || !trigger || !panel) return;
 
     if (props.overlay === 'account') {
@@ -90,7 +103,9 @@ function DashboardHeader(props: HeaderProps) {
     const moveFocus = (event: KeyboardEvent) => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const items = menuItems.current.filter((item) => item != null);
+      const items = menuItems.current.filter(
+        (item) => item != null && !item.closest('.pz-account-options[inert]'),
+      );
       const index = event.target instanceof HTMLButtonElement ? items.indexOf(event.target) : -1;
       const next =
         event.key === 'Home'
@@ -117,6 +132,8 @@ function DashboardHeader(props: HeaderProps) {
   const notificationOpen = props.overlay === 'notifications';
   const connectionsOpen = props.overlay === 'connections';
   const accountOpen = props.overlay === 'account';
+  const currentAppearance =
+    APPEARANCES.find(({ value }) => value === props.appearance) ?? APPEARANCES[0]!;
   const statusMessage = !props.hasWorkspace
     ? 'Selecione um negócio para ver as conexões.'
     : props.statusError
@@ -291,9 +308,50 @@ function DashboardHeader(props: HeaderProps) {
         ))}
         <button
           type="button"
-          data-account-action="logout"
+          data-account-action="appearance"
+          aria-expanded={appearanceOpen}
+          aria-controls="accountAppearance"
           ref={(el) => {
             menuItems.current[props.items.length] = el;
+          }}
+          onClick={() => setAppearanceOpen(!appearanceOpen)}
+        >
+          <PazoIcon name={currentAppearance.icon} />
+          <span>Aparência</span>
+          <span class="pz-account-value">{currentAppearance.label}</span>
+          <span class="pz-account-chevron" aria-hidden="true">
+            <ChevronIcon />
+          </span>
+        </button>
+        <div
+          id="accountAppearance"
+          class="pz-account-options"
+          data-open={appearanceOpen}
+          inert={!appearanceOpen}
+        >
+          <div>
+            {APPEARANCES.map(({ value, label }, index) => (
+              <button
+                key={value}
+                type="button"
+                data-appearance={value}
+                aria-pressed={props.appearance === value}
+                ref={(el) => {
+                  menuItems.current[props.items.length + 1 + index] = el;
+                }}
+                onClick={() => props.setAppearance(value)}
+              >
+                <span>{label}</span>
+                {props.appearance === value && <PazoIcon name="check" />}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button
+          type="button"
+          data-account-action="logout"
+          ref={(el) => {
+            menuItems.current[props.items.length + 1 + APPEARANCES.length] = el;
           }}
           onClick={() => props.logout(accountTrigger.current)}
         >
@@ -332,6 +390,8 @@ export function mountDashboardHeader() {
         status={hasWorkspace ? currentAccess.value?.channels || null : null}
         statusError={connectionCheckFailed.value}
         activeTab={page?.tab}
+        appearance={appearance.value}
+        setAppearance={setAppearance}
         overlay={headerOverlay.value}
         close={closeHeaderMenus}
         open={(overlay) => {

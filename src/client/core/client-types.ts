@@ -29,6 +29,7 @@ export interface ClientCurrentUser {
   tenantId?: string;
   email?: string;
   name?: string;
+  createdAt?: string;
   role?: string;
   canManageWorkspace?: boolean;
   canManageBilling?: boolean;

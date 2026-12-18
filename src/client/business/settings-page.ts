@@ -11,9 +11,10 @@ import { ApiError } from '../core/fetch';
 import { showToast } from '../core/feedback';
 import { isTeamPortal, selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
+import { parseIsoDate } from '../core/clock';
+import { handleLogoutEverywhere } from '../core/session';
 import { loadReceipts } from './business-receipts';
 import { currentUser } from '../core/state';
-import { setTheme, themeDark } from '../core/theme';
 import '../channels/whatsapp-connect';
 import '../channels/instagram-connect';
 import { reportError } from '../core/report';
@@ -51,7 +52,6 @@ const explain = (error: unknown, offline: string) =>
   error instanceof ApiError ? error : new Error(offline);
 
 const accountActions: AccountActions = {
-  setDark: setTheme,
   async saveName(name) {
     const saved = await callApi(profileRoutes.updateName, {
       body: { name },
@@ -62,12 +62,21 @@ const accountActions: AccountActions = {
     if (currentUser.value) currentUser.value = { ...currentUser.value, name: saved.name };
     showToast('Nome atualizado.', 'emerald');
   },
-  async saveEmail(email) {
-    const saved = await callApi(profileRoutes.updateEmail, {
-      body: { email },
-      fallbackError: 'Erro ao atualizar e-mail.',
+  async sendEmailCode(email, currentPassword) {
+    await callApi(profileRoutes.requestEmailCode, {
+      body: { email, currentPassword },
+      fallbackError: 'Não foi possível enviar o código.',
     }).catch((error: unknown) => {
-      throw explain(error, 'Erro de conexão ao atualizar e-mail.');
+      throw explain(error, 'Sem conexão. Tente enviar de novo.');
+    });
+    showToast('Código enviado.', 'emerald');
+  },
+  async confirmEmail(email, code) {
+    const saved = await callApi(profileRoutes.updateEmail, {
+      body: { email, code },
+      fallbackError: 'Não foi possível trocar o e-mail.',
+    }).catch((error: unknown) => {
+      throw explain(error, 'Sem conexão. Tente confirmar de novo.');
     });
     if (currentUser.value) currentUser.value = { ...currentUser.value, email: saved.email };
     showToast('E-mail atualizado.', 'emerald');
@@ -81,7 +90,16 @@ const accountActions: AccountActions = {
     });
     showToast('Senha atualizada.', 'emerald');
   },
+  logoutEverywhere: (opener) => void handleLogoutEverywhere(opener),
 };
+
+/** "dezembro de 2026" */
+const monthOf = (date: string | undefined) =>
+  parseIsoDate(date)?.toLocaleDateString('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'America/Sao_Paulo',
+  }) ?? '';
 
 const account = dashboardMounts.accountSettingsRoot;
 function drawAccount() {
@@ -90,9 +108,9 @@ function drawAccount() {
       account,
       h(AccountScreen, {
         name: currentUser.value?.name ?? '',
-        dark: themeDark.value,
         email: currentUser.value?.email ?? '',
-        canEditEmail: !isTeamPortal(),
+        since: monthOf(currentUser.value?.createdAt),
+        ownAccount: !isTeamPortal(),
         actions: accountActions,
       }),
     );

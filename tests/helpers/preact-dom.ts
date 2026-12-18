@@ -13,6 +13,9 @@ export function preactDom() {
     'Node',
     'Element',
     'HTMLElement',
+    'HTMLInputElement',
+    'HTMLSelectElement',
+    'HTMLTextAreaElement',
     'Event',
     'SVGElement',
   ] as const;
@@ -22,6 +25,9 @@ export function preactDom() {
   scope.Node = window.Node;
   scope.Element = window.Element;
   scope.HTMLElement = window.HTMLElement;
+  scope.HTMLInputElement = window.HTMLInputElement;
+  scope.HTMLSelectElement = window.HTMLSelectElement;
+  scope.HTMLTextAreaElement = window.HTMLTextAreaElement;
   scope.SVGElement = window.SVGElement;
   scope.Event = window.Event;
   const container = window.document.createElement('div');

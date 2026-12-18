@@ -58,6 +58,8 @@ export interface SessionResponse {
     email: string;
     role: string;
     accountKind: string;
+    /** Quando a conta foi criada. */
+    createdAt: string;
     isSuperAdmin: boolean;
     workspaceRole: WorkspaceRole | null;
     canManageWorkspace: boolean;

@@ -4,6 +4,7 @@ import { dom, workspaceAccess } from '../helpers/panel-dom';
 import { assetPath } from '../../src/views/assets';
 import { INBOX_HTML, inboxHtml } from '../../src/views/inbox';
 import { loadScripts, panelModule } from '../helpers/panel-scripts';
+import { fakeSystemAppearance } from '../helpers/system-appearance';
 import { isVisible } from '../helpers/visibility';
 
 test('Client sidebar separates operation and account controls without an administrative entry', async () => {
@@ -504,9 +505,10 @@ test('Atualização automática remove os dados da aba quando o portal revoga ac
   }
 });
 
-test('O menu Conta abre abaixo do botão e deixa a aparência em Meus dados', async () => {
+test('O menu Conta abre abaixo do botão e troca a aparência na própria lista', async () => {
   const window = await dom(INBOX_HTML, []);
   try {
+    const system = fakeSystemAppearance(window, false);
     loadScripts(window, ['inbox/core']);
     const menu = window.document.getElementById('accountQuickMenu') as any,
       trigger = window.document.getElementById('accountMenuTrigger') as any;
@@ -521,15 +523,62 @@ test('O menu Conta abre abaixo do botão e deixa a aparência em Meus dados', as
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
     assert.deepEqual(
       [...menu.querySelectorAll('button')].map((item: Element) => item.textContent),
-      ['Meus negócios', 'Meus dados', 'Pessoas e acessos', 'Plano e cobrança', 'Sair'],
+      [
+        'Meus negócios',
+        'Meus dados',
+        'Pessoas e acessos',
+        'Plano e cobrança',
+        'AparênciaSistema',
+        'Sistema',
+        'Claro',
+        'Escuro',
+        'Sair',
+      ],
     );
-    window.localStorage.setItem('pazo_theme', 'light');
-    const theme = panelModule(window, 'core/theme');
-    theme.initTheme();
-    assert.equal(theme.themeDark.value, false);
-    theme.setTheme(true);
-    assert.equal(window.localStorage.getItem('pazo_theme'), 'dark');
-    assert.ok(window.document.documentElement.classList.contains('dark'));
+    const button = (selector: string) => menu.querySelector(selector) as any;
+    const toggle = button('[data-account-action="appearance"]');
+    const options = window.document.getElementById('accountAppearance')!;
+    const isDark = () => window.document.documentElement.classList.contains('dark');
+    const pressed = () => button('[data-appearance][aria-pressed="true"]').dataset.appearance;
+    const press = (key: string) =>
+      window.document.activeElement!.dispatchEvent(
+        new window.KeyboardEvent('keydown', { key, bubbles: true }),
+      );
+    assert.equal(pressed(), 'system', 'sem escolha, vale o aparelho');
+    assert.equal(isDark(), false);
+    system.change(true);
+    assert.equal(isDark(), true, 'acompanha o aparelho com o painel aberto');
+
+    toggle.focus();
+    press('ArrowDown');
+    assert.equal(window.document.activeElement!.textContent, 'Sair', 'recolhida, é pulada');
+    toggle.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(options.hasAttribute('inert'), false);
+    toggle.focus();
+    press('ArrowDown');
+    assert.equal(window.document.activeElement!.textContent, 'Sistema');
+
+    button('[data-appearance="light"]').click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(menu.dataset.open, 'true', 'escolher não fecha o menu');
+    assert.equal(pressed(), 'light');
+    assert.equal(isDark(), false);
+    assert.equal(window.localStorage.getItem('pazo_appearance'), 'light');
+    system.change(false);
+    system.change(true);
+    assert.equal(isDark(), false, 'a escolha vale mais que o aparelho');
+    loadScripts(window, ['theme-init']);
+    assert.equal(isDark(), false, 'a escolha continua ao recarregar');
+
+    button('[data-appearance="system"]').click();
+    assert.equal(isDark(), true);
+    assert.equal(window.localStorage.getItem('pazo_appearance'), null);
+
+    trigger.click();
+    await window.happyDOM.whenAsyncComplete();
+    assert.equal(options.hasAttribute('inert'), true, 'fechar o menu recolhe a lista');
   } finally {
     await window.happyDOM.close();
   }

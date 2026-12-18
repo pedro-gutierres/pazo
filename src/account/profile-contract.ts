@@ -16,7 +16,14 @@ export const businessProfileBody = v.object({
 
 export const accountNameBody = v.object({ name: optionalText });
 
-export const accountEmailBody = v.object({ email: optionalText });
+export const accountEmailCodeBody = v.object({
+  email: optionalText,
+  currentPassword: optionalText,
+});
+export type AccountEmailCodeInput = v.InferOutput<typeof accountEmailCodeBody>;
+
+export const accountEmailBody = v.object({ email: optionalText, code: optionalText });
+export type AccountEmailInput = v.InferOutput<typeof accountEmailBody>;
 
 export const accountPasswordBody = v.object({
   currentPassword: optionalText,
@@ -59,6 +66,13 @@ export const profileRoutes = {
     path: '/api/account/name',
     body: accountNameBody,
     response: responseOf<{ success: true; name: string }>(),
+  }),
+  /** Confere a senha e manda o código ao e-mail novo. */
+  requestEmailCode: defineRoute({
+    method: 'POST',
+    path: '/api/account/email/code',
+    body: accountEmailCodeBody,
+    response: responseOf<{ success: true; email: string }>(),
   }),
   updateEmail: defineRoute({
     method: 'PATCH',

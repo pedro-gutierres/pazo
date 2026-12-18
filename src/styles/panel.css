@@ -1200,14 +1200,67 @@ html.pz-entry-revealing body.pz-dashboard {
   color: var(--pz-muted);
   flex-shrink: 0;
 }
-.pz-account-menu button:last-child {
+.pz-account-menu > button:last-child {
   border-top: 1px solid var(--pz-line);
   border-radius: 0 0 8px 8px;
   margin-top: 4px;
   padding-top: 11px;
 }
+/* Aparência abre dentro da própria lista, alinhada ao texto dos outros itens. */
+.pz-account-value {
+  margin-left: auto;
+  color: var(--pz-muted);
+  font-weight: 400;
+}
+.pz-account-chevron {
+  display: flex;
+  transition: transform 150ms ease-out;
+}
+.pz-account-menu .pz-account-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+[aria-expanded='true'] > .pz-account-chevron {
+  transform: rotate(180deg);
+}
+.pz-account-options {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 150ms ease-out,
+    visibility 0s linear 150ms;
+}
+.pz-account-options[data-open='true'] {
+  grid-template-rows: 1fr;
+  visibility: inherit;
+  transition-delay: 0s;
+}
+.pz-account-options > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.pz-account-menu .pz-account-options button {
+  justify-content: space-between;
+  padding: 8px 11px 8px 38px;
+  color: var(--pz-muted);
+}
+.pz-account-menu .pz-account-options button[aria-pressed='true'] {
+  color: var(--pz-ink);
+}
+.pz-account-menu .pz-account-options button svg {
+  width: 15px;
+  height: 15px;
+  color: var(--pz-ink);
+}
+/* Ao fechar o menu, a lista só recolhe depois que ele some. */
+.pz-account-menu[data-open='false'] .pz-account-options {
+  transition: grid-template-rows 0s linear 150ms;
+}
 @media(prefers-reduced-motion:reduce) {
-  .pz-account-menu {
+  .pz-account-menu,
+  .pz-account-options,
+  .pz-account-chevron {
     transition: none;
   }
 }
@@ -2011,7 +2064,7 @@ button.pz-ws-button:hover,
   flex-shrink: 0;
   color: var(--pz-muted);
 }
-.pz-account-menu button:last-child {
+.pz-account-menu > button:last-child {
   border-top-color: var(--pz-line);
 }
 .pz-connection-row {

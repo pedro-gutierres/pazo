@@ -13,156 +13,159 @@ const settle = (gesture: () => unknown) =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-test('Conta preserva o e-mail em edição após erro, permite tentar novamente e respeita o portal de equipe', async () => {
-  const { container, document, window, cleanup } = preactDom();
-  try {
-    const saved: string[] = [];
-    let fail = true;
-    let email = 'ana@example.com';
-    const actions: AccountActions = {
-      async saveEmail(next) {
-        saved.push(next);
-        if (fail) throw new Error('Este e-mail já está em uso.');
-        email = next;
-        draw();
-      },
-      async savePassword() {},
-      async saveName() {},
-      setDark() {},
+function accountScreen(overrides: Partial<AccountActions> = {}) {
+  const dom = preactDom();
+  const calls: unknown[][] = [];
+  const record =
+    (name: string) =>
+    async (...args: unknown[]) => {
+      calls.push([name, ...args]);
     };
-    const draw = (canEditEmail = true) =>
-      render(
-        h(AccountScreen, { name: 'Ana', dark: false, email, canEditEmail, actions }),
-        container,
-      );
-    draw();
-    const button = document.getElementById('accountEmailEdit')!;
-    const field = document.getElementById('accountEmail') as unknown as HTMLInputElement;
-    await settle(() => button.click());
-    assert.equal(document.activeElement?.id, 'accountEmail');
-    field.value = 'outra@example.com';
-    await settle(() =>
-      field.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event),
-    );
-    await settle(() => button.click());
-    assert.deepEqual(saved, ['outra@example.com']);
-    assert.match(container.textContent!, /Este e-mail já está em uso/);
-    assert.equal(field.disabled, false);
-    assert.equal(field.value, 'outra@example.com');
-    fail = false;
-    await settle(() => button.click());
-    assert.equal(button.textContent, 'Editar');
-    assert.equal(field.disabled, true);
-    assert.equal(field.value, 'outra@example.com');
-    draw(false);
-    assert.equal(button.hidden, true);
-  } finally {
-    cleanup();
-  }
-});
-
-test('Conta mantém a troca de senha aberta quando a confirmação diverge e apaga os campos após salvar', async () => {
-  const { container, document, window, cleanup } = preactDom();
-  try {
-    const saved: string[][] = [];
-    const actions: AccountActions = {
-      async saveEmail() {},
-      async saveName() {},
-      setDark() {},
-      async savePassword(current, next) {
-        saved.push([current, next]);
-      },
-    };
+  const actions: AccountActions = {
+    saveName: record('name'),
+    sendEmailCode: record('code'),
+    confirmEmail: record('email'),
+    savePassword: record('password'),
+    logoutEverywhere: () => void calls.push(['logout']),
+    ...overrides,
+  };
+  const draw = (ownAccount = true, name = 'Ana') =>
     render(
       h(AccountScreen, {
-        name: 'Ana',
-        dark: false,
+        name,
         email: 'ana@example.com',
-        canEditEmail: true,
+        since: 'dezembro de 2026',
+        ownAccount,
         actions,
       }),
-      container,
+      dom.container,
     );
-    const toggle = document.getElementById('togglePasswordFields')!;
-    await settle(() => toggle.click());
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-    assert.equal(document.activeElement?.id, 'spCurrentPassword');
-    const field = (id: string) => document.getElementById(id) as unknown as HTMLInputElement;
-    field('spCurrentPassword').value = 'anterior-123';
-    field('spNewPassword').value = 'proxima-123';
-    field('spConfirmPassword').value = 'outra-123';
-    const submit = () =>
-      document
-        .getElementById('ownPasswordForm')!
-        .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    await settle(submit);
-    assert.equal(saved.length, 0);
-    assert.equal(document.activeElement?.id, 'spConfirmPassword');
-    assert.equal(field('spConfirmPassword').getAttribute('aria-invalid'), 'true');
-    field('spConfirmPassword').value = 'proxima-123';
-    await settle(() =>
-      field('spConfirmPassword').dispatchEvent(
-        new window.Event('input', { bubbles: true }) as unknown as Event,
-      ),
-    );
-    await settle(submit);
-    assert.deepEqual(saved, [['anterior-123', 'proxima-123']]);
-    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-    assert.equal(field('spCurrentPassword').value, '');
-    assert.equal(field('spNewPassword').value, '');
-    assert.equal(field('spConfirmPassword').value, '');
-  } finally {
-    cleanup();
-  }
-});
-
-test('Meus dados salva o nome, recusa nome curto e troca a aparência', async () => {
-  const { container, document, window, cleanup } = preactDom();
-  try {
-    const saved: unknown[] = [];
-    const actions: AccountActions = {
-      async saveName(name) {
-        saved.push(name);
-      },
-      setDark: (dark) => saved.push(dark),
-      async saveEmail() {},
-      async savePassword() {},
-    };
-    render(
-      h(AccountScreen, {
-        name: '',
-        dark: false,
-        email: 'ana@example.com',
-        canEditEmail: true,
-        actions,
-      }),
-      container,
-    );
-    const field = document.getElementById('accountName') as unknown as HTMLInputElement;
-    const save = document.getElementById('accountNameSave') as unknown as HTMLButtonElement;
-    assert.equal(save.disabled, true, 'sem mudança, nada a salvar');
-    const type = (value: string) =>
+  draw();
+  const field = (id: string) =>
+    dom.document.getElementById(id) as unknown as HTMLInputElement | null;
+  return {
+    ...dom,
+    calls,
+    draw,
+    field,
+    click: (id: string) => settle(() => field(id)!.click()),
+    type: (id: string, value: string) =>
       settle(() => {
-        field.value = value;
-        field.dispatchEvent(new window.Event('input', { bubbles: true }) as unknown as Event);
-      });
-    const submit = () =>
+        field(id)!.value = value;
+        field(id)!.dispatchEvent(
+          new dom.window.Event('input', { bubbles: true }) as unknown as Event,
+        );
+      }),
+    submit: (id: string) =>
       settle(() =>
-        document
-          .getElementById('accountNameForm')!
-          .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })),
-      );
-    await type('A');
-    await submit();
-    assert.deepEqual(saved, []);
-    assert.match(document.getElementById('accountNameError')!.textContent, /2 a 80 letras/);
-    await type('Ana Souza');
-    await submit();
-    const dark = document.querySelector('#accountAppearance input[value="dark"]')!;
-    await settle(() => dark.dispatchEvent(new window.Event('change', { bubbles: true })));
-    assert.deepEqual(saved, ['Ana Souza', true]);
+        field(id)!.dispatchEvent(
+          new dom.window.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event,
+        ),
+      ),
+  };
+}
+
+test('Meus dados mostra tudo numa lista e abre uma linha por vez', async () => {
+  const screen = accountScreen();
+  try {
+    assert.match(screen.container.textContent!, /No Pazo desde dezembro de 2026/);
+    assert.equal(screen.document.querySelector('input'), null, 'fechada, só mostra os dados');
+    await screen.click('accountNameEdit');
+    assert.equal(screen.document.activeElement?.id, 'accountName');
+    await screen.click('togglePasswordFields');
+    assert.equal(screen.field('accountName'), null);
+    assert.equal(screen.document.activeElement?.id, 'spCurrentPassword');
+    await screen.click('togglePasswordFields');
+    assert.equal(screen.field('ownPasswordForm'), null);
+    await screen.click('accountLogoutEverywhere');
+    assert.deepEqual(screen.calls, [['logout']]);
+    assert.equal(screen.field('accountDelete')!.getAttribute('href'), '/exclusao-de-dados');
+    await settle(() => screen.draw(false));
+    assert.equal(screen.field('accountEmailEdit'), null, 'no endereço da equipe, só mostra');
+    assert.equal(screen.field('accountDelete'), null);
   } finally {
-    cleanup();
+    screen.cleanup();
+  }
+});
+
+test('Meus dados salva o nome e recusa nome curto', async () => {
+  const screen = accountScreen();
+  try {
+    await screen.click('accountNameEdit');
+    await screen.type('accountName', 'A');
+    await screen.submit('accountNameForm');
+    assert.deepEqual(screen.calls, []);
+    assert.match(screen.container.textContent!, /2 a 80 letras/);
+    await screen.type('accountName', 'Ana Souza');
+    await screen.submit('accountNameForm');
+    assert.deepEqual(screen.calls, [['name', 'Ana Souza']]);
+    assert.equal(screen.field('accountNameForm'), null);
+  } finally {
+    screen.cleanup();
+  }
+});
+
+test('Trocar o e-mail pede senha e código, e a recusa mantém o que foi digitado', async () => {
+  let refuse = true;
+  const screen = accountScreen({
+    async confirmEmail(email, code) {
+      screen.calls.push(['email', email, code]);
+      if (refuse) throw new Error('Código inválido.');
+    },
+  });
+  try {
+    await screen.click('accountEmailEdit');
+    assert.equal(screen.document.activeElement?.id, 'accountEmail');
+    await screen.type('accountEmail', 'nova@example.com');
+    await screen.submit('accountEmailForm');
+    assert.deepEqual(screen.calls, [], 'sem a senha, nada é enviado');
+    await screen.type('accountEmailPassword', 'senha-123');
+    await screen.submit('accountEmailForm');
+    assert.deepEqual(screen.calls, [['code', 'nova@example.com', 'senha-123']]);
+    assert.match(screen.container.textContent!, /Código enviado para nova@example.com/);
+    assert.equal(screen.document.activeElement?.id, 'accountEmailCode');
+
+    await screen.click('accountEmailBack');
+    assert.equal(screen.field('accountEmail')!.value, 'nova@example.com');
+    await screen.submit('accountEmailForm');
+    await screen.click('accountEmailResend');
+    assert.equal(screen.calls.length, 3);
+
+    await screen.type('accountEmailCode', '123456');
+    await screen.submit('accountEmailCodeForm');
+    assert.match(screen.container.textContent!, /Código inválido/);
+    assert.equal(screen.field('accountEmailCode')!.value, '123456');
+    refuse = false;
+    await screen.submit('accountEmailCodeForm');
+    assert.deepEqual(screen.calls.at(-1), ['email', 'nova@example.com', '123456']);
+    assert.equal(screen.field('accountEmailCodeForm'), null);
+  } finally {
+    screen.cleanup();
+  }
+});
+
+test('Trocar a senha fica aberta quando a confirmação diverge e fecha após salvar', async () => {
+  const screen = accountScreen();
+  try {
+    await screen.click('togglePasswordFields');
+    await screen.type('spCurrentPassword', 'anterior-123');
+    await screen.type('spNewPassword', 'curta');
+    await screen.type('spConfirmPassword', 'curta');
+    await screen.submit('ownPasswordForm');
+    assert.match(screen.container.textContent!, /pelo menos 8 caracteres/);
+    await screen.type('spNewPassword', 'proxima-123');
+    await screen.type('spConfirmPassword', 'outra-123');
+    await screen.submit('ownPasswordForm');
+    assert.deepEqual(screen.calls, []);
+    assert.equal(screen.document.activeElement?.id, 'spConfirmPassword');
+    assert.equal(screen.field('spConfirmPassword')!.getAttribute('aria-invalid'), 'true');
+    await screen.type('spConfirmPassword', 'proxima-123');
+    await screen.submit('ownPasswordForm');
+    assert.deepEqual(screen.calls, [['password', 'anterior-123', 'proxima-123']]);
+    await screen.click('togglePasswordFields');
+    assert.equal(screen.field('spCurrentPassword')!.value, '');
+  } finally {
+    screen.cleanup();
   }
 });
 

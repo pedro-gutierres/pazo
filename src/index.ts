@@ -4,6 +4,7 @@ import { handleScheduled, runDayBeforeConfirmations } from './app/runtime/schedu
 import { dispatchRequest } from './routes/dispatcher';
 import { htmlResponse, jsonResponse } from './shared/http';
 import { logError, resolveRequestId } from './shared/log';
+import { noticePage } from './shared/notice-page';
 import type { Env, QueueJob } from './shared/types';
 export { runDayBeforeConfirmations };
 
@@ -33,29 +34,11 @@ export default {
       }
 
       return htmlResponse(
-        `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Instabilidade temporária | Pazo</title>
-  <style>
-    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0b0f17; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
-    .card { max-width: 28rem; width: 100%; background: #111827; border: 1px solid #1f2937; border-radius: 0.75rem; padding: 2rem; text-align: center; }
-    h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.75rem; color: #f8fafc; }
-    p { font-size: 0.875rem; color: #94a3b8; line-height: 1.5; margin: 0 0 1.5rem; }
-    .btn { display: inline-block; background: #34d399; color: #022c22; font-weight: 600; text-decoration: none; padding: 0.625rem 1.25rem; border-radius: 0.5rem; font-size: 0.875rem; border: none; cursor: pointer; }
-    .btn:hover { background: #10b981; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h1>Instabilidade temporária</h1>
-    <p>Ocorreu uma falha ao processar a solicitação. Nossa equipe de monitoramento foi notificada. Por favor, tente novamente em alguns instantes.</p>
-    <a class="btn" href="">Recarregar página</a>
-  </div>
-</body>
-</html>`,
+        noticePage({
+          title: 'Instabilidade temporária',
+          text: 'Algo deu errado por aqui. Tente de novo em alguns instantes.',
+          link: { href: '', label: 'Recarregar página' },
+        }),
         500,
       );
     }

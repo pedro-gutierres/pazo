@@ -1,24 +1,20 @@
 import type { Env } from '../shared/types';
 import { AppError } from '../shared/errors';
 import { jsonResponse } from '../shared/http';
-import { createSessionToken, hashPassword, makeSessionCookie, verifyPassword } from '../account';
+import { createSessionToken, hashPassword, makeSessionCookie } from '../account';
 import { authenticateAccount, workspacePermissions } from '../account';
 import { profileRoutes } from '../account';
 import {
   AUTH_RATE_LIMITS,
-  consumeRateLimit,
-  clearRateLimit,
+  confirmEmailChange,
   peekRateLimit,
-  tooManyRequestsError,
+  requestEmailChange,
+  requireCurrentPassword,
+  tooManyPasswordAttempts,
 } from '../account';
 import type { RequestPortalContext } from '../account';
 import { requireBusiness } from '../app/workspace/workspace-session';
-import {
-  updateBusinessProfile,
-  resetUserPassword,
-  updateUserEmailAndBumpSession,
-  updateUserName,
-} from '../account';
+import { updateBusinessProfile, resetUserPassword, updateUserName } from '../account';
 import { serializeWorkspaceSummary, buildWhatsAppConnectionStatus } from './workspace-common';
 import { logError } from '../shared/log';
 import { requireWorkspaceManager } from './route-auth';
@@ -123,44 +119,24 @@ export async function handleProfileRoutes(
     return routeResponse(profileRoutes.updateName, { success: true, name });
   }
 
+  if (matchRoute(profileRoutes.requestEmailCode, request, url)) {
+    const account = await authenticateAccount(request, env, portal);
+    const body = await readRouteBody(profileRoutes.requestEmailCode, request);
+    const sent = await requestEmailChange(env, account, body);
+    return routeResponse(profileRoutes.requestEmailCode, sent);
+  }
+
   if (matchRoute(profileRoutes.updateEmail, request, url)) {
     const account = await authenticateAccount(request, env, portal);
-    if (account.portal.kind === 'team') {
-      return jsonResponse(
-        { error: 'Para trocar o e-mail, entre por pazo.dev ou fale com quem convidou você.' },
-        403,
-      );
-    }
     const body = await readRouteBody(profileRoutes.updateEmail, request);
-    try {
-      const email = (body.email ?? '').trim().toLowerCase();
-      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-        return jsonResponse({ error: 'Informe um e-mail válido.' }, 400);
-      const nextSessionVersion = await updateUserEmailAndBumpSession(
-        env.DB,
-        account.user.id,
-        email,
-      );
-      if (!nextSessionVersion) {
-        return jsonResponse({ error: 'Não foi possível atualizar o e-mail.' }, 500);
-      }
-      const refreshedToken = await createSessionToken(
-        {
-          ...account.session,
-          email,
-          sessionVersion: nextSessionVersion,
-        },
-        env.AUTH_SECRET,
-      );
-      return routeResponse(profileRoutes.updateEmail, { success: true, email }, 200, {
-        'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
-      });
-    } catch (err) {
-      if (err instanceof AppError) throw err;
-      if (String(err).includes('UNIQUE'))
-        return jsonResponse({ error: 'Este e-mail já está cadastrado.' }, 409);
-      return jsonResponse({ error: 'Não foi possível atualizar o e-mail.' }, 500);
-    }
+    const { email, sessionVersion } = await confirmEmailChange(env, account, body);
+    const refreshedToken = await createSessionToken(
+      { ...account.session, email, sessionVersion },
+      env.AUTH_SECRET,
+    );
+    return routeResponse(profileRoutes.updateEmail, { success: true, email }, 200, {
+      'Set-Cookie': makeSessionCookie(refreshedToken, isSecure),
+    });
   }
 
   // 2) ALTERAR PRÓPRIA SENHA (PBKDF2)
@@ -169,17 +145,13 @@ export async function handleProfileRoutes(
     const dbUser = account.user;
 
     try {
-      const userKey = String(dbUser.id);
-      // 429 cedo para quem já está bloqueado; depois a tentativa é reservada de forma
-      // atômica antes de conferir a senha atual, e quem acerta zera a conta.
-      const policy = AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER;
-      const tooManyChanges = (retryAfterSeconds: number) =>
-        tooManyRequestsError(
-          'Muitas tentativas incorretas de senha. Aguarde alguns minutos antes de tentar novamente.',
-          retryAfterSeconds,
-        );
-      const status = await peekRateLimit(env.DB, policy, userKey);
-      if (!status.allowed) throw tooManyChanges(status.retryAfterSeconds);
+      // 429 cedo, antes de ler o corpo de quem já está bloqueado.
+      const status = await peekRateLimit(
+        env.DB,
+        AUTH_RATE_LIMITS.PASSWORD_CHANGE_USER,
+        String(dbUser.id),
+      );
+      if (!status.allowed) throw tooManyPasswordAttempts(status.retryAfterSeconds);
 
       const body = await readRouteBody(profileRoutes.updatePassword, request);
       const currentPassword = body.currentPassword ?? '';
@@ -192,15 +164,7 @@ export async function handleProfileRoutes(
         return jsonResponse({ error: 'A nova senha deve ter entre 8 e 256 caracteres.' }, 400);
       }
 
-      const limit = await consumeRateLimit(env.DB, policy, userKey);
-      if (!limit.allowed) throw tooManyChanges(limit.retryAfterSeconds);
-
-      const validCurrent = await verifyPassword(currentPassword, dbUser.password_hash);
-      if (!validCurrent) {
-        return jsonResponse({ error: 'Senha atual incorreta.' }, 400);
-      }
-
-      await clearRateLimit(env.DB, policy, userKey);
+      await requireCurrentPassword(env, dbUser, currentPassword);
 
       const newHash = await hashPassword(newPassword);
       const nextSessionVersion = await resetUserPassword(env.DB, dbUser.id, newHash);

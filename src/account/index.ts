@@ -1,3 +1,9 @@
+export {
+  confirmEmailChange,
+  requestEmailChange,
+  requireCurrentPassword,
+  tooManyPasswordAttempts,
+} from './account-credentials';
 export { parseTenantConfig, tenantConfig } from './tenant-config';
 export {
   authenticateAccount,
@@ -148,7 +154,6 @@ export {
   getUserByEmail,
   getUserById,
   resetUserPassword,
-  updateUserEmailAndBumpSession,
   updateUserName,
   revokeUserSessions,
   createPasswordReset,

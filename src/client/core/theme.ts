@@ -1,15 +1,18 @@
 import { signal } from '@preact/signals';
+import {
+  type Appearance,
+  onSystemAppearanceChange,
+  paintAppearance,
+  readAppearance,
+  saveAppearance,
+} from './appearance';
 
-export const themeDark = signal(document.documentElement.classList.contains('dark'));
+export const appearance = signal<Appearance>(readAppearance());
 
-export function initTheme() {
-  const dark = localStorage.getItem('pazo_theme') !== 'light';
-  document.documentElement.classList.toggle('dark', dark);
-  themeDark.value = dark;
+export function setAppearance(next: Appearance) {
+  appearance.value = next;
+  saveAppearance(next);
+  paintAppearance(next);
 }
 
-export function setTheme(dark: boolean) {
-  document.documentElement.classList.toggle('dark', dark);
-  localStorage.setItem('pazo_theme', dark ? 'dark' : 'light');
-  themeDark.value = dark;
-}
+onSystemAppearanceChange(() => paintAppearance(appearance.value));

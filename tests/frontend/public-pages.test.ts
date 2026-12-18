@@ -8,6 +8,7 @@ import { LOGIN_HTML } from '../../src/views/login';
 import { LANDING_HTML } from '../../src/views/landing';
 import { ADMIN_HTML } from '../../src/views/admin';
 import { loadScripts } from '../helpers/panel-scripts';
+import { fakeSystemAppearance } from '../helpers/system-appearance';
 import { isVisible } from '../helpers/visibility';
 
 test('Pages no longer publish demo credentials or imply signup starts the trial', () => {
@@ -349,7 +350,7 @@ test('Returning to email requires a new code before setting a password', async (
   }
 });
 
-test('Landing alterna prévia entre WhatsApp e Instagram e sincroniza tema claro e escuro', async () => {
+test('Landing alterna prévia entre WhatsApp e Instagram', async () => {
   const window = await dom(LANDING_HTML, ['public/js/theme-init.js', 'public/js/landing.js']);
   try {
     const doc = window.document;
@@ -362,12 +363,26 @@ test('Landing alterna prévia entre WhatsApp e Instagram e sincroniza tema claro
     assert.equal(stage.getAttribute('data-channel-theme'), 'instagram');
     assert.equal(doc.getElementById('previewPanelWhatsapp')!.hidden, true);
     assert.equal(doc.getElementById('previewPanelInstagram')!.hidden, false);
-
-    assert.equal(doc.documentElement.classList.contains('dark'), false);
-    doc.getElementById('publicThemeToggle')!.click();
-    assert.equal(doc.documentElement.classList.contains('dark'), true);
-    assert.equal(window.localStorage.getItem('pazo_theme'), 'dark');
   } finally {
     await window.happyDOM.close();
+  }
+});
+
+test('Páginas públicas seguem o claro ou escuro do aparelho, sem botão de tema', async () => {
+  for (const html of [LANDING_HTML, LOGIN_HTML]) {
+    const window = await dom(html, []);
+    try {
+      const system = fakeSystemAppearance(window, true);
+      // A escolha do painel não muda as páginas públicas.
+      window.localStorage.setItem('pazo_appearance', 'light');
+      loadScripts(window, ['theme-init']);
+      const root = window.document.documentElement;
+      assert.equal(root.classList.contains('dark'), true);
+      system.change(false);
+      assert.equal(root.classList.contains('dark'), false);
+      assert.doesNotMatch(window.document.body.innerHTML, /tema claro|tema escuro/i);
+    } finally {
+      await window.happyDOM.close();
+    }
   }
 });

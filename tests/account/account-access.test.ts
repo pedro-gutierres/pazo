@@ -131,33 +131,6 @@ test('Clinic profile & own password update (PBKDF2) + business_profile sync', as
   await loginAndGetCookie(env, 'recepcao@alpha.com', 'newpassword123', staffOrigin);
 });
 
-test('Account email update validates identity and preserves tenant isolation', async () => {
-  const db = testDb();
-  await seedWorkspacesAndUsers(db);
-  const env = createTestEnv(db);
-  const admin = await loginAndGetCookie(env, 'admin@alpha.com', 'secret123');
-  const staffOrigin = 'https://alpha.pazo.dev';
-  const staff = await loginAndGetCookie(env, 'recepcao@alpha.com', 'staff123', staffOrigin);
-  const update = (cookie: string, email: string, origin = 'https://pazo.test') =>
-    worker.fetch(
-      new Request(`${origin}/api/account/email`, {
-        method: 'PATCH',
-        headers: { 'X-Requested-With': 'Pazo', cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ email }),
-      }),
-      env,
-    );
-  assert.equal((await update(staff, 'staff-new@example.com', staffOrigin)).status, 403);
-  assert.equal((await update(admin, 'bad-email')).status, 400);
-  assert.equal((await update(admin, 'admin@beta.com')).status, 409);
-  assert.equal((await update(admin, ' New@Example.com ')).status, 200);
-  await loginAndGetCookie(env, 'new@example.com', 'secret123');
-  assert.equal(
-    (await db.prepare("SELECT email FROM users WHERE tenant_id='clinica-b'").first<any>())?.email,
-    'admin@beta.com',
-  );
-});
-
 test('Staff access is restricted and appointments retain their creator', async () => {
   const db = testDb();
   await seedWorkspacesAndUsers(db);

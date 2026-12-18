@@ -4,6 +4,7 @@ import { channelCapabilities } from '../channels';
 import { resolvePortalHost, type RequestPortalContext } from '../account';
 import { AppError } from '../shared/errors';
 import { htmlResponse, jsonResponse, SECURITY_HEADERS } from '../shared/http';
+import { noticePage } from '../shared/notice-page';
 import type { Env } from '../shared/types';
 import { teamNotFoundHtml } from '../views/team-auth';
 import { handleAdminRoutes, handleAuthRoutes, handleRegistrationRoutes } from './account-routes';
@@ -168,6 +169,7 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
       '/api/business/profile',
       '/api/account/name',
       '/api/account/email',
+      '/api/account/email/code',
       '/api/account/password',
     ),
     (c) => handleProfileRoutes(c.request, c.env, c.url, c.isSecure, c.portal),
@@ -256,10 +258,7 @@ function portalNotFoundResponse(url: URL, portalKind: 'main' | 'team'): Response
     return jsonResponse({ error: 'Rota indisponível neste portal.' }, 404);
   }
   if (portalKind === 'team') {
-    return htmlResponse(
-      '<!DOCTYPE html><html lang="pt-BR"><body><h2>Página não encontrada</h2></body></html>',
-      404,
-    );
+    return htmlResponse(noticePage({ title: 'Página não encontrada' }), 404);
   }
   return new Response('not found', { status: 404, headers: SECURITY_HEADERS });
 }

@@ -473,6 +473,7 @@ export async function inspectAuthSession(
       email: dbUser.email,
       role: isSuperAdmin ? 'superadmin' : 'user',
       accountKind: dbUser.account_kind ?? 'owner',
+      createdAt: dbUser.created_at,
       isSuperAdmin,
       workspaceRole: workspace?.workspaceRole ?? null,
       canManageWorkspace: workspace?.canManageWorkspace ?? false,

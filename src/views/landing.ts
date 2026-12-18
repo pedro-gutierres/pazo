@@ -1,6 +1,6 @@
 import { assetPath } from './assets';
 import type { PlanOffer } from '../billing';
-import { PUBLIC_THEME_BUTTON, pub, publicHead } from './public-page';
+import { pub, publicHead } from './public-page';
 import { LEGAL_FOOTER, PAZO_LEGAL_NAME } from './legal';
 import { planCards } from './plan-cards';
 
@@ -48,7 +48,6 @@ export function landingHtml(offers?: Record<string, PlanOffer>) {
       <a class="${navLink}" href="#planos">Planos</a>
       <a class="${navLink}" href="#duvidas">Dúvidas</a>
       <a id="navLoginBtn" href="/login" class="text-sm font-medium text-pz-ink">Entrar</a>
-      ${PUBLIC_THEME_BUTTON}
       <a id="navRegisterBtn" href="/register" class="${pub.action} whitespace-nowrap max-sm:px-3">Criar conta grátis</a>
     </nav>
   </header>

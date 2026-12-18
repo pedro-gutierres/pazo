@@ -137,7 +137,10 @@ export const platformScreens: PlatformScreen[] = [
     tabs: ['account'],
     name: 'Meus dados',
     where: 'botão Conta, no alto da tela > Meus dados',
-    purpose: 'nome, e-mail, senha e aparência (claro ou escuro).',
+    purpose:
+      'nome, e-mail, senha, "Sair de todos os aparelhos" e "Excluir minha conta" (leva às instruções do pedido).',
+    tasks:
+      'para trocar o e-mail, a pessoa informa a senha e digita o código enviado ao e-mail novo; a aparência do painel (Sistema, Claro ou Escuro) fica em botão Conta > Aparência; em Sistema, acompanha o aparelho da pessoa.',
   },
   {
     tabs: ['plan'],

@@ -156,6 +156,8 @@ test('Automatic status refresh handles transport failures without false save err
         status: 200,
       })) as any;
     assert.equal(await panelModule(window, 'onboarding/onboarding-page').loadOnboarding(), true);
+    window.document.getElementById('togglePasswordFields')!.click();
+    await window.happyDOM.whenAsyncComplete();
     const field = window.document.getElementById('spCurrentPassword') as any;
     field.value = 'Alteração ainda não salva';
     window.fetch = (async () => {
