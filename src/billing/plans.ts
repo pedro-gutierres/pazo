@@ -32,7 +32,7 @@ export { effectiveAccountOfferId, offerColumns, tenantOfferFrom, tenantOfferSele
 export const PLANS = {
   free: {
     name: 'Free',
-    workspaces: 1,
+    workspaces: 2,
     responses: 50,
     transcription: 300,
     images: 15,

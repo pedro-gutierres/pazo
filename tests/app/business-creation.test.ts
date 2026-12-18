@@ -17,13 +17,7 @@ function body(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** O plano Free permite um negócio ativo: o da fixture sai da conta para abrir espaço. */
-function freeSlot({ db, owner }: Fixture) {
-  db.sqlite.prepare('UPDATE tenants SET active=0 WHERE id=?').run(owner.id);
-}
-
 async function create(fixture: Fixture, payload: Record<string, unknown>) {
-  freeSlot(fixture);
   const res = await fixture.owner.call('POST', '/api/workspaces', payload);
   const text = await res.clone().text();
   return {
@@ -74,7 +68,7 @@ test('Mesmo requestId devolve o mesmo negócio sem duplicar e corpo trocado conf
   const first = await create(fixture, payload);
   assert.equal(first.res.status, 201, first.text);
 
-  // Repetição idêntica com mesmo requestId devolve o mesmo negócio mesmo sob limite Free=1
+  // Repetição idêntica com mesmo requestId devolve o mesmo negócio mesmo com o limite do Free atingido
   const retry = await fixture.owner.call('POST', '/api/workspaces', payload);
   assert.equal(retry.status, 201);
   const retryJson = (await retry.json()) as { workspace: { id: string; slug: string } };
@@ -93,9 +87,8 @@ test('Mesmo requestId devolve o mesmo negócio sem duplicar e corpo trocado conf
 });
 
 test('Limite Free bloqueia duas criações concorrentes com requestIds distintos', async (t) => {
+  // A conta da fixture já tem um dos dois negócios do Free.
   const fixture = await tenantAccessFixture(t);
-  freeSlot(fixture);
-
   const [r1, r2] = await Promise.all([
     fixture.owner.call('POST', '/api/workspaces', body({ name: 'Salão Um' })),
     fixture.owner.call('POST', '/api/workspaces', body({ name: 'Salão Dois' })),

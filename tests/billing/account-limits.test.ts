@@ -215,14 +215,15 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
     .bind(guestWorkspace.workspace.id)
     .run();
 
+  assert.equal((await create(owner, 'Primeiro negócio')).status, 201);
   const results = await Promise.all([
-    create(owner, 'Primeiro negócio'),
     create(owner, 'Segundo negócio'),
+    create(owner, 'Terceiro negócio'),
   ]);
   assert.deepEqual(results.map((result) => result.status).sort(), [201, 403]);
   const blocked = (await results.find((result) => result.status === 403)!.json()) as any;
   assert.equal(blocked.code, 'WORKSPACE_LIMIT_REACHED');
-  assert.match(blocked.error, /Free.*1 negócio ativo/);
+  assert.match(blocked.error, /Free.*2 negócios ativos/);
 
   const id = await db.prepare("SELECT id FROM users WHERE email='limits@pazo.test'").first('id');
   await db.prepare('UPDATE tenants SET active=0 WHERE owner_user_id=?1').bind(id).run();
@@ -252,5 +253,5 @@ test('O limite conta apenas negócios próprios ativos e protege a última vaga'
     .run();
   const downgraded = await create(owner, 'Negócio após o vencimento');
   assert.equal(downgraded.status, 403);
-  assert.match(((await downgraded.json()) as any).error, /Free.*1 negócio ativo/);
+  assert.match(((await downgraded.json()) as any).error, /Free.*2 negócios ativos/);
 });

@@ -54,7 +54,7 @@ test('Criação pelo nicho: passo a passo, envio único e aviso de limite com o 
         return new window.Response(
           JSON.stringify({
             code: 'WORKSPACE_LIMIT_REACHED',
-            error: 'O plano Free permite até 1 negócio ativo.',
+            error: 'O plano Free permite até 2 negócios ativos.',
           }),
           { status: 403 },
         );
@@ -79,7 +79,7 @@ test('Criação pelo nicho: passo a passo, envio único e aviso de limite com o 
     assert.match(sent[0]!.body.requestId, /^[0-9a-f-]{36}$/i);
     assert.match(
       window.document.getElementById('businessCreationError')!.textContent!,
-      /Free.*1 negócio ativo/,
+      /Free.*2 negócios ativos/,
     );
     const plan = window.document.querySelector('#businessCreationError a')!;
     assert.equal(plan.getAttribute('href'), '/u_test/plano');

@@ -2139,6 +2139,6 @@ CREATE TABLE quote_media (
 -- ============================================================================
 -- INITIAL SEEDS
 -- ============================================================================
-INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('free-v1', 'free', 1, 'Free', 50, 300, 15, NULL, 0, 0, 0, 1, 1);
+INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('free-v1', 'free', 1, 'Free', 50, 300, 15, NULL, 0, 0, 0, 1, 2);
 INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('pro-v1', 'pro', 1, 'Pro', 3000, 3600, 300, NULL, 900, 19700, 197000, 1, 3);
 INSERT INTO plan_offers (id, plan_id, version, name, responses, transcription, images, professionals, voice, monthly, yearly, published, workspaces) VALUES ('ultra-v1', 'ultra', 1, 'Ultra', 10000, 14400, 1000, NULL, 3600, 49700, 497000, 1, 10);
