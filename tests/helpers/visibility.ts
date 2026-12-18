@@ -4,5 +4,5 @@
  */
 export function isVisible(element: { matches(selector: string): boolean } | null): boolean {
   if (!element) throw new Error('Elemento ausente: confira a busca antes de perguntar se aparece.');
-  return !element.matches('[hidden], .hidden, .opacity-0');
+  return !element.matches('[hidden], .hidden, .opacity-0, [data-open="false"]');
 }

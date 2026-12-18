@@ -1832,7 +1832,10 @@ html.pz-entry-revealing body.pz-dashboard {
   cursor: pointer;
   transition: background-color .15s;
 }
-.pz-ws-button:hover,
+.pz-ws-title {
+  cursor: default;
+}
+button.pz-ws-button:hover,
 .pz-ws-button[aria-expanded=true] {
   background: var(--pz-soft);
   color: var(--pz-ink);
@@ -1880,6 +1883,25 @@ html.pz-entry-revealing body.pz-dashboard {
   border-radius: 12px;
   background: var(--pz-panel);
   box-shadow: 0 16px 40px -16px rgb(0 0 0 / .28);
+  transform-origin: top;
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out,
+    visibility 0s linear 150ms;
+}
+.pz-ws-dropdown[data-open='false'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-4px) scale(.97);
+  pointer-events: none;
+}
+.pz-ws-dropdown[data-open='true'] {
+  transition-delay: 0s;
+}
+@media(prefers-reduced-motion:reduce) {
+  .pz-ws-dropdown {
+    transition: none;
+  }
 }
 .pz-ws-list {
   display: flex;
@@ -1917,20 +1939,18 @@ html.pz-entry-revealing body.pz-dashboard {
   height: 16px;
   flex-shrink: 0;
 }
-.pz-ws-create {
+.pz-ws-all {
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px solid var(--pz-line);
 }
-.pz-ws-create .pz-ws-option {
-  justify-content: flex-start;
-  font-weight: 600;
-}
-.pz-ws-empty {
-  margin: 0;
-  padding: 8px 10px;
+.pz-ws-all .pz-ws-option {
   color: var(--pz-muted);
-  font-size: 13px;
+  text-decoration: none;
+}
+.pz-ws-all .pz-ws-option:hover,
+.pz-ws-all .pz-ws-option:focus-visible {
+  color: var(--pz-ink);
 }
 .pz-dashboard-page-header {
   background: var(--pz-panel);
@@ -2148,21 +2168,6 @@ html.pz-entry-revealing body.pz-dashboard {
 .pz-account-bar .pz-brand {
   padding: 0;
 }
-.pz-account-home {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.pz-account-back {
-  color: var(--pz-muted);
-  font-size: 13px;
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.pz-account-back:hover {
-  color: var(--pz-ink);
-}
 .pz-account-bar .pz-header-account {
   grid-column: 3;
 }
@@ -2173,13 +2178,14 @@ html.pz-entry-revealing body.pz-dashboard {
 }
 .pz-account-nav {
   display: flex;
-  justify-self: center;
+  justify-self: start;
   gap: 4px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.pz-account-nav button {
+.pz-account-nav button,
+.pz-account-nav a {
   border: 0;
   border-radius: 8px;
   background: none;
@@ -2187,10 +2193,12 @@ html.pz-entry-revealing body.pz-dashboard {
   padding: 8px 12px;
   font-size: 13px;
   font-weight: 550;
+  text-decoration: none;
   white-space: nowrap;
   transition: background .15s,color .15s;
 }
-.pz-account-nav button:hover {
+.pz-account-nav button:hover,
+.pz-account-nav a:hover {
   color: var(--pz-ink);
   background: var(--pz-soft);
 }
@@ -2207,7 +2215,7 @@ html.pz-entry-revealing body.pz-dashboard {
     position: static;
     padding-right: 12px;
   }
-  .pz-account-bar[data-account-section] {
+  .pz-dashboard-page-header.pz-account-bar {
     height: auto;
     grid-template-rows: var(--pz-dashboard-header-height) auto;
   }

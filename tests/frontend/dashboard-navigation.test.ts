@@ -59,7 +59,6 @@ test('Client sidebar separates operation and account controls without an adminis
 test('Seletor de negócios fecha quando o mouse sai do painel dinâmico', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', 'ws_a'), ['public/js/inbox/core.js']);
   try {
-    // A troca rápida só existe dentro de um negócio, com 2 ou mais negócios na conta.
     panelModule(window, 'core/workspaces').availableWorkspaces.value = [
       { id: 'a', slug: 'ws_a', name: 'Barbearia' },
       { id: 'b', slug: 'ws_b', name: 'Pizzaria' },
@@ -176,7 +175,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
     const sidebar = window.document.getElementById('verticalMenuContainer')!;
     const entries = [
       ...sidebar.querySelectorAll(
-        '.pz-brand, #sidebarBackToBusinesses, .pz-nav-divider, .pz-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pz-nav-subitem)',
+        '.pz-brand, .pz-nav-divider, .pz-nav-group-divider, #sidebarWorkspaceBtn, [data-nav-channel], #sidebarCollapseTrigger, [data-nav-tab]:not(.pz-nav-subitem)',
       ),
     ];
     assert.deepEqual(
@@ -190,7 +189,6 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
       ),
       [
         'pz-brand',
-        'sidebarBackToBusinesses',
         'sidebarWorkspaceBtn',
         'inicio',
         'conversas',
@@ -209,11 +207,11 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
       ],
     );
     assert.equal(entries[0].getAttribute('href'), '/u_test/negocios');
-    assert.equal(entries[1].getAttribute('href'), '/u_test/negocios');
-    assert.equal(entries[1].textContent, 'Meus negócios');
-    // Com um negócio só, o nome dele não abre troca rápida.
-    assert.equal(entries[2].tagName, 'DIV');
-    assert.equal(window.document.getElementById('sidebarWorkspaceDropdown'), null);
+    // Mesmo com um negócio só, o nome dele abre a volta a Meus negócios.
+    assert.equal(entries[1].tagName, 'BUTTON');
+    const all = window.document.getElementById('sidebarAllBusinesses')!;
+    assert.equal(all.getAttribute('href'), '/u_test/negocios');
+    assert.equal(all.textContent, 'Ver todos os negócios');
     assert.ok(sidebar.querySelector('[data-nav-tab="atendimento"] svg[data-icon="power"]'));
     assert.ok(sidebar.querySelector('[data-nav-tab="conexoes"] svg[data-icon="link"]'));
     const settings = sidebar.querySelector('[data-nav-tab="workspace-settings"]')!;
@@ -231,7 +229,7 @@ test('Menu lateral segue as 4 zonas a partir do modelo do negócio até o botão
   }
 });
 
-test('A Conta não tem menu lateral: três seções, o mesmo menu no nome e a volta aos negócios', async () => {
+test('A Conta não tem menu lateral: o menu do topo é o mesmo em todas as telas dela', async () => {
   const window = await dom(inboxHtml(undefined, 'u_test', ''), ['public/js/inbox/core.js']);
   try {
     const doc = window.document;
@@ -274,9 +272,12 @@ test('A Conta não tem menu lateral: três seções, o mesmo menu no nome e a vo
     assert.equal(doc.getElementById('verticalMenuContainer'), null);
     const labels = (id: string) =>
       [...doc.querySelectorAll(`#${id} [data-nav-tab]`)].map((item) => item.textContent);
-    const sections = ['Meus dados', 'Pessoas e acessos', 'Plano e cobrança'];
-    assert.deepEqual(labels('accountQuickMenu'), sections);
-    assert.equal(doc.getElementById('accountBarNav'), null, 'Meus negócios não é uma seção');
+    const accountNav = ['Negócios', 'Pessoas e acessos', 'Plano e cobrança'];
+    const current = () =>
+      doc.querySelector('#accountBarNav [aria-current="page"]')?.getAttribute('data-nav-tab');
+    assert.deepEqual(labels('accountQuickMenu'), ['Meus dados'], 'só o que é da pessoa');
+    assert.deepEqual(labels('accountBarNav'), accountNav);
+    assert.equal(current(), 'overview');
     assert.equal(doc.getElementById('connectionStatusTrigger')!.hidden, true);
 
     for (const tab of [
@@ -305,12 +306,8 @@ test('A Conta não tem menu lateral: três seções, o mesmo menu no nome e a vo
     doc.querySelector<HTMLButtonElement>('#accountQuickMenu [data-nav-tab="account"]')!.click();
     assert.equal(doc.body.dataset.view, 'account');
     assert.equal(doc.title, 'Meus dados | Pazo');
-    assert.deepEqual(labels('accountBarNav'), sections);
-    assert.equal(
-      doc.querySelector('#accountBarNav [aria-current="page"]')?.getAttribute('data-nav-tab'),
-      'account',
-    );
-    assert.equal(doc.getElementById('accountBackLink')!.getAttribute('href'), '/u_test/negocios');
+    assert.deepEqual(labels('accountBarNav'), accountNav, 'o menu não muda de uma tela para outra');
+    assert.equal(current(), undefined, 'Meus dados fica no botão Conta');
     assert.equal(window.location.pathname, '/u_test/conta');
     await panelModule(window, 'core/session').init();
     assert.equal(doc.body.dataset.view, 'account');
@@ -525,7 +522,7 @@ test('O menu Conta abre abaixo do botão e deixa a aparência em Meus dados', as
     assert.equal(menu.style.maxHeight, window.innerHeight - 58 + 'px');
     assert.deepEqual(
       [...menu.querySelectorAll('button')].map((item: Element) => item.textContent),
-      ['Meus dados', 'Pessoas e acessos', 'Plano e cobrança', 'Sair'],
+      ['Meus dados', 'Sair'],
     );
     window.localStorage.setItem('pazo_theme', 'light');
     const theme = panelModule(window, 'core/theme');

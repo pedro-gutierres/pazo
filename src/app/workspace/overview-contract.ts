@@ -52,7 +52,6 @@ export type OverviewConnectionsSummary = {
 export type OverviewWorkspace = {
   slug: string;
   name: string;
-  niche_template?: string | null;
   owns: boolean;
   preset_id?: PresetId;
   vertical?: VerticalId;

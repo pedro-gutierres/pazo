@@ -15,11 +15,11 @@ export const platformScreens: PlatformScreen[] = [
     tabs: ['overview'],
     name: 'Meus negócios',
     where:
-      'logo do Pazo, no alto da tela (ou, dentro de um negócio, "← Meus negócios" no topo do menu lateral)',
+      'logo do Pazo, no alto da tela (ou, dentro de um negócio, clicar no nome dele, no topo do menu lateral, e em "Ver todos os negócios")',
     purpose:
-      'os negócios da conta em cartões: se a IA está atendendo, como estão o WhatsApp e o Instagram e o número do dia (horários marcados, pedidos, orçamentos esperando preço ou contatos novos). Negócio em preparação mostra "Continuar de onde parei", que leva ao Início dele; com a IA pausada, mostra "Ligar a IA". Negócios arquivados ficam no fim da página, com "Trazer de volta". Quem também trabalha na equipe de outra conta vê ali o endereço dela. Quem tem um negócio só entra direto nele ao fazer login.',
+      'os negócios da conta em cartões, com o nome e como cada um está: Atendendo, Pausado, Em preparação ou Precisa de atenção. Negócios arquivados ficam no fim da página, com "Trazer de volta" e "Excluir", que apaga tudo de vez e pede o nome do negócio para confirmar. Quem também trabalha na equipe de outra conta vê ali o endereço dela. Quem tem um negócio só entra direto nele ao fazer login.',
     tasks:
-      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), ver quantas respostas da IA já foram usadas no mês e definir um limite por mês para cada negócio (com 2 negócios ou mais).',
+      'criar um novo negócio pelo "+ Novo negócio" (ou pelo endereço /novo-negocio), arquivar um negócio e definir um limite de respostas da IA por mês para cada um (com 2 negócios ou mais), pelos três pontinhos do cartão.',
   },
   {
     tabs: ['inicio'],
@@ -34,7 +34,8 @@ export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['acessos'],
     name: 'Pessoas e acessos',
-    where: 'nome da pessoa, no alto da tela > Pessoas e acessos (só para quem criou a conta)',
+    where:
+      'Meus negócios > Pessoas e acessos, no menu do alto da tela (só para quem criou a conta)',
     purpose:
       'convidar pessoas para entrar no Pazo, como cliente (só acompanha os números do dia, as conversas e o dia a dia do negócio, sem responder nem mudar nada), atendente ou gestor, e escolher os negócios de cada uma. O endereço por onde a equipe entra é criado no primeiro convite e pode ser trocado ali. Quem cuida do negócio de um cliente cria o negócio na própria conta e convida a pessoa como cliente. Quem atende dentro de um negócio, com horários e serviços, fica em Equipe, no menu do negócio.',
   },
@@ -136,13 +137,13 @@ export const platformScreens: PlatformScreen[] = [
   {
     tabs: ['account'],
     name: 'Meus dados',
-    where: 'nome da pessoa, no alto da tela > Meus dados',
+    where: 'botão Conta, no alto da tela > Meus dados',
     purpose: 'nome, e-mail, senha e aparência (claro ou escuro).',
   },
   {
     tabs: ['plan'],
     name: 'Plano e cobrança',
-    where: 'nome da pessoa, no alto da tela > Plano e cobrança (só para quem criou a conta)',
+    where: 'Meus negócios > Plano e cobrança, no menu do alto da tela (só para quem criou a conta)',
     purpose: 'plano atual, uso do mês, troca de plano, cartão e faturas.',
   },
 ];

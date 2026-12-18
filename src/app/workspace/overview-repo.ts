@@ -348,7 +348,6 @@ export async function accountOverview(
     const baseRow: OverviewWorkspace = {
       slug: tenant.slug || tenant.id,
       name: tenant.name,
-      niche_template: tenant.niche_template ?? null,
       preset_id: tenant.preset_id,
       vertical: tenant.vertical,
       addons: parseBusinessAddons(tenant.addons_json),

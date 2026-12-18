@@ -36,7 +36,7 @@ test('Dashboard has unique field IDs and preserves every view and critical actio
     ]) {
       assert.ok(window.document.getElementById(id), id);
     }
-    assert.equal(window.document.querySelectorAll('#accountQuickMenu [data-nav-tab]').length, 3);
+    assert.equal(window.document.querySelectorAll('#accountQuickMenu [data-nav-tab]').length, 1);
   } finally {
     await window.happyDOM.close();
   }
@@ -371,7 +371,7 @@ test('The actual dashboard initializes and navigates all eight pages with offlin
     assert.equal(doc.activeElement?.id, 'supportPanelTitle');
     assert.equal(window.sessionStorage.getItem('pazo_support_open:u_test'), '1');
     assert.equal(
-      window.document.getElementById('sidebarBackToBusinesses')!.getAttribute('href'),
+      window.document.getElementById('sidebarAllBusinesses')!.getAttribute('href'),
       '/u_test/negocios',
     );
     panelModule(window, 'core/router').selectNavigationTab('overview');

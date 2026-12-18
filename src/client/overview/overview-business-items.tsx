@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { workspacePath, workspaceShortId } from '../../shared/dashboard-navigation';
-import { isReadyNicheId } from '../../shared/niche-pack-contract';
-import { resolveNichePack } from '../../shared/niche-packs';
 import { cx, Diamond } from '../components';
 import { PazoIcon } from '../components/pazo-icon';
 import {
@@ -46,13 +44,6 @@ function nextHref(row: OverviewWorkspace, userSlug: string) {
     return workspacePath(userSlug, row.slug, 'atendimento');
   if (!row.ai_active) return workspacePath(userSlug, row.slug, 'inicio');
   return '/' + encodeURIComponent(userSlug) + '/' + encodeURIComponent(row.slug);
-}
-
-/** Nicho do negócio: nome e ícone do cartão. Sem nicho pronto, só o nome do negócio. */
-function businessNiche(row: OverviewWorkspace) {
-  if (!row.preset_id || !isReadyNicheId(row.niche_template)) return null;
-  const pack = resolveNichePack(row.preset_id, row.niche_template);
-  return pack.ready ? { label: pack.label, icon: pack.icon } : null;
 }
 
 /** Menu ⋯ do cartão: o que o dono faz com o negócio sem abrir. */
@@ -193,36 +184,23 @@ function BusinessName({
   headingId: string;
   isHomonym: boolean;
 }) {
-  const niche = businessNiche(row);
   return (
-    <div class="flex min-w-0 flex-1 items-center gap-3">
-      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-pz-soft text-pz-ink">
-        {niche ? <PazoIcon name={niche.icon} class="h-5 w-5" /> : <Diamond size={10} />}
-      </span>
-      <div class="min-w-0">
-        <h3 id={headingId} class="m-0 truncate text-base font-semibold text-pz-ink">
-          <a
-            class="text-pz-ink no-underline after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none"
-            href={nextHref(row, userSlug)}
-          >
-            {row.name}
-          </a>
-          {isHomonym && (
-            <span
-              data-business-short-id={workspaceShortId(row.slug)}
-              class="ml-2 rounded bg-pz-soft px-1.5 py-0.5 font-mono text-[11px] font-normal text-pz-muted"
-            >
-              #{workspaceShortId(row.slug)}
-            </span>
-          )}
-        </h3>
-        {niche && (
-          <p class="m-0 truncate text-[13px] text-pz-muted" data-business-niche>
-            {niche.label}
-          </p>
-        )}
-      </div>
-    </div>
+    <h3 id={headingId} class="m-0 min-w-0 flex-1 truncate text-base font-semibold text-pz-ink">
+      <a
+        class="text-pz-ink no-underline after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none"
+        href={nextHref(row, userSlug)}
+      >
+        {row.name}
+      </a>
+      {isHomonym && (
+        <span
+          data-business-short-id={workspaceShortId(row.slug)}
+          class="ml-2 rounded bg-pz-soft px-1.5 py-0.5 font-mono text-[11px] font-normal text-pz-muted"
+        >
+          #{workspaceShortId(row.slug)}
+        </span>
+      )}
+    </h3>
   );
 }
 
@@ -242,13 +220,13 @@ export function BusinessCard({ row, userSlug, actions, isHomonym, showLimit }: B
   return (
     <li
       class={cx(
-        'relative flex flex-col gap-5 rounded-xl border border-pz-line bg-pz-panel p-5 transition-colors hover:border-pz-control',
+        'relative flex flex-col gap-3 rounded-xl border border-pz-line bg-pz-panel p-5 transition-colors hover:border-pz-control',
         itemFocus,
       )}
       data-business-card={row.slug}
       aria-labelledby={heading}
     >
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
         <BusinessName row={row} userSlug={userSlug} headingId={heading} isHomonym={isHomonym} />
         {row.owns && <BusinessMenu row={row} actions={actions} showLimit={showLimit} />}
       </div>

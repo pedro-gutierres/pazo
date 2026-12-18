@@ -2,7 +2,6 @@ import { TEAM_ENTRY_LABELS } from '../../shared/team-roles';
 import { dashboardMounts } from '../dashboard/mounts';
 import { effect } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { IconName } from '../../shared/icons';
 import { accountPath, connectionTab, channelNames } from '../../shared/dashboard-navigation';
 import { mountScreen } from '../components/mount';
 import { PazoIcon } from '../components/pazo-icon';
@@ -16,21 +15,19 @@ import { isWorkspaceSelected } from './workspaces';
 
 const channels = ['whatsapp', 'instagram'] as const;
 
-type AccountSection = { tab: string; label: string; icon: IconName };
-
-/** As seções da Conta, iguais no menu do nome e na barra das próprias seções. */
-const ACCOUNT_SECTIONS: readonly AccountSection[] = [
-  { tab: 'account', label: 'Meus dados', icon: 'user' },
-  { tab: 'acessos', label: 'Pessoas e acessos', icon: 'team' },
-  { tab: 'plan', label: 'Plano e cobrança', icon: 'card' },
-];
+/** Menu fixo da Conta: o que é da empresa. O que é da pessoa fica no botão Conta. */
+const ACCOUNT_NAV = [
+  { tab: 'overview', label: 'Negócios' },
+  { tab: 'acessos', label: 'Pessoas e acessos' },
+  { tab: 'plan', label: 'Plano e cobrança' },
+] as const;
 
 type HeaderProps = {
   title: string;
-  /** Seções da Conta que esta pessoa tem. */
-  sections: readonly AccountSection[];
-  /** Para onde a Conta volta: os negócios ou a entrada de quem não os tem. */
-  homeLabel: string;
+  /** Telas da Conta que esta pessoa tem. */
+  accountNav: readonly { tab: string; label: string }[];
+  /** Tela de trabalho de quem não tem Meus negócios. */
+  entryLabel: string | null;
   userSlug: string | undefined;
   hasWorkspace: boolean;
   canOpenConnections: boolean;
@@ -123,32 +120,23 @@ function DashboardHeader(props: HeaderProps) {
     : props.statusError
       ? 'Não foi possível verificar as conexões.'
       : 'Verificando conexões…';
-  const inSection = props.sections.some(({ tab }) => tab === props.activeTab);
   return (
     <>
-      <header
-        class={`pz-dashboard-page-header${props.hasWorkspace ? '' : ' pz-account-bar'}`}
-        data-account-section={inSection || undefined}
-      >
+      <header class={`pz-dashboard-page-header${props.hasWorkspace ? '' : ' pz-account-bar'}`}>
         {!props.hasWorkspace ? (
           <>
-            <div class="pz-account-home">
-              <a class="pz-brand" href={accountPath(props.userSlug)} aria-label="Pazo">
-                <span class="pz-brand-mark" aria-hidden="true" />
-                <span class="pz-brand-name">pazo</span>
-              </a>
-              {inSection && (
-                <a id="accountBackLink" class="pz-account-back" href={accountPath(props.userSlug)}>
-                  <span aria-hidden="true">←</span> {props.homeLabel}
-                </a>
-              )}
-            </div>
+            <a class="pz-brand" href={accountPath(props.userSlug)} aria-label="Pazo">
+              <span class="pz-brand-mark" aria-hidden="true" />
+              <span class="pz-brand-name">pazo</span>
+            </a>
             <h1 id="dashboardPageHeader" class="sr-only">
               {props.title}
             </h1>
-            {inSection && props.sections.length > 1 && (
-              <nav id="accountBarNav" class="pz-account-nav" aria-label="Sua conta">
-                {props.sections.map(({ tab, label }) => (
+            <nav id="accountBarNav" class="pz-account-nav" aria-label="Menu da conta">
+              {props.entryLabel ? (
+                <a href={accountPath(props.userSlug)}>{props.entryLabel}</a>
+              ) : (
+                props.accountNav.map(({ tab, label }) => (
                   <button
                     key={tab}
                     type="button"
@@ -158,9 +146,9 @@ function DashboardHeader(props: HeaderProps) {
                   >
                     {label}
                   </button>
-                ))}
-              </nav>
-            )}
+                ))
+              )}
+            </nav>
           </>
         ) : (
           <h1 id="dashboardPageHeader">{props.title}</h1>
@@ -297,26 +285,23 @@ function DashboardHeader(props: HeaderProps) {
         aria-label="Opções da conta"
         ref={menu}
       >
-        {props.sections.map(({ tab, label, icon }, index) => (
-          <button
-            key={tab}
-            type="button"
-            data-nav-tab={tab}
-            aria-current={props.activeTab === tab ? 'page' : undefined}
-            ref={(el) => {
-              menuItems.current[index] = el;
-            }}
-            onClick={() => props.select(tab)}
-          >
-            <PazoIcon name={icon} />
-            <span>{label}</span>
-          </button>
-        ))}
+        <button
+          type="button"
+          data-nav-tab="account"
+          aria-current={props.activeTab === 'account' ? 'page' : undefined}
+          ref={(el) => {
+            menuItems.current[0] = el;
+          }}
+          onClick={() => props.select('account')}
+        >
+          <PazoIcon name="user" />
+          <span>Meus dados</span>
+        </button>
         <button
           type="button"
           data-account-action="logout"
           ref={(el) => {
-            menuItems.current[props.sections.length] = el;
+            menuItems.current[1] = el;
           }}
           onClick={() => props.logout(accountTrigger.current)}
         >
@@ -335,18 +320,18 @@ export function mountDashboardHeader() {
     const hasWorkspace = isWorkspaceSelected();
     const page = sidebarPage.value;
     const user = currentUser.value;
-    const teamPortal = isTeamPortal();
     const entry = teamEntry();
     const homeLabel = entry ? TEAM_ENTRY_LABELS[entry] : 'Meus negócios';
-    const sections = teamPortal
-      ? ACCOUNT_SECTIONS.filter(({ tab }) => tab === 'account')
-      : ACCOUNT_SECTIONS;
+    // No endereço da equipe, pessoas e plano são de quem é dono da conta.
+    const accountNav = isTeamPortal()
+      ? ACCOUNT_NAV.filter(({ tab }) => tab === 'overview')
+      : ACCOUNT_NAV;
     mountScreen(
       root,
       <DashboardHeader
         title={page?.title || (entry || !hasWorkspace ? homeLabel : TEAM_ENTRY_LABELS.inicio)}
-        sections={sections}
-        homeLabel={homeLabel}
+        accountNav={accountNav}
+        entryLabel={entry ? homeLabel : null}
         userSlug={dashboardContext.userSlug || user?.slug}
         hasWorkspace={hasWorkspace}
         canOpenConnections={hasWorkspace && user?.canManageWorkspace === true}

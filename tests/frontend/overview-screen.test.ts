@@ -67,21 +67,13 @@ const screen = (state: Partial<OverviewState>, actions: Partial<OverviewActions>
 const card = (root: Element, slug: string) =>
   root.querySelector<HTMLElement>(`[data-business-card="${slug}"]`)!;
 
-test('O cartão do negócio mostra só nome, nicho e estado, e o menu é de quem é dono', () => {
+test('O cartão do negócio mostra só nome e estado, e o menu é de quem é dono', () => {
   const dom = preactDom();
   const events: string[][] = [];
   try {
-    const withNiche = {
-      ...overview,
-      workspaces: [
-        { ...overview.workspaces[0]!, niche_template: 'salon' },
-        { ...overview.workspaces[1]!, niche_template: 'restaurant' },
-        overview.workspaces[2]!,
-      ],
-    } as unknown as Overview;
     render(
       screen(
-        { overview: withNiche },
+        { overview },
         {
           onCreate: () => events.push(['create']),
           onQuota: (slug) => events.push(['quota', slug]),
@@ -99,16 +91,12 @@ test('O cartão do negócio mostra só nome, nicho e estado, e o menu é de quem
       salon.querySelector('h3 a')!.getAttribute('href'),
       '/u/a/conexoes?canal=instagram',
     );
-    assert.equal(salon.querySelector('[data-business-niche]')!.textContent, 'Salão de beleza');
     assert.match(salon.textContent!, /Precisa de atenção/);
     assert.equal(salon.querySelector('[data-business-menu-trigger]'), null, 'convidado sem menu');
 
     const pizza = card(root, 'b');
     assert.equal(pizza.querySelector('h3 a')!.getAttribute('href'), '/u/b');
-    assert.equal(
-      pizza.querySelector('[data-business-niche]')!.textContent,
-      'Restaurante e delivery',
-    );
+    assert.equal(pizza.querySelector('h3')!.textContent, 'Pizzaria Bella');
     assert.match(pizza.textContent!, /Atendendo/);
     assert.doesNotMatch(pizza.textContent!, /pedido hoje|WhatsApp|Instagram|80%/);
     const press = (selector: string) =>
@@ -124,7 +112,6 @@ test('O cartão do negócio mostra só nome, nicho e estado, e o menu é de quem
     // Negócio ainda montando: leva ao Início dele, que mostra o caminho.
     const sweets = card(root, 'c');
     assert.match(sweets.textContent!, /Em preparação/);
-    assert.equal(sweets.querySelector('[data-business-niche]'), null);
     assert.equal(sweets.querySelector('h3 a')!.getAttribute('href'), '/u/c/inicio');
 
     assert.equal(root.querySelector('#overviewPoolPanel'), null, 'sem faixa de respostas');

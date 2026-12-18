@@ -27,7 +27,7 @@ test('Plans and payment controls belong to their own page', async () => {
       assert.ok(plan.querySelector('#' + id));
       assert.equal(home.querySelector('#' + id), null);
     }
-    assert.ok(window.document.querySelector('#accountQuickMenu [data-nav-tab="plan"]'));
+    assert.ok(window.document.querySelector('#accountBarNav [data-nav-tab="plan"]'));
   } finally {
     await window.happyDOM.close();
   }

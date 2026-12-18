@@ -14,9 +14,12 @@ export type WorkspaceSelectorProps = {
   toggle: () => void;
   select: (slug: string) => void;
   close?: () => void;
+  /** Endereço de Meus negócios; ausente para quem não tem essa tela. */
+  homeHref?: string;
+  leaveHome?: (event: MouseEvent) => void;
 };
 
-/** Nome do negócio aberto; com 2 ou mais negócios, vira a troca rápida entre eles. */
+/** Nome do negócio aberto: abre a troca entre negócios e a volta a Meus negócios. */
 export function WorkspaceSelector({
   workspaces,
   selected,
@@ -24,6 +27,8 @@ export function WorkspaceSelector({
   toggle,
   select,
   close,
+  homeHref,
+  leaveHome,
 }: WorkspaceSelectorProps) {
   const [query, setQuery] = useState('');
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -32,7 +37,7 @@ export function WorkspaceSelector({
 
   const list = workspaces ?? [];
   const name = selected ? selected.name || 'Meu negócio' : '';
-  const canSwitch = list.length > 1;
+  const opens = list.length > 1 || Boolean(homeHref);
   const showSearch = list.length >= 4;
   const duplicates = duplicateWorkspaceNames(list);
   const normalizedQuery = normalizeSearchText(query);
@@ -81,9 +86,9 @@ export function WorkspaceSelector({
     </>
   );
 
-  if (!canSwitch) {
+  if (!opens) {
     return (
-      <div id="sidebarWorkspaceBtn" class="pz-ws-button" title={name}>
+      <div id="sidebarWorkspaceBtn" class="pz-ws-button pz-ws-title" title={name}>
         {label}
       </div>
     );
@@ -99,7 +104,7 @@ export function WorkspaceSelector({
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls="sidebarWorkspaceDropdown"
-        title="Trocar de negócio"
+        title={name}
         onClick={toggle}
       >
         {label}
@@ -112,7 +117,7 @@ export function WorkspaceSelector({
           <ChevronIcon />
         </span>
       </button>
-      <div id="sidebarWorkspaceDropdown" class={`pz-ws-dropdown${open ? '' : ' hidden'}`}>
+      <div id="sidebarWorkspaceDropdown" class="pz-ws-dropdown" data-open={open} inert={!open}>
         {showSearch && (
           <div class="p-2 pb-1">
             <input
@@ -165,10 +170,17 @@ export function WorkspaceSelector({
               </button>
             );
           })}
-          {filtered.length === 0 && (
+          {normalizedQuery && filtered.length === 0 && (
             <p class="m-0 px-3 py-2 text-xs text-pz-muted">Nenhum negócio encontrado.</p>
           )}
         </div>
+        {homeHref && (
+          <div class="pz-ws-all">
+            <a id="sidebarAllBusinesses" class="pz-ws-option" href={homeHref} onClick={leaveHome}>
+              Ver todos os negócios
+            </a>
+          </div>
+        )}
       </div>
     </>
   );

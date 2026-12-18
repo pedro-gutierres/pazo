@@ -239,3 +239,30 @@ test('Seletor de negócios busca a partir de 4, diferencia homônimos e fecha co
     dom.cleanup();
   }
 });
+
+test('Quem só atende um negócio vê o nome dele como título, sem menu que abre', () => {
+  const dom = preactDom();
+  const only = { id: 'w1', slug: 'ws_a', name: 'Studio Bela', role: 'member' as const };
+  const selector = (homeHref?: string) =>
+    h(WorkspaceSelector, {
+      workspaces: [only],
+      selected: only,
+      open: false,
+      toggle: () => {},
+      select: () => {},
+      homeHref,
+    });
+  try {
+    render(selector(), dom.container);
+    assert.equal(dom.container.querySelector('button, a'), null);
+    assert.equal(dom.container.textContent, 'Studio Bela');
+    render(selector('/u/negocios'), dom.container);
+    assert.equal(
+      dom.container.querySelector('#sidebarAllBusinesses')!.getAttribute('href'),
+      '/u/negocios',
+    );
+  } finally {
+    render(null, dom.container);
+    dom.cleanup();
+  }
+});

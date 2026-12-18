@@ -140,6 +140,12 @@ function Sidebar(props: SidebarProps) {
       </button>
     );
   };
+  /** Com algo por salvar, pergunta antes de sair para Meus negócios. */
+  const leaveHome = (event: MouseEvent) => {
+    if (!hasPendingEdits({ leavingWorkspace: true })) return;
+    event.preventDefault();
+    props.onLeaveWorkspace(accountPath(props.userSlug));
+  };
   const sidebarLabel = props.collapsed ? 'Expandir menu' : 'Recolher menu';
   return (
     <>
@@ -169,34 +175,18 @@ function Sidebar(props: SidebarProps) {
               props.onTab(props.teamEntry);
               return;
             }
-            if (hasPendingEdits({ leavingWorkspace: true })) {
-              event.preventDefault();
-              props.onLeaveWorkspace(accountPath(props.userSlug));
-            }
+            leaveHome(event);
           }}
         >
           <span class="pz-brand-mark" aria-hidden="true" />
           <span class="pz-brand-name">pazo</span>
         </a>
-        {!props.teamEntry && (
-          <a
-            id="sidebarBackToBusinesses"
-            class="pz-nav-item"
-            href={accountPath(props.userSlug)}
-            title="Meus negócios"
-            onClick={(event) => {
-              if (hasPendingEdits({ leavingWorkspace: true })) {
-                event.preventDefault();
-                props.onLeaveWorkspace(accountPath(props.userSlug));
-              }
-            }}
-          >
-            <PazoIcon name="arrow-left" class="pz-nav-icon" />
-            <span>Meus negócios</span>
-          </a>
-        )}
         <div id="sidebarWorkspaceWrapper" class="pz-sidebar-ws-wrapper" ref={workspaceRoot}>
-          <WorkspaceSelector {...props.workspace} />
+          <WorkspaceSelector
+            {...props.workspace}
+            homeHref={props.teamEntry ? undefined : accountPath(props.userSlug)}
+            leaveHome={leaveHome}
+          />
         </div>
         <nav id="verticalMenuDropdown" aria-label="Menu principal" ref={menu}>
           {props.zones.map((zone, index) => (
