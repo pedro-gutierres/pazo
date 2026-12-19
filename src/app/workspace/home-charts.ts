@@ -174,6 +174,7 @@ async function ordersDay(db: D1Database, tenantId: string, clock: HomeClock): Pr
   const count = sum(today.map((row) => row.count));
   return {
     kind: 'orders_hours',
+    now: clock.minute.slice(11, 16),
     count,
     cents: sum(today.map((row) => row.cents)),
     first: count === 1 && total === 1,

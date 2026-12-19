@@ -5,7 +5,16 @@ import type {
   WorkspaceHome,
 } from '../../app/workspace/workspace-home-contract';
 import { type Bar, Bars, ChartKey, Rank, Stages, Timeline, type TimelineSlot } from './home-charts';
-import { axisLabel, chartCopy, dayCopy, hourText, money, rowLabel, usualDay } from './home-copy';
+import {
+  axisLabel,
+  chartCopy,
+  dayCopy,
+  hourText,
+  money,
+  moneyShort,
+  rowLabel,
+  usualDay,
+} from './home-copy';
 
 // O dia (gráfico grande) e os gráficos pequenos: escolhem a peça certa para cada conteúdo.
 
@@ -77,18 +86,23 @@ function DayPlot({ day, home }: { day: HomeDay; home: WorkspaceHome }) {
     }
     case 'orders_hours': {
       const usual = day.hours.some((hour) => hour.usual !== undefined);
+      const position = (hours(day.now) - (day.hours[0]?.hour ?? 0)) / Math.max(1, day.hours.length);
+      const now = position >= 0 && position <= 1 ? position : undefined;
       return (
         <div class="flex flex-1 flex-col">
-          {usual && (
-            <ChartKey
-              items={[
-                { label: 'Hoje', mark: 'solid' },
-                { label: `Como costuma ser ${usualDay(home.today)}`, mark: 'soft' },
-              ]}
-            />
-          )}
+          <ChartKey
+            items={[
+              { label: 'Pedidos hoje', mark: 'solid' },
+              ...(usual
+                ? [{ label: `Como costuma ser ${usualDay(home.today)}`, mark: 'soft' } as const]
+                : []),
+              ...(now === undefined ? [] : [{ label: 'Agora', mark: 'now' } as const]),
+            ]}
+          />
           <Bars
             tall
+            format={count}
+            now={now}
             bars={day.hours.map((hour) => ({
               label: `${hour.hour}h`,
               value: hour.value,
@@ -101,12 +115,32 @@ function DayPlot({ day, home }: { day: HomeDay; home: WorkspaceHome }) {
     }
     case 'sales_week': {
       const total = day.days.reduce((sum, point) => sum + point.value, 0);
+      const others = day.days.slice(0, -1);
+      const today = day.days.at(-1)?.value ?? 0;
+      // Com poucos dias de venda, a média não diz nada.
+      const average =
+        others.filter((point) => point.value > 0).length >= 3
+          ? Math.round((total - today) / others.length / 100) * 100
+          : undefined;
       return (
         <div class="flex flex-1 flex-col">
-          <p class="m-0 mb-3.5 text-[13px] text-pz-muted">
-            Vendas nos últimos 7 dias: {money(total)}
-          </p>
-          <Bars tall focus bars={dayBars(day.days, home.today, sales)} />
+          <div class="flex flex-wrap gap-x-4 text-[13px] text-pz-muted">
+            <p class="m-0 mb-3.5">Vendas nos últimos 7 dias: {money(total)}</p>
+            {average !== undefined && (
+              <ChartKey
+                items={[{ label: `Média dos outros dias: ${money(average)}`, mark: 'average' }]}
+              />
+            )}
+          </div>
+          <Bars
+            tall
+            focus
+            unit={100}
+            format={moneyShort}
+            last={today ? money(today) : undefined}
+            average={average}
+            bars={dayBars(day.days, home.today, sales)}
+          />
         </div>
       );
     }
@@ -161,7 +195,8 @@ const EVEN_CHARTS: readonly HomeChart['id'][] = ['upcoming', 'quotes_approved'];
 
 function SmallChart({ chart, home }: { chart: HomeChart; home: WorkspaceHome }) {
   const copy = chartCopy(chart, home);
-  const format = MONEY_CHARTS.includes(chart.id) ? sales : (point: HomePoint) => count(point.value);
+  const isMoney = MONEY_CHARTS.includes(chart.id);
+  const format = isMoney ? sales : (point: HomePoint) => count(point.value);
   return (
     <section
       data-home-chart={chart.id}
@@ -185,6 +220,8 @@ function SmallChart({ chart, home }: { chart: HomeChart; home: WorkspaceHome }) 
             bars={dayBars(chart.points, home.today, format)}
             focus={!EVEN_CHARTS.includes(chart.id)}
             ai={chart.id === 'ai_conversations'}
+            unit={isMoney ? 100 : 1}
+            format={isMoney ? moneyShort : count}
           />
         </div>
       )}

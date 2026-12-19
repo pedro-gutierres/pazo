@@ -8,7 +8,15 @@ import type {
   HomeNeed,
   WorkspaceHome,
 } from '../../src/app/workspace/workspace-home-contract';
-import { ago, chartCopy, dayCopy, money, needCopy } from '../../src/client/home/home-copy';
+import { axisTicks } from '../../src/client/home/home-charts';
+import {
+  ago,
+  chartCopy,
+  dayCopy,
+  money,
+  moneyShort,
+  needCopy,
+} from '../../src/client/home/home-copy';
 import {
   HomeScreen,
   type HomeScreenActions,
@@ -263,6 +271,7 @@ test('Frases do dia em cada nicho, com plural, dia vazio e primeira vez', () => 
 
   const orders: HomeDay = {
     kind: 'orders_hours',
+    now: '19:40',
     count: 23,
     cents: 184000,
     first: false,
@@ -334,6 +343,61 @@ test('Gráficos: conclusão só quando há o que comparar', () => {
     'Aprovados em dezembro',
   );
   assert.equal(money(1250050), 'R$ 12.500,50');
+});
+
+test('Eixo começa no zero e sobe em passos redondos', () => {
+  assert.deepEqual(axisTicks(0, 4), [0]);
+  assert.deepEqual(axisTicks(1, 4), [0, 1]);
+  assert.deepEqual(axisTicks(6, 3), [0, 2, 4, 6]);
+  assert.deepEqual(axisTicks(31, 3), [0, 20, 40]);
+  assert.deepEqual(axisTicks(91000, 4, 100), [0, 50000, 100000]);
+  assert.deepEqual(axisTicks(150, 4, 100), [0, 100, 200], 'dinheiro nunca quebra o real');
+  assert.deepEqual([0, 50000, 150000, 2e8].map(moneyShort), [
+    'R$ 0',
+    'R$ 500',
+    'R$ 1,5 mil',
+    'R$ 2 mi',
+  ]);
+});
+
+test('Vendas: valores no eixo, hoje escrito na barra e média só com dias suficientes', (t) => {
+  const view = screen(t);
+  const sales = (...values: number[]): HomeDay => ({
+    kind: 'sales_week',
+    source: 'link',
+    count: values.at(-1) ? 4 : 0,
+    cents: values.at(-1)!,
+    first: false,
+    to_prepare: 0,
+    days: days(...values),
+  });
+  const day = () => view.find('[data-home-day]');
+  view.draw(sample({ charts: [], day: sales(31000, 0, 52000, 41000, 38900, 91000, 75600) }));
+  assert.match(day().querySelector('[data-axis]')!.textContent!, /R\$ 0R\$ 500R\$ 1 mil/);
+  assert.equal(day().querySelector('[data-bar-value]')!.textContent, 'R$ 756');
+  assert.ok(day().querySelector('[data-average]'));
+  assert.match(day().textContent!, /Média dos outros dias: R\$ 423/);
+  view.draw(sample({ charts: [], day: sales(0, 0, 0, 0, 0, 91000, 0) }));
+  assert.equal(day().querySelector('[data-average]'), null);
+  assert.equal(day().querySelector('[data-bar-value]'), null);
+});
+
+test('Pedidos por hora: o traço de agora aparece só dentro das horas do gráfico', (t) => {
+  const view = screen(t);
+  const orders = (now: string): HomeDay => ({
+    kind: 'orders_hours',
+    now,
+    count: 3,
+    cents: 9000,
+    first: false,
+    stages: { new: 0, preparing: 0, out: 0, ready: 0 },
+    hours: [11, 12, 13, 14].map((hour) => ({ hour, value: hour === 12 ? 3 : 0 })),
+  });
+  view.draw(sample({ charts: [], day: orders('13:00') }));
+  assert.equal(view.find('[data-home-now]').style.left, '50%');
+  assert.match(view.text(), /Agora/);
+  view.draw(sample({ charts: [], day: orders('09:00') }));
+  assert.equal(view.all('[data-home-now]').length, 0);
 });
 
 test('Precisa de você: até quatro, com a ação de cada um, e o resto em Ver todas', (t) => {

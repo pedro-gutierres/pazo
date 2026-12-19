@@ -97,6 +97,8 @@ export type HomeDay =
     }
   | {
       kind: 'orders_hours';
+      /** Agora, `HH:MM`. */
+      now: string;
       count: number;
       cents: number;
       /** É o primeiro pedido do negócio. */

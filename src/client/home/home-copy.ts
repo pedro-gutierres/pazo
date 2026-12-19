@@ -29,6 +29,13 @@ const exactReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency:
 export const money = (cents: number) =>
   (cents % 100 ? exactReais : reais).format(cents / 100).replace(/\u00a0/g, ' ');
 
+/** Dinheiro curto, para o eixo do gráfico: "R$ 500", "R$ 1,5 mil". */
+export function moneyShort(cents: number) {
+  const value = cents / 100;
+  const [size, unit] = value >= 1e6 ? [1e6, ' mi'] : value >= 1000 ? [1000, ' mil'] : [1, ''];
+  return `R$ ${(value / size).toLocaleString('pt-BR')}${unit}`;
+}
+
 const plural = (count: number, one: string, many: string) =>
   `${whole.format(count)} ${count === 1 ? one : many}`;
 

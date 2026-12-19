@@ -60,7 +60,7 @@ function Plot({
 export function ChartKey({
   items,
 }: {
-  items: { label: string; mark: 'solid' | 'outline' | 'soft' }[];
+  items: { label: string; mark: 'solid' | 'outline' | 'soft' | 'now' | 'average' }[];
 }) {
   return (
     <ul class="m-0 mb-3.5 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-[13px] text-pz-muted">
@@ -69,10 +69,13 @@ export function ChartKey({
           <span
             aria-hidden="true"
             class={cx(
-              'h-[11px] w-[11px] rounded-[3px]',
+              mark === 'now' && 'h-3 w-0.5 bg-pz-accent',
+              mark === 'average' && 'w-[18px] border-t-[1.5px] border-dashed border-pz-muted',
+              (mark === 'solid' || mark === 'outline' || mark === 'soft') &&
+                'h-[11px] w-[11px] rounded-[3px]',
               mark === 'solid' && 'bg-pz-ink',
               mark === 'outline' && 'border-[1.5px] border-pz-ink',
-              mark === 'soft' && 'border border-pz-control bg-pz-soft',
+              mark === 'soft' && 'bg-pz-line',
             )}
           />
           {label}
@@ -85,61 +88,146 @@ export function ChartKey({
 export type Bar = { label: string; value: number; tip: string; usual?: number };
 
 /**
- * Barras de uma série só. `focus` destaca a última (hoje) e deixa as outras em cinza; `ai` pinta o
- * destaque de azul, a cor do que a IA fez. `usual` desenha o costume atrás da barra.
+ * Valores do eixo: começa no zero e sobe em passos que todo mundo reconhece (1, 2, 5, 10, 20…).
+ * `unit` é o menor passo (100 para dinheiro em centavos). Sem nada a mostrar, fica só o zero.
+ */
+export function axisTicks(max: number, steps: number, unit = 1): number[] {
+  if (max <= 0) return [0];
+  const raw = Math.max(1, max / unit / steps);
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((size) => size * power).find((size) => size >= raw)! * unit;
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, index) => index * step);
+}
+
+/**
+ * Barras de uma série só, com o eixo à direita, perto da barra mais recente. `focus` destaca a
+ * última (hoje) e deixa as outras em cinza; `ai` pinta o destaque de azul, a cor do que a IA fez.
+ * `usual` desenha o costume atrás da barra. `average` e `now` (posição de 0 a 1) são linhas.
  */
 export function Bars({
   bars,
   tall,
   focus,
   ai,
+  unit,
+  format,
+  last,
+  average,
+  now,
 }: {
   bars: readonly Bar[];
   tall?: boolean;
   focus?: boolean;
   ai?: boolean;
+  unit?: number;
+  format: (value: number) => string;
+  /** Valor escrito sobre a última barra. */
+  last?: string;
+  average?: number;
+  now?: number;
 }) {
-  const max = Math.max(1, ...bars.flatMap((bar) => [bar.value, bar.usual ?? 0]));
-  const height = (value: number) => `${(value / max) * 100}%`;
-  // Muitas barras: rótulo em uma a cada duas ou três, para não encostarem.
-  const step = Math.ceil(bars.length / 12);
+  const max = Math.max(0, ...bars.flatMap((bar) => [bar.value, bar.usual ?? 0]));
+  const ticks = axisTicks(max, tall ? 4 : 3, unit);
+  const top = ticks.at(-1) || 1;
+  const at = (value: number) => `${(value / top) * 100}%`;
+  const labels = ticks.map(format);
+  // Muitas barras: rótulo em uma a cada três, para não encostarem.
+  const step = bars.length > 9 ? 3 : 1;
   return (
     <Plot
       summary={bars.map((bar) => bar.tip).join('. ')}
-      class={cx('flex flex-col', tall && 'flex-1')}
+      class={cx(
+        'grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 text-xs text-pz-muted',
+        tall ? 'mt-3 flex-1 grid-rows-[minmax(200px,1fr)_auto]' : 'mt-1.5 grid-rows-[112px_auto]',
+      )}
     >
-      <div class={cx('flex items-stretch gap-0.5', tall ? 'min-h-[150px] flex-1' : 'h-[72px]')}>
+      <div class="relative flex">
+        {ticks.slice(1).map((tick) => (
+          <span
+            key={tick}
+            class="absolute inset-x-0 h-px bg-pz-line"
+            style={{ bottom: at(tick) }}
+          />
+        ))}
         {bars.map((bar, index) => (
           <div
             key={bar.label}
             data-tip={bar.tip}
             class="relative flex min-w-0 flex-1 items-end justify-center"
           >
-            {bar.usual !== undefined && (
+            {!!bar.usual && (
               <span
-                class="absolute bottom-0 w-full max-w-[34px] rounded-t border border-b-0 border-pz-control bg-pz-soft"
-                style={{ height: height(bar.usual) }}
+                class="absolute bottom-0 w-[78%] max-w-[46px] rounded-t bg-pz-line"
+                style={{ height: at(bar.usual) }}
               />
             )}
             <span
               data-bar={bar.label}
               class={cx(
-                'relative block min-h-[2px] rounded-t',
-                bar.usual === undefined ? 'w-full max-w-[34px]' : 'w-[62%] max-w-[22px]',
-                !bar.value || (focus && index < bars.length - 1)
+                'relative z-[2] block rounded-t',
+                bar.usual === undefined ? 'w-[62%] max-w-[64px]' : 'w-[42%] max-w-[24px]',
+                bar.value > 0 && 'min-h-[2px]',
+                focus && index < bars.length - 1
                   ? 'bg-pz-control'
                   : ai
                     ? 'bg-pz-accent'
                     : 'bg-pz-ink',
               )}
-              style={{ height: height(bar.value) }}
+              style={{ height: at(bar.value) }}
             />
+            {last && index === bars.length - 1 && (
+              <span
+                data-bar-value
+                class="absolute z-[4] mb-1 whitespace-nowrap bg-pz-panel px-1 font-semibold leading-tight text-pz-ink"
+                style={{ bottom: at(bar.value) }}
+              >
+                {last}
+              </span>
+            )}
           </div>
         ))}
+        {now !== undefined && (
+          <span
+            data-home-now
+            class="absolute inset-y-0 z-[1] w-0.5 bg-pz-accent"
+            style={{ left: `${now * 100}%` }}
+          />
+        )}
+        {average !== undefined && (
+          <span
+            data-average
+            class="pointer-events-none absolute inset-x-0 z-[3] border-t-[1.5px] border-dashed border-pz-muted"
+            style={{ bottom: at(average) }}
+          />
+        )}
+        <span class="absolute inset-x-0 bottom-0 z-[3] h-px bg-pz-muted" />
       </div>
-      <div class="flex gap-0.5 pt-1.5 text-xs text-pz-muted">
+      <div data-axis class="relative text-right tabular-nums leading-none">
+        {ticks.map((tick, index) => (
+          <span
+            key={tick}
+            class="absolute right-0 translate-y-1/2 whitespace-nowrap"
+            style={{ bottom: at(tick) }}
+          >
+            {labels[index]}
+          </span>
+        ))}
+        {/* Os valores flutuam nas linhas; estes, invisíveis, reservam a largura do maior. */}
+        {labels.map((label) => (
+          <span key={label} class="invisible block h-0 overflow-hidden whitespace-nowrap">
+            {label}
+          </span>
+        ))}
+      </div>
+      <div class="flex pt-2">
         {bars.map((bar, index) => (
-          <span key={bar.label} class="min-w-0 flex-1 whitespace-nowrap text-center">
+          <span
+            key={bar.label}
+            class={cx(
+              'min-w-0 flex-1 whitespace-nowrap text-center',
+              focus && index === bars.length - 1 && 'font-semibold text-pz-ink',
+            )}
+          >
             {index % step === 0 ? bar.label : ''}
           </span>
         ))}
@@ -234,7 +322,7 @@ export type TimelineSlot = {
   look: 'solid' | 'outline' | 'missed';
 };
 
-/** A linha do dia: uma faixa por pessoa e o traço azul de agora. */
+/** A linha do dia: uma linha por pessoa, a grade das horas e o traço azul de agora. */
 export function Timeline({
   from,
   to,
@@ -249,6 +337,7 @@ export function Timeline({
   empty: string;
 }) {
   const at = (hour: number) => ((hour - from) / (to - from)) * 100;
+  const edge = (hour: number) => `${Math.min(98, Math.max(1.8, at(hour)))}%`;
   const named = lanes.length > 1;
   const compact = lanes.length > 4;
   const tips = lanes.flatMap((lane) =>
@@ -259,6 +348,7 @@ export function Timeline({
     { length: Math.floor((to - from) / every) + 1 },
     (_, i) => from + i * every,
   );
+  const open = now >= from && now <= to;
   // No celular o dia não cabe inteiro: a linha já abre perto de agora.
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -270,7 +360,7 @@ export function Timeline({
     <div ref={scroller} class="flex flex-1 flex-col overflow-x-auto">
       <Plot
         summary={tips.join('. ') || empty}
-        class="flex min-w-[680px] md:min-w-[500px] flex-1 flex-col justify-center gap-2"
+        class="flex min-w-[680px] md:min-w-[500px] flex-1 flex-col justify-center"
       >
         {lanes.map((lane) => (
           <div
@@ -286,23 +376,39 @@ export function Timeline({
             )}
             <div
               class={cx(
-                'relative h-full rounded-lg bg-pz-soft',
-                compact ? 'min-h-9' : 'min-h-[54px]',
+                'relative h-full border-t border-pz-line',
+                compact ? 'min-h-11' : 'min-h-[70px]',
               )}
             >
+              {Array.from({ length: to - from + 1 }, (_, index) => (
+                <span
+                  key={index}
+                  class={cx(
+                    'absolute inset-y-0 w-px bg-pz-line',
+                    index === to - from && '-translate-x-full',
+                  )}
+                  style={{ left: `${at(from + index)}%` }}
+                />
+              ))}
               {lane.slots.map((slot) => (
                 <span
                   key={slot.id}
                   data-tip={slot.tip}
                   data-home-slot={slot.look}
                   class={cx(
-                    'absolute inset-y-0 z-[1] overflow-hidden rounded-[7px] border-2 px-1 text-xs leading-tight',
+                    'absolute inset-y-1.5 z-[1] overflow-hidden rounded-[7px] border-2 px-1 text-xs leading-tight',
                     compact ? 'py-1.5' : 'py-2',
-                    slot.look === 'solid' && 'border-pz-soft bg-pz-ink text-pz-on-primary',
-                    slot.look === 'outline' && 'border-pz-ink bg-pz-panel text-pz-ink',
+                    // O que já passou fica em cinza, sem deixar a grade aparecer por trás.
+                    slot.look === 'solid' &&
+                      (slot.end <= now
+                        ? 'border-pz-panel bg-pz-control text-pz-ink'
+                        : 'border-pz-panel bg-pz-ink text-pz-on-primary'),
+                    slot.look === 'outline' &&
+                      (slot.end <= now
+                        ? 'border-pz-control bg-pz-panel text-pz-muted'
+                        : 'border-pz-ink bg-pz-panel text-pz-ink'),
                     slot.look === 'missed' &&
-                      'border-dashed border-pz-control text-pz-muted line-through',
-                    slot.look !== 'missed' && slot.end <= now && 'opacity-55',
+                      'border-dashed border-pz-control bg-pz-panel text-pz-muted line-through',
                   )}
                   style={{ left: `${at(slot.start)}%`, width: `${at(slot.end) - at(slot.start)}%` }}
                 >
@@ -310,10 +416,10 @@ export function Timeline({
                   {!compact && <span class="block truncate">{slot.hour}</span>}
                 </span>
               ))}
-              {now >= from && now <= to && (
+              {open && (
                 <span
                   data-home-now
-                  class="absolute -inset-y-1 w-0.5 bg-pz-accent"
+                  class="absolute inset-y-0 w-0.5 bg-pz-accent"
                   style={{ left: `${at(now)}%` }}
                 />
               )}
@@ -321,17 +427,28 @@ export function Timeline({
           </div>
         ))}
         <div class="grid" style={columns}>
-          {named && <span />}
-          <div class="relative h-[18px] text-xs text-pz-muted">
-            {marks.map((hour) => (
+          {named && <span class="sticky left-0 z-[2] bg-pz-panel" />}
+          <div class="relative h-6 border-t border-pz-muted text-xs text-pz-muted">
+            {marks.map((hour) =>
+              // Perto de agora, a hora cede o lugar.
+              open && Math.abs(at(hour) - at(now)) < 7 ? null : (
+                <span
+                  key={hour}
+                  class="absolute top-1.5 -translate-x-1/2"
+                  style={{ left: edge(hour) }}
+                >
+                  {hour}h
+                </span>
+              ),
+            )}
+            {open && (
               <span
-                key={hour}
-                class="absolute -translate-x-1/2"
-                style={{ left: `${Math.min(98, Math.max(2, at(hour)))}%` }}
+                class="absolute top-1.5 -translate-x-1/2 font-semibold text-pz-accent"
+                style={{ left: edge(now) }}
               >
-                {hour}h
+                agora
               </span>
-            ))}
+            )}
           </div>
         </div>
       </Plot>

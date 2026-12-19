@@ -196,6 +196,7 @@ test('Restaurante: pedido às 21h30 conta hoje e o costume só vem com 3 semanas
   let loaded = await shop.load();
   let today = loaded.day('orders_hours');
   assert.deepEqual([today.count, today.cents, today.first], [2, 8000, false]);
+  assert.match(today.now, /^\d\d:\d\d$/);
   assert.deepEqual(today.stages, { new: 1, preparing: 1, out: 0, ready: 0 });
   assert.equal(today.hours.find((hour) => hour.hour === 21)?.value, 1);
   assert.equal(today.hours[0]?.usual, undefined, 'duas semanas ainda não são costume');
