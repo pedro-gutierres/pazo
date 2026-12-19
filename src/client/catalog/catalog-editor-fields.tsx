@@ -1,8 +1,8 @@
 import type { PartialInputHTMLAttributes } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  catalogCurrencies,
   type CatalogCurrency,
+  catalogCurrencies,
   formatCatalogPrice,
   parseCatalogPriceToCents,
   productFulfillmentLabel,
@@ -163,9 +163,10 @@ function PricingField({
         defaultValue={editor.values.pricing}
         onChange={(event) => actions.onPricing(event.currentTarget.value)}
         options={[
-          { value: '', label: 'Selecione' },
+          ...(kind === 'service' ? [] : [{ value: '', label: 'Selecione' }]),
           { value: 'paid', label: 'Pago' },
           { value: 'free', label: 'Gratuito' },
+          ...(kind === 'service' ? [{ value: '', label: 'A combinar' }] : []),
         ]}
       />
     </FieldShell>
@@ -296,7 +297,7 @@ export function ServiceFields({
   refs?: CatalogScreenRefs;
 }) {
   const paid = editor.pricing === 'paid';
-  const free = editor.pricing === 'free';
+  const _free = editor.pricing === 'free';
   const details = paid && editor.deposit > 0;
   const priceKey = `${editor.session}:${editor.values.price ?? ''}`;
   const lastPriceKey = useRef(priceKey);
@@ -323,7 +324,7 @@ export function ServiceFields({
           <PriceFields
             kind="service"
             values={editor.values}
-            hidden={free}
+            hidden={!paid}
             required={paid}
             onPriceInput={setLivePrice}
           />

@@ -9,10 +9,10 @@ import { isoFromDb } from './home-clock';
 import type { HomeNeed } from './workspace-home-contract';
 import {
   pixToCheck,
-  waitingConversations,
-  waitingQuotes,
   type WaitingGroup,
   type WorkspaceHomeFacts,
+  waitingConversations,
+  waitingQuotes,
 } from './workspace-home-repo';
 
 /**

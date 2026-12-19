@@ -122,14 +122,21 @@ export function formatCatalogPrice(
   return `${CURRENCY_SYMBOLS[price.currency]} ${BigInt(whole).toLocaleString('pt-BR')},${decimals}`;
 }
 
+/** Serviço que o dono ofereceu sem dizer o preço. */
+export const PRICE_TO_AGREE = 'A combinar';
+
 /** Preço de um item do catálogo para exibir; serviço ou produto gratuito aparece como "Gratuito". */
 export function formatOfferPrice(
   item: Parameters<typeof readCatalogPrice>[0] & {
     pricing?: 'paid' | 'free';
     price_type?: CatalogItem['price_type'];
+    vertical?: CatalogItem['vertical'];
   },
 ) {
-  if (item.price_type === 'quote') return 'Sob orçamento';
+  if (item.price_type === 'quote')
+    return item.vertical === 'quotes'
+      ? 'Sob orçamento'
+      : formatCatalogPrice(item) || PRICE_TO_AGREE;
   if (item.pricing === 'free' || item.price_cents === 0) return 'Gratuito';
   const price = formatCatalogPrice(item);
   return price && item.price_type === 'from' ? `A partir de ${price}` : price;
@@ -261,25 +268,6 @@ export function catalogProductPending(item: Partial<CatalogItem>): string[] {
   return missing;
 }
 
-/** O que a IA leu na foto, para o dono revisar antes de salvar. */
-export interface ImportedOptionGroupDraft {
-  name: string;
-  min_select: number;
-  max_select: number;
-  allow_half_and_half: boolean;
-  pricing_rule: 'sum' | 'max' | 'average';
-  options: Array<{ name: string; price_cents: number }>;
-}
-
-export interface ImportedCatalogDraft {
-  name: string;
-  description: string;
-  category: string;
-  price_cents: number | null;
-  duration_minutes: number | null;
-  option_groups?: ImportedOptionGroupDraft[];
-}
-
 export const catalogRoutes = {
   list: defineRoute({
     method: 'GET',
@@ -303,12 +291,5 @@ export const catalogRoutes = {
     path: '/api/catalog/:id',
     body: catalogDeleteBody,
     response: responseOf<CatalogResponse>(),
-  }),
-  /** Formulário com `photo` (arquivo) e `page` (página que recebe os itens). */
-  importPhoto: defineRoute({
-    method: 'POST',
-    path: '/api/catalog/import-photo',
-    multipart: true,
-    response: responseOf<{ items: ImportedCatalogDraft[] }>(),
   }),
 };

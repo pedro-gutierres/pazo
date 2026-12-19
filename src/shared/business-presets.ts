@@ -59,21 +59,6 @@ export const OFFER_FORM_KINDS: Record<OfferForm, readonly ('service' | 'physical
     quote_service: ['service'],
   };
 
-/**
- * Passos da jornada do Início até a IA atender. `offers` vale para todas as páginas de oferta do
- * modelo; `connect` é o último passo (canal conectado e IA ligada).
- */
-export const HOME_STEP_IDS = [
-  'hours',
-  'offers',
-  'delivery_pix',
-  'qualification',
-  'deposit_pix',
-  'test',
-  'connect',
-] as const;
-export type HomeStepId = (typeof HOME_STEP_IDS)[number];
-
 /** O gráfico grande do Início: o dia do negócio, do jeito que ele trabalha. */
 export const HOME_DAY_IDS = [
   'agenda',
@@ -121,8 +106,6 @@ export interface HomePieces {
   opportunity: HomeOpportunityId;
   /** Como o nicho chama um horário marcado; sem isto, "horário". */
   appointment?: { one: string; many: string; feminine: boolean };
-  /** Conversa de exemplo, enquanto a IA ainda não atende. */
-  example: { customer: string; ai: string };
 }
 
 export interface BusinessPresetRecipe {
@@ -134,8 +117,6 @@ export interface BusinessPresetRecipe {
   offerPages: readonly PresetOfferPage[];
   /** Vocabulários (`niche_template`) permitidos neste modelo. */
   nicheTemplates: readonly string[];
-  /** Jornada do Início até a IA atender, na ordem. */
-  homeJourney: readonly HomeStepId[];
   /** O dia e os gráficos do Início. */
   home: HomePieces;
   /** Caminhos de crescimento: só acréscimos, nunca troca do jeito de fechar. */
@@ -151,15 +132,10 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: AGENDA_NICHES,
-    homeJourney: ['hours', 'offers', 'test', 'connect'],
     home: {
       day: 'agenda',
       charts: ['upcoming', 'no_shows'],
       opportunity: 'lapsed_visits',
-      example: {
-        customer: 'Tem horário na sexta?',
-        ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
-      },
     },
     growsTo: ['agenda_services_products'],
   },
@@ -172,15 +148,10 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
       { page: 'products', vertical: 'store' },
     ],
     nicheTemplates: AGENDA_NICHES,
-    homeJourney: ['hours', 'offers', 'test', 'connect'],
     home: {
       day: 'agenda',
       charts: ['upcoming', 'no_shows'],
       opportunity: 'lapsed_visits',
-      example: {
-        customer: 'Tem horário na sexta?',
-        ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
-      },
     },
     growsTo: [],
   },
@@ -190,15 +161,10 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'menu', vertical: 'orders' }],
     nicheTemplates: ['restaurant'],
-    homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
     home: {
       day: 'orders_hours',
       charts: ['top_items_today', 'sales_week'],
       opportunity: 'lapsed_orders',
-      example: {
-        customer: 'Quero fazer um pedido para entrega',
-        ai: 'Claro! O que vai ser hoje, e qual é o endereço?',
-      },
     },
     growsTo: [],
   },
@@ -208,15 +174,10 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'products', vertical: 'orders' }],
     nicheTemplates: ['clothing_store'],
-    homeJourney: ['offers', 'delivery_pix', 'test', 'connect'],
     home: {
       day: 'orders_week',
       charts: ['top_items_week', 'new_contacts'],
       opportunity: 'unsold',
-      example: {
-        customer: 'Ainda tem esse produto?',
-        ai: 'Tem, sim. Quer que eu separe para você?',
-      },
     },
     growsTo: [],
   },
@@ -226,15 +187,10 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'products', vertical: 'store', requiresCheckoutLink: true }],
     nicheTemplates: ['online_sales'],
-    homeJourney: ['offers', 'test', 'connect'],
     home: {
       day: 'link_week',
       charts: ['contact_to_sale', 'contact_sources'],
       opportunity: 'unsold',
-      example: {
-        customer: 'Como faço para comprar?',
-        ai: 'É por aqui mesmo. Vou te mandar o link.',
-      },
     },
     growsTo: [],
   },
@@ -245,16 +201,11 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: ['agenda'],
     offerPages: [{ page: 'services', vertical: 'agenda' }],
     nicheTemplates: ['real_estate'],
-    homeJourney: ['qualification', 'test', 'connect'],
     home: {
       day: 'funnel',
       charts: ['new_contacts', 'upcoming'],
       opportunity: 'cooling',
       appointment: { one: 'visita', many: 'visitas', feminine: true },
-      example: {
-        customer: 'Queria saber mais sobre o serviço',
-        ai: 'Claro! Me conta o que você precisa e para quando?',
-      },
     },
     growsTo: [],
   },
@@ -264,15 +215,10 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     secondaryVerticals: [],
     offerPages: [{ page: 'services', vertical: 'quotes' }],
     nicheTemplates: ['phone_repair'],
-    homeJourney: ['offers', 'deposit_pix', 'test', 'connect'],
     home: {
       day: 'quotes',
       charts: ['quotes_approved', 'quotes_services'],
       opportunity: 'stalled_quotes',
-      example: {
-        customer: 'Quanto fica para arrumar?',
-        ai: 'Me conta o que aconteceu? Se puder, manda uma foto.',
-      },
     },
     growsTo: [],
   },

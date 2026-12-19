@@ -7,9 +7,9 @@ import {
   type QuoteRecord,
   type QuotesAttendanceConfig,
   type QuotesAttendanceInput,
+  type QuotesReceipts,
   type QuoteStatus,
 } from '../../shared/quotes-contract';
-import type { PixReceipt } from '../../shared/pix-contract';
 import { splitTotal, totalColumn } from '../../shared/list-total';
 
 // Persistência SQL/D1 de Orçamentos (`quotes`): ajustes do atendimento, perguntas de coleta por
@@ -76,45 +76,39 @@ export function upsertQuotesAttendanceStatement(
   return db
     .prepare(
       `INSERT INTO quotes_attendance (
-         tenant_id,validity_days,conditions,deposit_percent,follow_up,updated_at
-       ) SELECT ?1,?2,?3,?4,?5,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         tenant_id,validity_days,conditions,follow_up,updated_at
+       ) SELECT ?1,?2,?3,?4,strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE EXISTS (SELECT 1 FROM tenants WHERE id=?1)
        ON CONFLICT(tenant_id) DO UPDATE SET
          validity_days=excluded.validity_days,
          conditions=excluded.conditions,
-         deposit_percent=excluded.deposit_percent,
          follow_up=excluded.follow_up,
          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
     )
-    .bind(
-      tenantId,
-      input.validity_days,
-      input.conditions.trim() || null,
-      input.deposit_percent,
-      input.follow_up ? 1 : 0,
-    );
+    .bind(tenantId, input.validity_days, input.conditions.trim() || null, input.follow_up ? 1 : 0);
 }
 
-/**
- * Grava só o Pix. Sem chave, só muda se o negócio não pede sinal: a conferência é da própria
- * gravação. Devolve se gravou.
- */
+/** Grava só os recebimentos: o Pix e quanto pedir de sinal. */
 export async function updateQuotesPix(
   db: D1Database,
   tenantId: string,
-  pix: PixReceipt,
-): Promise<boolean> {
-  const write = await db
-    .prepare(`INSERT INTO quotes_attendance(tenant_id,pix_key,pix_recipient_name)
-      VALUES(?1,?2,?3)
+  receipts: QuotesReceipts,
+): Promise<void> {
+  await db
+    .prepare(`INSERT INTO quotes_attendance(tenant_id,pix_key,pix_recipient_name,deposit_percent)
+      VALUES(?1,?2,?3,?4)
       ON CONFLICT(tenant_id) DO UPDATE SET
         pix_key=excluded.pix_key,
         pix_recipient_name=excluded.pix_recipient_name,
-        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-      WHERE excluded.pix_key IS NOT NULL OR quotes_attendance.deposit_percent=0`)
-    .bind(tenantId, pix.pix_key || null, pix.pix_recipient_name || null)
+        deposit_percent=excluded.deposit_percent,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+    .bind(
+      tenantId,
+      receipts.pix_key || null,
+      receipts.pix_recipient_name || null,
+      receipts.deposit_percent,
+    )
     .run();
-  return write.meta.changes > 0;
 }
 
 // --- Perguntas de coleta (detalhe do serviço no catálogo) ---------------------------------------

@@ -1,23 +1,22 @@
-import { parseRequiredChannel } from '../../channels';
 import {
+  type AttendanceBlocker,
   businessSetup,
   parseWorkspaceModules,
+  type SecondaryVerticalReadiness,
   tenantConfig,
   workspaceSettingsMissing,
-  type AttendanceBlocker,
-  type SecondaryVerticalReadiness,
 } from '../../account';
 import { loadChannelAttendance } from '../../attendance';
 import { effectivePlan } from '../../billing';
 import { bookableCatalogServices, catalogPendingCodes, catalogSelection } from '../../catalog';
-import { loadEffectiveAccountAttendance } from '../attendance/connection-impact';
 import {
-  loadConnection,
   type InstagramAccount,
+  loadConnection,
+  parseRequiredChannel,
   type SupportedChannel,
   whatsappAccountFrom,
 } from '../../channels';
-import { isServiceBooking, resolveAttendance, ruleMeeting, type ResolvedRule } from '../../rules';
+import { isServiceBooking, type ResolvedRule, resolveAttendance, ruleMeeting } from '../../rules';
 import {
   BUSINESS_PRESETS,
   businessVerticals,
@@ -26,12 +25,13 @@ import {
 } from '../../shared/business-presets';
 import {
   connectionTarget,
+  type ReadinessIssue,
   readinessTarget,
   sortReadinessIssues,
-  type ReadinessIssue,
 } from '../../shared/readiness-contract';
 import type { Env, Tenant, WhatsAppAccount } from '../../shared/types';
 import { getClientVertical } from '../../shared/vertical-contract';
+import { loadEffectiveAccountAttendance } from '../attendance/connection-impact';
 import { getTenantById } from './tenant-repo';
 
 export function hasPreparedAgenda(tenant: Tenant) {

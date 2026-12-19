@@ -466,6 +466,8 @@ export interface BotConfig {
   allow_professional_choice?: boolean;
   /** Respostas às perguntas do nicho (`src/shared/niche-packs.ts`), limpas pelo pacote. */
   niche_answers?: NicheAnswers;
+  /** Por onde os clientes falam com o negócio, escolhido nos primeiros passos. */
+  contact_channels?: SupportedChannel | 'both';
 }
 
 export interface ProfessionalRecord {

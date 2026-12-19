@@ -35,10 +35,8 @@ import {
   listArchivedWorkspaces,
   listOwnedWorkspaceRows,
   listTeamMemberWorkspaceRows,
-  rebuildWorkspaceRow,
   restoreWorkspaceRow,
   updateWorkspaceMetadataAndAddons,
-  workspaceIsEmpty,
   type ExistingCreationRequestRow,
   type WorkspaceRow,
 } from './workspaces-repo';
@@ -296,52 +294,6 @@ export async function createWorkspace(
 }
 
 /**
- * Remonta no lugar um negócio que ainda está vazio, a partir de novas respostas às perguntas de
- * criação. É a única troca de modelo que existe: com oferta, canal ou conversa, o modelo fica.
- */
-export async function rebuildEmptyWorkspace(
-  db: D1Database,
-  tenant: Pick<Tenant, 'id' | 'slug' | 'owner_user_id'>,
-  userId: number,
-  body: WorkspaceCreateInput,
-  buildExtraStatements?: (params: {
-    tenantId: string;
-    verticals: readonly VerticalId[];
-  }) => readonly D1PreparedStatement[],
-): Promise<{ success: true; workspace: Pick<WorkspaceSummary, 'id' | 'slug' | 'name'> }> {
-  if (tenant.owner_user_id !== userId) {
-    throw new AppError(
-      403,
-      'WORKSPACE_OWNER_ONLY',
-      'Só quem criou o negócio pode montá-lo de novo.',
-    );
-  }
-  const name = workspaceName(body.name);
-  if (!name) throw new Error('Informe o nome do negócio.');
-  const presetId = body.preset_id;
-  const nicheTemplate = nicheForPreset(presetId, body.niche_template);
-  if (!(await workspaceIsEmpty(db, tenant.id))) throw workspaceNotEmptyError();
-  const rebuilt = await rebuildWorkspaceRow(db, {
-    tenantId: tenant.id,
-    ownerUserId: userId,
-    name,
-    botConfigJson: initialBusinessProfile(name, body),
-    presetId,
-    nicheTemplate,
-    addons: workspaceGrowthAddons(presetId, nicheTemplate, body.addons),
-    extraStatements: buildExtraStatements?.({
-      tenantId: tenant.id,
-      verticals: presetVerticals(presetId),
-    }),
-  });
-  if (!rebuilt) throw workspaceNotEmptyError();
-  return {
-    success: true,
-    workspace: { id: tenant.id, slug: tenant.slug ?? tenant.id, name },
-  };
-}
-
-/**
  * Cresce o negócio por um caminho definido no modelo (só acréscimos: passar a vender produtos
  * junto da Agenda). Trocar o jeito de fechar continua sendo outro negócio.
  */
@@ -401,14 +353,6 @@ export async function settleNicheAnswers(
   if (target !== tenant.preset_id && canGrowPreset(tenant.preset_id, target))
     await growWorkspace(db, tenant, userId, target);
   return cleaned;
-}
-
-function workspaceNotEmptyError() {
-  return new AppError(
-    409,
-    'WORKSPACE_NOT_EMPTY',
-    'Esse negócio já começou a funcionar. Para outro jeito de vender, crie um negócio novo.',
-  );
 }
 
 export async function getWorkspaceDetails(

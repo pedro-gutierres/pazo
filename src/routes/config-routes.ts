@@ -2,13 +2,11 @@ import {
   businessConfigRoutes,
   computeProfileRevision,
   getTenantProfileRevision,
-  normalizeBusinessSchedule,
-  patchTenantConfig,
-  settleNicheAnswers,
   splitWorkspaceFields,
   tenantConfig,
   type RequestPortalContext,
 } from '../account';
+import { saveBusinessSettings } from '../app/workspace/business-settings';
 import {
   attendanceSettingsRoutes,
   emptyAttendanceSettings,
@@ -101,23 +99,7 @@ async function updateBusinessConfig(
 ): Promise<Response> {
   const business = splitWorkspaceFields(await readRouteBody(configRoutes.updateBusiness, request));
   try {
-    normalizeBusinessSchedule(business.config);
-    if (business.config.niche_answers)
-      business.config.niche_answers = await settleNicheAnswers(
-        env.DB,
-        tenant,
-        userId,
-        business.config.niche_answers,
-        tenantConfig(tenant).niche_answers,
-      );
-    const config = await patchTenantConfig(
-      env.DB,
-      tenant.id,
-      business.config,
-      business.workspace,
-      tenant.catalog,
-      business.expectedRevision,
-    );
+    const config = await saveBusinessSettings(env.DB, tenant, userId, business);
     const profileRevision = await getTenantProfileRevision(env.DB, tenant.id);
     return routeResponse(
       configRoutes.updateBusiness,

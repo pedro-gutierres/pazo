@@ -9,7 +9,7 @@ import { dashboardHref } from '../../core/dashboard-location';
 import { showToast } from '../../core/feedback';
 import { quotesApi } from './quotes-api';
 
-/** Ajustes de Orçamentos dentro do Atendimento: validade, condições, sinal e lembrete. */
+/** Ajustes de Orçamentos dentro do Atendimento: validade, condições e lembrete. */
 export function QuotesAttendanceSection({ onSaved }: { onSaved?: () => void }) {
   const [config, setConfig] = useState<QuotesAttendanceConfig>(defaultQuotesAttendance());
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,6 @@ export function QuotesAttendanceSection({ onSaved }: { onSaved?: () => void }) {
       const { attendance } = await quotesApi.saveAttendance({
         validity_days: config.validity_days,
         conditions: config.conditions,
-        deposit_percent: config.deposit_percent,
         follow_up: config.follow_up,
       });
       setConfig(attendance);
@@ -115,43 +114,16 @@ export function QuotesAttendanceSection({ onSaved }: { onSaved?: () => void }) {
         Se o cliente não responder, lembrar uma vez no dia seguinte
       </label>
 
-      <div class="flex flex-col gap-3 border-t border-pz-line pt-4">
-        <h4 class="m-0 text-sm font-semibold text-pz-ink">Pede sinal para reservar?</h4>
-        <div class="grid gap-3 sm:grid-cols-[10rem_1fr_1fr]">
-          <label class={pz.field}>
-            Sinal (%)
-            <input
-              id="quotesDepositInput"
-              type="number"
-              min="0"
-              max="100"
-              class={pz.control}
-              value={config.deposit_percent}
-              onInput={(event) =>
-                set({
-                  deposit_percent: Math.min(
-                    100,
-                    Math.max(0, parseInt(event.currentTarget.value, 10) || 0),
-                  ),
-                })
-              }
-            />
-          </label>
-        </div>
-        <p class="m-0 text-[13px] text-pz-muted">
-          A chave Pix e o Mercado Pago ficam em{' '}
-          <a
-            href={dashboardHref('workspace-settings', { foco: 'receiptsPixKey' })}
-            class="text-pz-ink underline underline-offset-4"
-          >
-            Configurações
-          </a>
-          .
-        </p>
-        <p class="m-0 text-xs text-pz-muted">
-          Com 0%, o cliente aprova e você combina o pagamento direto com ele.
-        </p>
-      </div>
+      <p class="m-0 text-[13px] text-pz-muted">
+        O sinal e a chave Pix ficam em{' '}
+        <a
+          href={dashboardHref('workspace-settings', { foco: 'receiptsDeposit' })}
+          class="text-pz-ink underline underline-offset-4"
+        >
+          Configurações
+        </a>
+        .
+      </p>
 
       {error && (
         <p role="alert" class="m-0 text-sm text-pz-danger">

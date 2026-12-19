@@ -69,6 +69,7 @@ export interface OrdersAttendanceConfig {
   accepts_pickup: boolean;
   min_order_cents: number;
   prep_time_minutes: number;
+  /** Dias e horários do negócio em texto; quem grava é a página Configurações. */
   order_hours: string;
   accepts_cash_change: boolean;
   accepts_pay_on_delivery: boolean;
@@ -163,7 +164,7 @@ export function defaultOrdersAttendance(nicheTemplate?: string | null): OrdersAt
     accepts_pickup: true,
     min_order_cents: 0,
     prep_time_minutes: 40,
-    order_hours: isClothing ? '09:00 às 18:00' : '18:00 às 23:00',
+    order_hours: '',
     accepts_cash_change: true,
     accepts_pay_on_delivery: true,
     pix_key: '',
@@ -272,26 +273,28 @@ export function formatBrlCents(cents: number): string {
 
 const nonNegCents = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(100_000_000));
 const shortText = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
-const optText = (max: number) => v.optional(v.pipe(v.string(), v.trim(), v.maxLength(max)), '');
 
-export const ordersAttendanceBody = v.strictObject({
-  accepts_delivery: v.boolean(),
-  accepts_pickup: v.boolean(),
-  min_order_cents: nonNegCents,
-  prep_time_minutes: v.pipe(v.number(), v.safeInteger(), v.minValue(5), v.maxValue(1440)),
-  order_hours: optText(240),
-  accepts_cash_change: v.boolean(),
-  accepts_pay_on_delivery: v.boolean(),
-  max_concurrent_orders: v.nullable(
-    v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(500)),
-  ),
-  suggest_upsell: v.boolean(),
-  pre_order_enabled: v.boolean(),
-  pre_order_min_hours: v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(720)),
-  pre_order_deposit_percent: v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(100)),
-  allow_catalog_actions: v.optional(v.boolean(), true),
-});
-export type OrdersAttendanceInput = v.InferOutput<typeof ordersAttendanceBody>;
+/** Configurações e Atendimento gravam cada um a sua parte: o que não veio fica como está. */
+export const ordersAttendanceBody = v.partial(
+  v.strictObject({
+    accepts_delivery: v.boolean(),
+    accepts_pickup: v.boolean(),
+    min_order_cents: nonNegCents,
+    prep_time_minutes: v.pipe(v.number(), v.safeInteger(), v.minValue(5), v.maxValue(1440)),
+    accepts_cash_change: v.boolean(),
+    accepts_pay_on_delivery: v.boolean(),
+    max_concurrent_orders: v.nullable(
+      v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(500)),
+    ),
+    suggest_upsell: v.boolean(),
+    pre_order_enabled: v.boolean(),
+    pre_order_min_hours: v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(720)),
+    pre_order_deposit_percent: v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(100)),
+    allow_catalog_actions: v.boolean(),
+  }),
+);
+export type OrdersAttendancePatch = v.InferOutput<typeof ordersAttendanceBody>;
+export type OrdersAttendanceInput = Required<OrdersAttendancePatch>;
 
 export const deliveryZoneBody = v.strictObject({
   name: shortText(120),

@@ -1,7 +1,6 @@
 // O dia e os gráficos do Início: lê os dados e monta só o que tem o que mostrar.
 import { listProfessionals, professionalShift } from '../../agenda';
 import type { HomeChartId, HomeDayId, HomePieces } from '../../shared/business-presets';
-import type { HomeClock } from './home-clock';
 import {
   aiConversationsByDay,
   aiResultsByDay,
@@ -21,8 +20,9 @@ import {
   topOrderItems,
   topQuoteServices,
 } from './home-charts-repo';
-import { workspaceMetrics } from './overview-repo';
+import type { HomeClock } from './home-clock';
 import { periodRange } from './overview';
+import { workspaceMetrics } from './overview-repo';
 import type {
   HomeAiResult,
   HomeAppointment,

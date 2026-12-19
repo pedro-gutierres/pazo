@@ -84,7 +84,6 @@ export {
   type WorkspaceAccess,
 } from './workspace-contract';
 export {
-  emptyWorkspaceSql,
   findWorkspaceStatusByIdentifier,
   listArchivedWorkspaces,
   setMonthlyResponsesLimit,
@@ -174,7 +173,6 @@ export {
   growWorkspace,
   settleNicheAnswers,
   listUserWorkspaces,
-  rebuildEmptyWorkspace,
   restoreWorkspace,
   updateWorkspace,
 } from './workspace';

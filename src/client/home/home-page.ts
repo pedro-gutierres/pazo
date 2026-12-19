@@ -1,22 +1,23 @@
 import { effect } from '@preact/signals';
 import { h } from 'preact';
-import { ownerQuestionRoutes } from '../../attendance/owner/owner-questions-contract';
 import { type HomeNeed, workspaceHomeRoute } from '../../app/workspace/workspace-home-contract';
+import { ownerQuestionRoutes } from '../../attendance/owner/owner-questions-contract';
 import { growToProducts } from '../business/business-growth';
+import { instagramSettingsState, loadInstagramStatus } from '../channels/instagram-connect';
+import { loadBusinessSettingsView, whatsappSettingsState } from '../channels/whatsapp-connect';
 import { mountScreen } from '../components';
 import { callApi } from '../core/api-client';
-import { dashboardContext } from '../core/context';
 import { showToast } from '../core/feedback';
 import { openConversation, selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
 import { viewOnly } from '../core/state';
-import { openBusinessRebuild } from '../creation/creation-flow';
 import { dashboardMounts } from '../dashboard/mounts';
 import { calledPeople, rememberCalled } from './home-called';
 import { HomeScreen, type HomeScreenActions, type HomeScreenState } from './home-screen';
+import { connectSetup, resetSetup, setupActions, setupState } from './setup-flow';
 
 // Início do negócio: o estado mora aqui, a tela (home-screen.tsx) só desenha.
-const state: Omit<HomeScreenState, 'viewOnly'> = {
+const state: Omit<HomeScreenState, 'viewOnly' | 'setup'> = {
   home: null,
   loading: false,
   error: '',
@@ -29,15 +30,7 @@ const state: Omit<HomeScreenState, 'viewOnly'> = {
 let request: AbortController | null = null;
 
 const actions: HomeScreenActions = {
-  onOpen: (tab, target) =>
-    selectNavigationTab(tab, {
-      ...(target?.itemId ? { itemId: target.itemId } : {}),
-      ...(target?.section ? { section: target.section } : {}),
-      ...(target?.field ? { focus: target.field } : {}),
-      ...(target?.createCatalogItem ? { createCatalogItem: true } : {}),
-      ...(target?.prefillOffer ? { prefillOffer: target.prefillOffer } : {}),
-      returnTo: 'inicio',
-    }),
+  ...setupActions,
   onNeed: (need) => openNeed(need),
   onOpenConversation: (need) => {
     update({ answer: null });
@@ -53,7 +46,6 @@ const actions: HomeScreenActions = {
     state.answer && update({ answer: { ...state.answer, draft, error: '' } }),
   onAnswer: () => void answer(),
   onAnswerClose: () => update({ answer: null }),
-  onRebuild: () => openBusinessRebuild(dashboardContext.workspaceSlug ?? ''),
   onRetry: () => void loadHome(),
 };
 
@@ -106,7 +98,13 @@ async function answer() {
 function draw() {
   const root = dashboardMounts.homeRoot;
   if (root)
-    mountScreen(root, h(HomeScreen, { state: { ...state, viewOnly: viewOnly.value }, actions }));
+    mountScreen(
+      root,
+      h(HomeScreen, {
+        state: { ...state, viewOnly: viewOnly.value, setup: setupState(state.home) },
+        actions,
+      }),
+    );
 }
 
 function update(changes: Partial<typeof state>) {
@@ -140,14 +138,40 @@ async function grow() {
   update({ growing: false, ...(grown ? { home: null } : {}) });
 }
 
+/** O que os botões de conectar precisam saber e o resultado de quem volta do login da Meta. */
+async function loadSetupChannels() {
+  const returned = new URL(window.location.href).searchParams.has('instagram_connection');
+  await Promise.all([loadBusinessSettingsView(), loadInstagramStatus()]);
+  const { notice, connected } = instagramSettingsState.value;
+  if (returned && notice) showToast(notice, connected ? 'emerald' : 'amber');
+}
+
 if (dashboardMounts.homeRoot) {
-  registerScreen('inicio', (options) => {
+  connectSetup(draw, (home) => {
+    // Uma leitura em andamento é de antes desta resposta.
+    request?.abort();
+    request = null;
+    update({ home });
+  });
+  registerScreen('inicio', async (options) => {
     update({ showAll: false, allPeople: false, called: calledPeople() });
-    return loadHome(options === true);
+    const background = options === true;
+    await loadHome(background);
+    if (!state.home?.setup || background) return;
+    resetSetup();
+    draw();
+    await loadSetupChannels();
   });
   effect(() => {
     void viewOnly.value;
+    void whatsappSettingsState.value;
+    void instagramSettingsState.value;
     draw();
+  });
+  // O WhatsApp conecta numa janela da Meta, sem sair daqui: o passo muda assim que ela fecha.
+  effect(() => {
+    if (whatsappSettingsState.value.connected && state.home?.setup?.channels.whatsapp === null)
+      void loadHome(true);
   });
   // Também mantém certos o traço de agora e o tempo de espera.
   setInterval(() => {

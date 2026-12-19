@@ -603,6 +603,7 @@ test('Serviços cadastra um profissional, seleciona o vínculo e preserva o form
     name.value = 'Consulta inicial';
     service.querySelector<HTMLInputElement>('[name="duration"]')!.value = '30';
     service.querySelector<HTMLSelectElement>('[name="modality"]')!.value = 'presencial';
+    service.querySelector<HTMLInputElement>('[name="price"]')!.value = '100';
     initial.checked = false;
     assert.equal(service.querySelector('[name="active"]'), null);
     click('catalogCreateProfessional');

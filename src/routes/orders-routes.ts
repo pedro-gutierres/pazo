@@ -92,7 +92,7 @@ async function handleSettings(
     );
   if (matchRoute(routes.saveAttendance, request, url)) {
     const body = await readRouteBody(routes.saveAttendance, request);
-    const attendance = await saveOrdersAttendanceConfig(db, tenant.id, body);
+    const attendance = await saveOrdersAttendanceConfig(db, tenant.id, body, tenant.niche_template);
     return routeResponse(routes.saveAttendance, { attendance });
   }
 

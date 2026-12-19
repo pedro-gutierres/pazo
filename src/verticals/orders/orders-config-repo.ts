@@ -105,17 +105,16 @@ export async function upsertOrdersAttendance(
   await db
     .prepare(
       `INSERT INTO orders_attendance (
-         tenant_id,accepts_delivery,accepts_pickup,min_order_cents,prep_time_minutes,order_hours,
+         tenant_id,accepts_delivery,accepts_pickup,min_order_cents,prep_time_minutes,
          accepts_cash_change,accepts_pay_on_delivery,
          max_concurrent_orders,suggest_upsell,pre_order_enabled,pre_order_min_hours,
          pre_order_deposit_percent,allow_catalog_actions,updated_at
-       ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
        ON CONFLICT(tenant_id) DO UPDATE SET
          accepts_delivery=excluded.accepts_delivery,
          accepts_pickup=excluded.accepts_pickup,
          min_order_cents=excluded.min_order_cents,
          prep_time_minutes=excluded.prep_time_minutes,
-         order_hours=excluded.order_hours,
          accepts_cash_change=excluded.accepts_cash_change,
          accepts_pay_on_delivery=excluded.accepts_pay_on_delivery,
          max_concurrent_orders=excluded.max_concurrent_orders,
@@ -132,7 +131,6 @@ export async function upsertOrdersAttendance(
       input.accepts_pickup ? 1 : 0,
       input.min_order_cents,
       input.prep_time_minutes,
-      input.order_hours.trim() || null,
       input.accepts_cash_change ? 1 : 0,
       input.accepts_pay_on_delivery ? 1 : 0,
       input.max_concurrent_orders,
@@ -461,6 +459,22 @@ export async function deleteOptionGroup(
     .bind(tenantId, groupId)
     .run();
   return Boolean(result.meta.changes);
+}
+
+/** Grava só o horário de pedidos, que acompanha o horário do negócio. */
+export async function saveOrdersHours(
+  db: D1Database,
+  tenantId: string,
+  nicheTemplate: string | null | undefined,
+  hours: string,
+): Promise<void> {
+  await db.batch([
+    seedOrdersAttendanceStatement(db, tenantId, nicheTemplate),
+    db
+      .prepare(`UPDATE orders_attendance SET order_hours=?2,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE tenant_id=?1`)
+      .bind(tenantId, hours.trim() || null),
+  ]);
 }
 
 /** Grava só o Pix; os outros ajustes de Pedidos ficam como estão. */

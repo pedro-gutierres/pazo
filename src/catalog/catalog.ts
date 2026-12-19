@@ -72,10 +72,7 @@ export function bookableCatalogServices(items?: readonly CatalogItem[] | null) {
 
 export function catalogBookingService(items: readonly CatalogItem[], id: string) {
   return bookableCatalogServices(items).find(
-    (item) =>
-      item.id === id &&
-      (item.pricing === 'free' || (item.pricing === 'paid' && Boolean(formatCatalogPrice(item)))) &&
-      catalogPending(item).length === 0,
+    (item) => item.id === id && catalogPending(item).length === 0,
   );
 }
 
@@ -107,7 +104,7 @@ export function catalogPending(item: CatalogItem): string[] {
   if (durationMinutes(item.duration) === null) missing.push('Duração');
   if (item.modality !== 'presencial' && item.modality !== 'online' && item.modality !== 'ambos')
     missing.push('Modalidade');
-  if (!item.pricing) missing.push('Condição de pagamento');
+  // Sem condição de pagamento, o preço é a combinar: o serviço está completo.
   if (item.pricing === 'paid' && !readCatalogPrice(item)) missing.push('Preço');
   return missing;
 }
@@ -151,7 +148,6 @@ export function catalogPendingCodes(item: CatalogItem): string[] {
   if (durationMinutes(item.duration) === null) codes.push('duration');
   if (item.modality !== 'presencial' && item.modality !== 'online' && item.modality !== 'ambos')
     codes.push('modality');
-  if (!item.pricing) codes.push('pricing');
   if (item.pricing === 'paid' && !readCatalogPrice(item)) codes.push('price');
   return codes;
 }

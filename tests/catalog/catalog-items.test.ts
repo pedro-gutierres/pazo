@@ -476,7 +476,7 @@ test('Catálogo vincula serviços e produtos aas regras e preserva dados operaci
   assert.ok((await getTenantById(db, owner.id))?.agenda_ready_at);
 });
 
-test('Catálogo aceita cadastros incompletos de serviços e produtos', async () => {
+test('Catálogo aceita serviço com preço a combinar e produto incompleto', async () => {
   const { env } = setup();
   const owner = await account(env);
   const create = async (kind: string, name: string, checked: boolean) => {
@@ -503,8 +503,9 @@ test('Catálogo aceita cadastros incompletos de serviços e produtos', async () 
       assert.equal(response.status, 201);
       const { item } = (await response.json()) as any;
       assert.equal(item.checked, checked);
-      assert.equal(item.eligible, false);
-      assert.ok(item.pending.length);
+      // Sem preço, o serviço fica a combinar; o produto ainda precisa do resto.
+      assert.equal(item.eligible, kind === 'service' && checked);
+      assert.equal(item.pending.length > 0, kind === 'physical');
     }
   }
 });

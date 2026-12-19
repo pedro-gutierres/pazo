@@ -3,8 +3,8 @@
 import {
   listArchivedWorkspaces,
   listJoinedTeams,
-  teamPortalOrigin,
   type RequestPortalContext,
+  teamPortalOrigin,
 } from '../../account';
 import type { Env } from '../../shared/types';
 import type { Overview, OverviewPeriod, OverviewPeriodId } from './overview-contract';

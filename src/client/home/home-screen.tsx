@@ -9,12 +9,14 @@ import {
   NeedsPanel,
 } from './home-needs';
 import { type HomePeopleActions, PeoplePanel } from './home-people';
-import { type HomeSetupActions, SetupPanel } from './home-setup';
+import { type HomeSetupActions, SetupPanel, type SetupState } from './home-setup';
 
 export type HomeScreenState = {
   /** Só acompanha: o dia e os gráficos, sem o que pede ação. */
   viewOnly?: boolean;
   home: WorkspaceHome | null;
+  /** Os primeiros passos, até a IA atender. */
+  setup: SetupState | null;
   loading: boolean;
   error: string;
   growing: boolean;
@@ -83,7 +85,7 @@ export function HomeScreen({
           </div>
         </ChartTips>
       ) : (
-        <SetupPanel home={home} actions={actions} />
+        state.setup && <SetupPanel home={home} state={state.setup} actions={actions} />
       )}
       <AnswerDialog answer={state.answer} actions={actions} />
     </div>

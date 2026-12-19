@@ -1,10 +1,10 @@
-import { createWorkspace, rebuildEmptyWorkspace, type WorkspaceCreateInput } from '../../account';
+import { createWorkspace, type WorkspaceCreateInput } from '../../account';
 import { initAgendaConfigStatement } from '../../agenda';
 import type { PresetId } from '../../shared/business-presets';
 import { getReadyNichePack } from '../../shared/niche-packs';
+import type { Env } from '../../shared/types';
 import type { GrowthAddonId } from '../../shared/vertical-contract';
-import type { Env, Tenant } from '../../shared/types';
-import { canonicalCreationHash, type CreationBody } from './business-creation-contract';
+import { type CreationBody, canonicalCreationHash } from './business-creation-contract';
 import { seedOrdersAttendanceStatement } from './orders';
 import { seedQuotesAttendanceStatement } from './quotes';
 
@@ -53,22 +53,6 @@ async function nicheInput(body: CreationBody): Promise<WorkspaceCreateInput> {
 export async function createBusinessFromNiche(env: Env, userId: number, body: CreationBody) {
   const input = await nicheInput(body);
   return createWorkspace(env.DB, userId, input, seedStatements(env, input.niche_template, {}));
-}
-
-export async function rebuildBusinessFromNiche(
-  env: Env,
-  tenant: Pick<Tenant, 'id' | 'slug' | 'owner_user_id'>,
-  userId: number,
-  body: CreationBody,
-) {
-  const input = await nicheInput(body);
-  return rebuildEmptyWorkspace(
-    env.DB,
-    tenant,
-    userId,
-    input,
-    seedStatements(env, input.niche_template, {}),
-  );
 }
 
 /**

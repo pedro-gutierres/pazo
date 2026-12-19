@@ -18,6 +18,8 @@ export type BusinessDraft = {
   team: '' | 'solo' | 'team';
   offerings: BusinessOffering[];
   services: boolean;
+  /** O negócio abre em um horário só; na Agenda, cada pessoa da equipe tem o seu. */
+  shopHours: boolean;
   identity: 'personal' | 'brand';
   soloName: string;
   businessName: string;
@@ -79,6 +81,9 @@ export function defaultSchedule(): ScheduleDay[] {
   }));
 }
 
+/** Quem recebe pedido, vende ou faz orçamento abre em um horário só. */
+const SHOP_VERTICALS: readonly VerticalId[] = ['orders', 'store', 'quotes'];
+
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 export function draftFromConfig(
@@ -100,6 +105,7 @@ export function draftFromConfig(
     team: config.team_structure ?? '',
     offerings,
     services,
+    shopHours: Boolean(meta.vertical && SHOP_VERTICALS.includes(meta.vertical)),
     identity: config.solo_identity_mode === 'brand' ? 'brand' : 'personal',
     soloName: text(config.solo_profile_name),
     businessName: solo && config.solo_identity_mode !== 'brand' ? '' : text(config.business_name),
@@ -123,6 +129,9 @@ export function draftFromConfig(
   };
 }
 
+/** O horário se escolhe em Configurações (e não em Equipe, pessoa por pessoa). */
+export const hasOwnHours = (draft: BusinessDraft) => draft.team === 'solo' || draft.shopHours;
+
 export type DraftProblem = { field: string; label: string };
 
 /** O que falta responder para salvar. Os detalhes (endereço, entrega, saúde) só geram aviso. */
@@ -136,22 +145,20 @@ export function draftMissing(draft: BusinessDraft): DraftProblem[] {
       missing.push({ field: 'cfgBusinessName', label: 'o nome da marca' });
   } else if (!name(draft.businessName))
     missing.push({ field: 'cfgBusinessName', label: 'o nome do negócio' });
-  if (solo) {
-    if (!draft.hoursMode)
-      missing.push({ field: 'wsStepHours', label: 'como funcionam seus horários' });
-    else if (draft.hoursMode === 'scheduled') {
-      const enabled = draft.schedule.filter((day) => day.enabled);
-      if (!enabled.length)
-        missing.push({ field: 'trainingSchedule', label: 'pelo menos um dia de atendimento' });
-      else if (
-        enabled.some(
-          (day) => `${day.startHour}:${day.startMinute}` >= `${day.endHour}:${day.endMinute}`,
-        )
+  if (solo && !draft.hoursMode)
+    missing.push({ field: 'wsStepHours', label: 'como funcionam seus horários' });
+  if (hasOwnHours(draft) && draft.hoursMode === 'scheduled') {
+    const enabled = draft.schedule.filter((day) => day.enabled);
+    if (!enabled.length)
+      missing.push({ field: 'trainingSchedule', label: 'pelo menos um dia de atendimento' });
+    else if (
+      enabled.some(
+        (day) => `${day.startHour}:${day.startMinute}` >= `${day.endHour}:${day.endMinute}`,
       )
-        missing.push({ field: 'trainingSchedule', label: 'horários com o fim depois do início' });
-      if (draft.breakEnabled && draft.breakStart >= draft.breakEnd)
-        missing.push({ field: 'cfgSoloBreakStart', label: 'um intervalo de almoço válido' });
-    }
+    )
+      missing.push({ field: 'trainingSchedule', label: 'horários com o fim depois do início' });
+    if (solo && draft.breakEnabled && draft.breakStart >= draft.breakEnd)
+      missing.push({ field: 'cfgSoloBreakStart', label: 'um intervalo de almoço válido' });
   }
   return missing;
 }
@@ -184,7 +191,7 @@ const trimmed = (value: string, limit: number) => value.trim().slice(0, limit) |
 export function businessPayload(draft: BusinessDraft): BusinessConfigUpdate {
   const solo = draft.team === 'solo';
   const services = draft.services;
-  const scheduled = solo && draft.hoursMode === 'scheduled';
+  const scheduled = hasOwnHours(draft) && draft.hoursMode === 'scheduled';
   const limits = businessTextLimits;
   const payload: BusinessConfigUpdate = {
     business_name: (solo && draft.identity === 'personal'
@@ -197,11 +204,11 @@ export function businessPayload(draft: BusinessDraft): BusinessConfigUpdate {
   if (solo) {
     payload.solo_identity_mode = draft.identity;
     payload.solo_profile_name = draft.soloName.trim();
-    payload.hours_mode = draft.hoursMode;
     payload.solo_break_enabled = scheduled && draft.breakEnabled;
     payload.solo_break_start = scheduled && draft.breakEnabled ? draft.breakStart : null;
     payload.solo_break_end = scheduled && draft.breakEnabled ? draft.breakEnd : null;
   }
+  if (hasOwnHours(draft) && draft.hoursMode) payload.hours_mode = draft.hoursMode;
   if (!solo || scheduled) payload.holiday_service = draft.holiday;
   if (scheduled) payload.schedule_days = draft.schedule;
   if (services) payload.delay_tolerance = draft.delayTolerance || null;

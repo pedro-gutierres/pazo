@@ -102,6 +102,7 @@ export async function consumeInstagramCallbackOAuthState(
   intent: 'add' | 'reconnect';
   targetAccountId: number | null;
   expectedConnectionVersion: number | null;
+  returnTo: 'inicio' | null;
 } | null> {
   const stored = await consumeOAuthState(db, 'instagram', state, userId, Date.now());
   if (!stored) return null;
@@ -111,6 +112,7 @@ export async function consumeInstagramCallbackOAuthState(
     intent: stored.intent ?? 'add',
     targetAccountId: stored.target_account_id ?? null,
     expectedConnectionVersion: stored.expected_connection_version ?? null,
+    returnTo: stored.return_to === 'inicio' ? 'inicio' : null,
   };
 }
 
@@ -267,6 +269,7 @@ export async function startInstagramOAuthConnection(
     intent?: 'add' | 'reconnect';
     channelAccountId?: number;
     expectedConnectionVersion?: number;
+    returnTo?: 'inicio';
   },
 ): Promise<{ url: string }> {
   const settings = instagramSettings(env);
@@ -326,6 +329,7 @@ export async function startInstagramOAuthConnection(
       intent,
       targetAccountId,
       expectedConnectionVersion,
+      returnTo: params.returnTo ?? null,
     },
     Date.now(),
   );

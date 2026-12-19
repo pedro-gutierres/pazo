@@ -12,7 +12,7 @@ import { callApi } from '../core/api-client';
 import { ApiError } from '../core/fetch';
 import { availableWorkspaces, currentUser, workspaceLimit } from '../core/state';
 import { reportError } from '../core/report';
-import { loadSidebarWorkspaces, navigateToWorkspace, workspaceHref } from '../core/workspaces';
+import { loadSidebarWorkspaces, navigateToWorkspace } from '../core/workspaces';
 import {
   canCreate,
   closedCreation,
@@ -70,7 +70,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     pushedCreationUrl = false;
-    if (state.open && state.mode === 'create') creationState.value = closedCreation();
+    if (state.open) creationState.value = closedCreation();
   });
 }
 
@@ -80,17 +80,10 @@ export function leaveCreationForPlan() {
   creationState.value = closedCreation();
 }
 
-/** "Não era bem isso? Conte de novo": só para negócio ainda vazio, do próprio titular. */
-export function openBusinessRebuild(slug: string) {
-  if (creationState.value.pending || !slug) return;
-  creationState.value = { ...closedCreation(), open: true, mode: 'rebuild', slug };
-}
-
 export function closeBusinessCreation() {
   if (creationState.value.pending) return;
-  const { mode } = creationState.value;
   creationState.value = closedCreation();
-  if (mode === 'create') leaveCreationUrl();
+  leaveCreationUrl();
 }
 
 export function chooseCreationNiche(niche: ReadyNicheId) {
@@ -109,10 +102,10 @@ export function changeCreationName(name: string) {
 
 /** Conta que já tem todos os negócios do plano: a tela avisa antes de perguntar qualquer coisa. */
 export function creationLimit() {
-  const { mode, pending } = creationState.value;
+  const { pending } = creationState.value;
   const workspaces = workspaceLimit.value;
   // Enquanto cria, a lista já pode trazer o negócio novo, que completa o plano.
-  if (mode !== 'create' || pending || workspaces === null) return null;
+  if (pending || workspaces === null) return null;
   const owned = (availableWorkspaces.value ?? []).filter((workspace) => workspace.is_owner).length;
   return owned < workspaces
     ? null
@@ -128,19 +121,13 @@ function creationError(error: unknown): string {
 export async function createBusiness() {
   const state = creationState.value;
   if (state.pending || !state.open || !canCreate(state)) return;
-  const rebuild = state.mode === 'rebuild';
   patch({ pending: true, error: '' });
   try {
     const body = creationPayload(state);
-    const created = rebuild
-      ? await callApi(businessCreationRoutes.rebuild, { body, workspaceSlug: state.slug })
-      : await callApi(businessCreationRoutes.create, { body });
-    const slug = created.workspace.slug || state.slug;
-    if (!rebuild) await loadSidebarWorkspaces();
+    const { workspace } = await callApi(businessCreationRoutes.create, { body });
+    await loadSidebarWorkspaces();
     creationState.value = closedCreation();
-    if (!slug) return;
-    if (rebuild) location.assign(workspaceHref(slug, 'inicio'));
-    else navigateToWorkspace(slug, 'inicio');
+    if (workspace.slug) navigateToWorkspace(workspace.slug, 'inicio');
   } catch (error) {
     // Outra aba pode ter criado o último negócio do plano: a lista nova mostra o aviso do limite.
     if (error instanceof ApiError && error.code === 'WORKSPACE_LIMIT_REACHED')

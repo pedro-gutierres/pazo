@@ -1,39 +1,46 @@
-import { saveWithImpact } from '../attendance/attendance-confirmation';
-import {
-  OFFER_PAGE_TABS,
-  OFFER_PAGES,
-  offerPageForm,
-  offerPageVocabulary,
-  presetOfferPage,
-  type OfferPage,
-} from '../../shared/business-presets';
-import { dashboardMounts } from '../dashboard/mounts';
-import { canGrowToProducts, growToProducts } from '../business/business-growth';
-import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
-import { loadOnboarding } from '../onboarding/onboarding-page';
-import { showToast } from '../core/feedback';
-import { selectNavigationTab } from '../core/router';
-import { close as closeControls } from '../ui/ui';
-import { agendaHooks } from '../core/agenda-hooks';
-import { updateAddress } from '../core/dashboard-location';
-import { registerScreen } from '../core/screens';
 import { h } from 'preact';
 import { defaultProductKind } from '../../account/business-profile-contract';
 import type { CatalogResponse } from '../../catalog/catalog-contract';
-import { catalogApi } from './catalog-api';
-import { registerPendingEdit } from '../core/pending-edits';
-import { runCatalogPhotoImport, runConfirmCatalogPhotoImport } from './catalog-photo-flow';
 import {
-  catalogProductPending,
   type CatalogEntry,
   type CatalogItemInput,
+  catalogProductPending,
 } from '../../catalog/catalog-contract';
-import { defaultQuoteQuestions } from '../../shared/quotes-contract';
-import { confirmRuleAction, ruleWorkspace } from '../rules/rules-api';
-import type { CatalogItem } from '../../shared/types';
-import { mountScreen } from '../components';
 import {
-  serviceTerms,
+  OFFER_PAGE_TABS,
+  OFFER_PAGES,
+  type OfferPage,
+  offerPageForm,
+  offerPageVocabulary,
+  presetOfferPage,
+} from '../../shared/business-presets';
+import { defaultQuoteQuestions } from '../../shared/quotes-contract';
+import type { CatalogItem } from '../../shared/types';
+import { saveWithImpact } from '../attendance/attendance-confirmation';
+import { canGrowToProducts, growToProducts } from '../business/business-growth';
+import { mountScreen } from '../components';
+import { agendaHooks } from '../core/agenda-hooks';
+import { updateAddress } from '../core/dashboard-location';
+import { showToast } from '../core/feedback';
+import { registerPendingEdit } from '../core/pending-edits';
+import { selectNavigationTab } from '../core/router';
+import { registerScreen } from '../core/screens';
+import { currentAccess, currentCatalog, workspaceTeamStructure } from '../core/state';
+import { dashboardMounts } from '../dashboard/mounts';
+import { loadOnboarding } from '../onboarding/onboarding-page';
+import { confirmRuleAction, ruleWorkspace } from '../rules/rules-api';
+import { close as closeControls } from '../ui/ui';
+import { catalogApi } from './catalog-api';
+import {
+  type CatalogEditorState,
+  type CatalogRow,
+  CatalogScreen,
+  type CatalogScreenActions,
+  type CatalogScreenRefs,
+  type CatalogScreenState,
+  serviceHelp,
+} from './catalog-screen';
+import {
   buildCatalogEditorValues,
   buildCatalogRows,
   buildCatalogSuggestions,
@@ -41,16 +48,8 @@ import {
   type CatalogPrefillOffer,
   FALLBACK_FORMS,
   FALLBACK_VOCABULARY,
+  serviceTerms,
 } from './catalog-types';
-import {
-  CatalogScreen,
-  type CatalogEditorState,
-  type CatalogRow,
-  type CatalogScreenActions,
-  type CatalogScreenRefs,
-  type CatalogScreenState,
-  serviceHelp,
-} from './catalog-screen';
 
 const root = dashboardMounts.catalogRoot;
 const refs: CatalogScreenRefs = {
@@ -503,18 +502,6 @@ const actions: CatalogScreenActions = {
     draw();
   },
   onCreateProfessional: openProfessionalFromService,
-  onImportPhoto: (file) => void runCatalogPhotoImport(photoContext, file),
-  onTogglePhotoDraft: (index, selected) => {
-    const draft = view.photoImport?.drafts[index];
-    if (!draft) return;
-    draft.selected = selected;
-    draw();
-  },
-  onConfirmPhotoImport: () => void runConfirmCatalogPhotoImport(photoContext),
-  onCancelPhotoImport: () => {
-    view.photoImport = undefined;
-    draw();
-  },
   onAdoptSuggestion: (offer) => {
     if (!data || writing) return;
     openEditor(undefined, 'paid', {
@@ -525,19 +512,6 @@ const actions: CatalogScreenActions = {
       returnAfterDays: offer.return_after_days,
     });
   },
-};
-
-const photoContext = {
-  getPage: () => page,
-  getForm: () => pageInfo().form,
-  getNiche: () => currentAccess.value?.niche_template,
-  getScope: () => scope,
-  getData: () => data,
-  isWriting: () => writing,
-  view,
-  storeCatalog,
-  renderDirectory,
-  draw,
 };
 
 async function loadCatalogView(target: OfferPage, options: CatalogLoadOptions = {}) {
@@ -551,7 +525,6 @@ async function loadCatalogView(target: OfferPage, options: CatalogLoadOptions = 
   current = undefined;
   data = undefined;
   view.editor = undefined;
-  view.photoImport = undefined;
   view.returnVisible = false;
   view.rows = [];
   setStatus('Carregando catálogo…');
@@ -566,9 +539,7 @@ async function loadCatalogView(target: OfferPage, options: CatalogLoadOptions = 
         showToast('Este item não está mais disponível.', 'amber');
         renderDirectory();
       }
-    } else if (options.prefillOffer)
-      openEditor(undefined, options.servicePricing, options.prefillOffer);
-    else if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
+    } else if (options.createCatalogItem) openEditor(undefined, options.servicePricing);
     else renderDirectory();
   } catch (err) {
     if (version === revision) {

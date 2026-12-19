@@ -6,14 +6,8 @@ import type {
   HomeOpportunity,
   HomePerson,
   HomePoint,
-  HomeStep,
   WorkspaceHome,
 } from '../../app/workspace/workspace-home-contract';
-import {
-  BUSINESS_PRESETS,
-  OFFER_PAGE_TABS,
-  offerPageVocabulary,
-} from '../../shared/business-presets';
 import { channelNames } from '../../shared/dashboard-navigation';
 import { resolveNichePack } from '../../shared/niche-packs';
 
@@ -102,7 +96,7 @@ function list(parts: string[]) {
 
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(', ');
 
-export const homePieces = (home: Pick<WorkspaceHome, 'preset_id' | 'niche_template'>) =>
+const homePieces = (home: Pick<WorkspaceHome, 'preset_id' | 'niche_template'>) =>
   resolveNichePack(home.preset_id, home.niche_template).home;
 
 const appointmentWords = (home: WorkspaceHome) =>
@@ -498,62 +492,4 @@ export function chartCopy(chart: HomeChart, home: WorkspaceHome): ChartCopy {
 export function usualDay(today: string) {
   const name = weekday(today);
   return `${name === 'domingo' || name === 'sábado' ? 'no' : 'na'} ${name}`;
-}
-
-/** Palavras da página de oferta que o passo abre (Serviços, Cardápio, Produtos…). */
-function offerWords(home: WorkspaceHome, tab: string) {
-  const entry = BUSINESS_PRESETS[home.preset_id].offerPages.find(
-    ({ page }) => OFFER_PAGE_TABS[page] === tab,
-  );
-  return entry
-    ? offerPageVocabulary(home.preset_id, entry.page, home.niche_template)
-    : { label: 'Ofertas', singular: 'item', plural: 'itens' };
-}
-
-export function stepCopy(step: HomeStep, home: WorkspaceHome): { title: string; action: string } {
-  const vertical = BUSINESS_PRESETS[home.preset_id].vertical;
-  switch (step.id) {
-    case 'hours':
-      return { title: 'Quando você atende?', action: 'Abrir a Agenda' };
-    case 'offers': {
-      const words = offerWords(home, step.tab);
-      if (step.incompleteCount)
-        return {
-          title: `Complete 1 ${words.singular} para testar`,
-          action: `Completar ${words.singular}`,
-        };
-      return {
-        title:
-          vertical === 'quotes'
-            ? 'Quais serviços você orça?'
-            : home.preset_id === 'link_sales'
-              ? 'Quais produtos você vende pelo link?'
-              : 'O que você vende?',
-        action: `Abrir ${words.label}`,
-      };
-    }
-    case 'delivery_pix':
-      return { title: 'Como o pedido chega e como te pagam?', action: 'Combinar' };
-    case 'qualification':
-      return {
-        title: 'O que perguntar antes de passar o contato para você?',
-        action: 'Montar as perguntas',
-      };
-    case 'deposit_pix':
-      return { title: 'Você cobra sinal? Se não, pode pular', action: 'Colocar a chave Pix' };
-    case 'test':
-      return {
-        title:
-          vertical === 'orders'
-            ? 'Faça um pedido de teste'
-            : vertical === 'quotes'
-              ? 'Peça um orçamento de teste'
-              : 'Converse com a IA como se fosse um cliente',
-        action: 'Testar agora',
-      };
-    case 'connect':
-      return step.tab === 'atendimento'
-        ? { title: 'Ligue a IA para atender sozinha', action: 'Ligar a IA' }
-        : { title: 'Conecte WhatsApp ou Instagram', action: 'Conectar canal' };
-  }
 }

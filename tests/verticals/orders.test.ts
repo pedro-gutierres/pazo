@@ -6,6 +6,7 @@ import {
   advanceOrderStatus,
   listWorkspaceOrders,
   saveMenuOptionGroup,
+  getOrdersAttendanceState,
   saveOrdersAttendanceConfig,
   saveOrdersPix,
   saveOrdersDeliveryZone,
@@ -14,7 +15,6 @@ import {
 } from '../../src/app/workspace/orders';
 import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
-import { parsePhotoImportDrafts } from '../../src/catalog/catalog-photo-import';
 import { listContactAddresses } from '../../src/contacts';
 import { resolveInformedCharge } from '../../src/payments';
 import type { OnlinePaymentPort } from '../../src/shared/online-payment-contract';
@@ -392,39 +392,19 @@ test('Pedidos no simulador valida e calcula sem gravar pedido real no banco', as
   assert.equal(persisted.total, 0);
 });
 
-test('Loja de roupas nasce com horário de loja; leitura de foto traz os grupos de opções', async () => {
-  assert.equal(defaultOrdersAttendance('clothing_store').order_hours, '09:00 às 18:00');
-  assert.equal(defaultOrdersAttendance('restaurant').order_hours, '18:00 às 23:00');
-
-  const drafts = parsePhotoImportDrafts(
-    JSON.stringify({
-      items: [
-        {
-          name: 'Pizza Grande',
-          description: '8 fatias',
-          category: 'Pizzas',
-          price_cents: null,
-          option_groups: [
-            {
-              name: 'Sabores',
-              min_select: 1,
-              max_select: 2,
-              allow_half_and_half: true,
-              pricing_rule: 'max',
-              options: [
-                { name: 'Calabresa', price_cents: 5500 },
-                { name: 'Marguerita', price_cents: 5200 },
-              ],
-            },
-          ],
-        },
-      ],
-    }),
+test('Configurações e Atendimento gravam cada um a sua parte dos pedidos', async () => {
+  const { d1 } = await createPizzeriaFixture();
+  const before = (await getOrdersAttendanceState(d1, 'pizza-1', 'restaurant')).attendance;
+  await saveOrdersAttendanceConfig(d1, 'pizza-1', { suggest_upsell: false });
+  const after = await saveOrdersAttendanceConfig(d1, 'pizza-1', { accepts_pickup: false });
+  assert.deepEqual(
+    { ...after, updated_at: '' },
+    { ...before, suggest_upsell: false, accepts_pickup: false, updated_at: '' },
   );
-  assert.equal(drafts.length, 1);
-  assert.equal(drafts[0]?.option_groups?.length, 1);
-  assert.equal(drafts[0]?.option_groups?.[0]?.allow_half_and_half, true);
-  assert.equal(drafts[0]?.option_groups?.[0]?.options.length, 2);
+  await assert.rejects(
+    saveOrdersAttendanceConfig(d1, 'pizza-1', { accepts_delivery: false }),
+    /entrega ou retirada/,
+  );
 });
 
 function fakePixPort(fail = false) {

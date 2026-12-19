@@ -11,14 +11,13 @@ import {
   reviewAccountActivation,
   toggleAccountActivation,
 } from '../app/attendance/attendance-activation';
-import {
-  createBusinessFromNiche,
-  rebuildBusinessFromNiche,
-} from '../app/workspace/business-creation';
+import { createBusinessFromNiche } from '../app/workspace/business-creation';
 import { businessCreationRoutes } from '../app/workspace/business-creation-contract';
 import { accountOffer } from '../billing';
 import { loadWorkspaceHome } from '../app/workspace/workspace-home';
 import { workspaceHomeRoute } from '../app/workspace/workspace-home-contract';
+import { workspaceSetupRoutes } from '../app/workspace/workspace-setup-contract';
+import { saveWorkspaceSetup, startWorkspaceSetup } from '../app/workspace/workspace-setup-save';
 import { AppError } from '../shared/errors';
 import { jsonResponse } from '../shared/http';
 import type { Env } from '../shared/types';
@@ -39,9 +38,11 @@ import {
 const noStore = { 'cache-control': 'no-store' };
 
 const accountLevelRoutes = { list: workspaceRoutes.list, create: businessCreationRoutes.create };
-const ownerRoutes = { rebuild: businessCreationRoutes.rebuild, grow: workspaceRoutes.grow };
+const ownerRoutes = { grow: workspaceRoutes.grow };
 const managerRoutes = {
   home: workspaceHomeRoute,
+  saveSetup: workspaceSetupRoutes.save,
+  startSetup: workspaceSetupRoutes.start,
   details: workspaceRoutes.details,
   update: workspaceRoutes.update,
   review: attendanceActivationRoutes.review,
@@ -102,21 +103,15 @@ async function handleAccountLevel(
   return routeResponse(accountLevelRoutes.create, created, 201);
 }
 
-/** Muda o modelo do negócio: só o titular. */
+/** Cresce o modelo do negócio: só o titular. */
 async function handleOwner(
   request: Request,
   env: Env,
   url: URL,
   portal?: RequestPortalContext,
 ): Promise<Response | null> {
-  const rebuild = matchRoute(ownerRoutes.rebuild, request, url);
-  if (!rebuild && !matchRoute(ownerRoutes.grow, request, url)) return null;
+  if (!matchRoute(ownerRoutes.grow, request, url)) return null;
   const { tenant, user } = await requireBillingOwner(request, env, portal);
-  if (rebuild) {
-    const body = await readRouteBody(ownerRoutes.rebuild, request);
-    const rebuilt = await rebuildBusinessFromNiche(env, tenant, user.id, body);
-    return routeResponse(ownerRoutes.rebuild, rebuilt, 200, noStore);
-  }
   const body = await readRouteBody(ownerRoutes.grow, request);
   const grown = await growWorkspace(env.DB, tenant, user.id, body.preset_id);
   return routeResponse(ownerRoutes.grow, grown, 200, noStore);
@@ -136,6 +131,18 @@ async function handleManager(
   }
   const context = await requireWorkspaceManager(request, env, portal);
   const { tenant, user } = context;
+  if (matchRoute(managerRoutes.saveSetup, request, url)) {
+    const body = await readRouteBody(managerRoutes.saveSetup, request);
+    const home = await saveWorkspaceSetup(env, tenant, user.id, body);
+    return routeResponse(managerRoutes.saveSetup, home, 200, noStore);
+  }
+  if (matchRoute(managerRoutes.startSetup, request, url))
+    return routeResponse(
+      managerRoutes.startSetup,
+      await startWorkspaceSetup(env, tenant, user.id),
+      200,
+      noStore,
+    );
   if (matchRoute(managerRoutes.details, request, url)) {
     const details = await getWorkspaceDetails(env.DB, tenant, context.canManageBilling);
     return routeResponse(managerRoutes.details, details);

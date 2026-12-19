@@ -31,12 +31,12 @@ export {
 } from './catalog';
 export {
   catalogRoutes,
-  type ImportedCatalogDraft,
   catalogPriceAmount,
   catalogPriceCents,
   formatCatalogPrice,
   formatCentsAsDecimal,
   formatOfferPrice,
+  PRICE_TO_AGREE,
   isCatalogCurrency,
   parseCatalogPriceToCents,
   type CatalogEntry,
@@ -53,11 +53,6 @@ export {
   writeCatalog,
   type CatalogWriteAction,
 } from './catalog-repo';
-export {
-  CATALOG_PHOTO_MAX_BYTES,
-  extractCatalogFromPhoto,
-  parsePhotoImportDrafts,
-} from './catalog-photo-import';
 export {
   catalogRevision,
   deleteCatalogItem,

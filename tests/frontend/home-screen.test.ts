@@ -26,6 +26,19 @@ import {
 } from '../../src/client/home/home-screen';
 import { preactDom } from '../helpers/preact-dom';
 
+/** Os primeiros passos têm teste próprio (setup-steps-screen). */
+const setupActions = {
+  onGo: () => undefined,
+  onDraft: () => undefined,
+  onSave: async () => true,
+  onNext: () => undefined,
+  onSkip: () => undefined,
+  onStart: () => undefined,
+  onChoice: () => undefined,
+  onConnectWhatsApp: () => undefined,
+  onConnectInstagram: () => undefined,
+};
+
 /** Sexta-feira. */
 const TODAY = '2026-12-18';
 const NEXT = {
@@ -88,9 +101,7 @@ function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
     niche_template: 'salon',
     moment: 'live',
     today: TODAY,
-    journey: [],
-    suggested_offers: [],
-    can_rebuild: false,
+    setup: null,
     needs: [],
     opportunity: null,
     day: agenda(),
@@ -98,20 +109,6 @@ function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
     ...overrides,
   };
 }
-
-const setup = (overrides: Partial<WorkspaceHome> = {}) =>
-  sample({
-    moment: 'setup',
-    day: null,
-    charts: [],
-    journey: [
-      { id: 'hours', done: true, tab: 'agenda' },
-      { id: 'offers', done: false, tab: 'servicos' },
-      { id: 'test', done: false, tab: 'atendimento' },
-      { id: 'connect', done: false, tab: 'conexoes/whatsapp' },
-    ],
-    ...overrides,
-  });
 
 function screen(t: TestContext) {
   const dom = preactDom();
@@ -121,8 +118,7 @@ function screen(t: TestContext) {
   });
   const events: unknown[][] = [];
   const actions: HomeScreenActions = {
-    onOpen: (tab, target) => events.push(['open', tab, ...(target?.itemId ? [target.itemId] : [])]),
-    onRebuild: () => events.push(['rebuild']),
+    ...setupActions,
     onRetry: () => events.push(['retry']),
     onNeed: (need) => events.push(['need', need.id]),
     onShowAll: () => events.push(['all']),
@@ -150,6 +146,7 @@ function screen(t: TestContext) {
         h(HomeScreen, {
           state: {
             home,
+            setup: null,
             loading: false,
             error: '',
             growing: false,
@@ -165,56 +162,6 @@ function screen(t: TestContext) {
       ),
   };
 }
-
-test('Antes de a IA atender: passos que faltam, botão só no próximo e exemplo do nicho', (t) => {
-  const view = screen(t);
-  view.draw(
-    setup({
-      can_rebuild: true,
-      suggested_offers: [{ key: 'corte', name: 'Corte', duration: '1h' }] as never,
-    }),
-  );
-  assert.match(view.text(), /Faltam 3 passos para a IA atender/);
-  assert.deepEqual(
-    view.all('[data-home-step]').map((step) => step.dataset.homeStep),
-    ['offers', 'test', 'connect'],
-    'o passo pronto sai da lista',
-  );
-  assert.equal(view.all('[data-home-open]').length, 1);
-  view.find('[data-home-open="servicos"]').click();
-  view.find('[data-home-suggestion="corte"]').click();
-  view.find('#homeCreateOtherOffer').click();
-  view.find('#btnHomeRebuild').click();
-  assert.deepEqual(view.events, [
-    ['open', 'servicos'],
-    ['open', 'servicos'],
-    ['open', 'servicos'],
-    ['rebuild'],
-  ]);
-  assert.ok(view.find('[data-home-example]').textContent!.length > 40);
-  assert.equal(view.all('[data-home-needs], [data-home-charts]').length, 0);
-});
-
-test('Um passo só fica no singular, o opcional mantém o botão e o item incompleto abre nele', (t) => {
-  const view = screen(t);
-  view.draw(
-    setup({
-      journey: [
-        { id: 'hours', done: true, tab: 'agenda' },
-        { id: 'deposit_pix', done: false, optional: true, tab: 'configuracoes' },
-        { id: 'offers', done: false, tab: 'servicos', itemId: 'corte', incompleteCount: 1 },
-      ],
-    }),
-  );
-  assert.match(view.text(), /Falta 1 passo para a IA atender/);
-  assert.match(view.text(), /Complete 1 serviço para testar/);
-  view.find('[data-home-open="servicos"]').click();
-  view.find('[data-home-open="configuracoes"]').click();
-  assert.deepEqual(view.events, [
-    ['open', 'servicos', 'corte'],
-    ['open', 'configuracoes'],
-  ]);
-});
 
 test('Agenda: uma faixa por pessoa, o agora marcado e o gráfico escrito para leitor de tela', (t) => {
   const view = screen(t);

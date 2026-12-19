@@ -32,7 +32,7 @@ function mockAnthropic(
   };
 }
 
-test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem duplicar, 6 sugestões opcionais e importação por foto sem salvar', async (t) => {
+test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem duplicar e 6 sugestões opcionais', async (t) => {
   const fixture = await tenantAccessFixture(t);
   fixture.env.ANTHROPIC_API_KEY = 'sk-ant-test';
 
@@ -52,10 +52,10 @@ test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem 
   const home1Res = await callSalon('GET', '/api/workspace/home');
   assert.equal(home1Res.status, 200, await home1Res.clone().text());
   const home1 = (await home1Res.json()) as WorkspaceHome;
-  assert.equal(home1.can_rebuild, true);
-  assert.equal(home1.suggested_offers?.length, 7);
-  assert.equal(home1.suggested_offers?.[0]?.name, 'Corte feminino');
-  assert.equal(home1.suggested_offers?.[0]?.key, 'salon:corte-feminino');
+  assert.equal(home1.setup?.suggestions.length, 7);
+  assert.equal(home1.setup?.suggestions[0]?.name, 'Corte feminino');
+  assert.equal(home1.setup?.suggestions[0]?.key, 'salon:corte-feminino');
+  assert.deepEqual(home1.setup?.offers, []);
 
   // 2. Cadastrar Bia e sua escala (e simular interrupção/retomada: dados persistem sem duplicar)
   const createBia = await callSalon('POST', '/api/professionals', {
@@ -104,11 +104,10 @@ test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem 
   // 5. Verificar estado final: 1 serviço, 1 profissional, 1 seleção, e as outras 6 sugestões continuam opcionais
   const home2Res = await callSalon('GET', '/api/workspace/home');
   const home2 = (await home2Res.json()) as WorkspaceHome;
-  assert.equal(home2.suggested_offers?.length, 6, 'outras 6 sugestões continuam opcionais');
-  assert.equal(
-    home2.suggested_offers?.some((o) => o.key === 'salon:corte-feminino'),
-    false,
-    'sugestão adotada não se repete',
+  assert.deepEqual(
+    home2.setup?.offers.map((offer) => [offer.key, offer.name]),
+    [['salon:corte-feminino', 'Corte feminino']],
+    'a sugestão adotada aparece marcada; as outras seguem opcionais',
   );
   const counts = fixture.db.sqlite
     .prepare(
@@ -118,43 +117,6 @@ test('Percurso do salão — completar apenas Corte, Bia + escala, retomada sem 
     )
     .get(workspace.id, workspace.id) as { items: number; people: number };
   assert.deepEqual({ ...counts }, { items: 1, people: 1 });
-
-  // 6. Importação por foto devolve rascunhos sem gravar em catalog_items até revisão/confirmação
-  const restoreFetch = mockAnthropic(() =>
-    claudeText(
-      JSON.stringify({
-        items: [
-          {
-            name: 'Escova modelada',
-            description: 'Escova com finalização',
-            category: 'Cabelo',
-            price_cents: 10000,
-            duration_minutes: 45,
-          },
-        ],
-      }),
-    ),
-  );
-  try {
-    const form = new FormData();
-    form.set(
-      'photo',
-      new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'tabela.jpg', { type: 'image/jpeg' }),
-    );
-    form.set('page', 'services');
-    const importRes = await callSalon('POST', '/api/catalog/import-photo', form);
-    assert.equal(importRes.status, 200, await importRes.clone().text());
-    const importData = (await importRes.json()) as { items: Array<{ name: string }> };
-    assert.equal(importData.items.length, 1);
-    assert.equal(importData.items[0]?.name, 'Escova modelada');
-
-    const afterImportCount = fixture.db.sqlite
-      .prepare('SELECT count(*) AS n FROM catalog_items WHERE tenant_id=?')
-      .get(workspace.id) as { n: number };
-    assert.equal(afterImportCount.n, 1, 'importação por foto não grava itens antes da revisão');
-  } finally {
-    restoreFetch();
-  }
 });
 
 test('Simulador consulta sexta (14h ocupada, 16h livre), não grava reserva/cobrança/mensagem, trata humano/dúvida/grave, conecta, revisa e liga', async (t) => {

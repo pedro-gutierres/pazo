@@ -1,4 +1,9 @@
-import type { ImportedOptionGroupDraft } from '../../catalog/catalog-contract';
+import { defaultServiceModality } from '../../account/business-profile-contract';
+import {
+  type CatalogEntry,
+  formatOfferPrice,
+  readCatalogPrice,
+} from '../../catalog/catalog-contract';
 import {
   catalogItemPage,
   type OfferForm,
@@ -9,15 +14,9 @@ import {
 import { durationMinutes } from '../../shared/dates';
 import {
   resolveNichePack,
-  unadoptedSuggestedOffers,
   type SuggestedOffer,
+  unadoptedSuggestedOffers,
 } from '../../shared/niche-packs';
-import { defaultServiceModality } from '../../account/business-profile-contract';
-import {
-  formatOfferPrice,
-  readCatalogPrice,
-  type CatalogEntry,
-} from '../../catalog/catalog-contract';
 
 export type { OfferForm, OfferPage, OfferPageVocabulary };
 
@@ -33,7 +32,6 @@ export type CatalogSuggestion = SuggestedOffer & { key: string };
 
 export type CatalogLoadOptions = {
   createCatalogItem?: boolean;
-  prefillOffer?: CatalogPrefillOffer;
   returnToRule?: boolean;
   servicePricing?: 'paid' | 'free';
   itemId?: string;
@@ -56,7 +54,7 @@ export function buildCatalogEditorValues(
   values.currency = savedPrice?.currency ?? item?.currency ?? 'BRL';
   if (form === 'product' && item && !item.pricing && savedPrice) values.pricing = 'paid';
   if (form === 'service' && !item) {
-    if (servicePricing) values.pricing = servicePricing;
+    values.pricing = servicePricing ?? 'paid';
     const modality = defaultServiceModality(offeringsData);
     if (modality) values.modality = modality;
   }
@@ -67,7 +65,6 @@ export function buildCatalogEditorValues(
     if (prefill.returnAfterDays) values.return_after_days = String(prefill.returnAfterDays);
     // Preço nunca inventado automaticamente.
     values.price = '';
-    if (form === 'service' && !values.pricing) values.pricing = 'paid';
   }
   return values;
 }
@@ -131,23 +128,6 @@ export type CatalogRow = {
   usage: CatalogUsage;
 };
 
-export type CatalogPhotoDraft = {
-  name: string;
-  description: string;
-  category: string;
-  price_cents: number | null;
-  duration_minutes: number | null;
-  option_groups?: ImportedOptionGroupDraft[];
-  selected: boolean;
-};
-
-export type CatalogPhotoImportState = {
-  loading: boolean;
-  saving: boolean;
-  error: string;
-  drafts: CatalogPhotoDraft[];
-};
-
 export type CatalogEditorState = {
   /** Muda a cada abertura: o formulário recomeça com os valores do item. */
   session: number;
@@ -192,7 +172,6 @@ export type CatalogScreenState = {
   returnVisible: boolean;
   removing?: string;
   editor?: CatalogEditorState;
-  photoImport?: CatalogPhotoImportState;
   /** Só Agenda: convite discreto para passar a vender produtos. */
   growProducts?: boolean;
 };
@@ -222,10 +201,6 @@ export type CatalogScreenActions = {
   onDeposit: (percent: number) => void;
   onPriceType: (priceType: 'fixed' | 'by_option') => void;
   onCreateProfessional: (opener: HTMLButtonElement) => void;
-  onImportPhoto?: (file: File) => void;
-  onTogglePhotoDraft?: (index: number, selected: boolean) => void;
-  onConfirmPhotoImport?: () => void;
-  onCancelPhotoImport?: () => void;
   onGrowProducts?: () => void;
   onAdoptSuggestion?: (offer: CatalogSuggestion) => void;
 };

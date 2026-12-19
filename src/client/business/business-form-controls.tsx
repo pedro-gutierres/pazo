@@ -9,6 +9,7 @@ import {
   type SelectOption,
 } from '../components';
 import type { GrowthAddonId } from '../../shared/vertical-contract';
+import type { BusinessDeliveryProps } from './business-delivery-section';
 import type { BusinessReceiptsProps } from './business-receipts-section';
 import type { BusinessDraft, BusinessMeta } from './business-draft';
 
@@ -21,6 +22,8 @@ export type BusinessScreenState = {
   conflict?: boolean;
   toolsBusy?: boolean;
   error: string;
+  /** Entrega dos negócios que recebem pedidos, com gravação própria. */
+  delivery?: BusinessDeliveryProps;
   /** Pix e Mercado Pago, com gravação própria. */
   receipts?: BusinessReceiptsProps;
 };

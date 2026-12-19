@@ -1,17 +1,17 @@
 import {
+  type AuthenticatedAccount,
   authenticateAccount,
   findWorkspaceStatusByIdentifier,
   isSuperAdminAuthorized,
-  selectedWorkspace,
-  workspacePermissions,
-  type AuthenticatedAccount,
+  parseWorkspaceModules,
   type RequestPortalContext,
   type SessionUser,
+  selectedWorkspace,
+  workspacePermissions,
 } from '../../account';
 import { AppError } from '../../shared/errors';
 import type { Env, Tenant, WorkspaceRole } from '../../shared/types';
 import { getTenantById } from './tenant-repo';
-import { parseWorkspaceModules } from '../../account';
 
 export type AuthorizedWorkspace = {
   tenant: Tenant;

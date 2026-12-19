@@ -16,7 +16,6 @@ function props(patch: Partial<BusinessReceiptsProps> = {}) {
       saving: false,
       error: '',
     },
-    vertical: 'orders',
     integrations: { loaded: true, integrations: [], notice: '', busy: null },
     actions: {
       onPix: (change) => calls.push(`pix:${JSON.stringify(change)}`),
@@ -57,6 +56,24 @@ test('Recebimentos salva a chave Pix pelo botão ou Enter, sem enviar o resto da
     assert.equal(enter.defaultPrevented, true);
     dom.document.getElementById('btnSavePix')!.click();
     assert.deepEqual(calls, ['pix:{"pix_key":"novo@b.test"}', 'save', 'save']);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('Só quem faz orçamento escolhe o sinal, junto da chave Pix', () => {
+  const dom = preactDom();
+  try {
+    const { calls, base } = props();
+    render(h(BusinessReceiptsSection, base), dom.container);
+    assert.equal(dom.document.getElementById('receiptsDeposit'), null);
+    const draft = { ...base.pix!.draft!, deposit_percent: 0 };
+    render(h(BusinessReceiptsSection, { ...base, pix: { ...base.pix!, draft } }), dom.container);
+    assert.match(dom.container.textContent!, /Sem sinal/);
+    const deposit = dom.document.getElementById('receiptsDeposit') as unknown as HTMLInputElement;
+    deposit.value = '130';
+    deposit.dispatchEvent(new dom.window.Event('input', { bubbles: true }) as unknown as Event);
+    assert.deepEqual(calls, ['pix:{"deposit_percent":100}']);
   } finally {
     dom.cleanup();
   }

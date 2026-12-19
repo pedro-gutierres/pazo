@@ -1,20 +1,17 @@
-import { emptyWorkspaceSql } from '../../account';
-import { attendanceTestedSql, graveConversationSql, productRequestsSql } from '../../attendance';
+import { graveConversationSql, productRequestsSql } from '../../attendance';
 import { conversationOnConnectedAccountSql } from '../../channels';
 import type { SupportedChannel } from '../../shared/types';
 
 export type WorkspaceHomeFacts = {
-  tested: number;
   attended: number;
   product_requests: number;
-  still_empty: number;
   whatsapp_down: number;
   instagram_down: number;
 };
 
 /**
- * Fatos do Início que não estão no negócio hidratado: o primeiro teste como cliente, se a IA já
- * respondeu alguém, se o negócio ainda está vazio e os canais que caíram.
+ * Fatos do Início que não estão no negócio hidratado: se a IA já respondeu alguém e os canais que
+ * caíram.
  */
 export async function workspaceHomeFacts(
   db: D1Database,
@@ -26,11 +23,9 @@ export async function workspaceHomeFacts(
       AND (a.status='error' OR (a.status='connected' AND a.health_status IN ('disconnected','error'))))`;
   const row = await db
     .prepare(
-      `SELECT ${attendanceTestedSql('?1')} AS tested,
-        EXISTS (SELECT 1 FROM plan_usage u WHERE u.tenant_id=?1 AND u.metric='responses'
+      `SELECT EXISTS (SELECT 1 FROM plan_usage u WHERE u.tenant_id=?1 AND u.metric='responses'
           AND u.status='completed' AND u.request_id LIKE 'reply:%') AS attended,
         ${productRequestsSql('?1')} AS product_requests,
-        (${emptyWorkspaceSql('?1')}) AS still_empty,
         ${down('whatsapp')} AS whatsapp_down,
         ${down('instagram')} AS instagram_down`,
     )

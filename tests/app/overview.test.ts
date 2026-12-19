@@ -182,7 +182,6 @@ test('overview says whether the AI is answering; the path until there lives in t
   const before = await row();
   assert.equal(before.ai_active, false);
   assert.equal(before.setup, undefined);
-  assert.equal(before.can_rebuild, undefined);
   connectWhatsAppFixture(db.sqlite, 'clienta', { phone: '12345', aiEnabled: true });
   assert.equal((await row()).ai_active, true);
 });

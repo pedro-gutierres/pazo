@@ -1,5 +1,3 @@
-import { useRef } from 'preact/hooks';
-import { formatCatalogPrice } from '../../catalog/catalog-contract';
 import { pz } from '../../shared/pz-classes';
 import { Button, cx } from '../components';
 import { AlertIcon, BanIcon, CheckCircleIcon, TrashIcon } from '../components/icons';
@@ -17,7 +15,6 @@ import {
   serviceHelp,
 } from './catalog-types';
 
-export { orderItemHelp, productHelp, serviceHelp };
 export type {
   CatalogEditorState,
   CatalogRow,
@@ -27,6 +24,7 @@ export type {
   CatalogUsage,
   OfferForm,
 };
+export { orderItemHelp, productHelp, serviceHelp };
 
 const formCopy: Record<OfferForm, { description: string; columns: [string, string] }> = {
   service: {
@@ -91,9 +89,6 @@ function Directory({
   const copy = formCopy[state.form];
   const label = state.vocabulary.singular;
   const heading = state.vocabulary.label;
-  const photoInput = useRef<HTMLInputElement>(null);
-  const photo = state.photoImport;
-  const selectedDrafts = photo?.drafts.filter((draft) => draft.selected).length ?? 0;
 
   return (
     <section
@@ -102,18 +97,6 @@ function Directory({
       hidden={Boolean(state.editor)}
       class="flex flex-col gap-5"
     >
-      <input
-        ref={photoInput}
-        id="catalogImportPhotoInput"
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        hidden
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file && actions.onImportPhoto) actions.onImportPhoto(file);
-        }}
-      />
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex max-w-2xl flex-col gap-1.5">
           <h2
@@ -125,15 +108,6 @@ function Directory({
           <p class="m-0 text-base leading-normal text-pz-muted">{description(state)}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          {actions.onImportPhoto && state.rows.length > 0 && (
-            <Button
-              id="catalogPhotoHeaderBtn"
-              disabled={photo?.loading || photo?.saving}
-              onClick={() => photoInput.current?.click()}
-            >
-              {photo?.loading ? 'Lendo foto…' : 'Foto do catálogo'}
-            </Button>
-          )}
           <Button
             id={state.form === 'service' ? 'createService' : 'createProduct'}
             variant="primary"
@@ -149,98 +123,6 @@ function Directory({
       <p id="catalogStatus" role="status" hidden={!state.status} class="m-0 text-sm text-pz-muted">
         {state.status}
       </p>
-      {photo?.error && (
-        <p id="catalogPhotoError" role="alert" class="m-0 text-sm text-pz-danger">
-          {photo.error}
-        </p>
-      )}
-      {photo && photo.drafts.length > 0 && (
-        <section
-          id="catalogPhotoReview"
-          aria-labelledby="catalogPhotoReviewHeading"
-          class={`${pz.panel} flex flex-col gap-4 p-5`}
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="catalogPhotoReviewHeading" class="m-0 text-base font-semibold text-pz-ink">
-              Confira o que encontrei na foto ({selectedDrafts} de {photo.drafts.length})
-            </h3>
-            <div class="flex items-center gap-2">
-              <Button
-                id="catalogCancelPhotoImport"
-                disabled={photo.saving}
-                onClick={actions.onCancelPhotoImport}
-              >
-                Cancelar
-              </Button>
-              <Button
-                id="catalogConfirmPhotoImport"
-                variant="primary"
-                disabled={!selectedDrafts || photo.saving}
-                onClick={actions.onConfirmPhotoImport}
-              >
-                {photo.saving ? 'Adicionando…' : 'Adicionar selecionados'}
-              </Button>
-            </div>
-          </div>
-          <ul class="m-0 flex list-none flex-col gap-2 p-0">
-            {photo.drafts.map((draft, index) => (
-              <li
-                key={`${draft.name}-${index}`}
-                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pz-line px-3.5 py-2.5 text-sm"
-              >
-                <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    class={pz.checkbox}
-                    checked={draft.selected}
-                    disabled={photo.saving}
-                    onChange={(event) =>
-                      actions.onTogglePhotoDraft?.(index, event.currentTarget.checked)
-                    }
-                  />
-                  <span class="min-w-0 truncate font-medium text-pz-ink">{draft.name}</span>
-                  {draft.category && (
-                    <span class="rounded bg-pz-soft px-2 py-0.5 text-xs text-pz-muted">
-                      {draft.category}
-                    </span>
-                  )}
-                </label>
-                <span class="shrink-0 tabular-nums text-pz-muted">
-                  {draft.duration_minutes ? `${draft.duration_minutes} min · ` : ''}
-                  {draft.price_cents !== null
-                    ? formatCatalogPrice({ price_cents: draft.price_cents })
-                    : 'Sem preço'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {!state.rows.length && !photo?.drafts.length && !state.status.startsWith('Carregando') && (
-        <section id="catalogEmptyState" class={`${pz.panel} flex flex-col items-start gap-4 p-6`}>
-          <div class="flex flex-col gap-1">
-            <h3 class="m-0 text-base font-semibold text-pz-ink">Como prefere começar?</h3>
-            <p class="m-0 text-sm text-pz-muted">
-              Mande uma foto da sua tabela de preços que eu monto a lista, ou cadastre um por vez.
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            {actions.onImportPhoto && (
-              <Button
-                id="catalogImportPhotoBtn"
-                variant="primary"
-                disabled={photo?.loading}
-                onClick={() => photoInput.current?.click()}
-              >
-                {photo?.loading ? 'Lendo foto…' : 'Foto do catálogo'}
-              </Button>
-            )}
-            <Button id="catalogCreateManual" onClick={actions.onCreate}>
-              Adicionar manualmente
-            </Button>
-          </div>
-        </section>
-      )}
       <div
         class="overflow-x-auto rounded-xl border border-pz-line bg-pz-panel"
         hidden={!state.rows.length}

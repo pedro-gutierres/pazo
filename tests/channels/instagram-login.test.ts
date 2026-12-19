@@ -190,6 +190,21 @@ test('Unified Login protects state, binds the initiating workspace and stores on
       (await call('/callback?state=' + otherState + '&code=other')).headers.get('location')!,
       /instagram_connection=conflict/,
     );
+    // Quem conecta nos primeiros passos volta para o Início; outro destino não é aceito.
+    const fromSetup = await call(
+      '/connect/start?login=instagram&returnTo=inicio',
+      owner,
+      'GET',
+      'b',
+    );
+    const setupState = new URL(((await fromSetup.json()) as { url: string }).url).searchParams.get(
+      'state',
+    );
+    assert.match(
+      (await call('/callback?state=' + setupState + '&error=denied')).headers.get('location')!,
+      /\/b\/inicio\?instagram_connection=canceled$/,
+    );
+    assert.equal((await call('/connect/start?login=instagram&returnTo=//x.test')).status, 400);
     const stopped = await call('/disconnect', owner, 'POST');
     assert.equal(stopped.status, 200);
     assert.equal(

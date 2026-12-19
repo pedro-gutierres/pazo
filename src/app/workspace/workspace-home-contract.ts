@@ -1,38 +1,7 @@
 import { defineRoute, responseOf } from '../../shared/api-contract';
-import type {
-  HomeChartId,
-  HomeOpportunityId,
-  HomeStepId,
-  PresetId,
-} from '../../shared/business-presets';
+import type { HomeChartId, HomeOpportunityId, PresetId } from '../../shared/business-presets';
 import type { SupportedChannel } from '../../shared/types';
-import type { CatalogPriceType } from '../../shared/vertical-contract';
-
-export type HomeSuggestedOffer = {
-  key: string;
-  name: string;
-  category: string;
-  duration?: string;
-  price_type: CatalogPriceType;
-  return_after_days?: number;
-};
-
-/** Um passo da jornada do Início: feito ou não, e a tela que resolve. */
-export type HomeStep = {
-  id: HomeStepId;
-  done: boolean;
-  /** Aba do painel que resolve o passo (ex.: `servicos`, `conexoes`). */
-  tab: string;
-  /** O dono pode seguir sem ele (ex.: sinal no orçamento). */
-  optional?: boolean;
-  /** Item específico para abrir diretamente (ex.: primeiro serviço incompleto). */
-  itemId?: string;
-  /** Quantidade de itens ativos incompletos para completar em vez de sugerir adicionar. */
-  incompleteCount?: number;
-  /** Seção ou campo alvo tipado. */
-  section?: string;
-  field?: string;
-};
+import type { WorkspaceSetup } from './workspace-setup-contract';
 
 export type HomeNeedId =
   | 'ai_paused'
@@ -179,12 +148,8 @@ export type WorkspaceHome = {
   moment: 'setup' | 'live' | 'paused';
   /** Dia de hoje em Brasília, `AAAA-MM-DD`. */
   today: string;
-  /** Passos até a IA atender; vazio fora de `setup` e para quem só acompanha. */
-  journey: HomeStep[];
-  /** Sugestões do pacote de nicho ainda não adotadas no catálogo (nunca gravadas sozinhas). */
-  suggested_offers: HomeSuggestedOffer[];
-  /** Titular de um negócio ainda vazio: pode contar de novo e remontar no lugar. */
-  can_rebuild: boolean;
+  /** Os primeiros passos; `null` fora de `setup` e para quem só acompanha. */
+  setup: WorkspaceSetup | null;
   /** Precisa de você; vazio para quem só acompanha. */
   needs: HomeNeed[];
   /** Quem vale chamar; `null` sem ninguém ou para quem só acompanha. */

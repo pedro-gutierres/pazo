@@ -9,6 +9,7 @@ import {
   ordersCatalogReferenceSql,
   ordersConfiguredSql,
   ordersSelectionJsonSql,
+  saveOrdersHours,
   saveOrdersPix,
 } from './orders-config-repo';
 import {
@@ -41,6 +42,7 @@ export {
   saveMenuOptionGroup,
   saveOrdersAttendanceConfig,
   saveOrdersDeliveryZone,
+  saveOrdersHours,
   saveOrdersPix,
   seedOrdersAttendanceStatement,
   settleOrderCharge,

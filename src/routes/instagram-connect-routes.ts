@@ -34,9 +34,12 @@ function callbackResult(
   workspace: string,
   result: string,
   userSlug?: string | null,
+  returnTo?: 'inicio' | null,
 ) {
   const target = new URL(
-    userSlug ? workspacePath(userSlug, workspace, connectionTab('instagram')) : '/inbox',
+    userSlug
+      ? workspacePath(userSlug, workspace, returnTo ?? connectionTab('instagram'))
+      : '/inbox',
     origin,
   );
   if (!userSlug) target.searchParams.set('w', workspace);
@@ -90,6 +93,7 @@ async function instagramCallback(
     workspace.tenant.slug || workspace.tenant.id,
     result,
     account.user.slug,
+    stored.returnTo,
   );
 }
 

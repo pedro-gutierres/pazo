@@ -1,6 +1,6 @@
 import type { DeadLetterOccurrence } from '../../channels/core/dead-letter-contract';
-import type { PresetId } from '../../shared/business-presets';
 import { defineRoute, responseOf } from '../../shared/api-contract';
+import type { PresetId } from '../../shared/business-presets';
 import type { WorkspaceModules } from '../../shared/types';
 
 // Visão global da administração. Roda no painel e no Worker: não importe nada que dependa do Worker.

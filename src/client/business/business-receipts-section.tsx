@@ -1,13 +1,17 @@
 import type { PixReceipt } from '../../shared/pix-contract';
 import { pz } from '../../shared/pz-classes';
-import type { VerticalId } from '../../shared/vertical-contract';
 import { IntegrationCard } from '../channels/integrations-cards';
 import type { IntegrationsActions, IntegrationsState } from '../channels/integrations-panel';
 import { Button, PanelSection } from '../components';
 
+export type ReceiptsDraft = PixReceipt & {
+  /** Sinal dos orçamentos, em %; só existe em quem trabalha com orçamento. */
+  deposit_percent?: number;
+};
+
 export type PixState = {
   /** `null` quando não deu para ler a chave salva. */
-  draft: PixReceipt | null;
+  draft: ReceiptsDraft | null;
   saving: boolean;
   error: string;
 };
@@ -15,22 +19,16 @@ export type PixState = {
 export type BusinessReceiptsProps = {
   /** `null` nos negócios que não cobram por Pix na conversa. */
   pix: PixState | null;
-  vertical?: VerticalId;
   integrations: IntegrationsState;
   actions: {
-    onPix: (patch: Partial<PixReceipt>) => void;
+    onPix: (patch: Partial<ReceiptsDraft>) => void;
     onSavePix: () => void;
     integration: IntegrationsActions;
   };
 };
 
-/** Recebimentos: um lugar só para a chave Pix e o Mercado Pago. */
-export function BusinessReceiptsSection({
-  pix,
-  vertical,
-  integrations,
-  actions,
-}: BusinessReceiptsProps) {
+/** Recebimentos: um lugar só para a chave Pix, o sinal e o Mercado Pago. */
+export function BusinessReceiptsSection({ pix, integrations, actions }: BusinessReceiptsProps) {
   const mercadoPago = integrations.integrations.find((item) => item.provider === 'mercadopago');
   if (!pix && !mercadoPago) return null;
   // Os campos ficam dentro do formulário das Configurações: Enter aqui salva o Pix, não o resto.
@@ -73,12 +71,38 @@ export function BusinessReceiptsSection({
               />
             </label>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="m-0 text-[13px] text-pz-muted">
-              {vertical === 'quotes' ? 'Quanto pedir de sinal fica em Atendimento.' : ''}
-            </p>
+          {pix.draft.deposit_percent !== undefined && (
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <label class={`${pz.field} w-40`}>
+                Sinal para começar (%)
+                <input
+                  id="receiptsDeposit"
+                  type="number"
+                  min="0"
+                  max="100"
+                  class={pz.control}
+                  value={pix.draft.deposit_percent}
+                  onInput={(event) =>
+                    actions.onPix({
+                      deposit_percent: Math.min(
+                        100,
+                        Math.max(0, parseInt(event.currentTarget.value, 10) || 0),
+                      ),
+                    })
+                  }
+                  onKeyDown={saveOnEnter}
+                />
+              </label>
+              {pix.draft.deposit_percent === 0 && (
+                <p class="m-0 min-w-0 flex-1 text-[13px] text-pz-muted">
+                  Sem sinal, o cliente aprova e você combina o pagamento direto com ele.
+                </p>
+              )}
+            </div>
+          )}
+          <div class="flex justify-end">
             <Button id="btnSavePix" disabled={pix.saving} onClick={actions.onSavePix}>
-              {pix.saving ? 'Salvando…' : 'Salvar Pix'}
+              {pix.saving ? 'Salvando…' : 'Salvar recebimentos'}
             </Button>
           </div>
         </div>

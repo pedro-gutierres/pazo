@@ -4,7 +4,7 @@ import { tenantAccessFixture } from '../helpers/tenant-access';
 
 // Criação curta do negócio pelo nicho:
 // corpo estrito `{ niche, name, requestId }`, idempotência por requestId + hash,
-// zero itens/pessoas semeados automaticamente, limite Free sob concorrência e rebuild seguro.
+// zero itens/pessoas semeados automaticamente, limite Free sob concorrência.
 
 type Fixture = Awaited<ReturnType<typeof tenantAccessFixture>>;
 
@@ -131,41 +131,4 @@ test('recusa campos extras fora do contrato estrito e nicho fora dos prontos', a
     body({ team_structure: 'solo' }),
   );
   assert.equal(extraField.status, 400, 'contrato estrito recusa campos antigos na criação');
-});
-
-test('Remonta negócio realmente vazio no lugar e bloqueia se houver pessoa/escala/oferta', async (t) => {
-  const fixture = await tenantAccessFixture(t);
-  const { db, owner, other } = fixture;
-  const payload = body({ niche: 'aesthetics', name: 'Clínica Pele' });
-
-  // Com item na oferta e profissional, o negócio já começou: não troca.
-  const busy = await owner.call('POST', '/api/workspace/rebuild', payload);
-  assert.equal(busy.status, 409);
-  assert.equal(((await busy.json()) as { code: string }).code, 'WORKSPACE_NOT_EMPTY');
-
-  // Apagar só catálogo não basta se ainda há pessoa/escala
-  db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(owner.id);
-  const hasPerson = await owner.call('POST', '/api/workspace/rebuild', payload);
-  assert.equal(hasPerson.status, 409);
-
-  // Negócio realmente vazio (mesmo com sugestões exibidas no Início) pode ser refeito
-  db.sqlite.prepare('DELETE FROM agenda_schedules WHERE tenant_id=?').run(owner.id);
-  db.sqlite.prepare('DELETE FROM business_people WHERE tenant_id=?').run(owner.id);
-  const rebuilt = await owner.call('POST', '/api/workspace/rebuild', payload);
-  assert.equal(rebuilt.status, 200, await rebuilt.clone().text());
-  const row = tenantRow(fixture, owner.id);
-  assert.equal(row.preset_id, 'agenda_services');
-  assert.equal(row.niche_template, 'aesthetics');
-  assert.equal(row.name, 'Clínica Pele');
-  const count = db.sqlite
-    .prepare('SELECT count(*) AS n FROM catalog_items WHERE tenant_id=?')
-    .get(owner.id) as { n: number };
-  assert.equal(count.n, 0, 'rebuild também não insere sugestões automaticamente');
-
-  db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(other.id);
-  db.sqlite.prepare('DELETE FROM agenda_schedules WHERE tenant_id=?').run(other.id);
-  db.sqlite.prepare('DELETE FROM business_people WHERE tenant_id=?').run(other.id);
-  db.sqlite.prepare('UPDATE tenants SET owner_user_id=NULL WHERE id=?').run(other.id);
-  const notOwner = await other.call('POST', '/api/workspace/rebuild', payload);
-  assert.ok([403, 404].includes(notOwner.status), String(notOwner.status));
 });

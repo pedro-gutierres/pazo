@@ -256,7 +256,7 @@ test('Referências do Catálogo expõem formulário, botões, linhas e profissio
   }
 });
 
-test('Catálogo vazio oferece Foto do catálogo e Adicionar manualmente, e revisão de foto seleciona itens', () => {
+test('Página de oferta vazia usa as palavras do nicho', () => {
   const dom = screen({
     form: 'service',
     vocabulary: { label: 'Imóveis', singular: 'imóvel', plural: 'imóveis' },
@@ -264,46 +264,6 @@ test('Catálogo vazio oferece Foto do catálogo e Adicionar manualmente, e revis
   });
   try {
     assert.equal(dom.byId('catalogHeading').textContent, 'Imóveis');
-    assert.ok(dom.byId('catalogEmptyState'));
-    assert.ok(dom.byId('catalogImportPhotoBtn'));
-    dom.byId('catalogCreateManual').click();
-    assert.deepEqual(dom.calls, [['onCreate']]);
-
-    dom.draw({
-      form: 'service',
-      vocabulary: services,
-      rows: [],
-      photoImport: {
-        loading: false,
-        saving: false,
-        error: '',
-        drafts: [
-          {
-            name: 'Corte',
-            description: '',
-            category: 'Cabelo',
-            price_cents: 4500,
-            duration_minutes: 30,
-            selected: true,
-          },
-          {
-            name: 'Barba',
-            description: '',
-            category: '',
-            price_cents: 3500,
-            duration_minutes: 20,
-            selected: false,
-          },
-        ],
-      },
-    });
-    assert.equal(dom.byId('catalogEmptyState'), null);
-    assert.ok(dom.byId('catalogPhotoReview'));
-    assert.match(dom.byId('catalogPhotoReviewHeading').textContent!, /1 de 2/);
-    dom.byId('catalogConfirmPhotoImport').click();
-    dom.byId('catalogCancelPhotoImport').click();
-    assert.ok(dom.calls.some(([name]) => name === 'onConfirmPhotoImport'));
-    assert.ok(dom.calls.some(([name]) => name === 'onCancelPhotoImport'));
   } finally {
     dom.cleanup();
   }

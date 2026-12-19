@@ -17,7 +17,6 @@ import { getTenantById } from '../../src/app/workspace/tenant-repo';
 import { loadBusinessAttendance } from '../../src/attendance';
 import { resolveInformedCharge } from '../../src/payments';
 import {
-  defaultQuotesAttendance,
   quoteDepositCents,
   quoteFollowUpDueMs,
   quoteMessageText,
@@ -57,10 +56,11 @@ async function createStudio() {
   await saveQuotesPix(env.DB, TENANT, {
     pix_key: 'pix@tattooink.com.br',
     pix_recipient_name: 'Tattoo Ink Ltda',
+    deposit_percent: 30,
   });
   await saveQuotesAttendanceConfig(env.DB, TENANT, {
-    ...defaultQuotesAttendance(),
-    deposit_percent: 30,
+    validity_days: 7,
+    follow_up: true,
     conditions: 'Parcelo em até 3x.',
   });
   db.sqlite
@@ -524,22 +524,21 @@ test('Orçamentos: pedir sinal exige a chave Pix, e salvar um não mexe no outro
   const noPix = { pix_key: '', pix_recipient_name: '' };
   const state = async () => (await getQuotesAttendanceState(env.DB, TENANT)).attendance;
 
-  await assert.rejects(saveQuotesPix(env.DB, TENANT, noPix), /tire o sinal/);
+  await assert.rejects(
+    saveQuotesPix(env.DB, TENANT, { ...noPix, deposit_percent: 20 }),
+    /coloque a sua chave Pix/,
+  );
   assert.equal((await state()).pix_key, 'pix@tattooink.com.br');
 
   await saveQuotesAttendanceConfig(env.DB, TENANT, {
-    ...defaultQuotesAttendance(),
-    deposit_percent: 0,
+    validity_days: 10,
+    conditions: '',
+    follow_up: false,
   });
   assert.equal((await state()).pix_key, 'pix@tattooink.com.br');
+  assert.equal((await state()).deposit_percent, 30);
 
-  await saveQuotesPix(env.DB, TENANT, noPix);
+  await saveQuotesPix(env.DB, TENANT, { ...noPix, deposit_percent: 0 });
   assert.equal((await state()).pix_key, '');
-  await assert.rejects(
-    saveQuotesAttendanceConfig(env.DB, TENANT, {
-      ...defaultQuotesAttendance(),
-      deposit_percent: 20,
-    }),
-    /chave Pix em Configurações/,
-  );
+  assert.equal((await state()).validity_days, 10);
 });

@@ -110,10 +110,6 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   Webhooks continuam por negócio. O painel oferece o controle de eventos após a conexão.
   O PATCH de ativação exige uma única conexão ativa do canal. Com zero ou várias,
   devolve 409 sem gravar as demais alterações da mesma requisição.
-- `POST /api/catalog/import-photo` recebe imagem multipart (até 5 MB via `readBounded` +
-  `parseMultipartBytes`) e devolve até 40 rascunhos de itens extraídos por visão (`src/catalog/catalog-photo-import.ts`)
-  para revisão antes de salvar na página aberta (campo `page`). No Cardápio e nos produtos de
-  Pedidos, extrai também grupos de opções (`option_groups`, como sabores, meio a meio, bordas e adicionais).
 - A vertical **Pedidos** (`src/verticals/orders/`, rotas `/api/orders*`, contrato puro em
   `src/shared/orders-contract.ts`, telas em `src/client/verticals/orders/`) é dona de
   `orders_attendance`, `order_option_groups`, `order_options`, `order_delivery_zones`, `orders`,
@@ -188,23 +184,23 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
 - Negócio novo nasce da criação pelo nicho (`src/app/workspace/business-creation.ts`, contrato em
   `src/app/workspace/business-creation-contract.ts`). O dono escolhe o nicho e diz o nome; o
   resto sai do pacote: `POST /api/workspaces` recebe só `{ niche, name, requestId }`. As ofertas
-  sugeridas não são gravadas sozinhas. Enquanto o negócio está vazio (sem item na oferta, canal
-  conectado ou conversa), o titular pode contar de novo pelo Início do negócio:
-  `POST /api/workspace/rebuild` recebe o mesmo corpo e remonta no mesmo endereço.
+  sugeridas não são gravadas sozinhas.
   `createBusinessForPreset` cria negócios de um modelo sem nicho (usado pelos testes).
   Depois de criado, o dono cai no Início (`/inicio`).
 - O Início (`GET /api/workspace/home`, `src/app/workspace/workspace-home.ts`, contrato em
   `src/app/workspace/workspace-home-contract.ts`) tem três momentos (`moment`). Em `setup`, antes de
-  a IA atender pela primeira vez, mostra a jornada do modelo (`homeJourney` na receita de
-  `src/shared/business-presets.ts`: horários, ofertas, entrega e pagamento, perguntas de
-  qualificação, sinal, teste como cliente e conectar), cada passo com a aba que o resolve; o teste
-  como cliente fica guardado em `attendance_milestones` (dono: `attendance`), porque as tentativas
-  do simulador são apagadas. Em `live`, mostra o dia (`day`, o gráfico grande), o que precisa do dono
+  a IA atender pela primeira vez, traz os primeiros passos (`setup`): quatro por nicho, declarados em
+  `src/shared/setup-steps.ts` e respondidos ali mesmo, sempre começando por conectar WhatsApp,
+  Instagram ou os dois. `PUT /api/workspace/setup` grava um passo e `POST /api/workspace/setup/start`
+  confere os obrigatórios e liga a IA (`workspace-setup-save.ts`); cada resposta vai para o domínio
+  dono do dado, e o passo está feito quando o dado existe, venha de onde vier. O painel guarda só o
+  rascunho (`src/client/home/setup-flow.ts` e `setup-draft.ts`). Em `live`, mostra o dia (`day`, o gráfico grande), o que precisa do dono
   (`needs`) e até três gráficos pequenos (`charts`). Em `paused` (a IA já atendeu, mas nenhuma
   conexão está ligada), é a mesma tela com "A IA está pausada" no alto de `needs`. É a entrada padrão
   de quem cuida do negócio; a equipe entra em Conversas.
 - O que cada nicho vê no Início é dado: `home` (`HomePieces`) no modelo ou no pacote do nicho diz o
-  gráfico do dia (`day`), os gráficos pequenos em ordem (`charts`) e o exemplo de conversa. Um
+  gráfico do dia (`day`), os gráficos pequenos em ordem (`charts`) e quem vale chamar
+  (`opportunity`). Um
   gráfico sem dado não aparece. O último é sempre o que a IA fechou no mês (`ai_results`: horários,
   pedidos, vendas ou orçamentos, conforme `day`); sem nada fechado, "Conversas que a IA atendeu hoje". Para acrescentar um:
   o id em `HOME_CHART_IDS`, a consulta em `home-charts-repo.ts`, a montagem em `home-charts.ts` e a
@@ -437,7 +433,7 @@ O mapa de domínios de `src/` e as regras de evolução ficam no [`AGENTS.md`](.
 - Plano e cobrança: uma página com o plano e a próxima cobrança, uma barra por cota (com mais de um negócio, tocar mostra quanto cada um gastou, de `usage.businesses`), cartões salvos e as últimas faturas. `GET /api/billing` traz plano e uso; `GET /api/billing/payments` traz cartões e faturas direto da Stripe, à parte, para uma falha dela não derrubar o resto. `POST /api/billing/payment-method/default` e `/remove` (`src/billing/stripe-payments.ts`) só aceitam cartão salvo na própria conta, e o que paga a renovação não pode ser removido enquanto ela estiver ativa. Quem paga muda de plano numa janela; no Free, os planos aparecem na página.
 - Excluir de vez: `POST /api/overview/workspaces/:slug/delete` com `{ name }`, só para um negócio arquivado, de quem é dono e fora do endereço da equipe, com o nome digitado para confirmar (sem diferença de maiúsculas e espaços). `src/app/workspace/business-deletion.ts` marca `tenants.deleted_at` (o negócio não volta mais), apaga numa só transação os dados de todos os domínios (`businessErasure` em `business-deletion-repo.ts`, cada domínio com sua peça `erase…Business`) e depois os arquivos em `tenants/<id>/` e `whatsapp-sync/<id>/`. Se a transação falha, a marca é desfeita. A linha do negócio fica, sem os dados de contato, só porque o histórico de cobrança do plano aponta para ela. `tests/app/business-deletion.test.ts` exige que toda tabela nova com dados do negócio entre na exclusão, na ordem que as chaves estrangeiras pedem.
 - Equipe da conta: o primeiro convite cria a equipe e o endereço dela (`ensureAccountTeam`), que a pessoa pode trocar depois. Quem só trabalha em equipes e tenta entrar em pazo.dev recebe, depois da senha certa, o erro `TEAM_ONLY_ACCOUNT` com `teams: [{ name, url }]`.
-- Recebimentos: a chave Pix e o Mercado Pago ficam em Configurações. O Pix tem rota própria (`PATCH /api/orders/attendance/pix` e `PATCH /api/quotes/attendance/pix`, `src/shared/pix-contract.ts`), separada dos ajustes do Atendimento, para um não apagar o outro.
+- Configurações guarda o que é fato do negócio e Atendimento, como a IA se comporta. Em Configurações ficam o horário (nos modelos com Agenda, o de cada pessoa da equipe fica em Equipe), a Entrega dos negócios que recebem pedidos (entrega ou retirada, bairros e taxas, pedido mínimo, pagar na entrega) e Recebimentos (Pix, sinal dos orçamentos e Mercado Pago). Em Atendimento ficam preparo, limite de pedidos, sugestões e encomendas, e a validade, as condições e o lembrete dos orçamentos. `PUT /api/orders/attendance` aceita só os campos enviados, então uma tela não apaga a outra; o horário de pedidos (`orders_attendance.order_hours`) acompanha o do negócio (`src/app/workspace/business-settings.ts`). O Pix tem rota própria (`PATCH /api/orders/attendance/pix`, `src/shared/pix-contract.ts`; em `PATCH /api/quotes/attendance/pix` vai junto o sinal, que exige a chave).
 - Endereços: `src/shared/dashboard-navigation.ts` é a fonte única, usada pelo Worker e pelo painel.
   - **Conta:** `/<usuário>/negocios`, `/acessos` (`?negocio=`), `/plano`, `/conta` e `/novo-negocio`. `/<usuário>/dashboard` redireciona para `/negocios`. Esses nomes não podem ser slug de negócio (`isReservedWorkspaceSlug`, em `src/shared/slug.ts`).
   - **Negócio:** `/<usuário>/<negócio>/<página>`, com `inicio`, `conversas`, `atendimento`, `conexoes`, `agenda`, `pedidos`, `orcamentos`, `servicos`, `produtos`, `cardapio`, `funil`, `followup`, `trafego`, `equipe` e `configuracoes`. Sem a página, o painel completa com a entrada de quem chega; página desconhecida responde 404.

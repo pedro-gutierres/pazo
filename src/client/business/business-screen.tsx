@@ -2,6 +2,7 @@ import { Button, controlClass, cx, PanelSection } from '../components';
 import { resolveNichePack } from '../../shared/niche-packs';
 import { draftMissing, draftRecommended, joinPt, scheduleOrder } from './business-draft';
 import type { BusinessScreenActions, BusinessScreenState } from './business-form-controls';
+import { BusinessDeliverySection } from './business-delivery-section';
 import { BusinessNicheSections } from './business-niche-section';
 import { BusinessOperationSection } from './business-operation-section';
 import { BusinessProfileSection } from './business-profile-section';
@@ -110,6 +111,7 @@ export function BusinessSettingsScreen({
         />
       )}
       <BusinessOperationSection state={state} actions={actions} />
+      {state.delivery && <BusinessDeliverySection {...state.delivery} />}
       {state.receipts && <BusinessReceiptsSection {...state.receipts} />}
       {actions.onToggleAddon && (
         <BusinessToolsSection

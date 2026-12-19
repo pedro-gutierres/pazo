@@ -259,6 +259,24 @@ test('pizzaria continua vendo entrega e retirada', () => {
   }
 });
 
+test('Restaurante abre em um horário só, dito em Configurações', () => {
+  const shop = draftFromConfig(
+    { business_name: 'Cantina', team_structure: 'team' },
+    { ...meta, presetId: 'orders_menu', vertical: 'orders', services: false },
+  );
+  assert.deepEqual(draftMissing(shop), [], 'sem horário ainda dá para salvar');
+  assert.equal(Object.hasOwn(businessPayload(shop), 'hours_mode'), false);
+  const open = { ...shop, hoursMode: 'scheduled' as const };
+  assert.equal(businessPayload(open).schedule_days?.length, 7);
+  const dom = screen(open, { presetId: 'orders_menu', vertical: 'orders', services: false });
+  try {
+    assert.match(dom.container.textContent!, /Quando você abre\?/);
+    assert.doesNotMatch(dom.container.textContent!, /ficam em Equipe|pausa para almoço/);
+  } finally {
+    dom.cleanup();
+  }
+});
+
 test('As ofertas sugerem o tipo do produto e os objetivos de regra', () => {
   const services = { offerings: ['in_person_services' as const] };
   const digital = { offerings: ['digital_products' as const] };

@@ -78,7 +78,7 @@ export async function completeSimulationRequest(
     )
     .run();
   if (!updated.meta.changes) return false;
-  // O primeiro teste como cliente conta como passo feito na jornada do Início.
+  // Guarda quando o dono testou como cliente pela primeira vez.
   await db
     .prepare(
       `INSERT INTO attendance_milestones(tenant_id,first_simulated_at) VALUES(?1,?2)
@@ -106,10 +106,6 @@ export async function recordProductRequest(
 /** Expressão SQL: em quantas conversas clientes pediram produto. */
 export const productRequestsSql = (tenantExpr: string) =>
   `(SELECT count(*) FROM attendance_product_requests pr WHERE pr.tenant_id=${tenantExpr})`;
-
-/** Expressão SQL: o negócio já testou o atendimento como cliente pelo menos uma vez. */
-export const attendanceTestedSql = (tenantExpr: string) =>
-  `EXISTS (SELECT 1 FROM attendance_milestones am WHERE am.tenant_id=${tenantExpr} AND am.first_simulated_at IS NOT NULL)`;
 
 export function failSimulationRequest(
   db: D1Database,

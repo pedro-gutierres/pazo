@@ -35,7 +35,10 @@ export function businessSetup(config: BotConfig, catalog: readonly CatalogItem[]
         config.online_service_details,
         config.service_location_details,
         config.delivery_details,
-      ].some(hasText),
+      ].some(hasText) ||
+      // O que o dono contou nas perguntas do nicho ou o que ele vende já dizem quem é o negócio.
+      Object.keys(config.niche_answers ?? {}).length > 0 ||
+      catalog.some((offer) => offer && offer.checked !== false && hasText(offer.name)),
   };
 }
 

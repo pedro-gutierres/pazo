@@ -140,9 +140,10 @@ export const ROUTE_TABLE: readonly RouteGroup[] = [
     'main_and_team',
     exact(
       '/api/workspaces',
-      '/api/workspace/rebuild',
       '/api/workspace/grow',
       '/api/workspace/home',
+      '/api/workspace/setup',
+      '/api/workspace/setup/start',
       '/api/workspace/settings',
       '/api/workspace/operational',
     ),

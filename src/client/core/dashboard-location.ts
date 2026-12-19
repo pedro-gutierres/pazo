@@ -32,13 +32,6 @@ export type NavigationOptions = {
   duplicateRuleId?: string;
   createRule?: boolean;
   createCatalogItem?: boolean;
-  prefillOffer?: {
-    suggestionKey: string;
-    name: string;
-    category?: string;
-    duration?: string;
-    returnAfterDays?: number;
-  };
   returnToRule?: boolean;
   servicePricing?: 'paid' | 'free';
   resumeCatalog?: boolean;

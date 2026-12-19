@@ -1,5 +1,4 @@
-import { catalogRoutes, type CatalogItemInput } from '../../catalog/catalog-contract';
-import type { OfferPage } from '../../shared/business-presets';
+import { type CatalogItemInput, catalogRoutes } from '../../catalog/catalog-contract';
 import { callApi } from '../core/api-client';
 
 const fallbackError = 'Não foi possível acessar o catálogo.';
@@ -17,14 +16,4 @@ export const catalogApi = {
       workspaceSlug,
       fallbackError,
     }),
-  importPhoto: (workspaceSlug: string, page: OfferPage, file: File) => {
-    const body = new FormData();
-    body.set('photo', file);
-    body.set('page', page);
-    return callApi(catalogRoutes.importPhoto, {
-      body,
-      workspaceSlug,
-      fallbackError: 'Não consegui ler esta foto agora. Tente novamente.',
-    });
-  },
 };

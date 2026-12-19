@@ -85,7 +85,7 @@ export {
 } from './simulation/simulation';
 export type { SimulationHooks } from './simulation/simulation-ai';
 export { type SimulationAction, simulationRoute } from './simulation/simulation-contract';
-export { attendanceTestedSql, productRequestsSql } from './simulation/simulation-repo';
+export { productRequestsSql } from './simulation/simulation-repo';
 export { readSimulationInput } from './simulation/simulation-upload';
 export {
   chatFormatting,

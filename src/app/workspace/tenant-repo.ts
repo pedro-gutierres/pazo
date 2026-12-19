@@ -8,9 +8,9 @@ import {
   parseWhatsAppAccount,
   whatsappAccountJsonSql,
 } from '../../channels';
+import type { PresetId } from '../../shared/business-presets';
 import type { Tenant, TenantRow } from '../../shared/types';
 import type { VerticalId } from '../../shared/vertical-contract';
-import type { PresetId } from '../../shared/business-presets';
 import {
   addonAttendanceSnapshotsJsonSql,
   attendanceSelectionJsonSql,

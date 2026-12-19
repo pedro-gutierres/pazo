@@ -573,8 +573,7 @@ test('Portal de equipe separa operação, administração e titular por endpoint
       await check('PUT', path, 403);
     db.sqlite.exec("UPDATE team_members SET role='admin' WHERE id='tm'");
     await check('GET', 'workspace/settings');
-    for (const path of ['workspace/rebuild', 'workspace/grow', 'workspaces'])
-      await check('POST', path, 403);
+    for (const path of ['workspace/grow', 'workspaces']) await check('POST', path, 403);
     await check('GET', 'billing/summary', 403);
     preset('orders_menu');
     assert.equal(

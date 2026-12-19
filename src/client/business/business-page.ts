@@ -28,6 +28,7 @@ import {
   joinPt,
 } from './business-draft';
 import { BusinessSettingsScreen } from './business-screen';
+import { deliveryProps, onDeliveryChange } from './business-delivery';
 import { onReceiptsChange, receiptsProps } from './business-receipts';
 import { updateCrucialTrainingLockUI } from './business-readiness';
 import { reportError } from '../core/report';
@@ -67,6 +68,7 @@ function draw() {
         conflict,
         toolsBusy,
         error,
+        delivery: deliveryProps(),
         receipts: receiptsProps(),
       },
       actions: {
@@ -248,6 +250,7 @@ export async function saveBusinessConfig(focusField?: (id: string) => void): Pro
 }
 
 onReceiptsChange(draw);
+onDeliveryChange(draw);
 
 registerPendingEdit({
   id: 'business-settings',

@@ -63,6 +63,8 @@ export const instagramConnectRoutes = {
     query: v.object({
       login: v.optional(v.string()),
       intent: v.optional(v.picklist(['add', 'reconnect'])),
+      /** Tela para onde voltar; sem ela, Conexões. */
+      returnTo: v.optional(v.picklist(['inicio'])),
       channelAccountId: accountIdQuery,
       expectedConnectionVersion: v.optional(
         v.pipe(v.string(), v.regex(/^\d{1,15}$/), v.transform(Number)),

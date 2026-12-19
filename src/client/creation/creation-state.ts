@@ -4,13 +4,8 @@ import type { ReadyNicheId } from '../../shared/niche-packs';
 // Criação curta do negócio: nicho e nome, numa tela só.
 // Não pergunta equipe, endereço, sinal nem horários; o resto vive nas telas próprias.
 
-export type CreationMode = 'create' | 'rebuild';
-
 export interface CreationState {
   open: boolean;
-  mode: CreationMode;
-  /** Negócio que será montado de novo (só no modo `rebuild`). */
-  slug: string;
   niche: ReadyNicheId | null;
   name: string;
   /** UUID de idempotência da submissão atual; preservado em nova tentativa de rede. */
@@ -26,8 +21,6 @@ export function newCreationRequestId(): string {
 export function closedCreation(): CreationState {
   return {
     open: false,
-    mode: 'create',
-    slug: '',
     niche: null,
     name: '',
     requestId: newCreationRequestId(),

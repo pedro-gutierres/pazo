@@ -118,9 +118,7 @@ function CreationForm({ state, actions }: Omit<CreationScreenProps, 'limit'>) {
     >
       <div class="flex flex-col gap-5">
         <h2 id="businessCreationTitle" class={titleClass}>
-          {state.mode === 'rebuild'
-            ? 'Conte de novo: com o que você trabalha?'
-            : 'Com o que você trabalha?'}
+          Com o que você trabalha?
         </h2>
         <div class="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-4">
           {listReadyNichePacks().map((item) => (

@@ -148,10 +148,6 @@ const dentist: NichePack = {
     charts: ['upcoming', 'returns_booked'],
     opportunity: 'returns',
     appointment: { one: 'consulta', many: 'consultas', feminine: true },
-    example: {
-      customer: 'Vocês fazem limpeza?',
-      ai: 'Fazemos, sim. Tenho amanhã às 9h ou às 14h. Qual fica melhor?',
-    },
   },
   testConversations: [
     {
@@ -242,10 +238,6 @@ const salon: NichePack = {
   ],
   home: {
     ...BUSINESS_PRESETS.agenda_services.home,
-    example: {
-      customer: 'Tem horário para corte na sexta?',
-      ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
-    },
   },
   testConversations: [
     { message: 'Quanto custa o corte e tem horário na sexta?' },
@@ -352,10 +344,6 @@ const aesthetics: NichePack = {
     ...BUSINESS_PRESETS.agenda_services.home,
     charts: ['upcoming', 'returns_booked'],
     opportunity: 'returns',
-    example: {
-      customer: 'Quero saber da limpeza de pele',
-      ai: 'Posso marcar uma avaliação na quinta às 15h. Serve para você?',
-    },
   },
   testConversations: [
     {

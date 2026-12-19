@@ -27,9 +27,9 @@ export const platformScreens: PlatformScreen[] = [
     where:
       'menu lateral > Início (primeiro item dentro do negócio; para quem cuida do negócio e, só com os números do dia, para quem entra como cliente)',
     purpose:
-      'antes de a IA atender, mostra os 3 ou 4 passos que faltam para este tipo de negócio (por exemplo: horários, serviços, testar como cliente, conectar e ligar a IA), cada um com um botão que leva direto à tela certa. Depois que a IA atende, mostra o dia em gráfico (os horários, os pedidos por hora, as vendas da semana, os orçamentos ou os contatos, conforme o negócio), "Precisa de você" (caso urgente, dúvida que a IA não soube responder, conversa esperando alguém, Pix para conferir, orçamento esperando preço, canal desconectado, IA pausada), com um botão em cada um, e os gráficos da semana.',
+      'antes de a IA atender, mostra os primeiros passos deste tipo de negócio (conectar WhatsApp e Instagram, o que oferece, horários ou entrega e as dúvidas comuns), respondidos ali mesmo, e no fim o botão "Ligar a IA". Tocar num passo pronto abre ele de novo para mudar. Depois que a IA atende, mostra o dia em gráfico (os horários, os pedidos por hora, as vendas da semana, os orçamentos ou os contatos, conforme o negócio), "Precisa de você" (caso urgente, dúvida que a IA não soube responder, conversa esperando alguém, Pix para conferir, orçamento esperando preço, canal desconectado, IA pausada), com um botão em cada um, e os gráficos da semana.',
     tasks:
-      'seguir o próximo passo até a IA atender, responder às dúvidas da IA ali mesmo e ver como está o dia. Para pausar ou ligar a IA, use Atendimento; para fechar a agenda de todos num dia, use Horários bloqueados, na Agenda, com "Todos". Enquanto o negócio está vazio, "Não era bem isso? Conte de novo" refaz as perguntas e monta o negócio de novo. Quem só trabalha com horário marcado pode passar a vender produtos por "Quer vender produtos por aqui também?" (também na página Serviços).',
+      'responder aos passos até ligar a IA ("Agora não" deixa um passo para depois), responder às dúvidas da IA ali mesmo e ver como está o dia. Para pausar ou ligar a IA, use Atendimento; para fechar a agenda de todos num dia, use Horários bloqueados, na Agenda, com "Todos". Quem só trabalha com horário marcado pode passar a vender produtos por "Quer vender produtos por aqui também?" (também na página Serviços).',
   },
   {
     tabs: ['acessos'],
@@ -108,7 +108,7 @@ export const platformScreens: PlatformScreen[] = [
     where:
       'menu lateral > Serviços, Produtos ou Cardápio (cada negócio tem as páginas do que vende; o nome acompanha o nicho, como Consultas ou Imóveis)',
     purpose:
-      'cadastro do que o negócio oferece, em páginas separadas, cada uma com os campos dela. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento, e quem vende só pelo link precisa do link em todo produto. Cardápio (e os produtos da loja de bairro) tem preço fixo ou pelas opções, seção e as opções do item: tamanhos, sabores, meio a meio e adicionais. Dá para enviar uma foto da tabela ou do cardápio para a IA extrair os itens e revisar antes de salvar. A IA só oferece e agenda itens cadastrados.',
+      'cadastro do que o negócio oferece, em páginas separadas, cada uma com os campos dela. Serviços são o que a IA pode agendar (duração, preço, quem atende, pagamento antecipado). Produtos são o que se vende ou se entrega de graça (por exemplo, um e-book de brinde), por link ou com instruções; o produto gratuito usa um link de entrega no lugar do link de pagamento, e quem vende só pelo link precisa do link em todo produto. Cardápio (e os produtos da loja de bairro) tem preço fixo ou pelas opções, seção e as opções do item: tamanhos, sabores, meio a meio e adicionais. A IA só oferece e agenda itens cadastrados.',
   },
   {
     tabs: ['conexoes'],
@@ -131,7 +131,7 @@ export const platformScreens: PlatformScreen[] = [
     name: 'Configurações',
     where: 'menu lateral > Configurações (último item)',
     purpose:
-      'dados do negócio que a IA usa para responder (nome, apresentação, equipe, endereço, horários, atendimento online e orientações de saúde quando aplicável), Recebimentos (chave Pix e Mercado Pago), Mais ferramentas (Funil, Follow-up e Tráfego) e arquivar o negócio. Um alerta aparece no ícone quando falta algo importante.',
+      'dados do negócio que a IA usa para responder (nome, apresentação, equipe, endereço, horários, atendimento online e orientações de saúde quando aplicável), Entrega em quem recebe pedidos (entrega ou retirada, bairros, taxas e pedido mínimo), Recebimentos (chave Pix, sinal dos orçamentos e Mercado Pago), Mais ferramentas (Funil, Follow-up e Tráfego) e arquivar o negócio. Um alerta aparece no ícone quando falta algo importante.',
   },
   {
     tabs: ['account'],

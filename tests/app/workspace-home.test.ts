@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  completeSimulationRequest,
-  recordProductRequest,
-} from '../../src/attendance/simulation/simulation-repo';
+import { recordProductRequest } from '../../src/attendance/simulation/simulation-repo';
 import type { WorkspaceHome } from '../../src/app/workspace/workspace-home-contract';
 import { BUSINESS_PRESETS, canGrowPreset, PRESET_IDS } from '../../src/shared/business-presets';
 import { buildWorkspaceSidebarZones } from '../../src/client/core/sidebar-items';
@@ -24,18 +21,15 @@ async function home(call: Call): Promise<WorkspaceHome> {
   return (await response.json()) as WorkspaceHome;
 }
 
-const step = (data: WorkspaceHome, id: string) => {
-  const found = data.journey.find((item) => item.id === id);
+const stepDone = (data: WorkspaceHome, id: string) => {
+  const found = data.setup?.steps.find((item) => item.id === id);
   assert.ok(found, `passo ${id}`);
-  return found;
+  return found.done;
 };
 
-test('Início: cada modelo tem jornada que termina em conectar, gráficos próprios e menu com Início', () => {
+test('Início: cada modelo tem gráficos próprios e menu com Início', () => {
   for (const id of PRESET_IDS) {
     const recipe = BUSINESS_PRESETS[id];
-    assert.ok(recipe.homeJourney.length >= 3 && recipe.homeJourney.length <= 4, id);
-    assert.equal(recipe.homeJourney.at(-1), 'connect', id);
-    assert.ok(recipe.homeJourney.includes('test'), id);
     assert.equal(recipe.home.charts.length, 2, id);
     const tabs = buildWorkspaceSidebarZones({ presetId: id, canManage: true })
       .flatMap((zone) => zone.items)
@@ -54,68 +48,6 @@ test('Início: cada modelo tem jornada que termina em conectar, gráficos própr
   assert.ok(!canGrowPreset('orders_menu', 'orders_retail'));
 });
 
-test('Início da Agenda: passos saem dos dados, e o primeiro teste como cliente fica guardado', async (t) => {
-  const { db, owner } = await tenantAccessFixture(t);
-  let data = await home(owner.call);
-  assert.equal(data.preset_id, 'agenda_services_products');
-  assert.equal(data.moment, 'setup');
-  assert.equal(data.day, null, 'enquanto monta, só os passos');
-  assert.deepEqual(
-    data.journey.map((item) => item.id),
-    ['hours', 'offers', 'test', 'connect'],
-  );
-  // A oferta principal (serviço já pronto) basta; produto secundário vazio não segura o passo.
-  assert.deepEqual(step(data, 'offers'), { id: 'offers', done: true, tab: 'servicos' });
-  assert.equal(step(data, 'test').done, false);
-  assert.deepEqual(step(data, 'connect'), {
-    id: 'connect',
-    done: false,
-    tab: 'conexoes',
-  });
-  assert.equal(data.can_rebuild, false, 'já tem item na oferta');
-
-  seedCatalogFixture(db.sqlite, owner.id, [
-    {
-      id: owner.serviceId,
-      kind: 'service',
-      name: 'Sessão',
-      duration: '30 min',
-      modality: 'online',
-      pricing: 'free',
-    },
-    { id: 'pomada', kind: 'physical', name: 'Pomada', vertical: 'store' },
-  ]);
-  const ownerId = (
-    db.sqlite.prepare('SELECT owner_user_id FROM tenants WHERE id=?').get(owner.id) as {
-      owner_user_id: number;
-    }
-  ).owner_user_id;
-  db.sqlite
-    .prepare(
-      `INSERT INTO attendance_simulation_requests(tenant_id,user_id,request_id,payload_hash,status,lease,lease_until,updated_at)
-       VALUES(?,?,'r1','h','pending','l',?,?)`,
-    )
-    .run(owner.id, ownerId, Date.now() + 60_000, Date.now());
-  assert.ok(
-    await completeSimulationRequest(db as unknown as D1Database, {
-      tenantId: owner.id,
-      userId: ownerId,
-      requestId: 'r1',
-      lease: 'l',
-      updatedAt: Date.now(),
-      replyJson: '{}',
-    }),
-  );
-  // A limpeza das tentativas do simulador não apaga o passo.
-  db.sqlite.exec('DELETE FROM attendance_simulation_requests');
-  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990000', token: 'enc' });
-
-  data = await home(owner.call);
-  assert.equal(step(data, 'offers').done, true);
-  assert.equal(step(data, 'test').done, true);
-  assert.equal(step(data, 'connect').tab, 'atendimento', 'conectado: falta ligar a IA');
-});
-
 test('Precisa de você em Orçamentos: só o que existe, na ordem, e o caso único abre direto', async (t) => {
   const { db, owner } = await tenantAccessFixture(t);
   db.sqlite.prepare("UPDATE tenants SET preset_id='quotes_services' WHERE id=?").run(owner.id);
@@ -123,17 +55,8 @@ test('Precisa de você em Orçamentos: só o que existe, na ordem, e o caso úni
 
   let data = await home(owner.call);
   assert.deepEqual(data.needs, []);
-  assert.deepEqual(
-    data.journey.map((item) => item.id),
-    ['offers', 'deposit_pix', 'test', 'connect'],
-  );
-  assert.deepEqual(step(data, 'deposit_pix'), {
-    id: 'deposit_pix',
-    done: false,
-    tab: 'workspace-settings',
-    field: 'receiptsPixKey',
-    optional: true,
-  });
+  assert.equal(data.moment, 'setup');
+  assert.equal(data.day, null, 'enquanto monta, só os passos');
 
   const accountId = connectWhatsAppFixture(db.sqlite, owner.id, {
     phone: '5511999990001',
@@ -185,34 +108,6 @@ test('Precisa de você em Orçamentos: só o que existe, na ordem, e o caso úni
     approved: 1,
     approved_cents: 45000,
   });
-});
-
-test('Início do Cardápio: entrega e pagamento só contam com bairro ou sem entrega', async (t) => {
-  const { db, owner } = await tenantAccessFixture(t);
-  db.sqlite.prepare("UPDATE tenants SET preset_id='orders_menu' WHERE id=?").run(owner.id);
-  db.sqlite.prepare('INSERT INTO orders_attendance(tenant_id) VALUES(?)').run(owner.id);
-  let data = await home(owner.call);
-  assert.deepEqual(
-    data.journey.map((item) => item.id),
-    ['offers', 'delivery_pix', 'test', 'connect'],
-  );
-  assert.deepEqual(step(data, 'offers'), { id: 'offers', done: false, tab: 'cardapio' });
-  assert.equal(step(data, 'delivery_pix').done, false);
-  db.sqlite
-    .prepare("INSERT INTO order_delivery_zones(id,tenant_id,name) VALUES('z1',?,'Centro')")
-    .run(owner.id);
-  data = await home(owner.call);
-  assert.equal(step(data, 'delivery_pix').done, true);
-});
-
-test('Início: "Conte de novo" só para o titular de um negócio vazio', async (t) => {
-  const { db, owner } = await tenantAccessFixture(t);
-  db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(owner.id);
-  db.sqlite.prepare('DELETE FROM agenda_schedules WHERE tenant_id=?').run(owner.id);
-  db.sqlite.prepare('DELETE FROM business_people WHERE tenant_id=?').run(owner.id);
-  assert.equal((await home(owner.call)).can_rebuild, true);
-  connectWhatsAppFixture(db.sqlite, owner.id, { phone: '5511999990002' });
-  assert.equal((await home(owner.call)).can_rebuild, false);
 });
 
 test('Crescer: Agenda passa a vender produtos, só pelo caminho definido e só uma vez', async (t) => {
@@ -325,8 +220,7 @@ test('Fonte única de prontidão distingue vazio, só incompletos, só desativad
   let access = await getAccess();
   let data = await home(owner.call);
   assert.ok(access.issues?.some((i) => i.code === 'offer_missing' && i.target.tab === 'servicos'));
-  assert.equal(step(data, 'offers').done, false);
-  assert.equal(step(data, 'offers').incompleteCount, undefined);
+  assert.equal(stepDone(data, 'offers'), false);
 
   // 2) Apenas itens incompletos (ex.: 2 sugestões sem preço) -> offer_incomplete com itemId e contagem
   seedCatalogFixture(db.sqlite, owner.id, [
@@ -354,9 +248,7 @@ test('Fonte única de prontidão distingue vazio, só incompletos, só desativad
   assert.equal(incIssue.incompleteCount, 2);
   assert.equal(incIssue.target.tab, 'servicos');
   assert.ok(incIssue.target.itemId);
-  assert.equal(step(data, 'offers').done, false);
-  assert.equal(step(data, 'offers').incompleteCount, 2);
-  assert.equal(step(data, 'offers').itemId, incIssue.target.itemId);
+  assert.equal(stepDone(data, 'offers'), false);
 
   // 3) Apenas desativados -> offer_missing (item desativado não é sugestão para completar)
   db.sqlite.prepare('UPDATE catalog_items SET available=0 WHERE tenant_id=?').run(owner.id);

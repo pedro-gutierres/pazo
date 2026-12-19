@@ -240,7 +240,11 @@ test('Voltar com a ficha de um serviço alterada pergunta antes de descartar', a
       open(window, page);
       await window.happyDOM.whenAsyncComplete();
       const { document } = window;
-      (document.getElementById('catalogCreateManual') as unknown as HTMLButtonElement).click();
+      (
+        document.getElementById(
+          page === 'servicos' ? 'createService' : 'createProduct',
+        ) as unknown as HTMLButtonElement
+      ).click();
       const form = document.getElementById('catalogForm')!;
       const name = form.querySelector<HTMLInputElement>('[name="name"]' as any)!;
       name.value = 'Corte';
@@ -350,13 +354,13 @@ test('Clicar no menu com a ficha de uma oferta alterada pergunta antes de descar
     await window.happyDOM.whenAsyncComplete();
     const { document } = window;
     const prompt = panelModule(window, 'core/pending-edits').pendingEditPrompt;
-    (document.getElementById('catalogCreateManual') as unknown as HTMLButtonElement).click();
+    (document.getElementById('createService') as unknown as HTMLButtonElement).click();
     await clickMenu(window, 'Início');
     assert.equal(view(window), 'inicio', 'Sem mudança na ficha, o menu troca direto.');
 
     open(window, 'servicos');
     await window.happyDOM.whenAsyncComplete();
-    (document.getElementById('catalogCreateManual') as unknown as HTMLButtonElement).click();
+    (document.getElementById('createService') as unknown as HTMLButtonElement).click();
     const name = document.querySelector(
       '#catalogForm [name="name"]',
     ) as unknown as HTMLInputElement;

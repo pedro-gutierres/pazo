@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { businessTextLimits } from '../../account/business-profile-contract';
 import { cx, PanelSection } from '../components';
-import { delayOptions, parkingOptions } from './business-draft';
+import { delayOptions, hasOwnHours, parkingOptions } from './business-draft';
 import { ScheduleEditor } from './schedule-editor';
 import {
   type BusinessScreenActions,
@@ -29,7 +29,11 @@ export function BusinessOperationSection({
   const parts: ComponentChildren[] = [];
   const divided = () => parts.length > 0;
 
-  if (!draft.services || draft.offerings.includes('physical_products') || draft.deliveryDetails)
+  // Quem recebe pedidos conta a entrega na seção Entrega, com bairros e taxas.
+  if (
+    draft.deliveryDetails ||
+    (!state.delivery && (!draft.services || draft.offerings.includes('physical_products')))
+  )
     parts.push(
       <div key="delivery">
         <TextArea
@@ -146,12 +150,12 @@ export function BusinessOperationSection({
       <span>{solo ? 'Atendo em feriados' : 'O negócio atende em feriados'}</span>
     </label>
   );
-  if (solo)
+  if (hasOwnHours(draft))
     parts.push(
       <Question
         key="hours"
         id="wsStepHours"
-        title="Como funcionam os seus horários?"
+        title={solo ? 'Como funcionam os seus horários?' : 'Quando você abre?'}
         divided={divided()}
       >
         <Choices
@@ -165,29 +169,34 @@ export function BusinessOperationSection({
         />
         {draft.hoursMode === 'always' && (
           <p id="wsHoursAlwaysWarning" role="status" class={noticeClass}>
-            <strong>Atenção:</strong> a IA responde 24 horas todos os dias, mas os agendamentos
-            seguem somente os horários disponíveis na Agenda (sem criar vagas de madrugada).
+            {draft.services && solo
+              ? 'A IA responde a qualquer hora, mas só marca nos horários livres da Agenda.'
+              : 'A IA responde e fecha com o cliente a qualquer hora.'}
           </p>
         )}
         {draft.hoursMode === 'scheduled' && (
           <div class="flex flex-col gap-3">
-            <p class="m-0 text-[13px] text-pz-muted">
-              Estes horários valem para a sua Agenda e para a IA marcar ou encaminhar conversas.
-            </p>
+            {solo && (
+              <p class="m-0 text-[13px] text-pz-muted">
+                Estes horários valem para a sua Agenda e para a IA marcar ou encaminhar conversas.
+              </p>
+            )}
             <ScheduleEditor days={draft.schedule} onChange={(schedule) => set({ schedule })} />
             <div class="flex flex-col gap-3 border-t border-pz-line pt-4">
               {holiday}
-              <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
-                <input
-                  id="cfgSoloBreakEnabled"
-                  type="checkbox"
-                  checked={draft.breakEnabled}
-                  onChange={(event) => set({ breakEnabled: event.currentTarget.checked })}
-                  class={markClass}
-                />
-                <span>Faço pausa para almoço</span>
-              </label>
-              {draft.breakEnabled && (
+              {solo && (
+                <label class="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-pz-ink">
+                  <input
+                    id="cfgSoloBreakEnabled"
+                    type="checkbox"
+                    checked={draft.breakEnabled}
+                    onChange={(event) => set({ breakEnabled: event.currentTarget.checked })}
+                    class={markClass}
+                  />
+                  <span>Faço pausa para almoço</span>
+                </label>
+              )}
+              {solo && draft.breakEnabled && (
                 <div
                   id="soloBreakFields"
                   class="flex flex-wrap items-center gap-1.5 text-[13px] text-pz-muted"

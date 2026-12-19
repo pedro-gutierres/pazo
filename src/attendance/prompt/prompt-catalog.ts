@@ -4,7 +4,7 @@ import {
   selectedCatalogItems,
   serviceAdvancePayment,
 } from '../../catalog';
-import { formatOfferPrice } from '../../catalog';
+import { formatOfferPrice, PRICE_TO_AGREE } from '../../catalog';
 import { productSteps, type AttendanceDefinition } from '../../rules';
 import type { CatalogItem } from '../../shared/types';
 import type { PromptContext } from './prompt-types';
@@ -25,7 +25,11 @@ function formatCatalogLine(
   else if (bookable.has(item)) line += ` (Agendável, duração: ${item.duration})`;
 
   const price = formatOfferPrice(item);
-  if (price && !options.hidePrice) line += ` [Preço: ${price}]`;
+  if (price && !options.hidePrice)
+    line +=
+      price === PRICE_TO_AGREE
+        ? ` [Preço: ${price} com a equipe; não informe nem estime valor]`
+        : ` [Preço: ${price}]`;
 
   const payment = serviceAdvancePayment(item);
   if (payment) line += ` [${payment}]`;

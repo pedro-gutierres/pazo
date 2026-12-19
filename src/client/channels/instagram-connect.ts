@@ -111,6 +111,8 @@ export type InstagramConnectOptions = {
   intent?: 'add' | 'reconnect';
   channelAccountId?: number;
   expectedConnectionVersion?: number;
+  /** Volta para o Início depois do login da Meta. */
+  returnTo?: 'inicio';
 };
 
 export type InstagramDisconnectTarget = {
@@ -127,6 +129,7 @@ async function startConnection(login: InstagramLogin, options?: InstagramConnect
       query: {
         login,
         intent: options?.intent,
+        returnTo: options?.returnTo,
         channelAccountId: options?.channelAccountId,
         expectedConnectionVersion: options?.expectedConnectionVersion,
       },

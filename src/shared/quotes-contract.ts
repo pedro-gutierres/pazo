@@ -209,10 +209,16 @@ const agreedDate = v.pipe(
 export const quotesAttendanceBody = v.strictObject({
   validity_days: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(90)),
   conditions: trimmed(500),
-  deposit_percent: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)),
   follow_up: v.boolean(),
 });
 export type QuotesAttendanceInput = v.InferOutput<typeof quotesAttendanceBody>;
+
+/** Recebimentos em Orçamentos: o Pix e quanto pedir de sinal, que só existe com a chave. */
+export const quotesReceiptsBody = v.strictObject({
+  ...pixReceiptBody.entries,
+  deposit_percent: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)),
+});
+export type QuotesReceipts = v.InferOutput<typeof quotesReceiptsBody>;
 
 export const quoteActionBody = v.variant('action', [
   v.strictObject({
@@ -270,7 +276,7 @@ export const quoteRoutes = {
   savePix: defineRoute({
     method: 'PATCH',
     path: '/api/quotes/attendance/pix',
-    body: pixReceiptBody,
+    body: quotesReceiptsBody,
     response: responseOf<{ attendance: QuotesAttendanceConfig }>(),
   }),
   act: defineRoute({

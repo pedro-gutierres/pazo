@@ -35,6 +35,9 @@ const nicheAnswersSchema = v.pipe(
   v.check((answers) => Object.keys(answers).length <= 40),
 );
 
+/** Por onde os clientes falam com o negócio: o que o dono escolheu conectar. */
+const contactChannels = v.picklist(['whatsapp', 'instagram', 'both']);
+
 /**
  * Campos que a página Configurações pode gravar no `business_profile` e o formato de cada um;
  * `null` apaga o campo. As regras de negócio (limites, opções válidas e horários) ficam em
@@ -73,6 +76,7 @@ const businessConfigFieldSchemas = {
   delay_tolerance: clearableText,
   allow_professional_choice: v.nullish(v.boolean()),
   niche_answers: v.nullish(nicheAnswersSchema),
+  contact_channels: v.nullish(contactChannels),
 };
 
 /** Campos do `business_profile` que a página Configurações grava, já com o formato conferido. */
@@ -298,6 +302,7 @@ export const storedBotConfigSchema = v.object({
   delay_tolerance: v.optional(v.string()),
   allow_professional_choice: v.optional(v.boolean()),
   niche_answers: v.optional(nicheAnswersSchema),
+  contact_channels: v.optional(contactChannels),
 });
 
 export type BotConfigReadResult =

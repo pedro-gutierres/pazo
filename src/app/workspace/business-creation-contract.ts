@@ -6,7 +6,7 @@ import type { WorkspaceSummary } from '../../shared/types';
 // Contrato da criação curta do negócio pelo nicho: corpo estrito `{ niche, name, requestId }`.
 // Roda no painel e no Worker: não importe nada que dependa do Worker.
 
-/** Corpo estrito de POST /api/workspaces e de POST /api/workspace/rebuild. */
+/** Corpo estrito de POST /api/workspaces. */
 export const creationBody = v.strictObject({
   niche: v.picklist(READY_NICHE_IDS, 'Escolha um dos tipos de negócio da lista.'),
   name: v.pipe(
@@ -25,16 +25,6 @@ export const businessCreationRoutes = {
     path: '/api/workspaces',
     body: creationBody,
     response: responseOf<{ success: true; workspace: WorkspaceSummary }>(),
-  }),
-  /** Remonta no lugar um negócio que ainda está vazio. */
-  rebuild: defineRoute({
-    method: 'POST',
-    path: '/api/workspace/rebuild',
-    body: creationBody,
-    response: responseOf<{
-      success: true;
-      workspace: Pick<WorkspaceSummary, 'id' | 'slug' | 'name'>;
-    }>(),
   }),
 };
 

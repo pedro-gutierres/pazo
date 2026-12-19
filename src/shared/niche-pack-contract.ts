@@ -70,7 +70,7 @@ export interface NichePack {
   suggestedOffers: readonly SuggestedOffer[];
   aiInstructions: readonly string[];
   graveCases: readonly string[];
-  /** O dia, os gráficos e a conversa de exemplo do Início. */
+  /** O dia e os gráficos do Início. */
   home: HomePieces;
   testConversations: readonly NicheTestConversation[];
 }

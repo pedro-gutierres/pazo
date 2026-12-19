@@ -1,12 +1,12 @@
 import { parseWorkspaceModules, type WorkspaceAccess } from '../../account';
-import { setScheduleModeIfAvailable, type AgendaModeInput } from '../../agenda';
+import { type AgendaModeInput, setScheduleModeIfAvailable } from '../../agenda';
 import type { loadWorkspaceAttendance } from '../../attendance';
-import { instagramAccountForWorkspace, type InstagramAccount } from '../../channels';
+import { type InstagramAccount, instagramAccountForWorkspace } from '../../channels';
 import { ruleSummary } from '../../rules';
 import { AppError } from '../../shared/errors';
 import type { Tenant } from '../../shared/types';
-import { getTenantById } from './tenant-repo';
 import { loadEffectiveAccountAttendance } from '../attendance/connection-impact';
+import { getTenantById } from './tenant-repo';
 import { commercialAccess } from './workspace-readiness';
 
 export async function saveOnboardingAgendaMode(

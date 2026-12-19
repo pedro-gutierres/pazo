@@ -11,7 +11,7 @@ import {
   type OrderPaymentStatus,
   type OrderRecord,
   type OrdersAttendanceConfig,
-  type OrdersAttendanceInput,
+  type OrdersAttendancePatch,
   type OrderStatus,
 } from '../../shared/orders-contract';
 import {
@@ -46,8 +46,11 @@ export async function getOrdersAttendanceState(
 export async function saveOrdersAttendanceConfig(
   db: D1Database,
   tenantId: string,
-  input: OrdersAttendanceInput,
+  patch: OrdersAttendancePatch,
+  nicheTemplate?: string | null,
 ): Promise<OrdersAttendanceConfig> {
+  const { config } = await getOrdersAttendance(db, tenantId, nicheTemplate);
+  const input = { ...config, ...patch };
   if (!input.accepts_delivery && !input.accepts_pickup) {
     throw new AppError(400, undefined, 'Escolha pelo menos entrega ou retirada no local.');
   }

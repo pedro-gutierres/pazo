@@ -13,6 +13,7 @@ import { isTeamPortal, selectNavigationTab } from '../core/router';
 import { registerScreen } from '../core/screens';
 import { parseIsoDate } from '../core/clock';
 import { handleLogoutEverywhere } from '../core/session';
+import { loadDelivery } from './business-delivery';
 import { loadReceipts } from './business-receipts';
 import { currentUser } from '../core/state';
 import '../channels/whatsapp-connect';
@@ -121,5 +122,5 @@ if (account) {
 }
 registerScreen('workspace-settings', async () => {
   await Promise.all([loadWorkspaceSettingsView(), loadBusinessConfig()]);
-  await loadReceipts();
+  await Promise.all([loadReceipts(), loadDelivery()]);
 });

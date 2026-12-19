@@ -53,7 +53,6 @@ export const restaurantPack: NichePack = {
   ],
   home: {
     ...BUSINESS_PRESETS.orders_menu.home,
-    example: { customer: 'Quero uma parmegiana para entrega', ai: 'Anotado! Qual é o endereço?' },
   },
   testConversations: [
     { message: 'Quero uma pizza grande meio calabresa meio margherita com borda de catupiry' },
@@ -119,10 +118,6 @@ export const clothingStorePack: NichePack = {
   ],
   home: {
     ...BUSINESS_PRESETS.orders_retail.home,
-    example: {
-      customer: 'Tem o vestido midi no M?',
-      ai: 'Tem, sim. Quer que eu separe para você?',
-    },
   },
   testConversations: [
     { message: 'Tem essa camiseta no M preta?' },
@@ -182,10 +177,6 @@ export const onlineSalesPack: NichePack = {
   ],
   home: {
     ...BUSINESS_PRESETS.link_sales.home,
-    example: {
-      customer: 'Como faço para comprar o curso?',
-      ai: 'É por aqui mesmo. Vou te mandar o link.',
-    },
   },
   testConversations: [
     { message: 'O que está incluído e como faço para comprar?' },
@@ -276,10 +267,6 @@ export const phoneRepairPack: NichePack = {
   ],
   home: {
     ...BUSINESS_PRESETS.quotes_services.home,
-    example: {
-      customer: 'Quebrei a tela do meu iPhone 13',
-      ai: 'Entendi. O toque ainda funciona? Pode me mandar uma foto?',
-    },
   },
   testConversations: [
     { message: 'Quanto fica a tela do iPhone 11?' },
@@ -378,10 +365,6 @@ export const realEstatePack: NichePack = {
   ],
   home: {
     ...BUSINESS_PRESETS.consultive_leads.home,
-    example: {
-      customer: 'Procuro um apê de 2 quartos',
-      ai: 'Legal! Em qual bairro, e até que valor?',
-    },
   },
   testConversations: [
     { message: 'Oi! Vi um apartamento de 2 quartos, ainda está disponível para visita?' },

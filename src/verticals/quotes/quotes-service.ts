@@ -12,8 +12,8 @@ import {
   type QuoteActionInput,
   type QuotesAttendanceConfig,
   type QuotesAttendanceInput,
+  type QuotesReceipts,
 } from '../../shared/quotes-contract';
-import type { PixReceipt } from '../../shared/pix-contract';
 import type { Env } from '../../shared/types';
 import {
   approveQuote,
@@ -40,7 +40,6 @@ export function seedQuotesAttendanceStatement(db: D1Database, tenantId: string) 
   return upsertQuotesAttendanceStatement(db, tenantId, {
     validity_days: 7,
     conditions: '',
-    deposit_percent: 0,
     follow_up: true,
   });
 }
@@ -55,15 +54,6 @@ export async function saveQuotesAttendanceConfig(
   tenantId: string,
   input: QuotesAttendanceInput,
 ): Promise<QuotesAttendanceConfig> {
-  if (input.deposit_percent > 0) {
-    const { config } = await getQuotesAttendance(db, tenantId);
-    if (!config.pix_key)
-      throw new AppError(
-        400,
-        'PIX_REQUIRED',
-        'Para pedir sinal, coloque antes a chave Pix em Configurações.',
-      );
-  }
   await upsertQuotesAttendanceStatement(db, tenantId, input).run();
   return (await getQuotesAttendance(db, tenantId)).config;
 }
@@ -71,14 +61,11 @@ export async function saveQuotesAttendanceConfig(
 export async function saveQuotesPix(
   db: D1Database,
   tenantId: string,
-  pix: PixReceipt,
+  receipts: QuotesReceipts,
 ): Promise<QuotesAttendanceConfig> {
-  if (!(await updateQuotesPix(db, tenantId, pix)))
-    throw new AppError(
-      400,
-      'PIX_IN_USE',
-      'Você pede sinal nos orçamentos. Deixe uma chave Pix ou tire o sinal em Atendimento.',
-    );
+  if (receipts.deposit_percent > 0 && !receipts.pix_key)
+    throw new AppError(400, 'PIX_REQUIRED', 'Para pedir sinal, coloque a sua chave Pix.');
+  await updateQuotesPix(db, tenantId, receipts);
   return (await getQuotesAttendance(db, tenantId)).config;
 }
 

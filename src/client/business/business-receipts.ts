@@ -1,6 +1,4 @@
 import { signal } from '@preact/signals';
-import type { PixReceipt } from '../../shared/pix-contract';
-import type { VerticalId } from '../../shared/vertical-contract';
 import {
   integrationsActions,
   integrationsState,
@@ -12,34 +10,47 @@ import { registerPendingEdit } from '../core/pending-edits';
 import { currentAccess } from '../core/state';
 import { ordersApi } from '../verticals/orders/orders-api';
 import { quotesApi } from '../verticals/quotes/quotes-api';
-import type { BusinessReceiptsProps, PixState } from './business-receipts-section';
+import type { BusinessReceiptsProps, PixState, ReceiptsDraft } from './business-receipts-section';
 
-// Recebimentos, em Configurações: a chave Pix do negócio e o Mercado Pago.
-const emptyPix = (): PixReceipt => ({ pix_key: '', pix_recipient_name: '' });
+// Recebimentos, em Configurações: a chave Pix do negócio, o sinal dos orçamentos e o Mercado Pago.
 const pixState = signal<PixState | null>(null);
-let saved = emptyPix();
+let saved: ReceiptsDraft = { pix_key: '', pix_recipient_name: '' };
 
-function pixApi(vertical: VerticalId | undefined) {
-  if (vertical === 'orders') return ordersApi;
-  if (vertical === 'quotes') return quotesApi;
+const pix = ({ pix_key, pix_recipient_name }: ReceiptsDraft) => ({ pix_key, pix_recipient_name });
+
+/** Onde o modelo guarda os recebimentos; `null` em quem não cobra por Pix na conversa. */
+function receiptsApi() {
+  const vertical = currentAccess.value?.vertical;
+  if (vertical === 'orders')
+    return {
+      read: async () => pix((await ordersApi.getAttendance()).attendance),
+      save: async (draft: ReceiptsDraft) => pix((await ordersApi.savePix(pix(draft))).attendance),
+    };
+  if (vertical === 'quotes') {
+    const pick = (source: ReceiptsDraft) => ({
+      ...pix(source),
+      deposit_percent: source.deposit_percent ?? 0,
+    });
+    return {
+      read: async () => pick((await quotesApi.getAttendance()).attendance),
+      save: async (draft: ReceiptsDraft) => pick((await quotesApi.savePix(pick(draft))).attendance),
+    };
+  }
   return null;
 }
-
-const pick = (source: PixReceipt): PixReceipt => ({
-  pix_key: source.pix_key,
-  pix_recipient_name: source.pix_recipient_name,
-});
 
 const isDirty = () => {
   const draft = pixState.value?.draft;
   return Boolean(
     draft &&
-      (draft.pix_key !== saved.pix_key || draft.pix_recipient_name !== saved.pix_recipient_name),
+      (draft.pix_key !== saved.pix_key ||
+        draft.pix_recipient_name !== saved.pix_recipient_name ||
+        draft.deposit_percent !== saved.deposit_percent),
   );
 };
 
 async function loadPix() {
-  const api = pixApi(currentAccess.value?.vertical);
+  const api = receiptsApi();
   if (!api) {
     pixState.value = null;
     return;
@@ -47,8 +58,7 @@ async function loadPix() {
   // O que a pessoa está digitando não é trocado pelo que chega depois.
   if (isDirty()) return;
   try {
-    const { attendance } = await api.getAttendance();
-    saved = pick(attendance);
+    saved = await api.read();
     pixState.value = { draft: saved, saving: false, error: '' };
   } catch {
     pixState.value = {
@@ -61,14 +71,13 @@ async function loadPix() {
 
 async function savePix(): Promise<boolean> {
   const state = pixState.value;
-  const api = pixApi(currentAccess.value?.vertical);
+  const api = receiptsApi();
   if (!state?.draft || state.saving || !api) return false;
   pixState.value = { ...state, saving: true, error: '' };
   try {
-    const { attendance } = await api.savePix(state.draft);
-    saved = pick(attendance);
+    saved = await api.save(state.draft);
     pixState.value = { draft: saved, saving: false, error: '' };
-    showToast('Pix atualizado.', 'emerald');
+    showToast('Recebimentos atualizados.', 'emerald');
     return true;
   } catch (error) {
     pixState.value = {
@@ -87,7 +96,6 @@ export async function loadReceipts() {
 export function receiptsProps(): BusinessReceiptsProps {
   return {
     pix: pixState.value,
-    vertical: currentAccess.value?.vertical,
     integrations: integrationsState.value,
     actions: {
       onPix: (patch) => {

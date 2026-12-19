@@ -70,7 +70,8 @@ test('Os oito cartões criam o negócio só com nicho e nome, no modelo certo', 
     assert.equal(tenant.niche_template, niche);
     assert.equal(resolveNichePack(tenant.preset_id, niche), pack);
     const home = await loadWorkspaceHome(env, tenant, Number(tenant.owner_user_id), true);
-    assert.ok(home.journey.length >= 3);
+    assert.equal(home.setup?.steps[0]?.id, 'channels');
+    assert.equal(home.setup?.steps.length, 4);
     assert.equal(home.moment, 'setup');
   }
 });

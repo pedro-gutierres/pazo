@@ -153,6 +153,8 @@ test('Salvar treinamento completo revisa automaticamente; incompleto bloqueia op
       .status,
     200,
   );
+  // Sem nada que diga o que o negócio faz ou vende, a IA não atende.
+  db.sqlite.prepare('DELETE FROM catalog_items WHERE tenant_id=?').run(user.id);
   assert.equal(
     (await loadCommercialAccess(env.DB, (await getTenantById(env.DB, user.id))!, 'whatsapp'))
       .can_operate,
