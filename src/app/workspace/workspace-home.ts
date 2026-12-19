@@ -14,8 +14,10 @@ import { AppError } from '../../shared/errors';
 import { resolveNichePack, unadoptedSuggestedOffers } from '../../shared/niche-packs';
 import type { Env, Tenant } from '../../shared/types';
 import { ordersOperations, quotesOperations } from '../runtime/verticals-registry';
-import { homeClock, loadHomeCharts } from './home-charts';
+import { loadHomeCharts } from './home-charts';
+import { homeClock } from './home-clock';
 import { loadHomeNeeds } from './home-needs';
+import { loadHomeOpportunity } from './home-opportunity';
 import { loadWorkspaceAccess } from './onboarding';
 import type { HomeStep, WorkspaceHome } from './workspace-home-contract';
 import { workspaceHomeFacts } from './workspace-home-repo';
@@ -150,11 +152,12 @@ export async function loadWorkspaceHome(
       suggested_offers: unadoptedSuggestedOffers(pack, tenant.catalog),
       can_rebuild: owner && Number(facts.still_empty) === 1,
       needs: [],
+      opportunity: null,
       day: null,
       charts: [],
     };
   const usesAgenda = presetVerticals(presetId).includes('agenda');
-  const [charts, needs] = await Promise.all([
+  const [charts, needs, opportunity] = await Promise.all([
     loadHomeCharts(db, tenant.id, pack.home, clock, usesAgenda),
     // Quem só acompanha vê o dia e os gráficos; o que pede ação é de quem cuida.
     canManage
@@ -173,6 +176,15 @@ export async function loadWorkspaceHome(
           },
         )
       : [],
+    canManage ? loadHomeOpportunity(db, tenant.id, pack.home.opportunity, clock) : null,
   ]);
-  return { ...base, journey: [], suggested_offers: [], can_rebuild: false, needs, ...charts };
+  return {
+    ...base,
+    journey: [],
+    suggested_offers: [],
+    can_rebuild: false,
+    needs,
+    opportunity,
+    ...charts,
+  };
 }

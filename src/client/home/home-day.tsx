@@ -191,11 +191,12 @@ export function DayPanel({ day, home }: { day: HomeDay; home: WorkspaceHome }) {
 
 const MONEY_CHARTS: readonly HomeChart['id'][] = ['sales_week', 'quotes_approved'];
 /** Nestes, todas as barras valem igual; nos da semana, o destaque é hoje. */
-const EVEN_CHARTS: readonly HomeChart['id'][] = ['upcoming', 'quotes_approved'];
+const EVEN_CHARTS: readonly HomeChart['id'][] = ['upcoming', 'quotes_approved', 'ai_results'];
 
 function SmallChart({ chart, home }: { chart: HomeChart; home: WorkspaceHome }) {
   const copy = chartCopy(chart, home);
-  const isMoney = MONEY_CHARTS.includes(chart.id);
+  const isMoney =
+    MONEY_CHARTS.includes(chart.id) || chart.what === 'orders' || chart.what === 'sales';
   const format = isMoney ? sales : (point: HomePoint) => count(point.value);
   return (
     <section
@@ -219,7 +220,7 @@ function SmallChart({ chart, home }: { chart: HomeChart; home: WorkspaceHome }) 
           <Bars
             bars={dayBars(chart.points, home.today, format)}
             focus={!EVEN_CHARTS.includes(chart.id)}
-            ai={chart.id === 'ai_conversations'}
+            ai={chart.id === 'ai_conversations' || chart.id === 'ai_results'}
             unit={isMoney ? 100 : 1}
             format={isMoney ? moneyShort : count}
           />

@@ -12,6 +12,7 @@ import { registerScreen } from '../core/screens';
 import { viewOnly } from '../core/state';
 import { openBusinessRebuild } from '../creation/creation-flow';
 import { dashboardMounts } from '../dashboard/mounts';
+import { calledPeople, rememberCalled } from './home-called';
 import { HomeScreen, type HomeScreenActions, type HomeScreenState } from './home-screen';
 
 // Início do negócio: o estado mora aqui, a tela (home-screen.tsx) só desenha.
@@ -22,6 +23,8 @@ const state: Omit<HomeScreenState, 'viewOnly'> = {
   growing: false,
   showAll: false,
   answer: null,
+  called: [],
+  allPeople: false,
 };
 let request: AbortController | null = null;
 
@@ -41,6 +44,11 @@ const actions: HomeScreenActions = {
     openCase(need);
   },
   onShowAll: () => update({ showAll: true }),
+  // Fica na tela até o Início abrir de novo, para o dono não perder de vista quem acabou de chamar.
+  onCall: (person) => rememberCalled(person.id),
+  onOpenPerson: (person) =>
+    person.conversation && openConversation(person.conversation.id, person.conversation.channel),
+  onShowPeople: () => update({ allPeople: true }),
   onAnswerInput: (draft) =>
     state.answer && update({ answer: { ...state.answer, draft, error: '' } }),
   onAnswer: () => void answer(),
@@ -134,7 +142,7 @@ async function grow() {
 
 if (dashboardMounts.homeRoot) {
   registerScreen('inicio', (options) => {
-    update({ showAll: false });
+    update({ showAll: false, allPeople: false, called: calledPeople() });
     return loadHome(options === true);
   });
   effect(() => {

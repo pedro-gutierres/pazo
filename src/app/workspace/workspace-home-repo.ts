@@ -85,17 +85,14 @@ export function pixToCheck(db: D1Database, tenantId: string) {
     .first<WaitingGroup>();
 }
 
-/** Orçamentos sem preço, ou enviados há mais de um dia sem resposta. */
-export function waitingQuotes(db: D1Database, tenantId: string, status: 'waiting' | 'sent') {
-  const since = status === 'waiting' ? 'q.created_at' : 'q.sent_at';
+/** Orçamentos que esperam o preço do dono. */
+export function waitingQuotes(db: D1Database, tenantId: string) {
   return db
     .prepare(
-      `SELECT count(*) OVER () AS total,${since} AS since,q.customer_name AS who,q.service_name AS about,
+      `SELECT count(*) OVER () AS total,q.created_at AS since,q.customer_name AS who,q.service_name AS about,
          NULL AS cents,q.id AS item_id,q.conversation_id,q.channel FROM quotes q
-       WHERE q.tenant_id=?1 AND q.status=?2
-         AND (?2='waiting' OR unixepoch(q.sent_at)<=unixepoch('now','-1 day'))
-       ORDER BY since,q.id LIMIT 1`,
+       WHERE q.tenant_id=?1 AND q.status='waiting' ORDER BY q.created_at,q.id LIMIT 1`,
     )
-    .bind(tenantId, status)
+    .bind(tenantId)
     .first<WaitingGroup>();
 }

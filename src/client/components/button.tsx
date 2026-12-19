@@ -11,6 +11,15 @@ const variants: Record<ButtonVariant, string> = {
   danger: 'bg-pz-panel text-pz-danger border-pz-control hover:bg-pz-danger-soft',
 };
 
+const look = (variant: ButtonVariant, className?: string) =>
+  cx(
+    'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 font-pz text-sm font-medium transition-colors',
+    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
+    'disabled:cursor-not-allowed disabled:opacity-50',
+    variants[variant],
+    className,
+  );
+
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class'> & {
   variant?: ButtonVariant;
   class?: string;
@@ -28,19 +37,33 @@ export function Button({
   ...props
 }: ButtonProps) {
   return (
-    <button
-      ref={buttonRef}
-      type={type}
-      class={cx(
-        'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 font-pz text-sm font-medium transition-colors',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-accent',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        variants[variant],
-        className,
-      )}
-      {...props}
-    >
+    <button ref={buttonRef} type={type} class={look(variant, className)} {...props}>
       {children}
     </button>
+  );
+}
+
+type ButtonLinkProps = {
+  href: string;
+  target?: '_blank';
+  rel?: string;
+  'aria-label'?: string;
+  onClick?: () => void;
+  variant?: ButtonVariant;
+  class?: string;
+  children: ComponentChildren;
+};
+
+/** Link com cara de botão, para o que abre fora do Pazo. */
+export function ButtonLink({
+  variant = 'secondary',
+  class: className,
+  children,
+  ...props
+}: ButtonLinkProps) {
+  return (
+    <a class={cx(look(variant, className), 'no-underline')} {...props}>
+      {children}
+    </a>
   );
 }

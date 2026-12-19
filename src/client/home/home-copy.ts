@@ -3,6 +3,8 @@ import type {
   HomeDay,
   HomeNeed,
   HomeNextAppointment,
+  HomeOpportunity,
+  HomePerson,
   HomePoint,
   HomeStep,
   WorkspaceHome,
@@ -89,6 +91,7 @@ export function ago(since: string | undefined, now = Date.now()) {
   if (minutes < 60) return `há ${minutes} min`;
   if (minutes < 1440) return `há ${Math.floor(minutes / 60)} h`;
   const days = Math.floor(minutes / 1440);
+  if (days >= 60) return `há ${Math.floor(days / 30)} meses`;
   return days === 1 ? 'há 1 dia' : `há ${days} dias`;
 }
 
@@ -287,18 +290,6 @@ export function needCopy(need: HomeNeed): NeedCopy {
         detail: 'As mensagens não estão chegando',
         action: 'Reconectar',
       };
-    case 'stalled_quotes':
-      return count === 1
-        ? {
-            title: `${who} não respondeu ao orçamento`,
-            detail: join(need.about, waited),
-            action: 'Ver',
-          }
-        : {
-            title: `${whole.format(count)} orçamentos sem resposta`,
-            detail: `O mais antigo ${waited}`,
-            action: 'Ver',
-          };
     case 'online_payments':
       return {
         title: `Você já conferiu ${whole.format(count)} Pix à mão`,
@@ -315,6 +306,65 @@ export function needCopy(need: HomeNeed): NeedCopy {
         action: 'Quero vender',
       };
   }
+}
+
+type OpportunityKind = HomeOpportunity['kind'];
+
+export function peopleTitle(kind: OpportunityKind, total: number) {
+  switch (kind) {
+    case 'returns':
+      return plural(total, 'cliente na hora de voltar', 'clientes na hora de voltar');
+    case 'lapsed_visits':
+    case 'lapsed_orders':
+      return plural(total, 'cliente de sempre sumiu', 'clientes de sempre sumiram');
+    case 'unsold':
+      return plural(total, 'pessoa perguntou e não comprou', 'pessoas perguntaram e não compraram');
+    case 'stalled_quotes':
+      return plural(total, 'orçamento sem resposta', 'orçamentos sem resposta');
+    case 'cooling':
+      return plural(total, 'contato esfriando', 'contatos esfriando');
+  }
+}
+
+export function personDetail(kind: OpportunityKind, person: HomePerson) {
+  const when = ago(person.since);
+  switch (kind) {
+    case 'returns':
+    case 'stalled_quotes':
+      return join(person.about, when);
+    case 'lapsed_visits':
+      return `Última visita ${when}`;
+    case 'lapsed_orders':
+      return `Último pedido ${when}`;
+    case 'unsold':
+    case 'cooling':
+      return `Última mensagem ${when}`;
+  }
+}
+
+/** A mensagem que já vai escrita; o dono revisa antes de mandar. */
+const CALL_TEXT: Record<OpportunityKind, string> = {
+  returns: 'Já está na época de voltar. Quer que eu veja um horário para você?',
+  lapsed_visits: 'Faz um tempo que você não aparece por aqui. Quer marcar um horário?',
+  lapsed_orders: 'Faz um tempo que você não pede com a gente. Vai querer alguma coisa hoje?',
+  unsold: 'Você falou com a gente esses dias. Ficou alguma dúvida?',
+  stalled_quotes: 'Conseguiu ver o orçamento que mandamos? Se tiver alguma dúvida, me fala.',
+  cooling: 'Você ainda está procurando? Posso te mostrar algumas opções.',
+};
+
+/**
+ * WhatsApp ou Instagram do próprio dono: passadas 24 horas da última mensagem do cliente, só por lá
+ * dá para puxar assunto. Sem número nem usuário, não há link.
+ */
+export function callLink(kind: OpportunityKind, person: HomePerson): string | undefined {
+  const digits = (person.phone ?? '').replace(/\D/g, '');
+  const phone = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  if (phone.length >= 12 && phone.length <= 15) {
+    const first = person.name.match(/^\p{L}+/u)?.[0];
+    const text = `Oi${first ? `, ${first}` : ''}! ${CALL_TEXT[kind]}`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  }
+  return person.username ? `https://ig.me/m/${encodeURIComponent(person.username)}` : undefined;
 }
 
 export type ChartCopy = { title: string; big?: string; note?: string };
@@ -403,6 +453,36 @@ export function chartCopy(chart: HomeChart, home: WorkspaceHome): ChartCopy {
       };
     case 'quotes_services':
       return { title: 'O que mais pedem no mês' };
+    case 'ai_results': {
+      const of = chart.of ?? 0;
+      switch (chart.what) {
+        case 'orders':
+          return {
+            title: 'Pedidos fechados pela IA no mês',
+            big: money(chart.total),
+            note: `em ${plural(of, 'pedido', 'pedidos')}`,
+          };
+        case 'sales':
+          return {
+            title: 'Vendas em conversas da IA no mês',
+            big: money(chart.total),
+            note: `em ${plural(of, 'venda', 'vendas')}`,
+          };
+        case 'quotes':
+          return {
+            title: 'Orçamentos abertos pela IA no mês',
+            big,
+            note: of ? plural(of, 'já aprovado', 'já aprovados') : undefined,
+          };
+        default: {
+          const { many, feminine } = appointmentWords(home);
+          return {
+            title: `${many[0]!.toUpperCase()}${many.slice(1)} marcad${feminine ? 'as' : 'os'} pela IA no mês`,
+            big,
+          };
+        }
+      }
+    }
     case 'ai_conversations':
       return {
         title: 'Conversas que a IA atendeu hoje',

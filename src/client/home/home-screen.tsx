@@ -8,6 +8,7 @@ import {
   type HomeNeedsActions,
   NeedsPanel,
 } from './home-needs';
+import { type HomePeopleActions, PeoplePanel } from './home-people';
 import { type HomeSetupActions, SetupPanel } from './home-setup';
 
 export type HomeScreenState = {
@@ -21,9 +22,15 @@ export type HomeScreenState = {
   showAll: boolean;
   /** Dúvida da IA sendo respondida na janela. */
   answer: HomeAnswerState | null;
+  /** Quem o dono já chamou: sai de quem vale chamar. */
+  called: readonly string[];
+  /** Quem vale chamar, aberto por inteiro. */
+  allPeople: boolean;
 };
 
-export type HomeScreenActions = HomeNeedsActions & HomeSetupActions & { onRetry: () => void };
+export type HomeScreenActions = HomeNeedsActions &
+  HomePeopleActions &
+  HomeSetupActions & { onRetry: () => void };
 
 export function HomeScreen({
   state,
@@ -64,6 +71,14 @@ export function HomeScreen({
                 />
               )}
             </div>
+            {!state.viewOnly && home.opportunity && (
+              <PeoplePanel
+                opportunity={home.opportunity}
+                called={state.called}
+                showAll={state.allPeople}
+                actions={actions}
+              />
+            )}
             <ChartsRow home={home} />
           </div>
         </ChartTips>

@@ -1,114 +1,8 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
-import type { HomeChart, HomeDay } from '../../src/app/workspace/workspace-home-contract';
-import { getTenantById } from '../../src/app/workspace/tenant-repo';
-import { loadWorkspaceHome } from '../../src/app/workspace/workspace-home';
-import type { HomeChartId, PresetId } from '../../src/shared/business-presets';
-import type { Env } from '../../src/shared/types';
-import { seedBusiness, testDb } from '../helpers/fixtures';
+import test from 'node:test';
+import { business, order, T, utc } from '../helpers/home-fixtures';
 import { seedPersonWithSchedule } from '../helpers/people-fixtures';
 import { aiAnswered } from '../helpers/usage-fixtures';
-import { connectWhatsAppFixture } from '../helpers/whatsapp-fixtures';
-
-const T = 'negocio';
-/** Sexta, 18/12/2026, 22h em Brasília: em UTC já é sábado. */
-const NOW = Date.parse('2026-12-19T01:00:00Z');
-/** Um horário de Brasília como o banco guarda (UTC). */
-const utc = (local: string) =>
-  new Date(Date.parse(local.replace(' ', 'T') + ':00-03:00'))
-    .toISOString()
-    .slice(0, 19)
-    .replace('T', ' ');
-
-function business(t: TestContext, preset: PresetId, niche: string) {
-  const db = testDb(t);
-  const env = { DB: db as unknown as D1Database, AUTH_SECRET: 'a'.repeat(32) } as Env;
-  const ownerId = seedBusiness(db.sqlite, { id: T, preset, niche });
-  const account = connectWhatsAppFixture(db.sqlite, T, { phone: '5511900000000', token: 'enc' });
-  aiAnswered(db, T, 'antiga', '2026-01-01T12:00:00.000Z');
-  const run = (sql: string, ...values: (string | number | null)[]) =>
-    Number(db.sqlite.prepare(sql).run(...values).lastInsertRowid);
-  return {
-    db,
-    run,
-    conversation: (id: string, entered: string) =>
-      run(
-        `INSERT INTO conversations(id,tenant_id,channel,channel_account_id,external_contact_id,crm_entered_at)
-         VALUES(?,?,'whatsapp',?,?,?)`,
-        id,
-        T,
-        account,
-        `55${id}`,
-        utc(entered),
-      ),
-    appointment: (
-      person: number,
-      from: string,
-      to: string,
-      status = 'confirmed',
-      contact = 'Marina',
-    ) =>
-      run(
-        `INSERT INTO appointments(tenant_id,professional_id,contact_name,service_name,scheduled_at,ends_at,status)
-         VALUES(?,?,?,'Limpeza',?,?,?)`,
-        T,
-        person,
-        contact,
-        from,
-        to,
-        status,
-      ),
-    load: async (at = NOW) => {
-      const loaded = await loadWorkspaceHome(
-        env,
-        (await getTenantById(env.DB, T))!,
-        ownerId,
-        true,
-        at,
-      );
-      // Como o painel recebe: passado para JSON.
-      const home = JSON.parse(JSON.stringify(loaded)) as typeof loaded;
-      return {
-        day: <K extends HomeDay['kind']>(kind: K) => {
-          assert.equal(home.day?.kind, kind);
-          return home.day as Extract<HomeDay, { kind: K }>;
-        },
-        chart: (id: HomeChartId): HomeChart | undefined =>
-          home.charts.find((chart) => chart.id === id),
-      };
-    },
-  };
-}
-
-let orderNumber = 0;
-function order(
-  run: ReturnType<typeof business>['run'],
-  at: string,
-  cents: number,
-  options: { status?: string; items?: [string, number][]; conversation?: string } = {},
-) {
-  const number = ++orderNumber;
-  run(
-    `INSERT INTO orders(id,tenant_id,order_number,status,total_cents,conversation_id,created_at)
-     VALUES(?,?,?,?,?,?,?)`,
-    `o${number}`,
-    T,
-    number,
-    options.status ?? 'done',
-    cents,
-    options.conversation ?? null,
-    utc(at),
-  );
-  for (const [name, quantity] of options.items ?? [])
-    run(
-      'INSERT INTO order_items(id,tenant_id,order_id,name,quantity,unit_price_cents,total_cents) VALUES(?,?,?,?,?,100,100)',
-      `i${number}${name}`,
-      T,
-      `o${number}`,
-      name,
-      quantity,
-    );
-}
 
 test('Agenda: hoje é quem vem hoje, não quem foi marcado hoje, e o cancelado sai', async (t) => {
   const shop = business(t, 'agenda_services', 'dentist');
@@ -351,4 +245,87 @@ test('Conversas da IA: cada conversa conta uma vez no dia, e fora do horário s�
   });
   chart = (await shop.load()).chart('ai_conversations');
   assert.equal(chart?.outside_hours, 1);
+});
+
+test('O que a IA fechou no mês: só os horários marcados por ela, sem os cancelados', async (t) => {
+  const shop = business(t, 'agenda_services', 'dentist');
+  const ana = seedPersonWithSchedule(shop.db.sqlite, T, { name: 'Ana' });
+  aiAnswered(shop.db, T, 'x', '2026-12-18T15:00:00.000Z');
+  let count = 0;
+  const booked = (created: string, key: string | null, status = 'confirmed') => {
+    const hour = String(9 + count++).padStart(2, '0');
+    const id = shop.appointment(ana, `2026-12-22 ${hour}:00`, `2026-12-22 ${hour}:30`, status);
+    shop.run(
+      'UPDATE appointments SET created_at=?,ai_reply_key=? WHERE id=?',
+      utc(created),
+      key,
+      id,
+    );
+  };
+  booked('2026-12-03 10:00', null);
+  assert.ok((await shop.load()).chart('ai_conversations'), 'sem resultado, mostra as conversas');
+  booked('2026-12-03 10:00', 'a');
+  booked('2026-12-18 21:30', 'b');
+  booked('2026-12-04 10:00', 'c', 'canceled');
+  booked('2026-11-30 22:00', 'd');
+  const loaded = await shop.load();
+  assert.equal(loaded.chart('ai_conversations'), undefined);
+  const chart = loaded.chart('ai_results')!;
+  assert.deepEqual([chart.what, chart.total], ['appointments', 2]);
+  assert.deepEqual(
+    chart.points?.map((point) => [point.label, point.value]),
+    [
+      ['1 a 7', 1],
+      ['8 a 14', 0],
+      ['15 a 18', 1],
+    ],
+  );
+});
+
+test('O que a IA fechou: pedido da conversa conta, o lançado pela equipe não', async (t) => {
+  const shop = business(t, 'orders_menu', 'restaurant');
+  shop.client('Lia');
+  order(shop.run, '2026-12-10 12:00', 5000, { conversation: 'Lia' });
+  order(shop.run, '2026-12-11 12:00', 7000);
+  order(shop.run, '2026-12-12 12:00', 9000, { conversation: 'Lia', status: 'canceled' });
+  const chart = (await shop.load()).chart('ai_results')!;
+  assert.deepEqual([chart.what, chart.total, chart.of], ['orders', 5000, 1]);
+});
+
+test('O que a IA fechou: vendas por link em conversa que ela atendeu, e orçamentos abertos', async (t) => {
+  const link = business(t, 'link_sales', 'online_sales');
+  link.client('Lia');
+  link.client('Rui');
+  link.run('UPDATE conversations SET crm_ai_replied=0 WHERE id=?', 'Rui');
+  for (const [id, cents] of [
+    ['Lia', 19700],
+    ['Rui', 5000],
+  ] as const)
+    link.run(
+      `INSERT INTO conversation_conversions(id,tenant_id,conversation_id,actor_name,value_cents,notes,created_at)
+       VALUES(?,?,?,'Dono',?,'',?)`,
+      `v-${id}`,
+      T,
+      id,
+      cents,
+      utc('2026-12-10 12:00'),
+    );
+  const sales = (await link.load()).chart('ai_results')!;
+  assert.deepEqual([sales.what, sales.total, sales.of], ['sales', 19700, 1]);
+
+  const repair = business(t, 'quotes_services', 'phone_repair');
+  const quote = (number: number, status: string) =>
+    repair.run(
+      `INSERT INTO quotes(id,tenant_id,quote_number,customer_name,service_name,status,approved_cents,created_at)
+       VALUES(?,?,?,'Ana','Tela',?,30000,?)`,
+      `q${number}`,
+      T,
+      number,
+      status,
+      utc('2026-12-10 12:00'),
+    );
+  quote(1, 'waiting');
+  quote(2, 'done');
+  const quotes = (await repair.load()).chart('ai_results')!;
+  assert.deepEqual([quotes.what, quotes.total, quotes.of], ['quotes', 2, 1]);
 });

@@ -205,7 +205,8 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   de quem cuida do negócio; a equipe entra em Conversas.
 - O que cada nicho vê no Início é dado: `home` (`HomePieces`) no modelo ou no pacote do nicho diz o
   gráfico do dia (`day`), os gráficos pequenos em ordem (`charts`) e o exemplo de conversa. Um
-  gráfico sem dado não aparece e "Conversas que a IA atendeu hoje" completa o espaço. Para acrescentar um:
+  gráfico sem dado não aparece. O último é sempre o que a IA fechou no mês (`ai_results`: horários,
+  pedidos, vendas ou orçamentos, conforme `day`); sem nada fechado, "Conversas que a IA atendeu hoje". Para acrescentar um:
   o id em `HOME_CHART_IDS`, a consulta em `home-charts-repo.ts`, a montagem em `home-charts.ts` e a
   frase em `chartCopy` (`src/client/home/home-copy.ts`). O servidor manda dados e as frases ficam no
   painel. Dias e horas são sempre os de Brasília (`homeClock`).
@@ -225,9 +226,15 @@ Início só mostram conversas da conta conectada agora (`visibleConversationForT
   (dono: `attendance`) enquanto a conversa segue pausada.
 - "Precisa de você" (`src/app/workspace/home-needs.ts`) vem em ordem de urgência: IA pausada, casos
   graves, dúvidas da IA (com resposta ali mesmo), conversas esperando, Pix para conferir,
-  orçamentos esperando preço, canal que caiu, orçamentos sem resposta e sugestões. Com um caso só,
+  orçamentos esperando preço, canal que caiu e sugestões. Com um caso só,
   o botão abre a conversa ou o orçamento dele. Na Agenda, "Todos" em Horários bloqueados fecha o
   período para a equipe inteira (`POST /api/agenda/blocks` com `everyone: true`).
+- Quem vale chamar (`opportunity`, em `src/app/workspace/home-opportunity.ts`) é a oportunidade do
+  nicho, escolhida em `home`: prazo de retorno vencido, cliente de sempre que sumiu, quem perguntou
+  e não comprou, orçamento sem resposta ou contato esfriando. Fica fora quem pediu para não ser
+  chamado, quem já tem horário e quem o Pazo vai chamar sozinho. O botão abre o WhatsApp ou o
+  Instagram do dono com a mensagem pronta, porque a janela de 24h já fechou; quem foi chamado sai da
+  lista por duas semanas, só naquele aparelho.
 - Retorno por serviço (`src/agenda/returns.ts`, tabela `agenda_returns`, dono: `agenda`): o
   serviço guarda `return_after_days` em `agenda_service_details`. No cron de hora em hora, às 10h
   de Brasília, quem teve atendimento concluído vindo do WhatsApp recebe no dia seguinte o modelo

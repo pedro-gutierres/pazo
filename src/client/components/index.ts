@@ -2,7 +2,7 @@
 export { Avatar, initials, type AvatarTone } from './avatar';
 export { Badge, type BadgeTone } from './badge';
 export { InstagramIcon, PazoLogo, WhatsAppIcon } from './brand-icons';
-export { Button, type ButtonVariant } from './button';
+export { Button, ButtonLink, type ButtonVariant } from './button';
 export { Card } from './card';
 export {
   type ChatAuthor,

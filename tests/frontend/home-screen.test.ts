@@ -6,8 +6,10 @@ import type {
   HomeChart,
   HomeDay,
   HomeNeed,
+  HomeOpportunity,
   WorkspaceHome,
 } from '../../src/app/workspace/workspace-home-contract';
+import { calledPeople, rememberCalled } from '../../src/client/home/home-called';
 import { axisTicks } from '../../src/client/home/home-charts';
 import {
   ago,
@@ -34,6 +36,8 @@ const NEXT = {
   person: 'Ana',
   first: false,
 };
+
+const ISO_AGO = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
 const slot = (
   id: number,
@@ -88,6 +92,7 @@ function sample(overrides: Partial<WorkspaceHome> = {}): WorkspaceHome {
     suggested_offers: [],
     can_rebuild: false,
     needs: [],
+    opportunity: null,
     day: agenda(),
     charts: [{ id: 'ai_conversations', total: 31, outside_hours: 12, points: [] }],
     ...overrides,
@@ -121,6 +126,9 @@ function screen(t: TestContext) {
     onRetry: () => events.push(['retry']),
     onNeed: (need) => events.push(['need', need.id]),
     onShowAll: () => events.push(['all']),
+    onCall: (person) => events.push(['call', person.id]),
+    onOpenPerson: (person) => events.push(['person', person.id]),
+    onShowPeople: () => events.push(['people']),
     onAnswerInput: (text) => events.push(['input', text]),
     onAnswer: () => events.push(['answer']),
     onAnswerClose: () => events.push(['close']),
@@ -147,6 +155,8 @@ function screen(t: TestContext) {
             growing: false,
             showAll: false,
             answer: null,
+            called: [],
+            allPeople: false,
             ...state,
           },
           actions,
@@ -398,6 +408,90 @@ test('Pedidos por hora: o traço de agora aparece só dentro das horas do gráfi
   assert.match(view.text(), /Agora/);
   view.draw(sample({ charts: [], day: orders('09:00') }));
   assert.equal(view.all('[data-home-now]').length, 0);
+});
+
+const PEOPLE: HomeOpportunity['people'] = [
+  { id: 'a', name: 'Marina Alves', phone: '5511988887777', about: 'Limpeza', since: ISO_AGO(190) },
+  { id: 'b', name: 'lu.store', username: 'lu.store', since: ISO_AGO(70) },
+  { id: 'c', name: 'Rui', conversation: { id: 'conv', channel: 'instagram' }, since: ISO_AGO(65) },
+  { id: 'd', name: 'Bia', phone: '11977776666', since: ISO_AGO(61) },
+];
+
+test('Quem vale chamar: três por vez, com a mensagem pronta no WhatsApp ou no Instagram', (t) => {
+  const view = screen(t);
+  const opportunity: HomeOpportunity = { kind: 'returns', total: 4, people: PEOPLE };
+  view.draw(sample({ opportunity }));
+  assert.match(view.find('#homePeopleTitle').textContent!, /^4 clientes na hora de voltar$/);
+  assert.equal(view.all('[data-home-person]').length, 3);
+  assert.match(
+    view.find('[data-home-person="a"]').textContent!,
+    /Marina Alves.*Limpeza, há 6 meses/,
+  );
+  const link = (id: string) =>
+    new URL(view.find(`[data-home-person="${id}"] a`).getAttribute('href')!);
+  assert.equal(link('a').origin + link('a').pathname, 'https://wa.me/5511988887777');
+  assert.match(link('a').searchParams.get('text')!, /^Oi, Marina!/);
+  assert.equal(link('b').href, 'https://ig.me/m/lu.store');
+  view.find('[data-home-person="c"] button').click();
+  view.find('[data-home-people-all]').click();
+  assert.deepEqual(view.events, [['person', 'c'], ['people']]);
+  view.draw(sample({ opportunity }), { allPeople: true });
+  assert.equal(link('d').pathname, '/5511977776666', 'número sem o 55 ganha o do Brasil');
+});
+
+test('Quem já foi chamado sai da lista, e sem ninguém o bloco some', (t) => {
+  const view = screen(t);
+  const opportunity: HomeOpportunity = { kind: 'cooling', total: 2, people: PEOPLE.slice(0, 2) };
+  view.draw(sample({ opportunity }), { called: ['a'] });
+  assert.match(view.text(), /1 contato esfriando/);
+  assert.equal(view.all('[data-home-person="a"]').length, 0);
+  view.draw(sample({ opportunity }), { called: ['a', 'b'] });
+  assert.equal(view.all('[data-home-people]').length, 0);
+  view.draw(sample({ opportunity }), { viewOnly: true });
+  assert.equal(view.all('[data-home-people]').length, 0);
+});
+
+test('Quem foi chamado volta a aparecer depois de duas semanas', (t) => {
+  const saved = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const day = 86_400_000;
+  rememberCalled('a', 0);
+  rememberCalled('b', 10 * day);
+  assert.deepEqual(calledPeople(13 * day), ['a', 'b']);
+  assert.deepEqual(calledPeople(15 * day), ['b']);
+  for (const key of saved.keys()) saved.set(key, 'quebrado');
+  assert.deepEqual(calledPeople(15 * day), []);
+});
+
+test('O que a IA fechou aparece com a palavra do nicho e o valor certo', () => {
+  const copy = (chart: Partial<HomeChart>, home: Partial<WorkspaceHome> = {}) =>
+    chartCopy({ id: 'ai_results', total: 34, ...chart } as HomeChart, sample(home));
+  assert.deepEqual(copy({ what: 'appointments', of: 34 }, { niche_template: 'dentist' }), {
+    title: 'Consultas marcadas pela IA no mês',
+    big: '34',
+  });
+  assert.deepEqual(copy({ what: 'orders', total: 842000, of: 96 }), {
+    title: 'Pedidos fechados pela IA no mês',
+    big: 'R$ 8.420',
+    note: 'em 96 pedidos',
+  });
+  assert.deepEqual(copy({ what: 'sales', total: 19700, of: 1 }), {
+    title: 'Vendas em conversas da IA no mês',
+    big: 'R$ 197',
+    note: 'em 1 venda',
+  });
+  assert.equal(copy({ what: 'quotes', of: 3 }).note, '3 já aprovados');
 });
 
 test('Precisa de você: até quatro, com a ação de cada um, e o resto em Ver todas', (t) => {

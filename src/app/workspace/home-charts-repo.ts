@@ -1,5 +1,6 @@
 // Consultas do dia e dos gráficos do Início. Os dias são os de Brasília: as datas gravadas em UTC
 // passam por `localDay`; as da Agenda já estão no horário local.
+import type { HomeAiResult } from './workspace-home-contract';
 
 /** Dia local (AAAA-MM-DD) de uma coluna gravada em UTC. */
 const localDay = (column: string) => `date(${column},'-3 hours')`;
@@ -244,6 +245,36 @@ export async function openStageCounts(db: D1Database, tenantId: string) {
     )
     .bind(tenantId)
     .all<{ name: string; count: number }>();
+  return results;
+}
+
+/**
+ * O que a IA fechou, por dia desde `from`. Horários: os que ela marcou (`ai_reply_key`). Pedidos: os
+ * que nasceram numa conversa, porque a equipe lança sem conversa. Vendas por link: as registradas em
+ * conversas que ela atendeu. Orçamentos: todos, porque só ela abre; `count` traz os aprovados.
+ */
+export async function aiResultsByDay(
+  db: D1Database,
+  tenantId: string,
+  what: HomeAiResult,
+  from: string,
+): Promise<DayValue[]> {
+  const sql: Record<HomeAiResult, string> = {
+    appointments: `SELECT ${localDay('created_at')} AS day,count(*) AS value,count(*) AS count
+      FROM appointments WHERE tenant_id=?1 AND ai_reply_key IS NOT NULL AND status<>'canceled'
+        AND created_at>=${dayStart('?2')} GROUP BY 1`,
+    orders: `SELECT ${localDay('o.created_at')} AS day,sum(o.total_cents) AS value,count(*) AS count
+      FROM orders o WHERE o.tenant_id=?1 AND o.conversation_id IS NOT NULL AND ${countedOrder}
+        AND o.created_at>=${dayStart('?2')} GROUP BY 1`,
+    sales: `SELECT ${localDay('v.created_at')} AS day,sum(v.value_cents) AS value,count(*) AS count
+      FROM conversation_conversions v JOIN conversations c ON c.id=v.conversation_id
+        AND c.tenant_id=v.tenant_id AND c.crm_ai_replied=1
+      WHERE v.tenant_id=?1 AND v.created_at>=${dayStart('?2')} GROUP BY 1`,
+    quotes: `SELECT ${localDay('created_at')} AS day,count(*) AS value,
+        sum(status IN ('approved','done')) AS count
+      FROM quotes WHERE tenant_id=?1 AND created_at>=${dayStart('?2')} GROUP BY 1`,
+  };
+  const { results } = await db.prepare(sql[what]).bind(tenantId, from).all<DayValue>();
   return results;
 }
 

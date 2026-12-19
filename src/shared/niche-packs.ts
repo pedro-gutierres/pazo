@@ -146,6 +146,7 @@ const dentist: NichePack = {
   home: {
     ...BUSINESS_PRESETS.agenda_services.home,
     charts: ['upcoming', 'returns_booked'],
+    opportunity: 'returns',
     appointment: { one: 'consulta', many: 'consultas', feminine: true },
     example: {
       customer: 'Vocês fazem limpeza?',
@@ -350,6 +351,7 @@ const aesthetics: NichePack = {
   home: {
     ...BUSINESS_PRESETS.agenda_services.home,
     charts: ['upcoming', 'returns_booked'],
+    opportunity: 'returns',
     example: {
       customer: 'Quero saber da limpeza de pele',
       ai: 'Posso marcar uma avaliação na quinta às 15h. Serve para você?',

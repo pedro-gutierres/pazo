@@ -85,7 +85,18 @@ export const HOME_DAY_IDS = [
 ] as const;
 export type HomeDayId = (typeof HOME_DAY_IDS)[number];
 
-/** Gráficos pequenos do Início. O das conversas da IA entra em todo negócio. */
+/** Quem vale chamar no Início: a oportunidade de cada nicho. */
+export const HOME_OPPORTUNITY_IDS = [
+  'returns',
+  'lapsed_visits',
+  'lapsed_orders',
+  'unsold',
+  'stalled_quotes',
+  'cooling',
+] as const;
+export type HomeOpportunityId = (typeof HOME_OPPORTUNITY_IDS)[number];
+
+/** Gráficos pequenos do Início. O do que a IA fechou entra em todo negócio. */
 export const HOME_CHART_IDS = [
   'upcoming',
   'returns_booked',
@@ -98,6 +109,7 @@ export const HOME_CHART_IDS = [
   'contact_sources',
   'quotes_approved',
   'quotes_services',
+  'ai_results',
   'ai_conversations',
 ] as const;
 export type HomeChartId = (typeof HOME_CHART_IDS)[number];
@@ -106,6 +118,7 @@ export type HomeChartId = (typeof HOME_CHART_IDS)[number];
 export interface HomePieces {
   day: HomeDayId;
   charts: readonly HomeChartId[];
+  opportunity: HomeOpportunityId;
   /** Como o nicho chama um horário marcado; sem isto, "horário". */
   appointment?: { one: string; many: string; feminine: boolean };
   /** Conversa de exemplo, enquanto a IA ainda não atende. */
@@ -142,6 +155,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'agenda',
       charts: ['upcoming', 'no_shows'],
+      opportunity: 'lapsed_visits',
       example: {
         customer: 'Tem horário na sexta?',
         ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
@@ -162,6 +176,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'agenda',
       charts: ['upcoming', 'no_shows'],
+      opportunity: 'lapsed_visits',
       example: {
         customer: 'Tem horário na sexta?',
         ai: 'Tenho sexta às 10h e às 16h30. Qual prefere?',
@@ -179,6 +194,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'orders_hours',
       charts: ['top_items_today', 'sales_week'],
+      opportunity: 'lapsed_orders',
       example: {
         customer: 'Quero fazer um pedido para entrega',
         ai: 'Claro! O que vai ser hoje, e qual é o endereço?',
@@ -196,6 +212,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'orders_week',
       charts: ['top_items_week', 'new_contacts'],
+      opportunity: 'unsold',
       example: {
         customer: 'Ainda tem esse produto?',
         ai: 'Tem, sim. Quer que eu separe para você?',
@@ -213,6 +230,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'link_week',
       charts: ['contact_to_sale', 'contact_sources'],
+      opportunity: 'unsold',
       example: {
         customer: 'Como faço para comprar?',
         ai: 'É por aqui mesmo. Vou te mandar o link.',
@@ -231,6 +249,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'funnel',
       charts: ['new_contacts', 'upcoming'],
+      opportunity: 'cooling',
       appointment: { one: 'visita', many: 'visitas', feminine: true },
       example: {
         customer: 'Queria saber mais sobre o serviço',
@@ -249,6 +268,7 @@ export const BUSINESS_PRESETS: Record<PresetId, BusinessPresetRecipe> = {
     home: {
       day: 'quotes',
       charts: ['quotes_approved', 'quotes_services'],
+      opportunity: 'stalled_quotes',
       example: {
         customer: 'Quanto fica para arrumar?',
         ai: 'Me conta o que aconteceu? Se puder, manda uma foto.',

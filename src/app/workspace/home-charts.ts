@@ -1,8 +1,10 @@
 // O dia e os gráficos do Início: lê os dados e monta só o que tem o que mostrar.
-import { agendaLocalMinute, listProfessionals, professionalShift } from '../../agenda';
-import type { HomeChartId, HomePieces } from '../../shared/business-presets';
+import { listProfessionals, professionalShift } from '../../agenda';
+import type { HomeChartId, HomeDayId, HomePieces } from '../../shared/business-presets';
+import type { HomeClock } from './home-clock';
 import {
   aiConversationsByDay,
+  aiResultsByDay,
   appointmentsByDay,
   appointmentsOnDay,
   contactsByDay,
@@ -22,6 +24,7 @@ import {
 import { workspaceMetrics } from './overview-repo';
 import { periodRange } from './overview';
 import type {
+  HomeAiResult,
   HomeAppointment,
   HomeChart,
   HomeDay,
@@ -31,13 +34,6 @@ import type {
 
 type Shift = { start: string; end: string };
 type Person = { id: number; name: string; shift: (day: string) => Shift | null };
-
-export type HomeClock = { now: number; today: string; minute: string };
-
-export function homeClock(now: number): HomeClock {
-  const minute = agendaLocalMinute(now);
-  return { now, today: minute.slice(0, 10), minute };
-}
 
 function addDays(day: string, days: number) {
   const next = new Date(day + 'T12:00:00Z');
@@ -255,6 +251,17 @@ type ChartContext = {
   tenantId: string;
   clock: HomeClock;
   staff: readonly Person[];
+  day: HomeDayId;
+};
+
+/** O que a IA fecha em cada jeito de trabalhar. */
+const AI_RESULT: Record<HomeDayId, HomeAiResult> = {
+  agenda: 'appointments',
+  orders_hours: 'orders',
+  orders_week: 'orders',
+  link_week: 'sales',
+  quotes: 'quotes',
+  funnel: 'appointments',
 };
 
 /** Um gráfico por peça; `null` quando ainda não há o que mostrar. */
@@ -342,6 +349,15 @@ async function loadChart(id: HomeChartId, context: ChartContext): Promise<HomeCh
     }
     case 'quotes_services':
       return ranked(await topQuoteServices(db, tenantId, monthStart));
+    case 'ai_results': {
+      const what = AI_RESULT[context.day];
+      const rows = await aiResultsByDay(db, tenantId, what, monthStart);
+      // Nada fechado no mês ainda: as conversas mostram que ela está trabalhando.
+      if (!rows.length) return loadChart('ai_conversations', context);
+      const points = monthWeeks(rows, today);
+      const total = sum(points.map((point) => point.value));
+      return { id, what, total, of: sum(points.map((point) => point.count ?? 0)), points };
+    }
     case 'ai_conversations': {
       const hours = staff.length
         ? (openHours(staff, today) ?? { start: '24:00', end: '24:00' })
@@ -374,7 +390,7 @@ export async function loadHomeCharts(
         shift: (day) => professionalShift(person, new Date(day + 'T12:00:00Z').getUTCDay()),
       }))
     : [];
-  const context: ChartContext = { db, tenantId, clock, staff };
+  const context: ChartContext = { db, tenantId, clock, staff, day: pieces.day };
   const day = () => {
     switch (pieces.day) {
       case 'agenda':
@@ -393,7 +409,7 @@ export async function loadHomeCharts(
   };
   const [loadedDay, ai, ...loaded] = await Promise.all([
     day(),
-    loadChart('ai_conversations', context),
+    loadChart('ai_results', context),
     ...pieces.charts.map((id) => loadChart(id, context)),
   ]);
   const charts = loaded.filter((chart) => chart !== null);

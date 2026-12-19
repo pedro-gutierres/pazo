@@ -1,5 +1,10 @@
 import { defineRoute, responseOf } from '../../shared/api-contract';
-import type { HomeChartId, HomeStepId, PresetId } from '../../shared/business-presets';
+import type {
+  HomeChartId,
+  HomeOpportunityId,
+  HomeStepId,
+  PresetId,
+} from '../../shared/business-presets';
 import type { SupportedChannel } from '../../shared/types';
 import type { CatalogPriceType } from '../../shared/vertical-contract';
 
@@ -37,7 +42,6 @@ export type HomeNeedId =
   | 'pix_to_check'
   | 'quotes_waiting'
   | 'channel_down'
-  | 'stalled_quotes'
   | 'online_payments'
   | 'grow_products';
 
@@ -128,10 +132,15 @@ export type HomeDay =
 /** Um ponto por dia (`AAAA-MM-DD`) ou por trecho do mês (`1 a 7`). */
 export type HomePoint = { label: string; value: number; count?: number };
 
+/** O que a IA fechou: horários, pedidos, vendas por link ou orçamentos abertos. */
+export type HomeAiResult = 'appointments' | 'orders' | 'sales' | 'quotes';
+
 /** Gráfico pequeno. Só vem quando tem o que mostrar. */
 export type HomeChart = {
   id: HomeChartId;
   total: number;
+  /** Em `ai_results`, o que `total` conta (ou soma, em centavos). */
+  what?: HomeAiResult;
   points?: HomePoint[];
   rows?: { label: string; value: number }[];
   /** O todo de que `total` faz parte (faltas de quantos horários, valor de quantos orçamentos). */
@@ -143,6 +152,24 @@ export type HomeChart = {
   /** Conversas atendidas fora do horário cadastrado. */
   outside_hours?: number;
 };
+
+/** Alguém que vale chamar, com o que ajuda a puxar assunto. */
+export type HomePerson = {
+  /** Contato, conversa ou orçamento. */
+  id: string;
+  name: string;
+  phone?: string;
+  /** Usuário do Instagram. */
+  username?: string;
+  conversation?: { id: string; channel: SupportedChannel };
+  /** O serviço. */
+  about?: string;
+  /** Última visita, pedido, mensagem ou envio (ISO). */
+  since: string;
+};
+
+/** A oportunidade do nicho. `people` traz as primeiras; `total` conta todas. */
+export type HomeOpportunity = { kind: HomeOpportunityId; total: number; people: HomePerson[] };
 
 /** Início do negócio: os passos até a IA atender e, depois, o dia. */
 export type WorkspaceHome = {
@@ -160,6 +187,8 @@ export type WorkspaceHome = {
   can_rebuild: boolean;
   /** Precisa de você; vazio para quem só acompanha. */
   needs: HomeNeed[];
+  /** Quem vale chamar; `null` sem ninguém ou para quem só acompanha. */
+  opportunity: HomeOpportunity | null;
   day: HomeDay | null;
   charts: HomeChart[];
 };

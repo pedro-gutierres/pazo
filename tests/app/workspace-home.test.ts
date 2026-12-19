@@ -171,8 +171,12 @@ test('Precisa de você em Orçamentos: só o que existe, na ordem, e o caso úni
       },
       { id: 'pix_to_check', count: 1, tab: 'orcamentos', about: 'Sinal', itemId: 'q4' },
       { id: 'quotes_waiting', count: 1, tab: 'orcamentos', about: 'Tatuagem', itemId: 'q1' },
-      { id: 'stalled_quotes', count: 1, tab: 'orcamentos', about: 'Tatuagem', itemId: 'q2' },
     ],
+  );
+  assert.deepEqual(
+    data.opportunity?.people.map((person) => person.id),
+    ['q2'],
+    'o orçamento sem resposta vem em quem vale chamar',
   );
   assert.deepEqual(data.day, {
     kind: 'quotes',

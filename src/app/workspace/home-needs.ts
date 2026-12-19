@@ -5,6 +5,7 @@ import { countManuallyConfirmedCharges } from '../../payments';
 import { BUSINESS_PRESETS, type PresetId } from '../../shared/business-presets';
 import type { Env } from '../../shared/types';
 import { getClientVertical } from '../../shared/vertical-contract';
+import { isoFromDb } from './home-clock';
 import type { HomeNeed } from './workspace-home-contract';
 import {
   pixToCheck,
@@ -13,13 +14,6 @@ import {
   type WaitingGroup,
   type WorkspaceHomeFacts,
 } from './workspace-home-repo';
-
-/** Data do banco (UTC, com ou sem `T` e `Z`) em ISO. */
-function iso(value: string | null): string | undefined {
-  if (!value) return undefined;
-  const time = Date.parse(value.includes('T') ? value : value.replace(' ', 'T') + 'Z');
-  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
-}
 
 /**
  * Depois do 3º Pix conferido à mão, o Início sugere o Mercado Pago (só se o serviço está
@@ -51,7 +45,7 @@ function groupNeed(
       id,
       count: group.total,
       tab,
-      since: iso(group.since),
+      since: isoFromDb(group.since),
       ...(single && group.who ? { who: group.who } : {}),
       ...(single && group.about ? { about: group.about } : {}),
       ...(group.cents ? { cents: group.cents } : {}),
@@ -74,13 +68,12 @@ export async function loadHomeNeeds(
   const { id: tenantId, presetId } = business;
   const { vertical } = BUSINESS_PRESETS[presetId];
   const quotes = vertical === 'quotes';
-  const [grave, questions, waiting, pix, unpriced, stalled, manualPix] = await Promise.all([
+  const [grave, questions, waiting, pix, unpriced, manualPix] = await Promise.all([
     listGraveCases(db, tenantId),
     listOpenOwnerQuestions(db, tenantId),
     waitingConversations(db, tenantId),
     pixToCheck(db, tenantId),
-    quotes ? waitingQuotes(db, tenantId, 'waiting') : null,
-    quotes ? waitingQuotes(db, tenantId, 'sent') : null,
+    quotes ? waitingQuotes(db, tenantId) : null,
     onlinePaymentsSuggestion(env, tenantId, presetId),
   ]);
   const down: HomeNeed[] = [
@@ -116,7 +109,7 @@ export async function loadHomeNeeds(
         tab: 'conversas',
         who: item.contact_name,
         about: item.reason,
-        since: iso(item.created_at),
+        since: isoFromDb(item.created_at),
         conversation: { id: item.conversation_id, channel: item.channel },
       }),
     ),
@@ -127,7 +120,7 @@ export async function loadHomeNeeds(
         tab: 'conversas',
         who: item.contact_name,
         about: item.question,
-        since: iso(item.created_at),
+        since: isoFromDb(item.created_at),
         conversation: { id: item.conversation_id, channel: item.channel },
         questionId: item.id,
       }),
@@ -136,7 +129,6 @@ export async function loadHomeNeeds(
     ...pixNeed,
     ...groupNeed('quotes_waiting', 'orcamentos', unpriced, 'item'),
     ...(stopped ? [] : down),
-    ...groupNeed('stalled_quotes', 'orcamentos', stalled, 'item'),
     ...(manualPix
       ? [{ id: 'online_payments' as const, count: manualPix, tab: 'workspace-settings' }]
       : []),
